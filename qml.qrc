@@ -43,6 +43,7 @@
         <file alias="elements/NameField.qml">qml/elements/NameField.qml</file>
         <file alias="elements/DropDown.qml">qml/elements/DropDown.qml</file>
         <file alias="elements/ResizeHandle.qml">qml/elements/ResizeHandle.qml</file>
+        <file alias="elements/ResponsiveFlow.qml">qml/elements/ResponsiveFlow.qml</file>
         <file alias="TargetTrace.qml">qml/TargetTrace.qml</file>
         <file alias="TargetTraceProperties.qml">qml/TargetTraceProperties.qml</file>
         <file alias="Plot/CrestFactorProperties.qml">qml/Plot/CrestFactorProperties.qml</file>

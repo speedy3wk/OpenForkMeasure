@@ -34,7 +34,7 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-    RowLayout {
+    ResponsiveFlow {
         spacing: 0
 
         FloatSpinBox {
@@ -118,7 +118,7 @@ Item {
             }
         }
     }
-    RowLayout {
+    ResponsiveFlow {
 
         DropDown {
             Layout.preferredWidth: 100

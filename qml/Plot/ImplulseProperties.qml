@@ -33,7 +33,7 @@ Item {
         spacing: 0
         anchors.fill: parent
 
-    RowLayout {
+    ResponsiveFlow {
         spacing: 0
 
         FloatSpinBox {
@@ -117,7 +117,7 @@ Item {
             ToolTip.text: qsTr("save chart as an image")
         }
     }
-    RowLayout {
+    ResponsiveFlow {
         spacing: 5
 
         TitledCombo {

@@ -35,7 +35,7 @@ Item {
         spacing: 0
         anchors.fill: parent
 
-        RowLayout {
+        ResponsiveFlow {
             Layout.fillWidth: true
 
             DropDown {
@@ -95,12 +95,12 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
             }
 
-            RowLayout {
+            ResponsiveFlow {
                 Layout.fillWidth: true
             }
         }
 
-        RowLayout {
+        ResponsiveFlow {
             Layout.fillWidth: true
 
             DropDown {

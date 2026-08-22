@@ -34,7 +34,7 @@ Item {
         spacing: 0
         anchors.fill: parent
 
-        RowLayout {
+        ResponsiveFlow {
 
             DropDown {
                 id: modeSelect
@@ -91,7 +91,7 @@ Item {
             }
         }
 
-        RowLayout {
+        ResponsiveFlow {
             DropDown {
                 id: transformModeSelect
                 model: dataObjectData.transformModes

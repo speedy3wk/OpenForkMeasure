@@ -26,17 +26,27 @@ import SourceModel 1.0
 import OpenForkMeasure 1.0
 
 Item {
+    id: meterProperties
     property var dataObject
-    readonly property int wideWidth: width / 4 - 2
-    readonly property int middleWidth: width / 8 - 2
-    readonly property int narrowWidth: width / 8 - 2
+    readonly property int wideWidth: 220
+    readonly property int middleWidth: 160
+    readonly property int narrowWidth: 120
+    readonly property int controlHeight: 44
 
-    ColumnLayout {
+    ScrollView {
+        id: meterScroll
         anchors.fill: parent
-        spacing: 0
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-        RowLayout {
-            spacing: 4
+        ColumnLayout {
+            width: meterScroll.availableWidth
+            spacing: 8
+
+        Flow {
+            Layout.fillWidth: true
+            Layout.preferredHeight: childrenRect.height
+            spacing: 8
 
             TitledCombo {
                 tooltip: qsTr("show only this source")
@@ -44,7 +54,8 @@ Item {
                     unrollGroups: true
                     list: sourceList
                 }
-                Layout.preferredWidth: wideWidth
+                width: wideWidth
+                height: controlHeight
                 currentIndex: {
                     model.indexOf(dataObject.meter.source)
                 }
@@ -56,7 +67,8 @@ Item {
             }
 
             DropDown {
-                Layout.preferredWidth: middleWidth
+                width: middleWidth
+                height: controlHeight
 
                 model: dataObject.meter.availableTypes
                 currentIndex: model.indexOf(dataObject.meter.type)
@@ -69,7 +81,8 @@ Item {
 
             TitledCombo {
                 id: type
-                Layout.preferredWidth: narrowWidth
+                width: narrowWidth
+                height: controlHeight
                 model: ["dBFs", "SPL"]
                 currentIndex: dataObject.meter.mode
                 onCurrentIndexChanged: {
@@ -87,7 +100,8 @@ Item {
             }
 
             DropDown {
-                Layout.preferredWidth: narrowWidth
+                width: narrowWidth
+                height: controlHeight
                 model: dataObject.meter.availableCurves
                 currentIndex: model.indexOf(dataObject.meter.curve)
                 onCurrentValueChanged: dataObject.meter.curve = currentValue
@@ -102,7 +116,8 @@ Item {
             }
 
             DropDown {
-                Layout.preferredWidth: narrowWidth
+                width: narrowWidth
+                height: controlHeight
 
                 model: dataObject.meter.availableTimes
                 currentIndex: model.indexOf(dataObject.meter.time)
@@ -125,7 +140,8 @@ Item {
                 value: dataObject.meter.threshold
                 tooltiptext: qsTr("warning threshold")
                 onValueChanged: dataObject.meter.threshold = value
-                Layout.preferredWidth: wideWidth
+                width: wideWidth
+                height: controlHeight
                 units: "dB"
                 enabled: dataObject.meter.type !== "Time" &&
                          dataObject.meter.type !== "THD+N" &&
@@ -141,10 +157,14 @@ Item {
             }
         }
 
-        RowLayout {
+        Flow {
+            Layout.fillWidth: true
+            Layout.preferredHeight: childrenRect.height
+            spacing: 8
 
             DropDown {
-                Layout.preferredWidth: narrowWidth
+                width: narrowWidth
+                height: controlHeight
                 model: [1, 2, 3]
                 currentIndex: dataObject.grid.model.rows - 1
                 onCurrentIndexChanged: {
@@ -155,7 +175,8 @@ Item {
             }
 
             DropDown {
-                Layout.preferredWidth: narrowWidth
+                width: narrowWidth
+                height: controlHeight
                 model: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
                 currentIndex: dataObject.grid.model.columns - 1
                 onCurrentIndexChanged: {
@@ -168,6 +189,8 @@ Item {
 
             Button {
                 text: "peak"
+                width: 80
+                height: controlHeight
                 checkable: true
                 checked: dataObject.meter.peakHold
                 onCheckedChanged: dataObject.meter.peakHold = checked
@@ -182,6 +205,8 @@ Item {
 
             Button {
                 text: "reset"
+                width: 80
+                height: controlHeight
                 onClicked: dataObject.meter.reset()
                 Material.background: parent.Material.background
 
@@ -192,6 +217,7 @@ Item {
                          dataObject.meter.type !== "Delay"
             }
 
+        }
         }
     }
 }

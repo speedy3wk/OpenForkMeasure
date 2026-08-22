@@ -250,7 +250,8 @@ ListView {
                     font.family: "Osm"
                     text: "\uf24d"
                     anchors.right: spacer.left
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.top: parent.top
+                    anchors.topMargin: 9
                     flat: true
                     width: 32
                     height: 32
@@ -287,7 +288,8 @@ ListView {
                     font.family: "Osm"
                     text: "\ue801"
                     anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.top: parent.top
+                    anchors.topMargin: 9
                     flat: true
                     width: 32
                     height: 32

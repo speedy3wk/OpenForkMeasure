@@ -33,7 +33,7 @@ Item {
         spacing: 0
         anchors.fill: parent
 
-        RowLayout {
+        ResponsiveFlow {
 
             DropDown {
                 model: ["Summation", "Subtract", "Average", "Min", "Max", "Diff", "Apply"]
@@ -115,7 +115,7 @@ Item {
             }
         }
 
-        RowLayout {
+        ResponsiveFlow {
 
             Repeater {
                 id: repeater

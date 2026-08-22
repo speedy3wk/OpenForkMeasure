@@ -33,7 +33,7 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        RowLayout {
+        ResponsiveFlow {
             id: axis
             spacing: 0
 
@@ -152,7 +152,7 @@ Item {
                 ToolTip.text: qsTr("save chart as an image")
             }
         }
-        RowLayout {
+        ResponsiveFlow {
 
             TitledCombo {
                 id: mode
@@ -215,7 +215,7 @@ Item {
                 ToolTip.text: qsTr("show peaks")
             }
 
-            RowLayout {
+            ResponsiveFlow {
                 Layout.fillWidth: true
             }
 

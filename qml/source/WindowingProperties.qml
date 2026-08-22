@@ -34,7 +34,7 @@ Item {
         spacing: 0
         anchors.fill: parent
 
-        RowLayout {
+        ResponsiveFlow {
 
             DropDown {
                 id: domainSelect
@@ -139,7 +139,7 @@ Item {
             }
         }
 
-        RowLayout {
+        ResponsiveFlow {
 
             DropDown {
                 model: SourceModel {

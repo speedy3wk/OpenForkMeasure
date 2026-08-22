@@ -29,7 +29,7 @@ Item {
         spacing: 0
 
 
-        RowLayout {
+        ResponsiveFlow {
             Layout.alignment: Qt.AlignTop
             Layout.fillHeight: true
 
@@ -76,13 +76,13 @@ Item {
             }
         }
 
-        RowLayout {
+        ResponsiveFlow {
             Layout.alignment: Qt.AlignTop
 
             Repeater {
                 model: targetTraceModel.size() < 8 ? targetTraceModel.size() : 7
 
-                RowLayout {
+                ResponsiveFlow {
                     Layout.fillWidth: true
 
                     FloatSpinBox {

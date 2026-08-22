@@ -26,18 +26,28 @@ import "elements"
 Item {
     id: control
     property var currentGenerator : (remoteClient.controlledGenerator && remoteClient.controlledGenerator.data ? remoteClient.controlledGenerator.data : generatorModel)
+    readonly property int controlHeight: 44
 
-    ColumnLayout {
+    ScrollView {
+        id: generatorScroll
         anchors.fill: parent
-        spacing: 0
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-        RowLayout {
-            Layout.alignment: Qt.AlignTop
+        ColumnLayout {
+            width: generatorScroll.availableWidth
+            spacing: 8
+
+        Flow {
+            Layout.fillWidth: true
+            Layout.preferredHeight: childrenRect.height
+            spacing: 8
 
             //generator type
             DropDown {
                 id: type
-                implicitWidth: 140
+                width: 140
+                height: controlHeight
                 currentIndex: control.currentGenerator.type
                 model: generatorModel.types
                 onCurrentIndexChanged: control.currentGenerator.type = currentIndex
@@ -48,7 +58,8 @@ Item {
 
             SelectableSpinBox {
                 id: gainSpinBox
-                implicitWidth: 165
+                width: 165
+                height: controlHeight
                 value: control.currentGenerator.gain
                 from: -140
                 to: 0
@@ -69,7 +80,8 @@ Item {
             //Sin frequency
             SelectableSpinBox {
                 id: frequencySpinBox
-                implicitWidth: 165
+                width: 165
+                height: controlHeight
                 visible: type.currentText == 'Sin' || type.currentText == 'SinBurst'
                 value: control.currentGenerator.frequency
                 from: 0
@@ -93,7 +105,8 @@ Item {
             FloatSpinBox {
                 //id: sinSweepDuration
                 visible: type.currentText == 'SineSweep';
-                implicitWidth: 165
+                width: 165
+                height: controlHeight
                 value: control.currentGenerator.duration
                 from: 0.5
                 to: 60
@@ -104,7 +117,8 @@ Item {
 
             SelectableSpinBox {
                 id: sinSweepStart
-                implicitWidth: 165
+                width: 165
+                height: controlHeight
                 visible: type.currentText == 'SineSweep';
                 value: control.currentGenerator.startFrequency
                 from: 20
@@ -127,7 +141,8 @@ Item {
             //Sin Sweep to
             SelectableSpinBox {
                 id: sinSweepEnd
-                implicitWidth: 165
+                width: 165
+                height: controlHeight
                 visible: type.currentText == 'SineSweep';
                 value: control.currentGenerator.endFrequency
                 from: sinSweepStart.value+1
@@ -149,7 +164,8 @@ Item {
 
             Button {
                 id: octaveDown
-                implicitWidth: 120
+                width: 128
+                height: controlHeight
                 text: qsTr("Octave Down")
                 visible: type.currentText == 'Sin';
                 enabled: frequencySpinBox.value/2 >= frequencySpinBox.from
@@ -158,15 +174,12 @@ Item {
 
             Button {
                 id:octaveUp
-                implicitWidth: 120
+                width: 128
+                height: controlHeight
                 text: qsTr("Octave Up")
                 visible: type.currentText == 'Sin';
                 enabled: frequencySpinBox.value*2 <= frequencySpinBox.to
                 onClicked: frequencySpinBox.value *= 2
-            }
-
-            Item {
-                Layout.fillWidth: true
             }
 
             DropDown {
@@ -181,11 +194,16 @@ Item {
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Controlled generator")
 
-                Layout.preferredWidth: 240
+                width: 240
+                height: controlHeight
             }
         }
 
-        RowLayout {
+        Flow {
+            Layout.fillWidth: true
+            Layout.preferredHeight: childrenRect.height
+            spacing: 8
+
             DropDown {
                 id: deviceSelect
                 model: DeviceModel {
@@ -196,7 +214,8 @@ Item {
                 valueRole: "id"
                 enabled: selectTarget.currentIndex === 0
 
-                Layout.fillWidth: true
+                width: Math.max(260, Math.min(420, control.width * 0.38))
+                height: controlHeight
                 currentIndex: model.indexOf(generatorModel.deviceId)
                 onCurrentIndexChanged: function () {
                     deviceSelect.updateChannelNames();
@@ -219,6 +238,8 @@ Item {
 
             Button {
                 text: "even inv"
+                width: 96
+                height: controlHeight
                 checkable: true
                 enabled: selectTarget.currentIndex === 0
                 checked: generatorModel.evenPolarity
@@ -234,8 +255,10 @@ Item {
                 tooltip: qsTr("show only selected sources")
                 dataObject: generatorModel
                 enabled: selectTarget.currentIndex === 0
-                Layout.preferredWidth: 240
+                width: 240
+                height: controlHeight
             }
+        }
         }
     }
 }

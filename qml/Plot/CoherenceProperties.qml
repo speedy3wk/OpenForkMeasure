@@ -32,7 +32,7 @@ Item {
         spacing: 0
         anchors.fill: parent
 
-    RowLayout {
+    ResponsiveFlow {
         spacing: 0
 
         SelectableSpinBox {
@@ -122,7 +122,7 @@ Item {
             ToolTip.text: qsTr("save chart as an image")
         }
     }
-    RowLayout {
+    ResponsiveFlow {
         spacing: 0
 
         TitledCombo {
@@ -193,7 +193,7 @@ Item {
             Layout.fillWidth: true
         }
 
-        RowLayout {
+        ResponsiveFlow {
             Layout.fillWidth: true
         }
 

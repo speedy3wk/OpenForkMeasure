@@ -25,49 +25,56 @@ import OpenForkMeasure 1.0
 import "qrc:/elements"
 
 Item {
+    id: storedProperties
     property var dataObject
     property var dataObjectData : dataObject.data
     property string saveas: "osm"
+    readonly property int controlHeight: 44
 
-    RowLayout
-    {
+    ScrollView {
+        id: propertiesScroll
         anchors.fill: parent
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
-            Layout.fillHeight: true
-            Layout.fillWidth: true
+            width: propertiesScroll.availableWidth
+            spacing: 10
 
-            RowLayout {
+            Flow {
+                Layout.fillWidth: true
+                Layout.preferredHeight: childrenRect.height
+                spacing: 8
+
                 FloatSpinBox {
                     id: gainSpinBox
-                    implicitWidth: 170
+                    width: 160
+                    height: controlHeight
                     value: dataObjectData.gain
                     from: -30
                     to: 30
                     units: "dB"
                     onValueChanged: dataObjectData.gain = value
                     tooltiptext: qsTr("adjust gain")
-                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 FloatSpinBox {
                     id: delaySpinBox
-                    implicitWidth: 170
+                    width: 160
+                    height: controlHeight
                     value: dataObjectData.delay
                     from: -100
                     to: 100
                     units: "ms"
                     onValueChanged: dataObjectData.delay = value
                     tooltiptext: qsTr("adjust delay")
-                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 ColorPicker {
                     id: colorPicker
 
-                    Layout.preferredWidth: 25
-                    Layout.preferredHeight: 25
-                    Layout.margins: 5
+                    width: 32
+                    height: 32
 
                     onColorChanged: {
                         dataObjectData.color = color
@@ -78,15 +85,21 @@ Item {
                 }
 
                 NameField {
-                    Layout.preferredWidth: 130
+                    width: 180
+                    height: controlHeight
                     target: dataObject
-                    Layout.alignment: Qt.AlignVCenter
                 }
             }
-            RowLayout {
+
+            Flow {
+                Layout.fillWidth: true
+                Layout.preferredHeight: childrenRect.height
+                spacing: 8
 
                 Button {
                     text: "flip"
+                    width: 72
+                    height: controlHeight
                     checkable: true
                     checked: dataObjectData.inverse
                     onCheckedChanged: dataObjectData.inverse = checked
@@ -98,7 +111,9 @@ Item {
                 }
 
                 Button {
-                    text: "+/–"
+                    text: "Ø"
+                    width: 56
+                    height: controlHeight
                     checkable: true
                     checked: dataObjectData.polarity
                     onCheckedChanged: dataObjectData.polarity = checked
@@ -111,6 +126,8 @@ Item {
 
                 Button {
                     text: "100%"
+                    width: 88
+                    height: controlHeight
                     checkable: true
                     checked: dataObjectData.ignoreCoherence
                     onCheckedChanged: dataObjectData.ignoreCoherence = checked
@@ -124,7 +141,8 @@ Item {
                 DropDown {
                     displayText: qsTr("Save data as");
 
-                    implicitWidth: 170
+                    width: 170
+                    height: controlHeight
                     model: ["osm", "cal", "txt", "csv", "frd", "wav"]
 
                     onActivated: function() {
@@ -139,18 +157,17 @@ Item {
                     visible: dataObjectData.objectName === "Stored"
                 }
             }
-        }
-
-        ScrollView {
-            id: scrollTextArea
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            ScrollBar.vertical.policy: ScrollBar.AlwaysOn
-            ScrollBar.vertical.interactive: false
 
             TextArea {
                 id:ta
-                padding: 5
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.max(96, implicitHeight)
+                Layout.topMargin: 8
+                padding: 10
+                topInset: 0
+                bottomInset: 0
+                leftInset: 0
+                rightInset: 0
                 placeholderText: qsTr("notes")
                 text: dataObjectData.notes;
                 onTextChanged: dataObjectData.notes = text;
@@ -158,17 +175,20 @@ Item {
                 wrapMode: TextEdit.WrapAnywhere
                 selectByMouse: true
                 background: Rectangle{
-                    height: scrollTextArea.height
-                    width:  scrollTextArea.width
-                    border.color: ta.activeFocus ? ta.Material.accentColor : ta.Material.hintTextColor
-                    border.width: ta.activeFocus ? 2 : 1
-                    color: "transparent"
+                    radius: 4
+                    border.color: ta.activeFocus ? ta.Material.accentColor : "transparent"
+                    border.width: ta.activeFocus ? 1 : 0
+                    color: storedProperties.alpha(ta.Material.foreground, 0.05)
                 }
                 Keys.onEscapePressed: {
                     focus = false;
                 }
             }
         }
+    }
+
+    function alpha(color, opacity) {
+        return Qt.rgba(color.r, color.g, color.b, opacity)
     }
 
     FileDialog {

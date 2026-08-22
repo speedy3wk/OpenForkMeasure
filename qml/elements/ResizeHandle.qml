@@ -28,4 +28,11 @@ Item {
             ColorAnimation { duration: 120 }
         }
     }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.NoButton
+        hoverEnabled: true
+        cursorShape: handle.vertical ? Qt.SizeHorCursor : Qt.SizeVerCursor
+    }
 }
