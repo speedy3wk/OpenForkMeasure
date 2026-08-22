@@ -42,6 +42,7 @@ ApplicationWindow {
     property string foregroundColor: Material.foreground
     readonly property bool narrowWindow: width < 1024
     readonly property url homeFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
+    property bool layoutPersistenceReady: false
 
     visible: true
     flags: Qt.Window
@@ -62,6 +63,12 @@ ApplicationWindow {
         applicationWindow.onHeightChanged.connect(function() {applicationSettings.setValue("mainwindow/height", height)});
         applicationWindow.onXChanged.connect(function() {applicationSettings.setValue("mainwindow/x", x)});
         applicationWindow.onYChanged.connect(function() {applicationSettings.setValue("mainwindow/y", y)});
+
+        Qt.callLater(function() {
+            righttab.SplitView.preferredWidth = applicationSettings.value("layout/sidebar/width", 280);
+            bottomtab.SplitView.preferredHeight = applicationSettings.value("layout/properties/height", 180);
+            layoutPersistenceReady = true;
+        });
     }
     minimumWidth: 768
     minimumHeight: 540
@@ -113,7 +120,9 @@ ApplicationWindow {
     SplitView {
         anchors.fill: parent
         orientation: Qt.Horizontal
-        handle: Elements.ResizeHandle { vertical: true }
+        handle: Elements.ResizeHandle {
+            vertical: true
+        }
 
         SplitView {
             id: workspaceSplit
@@ -133,6 +142,7 @@ ApplicationWindow {
                 SplitView.minimumHeight: 140
                 SplitView.preferredHeight: 180
                 SplitView.maximumHeight: Math.max(180, workspaceSplit.height * 0.55)
+                onHeightChanged: if (layoutPersistenceReady) propertiesSaveTimer.restart()
             }
         }
 
@@ -141,7 +151,20 @@ ApplicationWindow {
             SplitView.minimumWidth: 240
             SplitView.preferredWidth: 280
             SplitView.maximumWidth: Math.min(440, applicationWindow.width * 0.45)
+            onWidthChanged: if (layoutPersistenceReady) sidebarSaveTimer.restart()
         }
+    }
+
+    Timer {
+        id: propertiesSaveTimer
+        interval: 200
+        onTriggered: applicationSettings.setValue("layout/properties/height", bottomtab.height)
+    }
+
+    Timer {
+        id: sidebarSaveTimer
+        interval: 200
+        onTriggered: applicationSettings.setValue("layout/sidebar/width", righttab.width)
     }
 
     About {

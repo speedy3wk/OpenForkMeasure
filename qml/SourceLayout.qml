@@ -251,7 +251,7 @@ ListView {
                     text: "\uf24d"
                     anchors.right: spacer.left
                     anchors.top: parent.top
-                    anchors.topMargin: 5
+                    anchors.topMargin: 0
                     flat: true
                     width: 32
                     height: 32
@@ -289,7 +289,7 @@ ListView {
                     text: "\ue801"
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.topMargin: 5
+                    anchors.topMargin: 0
                     flat: true
                     width: 32
                     height: 32

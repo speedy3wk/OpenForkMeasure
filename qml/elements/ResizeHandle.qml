@@ -29,10 +29,7 @@ Item {
         }
     }
 
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.NoButton
-        hoverEnabled: true
-        cursorShape: handle.vertical ? Qt.SizeHorCursor : Qt.SizeVerCursor
+    HoverHandler {
+        cursorShape: handle.vertical ? Qt.SplitHCursor : Qt.SplitVCursor
     }
 }

@@ -15,7 +15,7 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.7
+import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.3
 import "elements" as Elements
@@ -23,15 +23,33 @@ import "elements" as Elements
 Item {
     id: chartsLayout
     property int count: applicationSettings.value("layout/charts/count", 1)
+    property bool completed: false
 
-    Component.onCompleted: Qt.callLater(autoHeight)
-    onCountChanged: updateCount()
+    Timer {
+        id: chartSaveTimer
+        interval: 200
+        onTriggered: chartsLayout.saveHeights()
+    }
+
+    Component.onCompleted: completed = true
+    onCountChanged: {
+        if (completed) {
+            updateCount()
+        }
+    }
 
     function autoHeight() {
         const panelHeight = Math.max(sv.minimunHeight, chartsLayout.height / count);
         first.SplitView.preferredHeight = panelHeight;
         second.SplitView.preferredHeight = panelHeight;
         third.SplitView.preferredHeight = panelHeight;
+        Qt.callLater(saveHeights);
+    }
+
+    function saveHeights() {
+        if (first.height > 0) applicationSettings.setValue("layout/charts/1/height", first.height);
+        if (second.visible && second.height > 0) applicationSettings.setValue("layout/charts/2/height", second.height);
+        if (third.visible && third.height > 0) applicationSettings.setValue("layout/charts/3/height", third.height);
     }
 
     function updateCount() {
@@ -50,7 +68,7 @@ Item {
              SplitView.minimumHeight: sv.minimunHeight
              SplitView.preferredHeight: applicationSettings.value("layout/charts/1/height", sv.minimunHeight)
              SplitView.fillHeight: chartsLayout.count === 1
-             onHeightChanged: applicationSettings.setValue("layout/charts/1/height", height)
+             onHeightChanged: if (chartsLayout.completed) chartSaveTimer.restart()
              type: applicationSettings.value("layout/charts/1/type", "Spectrum")
              onTypeChanged: applicationSettings.setValue("layout/charts/1/type", type)
 
@@ -65,7 +83,7 @@ Item {
              SplitView.minimumHeight: sv.minimunHeight
              SplitView.preferredHeight: applicationSettings.value("layout/charts/2/height", sv.minimunHeight)
              SplitView.fillHeight: chartsLayout.count === 2
-             onHeightChanged: applicationSettings.setValue("layout/charts/2/height", height)
+             onHeightChanged: if (chartsLayout.completed) chartSaveTimer.restart()
              type: applicationSettings.value("layout/charts/2/type", "Spectrum")
              onTypeChanged: applicationSettings.setValue("layout/charts/2/type", type)
 
@@ -80,7 +98,7 @@ Item {
              SplitView.minimumHeight: sv.minimunHeight
              SplitView.preferredHeight: applicationSettings.value("layout/charts/3/height", sv.minimunHeight)
              SplitView.fillHeight: chartsLayout.count === 3
-             onHeightChanged: applicationSettings.setValue("layout/charts/3/height", height)
+             onHeightChanged: if (chartsLayout.completed) chartSaveTimer.restart()
              type: applicationSettings.value("layout/charts/3/type", "Spectrum")
              onTypeChanged: applicationSettings.setValue("layout/charts/3/type", type)
 
@@ -90,12 +108,9 @@ Item {
          }
 
          handle: Elements.ResizeHandle {
-             MouseArea {
-                 anchors.fill: parent
-                 propagateComposedEvents: true
-                 onDoubleClicked: {
-                     autoHeight();
-                 }
+             TapHandler {
+                 acceptedButtons: Qt.LeftButton
+                 onDoubleTapped: chartsLayout.autoHeight()
              }
          }
      }

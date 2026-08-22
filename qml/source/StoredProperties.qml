@@ -162,8 +162,9 @@ Item {
                 id:ta
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(96, implicitHeight)
-                Layout.topMargin: 8
+                Layout.topMargin: 12
                 padding: 10
+                topPadding: 16
                 topInset: 0
                 bottomInset: 0
                 leftInset: 0
