@@ -33,12 +33,11 @@ Item {
     property bool indicators: true
     property bool background: true
     implicitWidth: 120
+    implicitHeight: spinbox.implicitHeight
     property int fontSize: spinbox.font.pixelSize
     property int bottomPadding: spinbox.bottomPadding
 
     property string units: ""
-    width: spinbox.width
-    height: spinbox.height
 
     onValueChanged: {
         spinbox.updateValue();

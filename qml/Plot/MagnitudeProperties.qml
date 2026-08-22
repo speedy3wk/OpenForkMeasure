@@ -179,13 +179,14 @@ Item {
             }
 
             FloatSpinBox {
+                width: 200
+                implicitWidth: 200
                 min: 0.0
                 max: 1.0
                 step: 0.05
                 value: dataObject.coherenceThreshold
                 tooltiptext: qsTr("coherence threshold")
                 onValueChanged: dataObject.coherenceThreshold = value
-                Layout.preferredWidth: 200
                 visible: coherence.checked
             }
 
