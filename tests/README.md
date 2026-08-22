@@ -9,6 +9,7 @@ Covered behavior:
 - A- and C-weighting response points at 48 kHz
 - RMS, peak, and rolling-window metering
 - Weighting and meter name mappings
+- Calibration CSV/TSV parsing, sorting, clamping, and interpolation
 - Remote TCP frame headers
 - Qt metatype normalization for standard and custom remote values
 

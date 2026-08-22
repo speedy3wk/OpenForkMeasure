@@ -35,6 +35,7 @@
 #include "math/deconvolution.h"
 #include "math/bessellpf.h"
 #include "math/coherence.h"
+#include "math/calibration.h"
 #include "math/filter.h"
 #include "common/settings.h"
 #include "container/circular.h"
@@ -187,7 +188,7 @@ private:
     void averaging();
 
     bool m_enableCalibration, m_calibrationLoaded;
-    QList<QVector<float>> m_calibrationList;
+    math::Calibration::Points m_calibrationList;
     QVector<float> m_calibrationGain;
     QVector<float> m_calibrationPhase;
     void applyCalibration();

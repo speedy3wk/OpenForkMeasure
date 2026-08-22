@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "math/leq.h"
+#include "math/calibration.h"
 #include "math/meter.h"
 #include "math/weighting.h"
 #include "remote/metatype.h"
@@ -28,6 +29,8 @@ private slots:
     void meterCalculatesRmsAndPeak();
     void meterUsesRollingWindow();
     void namesRoundTrip();
+    void calibrationParsesAndSorts();
+    void calibrationInterpolatesAndClamps();
     void remoteHeaderUsesLittleEndianSize();
     void remoteMetaTypesPreserveCustomFallback();
 };
@@ -143,6 +146,39 @@ void MathTest::namesRoundTrip()
     for (const auto time : Meter::allTimes) {
         QCOMPARE(Meter::timeByName(Meter::timeName(time)), time);
     }
+}
+
+void MathTest::calibrationParsesAndSorts()
+{
+    QString data = "# frequency,gain,phase\n\n1000,0,0\n100\t-20\t-90\ninvalid\n";
+    QTextStream stream(&data, QIODevice::ReadOnly);
+    const auto points = math::Calibration::parse(stream);
+
+    QCOMPARE(points.size(), 2);
+    QCOMPARE(points.at(0).frequency, 100.0f);
+    QCOMPARE(points.at(0).gainDb, -20.0f);
+    QCOMPARE(points.at(0).phaseDegrees, -90.0f);
+    QCOMPARE(points.at(1).frequency, 1000.0f);
+}
+
+void MathTest::calibrationInterpolatesAndClamps()
+{
+    const math::Calibration::Points points {
+        {100.0f, -20.0f, -90.0f},
+        {1000.0f, 0.0f, 0.0f}
+    };
+
+    const auto below = math::Calibration::correctionAt(points, 50.0f);
+    QVERIFY(std::abs(below.gainLinear - 0.1f) < 1.0e-6f);
+    QVERIFY(std::abs(below.phaseRadians + static_cast<float>(M_PI_2)) < 1.0e-6f);
+
+    const auto middle = math::Calibration::correctionAt(points, 550.0f);
+    QVERIFY(std::abs(middle.gainLinear - std::pow(10.0f, -10.0f / 20.0f)) < 1.0e-6f);
+    QVERIFY(std::abs(middle.phaseRadians + static_cast<float>(M_PI_4)) < 1.0e-6f);
+
+    const auto above = math::Calibration::correctionAt(points, 2000.0f);
+    QCOMPARE(above.gainLinear, 1.0f);
+    QCOMPARE(above.phaseRadians, 0.0f);
 }
 
 void MathTest::remoteHeaderUsesLittleEndianSize()

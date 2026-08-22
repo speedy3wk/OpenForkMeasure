@@ -146,11 +146,11 @@ QJsonObject Measurement::toJSON() const noexcept
     calibration["enabled"] = m_enableCalibration;
 
     QJsonArray calibrationListJson;
-    for (auto calibrationRow : m_calibrationList) {
+    for (const auto &calibrationPoint : m_calibrationList) {
         QJsonArray calibrationRowJson{};
-        calibrationRowJson.append(static_cast<double>(calibrationRow[0]));//frequency
-        calibrationRowJson.append(static_cast<double>(calibrationRow[1]));//gain
-        calibrationRowJson.append(static_cast<double>(calibrationRow[2]));//phase
+        calibrationRowJson.append(static_cast<double>(calibrationPoint.frequency));
+        calibrationRowJson.append(static_cast<double>(calibrationPoint.gainDb));
+        calibrationRowJson.append(static_cast<double>(calibrationPoint.phaseDegrees));
         calibrationListJson.append(calibrationRowJson);
     }
     calibration["list"] = calibrationListJson;
@@ -192,11 +192,9 @@ void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
             frequency   = static_cast<float>(calibrationRowJson[0].toDouble(0.0)),
             gain        = static_cast<float>(calibrationRowJson[1].toDouble(0.0)),
             phase       = static_cast<float>(calibrationRowJson[2].toDouble(0.0));
-            QVector<float> calibrationData;
-            calibrationData << frequency << gain << phase;
-            m_calibrationList << calibrationData;
+            m_calibrationList.append({frequency, gain, phase});
         }
-        m_calibrationLoaded = (m_calibrationList.count() > 0);
+        m_calibrationLoaded = !m_calibrationList.isEmpty();
         emit calibrationLoadedChanged(m_calibrationLoaded);
         applyCalibration();
 
@@ -767,35 +765,10 @@ bool Measurement::loadCalibrationFile(const QUrl &fileName) noexcept
     }
 
     QTextStream in(&loadFile);
-    m_calibrationList.clear();
-    while (!in.atEnd()) {
-        QString line = in.readLine();
-        if (!line.at(0).isDigit())
-            continue;
-
-        QStringList row;
-        qDebug() << line.indexOf("\t")  << line.indexOf(",") ;
-        if (line.indexOf("\t") > 0) {
-            row = line.split("\t");
-        } else if (line.indexOf(",") > 0) {
-            row = line.split(",");
-        }
-
-        float frequency = 0.f, gain = 0.f, phase = 0.f;
-        if (row.size() > 0) frequency   = row[0].toFloat();
-
-        if (row.size() > 1) gain        = row[1].toFloat();
-        else continue;
-
-        if (row.size() > 2) phase       = row[2].toFloat();
-
-        QVector<float> calibrationData;
-        calibrationData << frequency << gain << phase;
-        m_calibrationList << calibrationData;
-    }
+    m_calibrationList = math::Calibration::parse(in);
     loadFile.close();
 
-    m_calibrationLoaded = (m_calibrationList.count() > 0);
+    m_calibrationLoaded = !m_calibrationList.isEmpty();
     emit calibrationLoadedChanged(m_calibrationLoaded);
     applyCalibration();
     return m_calibrationLoaded;
@@ -808,51 +781,10 @@ void Measurement::applyCalibration()
     m_calibrationGain.resize(static_cast<int>(frequencyDomainSize()));
     m_calibrationPhase.resize(static_cast<int>(frequencyDomainSize()));
 
-    QVector<float> last = m_calibrationList[0];
-    last[0] = 0.f;
-
-    int j = 0;
-    float
-    kg, bg, kp, bp,
-    g1, g2, f1, f2, p1, p2,
-    g, p;
-    bool inList = false;
     for (int i = 0; i < static_cast<int>(frequencyDomainSize()); ++i) {
-
-        while (m_ftdata[i].frequency > m_calibrationList[j][0]) {
-            last = m_calibrationList[j];
-            if (j + 1 < m_calibrationList.size()) {
-                ++j;
-                inList = true;
-            } else {
-                inList = false;
-                break;
-            }
-        }
-
-        f1 = last[0];
-        g1 = last[1];
-        p1 = last[2];
-        f2 = m_calibrationList[j][0];
-        g2 = m_calibrationList[j][1];
-        p2 = m_calibrationList[j][2];
-
-        if (inList) {
-            kg = (g2 - g1) / (f2 - f1);
-            bg = g2 - f2 * kg;
-
-            kp = (p2 - p1) / (f2 - f1);
-            bp = p2 - f2 * kp;
-
-            g = kg * m_ftdata[i].frequency + bg;
-            p = kp * m_ftdata[i].frequency + bp;
-        } else {
-            g = m_calibrationList[j][1];
-            p = m_calibrationList[j][2];
-        }
-
-        m_calibrationGain[i] = pow(10.f, 0.05f * g);
-        m_calibrationPhase[i] = p * static_cast<float>(M_PI / 180.0);
+        const auto correction = math::Calibration::correctionAt(m_calibrationList, m_ftdata[i].frequency);
+        m_calibrationGain[i] = correction.gainLinear;
+        m_calibrationPhase[i] = correction.phaseRadians;
     }
 }
 void Measurement::updateAudio()

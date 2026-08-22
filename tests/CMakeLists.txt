@@ -3,6 +3,7 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Test)
 add_executable(tst_math
     tst_math.cpp
     ../src/math/biquad.cpp
+    ../src/math/calibration.cpp
     ../src/math/integration_tree.cpp
     ../src/math/leq.cpp
     ../src/math/meter.cpp
