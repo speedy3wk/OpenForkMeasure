@@ -32,7 +32,8 @@ Item {
     width: parent.width
 
     RowLayout {
-        width: parent.width
+        anchors.fill: parent
+        anchors.rightMargin: 76
 
         MulticolorCheckBox {
             id: checkbox
@@ -48,15 +49,14 @@ Item {
             }
         }
 
-        ColumnLayout {
+        Label {
             Layout.fillWidth: true
-
-            Label {
-                Layout.fillWidth: true
-                font.bold: highlight
-                text:  (dataModelData ? dataModelData.name : "")
-            }
-
+            Layout.fillHeight: true
+            topPadding: 3
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            font.bold: highlight
+            text:  (dataModelData ? dataModelData.name : "")
         }
 
         Connections {
