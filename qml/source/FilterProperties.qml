@@ -164,6 +164,8 @@ Item {
 
             FloatSpinBox {
                 id: cornerFrequency
+                width: 180
+                implicitWidth: 180
                 value: dataObjectData.cornerFrequency
                 from: 1
                 to: 96000
@@ -173,11 +175,12 @@ Item {
                 onValueChanged: dataObjectData.cornerFrequency = value
 
                 tooltiptext: qsTr("frequency")
-                Layout.preferredWidth: elementWidth
             }
 
             FloatSpinBox {
                 id: gain
+                width: 140
+                implicitWidth: 140
                 value: dataObjectData.gain
                 from: -90
                 to: 90
@@ -189,11 +192,12 @@ Item {
                 visible: dataObjectData.gainAvailable
 
                 tooltiptext: qsTr("gain")
-                Layout.preferredWidth: elementWidth
             }
 
             FloatSpinBox {
                 id: q
+                width: 120
+                implicitWidth: 120
                 value: dataObjectData.q
                 from: 0.1
                 to: 20
@@ -205,7 +209,6 @@ Item {
                 visible: dataObjectData.qAvailable
 
                 tooltiptext: qsTr("Q")
-                Layout.preferredWidth: elementWidth
             }
 
             Connections {
