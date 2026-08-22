@@ -164,8 +164,8 @@ Item {
 
             FloatSpinBox {
                 id: cornerFrequency
-                width: 180
-                implicitWidth: 180
+                width: 240
+                implicitWidth: 240
                 value: dataObjectData.cornerFrequency
                 from: 1
                 to: 96000
@@ -179,8 +179,8 @@ Item {
 
             FloatSpinBox {
                 id: gain
-                width: 140
-                implicitWidth: 140
+                width: 180
+                implicitWidth: 180
                 value: dataObjectData.gain
                 from: -90
                 to: 90
@@ -196,8 +196,8 @@ Item {
 
             FloatSpinBox {
                 id: q
-                width: 120
-                implicitWidth: 120
+                width: 150
+                implicitWidth: 150
                 value: dataObjectData.q
                 from: 0.1
                 to: 20
