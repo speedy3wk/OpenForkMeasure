@@ -45,7 +45,7 @@
 #include "remote/remoteclient.h"
 #include "chart/meterplot.h"
 
-#ifdef SOUNDMETER_MANUAL_QML_ELEMENTS
+#ifdef OPENFORKMEASURE_MANUAL_QML_ELEMENTS
 #include "common/recentfilesmodel.h"
 #include "generator/channelmodel.h"
 #include "model/metertablemodel.h"
@@ -100,10 +100,10 @@ int main(int argc, char *argv[])
     QFontDatabase::addApplicationFont(":/fonts/Roboto/BoldItalic.ttf");
     QFontDatabase::addApplicationFont(":/fonts/Roboto/Italic.ttf");
     QFontDatabase::addApplicationFont(":/fonts/osm.ttf");
-    QCoreApplication::setApplicationName("OpenSoundMeter");
+    QCoreApplication::setApplicationName("OpenForkMeasure");
     QCoreApplication::setApplicationVersion(APP_GIT_VERSION);
-    QCoreApplication::setOrganizationName("opensoundmeter");
-    QCoreApplication::setOrganizationDomain("opensoundmeter.com");
+    QCoreApplication::setOrganizationName("speedy3wk");
+    QCoreApplication::setOrganizationDomain("github.io");
 
     Settings settings;
     Appearance appearence(&settings);
@@ -120,40 +120,40 @@ int main(int argc, char *argv[])
     server.setSourceList(sourceList);
 
     qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
-    qmlRegisterType<Chart::VariableChart>("OpenSoundMeter", 1, 0, "VariableChart");
+    qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");
     qmlRegisterUncreatableMetaObject(Filter::staticMetaObject, "Measurement", 1, 0, "FilterFrequency",
                                      "Error: only enums");
     qmlRegisterType<Measurement>("Measurement", 1, 0, "Measurement");
-    qmlRegisterType<Union>("OpenSoundMeter", 1, 0, "UnionSource");
+    qmlRegisterType<Union>("OpenForkMeasure", 1, 0, "UnionSource");
     qmlRegisterType<Stored>("Stored", 1, 0, "Stored");
     qmlRegisterType<StandardLine>("StandardLine", 1, 0, "StandardLine");
     qmlRegisterType<SourceModel>("SourceModel", 1, 0, "SourceModel");
     qmlRegisterUncreatableType<SourceList>("SourceModel", 1, 0, "SourceList",
                                            QStringLiteral("SourceList should not be created in QML"));
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    qmlRegisterUncreatableType<Shared::Source>("OpenSoundMeter", 1, 0, "sourceShared",
+    qmlRegisterUncreatableType<Shared::Source>("OpenForkMeasure", 1, 0, "sourceShared",
                                                QStringLiteral("sourceShared should not be created in QML"));
 #else
-    qmlRegisterUncreatableType<Shared::Source>("OpenSoundMeter", 1, 0, "SourceShared",
+    qmlRegisterUncreatableType<Shared::Source>("OpenForkMeasure", 1, 0, "SourceShared",
                                                QStringLiteral("SourceShared should not be created in QML"));
 #endif
     qmlRegisterType<Settings>("Settings", 1, 0, "Settings");
-    qmlRegisterType<Appearance>("OpenSoundMeter", 1, 0, "Appearance");
-    qmlRegisterType<Notifier>("OpenSoundMeter", 1, 0, "Notifier");
-    qmlRegisterType<Chart::MeterPlot>("OpenSoundMeter", 1, 0, "MeterPlot");
-    qmlRegisterType<Source::Group>("OpenSoundMeter", 1, 0, "SourceGroup");
-#ifdef SOUNDMETER_MANUAL_QML_ELEMENTS
-    qmlRegisterType<RecentFilesModel>("OpenSoundMeterModule", 1, 0, "RecentFilesModel");
-    qmlRegisterType<GeneratorChannelModel>("OpenSoundMeterModule", 1, 0, "GeneratorChannelModel");
-    qmlRegisterType<MeterTableModel>("OpenSoundMeterModule", 1, 0, "MeterTableModel");
-    qmlRegisterType<FilterSource>("OpenSoundMeterModule", 1, 0, "FilterSource");
-    qmlRegisterType<Windowing>("OpenSoundMeterModule", 1, 0, "Windowing");
+    qmlRegisterType<Appearance>("OpenForkMeasure", 1, 0, "Appearance");
+    qmlRegisterType<Notifier>("OpenForkMeasure", 1, 0, "Notifier");
+    qmlRegisterType<Chart::MeterPlot>("OpenForkMeasure", 1, 0, "MeterPlot");
+    qmlRegisterType<Source::Group>("OpenForkMeasure", 1, 0, "SourceGroup");
+#ifdef OPENFORKMEASURE_MANUAL_QML_ELEMENTS
+    qmlRegisterType<RecentFilesModel>("OpenForkMeasureModule", 1, 0, "RecentFilesModel");
+    qmlRegisterType<GeneratorChannelModel>("OpenForkMeasureModule", 1, 0, "GeneratorChannelModel");
+    qmlRegisterType<MeterTableModel>("OpenForkMeasureModule", 1, 0, "MeterTableModel");
+    qmlRegisterType<FilterSource>("OpenForkMeasureModule", 1, 0, "FilterSource");
+    qmlRegisterType<Windowing>("OpenForkMeasureModule", 1, 0, "Windowing");
 #endif
 #ifdef Q_OS_IOS
     //replace for QQuickControls2 FileDialog:
-    qmlRegisterUncreatableMetaObject(filesystem::staticMetaObject, "OpenSoundMeter", 1, 0, "Filesystem",
+    qmlRegisterUncreatableMetaObject(filesystem::staticMetaObject, "OpenForkMeasure", 1, 0, "Filesystem",
                                      "Access to enums & flags only");
-    qmlRegisterType<filesystem::Dialog>("OpenSoundMeter", 1, 0, "FileDialog");
+    qmlRegisterType<filesystem::Dialog>("OpenForkMeasure", 1, 0, "FileDialog");
 #endif
     QQmlApplicationEngine engine;
 
@@ -175,7 +175,7 @@ int main(int argc, char *argv[])
         return -1;
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    if (qEnvironmentVariableIsSet("SOUNDMETER_PROFILE_STARTUP")) {
+    if (qEnvironmentVariableIsSet("OPENFORKMEASURE_PROFILE_STARTUP")) {
         qInfo() << "Startup QML loaded:" << startupTimer.elapsed() << "ms";
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
             QObject::connect(window, &QQuickWindow::frameSwapped, window, [startupTimer]() {

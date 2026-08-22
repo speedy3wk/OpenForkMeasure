@@ -1,5 +1,22 @@
-Please, before do any contribution, contact me for a discussion, to save your valueable time.
+# Contributing to OpenForkMeasure
 
-For now, by default, pull requests are not acepted, due to several reasons.
+Contributions are welcome through GitHub issues and pull requests.
 
-In future, it will be changed and contributing guide will be defined.
+## Before submitting a change
+
+1. Check existing issues and pull requests to avoid duplicate work.
+2. Keep changes focused and consistent with the existing code style.
+3. Add or update tests when behavior changes.
+4. Build the application and run the test suite:
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+## Pull requests
+
+Describe the problem, the chosen solution, and how the change was tested. Keep unrelated refactoring in separate pull requests.
+
+By contributing, you agree that your changes are distributed under the repository's GPL-3.0-or-later license.

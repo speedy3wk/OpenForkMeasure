@@ -245,7 +245,7 @@ bool Stored::saveTXT(const QUrl &fileName) const noexcept
         return false;
     }
     QTextStream out(&saveFile);
-    out << "Created with Open Sound Meter\n\n";
+    out << "Created with OpenForkMeasure\n\n";
 
     for (unsigned int i = 0; i < frequencyDomainSize(); ++i) {
         auto m = magnitude(i);

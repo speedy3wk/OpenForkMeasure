@@ -21,7 +21,7 @@ import QtQuick.Controls 2.13
 import QtQuick.Layouts 1.3
 import QtQuick.Controls.Material 2.12
 
-import OpenSoundMeter 1.0
+import OpenForkMeasure 1.0
 import Measurement 1.0
 import "qrc:/elements"
 

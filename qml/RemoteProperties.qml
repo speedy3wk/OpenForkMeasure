@@ -58,15 +58,6 @@ Item {
                 textFormat: Text.RichText
             }
 
-            Button {
-                text: qsTr("About remote control")
-                Layout.preferredWidth: 200
-                Material.background: parent.Material.background
-
-                onClicked:  {
-                    Qt.openUrlExternally("https://opensoundmeter.com/api");
-                }
-            }
         }
 
         RowLayout {

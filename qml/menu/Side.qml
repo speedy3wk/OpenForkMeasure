@@ -134,7 +134,7 @@ Drawer {
         anchors.fill: parent
 
         Image {
-            source: "qrc:/images/icons/white80.png"
+            source: "qrc:/images/icons/openforkmeasure-80.png"
             Layout.preferredHeight: 50
             Layout.preferredWidth: 50
             Layout.alignment: Qt.AlignCenter

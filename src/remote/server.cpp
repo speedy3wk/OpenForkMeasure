@@ -231,7 +231,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
 
     if (!targetQObject) {
         QJsonObject object;
-        object["api"]     = "Open Sound Meter";
+        object["api"]     = "OpenForkMeasure";
         object["version"] = APP_GIT_VERSION;
         object["message"] = "error";
         object["string"]  = "source not found";
@@ -241,7 +241,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
 
     if (targetQObject && message == "requestChanged") {
         QJsonObject object;
-        object["api"]     = "Open Sound Meter";
+        object["api"]     = "OpenForkMeasure";
         object["version"] = APP_GIT_VERSION;
         object["message"] = "sourceSettings";
         object["uuid"]    = sourceId.toString();
@@ -312,7 +312,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
 
     if (targetQObject && message == "update") {
         QJsonObject object;
-        object["api"]     = "Open Sound Meter";
+        object["api"]     = "OpenForkMeasure";
         object["version"] = APP_GIT_VERSION;
         object["message"] = "updated";
         object["uuid"]    = sourceId.toString();
@@ -376,7 +376,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
 
     if (source && message == "requestData") {
         QJsonObject object;
-        object["api"]     = "Open Sound Meter";
+        object["api"]     = "OpenForkMeasure";
         object["version"] = APP_GIT_VERSION;
         object["message"] = "sourceData";
         object["uuid"]    = source->uuid().toString();
@@ -459,7 +459,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
 QJsonObject Server::prepareMessage(const QString &message) const
 {
     QJsonObject object;
-    object["api"] = "Open Sound Meter";
+    object["api"] = "OpenForkMeasure";
     object["version"] = APP_GIT_VERSION;
     object["host"] = QHostInfo::localHostName();
     object["message"] = message;

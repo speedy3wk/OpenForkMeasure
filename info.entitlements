@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
    entitlements.plist
-   OpenSoundMeter
+   OpenForkMeasure
 
    Created by Pavel Smokotnin on 21.04.2021.
-   Copyright (c) 2021 Open Sound Meter. All rights reserved.
+   Retained from Open Sound Meter for the OpenForkMeasure fork.
 -->
 <plist version="1.0">
 <dict>

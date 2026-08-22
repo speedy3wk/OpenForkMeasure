@@ -19,8 +19,8 @@ import QtQuick 2.15
 import QtQuick.Layouts 1.12
 import "../" as Root
 import "../SPL" as SPL
-import OpenSoundMeter 1.0
-import OpenSoundMeterModule 1.0
+import OpenForkMeasure 1.0
+import OpenForkMeasureModule 1.0
 
 Item {
     id: control

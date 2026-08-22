@@ -23,7 +23,7 @@ import QtQuick.Controls.Material 2.13
 import "../" as Root
 import "../elements"
 import SourceModel 1.0
-import OpenSoundMeter 1.0
+import OpenForkMeasure 1.0
 
 Item {
     property var dataObject

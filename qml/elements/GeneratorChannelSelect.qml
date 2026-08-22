@@ -17,7 +17,7 @@
  */
 import QtQuick 2.15
 import QtQuick.Controls 2.15
-import OpenSoundMeterModule 1.0
+import OpenForkMeasureModule 1.0
 
 DropDown {
     id: control

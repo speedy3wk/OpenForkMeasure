@@ -23,7 +23,7 @@ import QtQuick.Layouts 1.1
 import QtQuick.Window 2.2
 import QtQuick.Dialogs
 import SourceModel 1.0
-import OpenSoundMeter 1.0
+import OpenForkMeasure 1.0
 
 import "menu" as Menu
 
@@ -44,7 +44,7 @@ ApplicationWindow {
 
     visible: true
     flags: Qt.Window
-    title: "Open Sound Meter"
+    title: "OpenForkMeasure"
     Component.onCompleted: {
         if (applicationAppearance.visibility === Appearance.FullScreen) {
             return ;
@@ -82,7 +82,7 @@ ApplicationWindow {
             return;
         }
 
-        dialog.title = qsTr("Close Open Sound Meter?")
+        dialog.title = qsTr("Close OpenForkMeasure?")
         dialog.accepted.connect(closeAccepted);
         dialog.rejected.connect(closeRejected);
         close.accepted = false;
@@ -180,7 +180,7 @@ ApplicationWindow {
         title: qsTr("Please choose a file's name")
         currentFolder: applicationWindow.homeFolder
         defaultSuffix: "osm"
-        nameFilters: ["Open Sound Meter (*.osm)"]
+        nameFilters: ["OpenForkMeasure (*.osm)"]
         onAccepted: sourceList.save(saveDialog.selectedFile);
     }
 
@@ -190,7 +190,7 @@ ApplicationWindow {
         title: qsTr("Please choose a file's name")
         currentFolder: applicationWindow.homeFolder
         defaultSuffix: "osm"
-        nameFilters: ["Open Sound Meter (*.osm)"]
+        nameFilters: ["OpenForkMeasure (*.osm)"]
         onAccepted: function() {
             applicationWindow.properiesbar.clear();
             if (!sourceList.load(openDialog.selectedFile)) {

@@ -1,6 +1,9 @@
-# SoundMeter
+# OpenForkMeasure
 
-Local, independent development fork of a cross-platform sound-system measurement application.
+OpenForkMeasure is an independent fork of [Open Sound Meter](https://github.com/psmokotnin/osm), the cross-platform sound-system measurement application created by Pavel Smokotnin.
+
+- Original author: Pavel Smokotnin
+- Fork maintainer: speedy3wk
 
 ## Platforms
 
@@ -26,10 +29,10 @@ Select Metal on Apple platforms with:
 ```sh
 cmake -S . -B build-metal -G Ninja \
 	-DCMAKE_PREFIX_PATH=/path/to/Qt \
-	-DSOUNDMETER_GRAPHICS_BACKEND=METAL
+	-DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
 ```
 
-On Apple platforms Metal is the default; pass `-DSOUNDMETER_GRAPHICS_BACKEND=OPENGL` to select OpenGL. On Windows, set `SOUNDMETER_ASIO_SDK_ROOT` to enable optional ASIO support.
+On Apple platforms Metal is the default; pass `-DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL` to select OpenGL. On Windows, set `OPENFORKMEASURE_ASIO_SDK_ROOT` to enable optional ASIO support.
 
 ## Diagnostics
 
@@ -37,13 +40,17 @@ Enable AddressSanitizer and UndefinedBehaviorSanitizer on Clang or GCC builds:
 
 ```sh
 cmake -S . -B build-sanitized -G Ninja \
-	-DSOUNDMETER_ENABLE_SANITIZERS=ON
+	-DOPENFORKMEASURE_ENABLE_SANITIZERS=ON
 cmake --build build-sanitized --target tst_math
 ctest --test-dir build-sanitized --output-on-failure
 ```
 
 See `tests/README.md` for the current DSP regression coverage.
 
+## Documentation
+
+Fork-specific technical documentation is indexed in [docs/README.md](docs/README.md).
+
 ## License
 
-GPL-3.0. See `LICENSE` and the copyright notices retained in source files.
+GPL-3.0-or-later. See `LICENSE` and the original copyright notices retained in source files.

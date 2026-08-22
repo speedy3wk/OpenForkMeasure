@@ -18,7 +18,7 @@ target_link_libraries(tst_math PRIVATE
     Qt${QT_VERSION_MAJOR}::Test
 )
 
-if(SOUNDMETER_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
+if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
     target_compile_options(tst_math PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     target_link_options(tst_math PRIVATE -fsanitize=address,undefined)
 endif()

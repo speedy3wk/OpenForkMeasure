@@ -21,8 +21,8 @@ jobs:
         run: >-
           cmake -S . -B build-qt5 -G Ninja
           -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-          -DSOUNDMETER_BUILD_TESTS=ON
-          -DSOUNDMETER_GRAPHICS_BACKEND=OPENGL
+          -DOPENFORKMEASURE_BUILD_TESTS=ON
+          -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
 
       - name: Build
         run: cmake --build build-qt5 --parallel
@@ -51,7 +51,7 @@ jobs:
           cache: true
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DSOUNDMETER_BUILD_TESTS=ON -DSOUNDMETER_GRAPHICS_BACKEND=OPENGL
+        run: cmake -S . -B build -G Ninja -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
 
       - name: Build
         run: cmake --build build --parallel
@@ -75,7 +75,7 @@ jobs:
         run: xcodebuild -downloadComponent MetalToolchain
 
       - name: Configure
-        run: cmake -S . -B build-metal -G Ninja -DSOUNDMETER_BUILD_TESTS=OFF -DSOUNDMETER_GRAPHICS_BACKEND=METAL
+        run: cmake -S . -B build-metal -G Ninja -DOPENFORKMEASURE_BUILD_TESTS=OFF -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
 
       - name: Build
         run: cmake --build build-metal --parallel
@@ -96,7 +96,7 @@ jobs:
           cache: true
 
       - name: Configure
-        run: cmake -S . -B build-sanitized -G Ninja -DSOUNDMETER_BUILD_TESTS=ON -DSOUNDMETER_ENABLE_SANITIZERS=ON
+        run: cmake -S . -B build-sanitized -G Ninja -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_ENABLE_SANITIZERS=ON
 
       - name: Build tests
         run: cmake --build build-sanitized --target tst_math --parallel
@@ -124,8 +124,8 @@ jobs:
       - name: Configure
         run: >-
           "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-ios -G Xcode
-          -DSOUNDMETER_BUILD_TESTS=OFF
-          -DSOUNDMETER_GRAPHICS_BACKEND=METAL
+          -DOPENFORKMEASURE_BUILD_TESTS=OFF
+          -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
           -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
 
       - name: Compile

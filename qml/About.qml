@@ -36,17 +36,18 @@ Popup {
         ColumnLayout {
             anchors.verticalCenter: parent.verticalCenter
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 20
+            spacing: 16
 
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: false
 
                 Image {
-                    source: "qrc:/images/icons/whitec.png"
+                    source: "qrc:/images/icons/openforkmeasure-about.png"
                     Layout.preferredHeight: 100
                     Layout.preferredWidth: 100
                     Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+                    fillMode: Image.PreserveAspectFit
                 }
 
                 Item {
@@ -63,118 +64,32 @@ Popup {
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                         Layout.fillWidth: true
                         font.pointSize: 20
-                        text: qsTr("Open Sound Meter %1").arg(appVersion)
+                        text: qsTr("OpenForkMeasure %1").arg(appVersion)
                     }
 
                     Label {
                         horizontalAlignment: Text.AlignHCenter
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                         Layout.fillWidth: true
-                        textFormat: Text.RichText
-                        text: qsTr(
-                                "<a style='color:%1' href=\"https://opensoundmeter.com\">https://opensoundmeter.com</a><br/><br/>" +
-                                "Copyright 2017 — %2  Pavel Smokotnin. <br/>" +
-                                "License: " +
-                                '<a style="color:%1" href="https://raw.githubusercontent.com/psmokotnin/osm/master/LICENSE">GPL v3.0</a>'
-                            ).arg(Material.accentColor).arg(new Date().getFullYear())
-                        onLinkActivated: Qt.openUrlExternally(link)
+                        text: qsTr("Fork maintained by speedy3wk")
                      }
                 }
             }
 
             Label {
-                text: qsTr("Distributed under <b>pay what you want</b> model")
+                text: qsTr("Based on Open Sound Meter by Pavel Smokotnin")
                 Layout.fillHeight: false
-                Layout.fillWidth: false
-                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
                 onLinkActivated: Qt.openUrlExternally(link)
             }
 
-            RowLayout {
-                Label {
-                    text: qsTr(
-                               "<a style='color:%1' href=\"https://opensoundmeter.com/about#donate\">donate</a><br/><br/>" +
-                               "<a style='color:%1' href=\"https://opensoundmeter.com/support\">user manual</a><br/>" +
-                               "<a style='color:%1' href=\"https://opensoundmeter.com/consulting\">consulting</a><br/>" +
-                               "<a style='color:%1' href=\"https://opensoundmeter.com/training\">trainings</a><br/>" +
-                               "<a style='color:%1' href=\"https://www.facebook.com/opensoundmeter/\">community</a><br/>"
-                              ).arg(Material.accentColor)
-                    textFormat: Text.RichText
-                    horizontalAlignment: Text.AlignLeft
-                    Layout.preferredWidth: 200
-                    Layout.fillHeight: false
-                    Layout.fillWidth: true
-                    onLinkActivated: Qt.openUrlExternally(link)
-                }
-
-                MouseArea {
-                    id: mouseArea1
-                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                    Layout.fillWidth: false
-                    Layout.preferredWidth: 100
-                    Layout.preferredHeight: 100
-
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked:  {
-                        Qt.openUrlExternally("https://opensoundmeter.com/qr");
-                    }
-
-                    Image {
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        source: "qrc:/images/icons/qrCode.png"
-                        anchors.rightMargin: 0
-                        anchors.bottomMargin: 0
-                        anchors.topMargin: 0
-                        fillMode: Image.PreserveAspectFit
-                        Layout.preferredHeight: 100
-                        Layout.preferredWidth: 100
-                        Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-                    }
-                }
-            }
-
             Label {
-                horizontalAlignment: Text.AlignLeft
-                verticalAlignment: Text.AlignBottom
+                text: qsTr("Licensed under GPL-3.0-or-later")
+                horizontalAlignment: Text.AlignHCenter
                 Layout.fillWidth: true
                 Layout.fillHeight: false
-                Layout.preferredHeight: 20
-            }
-
-            MouseArea {
-                id: mouseArea
-                Layout.fillWidth: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked:  {
-                    Qt.openUrlExternally("https://apps.apple.com/app/apple-store/id1552933259?pt=122681649&ct=inapp&mt=8");
-            }
-
-            Layout.preferredHeight: 40
-            Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-
-            RowLayout {
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.horizontalCenter: parent.horizontalCenter
-                Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
-
-                Label {
-                    id: foriOs
-                    text: qsTr("Open Sound Meter for iOS:")
-                    horizontalAlignment: Text.AlignRight
-                    Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-                    onLinkActivated: Qt.openUrlExternally(link)
-                }
-
-                Image {
-                    id: appstore
-                    source: "qrc:/images/icons/appstore.png"
-                    fillMode: Image.PreserveAspectFit
-                    Layout.preferredWidth: 120
-                    Layout.preferredHeight: 40
-                }
-            }
+                textFormat: Text.PlainText
             }
         }
     }

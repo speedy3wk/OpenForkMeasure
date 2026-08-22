@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=OpenForkMeasure
+Comment=FFT based application for tuning sound systems.
+Exec=OpenForkMeasure
+Icon=OpenForkMeasure
+Categories=AudioVideo;

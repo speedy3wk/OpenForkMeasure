@@ -22,7 +22,7 @@ import QtQuick.Layouts 1.15
 import QtQuick.Controls.Material 2.1
 
 import SourceModel 1.0
-import OpenSoundMeter 1.0
+import OpenForkMeasure 1.0
 
 Item {
     id: control

@@ -23,7 +23,7 @@ import QtQml.Models 2.3
 import QtQuick.Controls.Material 2.12
 
 import SourceModel 1.0
-import OpenSoundMeter 1.0
+import OpenForkMeasure 1.0
 import "elements"
 import "source"
 
@@ -233,7 +233,7 @@ Item {
 
                     Image {
                         id: logoImage
-                        source: "qrc:/images/icons/white80.png"
+                        source: "qrc:/images/icons/openforkmeasure-80.png"
                         Layout.preferredHeight: 30
                         Layout.preferredWidth: 30
                         Layout.alignment: Qt.AlignCenter

@@ -54,47 +54,9 @@ Popup {
     }
 
     function check (openonavailable) {
-        request('http://api.opensoundmeter.com/check/' + Qt.platform.os, function (o) {
-
-            if (o.readyState !== 4) { return; }
-
-            try {
-                var JsonObject = JSON.parse(o.responseText);
-                if (JsonObject.tag_name && JsonObject.tag_name !== appVersion) {
-
-                    update.text = qsTr("
-                        Your version (%3) is different then the latest release.<br/>
-                        <br/>
-                        Click <a href=\"%2\" style=\"color:%4\">here</a> to download %1.
-                    ")
-                        .arg(JsonObject.tag_name)
-                        .arg(JsonObject.html_url)
-                        .arg(appVersion)
-                        .arg(applicationWindow.accentColor)
-                    ;
-                    if (openonavailable) {
-                        popup.open();
-                    }
-                } else {
-                    update.text = qsTr("You have the latest version :)<br/>%1").arg(appVersion);
-                }
-            } catch (e) {
-                update.text = qsTr(
-                            "Error happend while checking.<br />
-                            Check your internet connection
-                ");
-            }
-        });
-    }
-
-    function request(url, callback) {
-        var xhr = new XMLHttpRequest();
-        xhr.onreadystatechange = (function(myxhr) {
-            return function() {
-                callback(myxhr);
-            }
-        })(xhr);
-        xhr.open('GET', url, true);
-        xhr.send('');
+        update.text = qsTr("Update checks are not available for this fork yet.");
+        if (openonavailable) {
+            popup.open();
+        }
     }
 }

@@ -13,7 +13,7 @@ CMake is the only supported build system. Qt 5.15 and Qt 6.8 or newer are accept
 
 ## Startup profiling
 
-Set `SOUNDMETER_PROFILE_STARTUP=1` to log elapsed time until QML is loaded and until the first frame is presented.
+Set `OPENFORKMEASURE_PROFILE_STARTUP=1` to log elapsed time until QML is loaded and until the first frame is presented.
 
 Measurements on an Apple M1 MacBook Pro with Qt 6.11.1 Release builds:
 

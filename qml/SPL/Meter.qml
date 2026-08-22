@@ -20,7 +20,7 @@ import QtQuick.Layouts 1.12
 import QtQuick.Controls 2.1
 import QtQuick.Controls.Material 2.1
 import "../" as Root
-import OpenSoundMeter 1.0;
+import OpenForkMeasure 1.0;
 
 Rectangle {
     id: control

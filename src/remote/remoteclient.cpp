@@ -535,7 +535,7 @@ void Client::requestSource(const std::shared_ptr<ItemType> &item, const QString 
     }
 
     QJsonObject object;
-    object["name"] = "Open Sound Meter";
+    object["name"] = "OpenForkMeasure";
     object["version"] = APP_GIT_VERSION;
     object["message"] = message;
     object["uuid"] = item->sourceId().toString();

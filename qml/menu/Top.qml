@@ -19,7 +19,7 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQml.Models 2.12
 import QtQuick.Controls.Material 2.1
-import OpenSoundMeterModule 1.0
+import OpenForkMeasureModule 1.0
 import "." as Compat
 
 MenuBar {
