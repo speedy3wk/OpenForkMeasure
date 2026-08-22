@@ -39,9 +39,15 @@ Item {
     property Item list : sideList
     property int colorIndex: 6;
 
+    Rectangle {
+        anchors.fill: parent
+        color: applicationAppearance.darkMode ? "#1B1C20" : "#F5F6F8"
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        spacing: 5
+        anchors.margins: 8
+        spacing: 6
 
         RowLayout {
             Layout.alignment: Qt.AlignHCenter

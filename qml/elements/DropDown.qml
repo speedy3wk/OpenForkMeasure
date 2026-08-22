@@ -18,9 +18,33 @@
 import QtQml 2.15
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Controls.Material 2.15
 
 ComboBox {
     id: control
+    implicitWidth: 140
+    implicitHeight: 44
+    leftPadding: 12
+    rightPadding: 36
+
+    function alpha(color, opacity) {
+        return Qt.rgba(color.r, color.g, color.b, opacity)
+    }
+
+    background: Rectangle {
+        radius: 4
+        color: control.down
+                             ? control.alpha(control.Material.accentColor, 0.18)
+               : control.hovered
+                                 ? control.alpha(control.Material.accentColor, 0.10)
+                                 : control.alpha(control.Material.foreground, 0.06)
+        border.width: control.activeFocus ? 1 : 0
+        border.color: control.Material.accentColor
+
+        Behavior on color {
+            ColorAnimation { duration: 100 }
+        }
+    }
 
     Connections {
         target: control.popup.exit

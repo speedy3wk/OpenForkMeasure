@@ -124,7 +124,6 @@ void GeneratorChannelModel::setList(const QStringList &data)
 
     endResetModel();
     emit listChanged();
-    emit checkedChanged();
 }
 
 void GeneratorChannelModel::check(const int &index, const bool &checked) noexcept

@@ -17,16 +17,22 @@
  */
 import QtQuick 2.7
 import QtQuick.Controls 2.12
+import QtQuick.Controls.Material 2.12
 
 Item {
     property alias stack: propertiesStack
     property var currentObject : null
     property var currentQml : null
 
+    Rectangle {
+        anchors.fill: parent
+        color: applicationAppearance.darkMode ? "#1B1C20" : "#F5F6F8"
+    }
+
     StackView {
         id: propertiesStack
         anchors.fill: parent
-        anchors.margins: 5
+        anchors.margins: 12
         initialItem: topView
 
         replaceEnter: Transition {
@@ -53,6 +59,8 @@ Item {
         Label {
             horizontalAlignment: Label.AlignHCenter
             verticalAlignment: Label.AlignVCenter
+            color: Material.hintTextColor
+            wrapMode: Text.Wrap
 
             text: qsTr("Select an item in the right bar to change its properties")
         }

@@ -191,7 +191,7 @@ void GeneratorThread::setEvenPolarity(bool evenPolarity)
 
 void GeneratorThread::validateChannels()
 {
-    if (enabled() && m_channels.size() == 0) {
+    if (enabled() && channels().isEmpty()) {
         emit Notifier::getInstance()->newMessage("Generator", "Output channels are not set");
     }
 }
@@ -204,11 +204,14 @@ QSet<int> GeneratorThread::channels() const
 
 void GeneratorThread::setChannels(const QSet<int> &channels)
 {
-    if (m_channels != channels) {
+    {
         std::lock_guard guard(m_channelsMutex);
+        if (m_channels == channels) {
+            return;
+        }
         m_channels = channels;
-        emit channelsChanged(m_channels);
     }
+    emit channelsChanged(channels);
 }
 QVariant GeneratorThread::getAvailableTypes() const
 {

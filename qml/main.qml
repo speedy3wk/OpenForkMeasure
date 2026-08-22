@@ -26,6 +26,7 @@ import SourceModel 1.0
 import OpenForkMeasure 1.0
 
 import "menu" as Menu
+import "elements" as Elements
 
 ApplicationWindow {
     id:applicationWindow
@@ -109,35 +110,38 @@ ApplicationWindow {
 
     menuBar: (applicationAppearance.showMenuBar ? topMenu : null)
 
-    GridLayout {
+    SplitView {
         anchors.fill: parent
-        flow: Qt.LeftToRight
-        columns: 2
-        columnSpacing: 0
-        rowSpacing: 0
+        orientation: Qt.Horizontal
+        handle: Elements.ResizeHandle { vertical: true }
 
-        //Charts area
-        Charts {
-            id: charts
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+        SplitView {
+            id: workspaceSplit
+            orientation: Qt.Vertical
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: 480
+            handle: Elements.ResizeHandle {}
+
+            Charts {
+                id: charts
+                SplitView.fillHeight: true
+                SplitView.minimumHeight: 300
+            }
+
+            PropetiesBar {
+                id: bottomtab
+                SplitView.minimumHeight: 140
+                SplitView.preferredHeight: 180
+                SplitView.maximumHeight: Math.max(180, workspaceSplit.height * 0.55)
+            }
         }
 
         SideBar {
             id: righttab
-            Layout.fillHeight: true
-            Layout.rowSpan: applicationWindow.narrowWindow ? 1 : 2
-            width: 200
+            SplitView.minimumWidth: 240
+            SplitView.preferredWidth: 280
+            SplitView.maximumWidth: Math.min(440, applicationWindow.width * 0.45)
         }
-
-        //Properties area
-        PropetiesBar {
-            id: bottomtab
-            height: 120
-            Layout.fillWidth: true
-            Layout.columnSpan: applicationWindow.narrowWindow ? 2 : 1
-        }
-
     }
 
     About {

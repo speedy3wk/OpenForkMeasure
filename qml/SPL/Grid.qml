@@ -30,8 +30,8 @@ Item {
     TableView{
         id: view
         anchors.fill: parent
-        columnSpacing: 2
-        rowSpacing: 2
+        columnSpacing: 6
+        rowSpacing: 6
         clip: false
         reuseItems: true
 

@@ -30,19 +30,30 @@ Item {
     id: measurementProperties
     property var dataObject
     property var dataObjectData : dataObject.data
-    readonly property int elementWidth: width / 9
-    readonly property int spinboxWidth: width / 14
+    readonly property int elementWidth: 132
+    readonly property int spinboxWidth: 92
+    readonly property int controlHeight: 44
     readonly property bool isLocal : dataObjectData.objectName === "Measurement"
 
-    ColumnLayout {
-        spacing: 0
+    ScrollView {
+        id: settingsScroll
         anchors.fill: parent
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-        RowLayout {
+        ColumnLayout {
+            width: settingsScroll.availableWidth
+            spacing: 8
+
+            Flow {
+                spacing: 8
+                Layout.fillWidth: true
+                Layout.preferredHeight: childrenRect.height
 
             DropDown {
                 id: averageType
-                Layout.preferredWidth: elementWidth
+                width: elementWidth
+                height: controlHeight
                 model: ["off", "LPF", "FIFO"]
                 currentIndex: dataObjectData.averageType
                 ToolTip.visible: hovered
@@ -51,7 +62,8 @@ Item {
             }
 
             SelectableSpinBox {
-                Layout.preferredWidth: elementWidth
+                width: elementWidth
+                height: controlHeight
                 value: dataObjectData.average
                 from: 1
                 to: 100
@@ -65,7 +77,8 @@ Item {
             }
 
             DropDown {
-                Layout.preferredWidth: elementWidth
+                width: elementWidth
+                height: controlHeight
                 model: [ "0.25Hz", "0.5Hz", "1Hz" ]
                 currentIndex: dataObjectData.filtersFrequency
                 onCurrentIndexChanged: dataObjectData.filtersFrequency = currentIndex;
@@ -77,17 +90,30 @@ Item {
             }
 
             Rectangle {
-                Layout.preferredWidth: elementWidth
+                width: elementWidth
+                height: controlHeight
+                color: "transparent"
                 visible: dataObjectData.averageType === Measurement.OFF;
             }
 
             Button {
-                text: "+/–"
+                text: "Ø"
                 checkable: true
                 checked: dataObjectData.polarity
                 onCheckedChanged: dataObjectData.polarity = checked
-                Layout.preferredWidth: (elementWidth - 5) / 2
-                Material.background: parent.Material.background
+                width: 48
+                height: controlHeight
+                padding: 0
+                flat: true
+                font.pixelSize: 17
+                background: Rectangle {
+                    radius: 4
+                    color: parent.checked
+                           ? measurementProperties.alpha(parent.Material.accentColor, 0.22)
+                           : parent.hovered
+                             ? measurementProperties.alpha(parent.Material.accentColor, 0.10)
+                             : measurementProperties.alpha(parent.Material.foreground, 0.06)
+                }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("inverse polarity at measurement chanel")
@@ -97,8 +123,17 @@ Item {
                 font.family: "Osm"
                 text: "\ue808"
                 onClicked: dataObjectData.resetAverage()
-                Layout.preferredWidth: (elementWidth - 5) / 2
-                Material.background: parent.Material.background
+                width: 48
+                height: controlHeight
+                padding: 0
+                flat: true
+                font.pixelSize: 18
+                background: Rectangle {
+                    radius: 4
+                    color: parent.hovered
+                           ? measurementProperties.alpha(parent.Material.accentColor, 0.10)
+                           : measurementProperties.alpha(parent.Material.foreground, 0.06)
+                }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("reset buffers")
@@ -106,8 +141,8 @@ Item {
 
             Item {
                 id: calibartionGroup
-                Layout.preferredWidth: elementWidth
-                Layout.fillHeight: true
+                width: 140
+                height: controlHeight
 
                 CheckBox {
                     id: calibrateOn
@@ -116,6 +151,7 @@ Item {
                     Layout.maximumWidth: elementWidth - 30
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
+                    anchors.right: calibrationFileButton.left
                     checked: isLocal ? dataObjectData.calibration : false
                     onCheckStateChanged: {
                         if (checked) {
@@ -143,14 +179,17 @@ Item {
                     }
                 }
                 Button {
+                    id: calibrationFileButton
                     enabled: isLocal
-                    implicitWidth: 30
+                    width: 32
+                    height: 32
+                    padding: 0
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: calibrateOn.right
-                    anchors.leftMargin: -10
+                    anchors.right: parent.right
                     flat: true
                     spacing: 0
-                    text: "..."
+                    text: "…"
+                    font.pixelSize: 18
                     onClicked: {openCalibrationFileDialog.open();}
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("open calibration file")
@@ -176,9 +215,8 @@ Item {
 
             ColorPicker {
                 id: colorPicker
-                Layout.preferredWidth: 25
-                Layout.preferredHeight: 25
-                Layout.margins: 0
+                width: 32
+                height: 32
 
                 onColorChanged: {
                     dataObjectData.color = color
@@ -194,18 +232,13 @@ Item {
             NameField {
                 id:titleField
                 target: dataObject
-                Layout.preferredWidth: elementWidth - 25
-                Layout.minimumWidth: 100
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
+                width: 150
+                height: controlHeight
             }
 
             FloatSpinBox {
                 id: offsetSpinBox
-                Layout.preferredWidth: spinboxWidth
+                width: spinboxWidth
                 value: dataObjectData.offset
                 from: -90
                 to: 90
@@ -214,13 +247,12 @@ Item {
                 indicators: false
                 onValueChanged: dataObjectData.offset = value
                 tooltiptext: qsTr("reference offset")
-                implicitHeight: titleField.implicitHeight
-                Layout.alignment: Qt.AlignVCenter
+                height: controlHeight
             }
 
             FloatSpinBox {
                 id: gainSpinBox
-                Layout.preferredWidth: spinboxWidth
+                width: spinboxWidth
                 value: dataObjectData.gain
                 from: -90
                 to: 90
@@ -229,12 +261,13 @@ Item {
                 indicators: false
                 onValueChanged: dataObjectData.gain = value
                 tooltiptext: qsTr("gain")
-                implicitHeight: titleField.implicitHeight
-                Layout.alignment: Qt.AlignVCenter
+                height: controlHeight
             }
 
             Button {
                 text: qsTr("94 dB");
+                width: 86
+                height: controlHeight
                 onClicked: {
                     dataObjectData.applyAutoGain(94 - 140);
                     gainSpinBox.value = dataObjectData.gain;
@@ -246,16 +279,17 @@ Item {
 
             SelectableSpinBox {
                 id: delaySpin
-                Layout.alignment: Qt.AlignVCenter
-                Layout.preferredWidth: spinboxWidth
+                width: 112
+                height: controlHeight
                 value: dataObjectData.delay
-                implicitHeight: titleField.implicitHeight
                 from: -96000
                 to: 96000
                 editable: true
                 spacing: 0
-                down.indicator.width: 0
-                up.indicator.width: 0
+                leftPadding: 10
+                rightPadding: 10
+                down.indicator.visible: false
+                up.indicator.visible: false
                 onValueChanged: dataObjectData.delay = value
 
                 textFromValue: function(value, locale) {
@@ -277,7 +311,11 @@ Item {
                 onClicked: {
                     delaySpin.value = dataObjectData.estimated;
                 }
-                implicitWidth: 75
+                width: 112
+                height: controlHeight
+                leftPadding: 8
+                rightPadding: 8
+                font.pixelSize: 13
 
                 font.capitalization: Font.AllLowercase
                 ToolTip.visible: hovered
@@ -285,8 +323,10 @@ Item {
             }
         }
 
-        RowLayout {
-            Layout.fillWidth: true
+            Flow {
+                spacing: 8
+                Layout.fillWidth: true
+                Layout.preferredHeight: childrenRect.height
 
             DropDown {
                 id: modeSelect
@@ -296,7 +336,8 @@ Item {
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Transfrom mode")
                 onCurrentIndexChanged: dataObjectData.mode = currentIndex;
-                Layout.preferredWidth: elementWidth
+                width: elementWidth
+                height: controlHeight
             }
 
             DropDown {
@@ -306,7 +347,8 @@ Item {
                 onCurrentIndexChanged: dataObjectData.window = currentIndex
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("window function")
-                Layout.preferredWidth: elementWidth
+                width: elementWidth
+                height: controlHeight
             }
 
             DropDown {
@@ -316,7 +358,8 @@ Item {
                 onCurrentIndexChanged: dataObjectData.inputFilter = currentIndex
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("apply filter on M input")
-                Layout.preferredWidth: elementWidth
+                width: elementWidth
+                height: controlHeight
             }
 
             DropDown {
@@ -327,7 +370,8 @@ Item {
                 displayText: "M: " + currentText
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("measurement chanel number")
-                Layout.preferredWidth: elementWidth
+                width: elementWidth
+                height: controlHeight
             }
 
             DropDown {
@@ -338,13 +382,15 @@ Item {
                 displayText: "R: " + currentText
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("reference chanel number")
-                Layout.preferredWidth: elementWidth
+                width: elementWidth
+                height: controlHeight
             }
 
             DropDown {
                 id: deviceSelect
                 enabled: isLocal
-                Layout.fillWidth: true
+                width: Math.max(240, Math.min(360, measurementProperties.width * 0.32))
+                height: controlHeight
                 model: DeviceModel {
                     id: deviceModel
                     scope: DeviceModel.InputOnly
@@ -387,6 +433,8 @@ Item {
 
             Button {
                 text: qsTr("Store");
+                width: 86
+                height: controlHeight
                 onClicked: measurementProperties.store()
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("store current measurement")
@@ -404,8 +452,13 @@ Item {
                     delaySpin.value = dataObjectData.estimated;
                 }
             }
+            }
         }
-    }//ColumnLayout
+    }
+
+    function alpha(color, opacity) {
+        return Qt.rgba(color.r, color.g, color.b, opacity)
+    }
 
     function store() {
         var stored = dataObjectData.store();

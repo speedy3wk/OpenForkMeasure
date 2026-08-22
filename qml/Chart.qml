@@ -378,6 +378,7 @@ Item {
     SPL.Grid {
         enabled: chart.type == "Numeric"
         visible: chart.type == "Numeric"
+        anchors.topMargin: 44
 
         Component.onCompleted: {
             settings = chartview.settings;

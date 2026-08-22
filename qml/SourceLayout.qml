@@ -250,17 +250,24 @@ ListView {
                     font.family: "Osm"
                     text: "\uf24d"
                     anchors.right: spacer.left
-                    anchors.top: parent.top
+                    anchors.verticalCenter: parent.verticalCenter
                     flat: true
-                    font.pixelSize: 14
-                    rightPadding: 4
-                    leftPadding: 4
+                    width: 32
+                    height: 32
+                    padding: 0
+                    z: 3
+                    font.pixelSize: 16
                     visible: (dragArea.source && dragArea.source.data ? dragArea.source.data.cloneable : false)
                     onClicked: {
                         sources.cloneItem(dragArea.source);
                     }
                     background: Rectangle {
-                        color: "transparent"
+                        radius: 4
+                        color: cloneButton.down
+                               ? Qt.rgba(cloneButton.Material.accentColor.r, cloneButton.Material.accentColor.g, cloneButton.Material.accentColor.b, 0.22)
+                               : cloneButton.hovered
+                                 ? Qt.rgba(cloneButton.Material.accentColor.r, cloneButton.Material.accentColor.g, cloneButton.Material.accentColor.b, 0.12)
+                                 : "transparent"
                     }
                 }
 
@@ -280,11 +287,13 @@ ListView {
                     font.family: "Osm"
                     text: "\ue801"
                     anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.verticalCenter: parent.verticalCenter
                     flat: true
-                    font.pixelSize: 14
-                    rightPadding: 4
-                    leftPadding: 4
+                    width: 32
+                    height: 32
+                    padding: 0
+                    z: 3
+                    font.pixelSize: 16
                     onClicked: {
                         applicationWindow.dialog.accepted.connect(deleteModel);
                         applicationWindow.dialog.rejected.connect(freeDialog);
@@ -303,7 +312,12 @@ ListView {
                         applicationWindow.dialog.rejected.disconnect(freeDialog);
                     }
                     background: Rectangle {
-                        color: "transparent"
+                        radius: 4
+                        color: deleteButton.down
+                               ? "#40EF5350"
+                               : deleteButton.hovered
+                                 ? "#24EF5350"
+                                 : "transparent"
                     }
                 }
 

@@ -18,6 +18,7 @@
 import QtQuick 2.7
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.3
+import "elements" as Elements
 
 Item {
     id: chartsLayout
@@ -88,11 +89,7 @@ Item {
              }
          }
 
-         SystemPalette { id: pal }
-         handle: Rectangle {
-             implicitHeight: 1
-             color: Qt.darker(pal.window, 1.5)
-
+         handle: Elements.ResizeHandle {
              MouseArea {
                  anchors.fill: parent
                  propagateComposedEvents: true

@@ -26,8 +26,9 @@ Rectangle {
     id: control
     property MeterPlot dataSource
     property var gridRef
-    border.color: "grey"
-    color: applicationWindow.backgroundColor
+    border.width: 1
+    border.color: applicationAppearance.darkMode ? "#34363D" : "#D9DCE2"
+    color: applicationAppearance.darkMode ? "#1B1C20" : "#F5F6F8"
 
     ColumnLayout {
         id: meter
