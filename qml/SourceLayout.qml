@@ -214,7 +214,6 @@ ListView {
                     id: loaded
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.rightMargin: 76
                     property var modelData: dragArea.source
                     property bool modelHighlight: index == sideList.currentIndex
                     sourceComponent: {

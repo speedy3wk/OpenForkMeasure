@@ -184,8 +184,9 @@ Item {
 
         FloatSpinBox {
             id:threshold
-            width: 160
-            implicitWidth: 160
+            width: 200
+            implicitWidth: 200
+            fontSize: 14
             min: 0.0
             max: dataObject.ymax
             step: 0.05

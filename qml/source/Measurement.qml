@@ -54,6 +54,8 @@ Item {
 
             Label {
                 Layout.fillWidth: true
+                rightPadding: 76
+                elide: Text.ElideRight
                 font.bold: highlight
                 text:  (dataModelData ? dataModelData.name : "")
             }
