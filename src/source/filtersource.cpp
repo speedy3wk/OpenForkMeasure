@@ -28,9 +28,9 @@ FilterSource::FilterSource(QObject *parent) : Abstract::Source(parent), Meta::Fi
     connect(this, &FilterSource::typeChanged, this, &FilterSource::update);
     connect(this, &FilterSource::modeChanged, this, &FilterSource::update);
     connect(this, &FilterSource::orderChanged, this, &FilterSource::update);
-    connect(this, &FilterSource::gainChanged, this, &FilterSource::update);
+    connect(this, &FilterSource::gainChanged, this, &FilterSource::requestUpdate);
     connect(this, &FilterSource::qChanged, this, &FilterSource::update);
-    connect(this, &FilterSource::cornerFrequencyChanged, this, &FilterSource::update);
+    connect(this, &FilterSource::cornerFrequencyChanged, this, &FilterSource::requestUpdate);
     connect(this, &FilterSource::sampleRateChanged, this, &FilterSource::update);
     connect(this, &FilterSource::polarityChanged, this, &FilterSource::update);
     connect(this, &FilterSource::delayChanged, this, &FilterSource::update);
@@ -104,6 +104,32 @@ Shared::Source FilterSource::store()
     store->build( *this );
     store->autoName(name());
     return { store };
+}
+
+void FilterSource::setResponse(float frequency, float gain)
+{
+    const bool frequencyChanged = !qFuzzyCompare(cornerFrequency(), frequency);
+    const bool gainChanged = !qFuzzyCompare(this->gain(), gain);
+    if (!frequencyChanged && !gainChanged) {
+        return;
+    }
+
+    m_batchingResponse = true;
+    if (frequencyChanged) {
+        setCornerFrequency(frequency);
+    }
+    if (gainChanged) {
+        setGain(gain);
+    }
+    m_batchingResponse = false;
+    update();
+}
+
+void FilterSource::requestUpdate()
+{
+    if (!m_batchingResponse) {
+        update();
+    }
 }
 
 void FilterSource::update()

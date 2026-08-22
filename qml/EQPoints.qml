@@ -39,6 +39,36 @@ Item {
             property var filterData : model.source
             property point beginDrag
             property bool caught: false
+            property real pendingFrequency: 1000
+            property real pendingGain: 0
+            property bool responsePending: false
+
+            function captureResponse() {
+                pendingGain = plot.y2v(eqpoint.y + height / 2)
+                pendingFrequency = plot.x2v(eqpoint.x + width / 2)
+                responsePending = true
+            }
+
+            function queueResponse() {
+                captureResponse()
+                if (!responseTimer.running) {
+                    responseTimer.start()
+                }
+            }
+
+            function flushResponse() {
+                if (responsePending && filterData && filterData.data) {
+                    responsePending = false
+                    filterData.data.setResponse(pendingFrequency, pendingGain)
+                }
+            }
+
+            Timer {
+                id: responseTimer
+                interval: 16
+                onTriggered: eqpoint.flushResponse()
+            }
+
             function updateCoordinates() {
                 if (!mouseArea.drag.active) {
                     x = plot.v2x(filterData && filterData.data ? filterData.data.cornerFrequency : 1000) - width/2;
@@ -129,6 +159,9 @@ Item {
                     applicationWindow.properiesbar.open(filterData, "qrc:/source/FilterProperties.qml");
                 }
                 onReleased:{
+                    responseTimer.stop()
+                    eqpoint.captureResponse()
+                    eqpoint.flushResponse()
                     mouseArea.cursorShape = Qt.OpenHandCursor
                 }
                 onDoubleClicked:{
@@ -141,8 +174,7 @@ Item {
                 }
                 onPositionChanged: function (event) {
                     if (eqpoint.filterData && eqpoint.filterData.data) {
-                        eqpoint.filterData.data.gain             = plot.y2v(eqpoint.y + height/2);
-                        eqpoint.filterData.data.cornerFrequency  = plot.x2v(eqpoint.x + width/2);
+                        eqpoint.queueResponse()
                     }
                 }
                 onWheel: function(event) {

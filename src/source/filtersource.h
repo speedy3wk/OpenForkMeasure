@@ -56,6 +56,7 @@ public:
     void fromJSON(QJsonObject data, const SourceList * = nullptr) noexcept override;
 
     Q_INVOKABLE Shared::Source store()  override;
+    Q_INVOKABLE void setResponse(float frequency, float gain);
 
     bool autoName() const;
     void setAutoName(bool newAutoName);
@@ -74,6 +75,7 @@ signals:
     void limitedChanged(bool) override;
 
 private slots:
+    void requestUpdate();
     void update();
     void applyAutoName();
 
@@ -93,6 +95,7 @@ private:
     Complex LinkwitzRiley(bool hpf, const Complex &s) const;
 
     bool m_autoName;
+    bool m_batchingResponse = false;
     FourierTransform m_dataFT, m_inverse;
 };
 
