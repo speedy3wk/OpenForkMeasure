@@ -184,13 +184,14 @@ Item {
 
         FloatSpinBox {
             id:threshold
+            width: 160
+            implicitWidth: 160
             min: 0.0
             max: dataObject.ymax
             step: 0.05
             value: dataObject.threshold
             tooltiptext: qsTr("coherence threshold")
             onValueChanged: dataObject.threshold = value
-            Layout.fillWidth: true
         }
 
         ResponsiveFlow {

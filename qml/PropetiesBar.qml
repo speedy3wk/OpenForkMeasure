@@ -61,6 +61,8 @@ Item {
             verticalAlignment: Label.AlignVCenter
             color: Material.hintTextColor
             wrapMode: Text.Wrap
+            font.pixelSize: 13
+            font.weight: Font.Light
 
             text: qsTr("Select an item in the right bar to change its properties")
         }

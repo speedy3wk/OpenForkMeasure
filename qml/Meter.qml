@@ -21,7 +21,7 @@ import QtQuick.Controls.Material 2.2
 
 ProgressBar {
     id:meter
-    implicitWidth: parent.width
+    implicitWidth: 120
     property real dBV
     property real peak
     property real yellowLevel : 0.75    //-22dB

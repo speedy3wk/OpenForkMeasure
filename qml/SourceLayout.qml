@@ -35,7 +35,7 @@ ListView {
     Component {
         id: measurementDelegate
         Measurement {
-            width: sideList.width
+            width: loaded.width
             dataModel: modelData
             highlight: modelHighlight
         }
@@ -43,7 +43,7 @@ ListView {
     Component {
         id: storedDelegate
         Stored {
-            width: sideList.width
+            width: loaded.width
             dataModel: modelData
             highlight: modelHighlight
         }
@@ -51,7 +51,7 @@ ListView {
     Component {
         id: unionDelegate
         Union {
-            width: sideList.width
+            width: loaded.width
             dataModel: modelData
             highlight: modelHighlight
         }
@@ -59,7 +59,7 @@ ListView {
     Component {
         id: standardLineDelegate
         StandardLine {
-            width: sideList.width
+            width: loaded.width
             dataModel: modelData
             highlight: modelHighlight
         }
@@ -67,7 +67,7 @@ ListView {
     Component {
         id: filterDelegate
         Filter {
-            width: sideList.width
+            width: loaded.width
             dataModel: modelData
             highlight: modelHighlight
         }
@@ -75,7 +75,7 @@ ListView {
     Component {
         id: equalizerDelegate
         Equalizer {
-            width: sideList.width
+            width: loaded.width
             dataModel: modelData
             highlight: modelHighlight
         }
@@ -83,7 +83,7 @@ ListView {
     Component {
         id: windowingDelegate
         Windowing {
-            width: sideList.width
+            width: loaded.width
             dataModel: modelData
             highlight: modelHighlight
         }
@@ -91,7 +91,7 @@ ListView {
     Component {
         id: groupDelegate
         Group {
-            width: sideList.width
+            width: loaded.width
             dataModel: modelData
             highlight: modelHighlight
         }
@@ -100,7 +100,7 @@ ListView {
     Component {
         id: remoteItemDelegate
         RemoteItem {
-            width: sideList.width
+            width: loaded.width
             dataModel: modelData
             highlight: modelHighlight
         }
@@ -212,6 +212,9 @@ ListView {
 
                 Loader {
                     id: loaded
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.rightMargin: 76
                     property var modelData: dragArea.source
                     property bool modelHighlight: index == sideList.currentIndex
                     sourceComponent: {

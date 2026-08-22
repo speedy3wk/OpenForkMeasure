@@ -22,12 +22,18 @@ import QtQuick.Controls.Material 2.1
 import "elements"
 
 Item {
+    id: targetTraceProperties
     readonly property int elementWidth: width / (targetTraceModel.size() * 2)
 
-    ColumnLayout {
+    ScrollView {
+        id: targetTraceScroll
         anchors.fill: parent
-        spacing: 0
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
+        ColumnLayout {
+        width: targetTraceScroll.availableWidth
+        spacing: 8
 
         ResponsiveFlow {
             Layout.alignment: Qt.AlignTop
@@ -136,6 +142,7 @@ Item {
                 }
             }
         }
+    }
     }
 
 }

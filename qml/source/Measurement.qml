@@ -61,13 +61,13 @@ Item {
             Meter {
                 dBV: (dataModelData ? dataModelData.level : 0)
                 peak:(dataModelData ? dataModelData.measurementPeak : 0)
-                width: parent.width
+                Layout.fillWidth: true
             }
 
             Meter {
                 dBV: (dataModelData ? dataModelData.referenceLevel : 0)
                 peak:(dataModelData ? dataModelData.referencePeak : 0)
-                width: parent.width
+                Layout.fillWidth: true
             }
         }
 

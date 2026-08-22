@@ -26,12 +26,20 @@ import OpenForkMeasure 1.0
 import "qrc:/elements"
 
 Item {
+    id: unionProperties
     property var dataObject
     property var dataObjectData : dataObject.data
 
-    ColumnLayout {
+    ScrollView {
+        id: unionScroll
         spacing: 0
         anchors.fill: parent
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+        ColumnLayout {
+        width: unionScroll.availableWidth
+        spacing: 8
 
         ResponsiveFlow {
 
@@ -145,5 +153,6 @@ Item {
                 }
             }
         }
+    }
     }
 }
