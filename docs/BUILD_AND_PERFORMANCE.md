@@ -11,6 +11,18 @@
 
 CMake is the only supported build system. Qt 5.15 and Qt 6.8 or newer are accepted by CMake; Qt 6 is the runtime and release target.
 
+## Portable macOS bundle
+
+The application bundle produced by the normal build is for local development and may reference the Qt installation used to build it. Do not copy that bundle to another Mac.
+
+Create a self-contained, ad-hoc-signed bundle and transfer-safe ZIP with:
+
+```sh
+cmake --build build-metal --target OpenForkMeasureDeploy
+```
+
+Distribute `build-metal/deploy/OpenForkMeasure-macOS.zip`. The archive contains the required Qt frameworks, platform plug-ins, and QML modules, including `Qt5Compat.GraphicalEffects`. A public release still requires Developer ID signing and Apple notarization to avoid Gatekeeper warnings.
+
 ## Startup profiling
 
 Set `OPENFORKMEASURE_PROFILE_STARTUP=1` to log elapsed time until QML is loaded and until the first frame is presented.

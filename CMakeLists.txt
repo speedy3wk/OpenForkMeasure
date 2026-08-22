@@ -187,6 +187,39 @@ if(APPLE AND NOT IOS)
         "-framework CoreAudio"
         "-framework CoreFoundation"
     )
+
+    get_target_property(OPENFORKMEASURE_QMAKE_EXECUTABLE Qt${QT_VERSION_MAJOR}::qmake IMPORTED_LOCATION)
+    get_filename_component(OPENFORKMEASURE_QT_BIN_DIR "${OPENFORKMEASURE_QMAKE_EXECUTABLE}" DIRECTORY)
+    find_program(OPENFORKMEASURE_MACDEPLOYQT_EXECUTABLE macdeployqt
+        HINTS "${OPENFORKMEASURE_QT_BIN_DIR}"
+        NO_DEFAULT_PATH
+        REQUIRED
+    )
+    set(OPENFORKMEASURE_DEPLOY_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/deploy")
+    set(OPENFORKMEASURE_DEPLOY_BUNDLE "${OPENFORKMEASURE_DEPLOY_DIRECTORY}/OpenForkMeasure.app")
+    set(OPENFORKMEASURE_DEPLOY_ARCHIVE "${OPENFORKMEASURE_DEPLOY_DIRECTORY}/OpenForkMeasure-macOS.zip")
+    add_custom_target(OpenForkMeasureDeploy
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${OPENFORKMEASURE_DEPLOY_BUNDLE}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${OPENFORKMEASURE_DEPLOY_ARCHIVE}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${OPENFORKMEASURE_DEPLOY_DIRECTORY}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "$<TARGET_BUNDLE_DIR:OpenForkMeasure>"
+            "${OPENFORKMEASURE_DEPLOY_BUNDLE}"
+        COMMAND "${OPENFORKMEASURE_MACDEPLOYQT_EXECUTABLE}"
+            "${OPENFORKMEASURE_DEPLOY_BUNDLE}"
+            "-qmldir=${CMAKE_CURRENT_SOURCE_DIR}/qml"
+            -always-overwrite
+        COMMAND "${CMAKE_COMMAND}"
+            "-DBUNDLE_EXECUTABLE=${OPENFORKMEASURE_DEPLOY_BUNDLE}/Contents/MacOS/OpenForkMeasure"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrepareMacOSBundle.cmake"
+        COMMAND codesign --force --deep --sign - "${OPENFORKMEASURE_DEPLOY_BUNDLE}"
+        COMMAND /usr/bin/ditto -c -k --sequesterRsrc --keepParent
+            "${OPENFORKMEASURE_DEPLOY_BUNDLE}"
+            "${OPENFORKMEASURE_DEPLOY_ARCHIVE}"
+        DEPENDS OpenForkMeasure
+        COMMENT "Creating self-contained macOS application bundle and archive"
+        VERBATIM
+    )
 elseif(IOS)
     target_link_libraries(OpenForkMeasure PRIVATE "-framework AVFoundation")
     set_target_properties(OpenForkMeasure PROPERTIES
