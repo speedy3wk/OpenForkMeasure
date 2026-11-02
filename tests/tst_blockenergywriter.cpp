@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QDateTime>
 #include <QDir>
 #include <QTemporaryDir>
 #include <array>
@@ -49,6 +50,34 @@ class BlockEnergyWriterTest : public QObject
     Q_OBJECT
 
 private slots:
+    void halfHourBoundariesSplitInputBlocksAtSamplePositions()
+    {
+        QTemporaryDir directory;
+        const auto configuration = format();
+        TimeSeriesArchive archive(directory.path(), configuration);
+        QVERIFY(archive.open());
+        BlockEnergyWriter writer(archive, 0, 2, 128, std::nullopt, 0, true, QTimeZone::UTC);
+        auto value = block(0);
+        value.frameCount = 64;
+        value.interleaved.resize(128, 0.25f);
+        value.timing.utcStartMs = QDateTime(QDate(2025, 1, 1), QTime(11, 59, 59, 999),
+                                            QTimeZone::UTC).toMSecsSinceEpoch();
+        QVERIFY(writer.bufferBlock(value));
+        QVERIFY(writer.flush());
+        const auto intervals = readChunk(directory.path()).intervals;
+        QCOMPARE(intervals.size(), 2);
+        QCOMPARE(intervals.at(0).sampleCount, quint64(48));
+        QCOMPARE(intervals.at(1).sampleCount, quint64(16));
+        QCOMPARE(intervals.at(1).firstSample, quint64(48));
+        QCOMPARE(intervals.at(1).utcStartMs, value.timing.utcStartMs + 1);
+        QJsonArray windows;
+        QString error;
+        QVERIFY2(archive.halfHourLeqA(QTimeZone::UTC, windows, error), qPrintable(error));
+        QCOMPARE(windows.size(), 2);
+        QVERIFY(!windows.at(0).toObject().value("complete").toBool());
+        QVERIFY(!windows.at(1).toObject().value("complete").toBool());
+    }
+
     void continuousLevelsMatchDirectDspAcrossChannelsAndArchiveFlushes()
     {
         QTemporaryDir directory;

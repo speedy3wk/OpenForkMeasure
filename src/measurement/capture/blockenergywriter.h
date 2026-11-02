@@ -6,6 +6,7 @@
 #include "measurement/dsp/zleveldetector.h"
 #include "measurement/dsp/fieldcheckaccumulator.h"
 #include "measurement/storage/timeseriesarchive.h"
+#include <QTimeZone>
 
 namespace soundlevel {
 
@@ -15,6 +16,7 @@ struct InputLevelSnapshot
     LevelResult levels;
     LevelResult a;
     LevelResult c;
+    double shortLeqADb;
 };
 
 class BlockEnergyWriter
@@ -22,7 +24,10 @@ class BlockEnergyWriter
 public:
     BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int channel, unsigned int channelCount,
                       quint32 maximumBufferedIntervals = 128,
-                      const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt);
+                      const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt,
+                      unsigned int shortLeqWindowMinutes = 0,
+                      bool alignIntervalsToHalfHour = false,
+                      const QTimeZone &timeZone = QTimeZone::systemTimeZone());
     ~BlockEnergyWriter();
     BlockEnergyWriter(const BlockEnergyWriter &) = delete;
     BlockEnergyWriter &operator=(const BlockEnergyWriter &) = delete;
@@ -48,6 +53,8 @@ private:
     LevelDetector m_levels;
     LevelDetector m_a;
     LevelDetector m_c;
+    QTimeZone m_timeZone;
+    bool m_alignIntervalsToHalfHour;
     std::unique_ptr<FieldCheckAccumulator> m_fieldCheck;
     QVector<EnergyInterval> m_pending;
     std::vector<float> m_channelSamples;

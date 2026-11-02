@@ -10,6 +10,7 @@
 #include <QSaveFile>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QMap>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -18,11 +19,12 @@
 namespace soundlevel {
 namespace {
 
-constexpr quint16 SchemaVersion = 3;
+constexpr quint16 SchemaVersion = 4;
 constexpr qsizetype HeaderSize = 98;
 constexpr qsizetype LegacyIntervalSize = 68;
 constexpr qsizetype TimeResponseIntervalSize = 104;
-constexpr qsizetype IntervalSize = 208;
+constexpr qsizetype LegacyWeightedIntervalSize = 208;
+constexpr qsizetype IntervalSize = 224;
 constexpr qsizetype DigestSize = 32;
 constexpr char Magic[] = "OFMSLTS";
 constexpr qsizetype MaximumClosureBytes = 1024 * 1024;
@@ -72,6 +74,17 @@ bool validTimeResponse(const EnergyInterval &interval)
             !(interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)) &&
             interval.zFastSquaredFullScale <= interval.zFastMaximumSquaredFullScale &&
             interval.zSlowSquaredFullScale <= interval.zSlowMaximumSquaredFullScale);
+}
+
+bool validShortLeq(const EnergyInterval &interval)
+{
+    const auto seconds = interval.shortLeqWindowSeconds;
+    const bool supported = seconds == 0 || seconds == 60 || seconds == 300 || seconds == 600 ||
+                           seconds == 900 || seconds == 1800 || seconds == 3600 || seconds == 7200;
+    const bool validLevel = std::isfinite(interval.shortLeqADb) ||
+                            (std::isinf(interval.shortLeqADb) && interval.shortLeqADb < 0);
+    return supported && (seconds != 0 || !interval.shortLeqAvailable) &&
+           (interval.shortLeqAvailable ? validLevel : interval.shortLeqADb == 0);
 }
 
 bool advanceWeighted(const WeightedInterval &interval, const EnergyInterval &raw,
@@ -147,6 +160,19 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
             error = QStringLiteral("Invalid, unavailable or discontinuous Z time-response values.");
             return false;
         }
+        if (!validShortLeq(interval)) {
+            error = QStringLiteral("Invalid short-term A-weighted Leq values.");
+            return false;
+        }
+        if (!state.shortLeqConfigured) {
+            state.shortLeqConfigured = true;
+            state.shortLeqWindowSeconds = interval.shortLeqWindowSeconds;
+        } else if (state.shortLeqWindowSeconds != interval.shortLeqWindowSeconds) {
+            error = QStringLiteral("Short-term Leq window changed within one archive.");
+            return false;
+        }
+        state.shortLeqAvailable = interval.shortLeqAvailable;
+        state.shortLeqADb = interval.shortLeqADb;
         const auto missing = interval.firstSample - state.nextSample;
         if (!(first && isolatedChunk) &&
             (missing != 0) != ((interval.quality & EnergyInterval::GapBefore) != 0)) {
@@ -236,6 +262,8 @@ QByteArray encode(const TimeSeriesFormat &format, const TimeSeriesRecovery &stat
                 << weighted.sumSquaredFullScale << weighted.peakFullScale
                 << weighted.fastSquaredFullScale << weighted.slowSquaredFullScale
                 << weighted.fastMaximumSquaredFullScale << weighted.slowMaximumSquaredFullScale;
+        out << interval.shortLeqWindowSeconds << quint32(interval.shortLeqAvailable ? 1 : 0)
+            << interval.shortLeqADb;
     }
     if (out.status() != QDataStream::Ok)
         return {};
@@ -879,7 +907,9 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
     decoded.previousDigest.resize(DigestSize);
     in.readRawData(decoded.previousDigest.data(), DigestSize);
     in >> count;
-    const auto intervalSize = version == 1 ? LegacyIntervalSize : version == 2 ? TimeResponseIntervalSize : IntervalSize;
+    const auto intervalSize = version == 1 ? LegacyIntervalSize :
+        version == 2 ? TimeResponseIntervalSize :
+        version == 3 ? LegacyWeightedIntervalSize : IntervalSize;
     if (QByteArray(magic, 8) != QByteArray(Magic, 8) || (version < 1 || version > SchemaVersion) ||
         !validFormat(decoded.format) || count == 0 || count > MaximumIntervalsPerChunk ||
         payload.size() != HeaderSize + intervalSize * count) {
@@ -916,6 +946,15 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
                 weighted->available = flags == 1;
             }
         }
+        if (version >= 4) {
+            quint32 flags = 0;
+            in >> interval.shortLeqWindowSeconds >> flags >> interval.shortLeqADb;
+            if (flags > 1) {
+                error = QStringLiteral("Unsupported short-term Leq flags.");
+                return false;
+            }
+            interval.shortLeqAvailable = flags == 1;
+        }
         decoded.intervals.append(interval);
     }
     if (in.status() != QDataStream::Ok || !in.atEnd()) {
@@ -947,6 +986,12 @@ QJsonObject TimeSeriesArchive::levelMetrics(bool requireClosure) const
     QJsonObject result{
         {"leqZDb", level(count ? m_recovery.sumSquaredFullScale / double(count) : 0, complete)},
         {"sampledPeakZDb", level(m_recovery.peakFullScale * m_recovery.peakFullScale, complete)}};
+    result["shortLeqWindowMinutes"] = m_recovery.shortLeqConfigured && m_recovery.shortLeqWindowSeconds ?
+        QJsonValue(static_cast<int>(m_recovery.shortLeqWindowSeconds / 60)) :
+        QJsonValue(QJsonValue::Null);
+    result["shortLeqADb"] = m_recovery.shortLeqConfigured && m_recovery.shortLeqAvailable && complete ?
+        (std::isfinite(m_recovery.shortLeqADb) ? QJsonValue(m_recovery.shortLeqADb) :
+         QJsonValue("-inf")) : QJsonValue(QJsonValue::Null);
     for (const auto &entry : {std::pair<QString, const WeightedRecovery &>{"A", m_recovery.a},
                               {"C", m_recovery.c}}) {
         const auto &weighted = entry.second;
@@ -957,12 +1002,108 @@ QJsonObject TimeSeriesArchive::levelMetrics(bool requireClosure) const
             level(count ? weighted.sumSquaredFullScale / double(count) : 0, valid);
         result["sampledPeak" + entry.first + "Db"] =
             level(weighted.peakFullScale * weighted.peakFullScale, valid);
+        if (entry.first == "C") {
+            result["lcpeakSampledEstimateDb"] = level(weighted.peakFullScale * weighted.peakFullScale, valid);
+            result["lcpeakThresholdDb"] = 135.0;
+            result["lcpeakThresholdExceeded"] = valid ?
+                QJsonValue(result.value("lcpeakSampledEstimateDb").toDouble() >= 135.0) :
+                QJsonValue(QJsonValue::Null);
+        }
         result["fast" + entry.first + "Db"] = level(weighted.fastSquaredFullScale, valid);
         result["slow" + entry.first + "Db"] = level(weighted.slowSquaredFullScale, valid);
         result["fastMaximum" + entry.first + "Db"] = level(weighted.fastMaximumSquaredFullScale, valid);
         result["slowMaximum" + entry.first + "Db"] = level(weighted.slowMaximumSquaredFullScale, valid);
     }
     return result;
+}
+
+bool TimeSeriesArchive::halfHourLeqA(const QTimeZone &timeZone, QJsonArray &windows, QString &error,
+                                     bool timeZoneCaptured) const
+{
+    struct Window {
+        long double energy = 0;
+        quint64 samples = 0;
+        quint64 invalidSamples = 0;
+        quint64 clippedSamples = 0;
+        quint32 quality = 0;
+        bool weightedAvailable = true;
+    };
+    windows = {};
+    error.clear();
+    if (!m_open || !timeZone.isValid()) {
+        error = QStringLiteral("An open archive and valid local time zone are required for half-hour Leq.");
+        return false;
+    }
+
+    QMap<qint64, Window> grouped;
+    const QDir directory(m_directory);
+    for (quint64 sequence = 0; sequence < m_recovery.chunkCount; ++sequence) {
+        TimeSeriesChunk chunk;
+        if (!readChunk(directory.filePath(chunkName(sequence)), chunk, error))
+            return false;
+        for (const auto &interval : chunk.intervals) {
+            if (interval.utcStartMs <= 0)
+                continue;
+            const auto local = QDateTime::fromMSecsSinceEpoch(interval.utcStartMs, QTimeZone::UTC)
+                                   .toTimeZone(timeZone);
+            const auto time = local.time();
+            const qint64 elapsedMs = qint64(time.minute() % 30) * 60000 +
+                                     qint64(time.second()) * 1000 + time.msec();
+            const qint64 startUtcMs = interval.utcStartMs - elapsedMs;
+            auto &window = grouped[startUtcMs];
+            window.samples += interval.sampleCount;
+            window.invalidSamples += interval.invalidSampleCount;
+            window.clippedSamples += interval.clippedSampleCount;
+            window.quality |= interval.quality;
+            window.weightedAvailable &= interval.a.available;
+            window.energy += interval.a.sumSquaredFullScale;
+            const long double intervalEndMs = interval.utcStartMs +
+                static_cast<long double>(interval.sampleCount) * 1000.0L / m_format.sampleRate;
+            if (interval.utcStartMs < startUtcMs ||
+                intervalEndMs > startUtcMs + 1800000.1L)
+                window.quality |= EnergyInterval::ClockUncertain;
+        }
+    }
+
+    const quint64 expectedSamples = quint64(m_format.sampleRate) * 1800;
+    for (auto it = grouped.cbegin(); it != grouped.cend(); ++it) {
+        const auto startUtc = QDateTime::fromMSecsSinceEpoch(it.key(), QTimeZone::UTC);
+        const auto endUtc = startUtc.addSecs(1800);
+        const auto startLocal = startUtc.toTimeZone(timeZone);
+        const auto endLocal = endUtc.toTimeZone(timeZone);
+        const auto &window = it.value();
+        const bool complete = timeZoneCaptured && window.samples == expectedSamples && window.invalidSamples == 0 &&
+                              window.clippedSamples == 0 && window.quality == 0 &&
+                              window.weightedAvailable;
+        QJsonValue leq = QJsonValue(QJsonValue::Null);
+        QString status = QStringLiteral("not-assessable");
+        if (complete) {
+            const auto value = EnergyAccumulator::levelFromMeanSquare(
+                static_cast<double>(window.energy / expectedSamples), m_format.pascalsPerFullScale);
+            leq = std::isfinite(value) ? QJsonValue(value) :
+                  value == -std::numeric_limits<double>::infinity() ? QJsonValue("-inf") :
+                  QJsonValue(QJsonValue::Null);
+            if (!leq.isNull())
+                status = value >= 99.0 ? QStringLiteral("at-or-above-threshold") :
+                                        QStringLiteral("below-threshold");
+        }
+        windows.append(QJsonObject{
+            {"startUtc", startUtc.toString(Qt::ISODateWithMs)},
+            {"endUtc", endUtc.toString(Qt::ISODateWithMs)},
+            {"startLocal", startLocal.toString(QStringLiteral("yyyy-MM-dd HH:mm t"))},
+            {"endLocal", endLocal.toString(QStringLiteral("yyyy-MM-dd HH:mm t"))},
+            {"timeZone", QString::fromUtf8(timeZone.id())},
+            {"timeZoneCaptured", timeZoneCaptured},
+            {"durationSeconds", 1800},
+            {"recordedSamples", QString::number(window.samples)},
+            {"expectedSamples", QString::number(expectedSamples)},
+            {"invalidSamples", QString::number(window.invalidSamples)},
+            {"clippedSamples", QString::number(window.clippedSamples)},
+            {"qualityFlags", static_cast<qint64>(window.quality)},
+            {"complete", complete}, {"leqADb", leq},
+            {"thresholdDb", 99.0}, {"status", status}});
+    }
+    return true;
 }
 
 } // namespace soundlevel

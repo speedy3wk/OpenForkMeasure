@@ -289,10 +289,13 @@ private slots:
         QVERIFY(workspace.prepareRecording(sessionId, {}, true).isEmpty());
         QVERIFY(workspace.prepareRecording(sessionId, {{pointId, "2"}}, true).isEmpty());
         QVERIFY(workspace.prepareRecording(sessionId, {{pointId, -1.0}}, true).isEmpty());
+        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true, 2).isEmpty());
         QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
         const auto request = workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
         QCOMPARE(request.value("sessionId").toString(), sessionId);
+        QCOMPARE(request.value("shortLeqWindowMinutes").toInt(), 1);
+        QVERIFY(!request.value("measurementTimeZone").toString().isEmpty());
         QCOMPARE(request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(), 2.0);
         QCOMPARE(request.value("preparation").toMap().value("points").toList().first().toMap().value("checks").toList().size(), 1);
         QCOMPARE(workspace.sessions().last().toMap().value("state").toString(), "recording-requested");

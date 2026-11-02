@@ -11,10 +11,12 @@ LevelDetector::LevelDetector(unsigned int sampleRate, double pascalsPerFullScale
       m_fast(curve, Meter::Fast, Meter::Exponential),
       m_slow(curve, Meter::Slow, Meter::Exponential),
       m_calibrationDb(20.0 * (std::log10(pascalsPerFullScale) -
-                                std::log10(EnergyAccumulator::referencePressurePa))), m_curve(curve)
+                                std::log10(EnergyAccumulator::referencePressurePa))),
+      m_pascalsPerFullScale(pascalsPerFullScale), m_curve(curve)
 {
     m_fast.setSampleRate(sampleRate);
     m_slow.setSampleRate(sampleRate);
+    m_shortLeq.setSampleRate(sampleRate);
 }
 
 void LevelDetector::addSamples(const float *samples, std::size_t count, EnergyAccumulator *intervalEnergy)
@@ -33,6 +35,9 @@ void LevelDetector::addSamples(const float *samples, std::size_t count, EnergyAc
     for (std::size_t index = 0; index < count; ++index) {
         m_fast.addWeighted(samples[index]);
         m_slow.addWeighted(samples[index]);
+        if (m_shortLeqWindowMinutes)
+            m_shortLeq.addSample(static_cast<float>(
+                samples[index] * m_pascalsPerFullScale / EnergyAccumulator::referencePressurePa));
     }
 }
 
@@ -46,6 +51,37 @@ void LevelDetector::markDiscontinuity()
 {
     m_fast.invalidate();
     m_slow.invalidate();
+    m_shortLeq.reset();
+}
+
+bool LevelDetector::setShortLeqWindowMinutes(unsigned int minutes)
+{
+    if (minutes != 0 && minutes != 1 && minutes != 5 && minutes != 10 &&
+        minutes != 15 && minutes != 30 && minutes != 60 && minutes != 120)
+        return false;
+    m_shortLeqWindowMinutes = minutes;
+    m_shortLeq.reset();
+    if (minutes) {
+        const auto label = QStringLiteral("%1 min").arg(int(minutes), 3);
+        m_shortLeq.setTime(label);
+        if (m_shortLeq.timeName() != label) {
+            m_shortLeqWindowMinutes = 0;
+            return false;
+        }
+    }
+    return true;
+}
+
+double LevelDetector::shortLeqDb() const
+{
+    if (!m_shortLeqWindowMinutes)
+        return std::numeric_limits<double>::quiet_NaN();
+    return m_shortLeq.sampleValue(m_shortLeq.timeName());
+}
+
+unsigned int LevelDetector::shortLeqWindowMinutes() const
+{
+    return m_shortLeqWindowMinutes;
 }
 
 LevelResult LevelDetector::result() const
@@ -72,6 +108,7 @@ void LevelDetector::reset()
     m_energy.reset();
     m_fast.reset();
     m_slow.reset();
+    m_shortLeq.reset();
 }
 
 } // namespace soundlevel

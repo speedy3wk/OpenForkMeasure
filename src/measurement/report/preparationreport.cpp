@@ -221,12 +221,58 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                         {"droppedFrames", text("Dropped frames", "Verworfene Frames")},
                         {"rejectedBlocks", text("Rejected input blocks", "Abgewiesene Eingangsbloecke")},
                         {"leqZDb", "Leq dB(Z)"}, {"sampledPeakZDb", text("Sampled peak dB(Z)", "Sample-Peak dB(Z)")},
+                        {"shortLeqWindowMinutes", text("Short-term LAeq window (min)", "Kurzzeit-LAeq-Fenster (min)")},
+                        {"shortLeqADb", text("Short-term LAeq dB(A)", "Kurzzeit-LAeq dB(A)")},
                         {"chunkCount", text("Verified chunks", "Verifizierte Chunks")},
                         {"lastDigest", text("Verified archive chain SHA-256", "Verifizierte Archivkette SHA-256")}})
                     chainFields += field(entry.second, number(data.value(entry.first)));
+                const auto peakWarning = data.value("lcpeakThresholdExceeded");
+                chainFields += field(text("135 dB(C) sampled-peak threshold", "135-dB(C)-Sample-Peak-Schwelle"),
+                    peakWarning.isBool() ?
+                        (peakWarning.toBool() ? text("at/above threshold", "ab/ueber Schwelle") :
+                                                text("below threshold", "unter Schwelle")) :
+                        text("not assessable", "nicht bewertbar"));
+                const auto windows = data.value("halfHourLeqA").toArray();
+                QString windowTable = "<h3>" + escaped(text("Synchronized half-hour LAeq(A) / informational 99 dB threshold",
+                                                           "Synchronisiertes Halb-Stunden-LAeq(A) / Hinweis-Schwelle 99 dB")) +
+                    "</h3><p>" + escaped(text("Time zone: ", "Zeitzone: ")) +
+                    escaped(data.value("measurementTimeZone").toString()) +
+                    "</p><table class=\"measurement-table\"><thead><tr><th>" +
+                    escaped(text("Local interval", "Lokales Intervall")) + "</th><th>LAeq dB(A)</th><th>" +
+                    escaped(text("Coverage / status", "Abdeckung / Status")) +
+                    "</th></tr></thead><tbody>";
+                for (const auto &windowValue : windows) {
+                    const auto window = windowValue.toObject();
+                    QString status = window.value("status").toString();
+                    if (status == "at-or-above-threshold")
+                        status = text("at/above 99 dB (warning)", "ab/ueber 99 dB (Hinweis)");
+                    else if (status == "below-threshold")
+                        status = text("below 99 dB", "unter 99 dB");
+                    else
+                        status = text("incomplete / not assessable", "unvollstaendig / nicht bewertbar");
+                    windowTable += "<tr><td>" + escaped(window.value("startLocal").toString()) + " - " +
+                        escaped(window.value("endLocal").toString()) + "</td><td>" +
+                        escaped(number(window.value("leqADb"))) + "</td><td>" + escaped(status) +
+                        "<br>" + escaped(number(window.value("recordedSamples"))) + " / " +
+                        escaped(number(window.value("expectedSamples"))) + " " +
+                        escaped(text("samples", "Samples")) + "</td></tr>";
+                }
+                if (windows.isEmpty())
+                    windowTable += "<tr><td colspan=\"3\">" +
+                        escaped(text("No clock-aligned half-hour interval is available.",
+                                     "Kein uhrzeitgebundenes Halb-Stunden-Intervall verfuegbar.")) +
+                        "</td></tr>";
+                windowTable += "</tbody></table><p class=\"warning\">" +
+                    escaped(text("Informational thresholds only; not a DIN/LevelCheck conformity assessment.",
+                                 "Nur informative Schwellen; keine DIN-/LevelCheck-Konformitaetsbewertung.")) +
+                    "</p>";
+                chainFields += windowTable;
                 for (const auto &curve : {QString("A"), QString("C")}) {
                     for (const auto &entry : {std::pair<QString, QString>{"leq", "Leq"},
-                            {"sampledPeak", text("Sampled peak", "Sample-Peak")},
+                            {"sampledPeak", curve == "C" ?
+                                text("C-weighted sampled peak estimate (not validated LCpeak)",
+                                     "C-bewertete Sample-Peak-Schaetzung (kein validierter LCpeak)") :
+                                text("Sampled peak", "Sample-Peak")},
                             {"fast", "Fast"}, {"slow", "Slow"},
                             {"fastMaximum", text("Fast maximum", "Fast-Maximum")},
                             {"slowMaximum", text("Slow maximum", "Slow-Maximum")}})

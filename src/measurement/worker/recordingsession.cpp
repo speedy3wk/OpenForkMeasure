@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QTimeZone>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSaveFile>
@@ -96,10 +97,23 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
         return fail(tr("A fresh session and a native input owner are required."));
     const auto id = request.value("sessionId").toString();
     const auto points = request.value("points").toArray();
+    const auto windowValue = request.value("shortLeqWindowMinutes");
+    const auto shortLeqWindowMinutes = windowValue.isDouble() ? windowValue.toInt(-1) :
+                                       request.contains("shortLeqWindowMinutes") ? -1 : 1;
+    const auto timeZoneValue = request.value("measurementTimeZone");
+    const auto timeZoneId = timeZoneValue.isString() ? timeZoneValue.toString() :
+        request.contains("measurementTimeZone") ? QString() :
+        QString::fromUtf8(QTimeZone::systemTimeZoneId());
+    const QTimeZone measurementTimeZone(timeZoneId.toUtf8());
     if (!canonicalId(id) || points.isEmpty() || points.size() > 8 ||
         request.value("confirmedUnvalidated") != QJsonValue(true) ||
-        request.value("operatorName").toString().trimmed().isEmpty())
-        return fail(tr("Confirm an unvalidated session with an operator and one to eight points."));
+        request.value("operatorName").toString().trimmed().isEmpty() ||
+        (shortLeqWindowMinutes != 1 && shortLeqWindowMinutes != 5 && shortLeqWindowMinutes != 10 &&
+         shortLeqWindowMinutes != 15 && shortLeqWindowMinutes != 30 &&
+         shortLeqWindowMinutes != 60 && shortLeqWindowMinutes != 120) ||
+        (windowValue.isDouble() && windowValue.toDouble() != shortLeqWindowMinutes) ||
+        !measurementTimeZone.isValid())
+        return fail(tr("Confirm an unvalidated session with an operator, one to eight points, a supported short Leq window and a valid time zone."));
     QSet<QString> ids;
     std::optional<FieldCheckConfiguration> fieldCheck;
     auto archiveSessionId = id;
@@ -195,7 +209,8 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
             auto capture = std::make_shared<SourceCapture>(QUuid(spec.value("sourceId").toString()),
                 spec.value("sourceSnapshot").toObject(), format, spec.value("channel").toInt(),
                 inputprotocol::MaximumFrames, 32);
-            raw->consumer = std::make_unique<SourceArchiveConsumer>(capture, *raw->archive, 128, fieldCheck);
+            raw->consumer = std::make_unique<SourceArchiveConsumer>(capture, *raw->archive, 128, fieldCheck,
+                fieldCheck ? 0 : unsigned(shortLeqWindowMinutes), !fieldCheck, measurementTimeZone);
             std::lock_guard<std::mutex> guard(raw->mutex);
             raw->capture = std::move(capture);
         } catch (const std::exception &error) {
@@ -357,6 +372,21 @@ QJsonObject RecordingSession::pointStatus() const
         const auto archivedLevels = point->archive->levelMetrics(status.finished);
         for (auto it = archivedLevels.begin(); it != archivedLevels.end(); ++it)
             observation[it.key()] = it.value();
+        if (status.finished) {
+            const auto request = m_manifest.value("request").toObject();
+            const bool timeZoneCaptured = request.contains("measurementTimeZone");
+            const auto timeZone = QTimeZone(request.value("measurementTimeZone")
+                .toString(QString::fromUtf8(QTimeZone::systemTimeZoneId())).toUtf8());
+            QJsonArray windows;
+            QString error;
+            if (point->archive->halfHourLeqA(timeZone, windows, error, timeZoneCaptured)) {
+                observation["halfHourLeqA"] = windows;
+                observation["measurementTimeZone"] = timeZoneCaptured ?
+                    QJsonValue(QString::fromUtf8(timeZone.id())) : QJsonValue(QJsonValue::Null);
+            } else {
+                observation["halfHourLeqAError"] = error;
+            }
+        }
         if (status.fieldCheck) {
             const auto &check = status.fieldCheck->result;
             observation["fieldCheck"] = QJsonObject{

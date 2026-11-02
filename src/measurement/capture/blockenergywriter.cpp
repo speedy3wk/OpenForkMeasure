@@ -1,6 +1,8 @@
 #include "blockenergywriter.h"
 
+#include <QDateTime>
 #include <QDebug>
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 
@@ -11,22 +13,40 @@ constexpr quint32 KnownTiming = SampleTiming::DevicePositionValid | SampleTiming
                                SampleTiming::UtcTimeValid | SampleTiming::DeviceDiscontinuity |
                                SampleTiming::TimestampError | SampleTiming::InputRejectedBefore;
 
+quint64 framesUntilHalfHourBoundary(qint64 utcStartMs, quint32 sampleRate, const QTimeZone &timeZone,
+                                    qint64 &millisecondsUntilBoundary)
+{
+    const auto local = QDateTime::fromMSecsSinceEpoch(utcStartMs, QTimeZone::UTC).toTimeZone(timeZone);
+    const auto time = local.time();
+    const qint64 elapsed = qint64(time.minute() % 30) * 60000 +
+                           qint64(time.second()) * 1000 + time.msec();
+    millisecondsUntilBoundary = 1800000 - elapsed;
+    const quint64 frames = quint64(millisecondsUntilBoundary) * sampleRate;
+    return std::max<quint64>(1, (frames + 999) / 1000);
+}
+
 } // namespace
 
 BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int channel, unsigned int channelCount,
                                    quint32 maximumBufferedIntervals,
-                                   const std::optional<FieldCheckConfiguration> &fieldCheck)
+                                   const std::optional<FieldCheckConfiguration> &fieldCheck,
+                                   unsigned int shortLeqWindowMinutes,
+                                   bool alignIntervalsToHalfHour,
+                                   const QTimeZone &timeZone)
     : m_archive(archive), m_channel(channel), m_channels(channelCount), m_capacity(maximumBufferedIntervals),
       m_energy(archive.format().sampleRate, archive.format().pascalsPerFullScale),
       m_levels(archive.format().sampleRate, archive.format().pascalsPerFullScale),
       m_a(archive.format().sampleRate, archive.format().pascalsPerFullScale, Weighting::A),
       m_c(archive.format().sampleRate, archive.format().pascalsPerFullScale, Weighting::C),
+      m_timeZone(timeZone), m_alignIntervalsToHalfHour(alignIntervalsToHalfHour),
       m_nextFrame(archive.recovery().nextSample),
-      m_committedLevels{m_nextFrame, m_levels.result(), m_a.result(), m_c.result()},
+      m_committedLevels{m_nextFrame, m_levels.result(), m_a.result(), m_c.result(), m_a.shortLeqDb()},
       m_recovered(archive.recovery().chunkCount != 0)
 {
     if (!archive.isOpen() || m_channels == 0 || m_channel >= m_channels ||
-        m_capacity == 0 || m_capacity > TimeSeriesArchive::MaximumIntervalsPerChunk)
+        m_capacity == 0 || m_capacity > TimeSeriesArchive::MaximumIntervalsPerChunk ||
+        (m_alignIntervalsToHalfHour && !m_timeZone.isValid()) ||
+        !m_a.setShortLeqWindowMinutes(shortLeqWindowMinutes))
         throw std::invalid_argument("Open the archive, select a valid input channel and 1-65536 buffered intervals before creating an energy writer.");
     if (fieldCheck)
         m_fieldCheck = std::make_unique<FieldCheckAccumulator>(
@@ -66,66 +86,102 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
     m_channelSamples.resize(block.frameCount);
     for (std::size_t frame = 0; frame < block.frameCount; ++frame)
         m_channelSamples[frame] = block.interleaved[frame * block.channelCount + m_channel];
-    m_energy.reset();
-    m_energy.addSamples(m_channelSamples.data(), m_channelSamples.size());
-    const auto energy = m_energy.result();
-    EnergyInterval interval;
-    interval.firstSample = block.firstFrame;
-    interval.sampleCount = energy.sampleCount;
-    interval.invalidSampleCount = energy.invalidSampleCount;
-    interval.clippedSampleCount = energy.clippedSampleCount;
-    interval.sumSquaredFullScale = energy.sumSquaredFullScale;
-    interval.peakFullScale = energy.peakFullScale;
-    interval.utcStartMs = block.timing.flags & SampleTiming::UtcTimeValid ? block.timing.utcStartMs : 0;
-    interval.monotonicStartNs = block.timing.flags & SampleTiming::MonotonicTimeValid ?
-                                   block.timing.monotonicStartNs : 0;
+    quint32 quality = 0;
     if (block.firstFrame > m_nextFrame)
-        interval.quality |= EnergyInterval::GapBefore;
+        quality |= EnergyInterval::GapBefore;
     if (!(block.timing.flags & SampleTiming::UtcTimeValid) ||
         !(block.timing.flags & SampleTiming::MonotonicTimeValid) ||
         (block.timing.flags & SampleTiming::TimestampError))
-        interval.quality |= EnergyInterval::ClockUncertain;
+        quality |= EnergyInterval::ClockUncertain;
     if (block.timing.flags & (SampleTiming::DeviceDiscontinuity | SampleTiming::InputRejectedBefore))
-        interval.quality |= EnergyInterval::DeviceDiscontinuity;
+        quality |= EnergyInterval::DeviceDiscontinuity;
     if (m_recovered)
-        interval.quality |= EnergyInterval::DeviceDiscontinuity | EnergyInterval::ClockUncertain;
+        quality |= EnergyInterval::DeviceDiscontinuity | EnergyInterval::ClockUncertain;
     const bool deviceValid = (block.timing.flags & SampleTiming::DevicePositionValid) != 0;
     if (deviceValid && m_devicePositionValid) {
         const auto queueGap = block.firstFrame - m_nextFrame;
         if (queueGap > maximum - m_previousDeviceEnd ||
             block.timing.devicePosition != m_previousDeviceEnd + queueGap)
-            interval.quality |= EnergyInterval::DeviceDiscontinuity | EnergyInterval::ClockUncertain;
+            quality |= EnergyInterval::DeviceDiscontinuity | EnergyInterval::ClockUncertain;
     }
-    if (interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)) {
+    if (quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)) {
         m_levels.markDiscontinuity();
         m_a.markDiscontinuity();
         m_c.markDiscontinuity();
     }
-    m_levels.addSamples(m_channelSamples.data(), m_channelSamples.size());
-    const auto levels = m_levels.result();
-    if (levels.valid) {
-        interval.zTimeResponseAvailable = true;
-        interval.zFastSquaredFullScale = levels.fastSquaredFullScale;
-        interval.zSlowSquaredFullScale = levels.slowSquaredFullScale;
-        interval.zFastMaximumSquaredFullScale = levels.fastMaximumSquaredFullScale;
-        interval.zSlowMaximumSquaredFullScale = levels.slowMaximumSquaredFullScale;
-    }
-    const auto weighted = [&](LevelDetector &detector) {
+    const bool utcValid = (block.timing.flags & SampleTiming::UtcTimeValid) != 0;
+    std::size_t offset = 0;
+    qint64 segmentUtcStartMs = utcValid ? block.timing.utcStartMs : 0;
+    while (offset < block.frameCount) {
+        if (m_pending.size() == m_capacity && !flush())
+            return false;
+        const auto remaining = block.frameCount - offset;
+        std::size_t segmentFrames = remaining;
+        qint64 millisecondsUntilBoundary = 0;
+        bool splitAtBoundary = false;
+        if (m_alignIntervalsToHalfHour && utcValid) {
+            const auto toBoundary = framesUntilHalfHourBoundary(segmentUtcStartMs,
+                m_archive.format().sampleRate, m_timeZone, millisecondsUntilBoundary);
+            if (toBoundary < remaining) {
+                segmentFrames = static_cast<std::size_t>(toBoundary);
+                splitAtBoundary = true;
+            }
+        }
+        const auto samples = m_channelSamples.data() + offset;
         m_energy.reset();
-        detector.addSamples(m_channelSamples.data(), m_channelSamples.size(), &m_energy);
+        m_energy.addSamples(samples, segmentFrames);
         const auto energy = m_energy.result();
-        const auto response = detector.result();
-        if (!energy.valid || !response.valid)
-            return WeightedInterval{};
-        return WeightedInterval{true, energy.sumSquaredFullScale, energy.peakFullScale,
-            response.fastSquaredFullScale, response.slowSquaredFullScale,
-            response.fastMaximumSquaredFullScale, response.slowMaximumSquaredFullScale};
-    };
-    interval.a = weighted(m_a);
-    interval.c = weighted(m_c);
-    m_pending.append(interval);
+        EnergyInterval interval;
+        interval.firstSample = block.firstFrame + offset;
+        interval.sampleCount = energy.sampleCount;
+        interval.invalidSampleCount = energy.invalidSampleCount;
+        interval.clippedSampleCount = energy.clippedSampleCount;
+        interval.sumSquaredFullScale = energy.sumSquaredFullScale;
+        interval.peakFullScale = energy.peakFullScale;
+        interval.utcStartMs = segmentUtcStartMs;
+        interval.monotonicStartNs = block.timing.flags & SampleTiming::MonotonicTimeValid ?
+            block.timing.monotonicStartNs + qint64(quint64(offset) * 1000000000ULL /
+                                                   m_archive.format().sampleRate) : 0;
+        interval.quality = offset == 0 ? quality : (quality & EnergyInterval::ClockUncertain);
+        m_levels.addSamples(samples, segmentFrames);
+        const auto levels = m_levels.result();
+        if (levels.valid) {
+            interval.zTimeResponseAvailable = true;
+            interval.zFastSquaredFullScale = levels.fastSquaredFullScale;
+            interval.zSlowSquaredFullScale = levels.slowSquaredFullScale;
+            interval.zFastMaximumSquaredFullScale = levels.fastMaximumSquaredFullScale;
+            interval.zSlowMaximumSquaredFullScale = levels.slowMaximumSquaredFullScale;
+        }
+        const auto weighted = [&](LevelDetector &detector) {
+            m_energy.reset();
+            detector.addSamples(samples, segmentFrames, &m_energy);
+            const auto weightedEnergy = m_energy.result();
+            const auto response = detector.result();
+            if (!weightedEnergy.valid || !response.valid)
+                return WeightedInterval{};
+            return WeightedInterval{true, weightedEnergy.sumSquaredFullScale, weightedEnergy.peakFullScale,
+                response.fastSquaredFullScale, response.slowSquaredFullScale,
+                response.fastMaximumSquaredFullScale, response.slowMaximumSquaredFullScale};
+        };
+        interval.a = weighted(m_a);
+        interval.c = weighted(m_c);
+        interval.shortLeqWindowSeconds = m_a.shortLeqWindowMinutes() * 60;
+        interval.shortLeqADb = m_a.shortLeqDb();
+        interval.shortLeqAvailable = std::isfinite(interval.shortLeqADb) ||
+            (std::isinf(interval.shortLeqADb) && interval.shortLeqADb < 0);
+        if (!interval.shortLeqAvailable)
+            interval.shortLeqADb = 0;
+        m_pending.append(interval);
+        offset += segmentFrames;
+        m_nextFrame = block.firstFrame + offset;
+        if (splitAtBoundary)
+            segmentUtcStartMs += millisecondsUntilBoundary;
+        else if (utcValid)
+            segmentUtcStartMs = block.timing.utcStartMs +
+                qint64(quint64(offset) * 1000ULL / m_archive.format().sampleRate);
+    }
     if (m_fieldCheck) {
-        if (m_recovered || (interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)))
+        if (m_recovered || (quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)))
             m_fieldCheck->markDiscontinuity();
         m_fieldCheck->addSamples(m_channelSamples.data(), m_channelSamples.size());
     }
@@ -153,7 +209,7 @@ qsizetype BlockEnergyWriter::bufferedIntervals() const { return m_pending.size()
 QString BlockEnergyWriter::lastError() const { return m_lastError; }
 InputLevelSnapshot BlockEnergyWriter::bufferedInputLevels() const
 {
-    return {m_nextFrame, m_levels.result(), m_a.result(), m_c.result()};
+    return {m_nextFrame, m_levels.result(), m_a.result(), m_c.result(), m_a.shortLeqDb()};
 }
 InputLevelSnapshot BlockEnergyWriter::committedInputLevels() const { return m_committedLevels; }
 std::optional<FieldCheckResult> BlockEnergyWriter::fieldCheckResult() const

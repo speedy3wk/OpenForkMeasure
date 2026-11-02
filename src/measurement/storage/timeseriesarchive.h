@@ -6,6 +6,8 @@
 #include <QUuid>
 #include <QVector>
 #include <QJsonObject>
+#include <QJsonArray>
+#include <QTimeZone>
 #include <memory>
 #include <optional>
 #include "measurement/dsp/fieldcheckaccumulator.h"
@@ -55,6 +57,9 @@ struct EnergyInterval
     double zSlowSquaredFullScale = 0;
     double zFastMaximumSquaredFullScale = 0;
     double zSlowMaximumSquaredFullScale = 0;
+    quint32 shortLeqWindowSeconds = 0;
+    bool shortLeqAvailable = false;
+    double shortLeqADb = 0;
     WeightedInterval a;
     WeightedInterval c;
 };
@@ -98,6 +103,10 @@ struct TimeSeriesRecovery
     double sumSquaredFullScale = 0;
     double peakFullScale = 0;
     double energyCompensation = 0;
+    bool shortLeqConfigured = false;
+    quint32 shortLeqWindowSeconds = 0;
+    bool shortLeqAvailable = false;
+    double shortLeqADb = 0;
     WeightedRecovery a;
     WeightedRecovery c;
 };
@@ -153,6 +162,8 @@ public:
     QString lastError() const;
     TimeSeriesRecovery recovery() const;
     QJsonObject levelMetrics(bool requireClosure = false) const;
+    bool halfHourLeqA(const QTimeZone &timeZone, QJsonArray &windows, QString &error,
+                      bool timeZoneCaptured = true) const;
 
     static bool readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error);
 

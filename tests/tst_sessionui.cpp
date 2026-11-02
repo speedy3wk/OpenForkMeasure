@@ -7,10 +7,14 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTemporaryDir>
+#include <QDateTime>
+#include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QUuid>
 #include <cmath>
+#include <memory>
 
+#include "audio/inputtiming.h"
 #include "measurement/workspace.h"
 #include "measurement/report/preparationreport.h"
 #include "measurement/storage/timeseriesarchive.h"
@@ -265,13 +269,24 @@ private slots:
             auto *timer = new QTimer(stream);
             timer->setInterval(5);
             endpoint->open(QIODevice::WriteOnly);
-            QObject::connect(timer, &QTimer::timeout, stream, [endpoint]() {
+            auto nextFrame = std::make_shared<quint64>(0);
+            auto clock = std::make_shared<QElapsedTimer>();
+            clock->start();
+            const auto utcStartMs = QDateTime::currentDateTimeUtc().toMSecsSinceEpoch();
+            QObject::connect(timer, &QTimer::timeout, stream, [endpoint, nextFrame, clock, utcStartMs]() {
                 float samples[480];
                 for (int i = 0; i < 480; i += 2) {
                     samples[i] = 0.25f;
                     samples[i + 1] = 0.5f;
                 }
-                endpoint->writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), {});
+                const audio::InputTiming timing{
+                    *nextFrame,
+                    clock->nsecsElapsed(),
+                    utcStartMs + qint64(*nextFrame * 1000 / 48000),
+                    audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
+                        audio::InputTiming::UtcTimeValid};
+                endpoint->writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
+                *nextFrame += 240;
             });
             QObject::connect(stream, &audio::Stream::closeMe, stream, [stream, timer, endpoint]() {
                 timer->stop();
@@ -458,7 +473,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("startAcousticCheck"), "clicked"));
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
         QVERIFY(!find("startAcousticCheck")->property("enabled").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(worker.recording().value("state").toString(), QString("stopped"), 12000);
+        QTRY_COMPARE_WITH_TIMEOUT(worker.recording().value("state").toString(), QString("stopped"), 30000);
         QTRY_VERIFY2(find("capturedCheckDialog")->property("preview").toMap().contains("digest"),
                      qPrintable(workspace.lastError() + "\n" + find("capturedPreview")->property("text").toString()));
         const auto nativePreview = find("capturedCheckDialog")->property("preview").toMap();
@@ -527,6 +542,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("sessionRecording"), "clicked"));
         QTRY_VERIFY(find("recordingDialog")->property("visible").toBool());
         QVERIFY(!find("startSessionRecording")->property("enabled").toBool());
+        QCOMPARE(find("shortLeqWindow")->property("currentIndex").toInt(), 0);
         QVERIFY(find("recordingPressureScale")->setProperty("text", "2.0"));
         QVERIFY(find("confirmRecording")->setProperty("checked", true));
         QTRY_VERIFY(find("startSessionRecording")->property("enabled").toBool());
@@ -551,6 +567,8 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           startRecording->mapToScene(QPointF(startRecording->width()/2, startRecording->height()/2)).toPoint());
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+        QCOMPARE(workspace.recordingRequest(workspace.sessions().first().toMap().value("id").toString())
+                     .value("shortLeqWindowMinutes").toInt(), 1);
         QVERIFY(!find("importRecordedSession")->property("enabled").toBool());
         QVERIFY(!workspace.importRecordedSession(
             workspace.sessions().first().toMap().value("id").toString(), worker.recording().value("directory").toString()));
@@ -618,6 +636,9 @@ private slots:
         const auto sealed = workspace.sessions().first().toMap().value("recordingEvidence").toMap();
         const auto sealedPoint = sealed.value("points").toList().first().toMap();
         QVERIFY(sealedPoint.value("inputComplete").toBool());
+        QCOMPARE(sealedPoint.value("shortLeqWindowMinutes").toInt(), 1);
+        QVERIFY(sealedPoint.value("halfHourLeqA").toList().size() > 0);
+        QCOMPARE(sealedPoint.value("lcpeakSampledEstimateDb").typeId(), QMetaType::Double);
         QVERIFY(std::abs(sealedPoint.value("leqZDb").toDouble() - levels.value("leqZDb").toDouble()) < 1e-10);
         for (const auto *key : {"leqADb", "leqCDb", "sampledPeakADb", "sampledPeakCDb",
                                "fastMaximumADb", "slowMaximumCDb"}) {
@@ -640,6 +661,8 @@ private slots:
             QJsonDocument::fromJson(missingPostSnapshot.readAll()).object(), {}, germanHtml, germanError));
         QVERIFY(germanHtml.contains("Nachweis der Messaufzeichnung"));
         QVERIFY(germanHtml.contains("Nachpruefung: fehlt"));
+        QVERIFY(germanHtml.contains("Synchronisiertes Halb-Stunden-LAeq(A)"));
+        QVERIFY(germanHtml.contains("kein validierter LCpeak"));
         auto priorPost = QDateTime::fromString(sealed.value("startedUtc").toString(), Qt::ISODateWithMs);
         auto tooEarlyPost = QVariantMap{
             {"operatorName", "Too early"}, {"calibrator", "Calibrator / 789"},

@@ -64,7 +64,7 @@ public:
                                                         QJsonObject &, QString &)>;
     void setRecordingSourceResolver(const RecordingSourceResolver &resolver);
     Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
-                                             bool confirmedUnvalidated);
+                                             bool confirmedUnvalidated, int shortLeqWindowMinutes = 1);
     Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
     Q_INVOKABLE bool importRecordedSession(const QString &sessionId, const QString &directory);
 

@@ -12,6 +12,7 @@ Dialog {
     property var session: null
     property var scales: ({})
     property var frozenRequest: ({})
+    readonly property var shortLeqChoices: [1, 5, 10, 15, 30, 60, 120]
     readonly property var recording: worker && session && worker.recording.sessionId === session.id ? worker.recording : null
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -26,6 +27,9 @@ Dialog {
         scales = {};
         frozenRequest = session.state === "recording-requested" || session.state === "recorded" ? measurementWorkspace.recordingRequest(session.id) : {};
         confirmation.checked = false;
+        const selectedWindow = Number(frozenRequest.shortLeqWindowMinutes || 1);
+        const selectedIndex = shortLeqChoices.indexOf(selectedWindow);
+        shortLeqWindow.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
         open();
         if (worker && worker.connectionState === "ready" && (session.state === "recording-requested" || session.state === "recorded"))
             worker.watchRecording(session.id);
@@ -42,12 +46,27 @@ Dialog {
         return value === "-inf" ? qsTr("silence (-inf)") : Number(value).toFixed(2) + " dB(" + curve + ")";
     }
     function weightedLevels(point, curve) {
-        return qsTr("\nCommitted %1 levels:\nLeq: %2 / sampled peak: %3\nFast: %4 / Slow: %5\nFast maximum: %6 / Slow maximum: %7")
+        const peak = curve === "C" ? "" :
+            qsTr(" / sampled peak: %1").arg(db(point["sampledPeak" + curve + "Db"], curve));
+        return qsTr("\nCommitted %1 levels:\nLeq: %2%3\nFast: %4 / Slow: %5\nFast maximum: %6 / Slow maximum: %7")
             .arg(curve).arg(db(point["leq" + curve + "Db"], curve))
-            .arg(db(point["sampledPeak" + curve + "Db"], curve))
-            .arg(db(point["fast" + curve + "Db"], curve)).arg(db(point["slow" + curve + "Db"], curve))
+            .arg(peak).arg(db(point["fast" + curve + "Db"], curve))
+            .arg(db(point["slow" + curve + "Db"], curve))
             .arg(db(point["fastMaximum" + curve + "Db"], curve))
             .arg(db(point["slowMaximum" + curve + "Db"], curve));
+    }
+    function halfHourSummary(point) {
+        const windows = point.halfHourLeqA || [];
+        if (!windows.length)
+            return qsTr("30-minute LAeq(A): no complete clock-aligned interval yet");
+        return windows.map(function(window) {
+            const value = window.leqADb === null || window.leqADb === undefined
+                ? qsTr("not assessable") : db(window.leqADb, "A");
+            const warning = window.status === "at-or-above-threshold"
+                ? qsTr(" / at-or-above 99 dB threshold")
+                : window.status === "below-threshold" ? qsTr(" / below 99 dB") : qsTr(" / incomplete");
+            return window.startLocal + " - " + window.endLocal + ": " + value + warning;
+        }).join("\n");
     }
     component ActionButton: Button {
         id: action
@@ -78,6 +97,11 @@ Dialog {
                 wrapMode: Text.Wrap
                 text: qsTr("UNVALIDATED: A/C/Z energy, exponential Fast/Slow and sampled peaks. No audio or instrument-class certification. Pre/post checks are not automatically accepted.")
                 font.bold: true
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("DIN/LevelCheck aids (unvalidated): synchronized 30-minute LAeq(A), 99 dB threshold; C-weighted sampled-peak estimate, 135 dB threshold. No alarm or compliance claim.")
             }
             Label {
                 Layout.fillWidth: true
@@ -117,6 +141,21 @@ Dialog {
                     }
                 }
             }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: dialog.session && dialog.session.state === "preparing"
+                Label {
+                    text: qsTr("Short-term LAeq(A)")
+                    Layout.fillWidth: true
+                }
+                ComboBox {
+                    id: shortLeqWindow
+                    objectName: "shortLeqWindow"
+                    model: [qsTr("1 minute"), qsTr("5 minutes"), qsTr("10 minutes"), qsTr("15 minutes"),
+                            qsTr("30 minutes"), qsTr("60 minutes"), qsTr("120 minutes")]
+                    Accessible.name: qsTr("Short-term LAeq(A) window")
+                }
+            }
             CheckBox {
                 id: confirmation
                 objectName: "confirmRecording"
@@ -141,7 +180,8 @@ Dialog {
                         return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
                     })
                 onClicked: {
-                    const request = measurementWorkspace.prepareRecording(dialog.session.id, dialog.scales, true);
+                    const request = measurementWorkspace.prepareRecording(dialog.session.id, dialog.scales, true,
+                        dialog.shortLeqChoices[shortLeqWindow.currentIndex]);
                     if (request.sessionId) {
                         dialog.frozenRequest = request;
                         dialog.session = Object.assign({}, dialog.session, {state: "recording-requested"});
@@ -199,6 +239,14 @@ Dialog {
                             .arg(dialog.db(modelData.fastZDb)).arg(dialog.db(modelData.slowZDb))
                             .arg(dialog.db(modelData.fastMaximumZDb)).arg(dialog.db(modelData.slowMaximumZDb))
                             .arg(modelData.invalidSamples).arg(modelData.clippedSamples) +
+                        "\n" + qsTr("Short-term LAeq(A), %1 min: %2\nC-weighted sampled-peak estimate: %3 (%4)\n%5")
+                            .arg(modelData.shortLeqWindowMinutes || dialog.frozenRequest.shortLeqWindowMinutes || 1)
+                            .arg(dialog.db(modelData.shortLeqADb, "A"))
+                            .arg(dialog.db(modelData.lcpeakSampledEstimateDb, "C"))
+                            .arg(modelData.lcpeakThresholdExceeded === true ? qsTr("at-or-above 135 dB threshold") :
+                                modelData.lcpeakThresholdExceeded === false ? qsTr("below 135 dB threshold") :
+                                qsTr("threshold not assessable"))
+                            .arg(dialog.halfHourSummary(modelData)) +
                         dialog.weightedLevels(modelData, "A") + dialog.weightedLevels(modelData, "C")
                 }
             }

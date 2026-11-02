@@ -238,6 +238,8 @@ set(OPENFORKMEASURE_TEST_TARGETS
 foreach(test_target tst_zleveldetector tst_blockenergywriter tst_sourcecapture
         tst_sessionui tst_measurementworker tst_workerclient tst_workerinput)
     target_sources(${test_target} PRIVATE
+        ../src/math/integration_tree.cpp
+        ../src/math/leq.cpp
         ../src/math/meter.cpp
         ../src/math/weighting.cpp
         ../src/math/biquad.cpp

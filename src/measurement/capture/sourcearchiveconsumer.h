@@ -4,6 +4,7 @@
 #include "blockenergywriter.h"
 
 #include <memory>
+#include <QTimeZone>
 
 namespace soundlevel {
 
@@ -35,7 +36,10 @@ class SourceArchiveConsumer
 public:
     SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture, TimeSeriesArchive &archive,
                           quint32 maximumBufferedIntervals = 128,
-                          const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt);
+                          const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt,
+                          unsigned int shortLeqWindowMinutes = 0,
+                          bool alignIntervalsToHalfHour = false,
+                          const QTimeZone &timeZone = QTimeZone::systemTimeZone());
     ~SourceArchiveConsumer();
     SourceArchiveConsumer(const SourceArchiveConsumer &) = delete;
     SourceArchiveConsumer &operator=(const SourceArchiveConsumer &) = delete;

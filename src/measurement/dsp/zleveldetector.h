@@ -2,6 +2,7 @@
 
 #include "energyaccumulator.h"
 #include "math/meter.h"
+#include "math/leq.h"
 
 namespace soundlevel {
 
@@ -30,6 +31,9 @@ public:
     void addSamples(const float *samples, std::size_t count, EnergyAccumulator *intervalEnergy = nullptr);
     LevelResult result() const;
     void markDiscontinuity();
+    bool setShortLeqWindowMinutes(unsigned int minutes);
+    double shortLeqDb() const;
+    unsigned int shortLeqWindowMinutes() const;
 
     // Starts a new, zero-initialized analysis segment, not a recovery over a gap.
     void reset();
@@ -41,8 +45,11 @@ private:
     Meter m_fast{Weighting::Z, Meter::Fast, Meter::Exponential};
     Meter m_slow{Weighting::Z, Meter::Slow, Meter::Exponential};
     double m_calibrationDb;
+    double m_pascalsPerFullScale;
     Weighting::Curve m_curve;
     std::vector<float> m_weightedSamples;
+    math::Leq m_shortLeq;
+    unsigned int m_shortLeqWindowMinutes = 0;
 };
 
 using ZLevelResult = LevelResult;

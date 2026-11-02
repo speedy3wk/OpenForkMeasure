@@ -94,6 +94,20 @@ private slots:
         QCOMPARE(result.slowDb, slow.dB());
     }
 
+    void shortLeqUsesTheExistingRollingWindowAndResetsOnGaps()
+    {
+        ZLevelDetector detector(8000, 2.0, Weighting::A);
+        QVERIFY(detector.setShortLeqWindowMinutes(1));
+        QVERIFY(!detector.setShortLeqWindowMinutes(2));
+        const std::vector<float> samples(8000 * 60, 0.1f);
+        detector.addSamples(samples.data(), samples.size() - 1);
+        QVERIFY(std::isnan(detector.shortLeqDb()));
+        detector.addSamples(samples.data() + samples.size() - 1, 1);
+        QVERIFY(std::isfinite(detector.shortLeqDb()));
+        detector.markDiscontinuity();
+        QVERIFY(std::isnan(detector.shortLeqDb()));
+    }
+
     void emptyAndSilenceRemainDistinct()
     {
         ZLevelDetector detector(48000, 1.0);
