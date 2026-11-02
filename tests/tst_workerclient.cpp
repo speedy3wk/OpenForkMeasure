@@ -48,6 +48,20 @@ class WorkerClientTest : public QObject
     Q_OBJECT
 
 private slots:
+    void launchCapabilityMatchesQtPlatformSupport()
+    {
+        QTemporaryDir directory;
+        WorkerClient client(directory.path(), "must-not-be-launched", {});
+        QCOMPARE(client.launchSupported(), bool(QT_CONFIG(process)));
+        QCOMPARE(client.property("launchSupported").toBool(), client.launchSupported());
+        if (!client.launchSupported()) {
+            client.connectToWorker(true);
+            QCOMPARE(client.connectionState(), "error");
+            QVERIFY(!client.lastError().isEmpty());
+            QVERIFY(client.status().isEmpty());
+        }
+    }
+
     void authenticatesAndPublishesOnlyConfirmedIdleStatus()
     {
         QTemporaryDir directory;

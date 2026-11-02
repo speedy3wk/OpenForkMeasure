@@ -17,6 +17,7 @@ class WorkerClient : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
     Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY statusChanged)
+    Q_PROPERTY(bool launchSupported READ launchSupported CONSTANT)
 
 public:
     WorkerClient(const QString &stateDirectory, const QString &workerExecutable,
@@ -27,6 +28,7 @@ public:
     QString lastError() const;
     QVariantMap status() const;
     QString lastUpdateUtc() const;
+    bool launchSupported() const;
 
     Q_INVOKABLE void connectToWorker(bool launchIfNeeded = true);
     Q_INVOKABLE void disconnectFromWorker();

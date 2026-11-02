@@ -41,8 +41,9 @@ Frame {
             Button {
                 objectName: "connectCompanion"
                 text: qsTr("Connect / start companion")
-                enabled: companion.worker.connectionState === "disconnected" ||
-                         companion.worker.connectionState === "error"
+                enabled: companion.worker.launchSupported &&
+                         (companion.worker.connectionState === "disconnected" ||
+                          companion.worker.connectionState === "error")
                 onClicked: companion.worker.connectToWorker(true)
             }
             Button {
@@ -58,6 +59,12 @@ Frame {
                 enabled: companion.worker.connectionState === "ready"
                 onClicked: stopDialog.open()
             }
+        }
+        Label {
+            visible: !companion.worker.launchSupported
+            text: qsTr("Starting a measurement companion process is not supported on this platform.")
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
         }
         Label {
             Layout.fillWidth: true

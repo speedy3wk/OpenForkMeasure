@@ -35,6 +35,8 @@ download/verify the Metal toolchain. The Qt 6.12 iOS build now targets iOS 18
 or newer, matching Qt's supported platform floor, instead of the obsolete
 iOS 12 target. This changes deployment eligibility, not just CI settings.
 Windows selects MSVC explicitly with the matching Qt MSVC 2022 ABI package.
+Windows compilation defines `NOMINMAX` for application and tests so Windows SDK
+macros do not rewrite chart methods or standard-library min/max calls.
 Until a released aqt includes the split Windows Qt >= 6.11 repository layout,
 desktop installation pins the upstream fix to immutable revision
 `5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7`.
@@ -44,6 +46,12 @@ New pushes cancel superseded runs for the same branch; individual jobs have
 bounded runtime and four build workers.
 Workflow changes were checked locally with `actionlint`; successful hosted
 execution must still be confirmed after pushing.
+
+The local companion launcher is capability-gated using Qt's process feature.
+iOS does not support starting an independent `QProcess`; its UI disables that
+action and explains the limitation, and direct launch requests fail explicitly.
+This keeps the mobile build honest: compiling the workspace does not claim
+desktop-style background companion recording on iOS.
 
 ## Sound-level workspace: initial foundation
 

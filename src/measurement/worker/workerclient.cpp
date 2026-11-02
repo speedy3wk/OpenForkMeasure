@@ -7,7 +7,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#if QT_CONFIG(process)
 #include <QProcess>
+#endif
 #include <QUuid>
 #include <limits>
 
@@ -63,6 +65,7 @@ QString WorkerClient::connectionState() const { return m_state; }
 QString WorkerClient::lastError() const { return m_lastError; }
 QVariantMap WorkerClient::status() const { return m_status; }
 QString WorkerClient::lastUpdateUtc() const { return m_lastUpdateUtc; }
+bool WorkerClient::launchSupported() const { return QT_CONFIG(process); }
 
 void WorkerClient::setState(const QString &state)
 {
@@ -101,6 +104,10 @@ void WorkerClient::connectToWorker(bool launchIfNeeded)
 {
     if (m_wanted)
         return;
+    if (launchIfNeeded && !launchSupported()) {
+        fail(tr("This platform does not support starting a measurement companion process."));
+        return;
+    }
     m_lastError.clear();
     emit lastErrorChanged();
     m_shutdownRequested = false;
@@ -149,6 +156,7 @@ void WorkerClient::attemptConnection()
     }
     // Try the existing owner first. Spawn at most once in this connection attempt.
     if (m_launchIfNeeded && !m_launched && m_connectDeadline.elapsed() >= 100) {
+#if QT_CONFIG(process)
         QProcess process;
         process.setProgram(m_executable);
         process.setArguments(m_arguments);
@@ -159,6 +167,10 @@ void WorkerClient::attemptConnection()
         }
         m_launched = true;
         emit workerLaunched(processId);
+#else
+        fail(tr("This platform does not support starting a measurement companion process."));
+        return;
+#endif
     }
     m_retry.start();
     m_socket.connectToServer(WorkerServer::endpointName(m_directory));

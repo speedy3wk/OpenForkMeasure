@@ -10,6 +10,10 @@ endif()
 
 project(OpenForkMeasure VERSION 0.1.0 LANGUAGES CXX)
 
+if(WIN32)
+    add_compile_definitions(NOMINMAX)
+endif()
+
 include(GNUInstallDirs)
 
 if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
