@@ -23,9 +23,24 @@ InputDevice::InputDevice(QObject *parent) : QIODevice(parent)
 
 qint64 InputDevice::writeData(const char *buffer, qint64 size)
 {
+    if (m_packetCallback)
+        m_packetCallback(buffer, size, {});
     if (m_callback) {
         m_callback(buffer, size);
     }
+    return size;
+}
+
+qint64 InputDevice::writePacket(const char *buffer, qint64 size, const audio::InputTiming &timing)
+{
+    if (!isWritable()) {
+        qWarning("Cannot deliver an audio input packet to a closed or non-writable endpoint.");
+        return -1;
+    }
+    if (m_packetCallback)
+        m_packetCallback(buffer, size, timing);
+    if (m_callback)
+        m_callback(buffer, size);
     return size;
 }
 
@@ -40,4 +55,10 @@ qint64 InputDevice::readData(char *data, qint64 maxlen)
 void InputDevice::setCallback(const std::function<void(const char *buffer, qint64 size)> &callback)
 {
     m_callback = callback;
+}
+
+void InputDevice::setPacketCallback(
+    const std::function<void(const char *, qint64, const audio::InputTiming &)> &callback)
+{
+    m_packetCallback = callback;
 }

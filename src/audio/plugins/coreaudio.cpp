@@ -16,6 +16,8 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "coreaudio.h"
+#include "coreaudiotiming.h"
+#include "../../inputdevice.h"
 #include <cstdlib>
 #include <AudioToolbox/AudioToolbox.h>
 #include <QtCore>
@@ -265,12 +267,16 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
     };
 
     auto inputCallback = [](void *inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer,
-    const AudioTimeStamp *, UInt32, const AudioStreamPacketDescription *) -> void {
+    const AudioTimeStamp *timestamp, UInt32, const AudioStreamPacketDescription *) -> void {
 
         auto endpoint = reinterpret_cast<QIODevice *>(inUserData);
         if (endpoint && endpoint->isWritable())
         {
-            endpoint->write(reinterpret_cast<char *>(inBuffer->mAudioData), inBuffer->mAudioDataByteSize);
+            const auto *bytes = reinterpret_cast<const char *>(inBuffer->mAudioData);
+            if (auto *input = qobject_cast<InputDevice *>(endpoint))
+                input->writePacket(bytes, inBuffer->mAudioDataByteSize, coreAudioInputTiming(timestamp));
+            else
+                endpoint->write(bytes, inBuffer->mAudioDataByteSize);
             checkStatus(AudioQueueEnqueueBuffer(queue, inBuffer, 0, NULL), "AudioQueueEnqueueBuffer", {noErr, kAudioQueueErr_EnqueueDuringReset});
         }
     };
@@ -325,7 +331,11 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
             outputCallback(endpoint, queue, buffers[i]);
             break;
         case Input:
-            inputCallback(endpoint, queue, buffers[i], nullptr, 0, nullptr);
+            if (!checkStatus(AudioQueueEnqueueBuffer(queue, buffers[i], 0, nullptr),
+                             "AudioQueueEnqueueBuffer input")) {
+                AudioQueueDispose(queue, true);
+                return nullptr;
+            }
             break;
         }
     }

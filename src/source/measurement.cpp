@@ -826,8 +826,10 @@ void Measurement::updateAudio()
     if (active()) {
         audio::Format format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
         setSampleRate(format.sampleRate);
+        m_input.setPacketCallback([this](const char *buffer, qint64 size, const audio::InputTiming &timing) {
+            captureSourceData(buffer, size, timing);
+        });
         m_input.setCallback([this](const char *buffer, qint64 size) {
-            captureSourceData(buffer, size);
             writeData(buffer, size);
         });
         auto *audioStream = audio::Client::getInstance()->openInput(m_deviceId, &m_input, format);
@@ -880,11 +882,11 @@ void Measurement::endSourceCapture()
         m_sourceCapture->finish(soundlevel::SourceCapture::State::Stopped);
 }
 
-void Measurement::captureSourceData(const char *data, qint64 len)
+void Measurement::captureSourceData(const char *data, qint64 len, const audio::InputTiming &timing)
 {
     std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
     if (m_sourceCapture)
-        m_sourceCapture->accept(data, len);
+        m_sourceCapture->accept(data, len, timing);
 }
 
 void Measurement::invalidateSourceCapture()

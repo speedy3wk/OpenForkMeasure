@@ -18,7 +18,7 @@ public:
     SourceCapture(const QUuid &sourceId, const QJsonObject &sourceSnapshot, const audio::Format &format,
                   unsigned int channel, std::size_t maximumFramesPerBlock, std::size_t capacity);
 
-    void accept(const char *bytes, qint64 byteCount) noexcept;
+    void accept(const char *bytes, qint64 byteCount, const SampleTiming &timing = {}) noexcept;
     void finish(State reason) noexcept;
     bool tryPop(SampleBlock &block);
     SampleQueueStatistics statistics() const noexcept;

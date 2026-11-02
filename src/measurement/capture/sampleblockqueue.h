@@ -5,25 +5,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include "audio/inputtiming.h"
 
 namespace soundlevel {
 
-struct SampleTiming
-{
-    enum Flag : std::uint32_t {
-        DevicePositionValid = 1,
-        MonotonicTimeValid = 2,
-        UtcTimeValid = 4,
-        DeviceDiscontinuity = 8,
-        TimestampError = 16,
-        InputRejectedBefore = 32
-    };
-
-    std::uint64_t devicePosition = 0;
-    std::int64_t monotonicStartNs = 0;
-    std::int64_t utcStartMs = 0;
-    std::uint32_t flags = 0;
-};
+using SampleTiming = audio::InputTiming;
 
 struct SampleBlock
 {

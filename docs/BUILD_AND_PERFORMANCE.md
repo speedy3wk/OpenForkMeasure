@@ -158,9 +158,10 @@ cannot silently restart. Queue overflow remains explicit through sample indices,
 rejection flags and loss counters. Malformed/partial-frame input terminates
 capture rather than pretending it contains complete frames.
 
-This legacy QIODevice input path does not carry native timestamps. Attached
-blocks therefore have no valid timestamp flags, and the archive marks their
-clock uncertainty. The source path still uses synchronization; this is not a
+Byte-only QIODevice writes still have no native timestamp flags. CoreAudio now
+delivers optional native timing through the same endpoint (see below); the
+archive continues to flag clock uncertainty when UTC is missing.
+The source path still uses synchronization; this is not a
 lock-free/native-callback realtime certification. The attachment is currently a
 C++ integration API, **not an enabled session recorder**. The worker does not
 open inputs. Multiple existing desktop Measurements can still independently
@@ -176,6 +177,46 @@ The native Metal app was also launched with the existing Measurement source:
 Numeric A/C/Leq displays continued updating and the sound-level workspace stayed
 disconnected. Normal application shutdown completed. This smoke check does not
 exercise a running source-capture attachment or certify native capture lifetime.
+
+### Native timing on the existing macOS input
+
+`audio::InputTiming` is the shared audio-side metadata type; the queue's existing
+`SampleTiming` name is an alias, not a second representation. `InputDevice`
+accepts packet metadata in addition to its legacy byte-only writes. Its packet
+observer runs before the unchanged analysis callback, once per delivered packet.
+Byte-only writes supply empty timing every time; they cannot reuse the previous
+packet's position or timestamp. Callbacks are configured before input starts.
+
+The CoreAudio input callback now respects `AudioTimeStamp` validity flags:
+valid nonnegative integral sample positions below 2^53 are copied; valid host
+time is converted using `AudioConvertHostTimeToNanos` into the native monotonic
+clock domain when representable by signed 64-bit nanoseconds. Invalid supplied
+fields set `TimestampError`, not invented positions. Missing flags remain
+unavailable. The adapter does **not** substitute callback arrival time, claim
+UTC, or turn the host clock into a wall clock.
+
+The raw capture queue preserves this timing. The existing channel writer uses
+native positions to detect device jumps independently of queue overflow,
+invalidates continuous time response on discontinuity, and persists the
+monotonic start and quality flags. Absolute native sample positions themselves
+are not added to the current interval schema. With no trustworthy UTC mapping,
+`ClockUncertain` remains set even when native monotonic timing is available.
+`inputComplete` is still only technical input coverage, not verified clock
+accuracy or calibration.
+
+CoreAudio's initial input buffers are now **only enqueued**, rather than passed
+through the input callback as if their allocated contents were recorded audio.
+Failure of initial enqueue disposes the queue and reports the native error.
+Only actual input callbacks deliver data to the existing endpoint. Output
+buffer priming is unchanged.
+
+Synthetic tests verify packet/legacy byte equality, timing reset on byte-only
+writes, queue-loss flag composition, native-position discontinuity and binary
+archive timing readback. macOS tests also exercise the real host-time conversion
+and native validity/position boundaries. They do not establish device latency,
+physical input continuity, timestamp accuracy or long-duration performance.
+WASAPI/ASIO/ALSA/iOS timing transport and backend error provenance remain pending;
+their byte-only paths continue to report timing as unavailable.
 
 ### Draining an attached source to its archive
 

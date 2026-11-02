@@ -12,6 +12,9 @@
 #include "measurement/capture/sourcecapture.h"
 #include "measurement/capture/blockenergywriter.h"
 #include "measurement/capture/sourcearchiveconsumer.h"
+#ifdef Q_OS_MACOS
+#include "audio/plugins/coreaudiotiming.h"
+#endif
 
 using namespace soundlevel;
 
@@ -37,6 +40,201 @@ class SourceCaptureTest : public QObject
     Q_OBJECT
 
 private slots:
+    void packetTimingAndLegacyAnalysisShareTheSameUnchangedBytes()
+    {
+        QTemporaryDir directory;
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 2, 4);
+        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        QVERIFY(archive.open());
+        SourceArchiveConsumer consumer(capture, archive);
+        InputDevice input(nullptr);
+        QByteArray analysis;
+        QStringList callOrder;
+        int packetCalls = 0;
+        input.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &timing) {
+            callOrder.append("capture");
+            ++packetCalls;
+            capture->accept(bytes, count, timing);
+        });
+        input.setCallback([&](const char *bytes, qint64 count) {
+            callOrder.append("analysis");
+            analysis.append(bytes, count);
+        });
+        QVERIFY(input.open(QIODevice::WriteOnly | QIODevice::Unbuffered));
+        const float samples[] = {0, 0.25f, 0, -0.5f};
+        audio::InputTiming timing;
+        timing.flags = audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid;
+        timing.devicePosition = 123456;
+        timing.monotonicStartNs = 9000000;
+        QCOMPARE(input.writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), timing),
+                 qint64(sizeof(samples)));
+        timing.devicePosition += 2;
+        timing.monotonicStartNs += 41667;
+        QCOMPARE(input.writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), timing),
+                 qint64(sizeof(samples)));
+        capture->finish(SourceCapture::State::Stopped);
+        QVERIFY(consumer.drain());
+        QVERIFY(consumer.status().inputComplete);
+        QCOMPARE(packetCalls, 2);
+        QCOMPARE(callOrder, QStringList({"capture", "analysis", "capture", "analysis"}));
+        QCOMPARE(analysis, QByteArray(reinterpret_cast<const char *>(samples), sizeof(samples)).repeated(2));
+        TimeSeriesChunk read;
+        QString error;
+        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), read, error));
+        QCOMPARE(read.intervals.size(), 2);
+        QCOMPARE(read.intervals.first().monotonicStartNs, qint64(9000000));
+        QCOMPARE(read.intervals.last().monotonicStartNs, qint64(9041667));
+        QCOMPARE(read.intervals.first().utcStartMs, qint64(0));
+        QVERIFY(read.intervals.last().quality & EnergyInterval::ClockUncertain);
+        QVERIFY(!(read.intervals.last().quality & EnergyInterval::DeviceDiscontinuity));
+        QVERIFY(read.intervals.last().zTimeResponseAvailable);
+        input.close();
+        QCOMPARE(input.writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), timing), qint64(-1));
+        QCOMPARE(packetCalls, 2);
+    }
+
+    void nativePositionJumpInvalidatesContinuousResponseEvenWithoutQueueLoss()
+    {
+        QTemporaryDir directory;
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 4);
+        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        QVERIFY(archive.open());
+        SourceArchiveConsumer consumer(capture, archive);
+        const float samples[] = {0, 0.25f};
+        audio::InputTiming timing;
+        timing.flags = audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid;
+        timing.monotonicStartNs = 1000000000;
+        timing.devicePosition = 0;
+        capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
+        timing.devicePosition = 10;
+        capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
+        capture->finish(SourceCapture::State::Stopped);
+        QVERIFY(consumer.drain());
+        QVERIFY(!consumer.status().inputComplete);
+        QCOMPARE(consumer.status().input.droppedFrames, quint64(0));
+        QCOMPARE(archive.recovery().missingSamples, quint64(0));
+        QVERIFY(archive.recovery().zTimeResponseInterrupted);
+        TimeSeriesChunk read;
+        QString error;
+        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), read, error));
+        QVERIFY(read.intervals.first().zTimeResponseAvailable);
+        QVERIFY(!read.intervals.last().zTimeResponseAvailable);
+        QVERIFY(read.intervals.last().quality & EnergyInterval::DeviceDiscontinuity);
+        QVERIFY(!(read.intervals.last().quality & EnergyInterval::GapBefore));
+    }
+
+    void byteOnlyWritesCannotReusePreviousPacketTiming()
+    {
+        InputDevice input(nullptr);
+        audio::InputTiming observed;
+        int calls = 0;
+        input.setPacketCallback([&](const char *, qint64, const audio::InputTiming &timing) {
+            observed = timing;
+            ++calls;
+        });
+        QVERIFY(input.open(QIODevice::WriteOnly | QIODevice::Unbuffered));
+        audio::InputTiming timing;
+        timing.flags = audio::InputTiming::DevicePositionValid;
+        timing.devicePosition = 500;
+        const float sample = 0.5f;
+        QCOMPARE(input.writePacket(reinterpret_cast<const char *>(&sample), sizeof(sample), timing), qint64(sizeof(sample)));
+        QCOMPARE(observed.devicePosition, quint64(500));
+        QCOMPARE(input.write(reinterpret_cast<const char *>(&sample), sizeof(sample)), qint64(sizeof(sample)));
+        QCOMPARE(observed.flags, quint32(0));
+        QCOMPARE(observed.devicePosition, quint64(0));
+        QCOMPARE(calls, 2);
+    }
+
+    void sourceQueuePreservesNativeTimingAndAddsLossWithoutInventingPositions()
+    {
+        SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        const float samples[] = {0, 0.25f};
+        audio::InputTiming timing;
+        timing.flags = audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid;
+        timing.devicePosition = 100;
+        timing.monotonicStartNs = 1000000;
+        capture.accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
+        timing.devicePosition = 101;
+        capture.accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
+        timing.devicePosition = 102;
+        capture.accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
+        SampleBlock block;
+        QVERIFY(capture.tryPop(block));
+        QCOMPARE(block.firstFrame, quint64(0));
+        QCOMPARE(block.timing.devicePosition, quint64(100));
+        QCOMPARE(block.timing.monotonicStartNs, qint64(1000000));
+        QCOMPARE(block.timing.flags, timing.flags);
+        timing.devicePosition = 103;
+        timing.monotonicStartNs = 1062500;
+        capture.accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
+        QVERIFY(capture.tryPop(block));
+        QCOMPARE(block.timing.devicePosition, quint64(101));
+        QVERIFY(capture.tryPop(block));
+        QCOMPARE(block.firstFrame, quint64(3));
+        QCOMPARE(block.timing.devicePosition, quint64(103));
+        QCOMPARE(block.timing.monotonicStartNs, qint64(1062500));
+        QCOMPARE(block.timing.flags, timing.flags | audio::InputTiming::InputRejectedBefore);
+        QCOMPARE(capture.statistics().droppedFrames, quint64(1));
+        capture.finish(SourceCapture::State::Stopped);
+    }
+
+#ifdef Q_OS_MACOS
+    void coreAudioAdapterHonorsNativeValidityFlagsAndMonotonicDomain()
+    {
+        AudioTimeStamp timestamp{};
+        timestamp.mSampleTime = 48000;
+        timestamp.mHostTime = AudioGetCurrentHostTime();
+        auto timing = audio::coreAudioInputTiming(&timestamp);
+        QCOMPARE(timing.flags, quint32(0));
+        timestamp.mFlags = kAudioTimeStampSampleTimeValid | kAudioTimeStampHostTimeValid;
+        timing = audio::coreAudioInputTiming(&timestamp);
+        QCOMPARE(timing.flags, quint32(audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid));
+        QCOMPARE(timing.devicePosition, quint64(48000));
+        QCOMPARE(timing.monotonicStartNs, qint64(AudioConvertHostTimeToNanos(timestamp.mHostTime)));
+        QCOMPARE(timing.utcStartMs, qint64(0));
+        timing = audio::coreAudioInputTiming(nullptr);
+        QCOMPARE(timing.flags, quint32(audio::InputTiming::TimestampError));
+    }
+
+    void coreAudioAdapterRejectsInvalidSamplePositions_data()
+    {
+        QTest::addColumn<double>("position");
+        QTest::newRow("negative") << -1.0;
+        QTest::newRow("fraction") << 0.5;
+        QTest::newRow("nan") << std::numeric_limits<double>::quiet_NaN();
+        QTest::newRow("infinity") << std::numeric_limits<double>::infinity();
+        QTest::newRow("precision-bound") << 9007199254740992.0;
+        QTest::newRow("integer-overflow") << 18446744073709551616.0;
+    }
+
+    void coreAudioAdapterRejectsInvalidSamplePositions()
+    {
+        QFETCH(double, position);
+        AudioTimeStamp timestamp{};
+        timestamp.mFlags = kAudioTimeStampSampleTimeValid | kAudioTimeStampHostTimeValid;
+        timestamp.mSampleTime = position;
+        timestamp.mHostTime = AudioGetCurrentHostTime();
+        const auto timing = audio::coreAudioInputTiming(&timestamp);
+        QVERIFY(timing.flags & audio::InputTiming::TimestampError);
+        QVERIFY(timing.flags & audio::InputTiming::MonotonicTimeValid);
+        QVERIFY(!(timing.flags & audio::InputTiming::DevicePositionValid));
+        QCOMPARE(timing.devicePosition, quint64(0));
+    }
+
+    void coreAudioAdapterKeepsValidSamplePositionBoundaries()
+    {
+        for (const double position : {0.0, 1.0, 9007199254740991.0}) {
+            AudioTimeStamp timestamp{};
+            timestamp.mFlags = kAudioTimeStampSampleTimeValid;
+            timestamp.mSampleTime = position;
+            const auto timing = audio::coreAudioInputTiming(&timestamp);
+            QCOMPARE(timing.flags, quint32(audio::InputTiming::DevicePositionValid));
+            QCOMPARE(timing.devicePosition, static_cast<quint64>(position));
+            QCOMPARE(timing.monotonicStartNs, qint64(0));
+        }
+    }
+#endif
+
     void failedStartDoesNotConsumeInputOrKeepTheConsumerClaim()
     {
         QTemporaryDir directory;

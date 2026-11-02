@@ -16,7 +16,7 @@ SourceCapture::SourceCapture(const QUuid &sourceId, const QJsonObject &sourceSna
         throw std::invalid_argument("An existing source, configuration snapshot, input format and physical channel are required.");
 }
 
-void SourceCapture::accept(const char *bytes, qint64 byteCount) noexcept
+void SourceCapture::accept(const char *bytes, qint64 byteCount, const SampleTiming &timing) noexcept
 {
     if (state() != State::Running)
         return;
@@ -26,13 +26,12 @@ void SourceCapture::accept(const char *bytes, qint64 byteCount) noexcept
         return;
     }
     const auto frames = static_cast<std::size_t>(quint64(byteCount) / frameBytes);
-    // The existing QIODevice path has no native timestamps. Never invent them.
     if (quint64(byteCount) % frameBytes != 0) {
-        m_queue.pushBytes(nullptr, frames, {});
+        m_queue.pushBytes(nullptr, frames, timing);
         finish(State::InvalidInput);
         return;
     }
-    const auto result = m_queue.pushBytes(bytes, frames, {});
+    const auto result = m_queue.pushBytes(bytes, frames, timing);
     if (result == SampleBlockQueue::PushResult::InvalidBlock)
         finish(State::InvalidInput);
     else if (result == SampleBlockQueue::PushResult::CounterOverflow)

@@ -97,6 +97,9 @@ add_executable(tst_sourcecapture
 )
 target_include_directories(tst_sourcecapture PRIVATE ../src)
 target_link_libraries(tst_sourcecapture PRIVATE Qt6::Core Qt6::Test)
+if(APPLE AND NOT IOS)
+    target_link_libraries(tst_sourcecapture PRIVATE "-framework CoreAudio")
+endif()
 
 add_executable(tst_measurementworker
     tst_measurementworker.cpp

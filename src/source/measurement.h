@@ -154,7 +154,7 @@ private:
     audio::Stream *m_audioStream;
     std::shared_ptr<soundlevel::SourceCapture> m_sourceCapture;
     std::mutex m_sourceCaptureMutex;
-    void captureSourceData(const char *data, qint64 len);
+    void captureSourceData(const char *data, qint64 len, const audio::InputTiming &timing);
     void invalidateSourceCapture();
 
     Settings *m_settings;
