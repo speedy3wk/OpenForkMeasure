@@ -13,6 +13,7 @@ struct SourceFieldCheckObservation
     SourceArchiveStart source;
     FieldCheckResult result;
     bool archiveComplete;
+    bool persisted;
 };
 
 struct SourceArchiveStatus
@@ -24,7 +25,7 @@ struct SourceArchiveStatus
     quint64 committedNextFrame;
     quint64 trailingMissingFrames;
     InputLevelSnapshot committedLevels;
-    // Runtime preview only; not a persisted field-check journal or acceptance.
+    // Machine observation only; not operator confirmation or normative acceptance.
     std::optional<SourceFieldCheckObservation> fieldCheck;
 };
 

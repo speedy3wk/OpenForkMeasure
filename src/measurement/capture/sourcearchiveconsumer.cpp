@@ -84,6 +84,10 @@ bool SourceArchiveConsumer::drain(quint32 maximumBlocks)
                     closure.counterOverflow = input.counterOverflow;
                     if (!m_archive.finalize(closure))
                         return fail(m_archive.lastError());
+                    if (const auto observation = m_writer->fieldCheckResult()) {
+                        if (!m_archive.recordFieldCheck(*observation))
+                            return fail(m_archive.lastError());
+                    }
                     m_finished = true;
                     if (!status().inputComplete)
                         qWarning() << "Source archive finished with incomplete, invalid or interrupted input; inspect source state and loss counters.";
@@ -120,7 +124,7 @@ SourceArchiveStatus SourceArchiveConsumer::status() const
             m_archive.format(),
             {m_capture->sourceId(), m_capture->sourceSnapshot(),
              m_capture->format().channelCount, m_capture->channel()},
-            *result, complete};
+            *result, complete, m_archive.fieldCheck().has_value()};
     return {m_finished, complete, sourceState, input, committed.nextFrame,
             m_finished ? trailing : 0, committed, fieldCheck};
 }

@@ -12,6 +12,8 @@ struct FieldCheckConfiguration
     double referenceDb = 94.0;
     // Declared calibrator frequency, not a frequency measured or verified here.
     double nominalFrequencyHz = 1000.0;
+
+    bool isValid(unsigned int sampleRate) const;
 };
 
 struct FieldCheckResult

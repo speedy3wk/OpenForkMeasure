@@ -10,8 +10,10 @@
 #include <QSaveFile>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace soundlevel {
 namespace {
@@ -25,6 +27,7 @@ constexpr char Magic[] = "OFMSLTS";
 constexpr qsizetype MaximumClosureBytes = 1024 * 1024;
 const QString ClosureName = QStringLiteral("source-closure.ofmsc");
 const QString StartName = QStringLiteral("source-start.ofmss");
+const QString FieldCheckName = QStringLiteral("field-check.ofmfc");
 constexpr quint32 KnownQuality = EnergyInterval::GapBefore | EnergyInterval::ClockUncertain |
                                  EnergyInterval::DeviceDiscontinuity;
 
@@ -130,6 +133,7 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
         }
         if (missing > maximum - state.missingSamples ||
             interval.invalidSampleCount > maximum - state.invalidSamples ||
+            interval.clippedSampleCount > maximum - state.clippedSamples ||
             ((interval.quality & (EnergyInterval::ClockUncertain | EnergyInterval::DeviceDiscontinuity)) &&
              state.uncertainIntervals == maximum)) {
             error = QStringLiteral("Time-series quality counters overflow.");
@@ -137,6 +141,12 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
         }
         state.missingSamples += missing;
         state.invalidSamples += interval.invalidSampleCount;
+        state.clippedSamples += interval.clippedSampleCount;
+        const auto correctedEnergy = interval.sumSquaredFullScale - state.energyCompensation;
+        const auto updatedEnergy = state.sumSquaredFullScale + correctedEnergy;
+        state.energyCompensation = (updatedEnergy - state.sumSquaredFullScale) - correctedEnergy;
+        state.sumSquaredFullScale = updatedEnergy;
+        state.peakFullScale = std::max(state.peakFullScale, interval.peakFullScale);
         if (interval.quality & (EnergyInterval::ClockUncertain | EnergyInterval::DeviceDiscontinuity))
             ++state.uncertainIntervals;
         state.nextSample = interval.firstSample + interval.sampleCount;
@@ -323,6 +333,164 @@ bool decodeClosure(const QJsonObject &object, SourceArchiveClosure &closure,
            object == closureObject(closure, format, state, startDigest);
 }
 
+QJsonValue levelValue(double value)
+{
+    if (std::isnan(value))
+        return QJsonValue(QJsonValue::Null);
+    if (value == -std::numeric_limits<double>::infinity())
+        return QStringLiteral("-inf");
+    return value;
+}
+
+double decodeLevel(const QJsonValue &value)
+{
+    if (value.isDouble())
+        return value.toDouble();
+    if (value == QJsonValue(QStringLiteral("-inf")))
+        return -std::numeric_limits<double>::infinity();
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
+bool equalLevel(double a, double b)
+{
+    return a == b || (std::isnan(a) && std::isnan(b)) ||
+           (std::isfinite(a) && std::isfinite(b) && std::abs(a - b) <= 1e-10);
+}
+
+bool validFieldCheck(const FieldCheckResult &result, const TimeSeriesFormat &format,
+                     const TimeSeriesRecovery &state)
+{
+    const auto &energy = result.energy;
+    if (!result.configuration.isValid(format.sampleRate) ||
+        energy.sampleCount != state.nextSample - state.missingSamples ||
+        energy.invalidSampleCount != state.invalidSamples ||
+        energy.clippedSampleCount != state.clippedSamples ||
+        energy.peakFullScale != state.peakFullScale ||
+        !std::isfinite(energy.sumSquaredFullScale) ||
+        std::abs(energy.sumSquaredFullScale - state.sumSquaredFullScale) >
+            state.sumSquaredFullScale * 1e-12 ||
+        result.completeWindows != energy.sampleCount / format.sampleRate ||
+        result.partialWindowSamples != energy.sampleCount % format.sampleRate ||
+        energy.durationSeconds != static_cast<double>(energy.sampleCount) / format.sampleRate ||
+        (result.continuous && (state.missingSamples != 0 ||
+                              (state.zTimeResponseInterrupted && state.invalidSamples == 0))))
+        return false;
+    EnergyInterval interval;
+    interval.sampleCount = energy.sampleCount;
+    interval.invalidSampleCount = energy.invalidSampleCount;
+    interval.clippedSampleCount = energy.clippedSampleCount;
+    interval.sumSquaredFullScale = energy.sumSquaredFullScale;
+    interval.peakFullScale = energy.peakFullScale;
+    TimeSeriesRecovery validation;
+    QString error;
+    if (energy.sampleCount == 0) {
+        if (energy.invalidSampleCount != 0 || energy.clippedSampleCount != 0 ||
+            energy.sumSquaredFullScale != 0 || energy.peakFullScale != 0)
+            return false;
+    } else if (!advance({interval}, validation, error)) {
+        return false;
+    }
+    const auto finiteSamples = energy.sampleCount - energy.invalidSampleCount;
+    double leq = std::numeric_limits<double>::quiet_NaN(), peak = leq;
+    if (finiteSamples > 0) {
+        const auto scaleDb = 20 * (std::log10(format.pascalsPerFullScale) -
+                                   std::log10(EnergyAccumulator::referencePressurePa));
+        leq = energy.sumSquaredFullScale == 0 ? -std::numeric_limits<double>::infinity() :
+              10 * std::log10(energy.sumSquaredFullScale / static_cast<double>(finiteSamples)) + scaleDb;
+        peak = energy.peakFullScale == 0 ? -std::numeric_limits<double>::infinity() :
+               20 * std::log10(energy.peakFullScale) + scaleDb;
+    }
+    const bool validEnergy = energy.sampleCount > 0 && energy.invalidSampleCount == 0;
+    const bool levelsAvailable = result.continuous && validEnergy &&
+                                 energy.clippedSampleCount == 0 && std::isfinite(leq);
+    if (energy.valid != validEnergy || !equalLevel(energy.leqDb, leq) ||
+        !equalLevel(energy.peakDb, peak) || result.levelsAvailable != levelsAvailable ||
+        !equalLevel(result.deviationDb, levelsAvailable ? leq - result.configuration.referenceDb :
+                                                        std::numeric_limits<double>::quiet_NaN()))
+        return false;
+    if (!result.stabilityAvailable)
+        return std::isnan(result.minimumWindowDb) && std::isnan(result.maximumWindowDb) &&
+               std::isnan(result.stabilityRangeDb);
+    return levelsAvailable && result.completeWindows >= 2 &&
+           std::isfinite(result.minimumWindowDb) && std::isfinite(result.maximumWindowDb) &&
+           std::isfinite(result.stabilityRangeDb) && result.stabilityRangeDb >= 0 &&
+           result.minimumWindowDb <= result.maximumWindowDb &&
+           result.maximumWindowDb <= energy.peakDb + 1e-10 &&
+           (result.partialWindowSamples != 0 ||
+            (energy.leqDb >= result.minimumWindowDb - 1e-10 &&
+             energy.leqDb <= result.maximumWindowDb + 1e-10)) &&
+           equalLevel(result.stabilityRangeDb, result.maximumWindowDb - result.minimumWindowDb);
+}
+
+QJsonObject fieldCheckObject(const FieldCheckResult &result, const TimeSeriesFormat &format,
+                            const TimeSeriesRecovery &state, const QByteArray &startDigest,
+                            const SourceArchiveClosure &closure)
+{
+    const auto closureBytes = QJsonDocument(closureObject(closure, format, state, startDigest))
+                                  .toJson(QJsonDocument::Compact);
+    const auto &energy = result.energy;
+    return {{"schema", 1}, {"kind", "captured-unweighted-field-check"},
+            {"session", format.sessionId.toString(QUuid::WithoutBraces)},
+            {"point", format.sessionPointId.toString(QUuid::WithoutBraces)},
+            {"startDigest", QString::fromLatin1(startDigest.toHex())},
+            {"closureDigest", QString::fromLatin1(QCryptographicHash::hash(closureBytes, QCryptographicHash::Sha256).toHex())},
+            {"phase", result.configuration.phase == FieldCheckConfiguration::Phase::Pre ? "pre" : "post"},
+            {"referenceDb", result.configuration.referenceDb},
+            {"nominalFrequencyHz", result.configuration.nominalFrequencyHz},
+            {"sampleCount", QString::number(energy.sampleCount)},
+            {"invalidSampleCount", QString::number(energy.invalidSampleCount)},
+            {"clippedSampleCount", QString::number(energy.clippedSampleCount)},
+            {"sumSquaredFullScale", energy.sumSquaredFullScale}, {"peakFullScale", energy.peakFullScale},
+            {"leqDb", levelValue(energy.leqDb)}, {"peakDb", levelValue(energy.peakDb)},
+            {"completeWindows", QString::number(result.completeWindows)},
+            {"partialWindowSamples", QString::number(result.partialWindowSamples)},
+            {"minimumWindowDb", levelValue(result.minimumWindowDb)},
+            {"maximumWindowDb", levelValue(result.maximumWindowDb)},
+            {"stabilityRangeDb", levelValue(result.stabilityRangeDb)},
+            {"deviationDb", levelValue(result.deviationDb)},
+            {"continuous", result.continuous}, {"levelsAvailable", result.levelsAvailable},
+            {"stabilityAvailable", result.stabilityAvailable}, {"assessment", "unassessed"}};
+}
+
+bool decodeFieldCheck(const QJsonObject &object, FieldCheckResult &result, const TimeSeriesFormat &format,
+                      const TimeSeriesRecovery &state, const QByteArray &startDigest,
+                      const SourceArchiveClosure &closure)
+{
+    const auto phase = object.value("phase").toString();
+    if (phase != "pre" && phase != "post")
+        return false;
+    result.configuration = {phase == "pre" ? FieldCheckConfiguration::Phase::Pre : FieldCheckConfiguration::Phase::Post,
+                            object.value("referenceDb").toDouble(-1),
+                            object.value("nominalFrequencyHz").toDouble(-1)};
+    for (const auto &field : {std::pair<const char *, std::size_t *>{"sampleCount", &result.energy.sampleCount},
+                             {"invalidSampleCount", &result.energy.invalidSampleCount},
+                             {"clippedSampleCount", &result.energy.clippedSampleCount},
+                             {"completeWindows", &result.completeWindows},
+                             {"partialWindowSamples", &result.partialWindowSamples}}) {
+        bool ok = false;
+        const auto value = object.value(field.first).toString().toULongLong(&ok);
+        if (!ok || value > std::numeric_limits<std::size_t>::max())
+            return false;
+        *field.second = static_cast<std::size_t>(value);
+    }
+    auto &energy = result.energy;
+    energy.durationSeconds = static_cast<double>(energy.sampleCount) / format.sampleRate;
+    energy.sumSquaredFullScale = object.value("sumSquaredFullScale").toDouble(-1);
+    energy.peakFullScale = object.value("peakFullScale").toDouble(-1);
+    energy.leqDb = decodeLevel(object.value("leqDb"));
+    energy.peakDb = decodeLevel(object.value("peakDb"));
+    energy.valid = energy.sampleCount > 0 && energy.invalidSampleCount == 0;
+    result.minimumWindowDb = decodeLevel(object.value("minimumWindowDb"));
+    result.maximumWindowDb = decodeLevel(object.value("maximumWindowDb"));
+    result.stabilityRangeDb = decodeLevel(object.value("stabilityRangeDb"));
+    result.deviationDb = decodeLevel(object.value("deviationDb"));
+    result.continuous = object.value("continuous").toBool();
+    result.levelsAvailable = object.value("levelsAvailable").toBool();
+    result.stabilityAvailable = object.value("stabilityAvailable").toBool();
+    return validFieldCheck(result, format, state) &&
+           object == fieldCheckObject(result, format, state, startDigest, closure);
+}
+
 } // namespace
 
 TimeSeriesArchive::TimeSeriesArchive(const QString &directory, const TimeSeriesFormat &format)
@@ -338,6 +506,7 @@ TimeSeriesFormat TimeSeriesArchive::format() const { return m_format; }
 TimeSeriesRecovery TimeSeriesArchive::recovery() const { return m_recovery; }
 std::optional<SourceArchiveClosure> TimeSeriesArchive::closure() const { return m_closure; }
 std::optional<SourceArchiveStart> TimeSeriesArchive::sourceStart() const { return m_sourceStart; }
+std::optional<FieldCheckResult> TimeSeriesArchive::fieldCheck() const { return m_fieldCheck; }
 
 bool TimeSeriesArchive::inputComplete() const
 {
@@ -398,7 +567,7 @@ bool TimeSeriesArchive::recover()
         ++state.chunkCount;
     }
     m_recovery = state;
-    return recoverSourceStart() && recoverClosure();
+    return recoverSourceStart() && recoverClosure() && recoverFieldCheck();
 }
 
 bool TimeSeriesArchive::recordSourceStart(const SourceArchiveStart &start)
@@ -520,6 +689,44 @@ bool TimeSeriesArchive::recoverClosure()
     if (m_sourceStart && sourceObject(source, m_format) != sourceObject(*m_sourceStart, m_format))
         return fail(QStringLiteral("Source closure does not match the recorded start configuration."));
     m_closure = decoded;
+    return true;
+}
+
+bool TimeSeriesArchive::recordFieldCheck(const FieldCheckResult &result)
+{
+    m_lastError.clear();
+    if (!m_open || !m_sourceStart || !m_closure || !validFieldCheck(result, m_format, m_recovery))
+        return fail(QStringLiteral("A captured field check requires a finalized source archive and consistent observation statistics."));
+    const auto object = fieldCheckObject(result, m_format, m_recovery, m_startDigest, *m_closure);
+    if (m_fieldCheck) {
+        if (object == fieldCheckObject(*m_fieldCheck, m_format, m_recovery, m_startDigest, *m_closure))
+            return true;
+        return fail(QStringLiteral("Refusing to change an existing captured field check."));
+    }
+    QByteArray digest;
+    QString error;
+    if (!writeEvidence(QDir(m_directory).filePath(FieldCheckName), object, digest, error))
+        return fail(error);
+    m_fieldCheck = result;
+    return true;
+}
+
+bool TimeSeriesArchive::recoverFieldCheck()
+{
+    m_fieldCheck.reset();
+    const auto path = QDir(m_directory).filePath(FieldCheckName);
+    if (!QFileInfo::exists(path) && !QFileInfo(path).isSymLink())
+        return true;
+    QJsonObject object;
+    QByteArray digest;
+    QString error;
+    if (!readEvidence(path, object, digest, error))
+        return fail(error);
+    FieldCheckResult decoded{};
+    if (!m_sourceStart || !m_closure ||
+        !decodeFieldCheck(object, decoded, m_format, m_recovery, m_startDigest, *m_closure))
+        return fail(QStringLiteral("Captured field-check schema, source binding, archive frontier or observation statistics do not match."));
+    m_fieldCheck = decoded;
     return true;
 }
 

@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <memory>
 #include <optional>
+#include "measurement/dsp/fieldcheckaccumulator.h"
 
 class QLockFile;
 
@@ -66,6 +67,10 @@ struct TimeSeriesRecovery
     double zFastMaximumSquaredFullScale = 0;
     double zSlowMaximumSquaredFullScale = 0;
     quint64 invalidSamples = 0;
+    quint64 clippedSamples = 0;
+    double sumSquaredFullScale = 0;
+    double peakFullScale = 0;
+    double energyCompensation = 0;
 };
 
 struct SourceArchiveStart
@@ -107,6 +112,8 @@ public:
     bool append(const QVector<EnergyInterval> &intervals);
     bool finalize(const SourceArchiveClosure &closure);
     std::optional<SourceArchiveClosure> closure() const;
+    bool recordFieldCheck(const FieldCheckResult &result);
+    std::optional<FieldCheckResult> fieldCheck() const;
     bool inputComplete() const;
     bool isOpen() const;
     TimeSeriesFormat format() const;
@@ -120,6 +127,7 @@ private:
     bool recover();
     bool recoverClosure();
     bool recoverSourceStart();
+    bool recoverFieldCheck();
 
     QString m_directory;
     TimeSeriesFormat m_format;
@@ -130,6 +138,7 @@ private:
     std::optional<SourceArchiveClosure> m_closure;
     std::optional<SourceArchiveStart> m_sourceStart;
     QByteArray m_startDigest;
+    std::optional<FieldCheckResult> m_fieldCheck;
 };
 
 } // namespace soundlevel

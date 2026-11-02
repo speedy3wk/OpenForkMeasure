@@ -7,6 +7,14 @@
 
 namespace soundlevel {
 
+bool FieldCheckConfiguration::isValid(unsigned int sampleRate) const
+{
+    return (phase == Phase::Pre || phase == Phase::Post) &&
+           std::isfinite(referenceDb) && referenceDb >= 0 && referenceDb <= 200 &&
+           std::isfinite(nominalFrequencyHz) && nominalFrequencyHz > 0 &&
+           nominalFrequencyHz < static_cast<double>(sampleRate) / 2.0;
+}
+
 FieldCheckAccumulator::FieldCheckAccumulator(unsigned int sampleRate, double pascalsPerFullScale,
                                            const FieldCheckConfiguration &configuration)
     : m_sampleRate(sampleRate), m_configuration(configuration),
@@ -14,13 +22,7 @@ FieldCheckAccumulator::FieldCheckAccumulator(unsigned int sampleRate, double pas
       m_minimumWindowDb(std::numeric_limits<double>::infinity()),
       m_maximumWindowDb(-std::numeric_limits<double>::infinity())
 {
-    if ((configuration.phase != FieldCheckConfiguration::Phase::Pre &&
-         configuration.phase != FieldCheckConfiguration::Phase::Post) ||
-        !std::isfinite(configuration.referenceDb) ||
-        configuration.referenceDb < 0 || configuration.referenceDb > 200 ||
-        !std::isfinite(configuration.nominalFrequencyHz) ||
-        configuration.nominalFrequencyHz <= 0 ||
-        configuration.nominalFrequencyHz >= static_cast<double>(sampleRate) / 2.0)
+    if (!configuration.isValid(sampleRate))
         throw std::invalid_argument("A pre/post field check requires a finite reference level (0-200 dB) and nominal frequency below Nyquist.");
 }
 

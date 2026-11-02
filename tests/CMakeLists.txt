@@ -69,6 +69,8 @@ target_link_libraries(tst_sessionui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::
 add_executable(tst_timeseriesarchive
     tst_timeseriesarchive.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
+    ../src/measurement/dsp/fieldcheckaccumulator.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
 )
 target_include_directories(tst_timeseriesarchive PRIVATE ../src)
 target_link_libraries(tst_timeseriesarchive PRIVATE Qt6::Core Qt6::Test)

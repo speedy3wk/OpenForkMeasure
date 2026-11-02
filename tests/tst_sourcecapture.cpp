@@ -1,7 +1,11 @@
 #include <QtTest>
 #include <QTemporaryDir>
 #include <QDir>
+#include <QCryptographicHash>
+#include <QJsonDocument>
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <limits>
@@ -63,6 +67,7 @@ private slots:
         QVERIFY(consumer.drain());
         check = consumer.status().fieldCheck;
         QVERIFY(check->archiveComplete);
+        QVERIFY(check->persisted);
         QCOMPARE(check->source.sourceId, capture->sourceId());
         QCOMPARE(check->source.sourceSnapshot, snapshot());
         QCOMPARE(check->source.channel, quint32(1));
@@ -97,6 +102,7 @@ private slots:
         QVERIFY(consumer.status().finished);
         QVERIFY(consumer.status().fieldCheck->result.stabilityAvailable);
         QVERIFY(!consumer.status().fieldCheck->archiveComplete);
+        QVERIFY(consumer.status().fieldCheck->persisted);
         QCOMPARE(consumer.status().trailingMissingFrames, quint64(16));
     }
 
@@ -145,6 +151,227 @@ private slots:
         QVERIFY(!result.stabilityAvailable);
         QVERIFY(!result.levelsAvailable);
         QVERIFY(!consumer.status().fieldCheck->archiveComplete);
+        QVERIFY(consumer.status().fieldCheck->persisted);
+    }
+
+    void capturedFieldCheckSurvivesRecoveryAndCannotBeReplaced()
+    {
+        QTemporaryDir directory;
+        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 8, 2.0};
+        const auto sourceId = QUuid::createUuid();
+        {
+            auto format = inputFormat();
+            format.sampleRate = archiveFormat.sampleRate;
+            auto capture = std::make_shared<SourceCapture>(sourceId, snapshot(), format, 1, 16, 2);
+            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            QVERIFY(archive.open());
+            SourceArchiveConsumer consumer(capture, archive, 2,
+                                          FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
+            const std::vector<float> samples(32, 0.25f);
+            capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)));
+            capture->finish(SourceCapture::State::Stopped);
+            QVERIFY(consumer.drain());
+            QVERIFY(consumer.status().fieldCheck->persisted);
+        }
+        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        QVERIFY(recovered.open());
+        QVERIFY(recovered.fieldCheck());
+        QVERIFY(recovered.inputComplete());
+        QCOMPARE(recovered.sourceStart()->sourceId, sourceId);
+        const auto result = *recovered.fieldCheck();
+        QCOMPARE(result.energy.sampleCount, std::size_t(16));
+        QCOMPARE(result.energy.sumSquaredFullScale, 1.0);
+        QCOMPARE(result.completeWindows, std::size_t(2));
+        QCOMPARE(result.stabilityRangeDb, 0.0);
+        QCOMPARE(result.configuration.phase, FieldCheckConfiguration::Phase::Pre);
+        QVERIFY(recovered.recordFieldCheck(result));
+        auto changed = result;
+        changed.configuration.phase = FieldCheckConfiguration::Phase::Post;
+        QVERIFY(!recovered.recordFieldCheck(changed));
+        QVERIFY(recovered.lastError().contains("change"));
+    }
+
+    void capturedFieldCheckWithRealisticToneAndUnevenPacketsIsRecoverable()
+    {
+        QTemporaryDir directory;
+        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        {
+            auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1024, 2);
+            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            QVERIFY(archive.open());
+            SourceArchiveConsumer consumer(capture, archive, 32, FieldCheckConfiguration{});
+            const std::size_t packetLengths[] = {511, 1024, 23};
+            std::vector<float> packet(2048);
+            std::size_t frame = 0, packetIndex = 0;
+            while (frame < 96000) {
+                const auto count = std::min(packetLengths[packetIndex++ % 3], std::size_t(96000) - frame);
+                for (std::size_t i = 0; i < count; ++i) {
+                    packet[2 * i] = 1.0f;
+                    packet[2 * i + 1] = static_cast<float>(0.25 * std::sin(2 * M_PI * 1000 * (frame + i) / 48000));
+                }
+                capture->accept(reinterpret_cast<const char *>(packet.data()), qint64(count * 2 * sizeof(float)));
+                QVERIFY(consumer.drain());
+                frame += count;
+            }
+            capture->finish(SourceCapture::State::Stopped);
+            QVERIFY(consumer.drain());
+            QVERIFY(consumer.status().fieldCheck->archiveComplete);
+            QVERIFY(consumer.status().fieldCheck->persisted);
+        }
+        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        QVERIFY(recovered.open());
+        const auto result = recovered.fieldCheck();
+        QVERIFY(result);
+        QCOMPARE(result->completeWindows, std::size_t(2));
+        QCOMPARE(result->partialWindowSamples, std::size_t(0));
+        QCOMPARE(result->energy.sampleCount, std::size_t(96000));
+        QVERIFY(result->stabilityRangeDb < 1e-10);
+        const auto expected = 20 * std::log10(0.5 / std::sqrt(2.0) / EnergyAccumulator::referencePressurePa);
+        QVERIFY(std::abs(result->energy.leqDb - expected) < 1e-5);
+        QCOMPARE(result->energy.clippedSampleCount, std::size_t(0));
+    }
+
+    void fieldCheckCommitFailureCannotClaimFinishedOrIntegrateAgain()
+    {
+        QTemporaryDir directory;
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        QVERIFY(archive.open());
+        SourceArchiveConsumer consumer(capture, archive, 2, FieldCheckConfiguration{});
+        const float samples[] = {0, 0.25f};
+        capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
+        capture->finish(SourceCapture::State::Stopped);
+        const auto blockedPath = directory.filePath("field-check.ofmfc");
+        QVERIFY(QDir().mkdir(blockedPath));
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            QVERIFY(!consumer.drain());
+            QVERIFY(archive.closure());
+            QVERIFY(!archive.fieldCheck());
+            QVERIFY(!consumer.status().finished);
+            QVERIFY(!consumer.status().fieldCheck->archiveComplete);
+            QVERIFY(!consumer.status().fieldCheck->persisted);
+            QCOMPARE(consumer.status().fieldCheck->result.energy.sampleCount, std::size_t(1));
+            QCOMPARE(archive.recovery().chunkCount, quint64(1));
+        }
+        QVERIFY(QDir().rmdir(blockedPath));
+        QVERIFY(consumer.drain());
+        QVERIFY(consumer.status().finished);
+        QVERIFY(consumer.status().fieldCheck->archiveComplete);
+        QVERIFY(consumer.status().fieldCheck->persisted);
+        QCOMPARE(archive.fieldCheck()->energy.sampleCount, std::size_t(1));
+        QCOMPARE(archive.recovery().chunkCount, quint64(1));
+    }
+
+    void damagedCapturedFieldCheckIsRejected_data()
+    {
+        QTest::addColumn<QString>("damage");
+        for (const auto *name : {"checksum", "session", "startDigest", "closureDigest", "sampleCount",
+                                 "nominalFrequencyHz", "phase", "stabilityRangeDb", "levelsAvailable",
+                                 "energy", "extra", "missing", "oversized", "missing-start", "missing-closure"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void damagedCapturedFieldCheckIsRejected()
+    {
+        QFETCH(QString, damage);
+        QTemporaryDir directory;
+        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 8, 2.0};
+        {
+            auto format = inputFormat();
+            format.sampleRate = archiveFormat.sampleRate;
+            auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 16, 2);
+            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            QVERIFY(archive.open());
+            SourceArchiveConsumer consumer(capture, archive, 2,
+                                          FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
+            const std::vector<float> samples(32, 0.25f);
+            capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)));
+            capture->finish(SourceCapture::State::Stopped);
+            QVERIFY(consumer.drain());
+        }
+        if (damage == "missing-start" || damage == "missing-closure") {
+            QVERIFY(QFile::remove(directory.filePath(damage == "missing-start" ?
+                                                   "source-start.ofmss" : "source-closure.ofmsc")));
+        } else {
+            QFile file(directory.filePath("field-check.ofmfc"));
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            auto bytes = file.readAll();
+            if (damage == "checksum") {
+                bytes[bytes.size() - 1] = char(bytes.back() ^ 1);
+            } else if (damage == "oversized") {
+                bytes = QByteArray(1024 * 1024 + 33, 'x');
+            } else {
+                auto object = QJsonDocument::fromJson(bytes.first(bytes.size() - 32)).object();
+                if (damage == "extra")
+                    object.insert("extra", true);
+                else if (damage == "missing")
+                    object.remove("levelsAvailable");
+                else if (damage == "levelsAvailable")
+                    object.insert(damage, false);
+                else if (damage == "nominalFrequencyHz")
+                    object.insert(damage, 4.0);
+                else if (damage == "stabilityRangeDb")
+                    object.insert(damage, 3.0);
+                else if (damage == "energy") {
+                    object.insert("sumSquaredFullScale", 0.5);
+                    const auto level = 10 * std::log10(0.5 / 16) +
+                                       20 * (std::log10(2.0) - std::log10(EnergyAccumulator::referencePressurePa));
+                    object.insert("leqDb", level);
+                    object.insert("deviationDb", level - 94.0);
+                }
+                else
+                    object.insert(damage, QStringLiteral("invalid"));
+                bytes = QJsonDocument(object).toJson(QJsonDocument::Compact);
+                bytes.append(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256));
+            }
+            QVERIFY(file.resize(0));
+            QVERIFY(file.seek(0));
+            QCOMPARE(file.write(bytes), qint64(bytes.size()));
+            file.close();
+        }
+        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        QVERIFY(!recovered.open());
+        QVERIFY(!recovered.lastError().isEmpty());
+        QVERIFY(!recovered.fieldCheck());
+    }
+
+    void invalidCapturedFieldChecksRemainRecordedButUnassessed_data()
+    {
+        QTest::addColumn<float>("value");
+        QTest::addColumn<bool>("empty");
+        QTest::newRow("empty") << 0.0f << true;
+        QTest::newRow("silence") << 0.0f << false;
+        QTest::newRow("nan") << std::numeric_limits<float>::quiet_NaN() << false;
+        QTest::newRow("clipping") << 1.0f << false;
+    }
+
+    void invalidCapturedFieldChecksRemainRecordedButUnassessed()
+    {
+        QFETCH(float, value);
+        QFETCH(bool, empty);
+        QTemporaryDir directory;
+        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 8, 2.0};
+        {
+            auto format = inputFormat();
+            format.sampleRate = archiveFormat.sampleRate;
+            auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 16, 2);
+            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            QVERIFY(archive.open());
+            SourceArchiveConsumer consumer(capture, archive, 2,
+                                          FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
+            const std::vector<float> samples(32, value);
+            if (!empty)
+                capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)));
+            capture->finish(SourceCapture::State::Stopped);
+            QVERIFY(consumer.drain());
+            QVERIFY(consumer.status().fieldCheck->persisted);
+        }
+        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        QVERIFY(recovered.open());
+        QVERIFY(recovered.fieldCheck());
+        QVERIFY(!recovered.fieldCheck()->levelsAvailable);
+        QVERIFY(!recovered.fieldCheck()->stabilityAvailable);
+        QVERIFY(std::isnan(recovered.fieldCheck()->deviationDb));
     }
 
     void wasapiTimingConvertsDocumented100nsUnitsWithoutInventingUtc()

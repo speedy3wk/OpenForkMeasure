@@ -233,15 +233,31 @@ integrating the same check samples twice. `archiveComplete` remains false during
 capture, after a failed final commit, and for incomplete terminal input, including
 a loss at the end with no subsequent packet.
 
-This is a **runtime C++ preview**, not yet a durable, operator-confirmed field
-check: its fixed windows/result are not in the field-check journal and are not
-reconstructed on recovery. `archiveComplete` establishes technical input
-coverage only, not persistence of the observation or acoustic validity. The
-nominal frequency is declared, not measured/verified. There is no acceptance
+After the source closure commits, the consumer atomically writes
+`field-check.ofmfc`: a schema-1 machine-observation summary (compact JSON plus
+SHA-256), bounded to 1 MiB plus digest. It binds the individual session/point,
+exact source-start payload digest and source-closure digest, and records the
+phase/reference, raw energy/peak/counters and fixed-window extrema/counts.
+Recovery validates the strict shape, checksum, bindings, count/duration
+relationships, derived levels and raw energy/peak/clipping against the committed
+chunks. A result cannot be replaced; an exact repeat is idempotent.
+Missing or damaged prerequisite evidence is rejected. Ordinary archives without
+a captured check remain readable and do not acquire an invented check.
+Failed check-result commits are explicit and retryable; the consumer cannot
+claim finished until both source closure and requested observation are committed.
+Failed acoustic observations (silence, clipping, invalid input) are retained,
+not silently discarded. `persisted` is separate from technical input coverage.
+
+This is a **C++ observation API**, not yet an operator-confirmed calibration
+protocol. The stored fixed-window summary is recovered, not recomputed from
+original waveforms; individual window energies and audio are not stored by this
+feature. Checksums are not signatures or external proof of authenticity, and
+deleting all related evidence cannot be detected without the planned journal.
+The nominal frequency is declared, not measured/verified. There is no acceptance
 tolerance, warm-up selection, automatic adjustment, weighting/class validation
-or normative minimum-duration claim. The guided UI and immutable association
-with session pre/post-check evidence remain pending. Existing manual external
-observations remain clearly separate and unassessed.
+or normative minimum-duration claim. The guided UI, operator/calibrator evidence
+and normative pre/post-session lifecycle remain pending. Existing manual external
+observations remain clearly separate. Both kinds remain **unassessed**.
 
 ### Native timing on the existing macOS input
 
