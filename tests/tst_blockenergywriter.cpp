@@ -1,0 +1,254 @@
+#include <QtTest>
+#include <QDir>
+#include <QTemporaryDir>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+#include "measurement/capture/blockenergywriter.h"
+
+using namespace soundlevel;
+
+namespace {
+
+TimeSeriesFormat format()
+{
+    return {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+}
+
+SampleBlock block(quint64 firstFrame)
+{
+    SampleBlock value;
+    value.firstFrame = firstFrame;
+    value.frameCount = 2;
+    value.channelCount = 2;
+    value.interleaved = {0.25f, 0.5f, 0.25f, 0.5f};
+    value.timing.devicePosition = firstFrame;
+    value.timing.utcStartMs = 1700000000000;
+    value.timing.monotonicStartNs = 1000000000;
+    value.timing.flags = SampleTiming::DevicePositionValid | SampleTiming::UtcTimeValid |
+                         SampleTiming::MonotonicTimeValid;
+    return value;
+}
+
+TimeSeriesChunk readChunk(const QString &directory, quint64 index = 0)
+{
+    TimeSeriesChunk read;
+    QString error;
+    const auto path = QDir(directory).filePath(QString("%1.ofmts").arg(index, 20, 10, QLatin1Char('0')));
+    if (!TimeSeriesArchive::readChunk(path, read, error))
+        qFatal("%s", qPrintable(error));
+    return read;
+}
+
+} // namespace
+
+class BlockEnergyWriterTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void callbackQueueToChannelEnergyToVerifiedArchive()
+    {
+        QTemporaryDir directory;
+        const auto configuration = format();
+        TimeSeriesArchive archive(directory.path(), configuration);
+        QVERIFY(archive.open());
+        BlockEnergyWriter writer(archive, 1, 2);
+        SampleBlockQueue queue(2, 2, 2);
+        const auto input = block(0);
+        QCOMPARE(queue.push(input.interleaved.data(), 2, input.timing), SampleBlockQueue::PushResult::Accepted);
+        QCOMPARE(queue.push(input.interleaved.data(), 2, block(2).timing), SampleBlockQueue::PushResult::Accepted);
+        QCOMPARE(queue.push(input.interleaved.data(), 2, block(4).timing), SampleBlockQueue::PushResult::Full);
+        SampleBlock samples;
+        while (queue.tryPop(samples))
+            QVERIFY(writer.bufferBlock(samples));
+        QCOMPARE(queue.push(input.interleaved.data(), 2, block(6).timing), SampleBlockQueue::PushResult::Accepted);
+        QVERIFY(queue.tryPop(samples));
+        QVERIFY(writer.bufferBlock(samples));
+        QCOMPARE(writer.bufferedIntervals(), 3);
+        QCOMPARE(archive.recovery().chunkCount, 0);
+        QVERIFY(writer.flush());
+        QCOMPARE(writer.bufferedIntervals(), 0);
+        QCOMPARE(archive.recovery().nextSample, 8);
+        QCOMPARE(archive.recovery().missingSamples, 2);
+        const auto chunk = readChunk(directory.path());
+        double energy = 0;
+        quint64 frames = 0;
+        for (const auto &interval : chunk.intervals) {
+            QCOMPARE(interval.peakFullScale, 0.5);
+            QCOMPARE(interval.sumSquaredFullScale, 0.5);
+            QCOMPARE(interval.invalidSampleCount, 0);
+            energy += interval.sumSquaredFullScale;
+            frames += interval.sampleCount;
+        }
+        QCOMPARE(frames + queue.statistics().droppedFrames, queue.statistics().nextFrame);
+        const auto leq = 10.0 * std::log10(energy / frames) +
+                         20.0 * std::log10(configuration.pascalsPerFullScale / 20e-6);
+        QVERIFY(std::abs(leq - 93.97940008672037) < 1e-10);
+        QVERIFY(chunk.intervals.last().quality & EnergyInterval::GapBefore);
+        QVERIFY(chunk.intervals.last().quality & EnergyInterval::DeviceDiscontinuity);
+    }
+
+    void bufferedAndCommittedFrontiersAreSeparateAndBounded()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        BlockEnergyWriter writer(archive, 0, 2, 2);
+        QVERIFY(writer.bufferBlock(block(0)));
+        QVERIFY(writer.bufferBlock(block(2)));
+        QCOMPARE(writer.bufferedIntervals(), 2);
+        QCOMPARE(archive.recovery().nextSample, 0);
+        QVERIFY(writer.bufferBlock(block(4)));
+        QCOMPARE(writer.bufferedIntervals(), 1);
+        QCOMPARE(archive.recovery().nextSample, 4);
+        QCOMPARE(readChunk(directory.path()).intervals.size(), 2);
+        QVERIFY(writer.flush());
+        QCOMPARE(archive.recovery().nextSample, 6);
+        QCOMPARE(readChunk(directory.path(), 1).intervals.size(), 1);
+        QCOMPARE(readChunk(directory.path()).intervals.first().sumSquaredFullScale, 0.125);
+    }
+
+    void invalidInputDoesNotConsumeNewBlocks()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        BlockEnergyWriter writer(archive, 0, 2);
+        auto invalid = block(0);
+        invalid.channelCount = 1;
+        QVERIFY(!writer.bufferBlock(invalid));
+        invalid = block(0); invalid.frameCount = 3;
+        QVERIFY(!writer.bufferBlock(invalid));
+        invalid = block(0); invalid.frameCount = 0;
+        QVERIFY(!writer.bufferBlock(invalid));
+        invalid = block(0); invalid.timing.flags = 0x80000000;
+        QVERIFY(!writer.bufferBlock(invalid));
+        invalid = block(0); invalid.timing.monotonicStartNs = -1;
+        QVERIFY(!writer.bufferBlock(invalid));
+        invalid = block(0); invalid.firstFrame = std::numeric_limits<quint64>::max();
+        QVERIFY(!writer.bufferBlock(invalid));
+        QCOMPARE(writer.bufferedIntervals(), 0);
+        QVERIFY(writer.bufferBlock(block(0)));
+        QVERIFY(!writer.bufferBlock(block(0)));
+        QVERIFY(writer.flush());
+    }
+
+    void invalidSamplesAndSampledClippingArePreservedWithoutValidZeroSubstitution()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        BlockEnergyWriter writer(archive, 0, 2);
+        auto value = block(0);
+        value.frameCount = 4;
+        value.interleaved = {1, 0, std::numeric_limits<float>::quiet_NaN(), 0,
+                             std::numeric_limits<float>::infinity(), 0, 0.5f, 0};
+        QVERIFY(writer.bufferBlock(value));
+        QVERIFY(writer.flush());
+        const auto interval = readChunk(directory.path()).intervals.first();
+        QCOMPARE(interval.sampleCount, 4);
+        QCOMPARE(interval.invalidSampleCount, 2);
+        QCOMPARE(interval.clippedSampleCount, 1);
+        QCOMPARE(interval.sumSquaredFullScale, 1.25);
+        QCOMPARE(interval.peakFullScale, 1.0);
+    }
+
+    void missingTimingAndNativePositionJumpsAreNeverPresentedAsContinuous()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        BlockEnergyWriter writer(archive, 0, 2);
+        QVERIFY(writer.bufferBlock(block(0)));
+        auto jump = block(2);
+        jump.timing.devicePosition = 200;
+        QVERIFY(writer.bufferBlock(jump));
+        auto unknown = block(4);
+        unknown.timing = {};
+        QVERIFY(writer.bufferBlock(unknown));
+        QVERIFY(writer.flush());
+        const auto intervals = readChunk(directory.path()).intervals;
+        QVERIFY(intervals[1].quality & EnergyInterval::DeviceDiscontinuity);
+        QVERIFY(intervals[1].quality & EnergyInterval::ClockUncertain);
+        QVERIFY(intervals[2].quality & EnergyInterval::ClockUncertain);
+        QCOMPARE(intervals[2].utcStartMs, 0);
+        QCOMPARE(archive.recovery().missingSamples, 0);
+        QCOMPARE(archive.recovery().uncertainIntervals, 2);
+    }
+
+    void failedFlushRetainsBufferAndDoesNotConsumeNewBlock()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("archive");
+        const auto moved = directory.filePath("moved");
+        TimeSeriesArchive archive(path, format());
+        QVERIFY(archive.open());
+        BlockEnergyWriter writer(archive, 0, 2, 1);
+        QVERIFY(writer.bufferBlock(block(0)));
+        QVERIFY(QDir().rename(path, moved));
+        QVERIFY(!writer.bufferBlock(block(2)));
+        QVERIFY(!writer.lastError().isEmpty());
+        QCOMPARE(writer.bufferedIntervals(), 1);
+        QCOMPARE(archive.recovery().chunkCount, 0);
+        QVERIFY(QDir().rename(moved, path));
+        QVERIFY(writer.bufferBlock(block(2)));
+        QCOMPARE(archive.recovery().nextSample, 2);
+        QVERIFY(writer.flush());
+        QCOMPARE(archive.recovery().nextSample, 4);
+    }
+
+    void recoveredArchiveCannotImplyUnprovenRuntimeContinuity()
+    {
+        QTemporaryDir directory;
+        const auto configuration = format();
+        {
+            TimeSeriesArchive archive(directory.path(), configuration);
+            QVERIFY(archive.open());
+            BlockEnergyWriter writer(archive, 0, 2);
+            QVERIFY(writer.bufferBlock(block(0)));
+            QVERIFY(writer.flush());
+        }
+        TimeSeriesArchive reopened(directory.path(), configuration);
+        QVERIFY(reopened.open());
+        BlockEnergyWriter writer(reopened, 0, 2);
+        QVERIFY(!writer.bufferBlock(block(0)));
+        QVERIFY(writer.bufferBlock(block(2)));
+        QVERIFY(writer.flush());
+        const auto interval = readChunk(directory.path(), 1).intervals.first();
+        QVERIFY(interval.quality & EnergyInterval::ClockUncertain);
+        QVERIFY(interval.quality & EnergyInterval::DeviceDiscontinuity);
+    }
+
+    void requiresAnOpenedArchiveAndValidChannelConfiguration()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, BlockEnergyWriter(archive, 0, 2));
+        QVERIFY(archive.open());
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, BlockEnergyWriter(archive, 0, 0));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, BlockEnergyWriter(archive, 2, 2));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, BlockEnergyWriter(archive, 0, 2, 0));
+    }
+
+    void destroyingABufferedWriterCannotPretendItsDataWasCommitted()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        {
+            BlockEnergyWriter writer(archive, 0, 2);
+            QVERIFY(writer.bufferBlock(block(0)));
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression(".*uncommitted intervals.*NOT recorded.*"));
+        }
+        QCOMPARE(archive.recovery().chunkCount, 0);
+        QCOMPARE(archive.recovery().nextSample, 0);
+        QVERIFY(QDir(directory.path()).entryList({"*.ofmts"}, QDir::Files).isEmpty());
+    }
+};
+
+QTEST_GUILESS_MAIN(BlockEnergyWriterTest)
+#include "tst_blockenergywriter.moc"

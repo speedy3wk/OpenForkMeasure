@@ -142,6 +142,48 @@ be disproved without an independent trusted manifest. A waveform, frequency
 weighting, spectra, or arbitrary historical true peaks cannot be reconstructed
 from these unweighted interval summaries.
 
+### Callback handoff and consumer pipeline
+
+`SampleBlockQueue` is a fixed-capacity, preallocated single-producer/
+single-consumer handoff for interleaved Float32 blocks. Its producer does no
+allocation, mutex locking, I/O or logging. Construction requires lock-free
+64-bit/bool atomics and caps sample storage at 256 MiB. The consumer may allocate
+and must never run inside the audio callback.
+
+The producer returns an explicit acceptance/full/invalid/overflow result.
+Known frame positions advance even when a block is rejected, so a later
+successful block cannot conceal lost samples. Rejected blocks and frame losses
+are counted, the next successful block carries a rejection flag, and counters
+saturate/fail rather than wrapping. Explicit silence consists of actual zero
+samples with real duration, not a skipped packet. A queue statistics read is a
+diagnostic snapshot, not an atomic recording frontier.
+
+`BlockEnergyWriter` consumes queue blocks outside the callback, extracts a fixed
+input channel, and uses the same compensated accumulator as the analytic DSP
+tests. It buffers bounded per-block energy intervals and writes chunks only on
+an explicit `flush()` or before accepting a new block into a full buffer.
+`bufferBlock()` success means **buffered, not recorded**. A failed flush retains
+the old buffer and does not consume the new block. Unflushed destruction warns
+explicitly and never claims a commit.
+
+Missing timestamp validity or a backend timestamp error becomes clock
+uncertainty. A known queue gap is stored as missing sample coverage; a native
+device-position jump or input rejection becomes a discontinuity. A recovered
+archive's first new interval is always discontinuous/uncertain because archive
+readability does not prove runtime continuity. Raw device positions are currently
+used for continuity detection, not stored as a separate original backend trace;
+that richer provenance still needs acquisition/journal integration.
+
+The synthetic end-to-end regression runs queue -> channel integration ->
+buffer/flush -> binary readback and checks analytic SPL energy, clipping,
+non-finite samples, queue loss, channel/format rejection, missing/native timing,
+recovery discontinuity, and failed-write retry behavior. Producer/consumer
+ordering and accounting are exercised with 50,000 blocks on separate threads.
+These four suites also pass the existing address/undefined sanitizer build.
+This is not a realtime performance, hardware-capture, thread-sanitizer or
+30-day endurance certification. Existing audio backends have not yet been
+switched to this handoff, and no UI measurement start is exposed.
+
 ## Qt 6.12 macOS validation
 
 The Metal build was compiled and launched with Qt 6.12.0 and Xcode 27.2 on

@@ -68,6 +68,8 @@ public:
 
     bool open();
     bool append(const QVector<EnergyInterval> &intervals);
+    bool isOpen() const;
+    TimeSeriesFormat format() const;
     QString lastError() const;
     TimeSeriesRecovery recovery() const;
 

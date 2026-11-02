@@ -53,8 +53,25 @@ add_executable(tst_timeseriesarchive
 target_include_directories(tst_timeseriesarchive PRIVATE ../src)
 target_link_libraries(tst_timeseriesarchive PRIVATE Qt6::Core Qt6::Test)
 
+add_executable(tst_sampleblockqueue
+    tst_sampleblockqueue.cpp
+    ../src/measurement/capture/sampleblockqueue.cpp
+)
+target_include_directories(tst_sampleblockqueue PRIVATE ../src)
+target_link_libraries(tst_sampleblockqueue PRIVATE Qt6::Core Qt6::Test)
+
+add_executable(tst_blockenergywriter
+    tst_blockenergywriter.cpp
+    ../src/measurement/capture/blockenergywriter.cpp
+    ../src/measurement/capture/sampleblockqueue.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/measurement/storage/timeseriesarchive.cpp
+)
+target_include_directories(tst_blockenergywriter PRIVATE ../src)
+target_link_libraries(tst_blockenergywriter PRIVATE Qt6::Core Qt6::Test)
+
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
-    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive)
+    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter)
         target_compile_options(${test_target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(${test_target} PRIVATE -fsanitize=address,undefined)
     endforeach()
@@ -65,6 +82,8 @@ add_test(NAME energyaccumulator COMMAND tst_energyaccumulator)
 add_test(NAME soundlevelworkspace COMMAND tst_soundlevelworkspace)
 add_test(NAME sessionui COMMAND tst_sessionui)
 add_test(NAME timeseriesarchive COMMAND tst_timeseriesarchive)
+add_test(NAME sampleblockqueue COMMAND tst_sampleblockqueue)
+add_test(NAME blockenergywriter COMMAND tst_blockenergywriter)
 set_tests_properties(sessionui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )

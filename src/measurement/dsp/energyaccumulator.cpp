@@ -105,7 +105,9 @@ EnergyAccumulatorResult EnergyAccumulator::result() const
         static_cast<double>(sampleCount_) / static_cast<double>(sampleRate_),
         leqDb,
         peakDb,
-        sampleCount_ > 0 && invalidSampleCount_ == 0 && arithmeticValid_ && levelsAvailable
+        sampleCount_ > 0 && invalidSampleCount_ == 0 && arithmeticValid_ && levelsAvailable,
+        arithmeticValid_ ? sumSquares_ : unavailable,
+        peakMagnitude_
     };
 }
 

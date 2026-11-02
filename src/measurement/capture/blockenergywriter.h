@@ -1,0 +1,44 @@
+#ifndef SOUNDLEVEL_BLOCKENERGYWRITER_H
+#define SOUNDLEVEL_BLOCKENERGYWRITER_H
+
+#include "sampleblockqueue.h"
+#include "measurement/dsp/energyaccumulator.h"
+#include "measurement/storage/timeseriesarchive.h"
+
+namespace soundlevel {
+
+class BlockEnergyWriter
+{
+public:
+    BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int channel, unsigned int channelCount,
+                      quint32 maximumBufferedIntervals = 128);
+    ~BlockEnergyWriter();
+    BlockEnergyWriter(const BlockEnergyWriter &) = delete;
+    BlockEnergyWriter &operator=(const BlockEnergyWriter &) = delete;
+
+    // Success means buffered, not committed. Failure never consumes the new block.
+    bool bufferBlock(const SampleBlock &block);
+    bool flush();
+    qsizetype bufferedIntervals() const;
+    QString lastError() const;
+
+private:
+    bool fail(const QString &message);
+
+    TimeSeriesArchive &m_archive;
+    unsigned int m_channel;
+    unsigned int m_channels;
+    quint32 m_capacity;
+    EnergyAccumulator m_energy;
+    QVector<EnergyInterval> m_pending;
+    std::vector<float> m_channelSamples;
+    quint64 m_nextFrame;
+    quint64 m_previousDeviceEnd = 0;
+    bool m_devicePositionValid = false;
+    bool m_recovered;
+    QString m_lastError;
+};
+
+} // namespace soundlevel
+
+#endif

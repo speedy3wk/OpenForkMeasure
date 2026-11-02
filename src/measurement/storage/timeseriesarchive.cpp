@@ -130,6 +130,8 @@ TimeSeriesArchive::TimeSeriesArchive(const QString &directory, const TimeSeriesF
 TimeSeriesArchive::~TimeSeriesArchive() = default;
 
 QString TimeSeriesArchive::lastError() const { return m_lastError; }
+bool TimeSeriesArchive::isOpen() const { return m_open; }
+TimeSeriesFormat TimeSeriesArchive::format() const { return m_format; }
 TimeSeriesRecovery TimeSeriesArchive::recovery() const { return m_recovery; }
 
 bool TimeSeriesArchive::fail(const QString &message)

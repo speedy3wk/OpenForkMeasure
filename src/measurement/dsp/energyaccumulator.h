@@ -17,6 +17,8 @@ struct EnergyAccumulatorResult
     double peakDb;
     // False for no samples or if any input sample was non-finite.
     bool valid;
+    double sumSquaredFullScale;
+    double peakFullScale;
 };
 
 class EnergyAccumulator
