@@ -168,8 +168,8 @@ calibration workflow are still pending. No UI acquisition start is available.
 
 `Measurement::beginSourceCapture()` attaches a bounded raw Float32 queue to an
 already active physical input channel of that same Measurement. It does not call
-`openInput`, reopen a device or start the companion. A duplicate running
-attachment, inactive input or synthetic generator-loopback channel is rejected.
+`openInput`, reopen a device or start the companion. Inactive inputs and
+synthetic generator-loopback channels are rejected.
 The handle snapshots the source UUID, existing source configuration, native
 format and selected channel. Queue configuration is validated before use.
 
@@ -190,6 +190,25 @@ source destruction. A new attachment requires a new snapshot; ended handles
 cannot silently restart. Queue overflow remains explicit through sample indices,
 rejection flags and loss counters. Malformed/partial-frame input terminates
 capture rather than pretending it contains complete frames.
+
+One Measurement may now have multiple independent capture attachments through
+`SourceCaptureGroup`. Its **single existing packet observer** distributes the
+same unchanged multichannel bytes and timing to each bounded SPSC queue.
+Each attachment has its own sample origin, capacity, loss counters and one
+archive-consumer claim; a slow or misconfigured subscriber cannot consume another
+job's samples or make its loss disappear. A later subscriber starts at its first
+delivered packet, not at another subscriber's frame zero.
+`endSourceCapture(handle)` stops only the matching attachment, without stopping
+analysis or other subscriptions. A foreign/null handle fails explicitly.
+The no-argument method stops all current attachments. Source/configuration
+changes invalidate all current attachments and retain queued data for final drain.
+Abandoned handles are weakly registered and do not leave orphan queues alive.
+The source capture mutex serializes registration, stop and packet distribution;
+each consumer still runs separately. Registration can allocate; distribution does
+not grow the attachment list. This is not a realtime or bounded-fan-out guarantee:
+each additional subscriber requires its own queue memory and callback copy.
+The eight-subscriber synthetic test is not the planned eight-point/30-day
+hardware acceptance test.
 
 Byte-only QIODevice writes still have no native timestamp flags. CoreAudio now
 delivers optional native timing through the same endpoint (see below); the

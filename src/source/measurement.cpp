@@ -865,35 +865,36 @@ std::shared_ptr<soundlevel::SourceCapture> Measurement::beginSourceCapture(
     std::lock_guard<std::mutex> guard(m_dataMutex);
     std::lock_guard<std::mutex> captureGuard(m_sourceCaptureMutex);
     if (!active() || !m_audioStream || !m_audioStream->active() ||
-        dataChanel() >= m_audioStream->format().channelCount ||
-        (m_sourceCapture && m_sourceCapture->state() == soundlevel::SourceCapture::State::Running)) {
-        qWarning() << "Cannot attach source capture: an active physical input channel and no existing capture are required.";
+        dataChanel() >= m_audioStream->format().channelCount) {
+        qWarning() << "Cannot attach source capture: an active physical input channel is required.";
         return {};
     }
-    m_sourceCapture = std::make_shared<soundlevel::SourceCapture>(
+    return m_sourceCaptures.begin(
         uuid(), toJSON(), m_audioStream->format(), dataChanel(), maximumFramesPerBlock, capacity);
-    return m_sourceCapture;
 }
 
 void Measurement::endSourceCapture()
 {
     std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
-    if (m_sourceCapture)
-        m_sourceCapture->finish(soundlevel::SourceCapture::State::Stopped);
+    m_sourceCaptures.finishAll(soundlevel::SourceCapture::State::Stopped);
+}
+
+bool Measurement::endSourceCapture(const std::shared_ptr<soundlevel::SourceCapture> &capture)
+{
+    std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
+    return m_sourceCaptures.end(capture);
 }
 
 void Measurement::captureSourceData(const char *data, qint64 len, const audio::InputTiming &timing)
 {
     std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
-    if (m_sourceCapture)
-        m_sourceCapture->accept(data, len, timing);
+    m_sourceCaptures.accept(data, len, timing);
 }
 
 void Measurement::invalidateSourceCapture()
 {
     std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
-    if (m_sourceCapture)
-        m_sourceCapture->finish(soundlevel::SourceCapture::State::SourceChanged);
+    m_sourceCaptures.finishAll(soundlevel::SourceCapture::State::SourceChanged);
 }
 
 void Measurement::checkChannels()

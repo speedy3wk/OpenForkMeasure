@@ -128,6 +128,7 @@ public:
     std::shared_ptr<soundlevel::SourceCapture> beginSourceCapture(
         std::size_t maximumFramesPerBlock = 8192, std::size_t capacity = 64);
     void endSourceCapture();
+    bool endSourceCapture(const std::shared_ptr<soundlevel::SourceCapture> &capture);
 
 public slots:
     void transform();
@@ -152,7 +153,7 @@ private:
 
     audio::DeviceInfo::Id m_deviceId;
     audio::Stream *m_audioStream;
-    std::shared_ptr<soundlevel::SourceCapture> m_sourceCapture;
+    soundlevel::SourceCaptureGroup m_sourceCaptures;
     std::mutex m_sourceCaptureMutex;
     void captureSourceData(const char *data, qint64 len, const audio::InputTiming &timing);
     void invalidateSourceCapture();
