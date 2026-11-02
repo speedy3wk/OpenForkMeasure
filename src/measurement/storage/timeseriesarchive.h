@@ -79,6 +79,7 @@ struct SourceArchiveStart
     QJsonObject sourceSnapshot;
     quint32 channelCount = 0;
     quint32 channel = 0;
+    std::optional<FieldCheckConfiguration> fieldCheck;
 };
 
 struct SourceArchiveClosure
@@ -99,6 +100,7 @@ struct SourceArchiveClosure
 class TimeSeriesArchive
 {
 public:
+    enum class FieldCheckState { NotRequested, Pending, Recorded };
     static constexpr quint32 MaximumIntervalsPerChunk = 65536;
 
     TimeSeriesArchive(const QString &directory, const TimeSeriesFormat &format);
@@ -114,6 +116,7 @@ public:
     std::optional<SourceArchiveClosure> closure() const;
     bool recordFieldCheck(const FieldCheckResult &result);
     std::optional<FieldCheckResult> fieldCheck() const;
+    FieldCheckState fieldCheckState() const;
     bool inputComplete() const;
     bool isOpen() const;
     TimeSeriesFormat format() const;

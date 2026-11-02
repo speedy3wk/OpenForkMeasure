@@ -222,6 +222,16 @@ gain or calibration. Source snapshot, session/point IDs, scaling and check phase
 accompany the runtime result. Each consumer starts a fresh observation; there is
 no daily or cross-session reuse.
 
+Before consuming any queued block, a requested check's phase, reference level
+and nominal frequency are committed with the source start (schema 2). They
+cannot be changed or removed when recording the result. Ordinary starts remain
+schema 1; both schemas and earlier check results remain readable.
+`fieldCheckState()` distinguishes `NotRequested`, `Pending` and `Recorded`.
+Interrupted capture, a crash between source closure and check-result commit,
+or a missing requested result remains explicitly `Pending` after recovery.
+Technical `inputComplete()` does not mean that a requested check exists or
+passed. A pending observation is never reconstructed from another session.
+
 Stability is the max-minus-min of complete, sample-counted **one-second Z-energy
 windows**, not the range of arbitrary audio packets or GUI timer readings.
 At least two complete windows are needed to report that range. A partial final
@@ -235,7 +245,7 @@ a loss at the end with no subsequent packet.
 
 After the source closure commits, the consumer atomically writes
 `field-check.ofmfc`: a schema-1 machine-observation summary (compact JSON plus
-SHA-256), bounded to 1 MiB plus digest. It binds the individual session/point,
+SHA-256), bounded to 1 MiB including the digest. It binds the individual session/point,
 exact source-start payload digest and source-closure digest, and records the
 phase/reference, raw energy/peak/counters and fixed-window extrema/counts.
 Recovery validates the strict shape, checksum, bindings, count/duration
@@ -253,6 +263,7 @@ protocol. The stored fixed-window summary is recovered, not recomputed from
 original waveforms; individual window energies and audio are not stored by this
 feature. Checksums are not signatures or external proof of authenticity, and
 deleting all related evidence cannot be detected without the planned journal.
+Deleting only a requested result leaves the source-start request visibly pending.
 The nominal frequency is declared, not measured/verified. There is no acceptance
 tolerance, warm-up selection, automatic adjustment, weighting/class validation
 or normative minimum-duration claim. The guided UI, operator/calibrator evidence
@@ -407,7 +418,8 @@ remain pending; no recording control is enabled by this increment.
 
 ### Source configuration before the first archived sample
 
-`source-start.ofmss` records schema 1, session/point IDs, sample rate, pressure
+`source-start.ofmss` records schema 1 (ordinary source) or schema 2 (requested
+field check), session/point IDs, sample rate, pressure
 scaling, source UUID/snapshot and physical channel selection. It uses the same
 bounded checksummed JSON reader and atomic writer as source closures. The
 archive writer lock covers both records. A source start can only be introduced

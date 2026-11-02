@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <limits>
 #include <functional>
+#include <vector>
 
 #include "measurement/storage/timeseriesarchive.h"
 
@@ -87,6 +88,179 @@ class TimeSeriesArchiveTest : public QObject
     Q_OBJECT
 
 private slots:
+    void requestedFieldCheckSurvivesInterruption_data()
+    {
+        QTest::addColumn<bool>("finalized");
+        QTest::newRow("before-source-closure") << false;
+        QTest::newRow("after-source-closure") << true;
+    }
+
+    void requestedFieldCheckSurvivesInterruption()
+    {
+        QFETCH(bool, finalized);
+        QTemporaryDir directory;
+        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1,
+                                 FieldCheckConfiguration{FieldCheckConfiguration::Phase::Post, 114, 1000}};
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::NotRequested);
+            QVERIFY(archive.recordSourceStart(start));
+            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+            QVERIFY(archive.recordSourceStart(start));
+            for (const auto *field : {"phase", "reference", "frequency", "removed"}) {
+                auto changed = start;
+                if (qstrcmp(field, "phase") == 0)
+                    changed.fieldCheck->phase = FieldCheckConfiguration::Phase::Pre;
+                if (qstrcmp(field, "reference") == 0)
+                    changed.fieldCheck->referenceDb = 94;
+                if (qstrcmp(field, "frequency") == 0)
+                    changed.fieldCheck->nominalFrequencyHz = 250;
+                if (qstrcmp(field, "removed") == 0)
+                    changed.fieldCheck.reset();
+                QVERIFY(!archive.recordSourceStart(changed));
+            }
+            QVERIFY(archive.append({interval()}));
+            if (finalized) {
+                SourceArchiveClosure closure;
+                closure.sourceId = start.sourceId;
+                closure.sourceSnapshot = start.sourceSnapshot;
+                closure.channelCount = start.channelCount;
+                closure.channel = start.channel;
+                closure.observedFrames = 48000;
+                QVERIFY(archive.finalize(closure));
+            }
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QVERIFY(recovered.sourceStart()->fieldCheck);
+        QCOMPARE(recovered.sourceStart()->fieldCheck->phase, FieldCheckConfiguration::Phase::Post);
+        QCOMPARE(recovered.sourceStart()->fieldCheck->referenceDb, 114);
+        QCOMPARE(recovered.sourceStart()->fieldCheck->nominalFrequencyHz, 1000);
+        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+        QVERIFY(!recovered.fieldCheck());
+        QCOMPARE(recovered.closure().has_value(), finalized);
+        QCOMPARE(recovered.inputComplete(), finalized);
+    }
+
+    void invalidFieldCheckRequestCannotCreateStartEvidence()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, FieldCheckConfiguration{}};
+        start.fieldCheck->nominalFrequencyHz = 24000;
+        QVERIFY(!archive.recordSourceStart(start));
+        QVERIFY(!archive.lastError().isEmpty());
+        QVERIFY(!archive.sourceStart());
+        QVERIFY(!QFile::exists(directory.filePath("source-start.ofmss")));
+        QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::NotRequested);
+    }
+
+    void legacyCheckWithoutPersistedRequestRemainsReadable()
+    {
+        QTemporaryDir directory;
+        const SourceArchiveStart start{QUuid::createUuid(), {{"source", "legacy"}}, 2, 1};
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVERIFY(archive.recordSourceStart(start));
+            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::NotRequested);
+            QVERIFY(archive.append({interval()}));
+            SourceArchiveClosure closure;
+            closure.sourceId = start.sourceId;
+            closure.sourceSnapshot = start.sourceSnapshot;
+            closure.channelCount = start.channelCount;
+            closure.channel = start.channel;
+            closure.observedFrames = 48000;
+            QVERIFY(archive.finalize(closure));
+            FieldCheckAccumulator check(48000, 2.0, FieldCheckConfiguration{});
+            const std::vector<float> samples(48000, 0.5f);
+            check.addSamples(samples.data(), samples.size());
+            QVERIFY(archive.recordFieldCheck(check.result()));
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QVERIFY(!recovered.sourceStart()->fieldCheck);
+        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Recorded);
+        QCOMPARE(recovered.fieldCheck()->energy.sampleCount, std::size_t(48000));
+        QVERIFY(!recovered.fieldCheck()->stabilityAvailable);
+    }
+
+    void requestedCheckCannotBeReassignedWhenResultIsFirstRecorded()
+    {
+        QTemporaryDir directory;
+        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, FieldCheckConfiguration{}};
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        QVERIFY(archive.recordSourceStart(start));
+        QVERIFY(archive.append({interval()}));
+        SourceArchiveClosure closure;
+        closure.sourceId = start.sourceId;
+        closure.sourceSnapshot = start.sourceSnapshot;
+        closure.channelCount = start.channelCount;
+        closure.channel = start.channel;
+        closure.observedFrames = 48000;
+        QVERIFY(archive.finalize(closure));
+        const std::vector<float> samples(48000, 0.5f);
+        for (const auto *field : {"phase", "reference", "frequency"}) {
+            auto configuration = *start.fieldCheck;
+            if (qstrcmp(field, "phase") == 0)
+                configuration.phase = FieldCheckConfiguration::Phase::Post;
+            if (qstrcmp(field, "reference") == 0)
+                configuration.referenceDb = 114;
+            if (qstrcmp(field, "frequency") == 0)
+                configuration.nominalFrequencyHz = 250;
+            FieldCheckAccumulator check(48000, 2.0, configuration);
+            check.addSamples(samples.data(), samples.size());
+            QVERIFY(!archive.recordFieldCheck(check.result()));
+            QVERIFY(!archive.lastError().isEmpty());
+            QVERIFY(!archive.fieldCheck());
+            QVERIFY(!QFile::exists(directory.filePath("field-check.ofmfc")));
+            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+        }
+        FieldCheckAccumulator check(48000, 2.0, *start.fieldCheck);
+        check.addSamples(samples.data(), samples.size());
+        QVERIFY(archive.recordFieldCheck(check.result()));
+        QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Recorded);
+    }
+
+    void damagedFieldCheckRequestFailsRecovery_data()
+    {
+        QTest::addColumn<QString>("mutation");
+        for (const auto *name : {"phase", "reference", "frequency", "type", "extra", "removed", "schema"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void damagedFieldCheckRequestFailsRecovery()
+    {
+        QFETCH(QString, mutation);
+        QTemporaryDir directory;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVERIFY(archive.recordSourceStart(
+                {QUuid::createUuid(), {{"source", "test"}}, 2, 1, FieldCheckConfiguration{}}));
+        }
+        rewrite(directory.filePath("source-start.ofmss"), [&](QByteArray &bytes) {
+            auto object = QJsonDocument::fromJson(bytes.first(bytes.size() - 32)).object();
+            auto check = object.value("fieldCheck").toObject();
+            if (mutation == "phase") check.insert("phase", "unknown");
+            if (mutation == "reference") check.insert("referenceDb", -1);
+            if (mutation == "frequency") check.insert("nominalFrequencyHz", 24000);
+            if (mutation == "type") check.insert("referenceDb", "94");
+            if (mutation == "extra") check.insert("accepted", true);
+            object.insert("fieldCheck", check);
+            if (mutation == "removed") object.remove("fieldCheck");
+            if (mutation == "schema") object.insert("schema", 3);
+            bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
+        }, true);
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(!recovered.open());
+        QVERIFY(!recovered.sourceStart());
+        QVERIFY(!recovered.lastError().isEmpty());
+    }
+
     void sourceStartSurvivesUnfinishedArchiveAndCannotChange()
     {
         QTemporaryDir directory;
@@ -108,6 +282,8 @@ private slots:
         QCOMPARE(recovered.sourceStart()->sourceSnapshot, start.sourceSnapshot);
         QCOMPARE(recovered.sourceStart()->channelCount, start.channelCount);
         QCOMPARE(recovered.sourceStart()->channel, start.channel);
+        QVERIFY(!recovered.sourceStart()->fieldCheck);
+        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::NotRequested);
         QCOMPARE(recovered.recovery().nextSample, quint64(48000));
         QVERIFY(!recovered.closure());
         QVERIFY(!recovered.inputComplete());
@@ -975,11 +1151,62 @@ private slots:
         QCOMPARE(recovered.recovery().nextSample, 48000);
         QVERIFY(recovered.append({interval(48000)}));
     }
+
+    void requestedCheckSurvivesWriterProcessExitWithoutCleanup_data()
+    {
+        QTest::addColumn<QString>("stage");
+        QTest::newRow("start-only") << QStringLiteral("start");
+        QTest::newRow("samples-committed") << QStringLiteral("samples");
+        QTest::newRow("source-closed-result-missing") << QStringLiteral("closure");
+    }
+
+    void requestedCheckSurvivesWriterProcessExitWithoutCleanup()
+    {
+        QFETCH(QString, stage);
+        QTemporaryDir directory;
+        QProcess child;
+        child.start(QCoreApplication::applicationFilePath(), {"--field-check-crash", directory.path(), stage});
+        QVERIFY(child.waitForStarted());
+        QVERIFY(child.waitForFinished());
+        QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(child.exitCode(), 0);
+        QVERIFY(QFileInfo::exists(directory.filePath(".writer.lock")));
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY2(recovered.open(), qPrintable(recovered.lastError()));
+        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+        QVERIFY(recovered.sourceStart()->fieldCheck);
+        QCOMPARE(recovered.sourceStart()->fieldCheck->phase, FieldCheckConfiguration::Phase::Post);
+        QCOMPARE(recovered.sourceStart()->fieldCheck->referenceDb, 114);
+        QCOMPARE(recovered.closure().has_value(), stage == "closure");
+        QCOMPARE(recovered.recovery().nextSample, stage == "start" ? quint64(0) : quint64(48000));
+        QVERIFY(!recovered.fieldCheck());
+    }
 };
 
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
+    if (app.arguments().size() == 4 && app.arguments().at(1) == "--field-check-crash") {
+        const auto stage = app.arguments().at(3);
+        TimeSeriesArchive archive(app.arguments().at(2), format());
+        const SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1,
+                                       FieldCheckConfiguration{FieldCheckConfiguration::Phase::Post, 114, 1000}};
+        if (!archive.open() || !archive.recordSourceStart(start))
+            return 1;
+        if (stage != "start" && !archive.append({interval()}))
+            return 2;
+        if (stage == "closure") {
+            SourceArchiveClosure closure;
+            closure.sourceId = start.sourceId;
+            closure.sourceSnapshot = start.sourceSnapshot;
+            closure.channelCount = start.channelCount;
+            closure.channel = start.channel;
+            closure.observedFrames = 48000;
+            if (!archive.finalize(closure))
+                return 3;
+        }
+        std::_Exit(0);
+    }
     if (app.arguments().size() == 3 && app.arguments().at(1) == "--crash-fixture") {
         TimeSeriesArchive archive(app.arguments().at(2), format());
         if (!archive.open() || !archive.append({interval()}))

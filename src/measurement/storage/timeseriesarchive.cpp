@@ -205,6 +205,29 @@ QJsonObject sourceObject(const SourceArchiveStart &source, const TimeSeriesForma
             {"channels", double(source.channelCount)}, {"channel", double(source.channel)}};
 }
 
+QJsonObject checkConfigurationObject(const FieldCheckConfiguration &configuration)
+{
+    return {{"phase", configuration.phase == FieldCheckConfiguration::Phase::Pre ? "pre" : "post"},
+            {"referenceDb", configuration.referenceDb},
+            {"nominalFrequencyHz", configuration.nominalFrequencyHz}};
+}
+
+QJsonObject sourceStartObject(const SourceArchiveStart &source, const TimeSeriesFormat &format)
+{
+    auto object = sourceObject(source, format);
+    if (source.fieldCheck) {
+        object.insert("schema", 2);
+        object.insert("fieldCheck", checkConfigurationObject(*source.fieldCheck));
+    }
+    return object;
+}
+
+bool matchesRequestedCheck(const SourceArchiveStart &source, const FieldCheckResult &result)
+{
+    return !source.fieldCheck ||
+           checkConfigurationObject(*source.fieldCheck) == checkConfigurationObject(result.configuration);
+}
+
 bool validSource(const SourceArchiveStart &source)
 {
     return !source.sourceId.isNull() && !source.sourceSnapshot.isEmpty() &&
@@ -507,6 +530,12 @@ TimeSeriesRecovery TimeSeriesArchive::recovery() const { return m_recovery; }
 std::optional<SourceArchiveClosure> TimeSeriesArchive::closure() const { return m_closure; }
 std::optional<SourceArchiveStart> TimeSeriesArchive::sourceStart() const { return m_sourceStart; }
 std::optional<FieldCheckResult> TimeSeriesArchive::fieldCheck() const { return m_fieldCheck; }
+TimeSeriesArchive::FieldCheckState TimeSeriesArchive::fieldCheckState() const
+{
+    if (m_fieldCheck)
+        return FieldCheckState::Recorded;
+    return m_sourceStart && m_sourceStart->fieldCheck ? FieldCheckState::Pending : FieldCheckState::NotRequested;
+}
 
 bool TimeSeriesArchive::inputComplete() const
 {
@@ -573,11 +602,12 @@ bool TimeSeriesArchive::recover()
 bool TimeSeriesArchive::recordSourceStart(const SourceArchiveStart &start)
 {
     m_lastError.clear();
-    if (!m_open || !validSource(start) || m_closure)
+    if (!m_open || !validSource(start) || m_closure ||
+        (start.fieldCheck && !start.fieldCheck->isValid(m_format.sampleRate)))
         return fail(QStringLiteral("An open, unfinished archive and valid source configuration are required."));
-    const auto object = sourceObject(start, m_format);
+    const auto object = sourceStartObject(start, m_format);
     if (m_sourceStart) {
-        if (object == sourceObject(*m_sourceStart, m_format))
+        if (object == sourceStartObject(*m_sourceStart, m_format))
             return true;
         return fail(QStringLiteral("Refusing to change an existing source start."));
     }
@@ -603,7 +633,18 @@ bool TimeSeriesArchive::recoverSourceStart()
     if (!readEvidence(path, object, digest, error))
         return fail(error);
     SourceArchiveStart source;
-    if (!decodeSource(object, source) || object != sourceObject(source, m_format))
+    if (object.value("schema") == QJsonValue(2)) {
+        const auto check = object.value("fieldCheck").toObject();
+        const auto phase = check.value("phase").toString();
+        if (phase != "pre" && phase != "post")
+            return fail(QStringLiteral("Invalid requested field-check phase in source start."));
+        source.fieldCheck = FieldCheckConfiguration{
+            phase == "pre" ? FieldCheckConfiguration::Phase::Pre : FieldCheckConfiguration::Phase::Post,
+            check.value("referenceDb").toDouble(-1), check.value("nominalFrequencyHz").toDouble(-1)};
+        if (!source.fieldCheck->isValid(m_format.sampleRate))
+            return fail(QStringLiteral("Invalid requested field-check configuration in source start."));
+    }
+    if (!decodeSource(object, source) || object != sourceStartObject(source, m_format))
         return fail(QStringLiteral("Source start schema or measurement configuration does not match."));
     m_sourceStart = source;
     m_startDigest = digest;
@@ -697,6 +738,8 @@ bool TimeSeriesArchive::recordFieldCheck(const FieldCheckResult &result)
     m_lastError.clear();
     if (!m_open || !m_sourceStart || !m_closure || !validFieldCheck(result, m_format, m_recovery))
         return fail(QStringLiteral("A captured field check requires a finalized source archive and consistent observation statistics."));
+    if (!matchesRequestedCheck(*m_sourceStart, result))
+        return fail(QStringLiteral("Refusing to change the requested field-check configuration."));
     const auto object = fieldCheckObject(result, m_format, m_recovery, m_startDigest, *m_closure);
     if (m_fieldCheck) {
         if (object == fieldCheckObject(*m_fieldCheck, m_format, m_recovery, m_startDigest, *m_closure))
@@ -724,7 +767,8 @@ bool TimeSeriesArchive::recoverFieldCheck()
         return fail(error);
     FieldCheckResult decoded{};
     if (!m_sourceStart || !m_closure ||
-        !decodeFieldCheck(object, decoded, m_format, m_recovery, m_startDigest, *m_closure))
+        !decodeFieldCheck(object, decoded, m_format, m_recovery, m_startDigest, *m_closure) ||
+        !matchesRequestedCheck(*m_sourceStart, decoded))
         return fail(QStringLiteral("Captured field-check schema, source binding, archive frontier or observation statistics do not match."));
     m_fieldCheck = decoded;
     return true;

@@ -55,6 +55,9 @@ private slots:
         QVERIFY(archive.open());
         const FieldCheckConfiguration settings{FieldCheckConfiguration::Phase::Post, 94.0, 1.0};
         SourceArchiveConsumer consumer(capture, archive, 2, settings);
+        QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+        QVERIFY(archive.sourceStart()->fieldCheck);
+        QCOMPARE(archive.sourceStart()->fieldCheck->phase, settings.phase);
         const float samples[] = {1, 0.25f, 1, -0.25f, 1, 0.25f};
         for (int i = 0; i < 6; ++i)
             capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
@@ -68,6 +71,9 @@ private slots:
         check = consumer.status().fieldCheck;
         QVERIFY(check->archiveComplete);
         QVERIFY(check->persisted);
+        QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Recorded);
+        QVERIFY(check->source.fieldCheck);
+        QCOMPARE(check->source.fieldCheck->phase, settings.phase);
         QCOMPARE(check->source.sourceId, capture->sourceId());
         QCOMPARE(check->source.sourceSnapshot, snapshot());
         QCOMPARE(check->source.channel, quint32(1));
@@ -176,6 +182,7 @@ private slots:
         TimeSeriesArchive recovered(directory.path(), archiveFormat);
         QVERIFY(recovered.open());
         QVERIFY(recovered.fieldCheck());
+        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Recorded);
         QVERIFY(recovered.inputComplete());
         QCOMPARE(recovered.sourceStart()->sourceId, sourceId);
         const auto result = *recovered.fieldCheck();
@@ -247,6 +254,7 @@ private slots:
             QVERIFY(!consumer.drain());
             QVERIFY(archive.closure());
             QVERIFY(!archive.fieldCheck());
+            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
             QVERIFY(!consumer.status().finished);
             QVERIFY(!consumer.status().fieldCheck->archiveComplete);
             QVERIFY(!consumer.status().fieldCheck->persisted);
@@ -262,12 +270,61 @@ private slots:
         QCOMPARE(archive.recovery().chunkCount, quint64(1));
     }
 
+    void interruptedFieldCheckResultCommitRemainsPendingAfterRecovery()
+    {
+        QTemporaryDir directory;
+        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        {
+            auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            QVERIFY(archive.open());
+            SourceArchiveConsumer consumer(capture, archive, 2, FieldCheckConfiguration{});
+            const float samples[] = {0, 0.25f};
+            capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
+            capture->finish(SourceCapture::State::Stopped);
+            const auto blockedPath = directory.filePath("field-check.ofmfc");
+            QVERIFY(QDir().mkdir(blockedPath));
+            QVERIFY(!consumer.drain());
+            QVERIFY(archive.closure());
+            QVERIFY(QDir().rmdir(blockedPath));
+        }
+        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        QVERIFY(recovered.open());
+        QVERIFY(recovered.inputComplete());
+        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+        QVERIFY(!recovered.fieldCheck());
+        QVERIFY(recovered.sourceStart()->fieldCheck);
+        QCOMPARE(recovered.sourceStart()->fieldCheck->phase, FieldCheckConfiguration::Phase::Pre);
+        QCOMPARE(recovered.recovery().nextSample, quint64(1));
+    }
+
+    void deletedRequestedResultCannotLookLikeAnOrdinaryMeasurement()
+    {
+        QTemporaryDir directory;
+        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        {
+            auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            QVERIFY(archive.open());
+            SourceArchiveConsumer consumer(capture, archive, 2, FieldCheckConfiguration{});
+            capture->finish(SourceCapture::State::Stopped);
+            QVERIFY(consumer.drain());
+            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Recorded);
+        }
+        QVERIFY(QFile::remove(directory.filePath("field-check.ofmfc")));
+        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        QVERIFY(recovered.open());
+        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+        QVERIFY(!recovered.fieldCheck());
+    }
+
     void damagedCapturedFieldCheckIsRejected_data()
     {
         QTest::addColumn<QString>("damage");
         for (const auto *name : {"checksum", "session", "startDigest", "closureDigest", "sampleCount",
                                  "nominalFrequencyHz", "phase", "stabilityRangeDb", "levelsAvailable",
-                                 "energy", "extra", "missing", "oversized", "missing-start", "missing-closure"})
+                                 "energy", "extra", "missing", "oversized", "missing-start", "missing-closure",
+                                 "different-phase", "different-reference", "different-frequency"})
             QTest::newRow(name) << QString::fromLatin1(name);
     }
 
@@ -312,6 +369,13 @@ private slots:
                     object.insert(damage, 4.0);
                 else if (damage == "stabilityRangeDb")
                     object.insert(damage, 3.0);
+                else if (damage == "different-phase")
+                    object.insert("phase", "post");
+                else if (damage == "different-reference") {
+                    object.insert("referenceDb", 114.0);
+                    object.insert("deviationDb", object.value("deviationDb").toDouble() - 20);
+                } else if (damage == "different-frequency")
+                    object.insert("nominalFrequencyHz", 2.0);
                 else if (damage == "energy") {
                     object.insert("sumSquaredFullScale", 0.5);
                     const auto level = 10 * std::log10(0.5 / 16) +

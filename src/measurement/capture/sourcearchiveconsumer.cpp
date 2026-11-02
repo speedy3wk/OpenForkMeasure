@@ -21,7 +21,7 @@ SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capt
         throw std::invalid_argument("The existing source attachment already has an archive consumer.");
     auto releaseOnFailure = qScopeGuard([this] { m_capture->releaseConsumer(); });
     const SourceArchiveStart start{m_capture->sourceId(), m_capture->sourceSnapshot(),
-                                   m_capture->format().channelCount, m_capture->channel()};
+                                   m_capture->format().channelCount, m_capture->channel(), fieldCheck};
     if (!archive.recordSourceStart(start))
         throw std::runtime_error(archive.lastError().toStdString());
     releaseOnFailure.dismiss();
@@ -122,8 +122,7 @@ SourceArchiveStatus SourceArchiveConsumer::status() const
     if (const auto result = m_writer->fieldCheckResult())
         fieldCheck = SourceFieldCheckObservation{
             m_archive.format(),
-            {m_capture->sourceId(), m_capture->sourceSnapshot(),
-             m_capture->format().channelCount, m_capture->channel()},
+            *m_archive.sourceStart(),
             *result, complete, m_archive.fieldCheck().has_value()};
     return {m_finished, complete, sourceState, input, committed.nextFrame,
             m_finished ? trailing : 0, committed, fieldCheck};
