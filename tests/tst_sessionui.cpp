@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QAbstractListModel>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlError>
@@ -32,11 +33,119 @@ QObject *findVisual(QQuickItem *item, const QString &name, bool visibleOnly = fa
 
 } // namespace
 
+class EmptySourceModel : public QAbstractListModel
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariant list MEMBER m_list)
+    Q_PROPERTY(bool unrollGroups MEMBER m_unrollGroups)
+public:
+    using QAbstractListModel::QAbstractListModel;
+    int rowCount(const QModelIndex & = {}) const override { return 0; }
+    QVariant data(const QModelIndex &, int) const override { return {}; }
+private:
+    QVariant m_list;
+    bool m_unrollGroups = false;
+};
+
 class SessionUiTest : public QObject
 {
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        qmlRegisterType<EmptySourceModel>("SourceModel", 1, 0, "SourceModel");
+    }
+
+    void creatingCustomProfileThroughWorkspace_data()
+    {
+        QTest::addColumn<QString>("theme");
+        QTest::addColumn<int>("windowWidth");
+        QTest::addColumn<int>("fontPixelSize");
+        QTest::newRow("light") << QString("Light") << 760 << 0;
+        QTest::newRow("dark") << QString("Dark") << 760 << 0;
+        QTest::newRow("narrow") << QString("Light") << 400 << 0;
+        QTest::newRow("large-font") << QString("Light") << 760 << 28;
+        QTest::newRow("very-large-font") << QString("Light") << 760 << 48;
+    }
+
+    void creatingCustomProfileThroughWorkspace()
+    {
+        QFETCH(QString, theme);
+        QFETCH(int, windowWidth);
+        QFETCH(int, fontPixelSize);
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        QVERIFY(workspace.initialize());
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
+        engine.rootContext()->setContextProperty("measurementWorker", &worker);
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", theme == "Dark"}});
+        engine.rootContext()->setContextProperty("sourceList", QVariant());
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlApplicationEngine::warnings, this,
+                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        engine.load(QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *root = engine.rootObjects().first();
+        auto *window = qobject_cast<QQuickWindow *>(root);
+        QVERIFY(window);
+        QVERIFY(root->setProperty("minimumWidth", 300));
+        QVERIFY(root->setProperty("width", windowWidth));
+        QVERIFY(root->setProperty("height", 700));
+        if (fontPixelSize) {
+            auto font = qvariant_cast<QFont>(root->property("font"));
+            font.setPixelSize(fontPixelSize);
+            QVERIFY(root->setProperty("font", font));
+        }
+        window->show();
+        auto *dialog = root->findChild<QObject *>("newMeasurementJobDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("newMeasurementJob"), "clicked"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        const auto find = [&](const char *name) { return root->findChild<QObject *>(name); };
+        QVERIFY(find("measurementJobName")->setProperty("text", "UI custom thresholds"));
+        int customIndex = -1;
+        const auto profiles = workspace.profiles();
+        for (int i = 0; i < profiles.size(); ++i)
+            if (profiles[i].toMap().value("id").toString() == "custom")
+                customIndex = i;
+        QVERIFY(customIndex >= 0);
+        QVERIFY(find("measurementJobProfile")->setProperty("currentIndex", customIndex));
+        QVERIFY(find("customLeqAThreshold")->setProperty("text", "80"));
+        QVERIFY(!find("createMeasurementJob")->property("enabled").toBool());
+        QVERIFY(find("customThresholdRationale")->setProperty("text", "User threshold policy"));
+        QVERIFY(find("customPeakCThreshold")->setProperty("text", "135"));
+        QTRY_VERIFY(find("createMeasurementJob")->property("enabled").toBool());
+        QTest::qWait(350);
+        auto *scroll = find("newMeasurementJobScroll");
+        QVERIFY(scroll->setProperty("contentY", qMax(0.0, scroll->property("contentHeight").toDouble() -
+                                                       scroll->property("height").toDouble())));
+        QTest::qWait(300);
+        auto *create = qobject_cast<QQuickItem *>(find("createMeasurementJob"));
+        const auto origin = create->mapToScene(QPointF());
+        QVERIFY(origin.x() >= 0);
+        QVERIFY(origin.y() >= 0);
+        QVERIFY(origin.x() + create->width() <= window->width());
+        QVERIFY2(origin.y() + create->height() <= window->height(),
+            qPrintable(QString("Button bottom %1 exceeds window %2; content %3, scroll %4, height %5")
+                .arg(origin.y() + create->height()).arg(window->height())
+                .arg(scroll->property("contentHeight").toDouble()).arg(scroll->property("contentY").toDouble())
+                .arg(scroll->property("height").toDouble())));
+        const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (!screenshotDirectory.isEmpty())
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("custom-profile-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+        QVERIFY(QMetaObject::invokeMethod(create, "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(workspace.jobs().size(), 1);
+        const auto profile = workspace.jobs().first().toMap().value("profile").toMap();
+        QCOMPARE(profile.value("source").toString(), "User threshold policy");
+        QCOMPARE(profile.value("assessmentRules").toList().size(), 2);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void displayingGainDoesNotRoundAcousticAdjustment()
     {
         QTemporaryDir directory;
@@ -182,7 +291,9 @@ private slots:
             return true;
         });
         QVERIFY(workspace.initialize());
-        QVERIFY(workspace.createJob("Test job", "custom"));
+        QVERIFY(workspace.createJob("Test job", "custom",
+            {QVariantMap{{"id", "sampled-c"}, {"metric", "sampledPeakCDb"},
+                {"limitDb", 200.0}, {"comparison", "less-or-equal"}}}, "Synthetic capture test policy"));
         const auto job = workspace.jobs().first().toMap();
         const auto jobId = job.value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
@@ -464,6 +575,15 @@ private slots:
             QTest::qWait(250);
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("recording-status-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+            auto *pointLevels = qobject_cast<QQuickItem *>(find("recordingPointLevels"));
+            QVERIFY(pointLevels);
+            const auto pointY = pointLevels->mapToItem(qobject_cast<QQuickItem *>(recordingFlickable), QPointF()).y() +
+                                recordingFlickable->property("contentY").toDouble();
+            QVERIFY(recordingFlickable->setProperty("contentY",
+                qMax(0.0, pointY + pointLevels->height() - recordingFlickable->property("height").toDouble() + 20)));
+            QTest::qWait(250);
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("recording-weighted-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
         const auto recordingDirectory = worker.recording().value("directory").toString();
         const auto sessionId = workspace.sessions().first().toMap().value("id").toString();
@@ -499,6 +619,15 @@ private slots:
         const auto sealedPoint = sealed.value("points").toList().first().toMap();
         QVERIFY(sealedPoint.value("inputComplete").toBool());
         QVERIFY(std::abs(sealedPoint.value("leqZDb").toDouble() - levels.value("leqZDb").toDouble()) < 1e-10);
+        for (const auto *key : {"leqADb", "leqCDb", "sampledPeakADb", "sampledPeakCDb",
+                               "fastMaximumADb", "slowMaximumCDb"}) {
+            QVERIFY(sealedPoint.contains(key));
+            QVERIFY(!sealedPoint.value(key).isNull());
+            QCOMPARE(sealedPoint.value(key), levels.value(key));
+        }
+        const auto comparison = sealed.value("profileAssessment").toMap();
+        QCOMPARE(comparison.value("status").toString(), "under-limit");
+        QCOMPARE(workspace.sessions().first().toMap().value("profileAssessment").toMap(), comparison);
         QVERIFY(!sealed.value("manifestSha256").toString().isEmpty());
         QVERIFY(workspace.importRecordedSession(sessionId, recordingDirectory));
         const auto missingPostReport = workspace.exportRecordedReport(
@@ -588,6 +717,13 @@ private slots:
         QVERIFY(html.contains("Recorded measurement evidence"));
         QVERIFY(html.contains("Post-check / unassessed"));
         QVERIFY(html.contains("Leq dB(Z)"));
+        QVERIFY(html.contains("Leq dB(A)"));
+        QVERIFY(html.contains("Leq dB(C)"));
+        QVERIFY(html.contains("sampledPeakCDb"));
+        QVERIFY(html.contains("under-limit"));
+        QVERIFY(html.contains("Synthetic capture test policy"));
+        QCOMPARE(recordedSnapshot.value("session").toObject().value("profileAssessment").toObject(),
+                 QJsonObject::fromVariantMap(comparison));
         if (!screenshotDirectory.isEmpty()) {
             QTest::qWait(250);
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(

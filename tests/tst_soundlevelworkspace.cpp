@@ -76,6 +76,36 @@ class SoundLevelWorkspaceTest : public QObject
     Q_OBJECT
 
 private slots:
+    void customAssessmentIsValidatedAndFrozen()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        const QVariantList rules{QVariantMap{{"id", "leq-a"}, {"metric", "leqADb"},
+            {"limitDb", 80.0}, {"comparison", "less-or-equal"}}};
+        QVERIFY(!workspace.createJob("Rejected", "custom", rules));
+        QVERIFY(workspace.jobs().isEmpty());
+        QVERIFY(!workspace.createJob("Rejected", "occupational-eu", rules, "Declared threshold"));
+        QVERIFY(workspace.jobs().isEmpty());
+        auto invalid = rules.first().toMap();
+        invalid["metric"] = "inventedMetric";
+        QVERIFY(!workspace.createJob("Rejected", "custom", {invalid}, "Declared threshold"));
+        QVERIFY(workspace.jobs().isEmpty());
+        QVERIFY(workspace.createJob("Threshold job", "custom", rules, "Operator policy <80>"));
+        const auto job = workspace.jobs().first().toMap();
+        const auto profile = job.value("profile").toMap();
+        QCOMPARE(profile.value("revision").toInt(), 2);
+        QCOMPARE(profile.value("assessmentRules").toList(), rules);
+        QCOMPARE(profile.value("source").toString(), "Operator policy <80>");
+        QVERIFY(workspace.addPoint(job.value("id").toString(), "Point", QUuid::createUuid().toString(), chain()));
+        QVERIFY(workspace.prepareSession(job.value("id").toString(), "Measurement", "Operator"));
+        QCOMPARE(workspace.sessions().first().toMap().value("profile").toMap(), profile);
+        QCOMPARE(workspace.sessions().first().toMap().value("profileAssessment").toMap().value("status").toString(),
+                 "not-assessable");
+        QVERIFY(workspace.reload());
+        QCOMPARE(workspace.sessions().first().toMap().value("profile").toMap(), profile);
+    }
+
     void capturedGainAdjustment_data()
     {
         QTest::addColumn<QString>("scenario");
@@ -435,8 +465,8 @@ private slots:
         QCOMPARE(workspace.profiles().size(), 4);
         for (const auto &entry : workspace.profiles()) {
             const auto profile = entry.toMap();
-            QCOMPARE(profile.value("validation").toString(), "unvalidated");
-            QCOMPARE(profile.value("revision").toInt(), 1);
+            QCOMPARE(profile.value("validation").toString(), "reference-only");
+            QCOMPARE(profile.value("revision").toInt(), 2);
             QVERIFY(!profile.contains("limit"));
         }
     }
@@ -469,7 +499,7 @@ private slots:
             const auto job = workspace.jobs().first().toMap();
             QCOMPARE(job.value("id").toString(), jobId);
             QCOMPARE(job.value("profile").toMap().value("id").toString(), "audience-de");
-            QCOMPARE(job.value("profile").toMap().value("validation").toString(), "unvalidated");
+            QCOMPARE(job.value("profile").toMap().value("validation").toString(), "reference-only");
             const auto point = job.value("points").toList().first().toMap();
             QCOMPARE(point.value("name").toString(), "Front of house");
             QCOMPARE(QUuid(point.value("sourceId").toString()), QUuid(sourceId));

@@ -97,6 +97,13 @@ EnergyAccumulatorResult EnergyAccumulator::resultFromTotals(
     return accumulator.result();
 }
 
+double EnergyAccumulator::levelFromMeanSquare(double meanSquare, double pascalsPerFullScale)
+{
+    return meanSquare == 0 ? -std::numeric_limits<double>::infinity() :
+        10.0 * std::log10(meanSquare) +
+            20.0 * (std::log10(pascalsPerFullScale) - std::log10(referencePressurePa));
+}
+
 EnergyAccumulatorResult EnergyAccumulator::result() const
 {
     const double unavailable = std::numeric_limits<double>::quiet_NaN();
@@ -104,20 +111,8 @@ EnergyAccumulatorResult EnergyAccumulator::result() const
     double peakDb = unavailable;
 
     if (finiteSampleCount_ > 0 && arithmeticValid_) {
-        const double calibrationDb =
-            20.0 * (std::log10(pascalsPerFullScale_) - std::log10(referencePressurePa));
-        if (sumSquares_ == 0.0) {
-            leqDb = -std::numeric_limits<double>::infinity();
-        } else {
-            const double meanSquare = sumSquares_ / static_cast<double>(finiteSampleCount_);
-            leqDb = 10.0 * std::log10(meanSquare) + calibrationDb;
-        }
-
-        if (peakMagnitude_ == 0.0) {
-            peakDb = -std::numeric_limits<double>::infinity();
-        } else {
-            peakDb = 20.0 * std::log10(peakMagnitude_) + calibrationDb;
-        }
+        leqDb = levelFromMeanSquare(sumSquares_ / static_cast<double>(finiteSampleCount_), pascalsPerFullScale_);
+        peakDb = levelFromMeanSquare(peakMagnitude_ * peakMagnitude_, pascalsPerFullScale_);
     }
 
     const bool levelsAvailable = (std::isfinite(leqDb) || (std::isinf(leqDb) && leqDb < 0.0))

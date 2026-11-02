@@ -1,5 +1,13 @@
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test)
 
+add_executable(tst_assessment
+    tst_assessment.cpp
+    ../src/measurement/assessment.cpp
+)
+target_include_directories(tst_assessment PRIVATE ../src)
+target_link_libraries(tst_assessment PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME assessment COMMAND tst_assessment)
+
 add_executable(tst_math
     tst_math.cpp
     ../src/math/biquad.cpp
@@ -54,6 +62,7 @@ target_include_directories(tst_fieldcheckaccumulator PRIVATE ../src)
 target_link_libraries(tst_fieldcheckaccumulator PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_soundlevelworkspace
+    ../src/measurement/assessment.cpp
     tst_soundlevelworkspace.cpp
     ../src/measurement/report/templates.qrc
     ../src/measurement/workspace.cpp
@@ -89,6 +98,7 @@ set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
 )
 
 add_executable(tst_sessionui
+    ../src/measurement/assessment.cpp
     tst_sessionui.cpp
     ../src/measurement/report/templates.qrc
     ../src/measurement/workspace.cpp
@@ -114,6 +124,7 @@ target_compile_definitions(tst_sessionui PRIVATE
 target_link_libraries(tst_sessionui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Sql Qt6::Test)
 
 add_executable(tst_preparationreport
+    ../src/measurement/assessment.cpp
     tst_preparationreport.cpp
     ../src/measurement/workspace.cpp
     ../src/measurement/workspace_sessions.cpp
@@ -220,7 +231,7 @@ target_include_directories(tst_workerinput PRIVATE ../src)
 target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
 set(OPENFORKMEASURE_TEST_TARGETS
-    tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
+    tst_assessment tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter
     tst_sourcecapture tst_inputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
 )

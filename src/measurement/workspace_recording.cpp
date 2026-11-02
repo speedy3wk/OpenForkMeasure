@@ -1,4 +1,5 @@
 #include "workspace.h"
+#include "assessment.h"
 #include "worker/inputprotocol.h"
 #include "storage/timeseriesarchive.h"
 #include "math/calibration.h"
@@ -231,7 +232,7 @@ bool Workspace::importRecordedSession(const QString &sessionId, const QString &d
                 return std::isfinite(value) ? QJsonValue(value) :
                     std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
             };
-            points.append(QJsonObject{
+            QJsonObject recordedPoint{
                 {"id", pointId}, {"sourceId", spec.value("sourceId")},
                 {"sampleRate", int(first.format.sampleRate)}, {"pascalsPerFullScale", first.format.pascalsPerFullScale},
                 {"sampleCount", QString::number(energy.sampleCount)}, {"durationSeconds", energy.durationSeconds},
@@ -245,7 +246,11 @@ bool Workspace::importRecordedSession(const QString &sessionId, const QString &d
                 {"chunkCount", QString::number(recovery.chunkCount)},
                 {"lastDigest", QString::fromLatin1(recovery.lastDigest.toHex())},
                 {"sumSquaredFullScale", recovery.sumSquaredFullScale}, {"peakFullScale", recovery.peakFullScale},
-                {"leqZDb", level(energy.leqDb)}, {"sampledPeakZDb", level(energy.peakDb)}});
+                {"leqZDb", level(energy.leqDb)}, {"sampledPeakZDb", level(energy.peakDb)}};
+            const auto metrics = archive.levelMetrics(true);
+            for (auto it = metrics.begin(); it != metrics.end(); ++it)
+                recordedPoint[it.key()] = it.value();
+            points.append(recordedPoint);
         }
         if (points.isEmpty())
             return fail(tr("The frozen request has no recorded points."));
@@ -255,7 +260,9 @@ bool Workspace::importRecordedSession(const QString &sessionId, const QString &d
             {"endedUtc", ended.toUTC().toString(Qt::ISODateWithMs)},
             {"timeProvenance", "worker-system-clock-not-independent-clock-validation"},
             {"workerState", manifest.value("state")}, {"workerError", manifest.value("error")},
-            {"assessment", "unvalidated"}, {"points", points}};
+            {"assessment", "unvalidated"}, {"points", points},
+            {"profileAssessment", Assessment::evaluate(
+                request.value("preparation").toObject().value("profile").toObject(), points)}};
         QJsonObject prior;
         if (!readSessionEvent(sessionId, "session-recording-imported", prior))
             return false;

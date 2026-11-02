@@ -91,13 +91,13 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     const auto profile = session.value("profile").toObject();
     const bool recorded = snapshot.value("measurementDataAvailable").toBool();
     const auto warning = recorded ? text(
-        "DRAFT / UNVALIDATED / RECORDED Z EVIDENCE\n"
+        "DRAFT / UNVALIDATED / RECORDED LEVEL EVIDENCE\n"
         "Not a compliance certificate or reviewer approval. Pre/post observations are unassessed. "
-        "No normative limits, drift acceptance, uncertainty or site correction are applied. "
+        "Profile comparisons are diagnostic, not legal compliance. No drift acceptance, uncertainty or site correction is applied. "
         "Original archives/audio are not included.",
-        "ENTWURF / UNVALIDIERT / AUFGEZEICHNETE Z-NACHWEISE\n"
+        "ENTWURF / UNVALIDIERT / AUFGEZEICHNETE PEGELNACHWEISE\n"
         "Kein Konformitaetsnachweis und keine Prueferfreigabe. Vor-/Nachbeobachtungen sind unbewertet. "
-        "Keine Normgrenzen, Driftakzeptanz, Unsicherheit oder Ortskorrektur werden angewendet. "
+        "Profilvergleiche sind diagnostisch, keine Rechtskonformitaet. Keine Driftakzeptanz, Unsicherheit oder Ortskorrektur wird angewendet. "
         "Originalarchive/Audio sind nicht enthalten.") : text(
         "DRAFT / UNVALIDATED / NO RECORDING\n"
         "Not a completed measurement report or compliance certificate. No acoustic check is accepted by this report. "
@@ -140,6 +140,16 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     profileFields += field(text("Source reference (not a validation)", "Quellenreferenz (keine Validierung)"),
                   profile.value("source").toString());
     profileFields += field(text("Validation", "Validierung"), profile.value("validation").toString());
+    const auto assessment = session.value("profileAssessment").toObject();
+    if (recorded && !assessment.isEmpty()) {
+        profileFields += field(text("Diagnostic profile comparison", "Diagnostischer Profilvergleich"),
+                               assessment.value("status").toString());
+        profileFields += field(text("Reason / limitations", "Begruendung / Einschraenkungen"),
+                               assessment.value("reason").toString() + "\n" +
+                               assessment.value("scope").toString() + "\n" +
+                               assessment.value("durationBasis").toString() + "\n" +
+                               assessment.value("lex8hScope").toString());
+    }
     QString pointsHtml;
     for (const auto &pointValue : session.value("points").toArray()) {
         const auto point = pointValue.toObject();
@@ -172,6 +182,29 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                                       "Gesondert erforderlich; keine automatische Akzeptanz"));
         }
         if (recorded) {
+            for (const auto &value : assessment.value("points").toArray()) {
+                const auto result = value.toObject();
+                if (result.value("id") != point.value("id"))
+                    continue;
+                chainFields += field(text("Diagnostic comparison / not certification",
+                                          "Diagnostischer Vergleich / keine Zertifizierung"),
+                                     result.value("status").toString() + "\n" + result.value("reason").toString());
+                const auto metrics = result.value("metrics").toObject();
+                chainFields += field("LAE dB(A)", number(metrics.value("laeDb")));
+                chainFields += field(text("LEX,8h: measured contribution only dB(A)",
+                                         "LEX,8h: nur gemessener Beitrag dB(A)"), number(metrics.value("lex8hDb")));
+                for (const auto &ruleValue : result.value("rules").toArray()) {
+                    const auto rule = ruleValue.toObject();
+                    chainFields += field(text("Rule / metric / limit dB", "Regel / Messwert / Grenze dB"),
+                        rule.value("id").toString() + " / " + rule.value("metric").toString() + " / " +
+                        number(rule.value("limitDb")));
+                    chainFields += field(text("Observed / diagnostic result", "Beobachtet / diagnostisches Ergebnis"),
+                        number(rule.value("observedDb")) + " / " + rule.value("status").toString() + " / " +
+                        rule.value("referenceStatus").toString() + "\n" + rule.value("reason").toString());
+                    chainFields += field(text("Rule revision / source", "Regelrevision / Quelle"),
+                        number(rule.value("profileRevision")) + " / " + rule.value("profileSource").toString());
+                }
+            }
             for (const auto &value : session.value("recordingEvidence").toObject().value("points").toArray()) {
                 const auto data = value.toObject();
                 if (data.value("id") != point.value("id"))
@@ -191,6 +224,15 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                         {"chunkCount", text("Verified chunks", "Verifizierte Chunks")},
                         {"lastDigest", text("Verified archive chain SHA-256", "Verifizierte Archivkette SHA-256")}})
                     chainFields += field(entry.second, number(data.value(entry.first)));
+                for (const auto &curve : {QString("A"), QString("C")}) {
+                    for (const auto &entry : {std::pair<QString, QString>{"leq", "Leq"},
+                            {"sampledPeak", text("Sampled peak", "Sample-Peak")},
+                            {"fast", "Fast"}, {"slow", "Slow"},
+                            {"fastMaximum", text("Fast maximum", "Fast-Maximum")},
+                            {"slowMaximum", text("Slow maximum", "Slow-Maximum")}})
+                        chainFields += field(entry.second + " dB(" + curve + ")",
+                                             number(data.value(entry.first + curve + "Db")));
+                }
                 chainFields += field(text("Technical input coverage, not acceptance", "Technische Eingangsabdeckung, keine Akzeptanz"),
                     data.value("inputComplete").toBool() ? text("Complete", "Vollstaendig") : text("Incomplete", "Unvollstaendig"));
             }

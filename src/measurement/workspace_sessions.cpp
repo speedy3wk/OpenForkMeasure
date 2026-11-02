@@ -1,4 +1,5 @@
 #include "workspace.h"
+#include "assessment.h"
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -156,6 +157,9 @@ bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
                                     {"state", !recorded.isEmpty() ? QVariant("recorded") :
                                         requested ? QVariant("recording-requested") : sessionsQuery.value(6)}, {"points", points},
                                     {"recordingEvidence", recorded.toVariantMap()},
+                                    {"profileAssessment", (recorded.contains("profileAssessment") ?
+                                        recorded.value("profileAssessment").toObject() :
+                                        Assessment::evaluate(profile, recorded.value("points").toArray())).toVariantMap()},
                                     {"evidenceStatus", "unvalidated"}, {"recording", false}});
     }
     if (sessionsQuery.lastError().isValid())

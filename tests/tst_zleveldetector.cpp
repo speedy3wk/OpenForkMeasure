@@ -16,6 +16,61 @@ class ZLevelDetectorTest : public QObject
     Q_OBJECT
 
 private slots:
+    void weightedRecordingReusesOsmFilters_data()
+    {
+        QTest::addColumn<unsigned int>("rate");
+        QTest::addColumn<int>("curve");
+        for (auto rate : {8000u, 44100u, 48000u, 96000u, 192000u})
+            for (auto curve : {Weighting::A, Weighting::C})
+                QTest::newRow(qPrintable(QString("%1-%2").arg(rate).arg(int(curve)))) << rate << int(curve);
+    }
+
+    void weightedRecordingReusesOsmFilters()
+    {
+        QFETCH(unsigned int, rate);
+        QFETCH(int, curve);
+        const auto weighting = static_cast<Weighting::Curve>(curve);
+        ZLevelDetector whole(rate, 2.0, weighting), split(rate, 2.0, weighting);
+        Weighting filter(weighting, rate);
+        Meter fast(weighting, Meter::Fast, Meter::Exponential);
+        Meter slow(weighting, Meter::Slow, Meter::Exponential);
+        fast.setSampleRate(rate);
+        slow.setSampleRate(rate);
+        EnergyAccumulator reference(rate, 2.0);
+        std::vector<float> samples(rate * 2);
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            samples[i] = float(0.35 * std::sin(i * 2 * std::acos(-1.0) * 1000 / rate) +
+                               0.1 * std::sin(i * 2 * std::acos(-1.0) * 63 / rate));
+            const auto weighted = filter(samples[i]);
+            reference.addSamples(&weighted, 1);
+            fast.addWeighted(weighted);
+            slow.addWeighted(weighted);
+        }
+        whole.addSamples(samples.data(), samples.size());
+        EnergyAccumulator interval(rate, 2.0);
+        for (std::size_t i = 0; i < samples.size();) {
+            const auto count = std::min<std::size_t>(997, samples.size() - i);
+            split.addSamples(samples.data() + i, count, &interval);
+            i += count;
+        }
+        const auto result = split.result();
+        QCOMPARE(result.energy.sumSquaredFullScale, reference.result().sumSquaredFullScale);
+        QCOMPARE(result.energy.peakFullScale, reference.result().peakFullScale);
+        QCOMPARE(result.fastSquaredFullScale, fast.value());
+        QCOMPARE(result.slowSquaredFullScale, slow.value());
+        QCOMPARE(result.fastMaximumSquaredFullScale, fast.maximumSquared());
+        QCOMPARE(result.slowMaximumSquaredFullScale, slow.maximumSquared());
+        QCOMPARE(result.energy.sumSquaredFullScale, whole.result().energy.sumSquaredFullScale);
+        QCOMPARE(result.energy.sumSquaredFullScale, interval.result().sumSquaredFullScale);
+        QCOMPARE(result.fastSquaredFullScale, whole.result().fastSquaredFullScale);
+        split.markDiscontinuity();
+        split.addSamples(samples.data(), 16);
+        QVERIFY(!split.result().valid);
+        split.reset();
+        split.addSamples(samples.data(), samples.size());
+        QCOMPARE(split.result().energy.sumSquaredFullScale, whole.result().energy.sumSquaredFullScale);
+    }
+
     void recorderUsesTheExistingOsmMeter()
     {
         ZLevelDetector detector(48000, EnergyAccumulator::referencePressurePa);

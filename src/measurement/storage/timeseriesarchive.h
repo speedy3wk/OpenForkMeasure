@@ -22,6 +22,17 @@ struct TimeSeriesFormat
     double pascalsPerFullScale = 0;
 };
 
+struct WeightedInterval
+{
+    bool available = false;
+    double sumSquaredFullScale = 0;
+    double peakFullScale = 0;
+    double fastSquaredFullScale = 0;
+    double slowSquaredFullScale = 0;
+    double fastMaximumSquaredFullScale = 0;
+    double slowMaximumSquaredFullScale = 0;
+};
+
 struct EnergyInterval
 {
     enum Quality : quint32 {
@@ -44,6 +55,8 @@ struct EnergyInterval
     double zSlowSquaredFullScale = 0;
     double zFastMaximumSquaredFullScale = 0;
     double zSlowMaximumSquaredFullScale = 0;
+    WeightedInterval a;
+    WeightedInterval c;
 };
 
 struct TimeSeriesChunk
@@ -54,6 +67,20 @@ struct TimeSeriesChunk
     QByteArray previousDigest;
     QByteArray digest;
     QVector<EnergyInterval> intervals;
+};
+
+struct WeightedRecovery
+{
+    bool complete = true;
+    bool interrupted = false;
+    quint64 sampleCount = 0;
+    double sumSquaredFullScale = 0;
+    double peakFullScale = 0;
+    double fastSquaredFullScale = 0;
+    double slowSquaredFullScale = 0;
+    double fastMaximumSquaredFullScale = 0;
+    double slowMaximumSquaredFullScale = 0;
+    double energyCompensation = 0;
 };
 
 struct TimeSeriesRecovery
@@ -71,6 +98,8 @@ struct TimeSeriesRecovery
     double sumSquaredFullScale = 0;
     double peakFullScale = 0;
     double energyCompensation = 0;
+    WeightedRecovery a;
+    WeightedRecovery c;
 };
 
 struct SourceArchiveStart
@@ -123,6 +152,7 @@ public:
     TimeSeriesFormat format() const;
     QString lastError() const;
     TimeSeriesRecovery recovery() const;
+    QJsonObject levelMetrics(bool requireClosure = false) const;
 
     static bool readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error);
 

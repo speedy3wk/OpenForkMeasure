@@ -5,7 +5,7 @@
 
 namespace soundlevel {
 
-struct ZLevelResult
+struct LevelResult
 {
     EnergyAccumulatorResult energy;
     double fastDb;
@@ -19,16 +19,16 @@ struct ZLevelResult
     double slowMaximumSquaredFullScale;
 };
 
-// Unweighted sampled pressure only; no A/C weighting or instrument-class claim.
-class ZLevelDetector
+// Shared OSM weighting and sampled pressure; no instrument-class claim.
+class LevelDetector
 {
 public:
     static constexpr double fastTimeConstantSeconds = Meter::fastTimeConstantSeconds;
     static constexpr double slowTimeConstantSeconds = Meter::slowTimeConstantSeconds;
 
-    ZLevelDetector(unsigned int sampleRate, double pascalsPerFullScale);
-    void addSamples(const float *samples, std::size_t count);
-    ZLevelResult result() const;
+    LevelDetector(unsigned int sampleRate, double pascalsPerFullScale, Weighting::Curve curve = Weighting::Z);
+    void addSamples(const float *samples, std::size_t count, EnergyAccumulator *intervalEnergy = nullptr);
+    LevelResult result() const;
     void markDiscontinuity();
 
     // Starts a new, zero-initialized analysis segment, not a recovery over a gap.
@@ -41,6 +41,11 @@ private:
     Meter m_fast{Weighting::Z, Meter::Fast, Meter::Exponential};
     Meter m_slow{Weighting::Z, Meter::Slow, Meter::Exponential};
     double m_calibrationDb;
+    Weighting::Curve m_curve;
+    std::vector<float> m_weightedSamples;
 };
+
+using ZLevelResult = LevelResult;
+using ZLevelDetector = LevelDetector;
 
 } // namespace soundlevel

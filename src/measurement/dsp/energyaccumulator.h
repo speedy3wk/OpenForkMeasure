@@ -41,6 +41,7 @@ public:
     static EnergyAccumulatorResult resultFromTotals(
         unsigned int sampleRate, double pascalsPerFullScale, std::size_t sampleCount,
         std::size_t invalidSamples, std::size_t clippedSamples, double sumSquares, double peakMagnitude);
+    static double levelFromMeanSquare(double meanSquare, double pascalsPerFullScale);
 
 private:
     unsigned int sampleRate_;

@@ -12,7 +12,9 @@ namespace soundlevel {
 struct InputLevelSnapshot
 {
     quint64 nextFrame;
-    ZLevelResult levels;
+    LevelResult levels;
+    LevelResult a;
+    LevelResult c;
 };
 
 class BlockEnergyWriter
@@ -31,7 +33,7 @@ public:
     qsizetype bufferedIntervals() const;
     QString lastError() const;
     InputLevelSnapshot bufferedInputLevels() const;
-    // Runtime input summary; schema-2 interval states are committed separately.
+    // Runtime input summary; schema-3 interval states are committed separately.
     InputLevelSnapshot committedInputLevels() const;
     std::optional<FieldCheckResult> fieldCheckResult() const;
 
@@ -43,7 +45,9 @@ private:
     unsigned int m_channels;
     quint32 m_capacity;
     EnergyAccumulator m_energy;
-    ZLevelDetector m_levels;
+    LevelDetector m_levels;
+    LevelDetector m_a;
+    LevelDetector m_c;
     std::unique_ptr<FieldCheckAccumulator> m_fieldCheck;
     QVector<EnergyInterval> m_pending;
     std::vector<float> m_channelSamples;

@@ -31,7 +31,8 @@ public:
 
     Q_INVOKABLE bool initialize();
     Q_INVOKABLE bool reload();
-    Q_INVOKABLE bool createJob(const QString &name, const QString &profileId);
+    Q_INVOKABLE bool createJob(const QString &name, const QString &profileId,
+                               const QVariantList &assessmentRules = {}, const QString &rationale = {});
     Q_INVOKABLE bool addPoint(const QString &jobId, const QString &name,
                               const QString &sourceId, const QVariantMap &chain);
     Q_INVOKABLE bool archiveDraft(const QString &jobId);

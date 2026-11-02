@@ -354,6 +354,9 @@ QJsonObject RecordingSession::pointStatus() const
             {"fastMaximumZDb", level(levels.fastMaximumDb, levels.valid)},
             {"slowMaximumZDb", level(levels.slowMaximumDb, levels.valid)},
             {"finished", status.finished}, {"inputComplete", status.inputComplete}};
+        const auto archivedLevels = point->archive->levelMetrics(status.finished);
+        for (auto it = archivedLevels.begin(); it != archivedLevels.end(); ++it)
+            observation[it.key()] = it.value();
         if (status.fieldCheck) {
             const auto &check = status.fieldCheck->result;
             observation["fieldCheck"] = QJsonObject{

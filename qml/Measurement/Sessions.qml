@@ -14,6 +14,22 @@ Item {
     })
     implicitHeight: content.implicitHeight
     implicitWidth: content.implicitWidth
+    function assessmentText(result) {
+        let text = qsTr("Profile comparison: %1\n%2").arg(result.status).arg(result.reason || "") +
+            "\n" + (result.scope || "") + "\n" + (result.lex8hScope || "") +
+            "\n" + qsTr("Profile revision: %1\nSource: %2").arg(result.profile.revision).arg(result.profile.source);
+        for (const point of result.points || []) {
+            text += "\n" + qsTr("Point %1: %2").arg(point.id).arg(point.status);
+            text += "\nLAE: " + (point.metrics.laeDb === null ? qsTr("unavailable") : point.metrics.laeDb) +
+                " dB(A)\nLEX,8h: " + (point.metrics.lex8hDb === null ? qsTr("unavailable") : point.metrics.lex8hDb) + " dB(A)";
+            for (const rule of point.rules || [])
+                text += "\n" + rule.metric + ": " + (rule.observedDb === null ? qsTr("unavailable") : rule.observedDb) +
+                    " / " + rule.limitDb + " dB: " + (rule.referenceStatus || rule.status);
+            if (point.reason)
+                text += "\n" + point.reason;
+        }
+        return text;
+    }
 
     ColumnLayout {
         id: content
@@ -61,6 +77,12 @@ Item {
                             sessionFrame.modelData.state === "recorded" ? qsTr("Recording evidence verified / unvalidated") :
                             qsTr("Recording requested / check worker state")) + " / " + qsTr("Unvalidated") + "\n" +
                             qsTr("Operator: %1\nCreated: %2\nSession: %3").arg(sessionFrame.modelData.operatorName).arg(sessionFrame.modelData.createdUtc).arg(sessionFrame.modelData.id)
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        visible: sessionFrame.modelData.state === "recorded"
+                        text: pane.assessmentText(sessionFrame.modelData.profileAssessment)
                     }
                     Repeater {
                         model: sessionFrame.modelData.points

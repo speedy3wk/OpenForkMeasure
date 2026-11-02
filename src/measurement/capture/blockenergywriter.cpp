@@ -19,7 +19,10 @@ BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int ch
     : m_archive(archive), m_channel(channel), m_channels(channelCount), m_capacity(maximumBufferedIntervals),
       m_energy(archive.format().sampleRate, archive.format().pascalsPerFullScale),
       m_levels(archive.format().sampleRate, archive.format().pascalsPerFullScale),
-      m_nextFrame(archive.recovery().nextSample), m_committedLevels{m_nextFrame, m_levels.result()},
+      m_a(archive.format().sampleRate, archive.format().pascalsPerFullScale, Weighting::A),
+      m_c(archive.format().sampleRate, archive.format().pascalsPerFullScale, Weighting::C),
+      m_nextFrame(archive.recovery().nextSample),
+      m_committedLevels{m_nextFrame, m_levels.result(), m_a.result(), m_c.result()},
       m_recovered(archive.recovery().chunkCount != 0)
 {
     if (!archive.isOpen() || m_channels == 0 || m_channel >= m_channels ||
@@ -93,8 +96,11 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
             block.timing.devicePosition != m_previousDeviceEnd + queueGap)
             interval.quality |= EnergyInterval::DeviceDiscontinuity | EnergyInterval::ClockUncertain;
     }
-    if (interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity))
+    if (interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)) {
         m_levels.markDiscontinuity();
+        m_a.markDiscontinuity();
+        m_c.markDiscontinuity();
+    }
     m_levels.addSamples(m_channelSamples.data(), m_channelSamples.size());
     const auto levels = m_levels.result();
     if (levels.valid) {
@@ -104,6 +110,19 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
         interval.zFastMaximumSquaredFullScale = levels.fastMaximumSquaredFullScale;
         interval.zSlowMaximumSquaredFullScale = levels.slowMaximumSquaredFullScale;
     }
+    const auto weighted = [&](LevelDetector &detector) {
+        m_energy.reset();
+        detector.addSamples(m_channelSamples.data(), m_channelSamples.size(), &m_energy);
+        const auto energy = m_energy.result();
+        const auto response = detector.result();
+        if (!energy.valid || !response.valid)
+            return WeightedInterval{};
+        return WeightedInterval{true, energy.sumSquaredFullScale, energy.peakFullScale,
+            response.fastSquaredFullScale, response.slowSquaredFullScale,
+            response.fastMaximumSquaredFullScale, response.slowMaximumSquaredFullScale};
+    };
+    interval.a = weighted(m_a);
+    interval.c = weighted(m_c);
     m_pending.append(interval);
     if (m_fieldCheck) {
         if (m_recovered || (interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)))
@@ -132,7 +151,10 @@ bool BlockEnergyWriter::flush()
 
 qsizetype BlockEnergyWriter::bufferedIntervals() const { return m_pending.size(); }
 QString BlockEnergyWriter::lastError() const { return m_lastError; }
-InputLevelSnapshot BlockEnergyWriter::bufferedInputLevels() const { return {m_nextFrame, m_levels.result()}; }
+InputLevelSnapshot BlockEnergyWriter::bufferedInputLevels() const
+{
+    return {m_nextFrame, m_levels.result(), m_a.result(), m_c.result()};
+}
 InputLevelSnapshot BlockEnergyWriter::committedInputLevels() const { return m_committedLevels; }
 std::optional<FieldCheckResult> BlockEnergyWriter::fieldCheckResult() const
 {

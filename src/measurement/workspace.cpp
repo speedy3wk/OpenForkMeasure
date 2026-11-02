@@ -1,4 +1,5 @@
 #include "workspace.h"
+#include "assessment.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -52,25 +53,7 @@ QVariantList Workspace::sessions() const { return m_sessions; }
 
 QVariantList Workspace::profiles() const
 {
-    const auto profile = [](const QString &id, const QString &name, const QString &scope,
-                            const QString &source) {
-        return QVariantMap{{"id", id}, {"name", name}, {"scope", scope},
-                           {"source", source}, {"revision", 1},
-                           {"validation", "unvalidated"}};
-    };
-    return {
-        profile("audience-de", tr("Audience protection"),
-                tr("Germany: DIN 15905-5 method research; no validated limits or procedure."),
-                "https://www.levelcheck.de/eigenschaften"),
-        profile("immission-de", tr("Environmental / neighbourhood noise"),
-                tr("Germany: applicability of TA Laerm, leisure-noise rules and local permits must be checked."),
-                "https://www.verwaltungsvorschriften-im-internet.de/bsvwvbund_26081998_IG19980826.htm"),
-        profile("occupational-eu", tr("Occupational exposure"),
-                tr("European framework; national implementation and personal exposure assessment required."),
-                "https://eur-lex.europa.eu/eli/dir/2003/10/oj"),
-        profile("custom", tr("Custom / long-term monitoring"),
-                tr("User-defined assessment; no claim of regulatory compliance."), "")
-    };
+    return Assessment::profileCatalog().toVariantList();
 }
 
 bool Workspace::fail(const QString &message)
@@ -246,7 +229,8 @@ bool Workspace::appendEvent(const QString &jobId, const QString &kind, const QJs
     return true;
 }
 
-bool Workspace::createJob(const QString &name, const QString &profileId)
+bool Workspace::createJob(const QString &name, const QString &profileId,
+                          const QVariantList &assessmentRules, const QString &rationale)
 {
     clearError();
     if (!m_ready)
@@ -261,6 +245,17 @@ bool Workspace::createJob(const QString &name, const QString &profileId)
     }
     if (selectedProfile.isEmpty())
         return fail(tr("Select an available rule profile."));
+    if (!assessmentRules.isEmpty()) {
+        if (profileId != "custom" || rationale.trimmed().isEmpty())
+            return fail(tr("Custom thresholds require the custom profile and a documented rationale."));
+        selectedProfile["assessmentRules"] = assessmentRules;
+        selectedProfile["source"] = rationale.trimmed();
+        const auto error = Assessment::validateProfile(QJsonObject::fromVariantMap(selectedProfile));
+        if (!error.isEmpty())
+            return fail(tr("Invalid assessment profile: %1").arg(error));
+    } else if (!rationale.trimmed().isEmpty()) {
+        return fail(tr("A custom assessment rationale needs at least one threshold."));
+    }
     const auto id = newId();
     if (!transact([&]() {
         QSqlQuery query(m_database);

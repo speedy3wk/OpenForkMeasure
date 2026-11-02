@@ -18,10 +18,11 @@
 namespace soundlevel {
 namespace {
 
-constexpr quint16 SchemaVersion = 2;
+constexpr quint16 SchemaVersion = 3;
 constexpr qsizetype HeaderSize = 98;
 constexpr qsizetype LegacyIntervalSize = 68;
-constexpr qsizetype IntervalSize = 104;
+constexpr qsizetype TimeResponseIntervalSize = 104;
+constexpr qsizetype IntervalSize = 208;
 constexpr qsizetype DigestSize = 32;
 constexpr char Magic[] = "OFMSLTS";
 constexpr qsizetype MaximumClosureBytes = 1024 * 1024;
@@ -71,6 +72,57 @@ bool validTimeResponse(const EnergyInterval &interval)
             !(interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)) &&
             interval.zFastSquaredFullScale <= interval.zFastMaximumSquaredFullScale &&
             interval.zSlowSquaredFullScale <= interval.zSlowMaximumSquaredFullScale);
+}
+
+bool advanceWeighted(const WeightedInterval &interval, const EnergyInterval &raw,
+                     WeightedRecovery &state, QString &error)
+{
+    state.interrupted |= raw.invalidSampleCount ||
+        (raw.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity));
+    const double maximum = double(std::numeric_limits<float>::max()) * std::numeric_limits<float>::max();
+    for (double value : {interval.sumSquaredFullScale, interval.peakFullScale,
+                        interval.fastSquaredFullScale, interval.slowSquaredFullScale,
+                        interval.fastMaximumSquaredFullScale, interval.slowMaximumSquaredFullScale}) {
+        if (!std::isfinite(value) || value < 0 ||
+            (!interval.available && value != 0)) {
+            error = QStringLiteral("Invalid or unavailable A/C energy or time-response values.");
+            return false;
+        }
+    }
+    if (!interval.available) {
+        state.complete = false;
+        return true;
+    }
+    const auto peakSquared = interval.peakFullScale * interval.peakFullScale;
+    if (state.interrupted ||
+        interval.peakFullScale > std::numeric_limits<float>::max() ||
+        ((interval.sumSquaredFullScale == 0) != (interval.peakFullScale == 0)) ||
+        peakSquared > interval.sumSquaredFullScale * (1.0 + 1e-12) ||
+        interval.sumSquaredFullScale / double(raw.sampleCount) > peakSquared * (1.0 + 1e-12) ||
+        interval.fastSquaredFullScale > interval.fastMaximumSquaredFullScale ||
+        interval.slowSquaredFullScale > interval.slowMaximumSquaredFullScale ||
+        interval.fastMaximumSquaredFullScale > maximum || interval.slowMaximumSquaredFullScale > maximum ||
+        interval.fastMaximumSquaredFullScale < state.fastMaximumSquaredFullScale ||
+        interval.slowMaximumSquaredFullScale < state.slowMaximumSquaredFullScale ||
+        raw.sampleCount > std::numeric_limits<quint64>::max() - state.sampleCount) {
+        error = QStringLiteral("Inconsistent A/C energy, peak, coverage or response maxima.");
+        return false;
+    }
+    const auto corrected = interval.sumSquaredFullScale - state.energyCompensation;
+    const auto sum = state.sumSquaredFullScale + corrected;
+    if (!std::isfinite(sum)) {
+        error = QStringLiteral("A/C aggregate energy overflow.");
+        return false;
+    }
+    state.energyCompensation = (sum - state.sumSquaredFullScale) - corrected;
+    state.sumSquaredFullScale = sum;
+    state.peakFullScale = std::max(state.peakFullScale, interval.peakFullScale);
+    state.fastSquaredFullScale = interval.fastSquaredFullScale;
+    state.slowSquaredFullScale = interval.slowSquaredFullScale;
+    state.fastMaximumSquaredFullScale = interval.fastMaximumSquaredFullScale;
+    state.slowMaximumSquaredFullScale = interval.slowMaximumSquaredFullScale;
+    state.sampleCount += raw.sampleCount;
+    return true;
 }
 
 bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state, QString &error,
@@ -139,6 +191,9 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
             error = QStringLiteral("Time-series quality counters overflow.");
             return false;
         }
+        if (!advanceWeighted(interval.a, interval, state.a, error) ||
+            !advanceWeighted(interval.c, interval, state.c, error))
+            return false;
         state.missingSamples += missing;
         state.invalidSamples += interval.invalidSampleCount;
         state.clippedSamples += interval.clippedSampleCount;
@@ -176,6 +231,11 @@ QByteArray encode(const TimeSeriesFormat &format, const TimeSeriesRecovery &stat
         out << quint32(interval.zTimeResponseAvailable ? 1 : 0)
             << interval.zFastSquaredFullScale << interval.zSlowSquaredFullScale
             << interval.zFastMaximumSquaredFullScale << interval.zSlowMaximumSquaredFullScale;
+        for (const auto &weighted : {interval.a, interval.c})
+            out << quint32(weighted.available ? 1 : 0)
+                << weighted.sumSquaredFullScale << weighted.peakFullScale
+                << weighted.fastSquaredFullScale << weighted.slowSquaredFullScale
+                << weighted.fastMaximumSquaredFullScale << weighted.slowMaximumSquaredFullScale;
     }
     if (out.status() != QDataStream::Ok)
         return {};
@@ -819,8 +879,8 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
     decoded.previousDigest.resize(DigestSize);
     in.readRawData(decoded.previousDigest.data(), DigestSize);
     in >> count;
-    const auto intervalSize = version == 1 ? LegacyIntervalSize : IntervalSize;
-    if (QByteArray(magic, 8) != QByteArray(Magic, 8) || (version != 1 && version != SchemaVersion) ||
+    const auto intervalSize = version == 1 ? LegacyIntervalSize : version == 2 ? TimeResponseIntervalSize : IntervalSize;
+    if (QByteArray(magic, 8) != QByteArray(Magic, 8) || (version < 1 || version > SchemaVersion) ||
         !validFormat(decoded.format) || count == 0 || count > MaximumIntervalsPerChunk ||
         payload.size() != HeaderSize + intervalSize * count) {
         error = QStringLiteral("Time-series chunk header, schema, format or interval count is invalid.");
@@ -843,6 +903,19 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
             }
             interval.zTimeResponseAvailable = flags == 1;
         }
+        if (version >= 3) {
+            for (auto *weighted : {&interval.a, &interval.c}) {
+                quint32 flags = 0;
+                in >> flags >> weighted->sumSquaredFullScale >> weighted->peakFullScale
+                   >> weighted->fastSquaredFullScale >> weighted->slowSquaredFullScale
+                   >> weighted->fastMaximumSquaredFullScale >> weighted->slowMaximumSquaredFullScale;
+                if (flags > 1) {
+                    error = QStringLiteral("Unsupported A/C interval flags.");
+                    return false;
+                }
+                weighted->available = flags == 1;
+            }
+        }
         decoded.intervals.append(interval);
     }
     if (in.status() != QDataStream::Ok || !in.atEnd()) {
@@ -857,6 +930,39 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
     decoded.digest = digest;
     chunk = std::move(decoded);
     return true;
+}
+
+QJsonObject TimeSeriesArchive::levelMetrics(bool requireClosure) const
+{
+    const auto count = m_recovery.nextSample - m_recovery.missingSamples;
+    const bool complete = count && !m_recovery.missingSamples && !m_recovery.invalidSamples &&
+                          (!requireClosure || inputComplete());
+    const auto level = [&](double squared, bool valid) -> QJsonValue {
+        if (!valid)
+            return QJsonValue::Null;
+        const auto db = EnergyAccumulator::levelFromMeanSquare(squared, m_format.pascalsPerFullScale);
+        return std::isfinite(db) ? QJsonValue(db) :
+            db == -std::numeric_limits<double>::infinity() ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
+    };
+    QJsonObject result{
+        {"leqZDb", level(count ? m_recovery.sumSquaredFullScale / double(count) : 0, complete)},
+        {"sampledPeakZDb", level(m_recovery.peakFullScale * m_recovery.peakFullScale, complete)}};
+    for (const auto &entry : {std::pair<QString, const WeightedRecovery &>{"A", m_recovery.a},
+                              {"C", m_recovery.c}}) {
+        const auto &weighted = entry.second;
+        const bool valid = complete && weighted.complete && weighted.sampleCount == count;
+        result["weighted" + entry.first + "Available"] = valid;
+        result["weighted" + entry.first + "Samples"] = QString::number(weighted.sampleCount);
+        result["leq" + entry.first + "Db"] =
+            level(count ? weighted.sumSquaredFullScale / double(count) : 0, valid);
+        result["sampledPeak" + entry.first + "Db"] =
+            level(weighted.peakFullScale * weighted.peakFullScale, valid);
+        result["fast" + entry.first + "Db"] = level(weighted.fastSquaredFullScale, valid);
+        result["slow" + entry.first + "Db"] = level(weighted.slowSquaredFullScale, valid);
+        result["fastMaximum" + entry.first + "Db"] = level(weighted.fastMaximumSquaredFullScale, valid);
+        result["slowMaximum" + entry.first + "Db"] = level(weighted.slowMaximumSquaredFullScale, valid);
+    }
+    return result;
 }
 
 } // namespace soundlevel

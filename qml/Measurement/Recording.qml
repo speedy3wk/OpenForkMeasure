@@ -36,10 +36,18 @@ Dialog {
         const calibration = prepared ? prepared.snapshot.chain.acousticCalibration : null;
         return point ? String(point.pascalsPerFullScale) : calibration ? String(calibration.pascalsPerFullScale) : "";
     }
-    function db(value) {
+    function db(value, curve = "Z") {
         if (value === null || value === undefined)
             return qsTr("unavailable");
-        return value === "-inf" ? qsTr("silence (-inf)") : Number(value).toFixed(2) + " dB(Z)";
+        return value === "-inf" ? qsTr("silence (-inf)") : Number(value).toFixed(2) + " dB(" + curve + ")";
+    }
+    function weightedLevels(point, curve) {
+        return qsTr("\nCommitted %1 levels:\nLeq: %2 / sampled peak: %3\nFast: %4 / Slow: %5\nFast maximum: %6 / Slow maximum: %7")
+            .arg(curve).arg(db(point["leq" + curve + "Db"], curve))
+            .arg(db(point["sampledPeak" + curve + "Db"], curve))
+            .arg(db(point["fast" + curve + "Db"], curve)).arg(db(point["slow" + curve + "Db"], curve))
+            .arg(db(point["fastMaximum" + curve + "Db"], curve))
+            .arg(db(point["slowMaximum" + curve + "Db"], curve));
     }
     component ActionButton: Button {
         id: action
@@ -68,7 +76,7 @@ Dialog {
                 objectName: "recordingWarning"
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("UNVALIDATED: Z energy only. No A/C, audio or compliance assessment. Pre/post checks are not automatically accepted.")
+                text: qsTr("UNVALIDATED: A/C/Z energy, exponential Fast/Slow and sampled peaks. No audio or instrument-class certification. Pre/post checks are not automatically accepted.")
                 font.bold: true
             }
             Label {
@@ -179,6 +187,7 @@ Dialog {
             Repeater {
                 model: dialog.recording ? dialog.recording.points : []
                 delegate: Label {
+                    objectName: "recordingPointLevels"
                     required property var modelData
                     Layout.fillWidth: true
                     wrapMode: Text.WrapAnywhere
@@ -189,7 +198,8 @@ Dialog {
                             .arg(dialog.db(modelData.leqZDb)).arg(dialog.db(modelData.sampledPeakZDb))
                             .arg(dialog.db(modelData.fastZDb)).arg(dialog.db(modelData.slowZDb))
                             .arg(dialog.db(modelData.fastMaximumZDb)).arg(dialog.db(modelData.slowMaximumZDb))
-                            .arg(modelData.invalidSamples).arg(modelData.clippedSamples)
+                            .arg(modelData.invalidSamples).arg(modelData.clippedSamples) +
+                        dialog.weightedLevels(modelData, "A") + dialog.weightedLevels(modelData, "C")
                 }
             }
             ActionButton {
@@ -202,7 +212,7 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("Raw Z energy is recorded before source gain/filters, not audio. Closing this dialog or a measurement window does not stop recording. Stop explicitly before quitting the application. After worker loss, a session is interrupted, never silently resumed.")
+                text: qsTr("Original Z energy and A/C energy from the existing OSM filters are recorded before source gain and FFT calibration, not audio. Clipping counters refer to the raw ADC samples, not filter overshoot. Old Z-only archives show A/C as unavailable. Closing this dialog does not stop recording; stop explicitly before quitting. Worker loss never silently resumes a session.")
             }
             Label {
                 Layout.fillWidth: true

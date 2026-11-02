@@ -2,41 +2,53 @@
 
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 
 namespace soundlevel {
 
-ZLevelDetector::ZLevelDetector(unsigned int sampleRate, double pascalsPerFullScale)
+LevelDetector::LevelDetector(unsigned int sampleRate, double pascalsPerFullScale, Weighting::Curve curve)
     : m_energy(sampleRate, pascalsPerFullScale),
+      m_fast(curve, Meter::Fast, Meter::Exponential),
+      m_slow(curve, Meter::Slow, Meter::Exponential),
       m_calibrationDb(20.0 * (std::log10(pascalsPerFullScale) -
-                                std::log10(EnergyAccumulator::referencePressurePa)))
+                                std::log10(EnergyAccumulator::referencePressurePa))), m_curve(curve)
 {
     m_fast.setSampleRate(sampleRate);
     m_slow.setSampleRate(sampleRate);
 }
 
-void ZLevelDetector::addSamples(const float *samples, std::size_t count)
+void LevelDetector::addSamples(const float *samples, std::size_t count, EnergyAccumulator *intervalEnergy)
 {
-    // Validate the entire input span/count before changing the time response.
+    if (count && !samples)
+        throw std::invalid_argument("samples must not be null when count is greater than zero");
+    if (m_curve != Weighting::Z) {
+        m_weightedSamples.resize(count);
+        for (std::size_t index = 0; index < count; ++index)
+            m_weightedSamples[index] = m_fast.filterSample(samples[index]);
+        samples = m_weightedSamples.data();
+    }
     m_energy.addSamples(samples, count);
+    if (intervalEnergy)
+        intervalEnergy->addSamples(samples, count);
     for (std::size_t index = 0; index < count; ++index) {
-        m_fast.add(samples[index]);
-        m_slow.add(samples[index]);
+        m_fast.addWeighted(samples[index]);
+        m_slow.addWeighted(samples[index]);
     }
 }
 
-double ZLevelDetector::level(double squaredFullScale) const
+double LevelDetector::level(double squaredFullScale) const
 {
     return squaredFullScale == 0.0 ? -std::numeric_limits<double>::infinity() :
            10.0 * std::log10(squaredFullScale) + m_calibrationDb;
 }
 
-void ZLevelDetector::markDiscontinuity()
+void LevelDetector::markDiscontinuity()
 {
     m_fast.invalidate();
     m_slow.invalidate();
 }
 
-ZLevelResult ZLevelDetector::result() const
+LevelResult LevelDetector::result() const
 {
     const auto energy = m_energy.result();
     const bool valid = energy.valid && m_fast.valid() && m_slow.valid();
@@ -55,7 +67,7 @@ ZLevelResult ZLevelDetector::result() const
     };
 }
 
-void ZLevelDetector::reset()
+void LevelDetector::reset()
 {
     m_energy.reset();
     m_fast.reset();

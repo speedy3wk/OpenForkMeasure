@@ -91,6 +91,17 @@ private slots:
         QCOMPARE(actual.slowMaximumDb, direct.slowMaximumDb);
         QCOMPARE(actual.energy.leqDb, direct.energy.leqDb);
         QCOMPARE(actual.energy.invalidSampleCount, std::size_t(0));
+        for (const auto curve : {Weighting::A, Weighting::C}) {
+            ZLevelDetector reference(configuration.sampleRate, configuration.pascalsPerFullScale, curve);
+            reference.addSamples(selected.data(), selected.size());
+            const auto weighted = reference.result();
+            const auto metrics = archive.levelMetrics();
+            const auto name = curve == Weighting::A ? QString("A") : QString("C");
+            QVERIFY(metrics.value("weighted" + name + "Available").toBool());
+            QVERIFY(std::abs(metrics.value("leq" + name + "Db").toDouble() - weighted.energy.leqDb) < 1e-12);
+            QCOMPARE(metrics.value("fastMaximum" + name + "Db").toDouble(), weighted.fastMaximumDb);
+            QCOMPARE(metrics.value("sampledPeak" + name + "Db").toDouble(), weighted.energy.peakDb);
+        }
         QCOMPARE(writer.committedInputLevels().nextFrame, archive.recovery().nextSample);
         double storedEnergy = 0.0;
         quint64 storedSamples = 0;
