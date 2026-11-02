@@ -76,6 +76,82 @@ class SoundLevelWorkspaceTest : public QObject
     Q_OBJECT
 
 private slots:
+    void recordingRequestsFreezePreparationWithoutClaimingAcquisition()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        soundlevel::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        const auto sessionId = addPreparedSession(workspace);
+        QVERIFY(!sessionId.isEmpty());
+        const auto point = workspace.sessions().last().toMap().value("points").toList().first().toMap();
+        const auto pointId = point.value("id").toString();
+        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true).isEmpty());
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &, QString &error) {
+            error = "Existing source changed or uses unsupported ASIO";
+            return false;
+        });
+        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true).isEmpty());
+        QVERIFY(workspace.lastError().contains("Existing source changed"));
+        QCOMPARE(workspace.sessions().last().toMap().value("state").toString(), "preparing");
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &snapshot,
+                                                QJsonObject &binding, QString &error) {
+            if (snapshot != QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap())) {
+                error = "Snapshot mismatch";
+                return false;
+            }
+            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 48000}};
+            return true;
+        });
+        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 2.0}}, false).isEmpty());
+        QVERIFY(workspace.prepareRecording(sessionId, {}, true).isEmpty());
+        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, "2"}}, true).isEmpty());
+        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, -1.0}}, true).isEmpty());
+        QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
+        const auto request = workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true);
+        QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
+        QCOMPARE(request.value("sessionId").toString(), sessionId);
+        QCOMPARE(request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(), 2.0);
+        QCOMPARE(request.value("preparation").toMap().value("points").toList().first().toMap().value("checks").toList().size(), 1);
+        QCOMPARE(workspace.sessions().last().toMap().value("state").toString(), "recording-requested");
+        QCOMPARE(workspace.sessions().last().toMap().value("recording").toBool(), false);
+        QVERIFY(!workspace.cancelPreparation(sessionId, "Too late"));
+        QVERIFY(!workspace.recordExternalPreCheck(pointId, preCheck()));
+        QVERIFY(workspace.inspectCapturedPreCheck(pointId, directory.path()).isEmpty());
+        QVERIFY(workspace.lastError().contains("frozen"));
+        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 3.0}}, true).isEmpty());
+        QCOMPARE(workspace.recordingRequest(sessionId), request);
+        QVERIFY(workspace.exportPreparationReport(sessionId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
+        soundlevel::Workspace reloaded(path);
+        QVERIFY(reloaded.initialize());
+        QCOMPARE(reloaded.recordingRequest(sessionId), request);
+        QCOMPARE(reloaded.sessions().last().toMap().value("state").toString(), "recording-requested");
+    }
+
+    void recordingRequestAuditFailureDoesNotFreezePreparation()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        soundlevel::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        const auto sessionId = addPreparedSession(workspace);
+        QVERIFY(!sessionId.isEmpty());
+        const auto id = workspace.sessions().last().toMap().value("points").toList().first().toMap().value("id").toString();
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 48000}};
+            return true;
+        });
+        withDatabase(path, [](QSqlDatabase &database) {
+            QSqlQuery query(database);
+            QVERIFY(query.exec("CREATE TRIGGER reject_start BEFORE INSERT ON events "
+                               "WHEN NEW.kind='session-recording-requested' BEGIN SELECT RAISE(FAIL,'blocked'); END"));
+        });
+        QVERIFY(workspace.prepareRecording(sessionId, {{id, 2.0}}, true).isEmpty());
+        QVERIFY(workspace.lastError().contains("blocked"));
+        QCOMPARE(workspace.sessions().last().toMap().value("state").toString(), "preparing");
+        QVERIFY(workspace.cancelPreparation(sessionId, "Still unused"));
+    }
+
     void documentingCapturedPreCheck_data()
     {
         QTest::addColumn<QString>("scenario");

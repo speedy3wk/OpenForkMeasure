@@ -7,11 +7,13 @@
 #include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <cmath>
 
 #include "measurement/workspace.h"
 #include "measurement/storage/timeseriesarchive.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
+#include "audio/stream.h"
 
 namespace {
 
@@ -127,6 +129,33 @@ private slots:
         QFETCH(int, fontPixelSize);
         QTemporaryDir directory;
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        soundlevel::WorkerServer server(directory.filePath("worker"));
+        server.setInputOpener([](const QString &, InputDevice *endpoint, const audio::Format &format) {
+            auto *stream = new audio::Stream(format);
+            auto *timer = new QTimer(stream);
+            timer->setInterval(5);
+            endpoint->open(QIODevice::WriteOnly);
+            QObject::connect(timer, &QTimer::timeout, stream, [endpoint]() {
+                const float samples[] = {0.25f, 0.5f};
+                endpoint->writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), {});
+            });
+            QObject::connect(stream, &audio::Stream::closeMe, stream, [stream, timer, endpoint]() {
+                timer->stop();
+                endpoint->close();
+                stream->deleteLater();
+            });
+            timer->start();
+            return stream;
+        });
+        QCOMPARE(server.start(), soundlevel::WorkerServer::StartResult::Started);
+        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        worker.connectToWorker(false);
+        QTRY_COMPARE(worker.connectionState(), QString("ready"));
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &,
+                                                 QJsonObject &binding, QString &) {
+            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 48000}};
+            return true;
+        });
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Test job", "custom"));
         const auto job = workspace.jobs().first().toMap();
@@ -138,6 +167,7 @@ private slots:
 
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
+        engine.rootContext()->setContextProperty("measurementWorker", &worker);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -149,7 +179,7 @@ private slots:
             "import \"%1\" as SoundLevel\n"
             "ApplicationWindow { width: 760; height: 540; visible: true; Material.theme: Material.%2\n"
             "  ScrollView { anchors.fill: parent\n"
-            "    SoundLevel.Sessions { width: parent.width; job: measurementWorkspace.jobs[0] }\n"
+            "    SoundLevel.Sessions { width: parent.width; job: measurementWorkspace.jobs[0]; worker: measurementWorker }\n"
             "  }\n"
             "}\n").arg(componentUrl, theme);
         engine.loadData(qml.toUtf8(), QUrl::fromLocalFile(directory.filePath("harness.qml")));
@@ -307,6 +337,67 @@ private slots:
         QVERIFY(!exportResult.value("reportId").toString().isEmpty());
         QVERIFY(QFileInfo::exists(exportResult.value("pdf").toUrl().toLocalFile()));
         QVERIFY(!find("exportPreparationReport")->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("preparationReportDialog"), "close"));
+        QTRY_VERIFY(!find("preparationReportDialog")->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("sessionRecording"), "clicked"));
+        QTRY_VERIFY(find("recordingDialog")->property("visible").toBool());
+        QVERIFY(!find("startSessionRecording")->property("enabled").toBool());
+        QVERIFY(find("recordingPressureScale")->setProperty("text", "2.0"));
+        QVERIFY(find("confirmRecording")->setProperty("checked", true));
+        QTRY_VERIFY(find("startSessionRecording")->property("enabled").toBool());
+        QTRY_COMPARE(find("recordingDialog")->property("opacity").toDouble(), 1.0);
+        const auto warningWidth = find("recordingWarning")->property("contentWidth");
+        QVERIFY(warningWidth.isValid());
+        QVERIFY(warningWidth.toDouble() <= find("recordingWarning")->property("width").toDouble() + 1);
+        if (!screenshotDirectory.isEmpty())
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("recording-start-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+        auto *recordingFlickable = qvariant_cast<QObject *>(find("recordingScroll")->property("contentItem"));
+        QVERIFY(recordingFlickable);
+        auto *startRecording = qobject_cast<QQuickItem *>(find("startSessionRecording"));
+        QVERIFY(startRecording);
+        const auto targetY = startRecording->mapToItem(qobject_cast<QQuickItem *>(recordingFlickable), QPointF()).y() +
+                             recordingFlickable->property("contentY").toDouble();
+        QVERIFY(recordingFlickable->setProperty("contentY", qMax(0.0, targetY - 20)));
+        QTest::qWait(100);
+        const auto startOrigin = startRecording->mapToScene(QPointF());
+        QVERIFY(startOrigin.x() >= 0);
+        QVERIFY(startOrigin.x() + startRecording->width() <= window->width());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          startRecording->mapToScene(QPointF(startRecording->width()/2, startRecording->height()/2)).toPoint());
+        QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+        QVERIFY(worker.recordingMayBeActive());
+        QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "recording-requested");
+        QVERIFY(!find("externalPreCheck")->property("enabled").toBool());
+        QTest::qWait(50);
+        QVERIFY(QMetaObject::invokeMethod(find("stopSessionRecording"), "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(find("recordingStopConfirmation"), "accept"));
+        QTRY_COMPARE(worker.recording().value("state").toString(), QString("stopped"));
+        QTRY_VERIFY(!find("recordingStopConfirmation")->property("visible").toBool());
+        QTRY_VERIFY(!worker.recordingMayBeActive());
+        const auto levels = worker.recording().value("points").toList().first().toMap();
+        QVERIFY(levels.value("levelsValid").toBool());
+        QVERIFY(std::abs(levels.value("leqZDb").toDouble() - 20 * std::log10(1.0 / 20e-6)) < 1e-10);
+        QCOMPARE(levels.value("invalidSamples").toString(), "0");
+        if (!screenshotDirectory.isEmpty()) {
+            auto *status = qobject_cast<QQuickItem *>(find("sessionRecordingStatus"));
+            const auto statusY = status->mapToItem(qobject_cast<QQuickItem *>(recordingFlickable), QPointF()).y() +
+                                 recordingFlickable->property("contentY").toDouble();
+            QVERIFY(recordingFlickable->setProperty("contentY", qMax(0.0, statusY - 20)));
+            QTest::qWait(250);
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("recording-status-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+        }
+        const auto recordingDirectory = worker.recording().value("directory").toString();
+        const auto sessionId = workspace.sessions().first().toMap().value("id").toString();
+        {
+            soundlevel::TimeSeriesArchive recorded(QDir(recordingDirectory).filePath(point.value("id").toString()),
+                {QUuid(sessionId), QUuid(point.value("id").toString()), 48000, 2.0});
+            QVERIFY2(recorded.open(), qPrintable(recorded.lastError()));
+            QVERIFY(recorded.inputComplete());
+            QVERIFY(recorded.recovery().nextSample > 0);
+            QCOMPARE(recorded.recovery().sumSquaredFullScale, double(recorded.recovery().nextSample) * 0.25);
+        }
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 };

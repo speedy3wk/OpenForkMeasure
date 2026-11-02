@@ -8,6 +8,7 @@ import QtQuick.Layouts
 Item {
     id: pane
     property var job: null
+    property var worker: null
     readonly property var sessions: measurementWorkspace.sessions.filter(function (session) {
         return pane.job && session.jobId === pane.job.id;
     })
@@ -36,7 +37,7 @@ Item {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("Each preparation has its own chain snapshots and check history. Nothing is recording. External observations are manually documented, not captured or accepted by this software.")
+            text: qsTr("Each preparation has its own chain snapshots and check history. Recording requests freeze their pre-check history; worker status confirms actual acquisition. External observations are manually documented, not accepted calibration.")
         }
         Repeater {
             model: pane.sessions
@@ -55,7 +56,10 @@ Item {
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: (sessionFrame.modelData.state === "preparing" ? qsTr("Preparing") : qsTr("Cancelled")) + " / " + qsTr("Not recording / unvalidated") + "\n" + qsTr("Operator: %1\nCreated: %2\nSession: %3").arg(sessionFrame.modelData.operatorName).arg(sessionFrame.modelData.createdUtc).arg(sessionFrame.modelData.id)
+                        text: (sessionFrame.modelData.state === "preparing" ? qsTr("Preparing / not recording") :
+                            sessionFrame.modelData.state === "cancelled" ? qsTr("Cancelled / not recording") :
+                            qsTr("Recording requested / check worker state")) + " / " + qsTr("Unvalidated") + "\n" +
+                            qsTr("Operator: %1\nCreated: %2\nSession: %3").arg(sessionFrame.modelData.operatorName).arg(sessionFrame.modelData.createdUtc).arg(sessionFrame.modelData.id)
                     }
                     Repeater {
                         model: sessionFrame.modelData.points
@@ -136,9 +140,15 @@ Item {
                         }
                     }
                     Button {
+                        objectName: "sessionRecording"
+                        text: qsTr("Recording / status")
+                        enabled: pane.worker && sessionFrame.modelData.state !== "cancelled"
+                        onClicked: recordingDialog.openFor(sessionFrame.modelData)
+                    }
+                    Button {
                         objectName: "prepareReport"
                         text: qsTr("Export preparation evidence")
-                        enabled: measurementWorkspace.ready
+                        enabled: measurementWorkspace.ready && sessionFrame.modelData.state !== "recording-requested"
                         onClicked: reportDialog.openFor(sessionFrame.modelData.id)
                     }
                     Button {
@@ -160,6 +170,10 @@ Item {
 
     PreparationReport {
         id: reportDialog
+    }
+    Recording {
+        id: recordingDialog
+        worker: pane.worker
     }
 
     Dialog {

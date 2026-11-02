@@ -18,6 +18,8 @@ class WorkerClient : public QObject
     Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY statusChanged)
     Q_PROPERTY(bool launchSupported READ launchSupported CONSTANT)
+    Q_PROPERTY(QVariantMap recording READ recording NOTIFY recordingChanged)
+    Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY statusChanged)
 
 public:
     WorkerClient(const QString &stateDirectory, const QString &workerExecutable,
@@ -29,6 +31,11 @@ public:
     QVariantMap status() const;
     QString lastUpdateUtc() const;
     bool launchSupported() const;
+    QVariantMap recording() const;
+    bool recordingMayBeActive() const;
+    Q_INVOKABLE bool startRecording(const QVariantMap &session);
+    Q_INVOKABLE bool stopRecording(const QString &sessionId);
+    Q_INVOKABLE bool watchRecording(const QString &sessionId);
 
     Q_INVOKABLE void connectToWorker(bool launchIfNeeded = true);
     Q_INVOKABLE void disconnectFromWorker();
@@ -39,6 +46,7 @@ signals:
     void lastErrorChanged();
     void statusChanged();
     void workerLaunched(qint64 processId);
+    void recordingChanged();
 
 private:
     void attemptConnection();
@@ -50,6 +58,7 @@ private:
     void setState(const QString &state);
     void clearStatus();
     void fail(const QString &message);
+    bool recordingCommand(const QString &method, const QJsonObject &arguments);
 
     QString m_directory;
     QString m_executable;
@@ -72,6 +81,11 @@ private:
     bool m_launchIfNeeded = false;
     bool m_launched = false;
     bool m_shutdownRequested = false;
+    QVariantMap m_recording;
+    QString m_watchedSession;
+    QString m_queuedMethod;
+    QJsonObject m_queuedArguments;
+    bool m_recordingMayBeActive = false;
 };
 
 } // namespace soundlevel

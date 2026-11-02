@@ -117,9 +117,10 @@ remain documentable and **unassessed**, not hidden or passed.
 Retained journal summaries survive removal of the imported archive, but are
 not a backup of its original chunks/audio. The original archive is not modified
 or relocated. This workflow does not start capture, validate certificate contents,
-apply calibration/gain, establish a session recording/post-check lifecycle or
+apply calibration/gain, establish a guided post-check lifecycle or
 grant normative acceptance. Archive selection currently uses a local directory
-path; the session recorder and direct guided acquisition remain pending.
+path; direct guided check acquisition remains pending. Ordinary unvalidated
+session recording is now available separately, as described below.
 
 ### Preparation evidence export (not a completed measurement report)
 
@@ -176,18 +177,18 @@ Hardware descriptions are not certificates. Every future measurement session
 will require its own documented pre/post checks according to the applicable
 procedure; a reusable hardware profile never replaces those checks.
 
-The independent sample-energy accumulator integrates all finite input samples
+The sample-energy accumulator integrates all finite input samples
 with compensated summation, calibrated pressure scaling, sampled absolute peak,
-duration and clipping/invalid-sample counters. It is not connected to acquisition
-or the existing Numeric chart. It does not implement frequency/time weighting,
+duration and clipping/invalid-sample counters. It feeds the existing source/archive
+consumer used by worker recording, not the existing Numeric chart. It does not implement frequency/time weighting,
 intersample peak detection, or IEC instrument-class validation.
 
-This is a **setup preview, not a measurement recorder**. Worker-owned desktop
-input delivery is implemented; worker session recording,
-captured pre/post-check and measurement lifecycle, durable time-series/audio archive, calibrated weighted
+This is an **experimental, unvalidated Z recorder, not a regulatory measurement log**.
+Worker-owned desktop input delivery, session start/stop, durable energy intervals
+and interrupted-session classification are implemented. Guided captured pre/post-checks,
+the completed measurement lifecycle, audio archive, calibrated weighted
 metrics, scheduling/recovery, completed measurement reports, browser access, roles and alarms are
-still pending. No recording, DIN compliance, instrument class or authority
-acceptance is claimed. Do not use this preview as a regulatory measurement log.
+still pending. No DIN compliance, instrument class or authority acceptance is claimed.
 
 Build with `-DOPENFORKMEASURE_BUILD_TESTS=ON`, then run
 `ctest --test-dir <build-directory> --output-on-failure`.
@@ -231,11 +232,10 @@ unless a deliberate, tested change is exposed. Source gain, reference-channel
 offset, frequency calibration, acoustic pre/post checks and location correction
 must not be treated as interchangeable adjustments or applied twice.
 
-The current DSP/queue/archive components and source attachment are building
-blocks. The workspace/session recording consumer and guided capture/calibration
-workflow are still pending. Supported desktop Measurements now share a worker-owned
-native input per device ID, as described below. No UI session acquisition start
-is available.
+The session recorder reuses these DSP/queue/archive components directly. Supported
+desktop Measurements and session points share a worker-owned native input per
+device ID, as described below. Guided capture/calibration and integration of the
+improved sample/time semantics into the legacy displays remain pending.
 
 ### Shared native input ownership
 
@@ -335,8 +335,81 @@ timing and exact sample bits (including NaN payloads), independent close,
 format conflicts, rate changes, native loss, UI stalls, bounded slow-reader
 isolation, truthful status and shutdown refusal. These are not physical driver,
 generator-duplex, metrological, hardware-duration or worker-recorder acceptance.
-The workspace still has no session recording command; durable worker-owned
-session consumers and their start/stop/recovery state machine are the next step.
+Worker session recording now uses the same native owner, without routing archive
+samples back through the UI.
+
+### Experimental worker session recording
+
+**Recording / status** opens a prepared individual measurement. Supply each
+point's independently established Pa/digital-full-scale pressure factor and
+explicitly confirm unvalidated recording. There is deliberately no invented
+sensitivity default or conversion from a calibrator's nominal dB reference.
+This does not perform calibration or apply the legacy source gain, polarity,
+filters, reference offset or microphone frequency correction.
+
+The existing source UUID and its exact prepared OSM configuration are resolved
+again before starting. Changed, missing, ASIO and generator-loopback sources are
+rejected. The entire preparation, original checks, source/channel/device binding
+and pressure factors are frozen in a SQLite audit event before dispatch.
+Pre-check edits, cancellation and preparation-only report export then become
+unavailable. The persistent workspace state is **recording requested**, not
+proof that samples were acquired; only the authenticated worker reply confirms that.
+Completed session closeout/post-checks and completed measurement reports are not
+implemented yet, so the preparation remains frozen after recording stops.
+
+The worker supports at most four simultaneous sessions and eight total points.
+Each point uses the existing `SourceCapture` -> `SourceArchiveConsumer` ->
+`BlockEnergyWriter` -> `TimeSeriesArchive` chain and the same native registry as
+ordinary desktop Measurements. It does not open a parallel plugin/device path.
+Per-point 32-slot raw queues accept at most 4096 frames and 64 channels per packet.
+Callbacks enqueue; the worker event loop drains bounded batches and periodically
+commits pending energy intervals (nominally about once per second). This is not
+a realtime, unlimited-throughput, bounded disk-latency or power-loss guarantee.
+At the maximum channel count the raw queues alone may use approximately 256 MiB
+across eight points, plus archive/DSP/observer overhead. No hardware capacity
+acceptance is implied.
+
+The status dialog shows committed Leq(Z), sampled peak, exponential Fast/Slow
+and maxima from the existing accumulator, never an invented UI-side calculation.
+It also shows pressure factors, actual rate, committed/dropped frames and
+invalid/clipped samples. Unavailable levels remain unavailable; silence is `-inf`,
+not 0 dB. Technical input coverage is not acoustic acceptance. These are Z-only
+raw-pressure metrics with a 20 uPa reference, not A/C-weighted assessment.
+
+Each session has a `recordings/<session UUID>/session.json` manifest under the
+worker state directory and existing hashed archives in point-UUID subdirectories.
+The manifest is atomically replaced, but is not a signature and is not
+transactionally atomic with SQLite or the individual point files.
+The archive path is displayed. Multiple points attach sequentially; no
+sample-synchronous multi-device start or verified UTC alignment is claimed.
+Recording retains its frozen configuration when the desktop source is subsequently
+edited or disabled. Closing its dialog/window or disconnecting UI control does
+not stop it. A known or unconfirmed active recording prevents ordinary app exit:
+return to stop it explicitly, or keep the application minimized.
+
+**Stop recording** detaches via the registry barrier, drains pending samples and
+closes the existing archives. Missing data, native loss, rate changes and storage
+failures stay explicit; another independent session is not stopped. Stopped
+sessions release their raw queues and archive locks. A storage-state commit failure
+is reported as `persistence-error`, never a successful stop acknowledgement.
+The input health check compares progress over five-second polling windows, not
+a precise last-packet timeout. Packet/queue gaps remain visible in archive quality.
+
+A lost start reply has an unknown outcome. Reconnect and refresh that session;
+resending its identical frozen request cannot overwrite or silently restart
+existing evidence. On worker restart, persisted `starting`/`recording` manifests
+become `interrupted`, without reopening devices or inventing continuity.
+Retained status summaries do not replace revalidating the hashed archives.
+Unreadable or malformed manifests explicitly prevent worker startup.
+No automatic resume, scheduling, guided post-check, raw audio or completed report
+is included in this recording increment.
+
+Synthetic subprocess tests cover native sharing, UI disconnect/reconnect, exact
+archived energy, forced worker loss, interrupted recovery, failed partial starts,
+rate/device loss isolated from another session, the four-session/eight-point
+limits and manifest write failure. QML tests run prepare/start/stop through the
+actual dialog and inspect the resulting archives in both themes and narrow/
+large-font layouts. They are not physical driver or long-duration acceptance.
 
 ### Existing Measurement source attachment
 
@@ -389,9 +462,9 @@ delivers optional native timing through the same endpoint (see below); the
 archive continues to flag clock uncertainty when UTC is missing.
 The source path still uses synchronization; this is not a
 lock-free/native-callback realtime certification. The attachment is currently a
-C++ integration API, **not an enabled session recorder**. Supported desktop inputs
-now use the worker-owned native registry above. Durable worker session consumers
-and session lifecycle integration remain required before enabling the recording UI.
+C++ integration API. The new session recorder instead attaches these same capture
+and consumer components directly to the shared worker-owned native registry, so
+durable recording does not depend on desktop observer/UI delivery.
 
 Tests pass the existing `InputDevice` byte callback through the attachment and
 channel/archive consumer, checking unchanged analysis bytes, channel energy,
@@ -567,8 +640,8 @@ The source closure is now persisted and checked on archive recovery (see below).
 Re-reading only the chunks still cannot establish whether trailing data was
 lost or a normal stop occurred. Destruction before finalization warns rather
 than implicitly flushing or claiming success.
-The consumer runs on a caller-owned non-callback thread; worker scheduling,
-session transitions and recording UI integration remain pending.
+The consumer runs on a caller-owned non-callback thread. Session recording now
+owns and drains it on the worker event loop; guided check scheduling remains pending.
 
 Synthetic tests cover existing `InputDevice` -> source capture -> bounded
 consumer -> archive, exact-once retry after write failure, failed final flush,
@@ -604,9 +677,9 @@ normal completion. Deleting a final chunk while retaining the closure causes
 recovery to fail. The checksum is **not a signature**: deletion of the closure
 or coordinated rewriting of the entire archive cannot be proven without an
 external trusted manifest. Atomic replacement is not a tested power-loss or
-filesystem/hardware durability guarantee. Session lifecycle/journal,
-crash classification and external backup/signoff
-remain pending; no recording control is enabled by this increment.
+filesystem/hardware durability guarantee. Worker session manifests now provide
+start/stop/crash classification, but completed measurement review, external
+backup and signoff remain pending.
 
 ### Source configuration before the first archived sample
 
@@ -821,21 +894,23 @@ must read that key locally and authenticate within five seconds. Local
 administrators or code running as the same user remain outside this trust boundary.
 Windows ACL/deployment behavior still needs native validation.
 
-Protocol 1 uses newline-delimited UTF-8 JSON objects, at most 8192 bytes per
+Protocol 1 uses newline-delimited UTF-8 JSON objects, at most 65536 bytes per
 request, with `protocol: 1`, a nonempty string `id` (at most 128 characters),
 and a string `method`. The first method is `authenticate` with the hex key in
 `token`. Replies echo `protocol` and `id` and contain either `result` or an
 explicit `error` object with `code` and `message`. Unsupported versions/methods,
 malformed JSON, oversized frames and authentication failures are rejected;
 there is no permissive fallback. Active connections are capped at 32 and
-queued replies at 64 KiB per connection.
+queued replies at 256 KiB per connection.
 
-Authenticated methods are `status`, idle `shutdown` and `input-open` (above).
-Status reports `idle` or `observing`, the number of unique device IDs with
-observers, and `inputBridgeAvailable`. `captureAvailable: false` and zero active
-sessions still explicitly mean session recording is unavailable. A recording
-request remains an unsupported-method error. Shutdown refuses active input
-subscriptions; active session acquisition still needs its separate stop workflow.
+Authenticated methods are `status`, idle `shutdown`, `input-open` (above),
+`session-start`, `session-status` and `session-stop`. Status reports `idle`,
+`observing` or `recording`, unique active device IDs, active session IDs/count,
+`inputBridgeAvailable` and `sessionRecordingAvailable`. The old generic
+`captureAvailable: false` field remains for protocol compatibility; use the
+explicit session capability, not that legacy field. Session command rejections
+retain the authenticated connection and display an error. Shutdown refuses active
+input subscriptions and recording sessions; stop them explicitly first.
 
 Independent-process tests cover authentication, ownership, client reconnect
 without worker replacement, key rotation after process loss, malformed and

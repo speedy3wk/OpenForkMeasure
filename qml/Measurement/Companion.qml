@@ -13,7 +13,9 @@ Frame {
         case "disconnected": return qsTr("Disconnected");
         case "connecting": return qsTr("Connecting");
         case "authenticating": return qsTr("Authenticating");
-        case "ready": return worker.status.activeDevices > 0 ?
+        case "ready": return worker.status.activeSessions > 0 ?
+                                qsTr("Connected / %1 recording sessions").arg(worker.status.activeSessions) :
+                            worker.status.activeDevices > 0 ?
                                 qsTr("Connected / %1 input devices").arg(worker.status.activeDevices) :
                                 qsTr("Connected / idle");
         case "reconnecting": return qsTr("Connection lost / reconnecting");
@@ -34,7 +36,7 @@ Frame {
         }
         Label {
             Layout.fillWidth: true
-            text: qsTr("Desktop OSM inputs share native capture in this process. Disconnecting this status view does not stop audio inputs. Measurement session recording is not available yet; the companion remains running when the UI disconnects.")
+            text: qsTr("Desktop OSM inputs and recording sessions share native capture in this process. Disconnecting this status view or closing a measurement window does not stop recording. Stop sessions explicitly before quitting.")
             wrapMode: Text.WordWrap
         }
         Flow {

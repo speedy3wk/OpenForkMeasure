@@ -7,6 +7,9 @@
 #include <QLocalServer>
 #include <memory>
 #include "workerinput.h"
+#include "recordingsession.h"
+#include <map>
+#include <QJsonArray>
 
 class QLocalSocket;
 class QLockFile;
@@ -20,7 +23,7 @@ class WorkerServer : public QObject
 public:
     enum class StartResult { Started, AlreadyRunning, Failed };
     static constexpr int ProtocolVersion = 1;
-    static constexpr int MaximumRequestBytes = 8192;
+    static constexpr int MaximumRequestBytes = inputprotocol::MaximumControlBytes;
 
     explicit WorkerServer(const QString &stateDirectory, QObject *parent = nullptr);
     ~WorkerServer() override;
@@ -46,7 +49,8 @@ private:
     void readRequests(QLocalSocket *socket);
     void dispatch(QLocalSocket *socket, const QJsonObject &request);
     bool reply(QLocalSocket *socket, const QString &id, const QJsonObject &result);
-    void reject(QLocalSocket *socket, const QString &id, const QString &code, const QString &message);
+    void reject(QLocalSocket *socket, const QString &id, const QString &code, const QString &message,
+                bool disconnect = true);
     StartResult fail(const QString &message);
 
     QString m_directory;
@@ -60,6 +64,8 @@ private:
     bool m_started = false;
     bool m_stopping = false;
     WorkerInputOpener m_inputOpener;
+    std::map<QString, std::unique_ptr<RecordingSession>> m_recordings;
+    QJsonArray m_recoveredRecordings;
 };
 
 int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOpener = {});

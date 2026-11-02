@@ -91,6 +91,11 @@ ApplicationWindow {
         if (!askBeforeClose) {
             return;
         }
+        if (measurementWorker.recordingMayBeActive) {
+            close.accepted = false;
+            recordingExitDialog.open();
+            return;
+        }
 
         dialog.title = qsTr("Close OpenForkMeasure?")
         dialog.accepted.connect(closeAccepted);
@@ -227,6 +232,29 @@ ApplicationWindow {
 
     ModalDialog {
         id: dialog
+    }
+    Dialog {
+        id: recordingExitDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 560)
+        modal: true
+        title: qsTr("Recording is active or unconfirmed")
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Closing a window does not stop the measurement worker. Stop sessions explicitly in Sound level & protocol before quitting, or keep the application minimized. A lost connection is not confirmation that recording stopped.")
+            }
+            Button {
+                text: qsTr("Keep application minimized")
+                onClicked: {
+                    recordingExitDialog.close();
+                    applicationWindow.showMinimized();
+                }
+            }
+            Button { text: qsTr("Return and stop measurements"); onClicked: recordingExitDialog.close() }
+        }
     }
 
     Shortcuts {

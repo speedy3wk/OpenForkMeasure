@@ -26,7 +26,7 @@ namespace soundlevel {
 namespace {
 
 constexpr int MaximumConnections = 32;
-constexpr qint64 MaximumQueuedReplyBytes = 65536;
+constexpr qint64 MaximumQueuedReplyBytes = 262144;
 
 QString absoluteDirectory(const QString &directory)
 {
@@ -124,6 +124,8 @@ WorkerServer::StartResult WorkerServer::start()
         }
         return fail(tr("Cannot acquire the worker ownership lock."));
     }
+    if (!RecordingSession::recover(QDir(m_directory).filePath("recordings"), m_recoveredRecordings, m_lastError))
+        return fail(m_lastError);
     m_token = randomToken();
     if (QFileInfo(keyPath(m_directory)).isSymLink())
         return fail(tr("Refusing to publish the worker key through a symbolic link."));
@@ -235,7 +237,8 @@ bool WorkerServer::reply(QLocalSocket *socket, const QString &id, const QJsonObj
     return true;
 }
 
-void WorkerServer::reject(QLocalSocket *socket, const QString &id, const QString &code, const QString &message)
+void WorkerServer::reject(QLocalSocket *socket, const QString &id, const QString &code, const QString &message,
+                          bool disconnect)
 {
     qWarning().noquote() << "Sound-level worker rejected request:" << code;
     const auto bytes = QJsonDocument(QJsonObject{{"protocol", ProtocolVersion}, {"id", id},
@@ -247,7 +250,8 @@ void WorkerServer::reject(QLocalSocket *socket, const QString &id, const QString
     }
     if (socket->write(bytes) != bytes.size())
         qWarning() << "Cannot send worker error:" << socket->errorString();
-    socket->disconnectFromServer();
+    if (disconnect)
+        socket->disconnectFromServer();
 }
 
 void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
@@ -281,13 +285,66 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
     }
     if (method == "status") {
         QSet<QString> devices;
+        QJsonArray active;
+        for (const auto &entry : m_recordings) {
+            if (entry.second->active()) {
+                devices.unite(entry.second->devices());
+                active.append(entry.first);
+            }
+        }
         for (const auto &entry : std::as_const(m_connections))
             if (entry.input)
                 devices.insert(entry.input->device());
         reply(socket, id, {{"instanceId", m_instanceId}, {"startedUtc", m_startedUtc},
-                          {"state", devices.isEmpty() ? "idle" : "observing"}, {"captureAvailable", false},
-                          {"activeSessions", 0}, {"activeDevices", int(devices.size())},
+                          {"state", active.isEmpty() ? (devices.isEmpty() ? "idle" : "observing") : "recording"},
+                          {"captureAvailable", false}, {"sessionRecordingAvailable", bool(m_inputOpener)},
+                          {"activeSessions", int(active.size())}, {"sessionIds", active}, {"activeDevices", int(devices.size())},
                           {"inputBridgeAvailable", bool(m_inputOpener)}});
+    } else if (method == "session-start") {
+        int active = 0;
+        int activePoints = 0;
+        for (const auto &entry : m_recordings) {
+            if (entry.second->active()) {
+                ++active;
+                activePoints += entry.second->status().value("points").toArray().size();
+            }
+        }
+        const auto spec = request.value("session").toObject();
+        const auto sessionId = spec.value("sessionId").toString();
+        if (active >= 4 || activePoints + spec.value("points").toArray().size() > 8 || m_recordings.count(sessionId)) {
+            reject(socket, id, "session-busy", tr("At most four sessions and eight points may record; existing sessions cannot be restarted."), false);
+            return;
+        }
+        auto session = std::make_unique<RecordingSession>(QDir(m_directory).filePath("recordings"));
+        if (!session->start(spec, m_inputOpener)) {
+            reject(socket, id, "session-start-failed", session->lastError(), false);
+            if (session->status().value("sessionId") == QJsonValue(sessionId))
+                m_recordings.emplace(sessionId, std::move(session));
+            return;
+        }
+        const auto status = session->status();
+        m_recordings.emplace(sessionId, std::move(session));
+        reply(socket, id, status);
+    } else if (method == "session-status" || method == "session-stop") {
+        const auto sessionId = request.value("sessionId").toString();
+        const auto entry = m_recordings.find(sessionId);
+        if (entry == m_recordings.end()) {
+            if (method == "session-status") {
+                for (const auto &value : m_recoveredRecordings) {
+                    if (value.toObject().value("sessionId") == QJsonValue(sessionId)) {
+                        reply(socket, id, value.toObject());
+                        return;
+                    }
+                }
+            }
+            reject(socket, id, "session-not-found", tr("This worker has no matching session."), false);
+            return;
+        }
+        if (method == "session-stop" && !entry->second->stop()) {
+            reject(socket, id, "session-stop-failed", entry->second->lastError(), false);
+            return;
+        }
+        reply(socket, id, entry->second->status());
     } else if (method == "input-open") {
         const auto device = request.value("device").toString();
         const auto rate = request.value("sampleRate").toInt();
@@ -313,6 +370,12 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
                                {"encoding", "float32-native"}, {"streamProtocol", 1}}))
             input->start();
     } else if (method == "shutdown") {
+        for (const auto &entry : m_recordings) {
+            if (entry.second->active()) {
+                reject(socket, id, "session-busy", tr("Stop recording sessions explicitly before shutting down the worker."));
+                return;
+            }
+        }
         for (const auto &entry : std::as_const(m_connections)) {
             if (entry.input) {
                 reject(socket, id, "input-busy", tr("Close active input subscriptions before idle shutdown."));

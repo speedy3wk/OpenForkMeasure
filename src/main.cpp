@@ -27,6 +27,7 @@
 #include "measurement/workspace.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
+#include <QFileInfo>
 #include "measurement/worker/remoteinput.h"
 #include "common/settings.h"
 #include "common/logger.h"
@@ -128,10 +129,35 @@ int main(int argc, char *argv[])
     soundlevel::Workspace measurementWorkspace(
         QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
             .filePath("soundlevel/workspace.sqlite"));
+    measurementWorkspace.setRecordingSourceResolver(
+        [sourceList, audioClient](const QString &sourceId, const QJsonObject &snapshot,
+                                   QJsonObject &binding, QString &error) {
+            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(sourceId)));
+            if (!source || source->toJSON() != snapshot) {
+                error = QObject::tr("The existing Measurement is missing or changed since preparation. Create a new preparation.");
+                return false;
+            }
+            if (!audioClient->workerInputSupported(source->deviceId())) {
+                error = QObject::tr("This input backend does not support worker recording (ASIO duplex migration is pending).");
+                return false;
+            }
+            const auto format = audioClient->deviceInputFormat(source->deviceId());
+            if (!format.isValid() || source->dataChanel() >= format.channelCount) {
+                error = QObject::tr("Select an available physical input channel, not generator loopback.");
+                return false;
+            }
+            binding = {{"device", source->deviceId()}, {"channel", int(source->dataChanel())},
+                        {"channels", int(format.channelCount)}, {"sampleRate", int(format.sampleRate)}};
+            return true;
+        });
     soundlevel::WorkerClient measurementWorker(
         QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
             .filePath("soundlevel/worker"),
         QCoreApplication::applicationFilePath(), {"--soundlevel-worker"});
+#ifndef Q_OS_IOS
+    if (QFileInfo::exists(soundlevel::WorkerServer::keyPath(workerDirectory)))
+        measurementWorker.connectToWorker(false);
+#endif
 
     auto client = remote::Client(settings.getGroup("apiClient"));
     client.setSourceList(sourceList);

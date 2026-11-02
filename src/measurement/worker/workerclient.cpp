@@ -66,6 +66,38 @@ QString WorkerClient::lastError() const { return m_lastError; }
 QVariantMap WorkerClient::status() const { return m_status; }
 QString WorkerClient::lastUpdateUtc() const { return m_lastUpdateUtc; }
 bool WorkerClient::launchSupported() const { return QT_CONFIG(process); }
+QVariantMap WorkerClient::recording() const { return m_recording; }
+bool WorkerClient::recordingMayBeActive() const { return m_recordingMayBeActive; }
+
+bool WorkerClient::recordingCommand(const QString &method, const QJsonObject &arguments)
+{
+    if (m_state != "ready" || !m_queuedMethod.isEmpty()) {
+        m_lastError = tr("Connect to the worker and wait for the pending session command.");
+        emit lastErrorChanged();
+        return false;
+    }
+    if (!m_pendingId.isEmpty()) {
+        m_queuedMethod = method;
+        m_queuedArguments = arguments;
+        return true;
+    }
+    return send(method, arguments);
+}
+
+bool WorkerClient::startRecording(const QVariantMap &session)
+{
+    return recordingCommand("session-start", {{"session", QJsonObject::fromVariantMap(session)}});
+}
+
+bool WorkerClient::stopRecording(const QString &sessionId)
+{
+    return recordingCommand("session-stop", {{"sessionId", sessionId}});
+}
+
+bool WorkerClient::watchRecording(const QString &sessionId)
+{
+    return recordingCommand("session-status", {{"sessionId", sessionId}});
+}
 
 void WorkerClient::setState(const QString &state)
 {
@@ -80,6 +112,8 @@ void WorkerClient::clearStatus()
     m_status.clear();
     m_instanceId.clear();
     m_lastUpdateUtc.clear();
+    m_recording.clear();
+    emit recordingChanged();
     emit statusChanged();
 }
 
@@ -91,6 +125,8 @@ void WorkerClient::fail(const QString &message)
     m_replyDeadline.stop();
     m_pendingId.clear();
     m_pendingMethod.clear();
+    m_queuedMethod.clear();
+    m_queuedArguments = {};
     m_socket.abort();
     m_buffer.clear();
     clearStatus();
@@ -127,6 +163,8 @@ void WorkerClient::disconnectFromWorker()
     m_replyDeadline.stop();
     m_pendingId.clear();
     m_pendingMethod.clear();
+    m_queuedMethod.clear();
+    m_queuedArguments = {};
     m_socket.abort();
     m_buffer.clear();
     clearStatus();
@@ -206,6 +244,8 @@ void WorkerClient::onDisconnected()
     m_heartbeat.stop();
     m_pendingId.clear();
     m_pendingMethod.clear();
+    m_queuedMethod.clear();
+    m_queuedArguments = {};
     m_buffer.clear();
     clearStatus();
     if (!m_wanted)
@@ -239,6 +279,14 @@ bool WorkerClient::send(const QString &method, const QJsonObject &arguments)
     request["id"] = m_pendingId;
     request["method"] = method;
     const auto bytes = QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n';
+    if (bytes.size() > WorkerServer::MaximumRequestBytes) {
+        fail(tr("The session configuration exceeds the worker request size limit."));
+        return false;
+    }
+    if (method == "session-start") {
+        m_recordingMayBeActive = true;
+        emit statusChanged();
+    }
     if (m_socket.write(bytes) != bytes.size()) {
         fail(tr("Cannot send the measurement worker request: %1").arg(m_socket.errorString()));
         return false;
@@ -285,6 +333,18 @@ void WorkerClient::handleReply(const QJsonObject &reply)
     m_replyDeadline.stop();
     if (reply.contains("error")) {
         const auto error = reply.value("error").toObject();
+        if (m_pendingMethod.startsWith("session-")) {
+            m_pendingId.clear();
+            m_pendingMethod.clear();
+            m_queuedMethod.clear();
+            m_queuedArguments = {};
+            m_watchedSession.clear();
+            m_lastError = tr("Session command rejected (%1): %2")
+                              .arg(error.value("code").toString(), error.value("message").toString());
+            qWarning().noquote() << m_lastError;
+            emit lastErrorChanged();
+            return;
+        }
         fail(tr("Measurement worker rejected the request (%1): %2")
                  .arg(error.value("code").toString(), error.value("message").toString()));
         return;
@@ -308,22 +368,33 @@ void WorkerClient::handleReply(const QJsonObject &reply)
     } else if (method == "status") {
         const auto devices = result.value("activeDevices").toInt(-1);
         const auto state = result.value("state").toString();
+        const auto sessions = result.value("activeSessions").toInt(-1);
         if (result.value("instanceId").toString() != m_instanceId ||
-            (state != "idle" && state != "observing") || devices < 0 ||
+            (state != "idle" && state != "observing" && state != "recording") || devices < 0 ||
             result.value("activeDevices") != QJsonValue(devices) ||
             (state == "idle") != (devices == 0) ||
             result.value("captureAvailable") != QJsonValue(false) ||
-            result.value("activeSessions") != QJsonValue(0)) {
+            sessions < 0 || sessions > 4 || result.value("activeSessions") != QJsonValue(sessions) ||
+            (state == "recording") != (sessions > 0)) {
             fail(tr("The worker returned unsupported or invalid acquisition status."));
             return;
         }
         m_status = result.toVariantMap();
+        m_recordingMayBeActive = sessions > 0;
         m_lastUpdateUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
         setState("ready");
         emit statusChanged();
         if (!m_wanted)
             return;
         m_heartbeat.start();
+        if (!m_queuedMethod.isEmpty()) {
+            const auto queued = m_queuedMethod;
+            const auto arguments = m_queuedArguments;
+            m_queuedMethod.clear();
+            m_queuedArguments = {};
+            send(queued, arguments);
+            return;
+        }
         if (m_shutdownRequested) {
             if (devices != 0) {
                 m_shutdownRequested = false;
@@ -332,6 +403,34 @@ void WorkerClient::handleReply(const QJsonObject &reply)
             } else {
                 send("shutdown");
             }
+        } else if (!m_watchedSession.isEmpty()) {
+            send("session-status", {{"sessionId", m_watchedSession}});
+        }
+    } else if (method.startsWith("session-")) {
+        const auto sessionId = result.value("sessionId").toString();
+        const auto state = result.value("state").toString();
+        if (QUuid(sessionId).isNull() ||
+            !QStringList{"starting", "recording", "stopped", "incomplete", "failed", "interrupted", "persistence-error"}.contains(state)) {
+            fail(tr("The worker returned invalid recording state."));
+            return;
+        }
+        m_recording = result.toVariantMap();
+        if (state == "recording" || state == "persistence-error") {
+            m_recordingMayBeActive = true;
+            emit statusChanged();
+        }
+        m_watchedSession = state == "recording" ? sessionId : QString();
+        m_lastError.clear();
+        emit lastErrorChanged();
+        emit recordingChanged();
+        if (!m_queuedMethod.isEmpty()) {
+            const auto queued = m_queuedMethod;
+            const auto arguments = m_queuedArguments;
+            m_queuedMethod.clear();
+            m_queuedArguments = {};
+            send(queued, arguments);
+        } else if (method == "session-stop") {
+            send("status");
         }
     } else if (method == "shutdown") {
         if (result.value("stopping") != QJsonValue(true)) {

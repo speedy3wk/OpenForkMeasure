@@ -137,10 +137,14 @@ bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
         }
         if (pointsQuery.lastError().isValid())
             return fail(tr("Cannot finish reading session points: %1").arg(pointsQuery.lastError().text()));
+        QJsonObject recordingRequest;
+        if (!readRecordingRequest(sessionsQuery.value(0).toString(), recordingRequest))
+            return false;
+        const bool requested = !recordingRequest.isEmpty();
         sessions.append(QVariantMap{{"id", sessionsQuery.value(0)}, {"jobId", sessionsQuery.value(1)},
                                     {"name", sessionsQuery.value(2)}, {"operatorName", sessionsQuery.value(3)},
                                     {"createdUtc", sessionsQuery.value(4)}, {"profile", profile.toVariantMap()},
-                                    {"state", sessionsQuery.value(6)}, {"points", points},
+                                    {"state", requested ? QVariant("recording-requested") : sessionsQuery.value(6)}, {"points", points},
                                     {"evidenceStatus", "unvalidated"}, {"recording", false}});
     }
     if (sessionsQuery.lastError().isValid())
@@ -219,6 +223,8 @@ bool Workspace::cancelPreparation(const QString &sessionId, const QString &reaso
     if (reason.trimmed().isEmpty())
         return fail(tr("A reason is required to cancel a measurement preparation."));
     if (!transact([&]() {
+        if (!requireUnrecordedPreparation(sessionId))
+            return false;
         QSqlQuery query(m_database);
         query.prepare("SELECT job_id,state FROM sessions WHERE id=?");
         query.addBindValue(sessionId);
@@ -288,6 +294,8 @@ bool Workspace::recordExternalPreCheck(const QString &sessionPointId, const QVar
         if (!point.next() || point.value(2).toString() != "preparing")
             return fail(tr("Pre-check observations require an existing measurement preparation."));
         const auto sessionId = point.value(0).toString();
+        if (!requireUnrecordedPreparation(sessionId))
+            return false;
         const auto jobId = point.value(1).toString();
         QJsonObject snapshot;
         if (!readObject(point.value(3), snapshot))

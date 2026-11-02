@@ -1,0 +1,47 @@
+#ifndef SOUNDLEVEL_RECORDINGSESSION_H
+#define SOUNDLEVEL_RECORDINGSESSION_H
+
+#include "workerinput.h"
+#include <QJsonObject>
+#include <QSet>
+#include <QElapsedTimer>
+#include <vector>
+
+namespace soundlevel {
+
+class RecordingSession : public QObject
+{
+public:
+    explicit RecordingSession(const QString &root, QObject *parent = nullptr);
+    ~RecordingSession() override;
+    bool start(const QJsonObject &request, const WorkerInputOpener &opener);
+    bool stop();
+    bool active() const;
+    QJsonObject status() const;
+    QString lastError() const;
+    QSet<QString> devices() const;
+    static bool recover(const QString &root, QJsonArray &sessions, QString &error);
+
+private:
+    struct Point;
+    bool persist(const QString &state, const QString &error = {});
+    bool fail(const QString &error);
+    void drain();
+    void detach();
+    void releaseArchives();
+    QJsonObject pointStatus() const;
+
+    QString m_root;
+    QString m_directory;
+    QString m_error;
+    QJsonObject m_manifest;
+    std::vector<std::unique_ptr<Point>> m_points;
+    QTimer m_timer;
+    bool m_active = false;
+    int m_flushTicks = 0;
+    QElapsedTimer m_healthCheck;
+};
+
+} // namespace soundlevel
+
+#endif

@@ -48,6 +48,7 @@ add_executable(tst_soundlevelworkspace
     ../src/measurement/workspace_sessions.cpp
     ../src/measurement/workspace_capturedchecks.cpp
     ../src/measurement/workspace_reports.cpp
+    ../src/measurement/workspace_recording.cpp
     ../src/measurement/report/preparationreport.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
     ../src/measurement/dsp/fieldcheckaccumulator.cpp
@@ -58,6 +59,14 @@ target_include_directories(tst_soundlevelworkspace PRIVATE ../src)
 target_link_libraries(tst_soundlevelworkspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
 set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
+    ../src/measurement/worker/recordingsession.cpp
+    ../src/measurement/capture/sourcecapture.cpp
+    ../src/measurement/capture/sourcearchiveconsumer.cpp
+    ../src/measurement/capture/blockenergywriter.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/measurement/dsp/fieldcheckaccumulator.cpp
+    ../src/measurement/dsp/zleveldetector.cpp
+    ../src/measurement/storage/timeseriesarchive.cpp
     ../src/measurement/worker/workerinput.cpp
     ../src/measurement/worker/remoteinput.cpp
     ../src/measurement/worker/inputprotocol.cpp
@@ -74,6 +83,7 @@ add_executable(tst_sessionui
     ../src/measurement/workspace_sessions.cpp
     ../src/measurement/workspace_capturedchecks.cpp
     ../src/measurement/workspace_reports.cpp
+    ../src/measurement/workspace_recording.cpp
     ../src/measurement/report/preparationreport.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
     ../src/measurement/dsp/fieldcheckaccumulator.cpp
@@ -97,6 +107,7 @@ add_executable(tst_preparationreport
     ../src/measurement/workspace_sessions.cpp
     ../src/measurement/workspace_capturedchecks.cpp
     ../src/measurement/workspace_reports.cpp
+    ../src/measurement/workspace_recording.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
     ../src/measurement/dsp/fieldcheckaccumulator.cpp
     ../src/measurement/dsp/energyaccumulator.cpp

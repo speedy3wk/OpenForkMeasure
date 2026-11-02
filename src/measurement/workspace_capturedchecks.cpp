@@ -35,6 +35,8 @@ QVariantMap Workspace::inspectCapturedPreCheck(const QString &sessionPointId, co
         return {};
     }
     const auto sessionId = QUuid(point.value(0).toString());
+    if (!requireUnrecordedPreparation(point.value(0).toString()))
+        return {};
     QJsonParseError parseError;
     const auto document = QJsonDocument::fromJson(point.value(2).toString().toUtf8(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject()) {

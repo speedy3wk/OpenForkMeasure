@@ -45,6 +45,12 @@ public:
                                            const QString &expectedDigest, const QVariantMap &documentation);
     Q_INVOKABLE QVariantMap exportPreparationReport(const QString &sessionId, const QUrl &directory,
                                                     const QString &language);
+    using RecordingSourceResolver = std::function<bool(const QString &, const QJsonObject &,
+                                                        QJsonObject &, QString &)>;
+    void setRecordingSourceResolver(const RecordingSourceResolver &resolver);
+    Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
+                                             bool confirmedUnvalidated);
+    Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
 
 signals:
     void readyChanged();
@@ -61,6 +67,8 @@ private:
     bool migrateSessions();
     bool loadSessions(QVariantList &sessions, const QString &sessionId = {});
     bool preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot);
+    bool readRecordingRequest(const QString &sessionId, QJsonObject &request);
+    bool requireUnrecordedPreparation(const QString &sessionId);
 
     QString m_databasePath;
     QSqlDatabase m_database;
@@ -69,6 +77,7 @@ private:
     QString m_lastError;
     QVariantList m_jobs;
     QVariantList m_sessions;
+    RecordingSourceResolver m_recordingSourceResolver;
 };
 
 } // namespace soundlevel

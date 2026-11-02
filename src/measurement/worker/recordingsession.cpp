@@ -1,0 +1,390 @@
+#include "recordingsession.h"
+#include "audio/stream.h"
+#include "measurement/capture/sourcearchiveconsumer.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <QDebug>
+#include <cmath>
+#include <exception>
+#include <mutex>
+
+namespace soundlevel {
+namespace {
+
+QString utcNow() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs); }
+
+bool writeManifest(const QString &directory, const QJsonObject &manifest, QString &error)
+{
+    QSaveFile file(QDir(directory).filePath("session.json"));
+    file.setDirectWriteFallback(false);
+    const auto bytes = QJsonDocument(manifest).toJson(QJsonDocument::Indented);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        error = QString("Cannot commit recording state: %1").arg(file.errorString());
+        return false;
+    }
+    return true;
+}
+
+bool canonicalId(const QString &id)
+{
+    return !QUuid(id).isNull() && QUuid(id).toString(QUuid::WithoutBraces) == id;
+}
+
+} // namespace
+
+struct RecordingSession::Point
+{
+    QString id;
+    QString device;
+    InputDevice endpoint{nullptr};
+    QPointer<audio::Stream> stream;
+    std::shared_ptr<SourceCapture> capture;
+    std::unique_ptr<TimeSeriesArchive> archive;
+    std::unique_ptr<SourceArchiveConsumer> consumer;
+    std::mutex mutex;
+    std::atomic<bool> changed{false};
+    quint64 lastObservedFrames = 0;
+    QJsonObject finalStatus;
+};
+
+RecordingSession::RecordingSession(const QString &root, QObject *parent) : QObject(parent), m_root(root)
+{
+    m_timer.setInterval(10);
+    connect(&m_timer, &QTimer::timeout, this, &RecordingSession::drain);
+}
+
+RecordingSession::~RecordingSession()
+{
+    if (m_active && !stop())
+        qCritical().noquote() << "Recording shutdown could not be committed:" << m_error;
+    detach();
+}
+
+bool RecordingSession::fail(const QString &error)
+{
+    m_error = error;
+    qWarning().noquote() << "Worker recording:" << error;
+    return false;
+}
+
+bool RecordingSession::persist(const QString &state, const QString &error)
+{
+    auto manifest = m_manifest;
+    manifest["state"] = state;
+    manifest["updatedUtc"] = utcNow();
+    manifest["error"] = error;
+    manifest["points"] = pointStatus().value("points");
+    if (!writeManifest(m_directory, manifest, m_error)) {
+        m_manifest["state"] = "persistence-error";
+        m_manifest["error"] = m_error;
+        return fail(m_error);
+    }
+    m_manifest = manifest;
+    return true;
+}
+
+bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener &opener)
+{
+    m_error.clear();
+    if (m_active || !m_directory.isEmpty() || !opener)
+        return fail(tr("A fresh session and a native input owner are required."));
+    const auto id = request.value("sessionId").toString();
+    const auto points = request.value("points").toArray();
+    if (!canonicalId(id) || points.isEmpty() || points.size() > 8 ||
+        request.value("confirmedUnvalidated") != QJsonValue(true) ||
+        request.value("operatorName").toString().trimmed().isEmpty())
+        return fail(tr("Confirm an unvalidated session with an operator and one to eight points."));
+    QSet<QString> ids;
+    for (const auto &value : points) {
+        const auto point = value.toObject();
+        const auto pointId = point.value("id").toString();
+        const auto sourceId = point.value("sourceId").toString();
+        const auto channels = point.value("channels").toInt();
+        const auto channel = point.value("channel").toInt(-1);
+        const auto rate = point.value("sampleRate").toInt();
+        const auto scale = point.value("pascalsPerFullScale").toDouble();
+        if (!canonicalId(pointId) || !canonicalId(sourceId) || ids.contains(pointId) ||
+            point.value("sourceSnapshot").toObject().isEmpty() ||
+            point.value("device").toString().isEmpty() || point.value("device").toString().size() > 2048 ||
+            channels < 1 || channels > int(inputprotocol::MaximumChannels) || channel < 0 || channel >= channels ||
+            rate < 1 || rate > 1536000 || !std::isfinite(scale) || scale <= 0 ||
+            point.value("channels") != QJsonValue(channels) || point.value("channel") != QJsonValue(channel) ||
+            point.value("sampleRate") != QJsonValue(rate))
+            return fail(tr("A point needs unique IDs, an exact source snapshot, device/channel/rate and a positive Pa/full-scale factor."));
+        ids.insert(pointId);
+    }
+    if (!QDir().mkpath(m_root))
+        return fail(tr("Cannot create the recording root."));
+    m_directory = QDir(m_root).filePath(id);
+    if (!QDir(m_root).mkdir(id)) {
+        m_directory.clear();
+        return fail(tr("This measurement already has recording evidence; it cannot be overwritten or silently resumed."));
+    }
+    m_manifest = {{"schema", 1}, {"kind", "unvalidated-recording"}, {"sessionId", id},
+                  {"startedUtc", utcNow()}, {"request", request}, {"assessment", "unvalidated"},
+                  {"postCheck", "missing"}, {"state", "starting"}, {"points", QJsonArray{}}};
+    if (!persist("starting"))
+        return false;
+    for (const auto &value : points) {
+        const auto spec = value.toObject();
+        auto point = std::make_unique<Point>();
+        point->id = spec.value("id").toString();
+        point->device = spec.value("device").toString();
+        auto *raw = point.get();
+        // The native registry's detach barrier precedes capture/endpoint destruction.
+        point->endpoint.setPacketCallback([raw](const char *bytes, qint64 count, const audio::InputTiming &timing) {
+            std::lock_guard<std::mutex> guard(raw->mutex);
+            if (raw->capture)
+                raw->capture->accept(bytes, count, timing);
+        });
+        audio::Format format;
+        format.channelCount = spec.value("channels").toInt();
+        format.sampleRate = spec.value("sampleRate").toInt();
+        point->stream = opener(point->device, &point->endpoint, format);
+        m_points.push_back(std::move(point));
+        if (!raw->stream || !raw->stream->active() || !raw->stream->format().isValid() ||
+            raw->stream->format().channelCount != format.channelCount) {
+            fail(tr("Cannot open a session point's native input."));
+            break;
+        }
+        format = raw->stream->format();
+        connect(raw->stream, &audio::Stream::sampleRateChanged, this, [raw]() {
+            raw->changed.store(true, std::memory_order_release);
+            std::lock_guard<std::mutex> guard(raw->mutex);
+            if (raw->capture)
+                raw->capture->finish(SourceCapture::State::SourceChanged);
+        }, Qt::DirectConnection);
+        connect(raw->stream, &QObject::destroyed, this, [raw]() {
+            raw->changed.store(true, std::memory_order_release);
+        });
+        raw->archive = std::make_unique<TimeSeriesArchive>(QDir(m_directory).filePath(raw->id),
+            TimeSeriesFormat{QUuid(id), QUuid(raw->id), format.sampleRate,
+                             spec.value("pascalsPerFullScale").toDouble()});
+        if (!raw->archive->open()) {
+            fail(raw->archive->lastError());
+            break;
+        }
+        try {
+            auto capture = std::make_shared<SourceCapture>(QUuid(spec.value("sourceId").toString()),
+                spec.value("sourceSnapshot").toObject(), format, spec.value("channel").toInt(),
+                inputprotocol::MaximumFrames, 32);
+            raw->consumer = std::make_unique<SourceArchiveConsumer>(capture, *raw->archive, 128);
+            std::lock_guard<std::mutex> guard(raw->mutex);
+            raw->capture = std::move(capture);
+        } catch (const std::exception &error) {
+            fail(tr("Cannot prepare the point archive: %1").arg(QString::fromUtf8(error.what())));
+            break;
+        }
+    }
+    if (!m_error.isEmpty() || !persist("recording")) {
+        auto error = m_error;
+        detach();
+        for (const auto &point : m_points)
+            if (point->consumer && !point->consumer->drain())
+                error += "\n" + point->id + ": " + point->consumer->lastError();
+        const bool saved = persist("failed", error);
+        releaseArchives();
+        return fail(saved ? error : error + "\n" + m_error);
+    }
+    m_active = true;
+    m_healthCheck.start();
+    m_timer.start();
+    return true;
+}
+
+void RecordingSession::detach()
+{
+    for (const auto &point : m_points) {
+        if (point->stream) {
+            disconnect(point->stream, nullptr, this, nullptr);
+            point->stream->close();
+            point->stream = nullptr;
+        }
+        point->endpoint.close();
+        std::lock_guard<std::mutex> guard(point->mutex);
+        if (point->capture)
+            point->capture->finish(point->changed.load(std::memory_order_acquire) ?
+                SourceCapture::State::SourceChanged : SourceCapture::State::Stopped);
+    }
+}
+
+void RecordingSession::drain()
+{
+    bool failed = false;
+    const bool flush = ++m_flushTicks >= 100;
+    const bool checkInput = m_healthCheck.elapsed() >= 5000;
+    if (checkInput)
+        m_healthCheck.restart();
+    if (flush)
+        m_flushTicks = 0;
+    for (const auto &point : m_points) {
+        if (checkInput) {
+            const auto observed = point->capture->statistics().nextFrame;
+            if (observed == point->lastObservedFrames) {
+                fail(tr("No recording input progress was observed across the health-check interval."));
+                failed = true;
+            }
+            point->lastObservedFrames = observed;
+        }
+        if (point->changed.load(std::memory_order_acquire)) {
+            fail(tr("A recording input disappeared or its sample rate changed; continuity is lost."));
+            failed = true;
+        }
+        if (!point->consumer->drain(128) || (flush && !point->consumer->flush())) {
+            fail(point->consumer->lastError());
+            failed = true;
+        }
+        if (point->capture->state() != SourceCapture::State::Running) {
+            fail(tr("An input queue ended with an invalid packet, overflow or source change."));
+            failed = true;
+        }
+    }
+    if (failed) {
+        auto error = m_error;
+        if (!stop() && !m_error.isEmpty() && m_error != error)
+            error += "\n" + m_error;
+        if (persist("failed", error))
+            m_error = error;
+        else
+            m_error = error + "\n" + m_error;
+    }
+}
+
+bool RecordingSession::stop()
+{
+    if (!m_active)
+        return fail(tr("This session is not recording."));
+    m_timer.stop();
+    detach();
+    m_active = false;
+    bool complete = true;
+    QString error;
+    for (const auto &point : m_points) {
+        if (!point->consumer->drain(65536)) {
+            error = point->consumer->lastError();
+            complete = false;
+        } else {
+            complete &= point->consumer->status().finished && point->consumer->status().inputComplete &&
+                        point->consumer->status().committedNextFrame > 0;
+        }
+    }
+    const bool saved = persist(complete ? "stopped" : "incomplete", error);
+    releaseArchives();
+    if (!saved)
+        return false;
+    return error.isEmpty() || fail(error);
+}
+
+void RecordingSession::releaseArchives()
+{
+    const auto statuses = pointStatus().value("points").toArray();
+    qsizetype statusIndex = 0;
+    for (qsizetype i = 0; i < qsizetype(m_points.size()); ++i) {
+        if (m_points[i]->consumer)
+            m_points[i]->finalStatus = statuses.at(statusIndex++).toObject();
+        m_points[i]->consumer.reset();
+        m_points[i]->archive.reset();
+        m_points[i]->capture.reset();
+    }
+}
+
+QJsonObject RecordingSession::pointStatus() const
+{
+    QJsonArray points;
+    for (const auto &point : m_points) {
+        if (!point->consumer) {
+            if (!point->finalStatus.isEmpty())
+                points.append(point->finalStatus);
+            continue;
+        }
+        const auto status = point->consumer->status();
+        const auto levels = status.committedLevels.levels;
+        const auto level = [](double value, bool valid) -> QJsonValue {
+            if (!valid)
+                return QJsonValue::Null;
+            if (std::isfinite(value))
+                return value;
+            return std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
+        };
+        points.append(QJsonObject{{"id", point->id}, {"device", point->device},
+            {"sampleRate", int(point->archive->format().sampleRate)},
+            {"pascalsPerFullScale", point->archive->format().pascalsPerFullScale},
+            {"committedFrames", QString::number(status.committedNextFrame)},
+            {"droppedFrames", QString::number(status.input.droppedFrames)},
+            {"invalidSamples", QString::number(levels.energy.invalidSampleCount)},
+            {"clippedSamples", QString::number(levels.energy.clippedSampleCount)},
+            {"levelsValid", levels.valid}, {"leqZDb", level(levels.energy.leqDb, levels.energy.valid)},
+            {"sampledPeakZDb", level(levels.energy.peakDb, levels.energy.valid)},
+            {"fastZDb", level(levels.fastDb, levels.valid)}, {"slowZDb", level(levels.slowDb, levels.valid)},
+            {"fastMaximumZDb", level(levels.fastMaximumDb, levels.valid)},
+            {"slowMaximumZDb", level(levels.slowMaximumDb, levels.valid)},
+            {"finished", status.finished}, {"inputComplete", status.inputComplete}});
+    }
+    return {{"points", points}};
+}
+
+bool RecordingSession::active() const { return m_active; }
+QString RecordingSession::lastError() const { return m_error; }
+QJsonObject RecordingSession::status() const
+{
+    auto result = m_manifest;
+    result.remove("request");
+    result["directory"] = m_directory;
+    result["points"] = pointStatus().value("points");
+    if (!m_error.isEmpty())
+        result["error"] = m_error;
+    return result;
+}
+QSet<QString> RecordingSession::devices() const
+{
+    QSet<QString> devices;
+    if (m_active)
+        for (const auto &point : m_points)
+            devices.insert(point->device);
+    return devices;
+}
+
+bool RecordingSession::recover(const QString &root, QJsonArray &sessions, QString &error)
+{
+    const QDir directory(root);
+    for (const auto &id : directory.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+        if (!canonicalId(id))
+            continue;
+        const auto path = directory.filePath(id);
+        QFile file(QDir(path).filePath("session.json"));
+        QJsonParseError parseError;
+        if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024) {
+            error = QString("Cannot read recording state for %1: %2").arg(id, file.errorString());
+            return false;
+        }
+        const auto document = QJsonDocument::fromJson(file.readAll(), &parseError);
+        auto manifest = document.object();
+        const auto state = manifest.value("state").toString();
+        if (parseError.error != QJsonParseError::NoError || manifest.value("schema") != QJsonValue(1) ||
+            manifest.value("kind") != QJsonValue("unvalidated-recording") ||
+            manifest.value("sessionId") != QJsonValue(id) ||
+            !QStringList{"starting", "recording", "stopped", "incomplete", "failed", "interrupted"}.contains(state)) {
+            error = QString("Damaged or unsupported recording state: %1").arg(id);
+            return false;
+        }
+        if (state == "starting" || state == "recording") {
+            manifest["state"] = "interrupted";
+            manifest["error"] = "Worker restarted without proven continuity; original archives are retained and not resumed.";
+            manifest["updatedUtc"] = utcNow();
+            if (!writeManifest(path, manifest, error))
+                return false;
+        }
+        manifest.remove("request");
+        manifest["directory"] = path;
+        sessions.append(manifest);
+    }
+    return true;
+}
+
+} // namespace soundlevel

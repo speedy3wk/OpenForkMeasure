@@ -71,7 +71,7 @@ ApplicationWindow {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("Setup preview: jobs, individual preparations and check observations are saved locally. Preparation evidence can be exported as draft PDF + JSON. Session recording and completed measurement reports are not connected. No compliance assessment is performed.")
+            text: qsTr("Unvalidated measurement workspace: prepare individual measurements, document check observations and record raw Z energy using the existing OSM inputs. Preparation-only PDF + JSON export is available before recording. Guided calibration, completed measurement reports and compliance assessment are not available yet.")
         }
         Label {
             Layout.fillWidth: true
@@ -194,6 +194,7 @@ ApplicationWindow {
                                 }
                             }
                             Sessions {
+                                worker: measurementWorker
                                 Layout.fillWidth: true
                                 Layout.margins: 8
                                 visible: !!workspace.selectedJob

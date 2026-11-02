@@ -7,6 +7,7 @@
 
 namespace soundlevel::inputprotocol {
 
+constexpr int MaximumControlBytes = 65536;
 constexpr quint32 MaximumChannels = 64;
 constexpr quint32 MaximumFrames = 4096;
 constexpr quint32 MaximumPayload = MaximumChannels * MaximumFrames * sizeof(float) + 64;
