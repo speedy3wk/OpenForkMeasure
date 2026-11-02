@@ -45,14 +45,6 @@
 #include "remote/remoteclient.h"
 #include "chart/meterplot.h"
 
-#ifdef OPENFORKMEASURE_MANUAL_QML_ELEMENTS
-#include "common/recentfilesmodel.h"
-#include "generator/channelmodel.h"
-#include "model/metertablemodel.h"
-#include "source/filtersource.h"
-#include "source/sourcewindowing.h"
-#endif
-
 #ifdef GRAPH_METAL
 #include "src/chart/metal/seriesnode.h"
 #endif
@@ -68,21 +60,10 @@ int main(int argc, char *argv[])
     qInstallMessageHandler(logger::messageHandler);
 
 #ifdef GRAPH_METAL
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     QQuickWindow::setGraphicsApi(Chart::SeriesNode::chooseRhi());
-#else
-    QQuickWindow::setSceneGraphBackend(Chart::SeriesNode::chooseRhi());
-#endif
 #elif defined(GRAPH_OPENGL)
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
-#else
-    QQuickWindow::setSceneGraphBackend(QSGRendererInterface::OpenGL);
-#endif
     QCoreApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-#endif
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 #ifdef Q_OS_MACOS
     QSurfaceFormat surfaceFormat;
@@ -130,25 +111,13 @@ int main(int argc, char *argv[])
     qmlRegisterType<SourceModel>("SourceModel", 1, 0, "SourceModel");
     qmlRegisterUncreatableType<SourceList>("SourceModel", 1, 0, "SourceList",
                                            QStringLiteral("SourceList should not be created in QML"));
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     qmlRegisterUncreatableType<Shared::Source>("OpenForkMeasure", 1, 0, "sourceShared",
                                                QStringLiteral("sourceShared should not be created in QML"));
-#else
-    qmlRegisterUncreatableType<Shared::Source>("OpenForkMeasure", 1, 0, "SourceShared",
-                                               QStringLiteral("SourceShared should not be created in QML"));
-#endif
     qmlRegisterType<Settings>("Settings", 1, 0, "Settings");
     qmlRegisterType<Appearance>("OpenForkMeasure", 1, 0, "Appearance");
     qmlRegisterType<Notifier>("OpenForkMeasure", 1, 0, "Notifier");
     qmlRegisterType<Chart::MeterPlot>("OpenForkMeasure", 1, 0, "MeterPlot");
     qmlRegisterType<Source::Group>("OpenForkMeasure", 1, 0, "SourceGroup");
-#ifdef OPENFORKMEASURE_MANUAL_QML_ELEMENTS
-    qmlRegisterType<RecentFilesModel>("OpenForkMeasureModule", 1, 0, "RecentFilesModel");
-    qmlRegisterType<GeneratorChannelModel>("OpenForkMeasureModule", 1, 0, "GeneratorChannelModel");
-    qmlRegisterType<MeterTableModel>("OpenForkMeasureModule", 1, 0, "MeterTableModel");
-    qmlRegisterType<FilterSource>("OpenForkMeasureModule", 1, 0, "FilterSource");
-    qmlRegisterType<Windowing>("OpenForkMeasureModule", 1, 0, "Windowing");
-#endif
 #ifdef Q_OS_IOS
     //replace for QQuickControls2 FileDialog:
     qmlRegisterUncreatableMetaObject(filesystem::staticMetaObject, "OpenForkMeasure", 1, 0, "Filesystem",
@@ -174,7 +143,6 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return -1;
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     if (qEnvironmentVariableIsSet("OPENFORKMEASURE_PROFILE_STARTUP")) {
         qInfo() << "Startup QML loaded:" << startupTimer.elapsed() << "ms";
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
@@ -183,7 +151,6 @@ int main(int argc, char *argv[])
             }, Qt::SingleShotConnection);
         }
     }
-#endif
 
     return QApplication::exec();
 }

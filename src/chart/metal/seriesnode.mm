@@ -16,9 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "seriesnode.h"
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QtQuick/qsgtexture_platform.h>
-#endif
 #include "seriesitem.h"
 #include "../plot.h"
 
@@ -193,21 +191,12 @@ void SeriesNode::init()
     }
 
     if (m_backend == QSGRendererInterface::MetalRhi) {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
         QSGTexture *wrapper = QNativeInterface::QSGMetalTexture::fromNative(
                                   id_cast(MTLTexture, m_texture),
                                   m_window,
                                   m_size,
                                   {QQuickWindow::TextureHasAlphaChannel}
                               );
-#else
-        QSGTexture *wrapper = m_window->createTextureFromNativeObject(
-                                  QQuickWindow::NativeObjectTexture,
-                                  &m_texture,
-                                  0,
-                                  m_size, {QQuickWindow::TextureHasAlphaChannel}
-                              );
-#endif
         setTexture(wrapper);
     }
 

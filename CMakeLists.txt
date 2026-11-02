@@ -34,16 +34,8 @@ set(OPENFORKMEASURE_QT_COMPONENTS Core Gui Network Qml Quick QuickControls2 Widg
 if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")
     list(APPEND OPENFORKMEASURE_QT_COMPONENTS OpenGL)
 endif()
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Core)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS ${OPENFORKMEASURE_QT_COMPONENTS})
-if(QT_VERSION_MAJOR EQUAL 6)
-    if(Qt6_VERSION VERSION_LESS 6.8)
-        message(FATAL_ERROR "Qt 6.8 or newer is required")
-    endif()
-    qt_standard_project_setup(REQUIRES 6.8)
-elseif(Qt5_VERSION VERSION_LESS 5.15)
-    message(FATAL_ERROR "Qt 5.15 or newer is required")
-endif()
+find_package(Qt6 6.8 REQUIRED COMPONENTS ${OPENFORKMEASURE_QT_COMPONENTS})
+qt_standard_project_setup(REQUIRES 6.8)
 
 file(GLOB_RECURSE OPENFORKMEASURE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
@@ -109,36 +101,21 @@ set(OPENFORKMEASURE_TARGET_SOURCES
     shaders/shaders.qrc
 )
 
-if(QT_VERSION_MAJOR EQUAL 6)
-    qt_add_executable(OpenForkMeasure MACOSX_BUNDLE ${OPENFORKMEASURE_TARGET_SOURCES})
-else()
-    add_executable(OpenForkMeasure MACOSX_BUNDLE ${OPENFORKMEASURE_TARGET_SOURCES})
-endif()
+qt_add_executable(OpenForkMeasure MACOSX_BUNDLE ${OPENFORKMEASURE_TARGET_SOURCES})
 
 set_target_properties(OpenForkMeasure PROPERTIES OUTPUT_NAME OpenForkMeasure)
 
-if(QT_VERSION_MAJOR EQUAL 6)
-    qt_add_qml_module(OpenForkMeasure
-        URI OpenForkMeasureModule
-        VERSION 1.0
-        SOURCES
-            src/common/recentfilesmodel.h
-            src/generator/channelmodel.h
-            src/model/metertablemodel.h
-            src/source/filtersource.h
-            src/source/sourcewindowing.h
-        NO_RESOURCE_TARGET_PATH
-    )
-else()
-    target_sources(OpenForkMeasure PRIVATE
+qt_add_qml_module(OpenForkMeasure
+    URI OpenForkMeasureModule
+    VERSION 1.0
+    SOURCES
         src/common/recentfilesmodel.h
         src/generator/channelmodel.h
         src/model/metertablemodel.h
         src/source/filtersource.h
         src/source/sourcewindowing.h
-    )
-    target_compile_definitions(OpenForkMeasure PRIVATE OPENFORKMEASURE_MANUAL_QML_ELEMENTS)
-endif()
+    NO_RESOURCE_TARGET_PATH
+)
 
 target_include_directories(OpenForkMeasure PRIVATE
     src
@@ -159,17 +136,17 @@ target_compile_definitions(OpenForkMeasure PRIVATE
 )
 
 target_link_libraries(OpenForkMeasure PRIVATE
-    Qt${QT_VERSION_MAJOR}::Core
-    Qt${QT_VERSION_MAJOR}::Gui
-    Qt${QT_VERSION_MAJOR}::Network
-    Qt${QT_VERSION_MAJOR}::Qml
-    Qt${QT_VERSION_MAJOR}::Quick
-    Qt${QT_VERSION_MAJOR}::QuickControls2
-    Qt${QT_VERSION_MAJOR}::Widgets
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Network
+    Qt6::Qml
+    Qt6::Quick
+    Qt6::QuickControls2
+    Qt6::Widgets
 )
 
 if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")
-    target_link_libraries(OpenForkMeasure PRIVATE Qt${QT_VERSION_MAJOR}::OpenGL)
+    target_link_libraries(OpenForkMeasure PRIVATE Qt6::OpenGL)
 endif()
 
 if(APPLE)
@@ -188,7 +165,7 @@ if(APPLE AND NOT IOS)
         "-framework CoreFoundation"
     )
 
-    get_target_property(OPENFORKMEASURE_QMAKE_EXECUTABLE Qt${QT_VERSION_MAJOR}::qmake IMPORTED_LOCATION)
+    get_target_property(OPENFORKMEASURE_QMAKE_EXECUTABLE Qt6::qmake IMPORTED_LOCATION)
     get_filename_component(OPENFORKMEASURE_QT_BIN_DIR "${OPENFORKMEASURE_QMAKE_EXECUTABLE}" DIRECTORY)
     find_program(OPENFORKMEASURE_MACDEPLOYQT_EXECUTABLE macdeployqt
         HINTS "${OPENFORKMEASURE_QT_BIN_DIR}"

@@ -18,7 +18,7 @@
 import QtQuick 2.12
 import QtQuick.Controls 2.2
 import QtQuick.Controls.Material 2.2
-import Qt5Compat.GraphicalEffects
+import QtQuick.Effects
 import OpenForkMeasure 1.0
 import "elements"
 import "SPL" as SPL;
@@ -330,20 +330,16 @@ Item {
         y: yTop   < 2 * height ? yBottom : yTop + 30 + height / 2 > parent.height ? yTop - height : yTop
         visible: chart.plot && opener.containsMouse
 
-        Label {
-            id: cursorText
-            text: cursor.text
-        }
-
-        DropShadow {
-            anchors.fill: cursorText
-            horizontalOffset: 0
-            verticalOffset: 0
-            radius: 1.0
-            samples: 9
-            spread: 1
-            color: applicationAppearance.darkMode ? "#99000000" : "#99FFFFFF"
-            source: cursorText
+        layer.enabled: true
+        layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowHorizontalOffset: 0
+            shadowVerticalOffset: 0
+            blurMax: 2
+            shadowBlur: 1
+            shadowScale: 1
+            shadowOpacity: 0.6
+            shadowColor: applicationAppearance.darkMode ? "#000000" : "#FFFFFF"
         }
 
         onCursorXChanged: {
@@ -380,9 +376,7 @@ Item {
         visible: chart.type == "Numeric"
         anchors.topMargin: 44
 
-        Component.onCompleted: {
-            settings = chartview.settings;
-        }
+        settings: chartview.settings
     }
 
     DropDown {

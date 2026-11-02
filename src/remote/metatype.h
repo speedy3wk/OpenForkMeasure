@@ -13,20 +13,12 @@ inline int normalizeMetaTypeId(int typeId) noexcept
 
 inline int metaTypeId(const QMetaProperty &property) noexcept
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     return normalizeMetaTypeId(property.metaType().id());
-#else
-    return static_cast<int>(property.type());
-#endif
 }
 
 inline int metaTypeId(const QVariant &value) noexcept
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     return normalizeMetaTypeId(value.metaType().id());
-#else
-    return static_cast<int>(value.type());
-#endif
 }
 
 } // namespace remote

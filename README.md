@@ -18,9 +18,10 @@ The macOS Apple Silicon OpenGL and Metal configurations are locally validated. W
 
 Requirements: CMake 3.24+, Ninja, a C++17 compiler, and Qt 6.8 or newer.
 
-The Qt installation must include Qt Quick, Quick Controls, and the
-`Qt5Compat.GraphicalEffects` QML module. With Homebrew on macOS, install the
-dependencies with `brew install cmake ninja qtbase qtdeclarative qt5compat`.
+The Qt installation must include Qt Quick, Quick Controls, and Qt Quick Effects.
+With Homebrew on macOS, install the dependencies with
+`brew install cmake ninja qtbase qtdeclarative`.
+Qt 5 and the Qt5Compat module are not required or supported.
 
 The default macOS Metal build also requires full Xcode, not just Command Line
 Tools. Open Xcode once to complete setup, then select its developer directory

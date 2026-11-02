@@ -5,32 +5,6 @@ on:
   pull_request:
 
 jobs:
-  legacy-qt5:
-    runs-on: macos-15-intel
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Qt 5.15
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: '5.15.2'
-          arch: clang_64
-          cache: true
-
-      - name: Configure
-        run: >-
-          cmake -S . -B build-qt5 -G Ninja
-          -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-          -DOPENFORKMEASURE_BUILD_TESTS=ON
-          -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
-
-      - name: Build
-        run: cmake --build build-qt5 --parallel
-
-      - name: Test
-        run: ctest --test-dir build-qt5 --output-on-failure
-
   desktop:
     strategy:
       fail-fast: false
@@ -54,7 +28,6 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ matrix.qt }}
-          modules: qt5compat
           cache: true
 
       - name: Configure
@@ -78,7 +51,6 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.12.0'
-          modules: qt5compat
           cache: true
 
       - name: Install Metal toolchain
@@ -133,7 +105,6 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.12.0'
-          modules: qt5compat
           target: ios
           arch: ios
           cache: true

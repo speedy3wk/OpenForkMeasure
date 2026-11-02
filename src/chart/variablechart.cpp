@@ -167,10 +167,14 @@ Settings *VariableChart::settings() const noexcept
 }
 void VariableChart::setSettings(Settings *settings) noexcept
 {
+    if (m_settings == settings) {
+        return;
+    }
     m_settings = settings;
     if (m_plot) {
         m_plot->setSettings(m_settings);
     }
+    emit settingsChanged();
 }
 void VariableChart::removeDataSource(const Shared::Source &source)
 {

@@ -46,7 +46,6 @@ Item {
         }
         Component.onCompleted: {
             model.sourceList = sourceList;
-            model.settings = control.settings;
         }
         delegate: SPL.Meter {
             gridRef: view

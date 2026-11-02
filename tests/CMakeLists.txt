@@ -1,4 +1,4 @@
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test)
 
 add_executable(tst_math
     tst_math.cpp
@@ -13,9 +13,9 @@ add_executable(tst_math
 
 target_include_directories(tst_math PRIVATE ../src)
 target_link_libraries(tst_math PRIVATE
-    Qt${QT_VERSION_MAJOR}::Core
-    Qt${QT_VERSION_MAJOR}::Network
-    Qt${QT_VERSION_MAJOR}::Test
+    Qt6::Core
+    Qt6::Network
+    Qt6::Test
 )
 
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")

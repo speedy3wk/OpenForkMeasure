@@ -18,10 +18,8 @@
 #include "seriesrenderer.h"
 
 #include <QQuickWindow>
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QOpenGLVersionFunctionsFactory>
 #include <QQuickOpenGLUtils>
-#endif
 #include "seriesfbo.h"
 #include "../plot.h"
 #include "common/profiler.h"
@@ -55,12 +53,8 @@ QOpenGLFramebufferObject *SeriesRenderer::createFramebufferObject(const QSize &s
         m_openGLFunctions->initializeOpenGLFunctions();
 
 #if !defined(QT_NO_OPENGL) && !defined(QT_OPENGL_ES_2)
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    m_openGL33CoreFunctions = QOpenGLVersionFunctionsFactory::get<QOpenGLFunctions_3_3_Core>(
-        QOpenGLContext::currentContext());
-#else
-        m_openGL33CoreFunctions = QOpenGLContext::currentContext()->versionFunctions<QOpenGLFunctions_3_3_Core>();
-#endif
+        m_openGL33CoreFunctions = QOpenGLVersionFunctionsFactory::get<QOpenGLFunctions_3_3_Core>(
+            QOpenGLContext::currentContext());
 #endif
         if (m_openGL33CoreFunctions) {
             m_openGL33CoreFunctions->initializeOpenGLFunctions();
@@ -223,12 +217,7 @@ void SeriesRenderer::render()
     }
 
     m_program.release();
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     QQuickOpenGLUtils::resetOpenGLState();
-#else
-    auto plot = static_cast<Chart::Plot *>(m_item->parent());
-    plot->window()->resetOpenGLState();
-#endif
 }
 void SeriesRenderer::setWeight(unsigned int weight)
 {

@@ -68,7 +68,6 @@ QSGNode *SeriesItem::updatePaintNode(QSGNode *oldNode, QQuickItem::UpdatePaintNo
     return node;
 }
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 void SeriesItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
@@ -76,14 +75,5 @@ void SeriesItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeom
         update();
     }
 }
-#else
-void SeriesItem::geometryChanged(const QRectF &newGeometry, const QRectF &oldGeometry)
-{
-    QQuickItem::geometryChanged(newGeometry, oldGeometry);
-    if (newGeometry.size() != oldGeometry.size()) {
-        update();
-    }
-}
-#endif
 
 } // namespace chart

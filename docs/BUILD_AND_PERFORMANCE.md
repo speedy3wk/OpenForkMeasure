@@ -9,12 +9,19 @@
 | Linux | ALSA | OpenGL | CI compile and tests |
 | iOS/iPadOS | AudioSession | Metal | CI compile without signing |
 
-CMake is the only supported build system. Qt 5.15 and Qt 6.8 or newer are accepted by CMake; Qt 6 is the runtime and release target.
+CMake is the only supported build system. Qt 6.8 or newer is required for
+building and running the application. Qt 5 support has been removed.
+Cursor shadows use native `QtQuick.Effects.MultiEffect`; Qt5Compat is not needed.
+The Qt 6-only configuration was built and its regression suite passed with
+both Metal and OpenGL on macOS/Qt 6.12. The native cursor effect was visually
+checked in both light and dark themes with Metal.
+The deployment bundle also launched and contained Qt Quick Effects but no
+Qt5Compat module. However, Homebrew `macdeployqt` reported unresolved framework
+paths for additional modules such as QtPdf and Qt3D during packaging. A
+successful local launch does not certify that archive for distribution.
 
 Desktop CI covers Qt 6.8.3 and 6.12.0. Metal, iOS, and sanitizer jobs use
-Qt 6.12.0. The Qt 5.15.2 compile/test compatibility job uses an Intel runner
-to match its `clang_64` binaries; it does not certify the Qt 6 QML runtime
-on Qt 5. Qt 6 macOS and iOS jobs explicitly select Xcode 26.3 rather than
+Qt 6.12.0. macOS and iOS jobs explicitly select Xcode 26.3 rather than
 relying on the runner default. Metal and iOS jobs also download and verify
 the Metal toolchain.
 Workflow changes were checked locally with `actionlint`; successful hosted
@@ -40,6 +47,12 @@ output selection was switched from BlackHole to built-in speakers and back
 with output disabled. Only one input device was available, so input-device
 switching and physical device disconnection were not exercised.
 
+Numeric meter settings now retain integration time (including Leq duration)
+and peak hold. The numeric grid follows its chart's settings group instead
+of capturing it only during component creation. A native close/restart test
+confirmed restoration of Fast integration, enabled peak hold, and a 30-minute
+Leq duration.
+
 A clean rebuild after replacing legacy `Q_ENUMS` declarations with `Q_ENUM`
 completed with one compiler warning: `MTLGPUFamilyMac2` is deprecated in the
 macOS 27 SDK. This capability check is retained for older Intel Metal devices;
@@ -64,7 +77,7 @@ Create a self-contained, ad-hoc-signed bundle and transfer-safe ZIP with:
 cmake --build build-metal --target OpenForkMeasureDeploy
 ```
 
-Distribute `build-metal/deploy/OpenForkMeasure-macOS.zip`. The archive contains the required Qt frameworks, platform plug-ins, and QML modules, including `Qt5Compat.GraphicalEffects`. A public release still requires Developer ID signing and Apple notarization to avoid Gatekeeper warnings.
+Distribute `build-metal/deploy/OpenForkMeasure-macOS.zip`. The archive contains the required Qt 6 frameworks, platform plug-ins, and QML modules, including Qt Quick Effects. A public release still requires Developer ID signing and Apple notarization to avoid Gatekeeper warnings.
 
 ## Startup profiling
 

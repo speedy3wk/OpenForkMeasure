@@ -212,6 +212,9 @@ void MeterPlot::setSettings(Settings *newSettings)
     setType(
         m_settings->reactValue<MeterPlot, QString>("type", this, &MeterPlot::typeChanged, typeName()).toString()
     );
+    setTime(
+        m_settings->reactValue<MeterPlot, QString>("time", this, &MeterPlot::timeChanged, timeName()).toString()
+    );
     setMode(
         m_settings->reactValue<MeterPlot, Chart::LevelObject::Mode>("mode", this, &MeterPlot::modeChanged, mode()).toInt()
     );
@@ -221,6 +224,10 @@ void MeterPlot::setSettings(Settings *newSettings)
     setPause(
         m_settings->reactValue<MeterPlot, bool>("pause", this, &MeterPlot::pauseChanged, pause()).toBool()
     );
+    setPeakHold(m_settings->value("peakHold", peakHold()).toBool());
+    connect(this, &MeterPlot::peakHoldChanged, m_settings, [this]() {
+        m_settings->setValue("peakHold", peakHold());
+    });
 }
 
 SourceList *MeterPlot::sourceList() const
