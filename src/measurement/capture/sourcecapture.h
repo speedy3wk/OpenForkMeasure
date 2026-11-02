@@ -27,6 +27,8 @@ public:
     QJsonObject sourceSnapshot() const;
     audio::Format format() const;
     unsigned int channel() const;
+    bool claimConsumer() noexcept;
+    void releaseConsumer() noexcept;
 
 private:
     const QUuid m_sourceId;
@@ -35,6 +37,7 @@ private:
     const unsigned int m_channel;
     SampleBlockQueue m_queue;
     std::atomic<State> m_state{State::Running};
+    std::atomic<bool> m_consumerClaimed{false};
 };
 
 } // namespace soundlevel

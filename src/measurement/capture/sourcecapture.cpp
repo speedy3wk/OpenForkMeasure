@@ -55,4 +55,12 @@ QJsonObject SourceCapture::sourceSnapshot() const { return m_snapshot; }
 audio::Format SourceCapture::format() const { return m_format; }
 unsigned int SourceCapture::channel() const { return m_channel; }
 
+bool SourceCapture::claimConsumer() noexcept
+{
+    bool expected = false;
+    return m_consumerClaimed.compare_exchange_strong(expected, true);
+}
+
+void SourceCapture::releaseConsumer() noexcept { m_consumerClaimed.store(false); }
+
 } // namespace soundlevel

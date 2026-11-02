@@ -1,0 +1,91 @@
+#include "sourcearchiveconsumer.h"
+
+#include <QDebug>
+#include <stdexcept>
+
+namespace soundlevel {
+
+SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture,
+                                           TimeSeriesArchive &archive, quint32 maximumBufferedIntervals)
+    : m_capture(std::move(capture))
+{
+    if (!m_capture || !archive.isOpen() || archive.recovery().chunkCount != 0 ||
+        archive.format().sampleRate != m_capture->format().sampleRate)
+        throw std::invalid_argument("Source consumption requires an opened, empty archive matching the existing input sample rate.");
+    m_writer = std::make_unique<BlockEnergyWriter>(
+        archive, m_capture->channel(), m_capture->format().channelCount, maximumBufferedIntervals);
+    if (!m_capture->claimConsumer())
+        throw std::invalid_argument("The existing source attachment already has an archive consumer.");
+}
+
+SourceArchiveConsumer::~SourceArchiveConsumer()
+{
+    if (!m_finished)
+        qWarning() << "Source archive consumer destroyed before final drain/flush. Completion is NOT established.";
+    m_capture->releaseConsumer();
+}
+
+bool SourceArchiveConsumer::fail(const QString &message)
+{
+    m_error = message;
+    qWarning().noquote() << "Source archive consumer:" << message;
+    return false;
+}
+
+bool SourceArchiveConsumer::drain(quint32 maximumBlocks)
+{
+    m_error.clear();
+    if (maximumBlocks == 0 || maximumBlocks > TimeSeriesArchive::MaximumIntervalsPerChunk)
+        return fail(QStringLiteral("A drain budget of 1-65536 blocks is required."));
+    if (m_finished)
+        return true;
+    for (quint32 index = 0; index < maximumBlocks; ++index) {
+        // Acquire the source's terminal publication before checking the final empty queue.
+        const auto sourceState = m_capture->state();
+        if (!m_hasRetry) {
+            if (!m_capture->tryPop(m_retry)) {
+                if (sourceState != SourceCapture::State::Running) {
+                    if (!flush())
+                        return false;
+                    m_finished = true;
+                    if (!status().inputComplete)
+                        qWarning() << "Source archive finished with incomplete, invalid or interrupted input; inspect source state and loss counters.";
+                }
+                return true;
+            }
+            m_hasRetry = true;
+        }
+        if (!m_writer->bufferBlock(m_retry))
+            return fail(m_writer->lastError());
+        m_hasRetry = false;
+    }
+    return true;
+}
+
+bool SourceArchiveConsumer::flush()
+{
+    m_error.clear();
+    if (!m_writer->flush())
+        return fail(m_writer->lastError());
+    return true;
+}
+
+SourceArchiveStatus SourceArchiveConsumer::status() const
+{
+    const auto sourceState = m_capture->state();
+    const auto input = m_capture->statistics();
+    const auto committed = m_writer->committedInputLevels();
+    const auto trailing = input.nextFrame > committed.nextFrame ? input.nextFrame - committed.nextFrame : 0;
+    const auto levels = committed.levels;
+    const bool complete = m_finished && sourceState == SourceCapture::State::Stopped &&
+                          input.nextFrame != 0 && !input.counterOverflow &&
+                          input.droppedFrames == 0 && input.rejectedBlocks == 0 &&
+                          trailing == 0 && levels.energy.valid &&
+                          levels.energy.sampleCount == input.nextFrame;
+    return {m_finished, complete, sourceState, input, committed.nextFrame,
+            m_finished ? trailing : 0, committed};
+}
+
+QString SourceArchiveConsumer::lastError() const { return m_error; }
+
+} // namespace soundlevel

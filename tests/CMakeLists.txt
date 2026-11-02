@@ -88,6 +88,7 @@ add_executable(tst_sourcecapture
     ../src/inputdevice.cpp
     ../src/inputdevice.h
     ../src/measurement/capture/sourcecapture.cpp
+    ../src/measurement/capture/sourcearchiveconsumer.cpp
     ../src/measurement/capture/sampleblockqueue.cpp
     ../src/measurement/capture/blockenergywriter.cpp
     ../src/measurement/dsp/energyaccumulator.cpp

@@ -177,6 +177,49 @@ Numeric A/C/Leq displays continued updating and the sound-level workspace stayed
 disconnected. Normal application shutdown completed. This smoke check does not
 exercise a running source-capture attachment or certify native capture lifetime.
 
+### Draining an attached source to its archive
+
+`SourceArchiveConsumer` connects an existing `SourceCapture` handle to the
+per-channel energy/time-response writer. It opens no audio devices, changes no
+source settings and never closes the analysis input. The caller must provide
+an open, empty archive with the same sample rate and an explicitly determined
+Pa/full-scale factor; source gain is not silently interpreted as acoustic
+calibration. A fresh zero-based source cannot append to an old archive and
+pretend continuity. The source attachment permits one archive-consumer claim.
+Do not also call `tryPop` from another consumer.
+
+Each `drain()` accepts a bounded number of blocks (1-65536). If an automatic
+flush fails after a block was popped, the consumer retains that exact block
+for retry before popping anything else. `flush()` can commit buffered intervals
+without claiming the source ended. When the source publishes a terminal state,
+drain verifies the queue is empty and explicitly flushes the final buffer
+before reporting `finished`. Publication is acquired before the empty-queue
+check, so concurrent final input cannot be skipped. Source producer calls and
+closure must still be serialized by the existing attachment mutex.
+
+`inputComplete` is a narrow technical result: deliberate source stop, at least
+one sample, all observed frames committed, no dropped/rejected input or
+counter overflow, and finite selected-channel samples. Configuration changes,
+malformed input, invalid samples and input loss are never normal completion.
+The status retains source end reason, total input/loss counters, committed
+frontier and trailing missing frames. In particular, a final overflow cannot
+disappear merely because there is no later interval to carry `GapBefore`.
+`finished` means final drain/flush finished, **not** that input was complete.
+Neither property establishes acoustic calibration, trustworthy timestamps,
+norm compliance or power-loss durability.
+
+This final status is currently **in memory only**. The session journal/final
+manifest still needs to persist it; re-reading only the chunks cannot establish
+whether trailing data was lost or a normal stop occurred. Destruction before
+finalization warns rather than implicitly flushing or claiming success.
+The consumer runs on a caller-owned non-callback thread; worker scheduling,
+session transitions and recording UI integration remain pending.
+
+Synthetic tests cover existing `InputDevice` -> source capture -> bounded
+consumer -> archive, exact-once retry after write failure, failed final flush,
+end-of-input overflow, invalid samples, source changes, single-consumer ownership,
+archive mismatch/recovery rejection, and concurrent producer closure.
+
 ### Sample-continuous Z time response
 
 The separate `ZLevelDetector` reuses `EnergyAccumulator` for original sampled

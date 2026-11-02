@@ -1,0 +1,48 @@
+#pragma once
+
+#include "sourcecapture.h"
+#include "blockenergywriter.h"
+
+#include <memory>
+
+namespace soundlevel {
+
+struct SourceArchiveStatus
+{
+    bool finished;
+    bool inputComplete;
+    SourceCapture::State sourceState;
+    SampleQueueStatistics input;
+    quint64 committedNextFrame;
+    quint64 trailingMissingFrames;
+    InputLevelSnapshot committedLevels;
+};
+
+// Single consumer thread. Does not open devices, alter a source or own its lifetime.
+class SourceArchiveConsumer
+{
+public:
+    SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture, TimeSeriesArchive &archive,
+                          quint32 maximumBufferedIntervals = 128);
+    ~SourceArchiveConsumer();
+    SourceArchiveConsumer(const SourceArchiveConsumer &) = delete;
+    SourceArchiveConsumer &operator=(const SourceArchiveConsumer &) = delete;
+
+    // At most maximumBlocks are accepted per call. A failed block remains here for retry.
+    bool drain(quint32 maximumBlocks = 128);
+    bool flush();
+    SourceArchiveStatus status() const;
+    QString lastError() const;
+
+private:
+    bool fail(const QString &message);
+
+    std::shared_ptr<SourceCapture> m_capture;
+    std::unique_ptr<BlockEnergyWriter> m_writer;
+    SampleBlock m_retry;
+    bool m_hasRetry = false;
+    bool m_finished = false;
+    QString m_error;
+};
+
+} // namespace soundlevel
