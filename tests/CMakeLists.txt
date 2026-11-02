@@ -46,8 +46,15 @@ target_compile_definitions(tst_sessionui PRIVATE
 )
 target_link_libraries(tst_sessionui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Sql Qt6::Test)
 
+add_executable(tst_timeseriesarchive
+    tst_timeseriesarchive.cpp
+    ../src/measurement/storage/timeseriesarchive.cpp
+)
+target_include_directories(tst_timeseriesarchive PRIVATE ../src)
+target_link_libraries(tst_timeseriesarchive PRIVATE Qt6::Core Qt6::Test)
+
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
-    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace tst_sessionui)
+    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive)
         target_compile_options(${test_target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(${test_target} PRIVATE -fsanitize=address,undefined)
     endforeach()
@@ -57,6 +64,7 @@ add_test(NAME math COMMAND tst_math)
 add_test(NAME energyaccumulator COMMAND tst_energyaccumulator)
 add_test(NAME soundlevelworkspace COMMAND tst_soundlevelworkspace)
 add_test(NAME sessionui COMMAND tst_sessionui)
+add_test(NAME timeseriesarchive COMMAND tst_timeseriesarchive)
 set_tests_properties(sessionui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )

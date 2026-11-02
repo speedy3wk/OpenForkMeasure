@@ -1,0 +1,90 @@
+#ifndef SOUNDLEVEL_TIMESERIESARCHIVE_H
+#define SOUNDLEVEL_TIMESERIESARCHIVE_H
+
+#include <QByteArray>
+#include <QString>
+#include <QUuid>
+#include <QVector>
+#include <memory>
+
+class QLockFile;
+
+namespace soundlevel {
+
+struct TimeSeriesFormat
+{
+    QUuid sessionId;
+    QUuid sessionPointId;
+    quint32 sampleRate = 0;
+    double pascalsPerFullScale = 0;
+};
+
+struct EnergyInterval
+{
+    enum Quality : quint32 {
+        GapBefore = 1,
+        ClockUncertain = 2,
+        DeviceDiscontinuity = 4
+    };
+
+    quint64 firstSample = 0;
+    quint64 sampleCount = 0;
+    quint64 invalidSampleCount = 0;
+    quint64 clippedSampleCount = 0;
+    double sumSquaredFullScale = 0;
+    double peakFullScale = 0;
+    qint64 utcStartMs = 0;
+    qint64 monotonicStartNs = 0;
+    quint32 quality = 0;
+};
+
+struct TimeSeriesChunk
+{
+    TimeSeriesFormat format;
+    quint64 sequence = 0;
+    QByteArray previousDigest;
+    QByteArray digest;
+    QVector<EnergyInterval> intervals;
+};
+
+struct TimeSeriesRecovery
+{
+    quint64 chunkCount = 0;
+    quint64 nextSample = 0;
+    quint64 missingSamples = 0;
+    quint64 uncertainIntervals = 0;
+    QByteArray lastDigest;
+};
+
+class TimeSeriesArchive
+{
+public:
+    static constexpr quint32 MaximumIntervalsPerChunk = 65536;
+
+    TimeSeriesArchive(const QString &directory, const TimeSeriesFormat &format);
+    ~TimeSeriesArchive();
+    TimeSeriesArchive(const TimeSeriesArchive &) = delete;
+    TimeSeriesArchive &operator=(const TimeSeriesArchive &) = delete;
+
+    bool open();
+    bool append(const QVector<EnergyInterval> &intervals);
+    QString lastError() const;
+    TimeSeriesRecovery recovery() const;
+
+    static bool readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error);
+
+private:
+    bool fail(const QString &message);
+    bool recover();
+
+    QString m_directory;
+    TimeSeriesFormat m_format;
+    std::unique_ptr<QLockFile> m_lock;
+    TimeSeriesRecovery m_recovery;
+    QString m_lastError;
+    bool m_open = false;
+};
+
+} // namespace soundlevel
+
+#endif

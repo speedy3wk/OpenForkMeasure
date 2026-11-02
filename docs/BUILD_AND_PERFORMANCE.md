@@ -101,6 +101,47 @@ archival, clean application shutdown and restart persistence. The minimum-size
 layout was checked in light and dark themes. These checks do not replace the
 planned Windows, acquisition, long-duration or metrological acceptance tests.
 
+### Time-series chunk foundation
+
+The standalone `TimeSeriesArchive` stores unweighted energy intervals, not audio
+samples. It is not connected to acquisition yet. One writer holds a process lock
+per archive directory. Files named `00000000000000000000.ofmts`, etc. are committed
+using `QSaveFile` without direct-write fallback; existing chunks are never
+overwritten by the archive API. Encoding, hashing, locking and storage belong on
+the worker/consumer side, never in the realtime audio callback.
+
+Schema 1 uses little-endian fixed-width integers and IEEE-754 binary64 values
+(Qt data stream version 6.8, double precision):
+
+| Section | Fields | Bytes |
+| --- | --- | --- |
+| Header | `OFMSLTS` plus NUL; uint16 schema; uint32 sample rate; float64 Pa/full-scale; session UUID and session-point UUID as 16 RFC-4122 bytes each; uint64 chunk sequence; previous SHA-256 (32 zero bytes for the first chunk); uint32 interval count | 98 |
+| Interval | uint64 first sample, sample count, invalid count, clipped count; float64 sum of squared raw full-scale samples and absolute sampled peak; int64 UTC start (ms since Unix epoch), monotonic start (ns); uint32 quality flags | 68 each |
+| Trailer | SHA-256 of header and all interval bytes | 32 |
+
+Chunks contain 1-65536 intervals; decoding checks size before allocation and
+rejects unknown schemas/flags, checksum failures and inconsistent energy/counts.
+Pressure scaling applies to the whole chunk's immutable chain configuration.
+Only finite samples contribute to energy; invalid samples still occupy positions
+in the interval. Clipping is raw absolute sample >= 1. Silence, invalid data and
+clipping have separate counters. The stored peak is not intersample true peak.
+
+Quality bits are `1 = gap before` (an explicit positive missing-sample count
+derived from the sample indices), `2 = clock uncertain`, and `4 = device
+discontinuity` (possibly unknown missing duration). Recovery verifies sequence,
+hash linkage, configuration and non-overlapping sample coverage before allowing
+append. It reports known missing samples and uncertain intervals; it never
+inserts zero samples to conceal a gap. A writer-process exit without cleanup,
+corruption/truncation, locked archives and failed writes are regression-tested.
+
+The committed frontier contains only successfully finalized chunks. Buffers not
+committed before a crash cannot be recovered or claimed as recorded. This is not
+a power-cut/OS-cache durability qualification. A local hash chain does not prove
+completeness: deleting its final chunk or rewriting the entire local chain cannot
+be disproved without an independent trusted manifest. A waveform, frequency
+weighting, spectra, or arbitrary historical true peaks cannot be reconstructed
+from these unweighted interval summaries.
+
 ## Qt 6.12 macOS validation
 
 The Metal build was compiled and launched with Qt 6.12.0 and Xcode 27.2 on
