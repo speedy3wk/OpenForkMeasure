@@ -153,7 +153,7 @@ AudioSessionPlugin::AudioSessionPlugin() : m_permission(false), m_inInterrupt(fa
     );
 
     connect(this, &Plugin::deviceListChanged, this, [this]() {
-        emit restoreStreams({});
+        emit restoreStreams(QPrivateSignal{});
     });
 
 }
@@ -362,7 +362,7 @@ void AudioSessionPlugin::beginIterrupt()
 void AudioSessionPlugin::endInterrupt()
 {
     m_inInterrupt = false;
-    emit restoreStreams({});
+    emit restoreStreams(QPrivateSignal{});
 }
 
 bool AudioSessionPlugin::inInterrupt() const

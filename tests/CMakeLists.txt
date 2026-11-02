@@ -147,3 +147,11 @@ add_test(NAME workerclient COMMAND tst_workerclient)
 set_tests_properties(sessionui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
+
+if(WIN32)
+    # Keep Qt Test diagnostics in CTest pipes rather than the Windows debugger.
+    foreach(test_target IN LISTS OPENFORKMEASURE_TEST_TARGETS)
+        string(REGEX REPLACE "^tst_" "" test_name "${test_target}")
+        set_property(TEST ${test_name} APPEND PROPERTY ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
+    endforeach()
+endif()

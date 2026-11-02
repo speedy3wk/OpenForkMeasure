@@ -61,11 +61,14 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -G Ninja -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
 
-      - name: Build
-        run: cmake --build build --parallel 4
+      - name: Build tests
+        run: cmake --build build --target OpenForkMeasureTests --parallel 4
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+      - name: Build application
+        run: cmake --build build --target OpenForkMeasure --parallel 4
 
   macos-metal:
     runs-on: macos-26
