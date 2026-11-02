@@ -7,9 +7,9 @@ namespace soundlevel {
 
 SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture,
                                            TimeSeriesArchive &archive, quint32 maximumBufferedIntervals)
-    : m_capture(std::move(capture))
+    : m_capture(std::move(capture)), m_archive(archive)
 {
-    if (!m_capture || !archive.isOpen() || archive.recovery().chunkCount != 0 ||
+    if (!m_capture || !archive.isOpen() || archive.closure() || archive.recovery().chunkCount != 0 ||
         archive.format().sampleRate != m_capture->format().sampleRate)
         throw std::invalid_argument("Source consumption requires an opened, empty archive matching the existing input sample rate.");
     m_writer = std::make_unique<BlockEnergyWriter>(
@@ -47,6 +47,34 @@ bool SourceArchiveConsumer::drain(quint32 maximumBlocks)
                 if (sourceState != SourceCapture::State::Running) {
                     if (!flush())
                         return false;
+                    SourceArchiveClosure closure;
+                    closure.sourceId = m_capture->sourceId();
+                    closure.sourceSnapshot = m_capture->sourceSnapshot();
+                    closure.channelCount = m_capture->format().channelCount;
+                    closure.channel = m_capture->channel();
+                    switch (sourceState) {
+                    case SourceCapture::State::Stopped:
+                        closure.reason = SourceArchiveClosure::Reason::Stopped;
+                        break;
+                    case SourceCapture::State::SourceChanged:
+                        closure.reason = SourceArchiveClosure::Reason::SourceChanged;
+                        break;
+                    case SourceCapture::State::InvalidInput:
+                        closure.reason = SourceArchiveClosure::Reason::InvalidInput;
+                        break;
+                    case SourceCapture::State::CounterOverflow:
+                        closure.reason = SourceArchiveClosure::Reason::CounterOverflow;
+                        break;
+                    case SourceCapture::State::Running:
+                        return fail(QStringLiteral("Cannot finalize a running source."));
+                    }
+                    const auto input = m_capture->statistics();
+                    closure.observedFrames = input.nextFrame;
+                    closure.droppedFrames = input.droppedFrames;
+                    closure.rejectedBlocks = input.rejectedBlocks;
+                    closure.counterOverflow = input.counterOverflow;
+                    if (!m_archive.finalize(closure))
+                        return fail(m_archive.lastError());
                     m_finished = true;
                     if (!status().inputComplete)
                         qWarning() << "Source archive finished with incomplete, invalid or interrupted input; inspect source state and loss counters.";
@@ -76,12 +104,7 @@ SourceArchiveStatus SourceArchiveConsumer::status() const
     const auto input = m_capture->statistics();
     const auto committed = m_writer->committedInputLevels();
     const auto trailing = input.nextFrame > committed.nextFrame ? input.nextFrame - committed.nextFrame : 0;
-    const auto levels = committed.levels;
-    const bool complete = m_finished && sourceState == SourceCapture::State::Stopped &&
-                          input.nextFrame != 0 && !input.counterOverflow &&
-                          input.droppedFrames == 0 && input.rejectedBlocks == 0 &&
-                          trailing == 0 && levels.energy.valid &&
-                          levels.energy.sampleCount == input.nextFrame;
+    const bool complete = m_finished && m_archive.inputComplete();
     return {m_finished, complete, sourceState, input, committed.nextFrame,
             m_finished ? trailing : 0, committed};
 }

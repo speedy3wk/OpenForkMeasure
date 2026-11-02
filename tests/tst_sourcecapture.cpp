@@ -158,6 +158,47 @@ private slots:
         QVERIFY(consumer.status().inputComplete);
     }
 
+    void failedClosureCommitCanRetryWithoutRewritingCommittedSamples()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("archive");
+        const auto moved = directory.filePath("moved");
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        TimeSeriesArchive archive(path, {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        QVERIFY(archive.open());
+        SourceArchiveConsumer consumer(capture, archive);
+        const float samples[] = {0, 0.25f};
+        capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
+        capture->finish(SourceCapture::State::Stopped);
+        const auto closurePath = QDir(path).filePath("source-closure.ofmsc");
+        QVERIFY(consumer.drain(1));
+        QVERIFY(consumer.flush());
+        QVERIFY(QDir().mkdir(closurePath));
+        QVERIFY(!consumer.drain());
+        QVERIFY(!consumer.lastError().isEmpty());
+        QVERIFY(!consumer.status().finished);
+        QVERIFY(!consumer.status().inputComplete);
+        QCOMPARE(consumer.status().committedNextFrame, quint64(1));
+        QCOMPARE(archive.recovery().chunkCount, quint64(1));
+        QVERIFY(!archive.closure());
+        QVERIFY(QDir().rmdir(closurePath));
+        QVERIFY(QDir().rename(path, moved));
+        QVERIFY(!consumer.drain());
+        QVERIFY(!consumer.status().finished);
+        QVERIFY(!consumer.lastError().isEmpty());
+        QCOMPARE(archive.recovery().chunkCount, quint64(1));
+        QVERIFY(QDir().rename(moved, path));
+        QVERIFY(consumer.drain());
+        QVERIFY(consumer.status().finished);
+        QVERIFY(consumer.status().inputComplete);
+        QVERIFY(archive.closure());
+        QCOMPARE(archive.recovery().chunkCount, quint64(1));
+        QCOMPARE(archive.closure()->sourceId, capture->sourceId());
+        QCOMPARE(archive.closure()->sourceSnapshot, snapshot());
+        QCOMPARE(archive.closure()->channelCount, quint32(2));
+        QCOMPARE(archive.closure()->channel, quint32(1));
+    }
+
     void terminalSourceReasonsNeverLookLikeNormalCompletion_data()
     {
         QTest::addColumn<int>("reason");

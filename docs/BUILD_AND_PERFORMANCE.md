@@ -192,8 +192,8 @@ Each `drain()` accepts a bounded number of blocks (1-65536). If an automatic
 flush fails after a block was popped, the consumer retains that exact block
 for retry before popping anything else. `flush()` can commit buffered intervals
 without claiming the source ended. When the source publishes a terminal state,
-drain verifies the queue is empty and explicitly flushes the final buffer
-before reporting `finished`. Publication is acquired before the empty-queue
+drain verifies the queue is empty, explicitly flushes the final buffer and
+commits the source closure before reporting `finished`. Publication is acquired before the empty-queue
 check, so concurrent final input cannot be skipped. Source producer calls and
 closure must still be serialized by the existing attachment mutex.
 
@@ -208,10 +208,10 @@ disappear merely because there is no later interval to carry `GapBefore`.
 Neither property establishes acoustic calibration, trustworthy timestamps,
 norm compliance or power-loss durability.
 
-This final status is currently **in memory only**. The session journal/final
-manifest still needs to persist it; re-reading only the chunks cannot establish
-whether trailing data was lost or a normal stop occurred. Destruction before
-finalization warns rather than implicitly flushing or claiming success.
+The source closure is now persisted and checked on archive recovery (see below).
+Re-reading only the chunks still cannot establish whether trailing data was
+lost or a normal stop occurred. Destruction before finalization warns rather
+than implicitly flushing or claiming success.
 The consumer runs on a caller-owned non-callback thread; worker scheduling,
 session transitions and recording UI integration remain pending.
 
@@ -219,6 +219,39 @@ Synthetic tests cover existing `InputDevice` -> source capture -> bounded
 consumer -> archive, exact-once retry after write failure, failed final flush,
 end-of-input overflow, invalid samples, source changes, single-consumer ownership,
 archive mismatch/recovery rejection, and concurrent producer closure.
+
+### Persistent source closure
+
+After final interval commit, `source-closure.ofmsc` stores the source UUID,
+unchanged configuration snapshot, native channel count/selected channel, end
+reason, observed frame count, dropped frames, rejected blocks and counter
+overflow state. It binds these to session/point IDs, sample rate, pressure
+scaling, chunk count, final chunk SHA-256, committed sample frontier, known gaps
+and invalid-sample total. It is not a session signoff or calibration certificate.
+
+The version-1 closure is a compact UTF-8 JSON object followed by its 32-byte
+SHA-256 checksum. All 64-bit counters use decimal strings, not lossy JSON
+numbers. Reads and writes are bounded to 1 MiB including the checksum; unknown
+fields, unsupported versions, malformed counters and inconsistent accounting
+are rejected. Known gaps plus trailing missing frames must equal dropped frames;
+after counter overflow only lower-bound consistency is possible and completion
+is always false. A present but invalid, unreadable or linked closure fails
+archive opening explicitly rather than falling back to an unfinished archive.
+
+Writing uses the existing archive writer lock and `QSaveFile` without direct
+write fallback. An existing closure is never overwritten; repeating the exact
+same finalization is idempotent. Finalized archives reject further appends,
+including after reopening. Failure to commit the closure leaves the consumer
+unfinished and retryable without rewriting already committed chunks.
+
+Old/aborted archives without a closure remain readable but do not establish
+normal completion. Deleting a final chunk while retaining the closure causes
+recovery to fail. The checksum is **not a signature**: deletion of the closure
+or coordinated rewriting of the entire archive cannot be proven without an
+external trusted manifest. Atomic replacement is not a tested power-loss or
+filesystem/hardware durability guarantee. Session lifecycle/journal, start-time
+configuration persistence, crash classification and external backup/signoff
+remain pending; no recording control is enabled by this increment.
 
 ### Sample-continuous Z time response
 

@@ -5,7 +5,9 @@
 #include <QString>
 #include <QUuid>
 #include <QVector>
+#include <QJsonObject>
 #include <memory>
+#include <optional>
 
 class QLockFile;
 
@@ -63,6 +65,22 @@ struct TimeSeriesRecovery
     bool zTimeResponseInterrupted = false;
     double zFastMaximumSquaredFullScale = 0;
     double zSlowMaximumSquaredFullScale = 0;
+    quint64 invalidSamples = 0;
+};
+
+struct SourceArchiveClosure
+{
+    enum class Reason { Stopped = 1, SourceChanged = 2, InvalidInput = 3, CounterOverflow = 4 };
+
+    QUuid sourceId;
+    QJsonObject sourceSnapshot;
+    quint32 channelCount = 0;
+    quint32 channel = 0;
+    Reason reason = Reason::Stopped;
+    quint64 observedFrames = 0;
+    quint64 droppedFrames = 0;
+    quint64 rejectedBlocks = 0;
+    bool counterOverflow = false;
 };
 
 class TimeSeriesArchive
@@ -77,6 +95,9 @@ public:
 
     bool open();
     bool append(const QVector<EnergyInterval> &intervals);
+    bool finalize(const SourceArchiveClosure &closure);
+    std::optional<SourceArchiveClosure> closure() const;
+    bool inputComplete() const;
     bool isOpen() const;
     TimeSeriesFormat format() const;
     QString lastError() const;
@@ -87,6 +108,7 @@ public:
 private:
     bool fail(const QString &message);
     bool recover();
+    bool recoverClosure();
 
     QString m_directory;
     TimeSeriesFormat m_format;
@@ -94,6 +116,7 @@ private:
     TimeSeriesRecovery m_recovery;
     QString m_lastError;
     bool m_open = false;
+    std::optional<SourceArchiveClosure> m_closure;
 };
 
 } // namespace soundlevel

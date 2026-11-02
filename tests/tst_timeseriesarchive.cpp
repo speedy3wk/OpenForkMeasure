@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QJsonDocument>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
@@ -86,6 +87,235 @@ class TimeSeriesArchiveTest : public QObject
     Q_OBJECT
 
 private slots:
+    void sourceClosureRoundTripAndImmutability()
+    {
+        QTemporaryDir directory;
+        SourceArchiveClosure closure;
+        closure.sourceId = QUuid::createUuid();
+        closure.sourceSnapshot = {{"gain", 12}, {"deviceId", "existing-input"}};
+        closure.channelCount = 2;
+        closure.channel = 1;
+        closure.observedFrames = 48000;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVERIFY(!archive.closure());
+            QVERIFY(!archive.inputComplete());
+            QVERIFY(archive.append({interval()}));
+            QVERIFY(archive.finalize(closure));
+            QVERIFY(archive.inputComplete());
+            QVERIFY(archive.finalize(closure));
+            auto changed = closure;
+            changed.sourceSnapshot.insert("gain", 24);
+            QVERIFY(!archive.finalize(changed));
+            QVERIFY(!archive.append({interval(48000)}));
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QVERIFY(recovered.closure());
+        QVERIFY(recovered.inputComplete());
+        QCOMPARE(recovered.closure()->sourceId, closure.sourceId);
+        QCOMPARE(recovered.closure()->sourceSnapshot, closure.sourceSnapshot);
+        QCOMPARE(recovered.closure()->channel, quint32(1));
+        QCOMPARE(recovered.closure()->observedFrames, quint64(48000));
+        QVERIFY(!recovered.append({interval(48000)}));
+    }
+
+    void closureRetainsTrailingLossAndInvalidSamples()
+    {
+        QTemporaryDir directory;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            auto value = interval();
+            value.invalidSampleCount = 1;
+            value.sumSquaredFullScale -= 0.25;
+            QVERIFY(archive.append({value}));
+            QCOMPARE(archive.recovery().invalidSamples, quint64(1));
+            SourceArchiveClosure closure;
+            closure.sourceId = QUuid::createUuid();
+            closure.sourceSnapshot = {{"source", "test"}};
+            closure.channelCount = 1;
+            closure.observedFrames = 48020;
+            closure.droppedFrames = 19;
+            QVERIFY(!archive.finalize(closure));
+            closure.droppedFrames = 20;
+            closure.rejectedBlocks = 1;
+            QVERIFY(archive.finalize(closure));
+            QVERIFY(!archive.inputComplete());
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QVERIFY(!recovered.inputComplete());
+        QCOMPARE(recovered.recovery().invalidSamples, quint64(1));
+        QCOMPARE(recovered.closure()->observedFrames - recovered.recovery().nextSample, quint64(20));
+        QCOMPARE(recovered.closure()->droppedFrames, quint64(20));
+    }
+
+    void corruptedOrMismatchedClosureFailsRecovery_data()
+    {
+        QTest::addColumn<QString>("mutation");
+        for (const auto *name : {"checksum", "schema", "frontier", "digest", "source", "counter",
+                                 "channel", "type", "extra", "trailing", "oversize", "deleted-tail"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void corruptedOrMismatchedClosureFailsRecovery()
+    {
+        QFETCH(QString, mutation);
+        QTemporaryDir directory;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVERIFY(archive.append({interval()}));
+            SourceArchiveClosure closure;
+            closure.sourceId = QUuid::createUuid();
+            closure.sourceSnapshot = {{"source", "test"}};
+            closure.channelCount = 1;
+            closure.observedFrames = 48000;
+            QVERIFY(archive.finalize(closure));
+        }
+        const auto path = directory.filePath("source-closure.ofmsc");
+        if (mutation == "deleted-tail") {
+            QVERIFY(QFile::remove(chunkPath(directory.path())));
+        } else {
+            rewrite(path, [&](QByteArray &bytes) {
+                if (mutation == "checksum") {
+                    bytes[0] = 'x';
+                    return;
+                }
+                if (mutation == "oversize") {
+                    bytes.resize(1024 * 1024 + 1);
+                    return;
+                }
+                if (mutation == "trailing") {
+                    bytes.insert(bytes.size() - 32, 'x');
+                    return;
+                }
+                auto object = QJsonDocument::fromJson(bytes.first(bytes.size() - 32)).object();
+                if (mutation == "schema") object.insert("schema", 2);
+                if (mutation == "frontier") object.insert("nextSample", "48001");
+                if (mutation == "digest") object.insert("lastDigest", QString(64, '0'));
+                if (mutation == "source") object.insert("source", "not-a-uuid");
+                if (mutation == "counter") object.insert("observedFrames", "18446744073709551616");
+                if (mutation == "channel") object.insert("channel", 1.5);
+                if (mutation == "type") object.insert("counterOverflow", "false");
+                if (mutation == "extra") object.insert("unexpected", true);
+                bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
+            }, mutation != "checksum" && mutation != "oversize");
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(!recovered.open());
+        QVERIFY(!recovered.isOpen());
+        QVERIFY(!recovered.closure());
+        QVERIFY(!recovered.lastError().isEmpty());
+    }
+
+    void emptyFinalizedArchiveIsNotCompleteAndCannotAttachAFreshSource()
+    {
+        QTemporaryDir directory;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            SourceArchiveClosure closure;
+            closure.sourceId = QUuid::createUuid();
+            closure.sourceSnapshot = {{"source", "test"}};
+            closure.channelCount = 1;
+            QVERIFY(archive.finalize(closure));
+            QVERIFY(!archive.inputComplete());
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QVERIFY(recovered.closure());
+        QVERIFY(!recovered.inputComplete());
+        QVERIFY(!recovered.append({interval()}));
+    }
+
+    void missingClosureNeverImpliesNormalCompletion()
+    {
+        QTemporaryDir directory;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVERIFY(archive.append({interval()}));
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QCOMPARE(recovered.recovery().nextSample, quint64(48000));
+        QVERIFY(!recovered.closure());
+        QVERIFY(!recovered.inputComplete());
+    }
+
+    void oversizedClosureCanBeCorrectedBeforeRetry()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        SourceArchiveClosure closure;
+        closure.sourceId = QUuid::createUuid();
+        closure.sourceSnapshot = {{"source", QString(1024 * 1024, 'x')}};
+        closure.channelCount = 1;
+        QVERIFY(!archive.finalize(closure));
+        QVERIFY(!archive.closure());
+        QVERIFY(!QFileInfo::exists(directory.filePath("source-closure.ofmsc")));
+        closure.sourceSnapshot = {{"source", "test"}};
+        QVERIFY(archive.finalize(closure));
+    }
+
+    void linkedClosureFailsRecoveryAndBlocksAppend()
+    {
+#ifndef Q_OS_UNIX
+        QSKIP("QFile::link creates native symbolic links only on Unix.");
+#else
+        QTemporaryDir directory;
+        const auto closurePath = directory.filePath("source-closure.ofmsc");
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVERIFY(QFile::link(directory.filePath("missing-target"), closurePath));
+            QVERIFY(!archive.append({interval()}));
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(!recovered.open());
+        QVERIFY(!recovered.closure());
+#endif
+    }
+
+    void closurePreservesFullWidthCounters_data()
+    {
+        QTest::addColumn<bool>("overflow");
+        QTest::newRow("beyond-json-integer-precision") << false;
+        QTest::newRow("saturated-counter") << true;
+    }
+
+    void closurePreservesFullWidthCounters()
+    {
+        QFETCH(bool, overflow);
+        QTemporaryDir directory;
+        SourceArchiveClosure closure;
+        closure.sourceId = QUuid::createUuid();
+        closure.sourceSnapshot = {{"source", "test"}};
+        closure.channelCount = 1;
+        closure.reason = overflow ? SourceArchiveClosure::Reason::CounterOverflow : SourceArchiveClosure::Reason::InvalidInput;
+        closure.observedFrames = overflow ? 1 : (quint64(1) << 53) + 1;
+        closure.droppedFrames = overflow ? std::numeric_limits<quint64>::max() : closure.observedFrames;
+        closure.rejectedBlocks = std::numeric_limits<quint64>::max();
+        closure.counterOverflow = overflow;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVERIFY(archive.finalize(closure));
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QVERIFY(!recovered.inputComplete());
+        QCOMPARE(recovered.closure()->observedFrames, closure.observedFrames);
+        QCOMPARE(recovered.closure()->droppedFrames, closure.droppedFrames);
+        QCOMPARE(recovered.closure()->rejectedBlocks, closure.rejectedBlocks);
+        QCOMPARE(recovered.closure()->reason, closure.reason);
+        QCOMPARE(recovered.closure()->counterOverflow, overflow);
+    }
+
     void schemaOneOriginalsRemainReadableAndUnchangedInMixedChains()
     {
         QTemporaryDir directory;

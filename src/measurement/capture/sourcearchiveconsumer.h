@@ -38,6 +38,7 @@ private:
     bool fail(const QString &message);
 
     std::shared_ptr<SourceCapture> m_capture;
+    TimeSeriesArchive &m_archive;
     std::unique_ptr<BlockEnergyWriter> m_writer;
     SampleBlock m_retry;
     bool m_hasRetry = false;
