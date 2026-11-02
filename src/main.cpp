@@ -27,6 +27,7 @@
 #include "measurement/workspace.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
+#include "measurement/worker/remoteinput.h"
 #include "common/settings.h"
 #include "common/logger.h"
 #include "common/notifier.h"
@@ -61,7 +62,15 @@
 int main(int argc, char *argv[])
 {
     if (argc > 1 && QByteArray(argv[1]) == "--soundlevel-worker")
-        return soundlevel::runMeasurementWorker(argc, argv);
+        return soundlevel::runMeasurementWorker(argc, argv,
+            [](const QString &device, InputDevice *endpoint, const audio::Format &format) {
+                const auto client = audio::Client::getInstance();
+                if (!client->workerInputSupported(device)) {
+                    qWarning("This audio backend requires shared input/output ownership before worker capture is supported.");
+                    return static_cast<audio::Stream *>(nullptr);
+                }
+                return client->openInput(device, endpoint, format);
+            });
 
     QElapsedTimer startupTimer;
     startupTimer.start();
@@ -96,7 +105,21 @@ int main(int argc, char *argv[])
 
     Settings settings;
     Appearance appearence(&settings);
-    audio::Client::getInstance();
+    const auto audioClient = audio::Client::getInstance();
+#ifndef Q_OS_IOS
+    const auto workerDirectory = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+                                     .filePath("soundlevel/worker");
+    if (!audioClient->setInputOpener([workerDirectory](const QString &device, InputDevice *endpoint,
+                                                      const audio::Format &format) {
+        QString error;
+        auto *stream = soundlevel::RemoteInput::open(workerDirectory, QCoreApplication::applicationFilePath(),
+                         {"--soundlevel-worker"}, device, endpoint, format, error);
+        if (!stream)
+            qWarning().noquote() << "Cannot open the shared worker input:" << error;
+        return stream;
+    }))
+        return 1;
+#endif
     auto generator = std::make_shared<Generator>(settings.getGroup("generator"));
     Shared::SourceList sourceList = std::make_shared<SourceList>();
     AutoSaver autoSaver(settings.getGroup("autosaver"), sourceList);

@@ -16,7 +16,11 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUuid>
+#include <QSet>
 #include <cstring>
+#ifdef Q_OS_WIN
+#include <objbase.h>
+#endif
 
 namespace soundlevel {
 namespace {
@@ -65,6 +69,7 @@ WorkerServer::~WorkerServer()
 {
     m_server.close();
     for (auto *socket : m_connections.keys()) {
+        m_connections[socket].input.reset();
         disconnect(socket, nullptr, this, nullptr);
         socket->abort();
         delete socket;
@@ -86,6 +91,8 @@ QString WorkerServer::keyPath(const QString &directory)
 }
 
 QString WorkerServer::lastError() const { return m_lastError; }
+
+void WorkerServer::setInputOpener(const WorkerInputOpener &opener) { m_inputOpener = opener; }
 
 WorkerServer::StartResult WorkerServer::fail(const QString &message)
 {
@@ -118,24 +125,26 @@ WorkerServer::StartResult WorkerServer::start()
         return fail(tr("Cannot acquire the worker ownership lock."));
     }
     m_token = randomToken();
-    QSaveFile key(keyPath(m_directory));
-    key.setDirectWriteFallback(false);
     if (QFileInfo(keyPath(m_directory)).isSymLink())
         return fail(tr("Refusing to publish the worker key through a symbolic link."));
-    if (!key.open(QIODevice::WriteOnly) ||
-        !key.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
-        key.write(m_token) != m_token.size() || !key.commit())
-        return fail(tr("Cannot publish the private worker startup key: %1").arg(key.errorString()));
+    if (QFileInfo::exists(keyPath(m_directory)) && !QFile::remove(keyPath(m_directory)))
+        return fail(tr("Cannot remove the previous worker startup key."));
     const auto endpoint = endpointName(m_directory);
     if (!m_server.listen(endpoint)) {
         // Only the owner of the process lock may remove a stale local endpoint.
         if (m_server.serverError() != QAbstractSocket::AddressInUseError ||
             !QLocalServer::removeServer(endpoint) || !m_server.listen(endpoint)) {
-            if (!QFile::remove(keyPath(m_directory)))
+            if (QFileInfo::exists(keyPath(m_directory)) && !QFile::remove(keyPath(m_directory)))
                 qWarning() << "Cannot remove the failed sound-level worker's startup key.";
             return fail(tr("Cannot listen on the local worker endpoint: %1").arg(m_server.errorString()));
         }
     }
+    QSaveFile key(keyPath(m_directory));
+    key.setDirectWriteFallback(false);
+    if (!key.open(QIODevice::WriteOnly) ||
+        !key.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
+        key.write(m_token) != m_token.size() || !key.commit())
+        return fail(tr("Cannot publish the private worker startup key: %1").arg(key.errorString()));
     m_instanceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     m_startedUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     m_started = true;
@@ -157,7 +166,10 @@ void WorkerServer::acceptConnections()
         m_connections.insert(socket, {});
         connect(socket, &QLocalSocket::readyRead, this, [this, socket]() { readRequests(socket); });
         connect(socket, &QLocalSocket::disconnected, this, [this, socket]() {
-            m_connections.remove(socket);
+            const auto input = m_connections.take(socket).input;
+            // Socket failure may be emitted from inside this observer's drain().
+            if (input)
+                QTimer::singleShot(0, this, [input]() {});
             socket->deleteLater();
         });
         connect(socket, &QLocalSocket::errorOccurred, this, [socket](QLocalSocket::LocalSocketError error) {
@@ -263,11 +275,50 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
         reject(socket, id, "stopping", tr("The worker is shutting down."));
         return;
     }
+    if (connection->input) {
+        reject(socket, id, "input-observer-only", tr("An input observer connection accepts no further commands."));
+        return;
+    }
     if (method == "status") {
+        QSet<QString> devices;
+        for (const auto &entry : std::as_const(m_connections))
+            if (entry.input)
+                devices.insert(entry.input->device());
         reply(socket, id, {{"instanceId", m_instanceId}, {"startedUtc", m_startedUtc},
-                          {"state", "idle"}, {"captureAvailable", false}, {"activeSessions", 0},
-                          {"activeDevices", 0}});
+                          {"state", devices.isEmpty() ? "idle" : "observing"}, {"captureAvailable", false},
+                          {"activeSessions", 0}, {"activeDevices", int(devices.size())},
+                          {"inputBridgeAvailable", bool(m_inputOpener)}});
+    } else if (method == "input-open") {
+        const auto device = request.value("device").toString();
+        const auto rate = request.value("sampleRate").toInt();
+        const auto channels = request.value("channels").toInt();
+        if (!m_inputOpener || device.isEmpty() || device.size() > 2048 ||
+            rate <= 0 || rate > 1536000 || channels <= 0 || channels > int(inputprotocol::MaximumChannels) ||
+            request.value("sampleRate") != QJsonValue(rate) || request.value("channels") != QJsonValue(channels)) {
+            reject(socket, id, "invalid-input", tr("A supported device and bounded input format are required."));
+            return;
+        }
+        audio::Format format;
+        format.sampleRate = rate;
+        format.channelCount = channels;
+        auto input = std::make_shared<WorkerInput>(socket, format);
+        QString error;
+        if (!input->open(device, m_inputOpener, error)) {
+            reject(socket, id, "input-open-failed", error);
+            return;
+        }
+        m_connections[socket].input = input;
+        if (reply(socket, id, {{"sampleRate", int(input->format().sampleRate)},
+                               {"channels", int(input->format().channelCount)}, {"depth", int(input->depth())},
+                               {"encoding", "float32-native"}, {"streamProtocol", 1}}))
+            input->start();
     } else if (method == "shutdown") {
+        for (const auto &entry : std::as_const(m_connections)) {
+            if (entry.input) {
+                reject(socket, id, "input-busy", tr("Close active input subscriptions before idle shutdown."));
+                return;
+            }
+        }
         if (!reply(socket, id, {{"stopping", true}}))
             return;
         m_stopping = true;
@@ -281,8 +332,16 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
     }
 }
 
-int runMeasurementWorker(int argc, char **argv)
+int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOpener)
 {
+#ifdef Q_OS_WIN
+    const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(com)) {
+        qCritical("Cannot initialize COM for the measurement worker's audio backends.");
+        return 3;
+    }
+    struct ComCleanup { ~ComCleanup() { CoUninitialize(); } } comCleanup;
+#endif
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("OpenForkMeasure");
     QCoreApplication::setOrganizationName("speedy3wk");
@@ -293,6 +352,7 @@ int runMeasurementWorker(int argc, char **argv)
     }
     WorkerServer server(QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
                             .filePath("soundlevel/worker"));
+    server.setInputOpener(inputOpener);
     const auto result = server.start();
     if (result == WorkerServer::StartResult::AlreadyRunning)
         return 2;

@@ -846,11 +846,17 @@ void Measurement::updateAudio()
         }, Qt::DirectConnection);
         connect(audioStream, &audio::Stream::sampleRateChanged, this, &Measurement::onSampleRateChanged);
         connect(audioStream, &QObject::destroyed, this, [this, audioStream]() {
-            std::lock_guard<std::mutex> guard(m_dataMutex);
-            if (m_audioStream == audioStream) {
-                m_audioStream = nullptr;
-                invalidateSourceCapture();
+            bool lost = false;
+            {
+                std::lock_guard<std::mutex> guard(m_dataMutex);
+                if (m_audioStream == audioStream) {
+                    m_audioStream = nullptr;
+                    invalidateSourceCapture();
+                    lost = true;
+                }
             }
+            if (lost)
+                setError();
         });
         {
             std::lock_guard<std::mutex> guard(m_dataMutex);

@@ -57,6 +57,16 @@ add_executable(tst_soundlevelworkspace
 target_include_directories(tst_soundlevelworkspace PRIVATE ../src)
 target_link_libraries(tst_soundlevelworkspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
+set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
+    ../src/measurement/worker/workerinput.cpp
+    ../src/measurement/worker/remoteinput.cpp
+    ../src/measurement/worker/inputprotocol.cpp
+    ../src/measurement/capture/sampleblockqueue.cpp
+    ../src/audio/stream.cpp
+    ../src/audio/format.cpp
+    ../src/inputdevice.cpp
+)
+
 add_executable(tst_sessionui
     tst_sessionui.cpp
     ../src/measurement/report/templates.qrc
@@ -72,6 +82,7 @@ add_executable(tst_sessionui
     ../src/measurement/worker/workerclient.cpp
     ../src/measurement/worker/workerclient.h
     ../src/measurement/worker/workerserver.cpp
+    ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
     ../src/measurement/worker/workerserver.h
 )
 target_include_directories(tst_sessionui PRIVATE ../src)
@@ -159,6 +170,7 @@ add_executable(tst_measurementworker
     tst_measurementworker.cpp
     ../src/measurement/worker/workerserver.cpp
     ../src/measurement/worker/workerserver.h
+    ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
 target_include_directories(tst_measurementworker PRIVATE ../src)
 target_link_libraries(tst_measurementworker PRIVATE Qt6::Core Qt6::Network Qt6::Test)
@@ -169,14 +181,25 @@ add_executable(tst_workerclient
     ../src/measurement/worker/workerserver.h
     ../src/measurement/worker/workerclient.cpp
     ../src/measurement/worker/workerclient.h
+    ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
 target_include_directories(tst_workerclient PRIVATE ../src)
 target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
+add_executable(tst_workerinput
+    tst_workerinput.cpp
+    ../src/measurement/worker/workerserver.cpp
+    ../src/measurement/worker/workerclient.cpp
+    ../src/audio/inputstreamregistry.cpp
+    ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
+)
+target_include_directories(tst_workerinput PRIVATE ../src)
+target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter
-    tst_sourcecapture tst_inputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport
+    tst_sourcecapture tst_inputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
 )
 add_custom_target(OpenForkMeasureTests DEPENDS ${OPENFORKMEASURE_TEST_TARGETS})
 
@@ -201,12 +224,17 @@ add_test(NAME inputstreamregistry COMMAND tst_inputstreamregistry)
 add_test(NAME measurementworker COMMAND tst_measurementworker)
 add_test(NAME workerclient COMMAND tst_workerclient)
 add_test(NAME preparationreport COMMAND tst_preparationreport)
+add_test(NAME workerinput COMMAND tst_workerinput)
 set_tests_properties(sessionui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
 set_tests_properties(preparationreport PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 if(WIN32)
+    target_link_libraries(tst_measurementworker PRIVATE ole32)
+    target_link_libraries(tst_workerclient PRIVATE ole32)
+    target_link_libraries(tst_sessionui PRIVATE ole32)
+    target_link_libraries(tst_workerinput PRIVATE ole32)
     # Keep Qt Test diagnostics in CTest pipes rather than the Windows debugger.
     foreach(test_target IN LISTS OPENFORKMEASURE_TEST_TARGETS)
         string(REGEX REPLACE "^tst_" "" test_name "${test_target}")

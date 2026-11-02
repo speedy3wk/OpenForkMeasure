@@ -182,9 +182,10 @@ duration and clipping/invalid-sample counters. It is not connected to acquisitio
 or the existing Numeric chart. It does not implement frequency/time weighting,
 intersample peak detection, or IEC instrument-class validation.
 
-This is a **setup preview, not a measurement recorder**. The acquisition worker,
+This is a **setup preview, not a measurement recorder**. Worker-owned desktop
+input delivery is implemented; worker session recording,
 captured pre/post-check and measurement lifecycle, durable time-series/audio archive, calibrated weighted
-metrics, scheduling/recovery, PDF reports, browser access, roles and alarms are
+metrics, scheduling/recovery, completed measurement reports, browser access, roles and alarms are
 still pending. No recording, DIN compliance, instrument class or authority
 acceptance is claimed. Do not use this preview as a regulatory measurement log.
 
@@ -231,9 +232,9 @@ offset, frequency calibration, acoustic pre/post checks and location correction
 must not be treated as interchangeable adjustments or applied twice.
 
 The current DSP/queue/archive components and source attachment are building
-blocks. The workspace/session recording consumer, worker ownership migration and
-guided capture/calibration workflow are still pending. Desktop Measurements now
-share a native input per device ID, as described below. No UI acquisition start
+blocks. The workspace/session recording consumer and guided capture/calibration
+workflow are still pending. Supported desktop Measurements now share a worker-owned
+native input per device ID, as described below. No UI session acquisition start
 is available.
 
 ### Shared native input ownership
@@ -271,10 +272,71 @@ Tests cover one-open/eight-subscriber fanout, exact timing/bytes, separate
 devices, independent/idempotent stop, actual rate/depth, incompatible formats,
 same-turn reattachment, asynchronous shutdown, native loss, cross-thread rate
 changes and concurrent packet delivery/endpoint destruction. They use injected
-native streams, not physical hardware. The registry still lives in the desktop:
-this is not the planned worker-owner migration, UI-stall isolation, realtime
-certification or long-duration acceptance. Legacy callback fanout is serial
-and uses synchronization.
+native streams, not physical hardware. The same registry is now used in the
+worker for supported desktop inputs, with a second registry in the desktop
+sharing each remote subscription among existing Measurements (see below).
+This is not realtime certification or long-duration acceptance. Legacy callback
+fanout is serial and uses synchronization.
+
+### Worker-owned desktop inputs
+
+The desktop installs a transport opener before creating any Measurements. For
+CoreAudio, WASAPI and ALSA, `Client::openInput` now opens an authenticated local
+worker subscription instead of a native desktop input. The worker uses the same
+existing `Client::openInput` / plugin / `InputStreamRegistry` path; no second
+backend or FFT/level implementation is introduced. Existing `InputDevice`,
+Measurement channel routing, raw source attachments and analysis receive the
+original Float32 bytes, native timing/flags, actual rate and buffer depth.
+Output/generator streams remain in their established desktop path.
+
+ASIO deliberately remains in its existing desktop registry: its plugin couples
+input and output to one loaded driver. The worker rejects ASIO opens rather than
+competing with that owner and does not initialize/enumerate the ASIO plugin.
+Moving ASIO requires migrating shared duplex ownership,
+including generator output; it is not supported for worker recording yet. iOS
+retains its native in-process path and does not launch a companion.
+
+Each device observer has a dedicated authenticated socket. After `input-open`
+acknowledges the actual format, it carries length-prefixed binary protocol-1
+packets with unchanged native Float32 payloads and integer frame/timing metadata.
+Header integers are little-endian; native sample bytes are not converted because
+both processes run on the same host. Bounds are 64 channels, 4096 frames per
+native packet, 16 preallocated callback queue slots and a transport write queue
+of four maximum-size packets. Unsupported/oversized input fails explicitly;
+there is no resampling, truncation or silent fallback to a competing desktop
+input. This currently limits supported desktop device formats accordingly.
+The callback only enqueues; socket encoding/writes happen on the worker event
+loop every 5 ms, not on the native callback. This adds transport latency and is
+not a hard realtime or latency-equivalence claim.
+
+A slow observer is disconnected when its write budget is exceeded, independently
+of other subscribers. Callback queue loss preserves frame gaps and
+`InputRejectedBefore`; malformed packets, worker loss, native disappearance and
+a five-second delivery timeout terminate the affected desktop input explicitly.
+Unexpected stream destruction now also sets the existing Measurement error state,
+instead of leaving an active source with no stream. Native rate changes are sent
+after queued old-rate packets and before resumed new-rate packets; source
+attachments still terminate on reconfiguration. A reconnect starts a new stream,
+never a claim of uninterrupted recording.
+
+Opening input automatically attaches to the existing worker or launches this
+application's companion. Startup/authentication/open failures surface as input
+errors. An old companion without the bridge capability must be stopped while
+idle and restarted using the new executable; it is not forcibly replaced.
+Initial connection/open is synchronous and bounded; steady-state delivery is
+event-driven. Disconnecting the workspace's status client does not close these
+separate audio subscriptions. Closing a Measurement detaches only its handle;
+closing the last observer releases that device. The idle worker remains available
+until explicit shutdown, which is refused while any input subscription is active.
+
+Subprocess tests cover eight independent observers sharing one synthetic native
+input, the existing desktop registry/analysis byte path, actual rate/depth,
+timing and exact sample bits (including NaN payloads), independent close,
+format conflicts, rate changes, native loss, UI stalls, bounded slow-reader
+isolation, truthful status and shutdown refusal. These are not physical driver,
+generator-duplex, metrological, hardware-duration or worker-recorder acceptance.
+The workspace still has no session recording command; durable worker-owned
+session consumers and their start/stop/recovery state machine are the next step.
 
 ### Existing Measurement source attachment
 
@@ -327,10 +389,9 @@ delivers optional native timing through the same endpoint (see below); the
 archive continues to flag clock uncertainty when UTC is missing.
 The source path still uses synchronization; this is not a
 lock-free/native-callback realtime certification. The attachment is currently a
-C++ integration API, **not an enabled session recorder**. The worker does not
-open inputs. Desktop Measurements now share compatible device inputs through
-the registry above. Worker migration and session lifecycle integration remain
-required before enabling the planned recording UI.
+C++ integration API, **not an enabled session recorder**. Supported desktop inputs
+now use the worker-owned native registry above. Durable worker session consumers
+and session lifecycle integration remain required before enabling the recording UI.
 
 Tests pass the existing `InputDevice` byte callback through the attachment and
 channel/archive consumer, checking unchanged analysis bytes, channel energy,
@@ -737,9 +798,11 @@ switched to this handoff, and no UI measurement start is exposed.
 
 The same application binary supports an internal `--soundlevel-worker` entry
 point that creates a `QCoreApplication` without loading QML, creating windows,
-selecting a graphics backend or opening audio devices. The sound-level workspace
-can explicitly connect to or start this companion. Shared-device capture,
-session commands, login autostart and scheduling are still pending.
+selecting a graphics backend or opening audio devices at startup. Audio plugins
+are initialized lazily on the first authenticated input request. On Windows the
+headless entry point initializes COM for the existing backends. The sound-level
+workspace can explicitly connect to or start this companion; desktop input opens
+also attach/start it. Session commands, login autostart and scheduling remain pending.
 
 The worker holds an exclusive process lock under `soundlevel/worker` in the
 application data directory. A duplicate process exits with code 2 and must not
@@ -751,7 +814,8 @@ The local endpoint name is `ofm-soundlevel-` plus the first 24 hexadecimal
 SHA-256 characters of the canonical worker directory path. Qt provides a
 current-user local socket; it is not an HTTP endpoint and must never be exposed
 through the future browser server. A fresh 256-bit random startup key is written
-atomically to `worker.key` before accepting connections, restricted to its owner
+atomically to `worker.key` after the endpoint is listening and before dispatching
+requests, restricted to its owner
 and never logged. Clients
 must read that key locally and authenticate within five seconds. Local
 administrators or code running as the same user remain outside this trust boundary.
@@ -766,11 +830,12 @@ malformed JSON, oversized frames and authentication failures are rejected;
 there is no permissive fallback. Active connections are capped at 32 and
 queued replies at 64 KiB per connection.
 
-Only authenticated `status` and idle `shutdown` are implemented. Status
-explicitly reports `state: "idle"`, `captureAvailable: false` and zero active
-sessions/devices. A recording request is an unsupported-method error, never a
-successful-looking acknowledgement. Before acquisition is enabled, shutdown
-must be wired to the active-session decision workflow rather than stopping jobs.
+Authenticated methods are `status`, idle `shutdown` and `input-open` (above).
+Status reports `idle` or `observing`, the number of unique device IDs with
+observers, and `inputBridgeAvailable`. `captureAvailable: false` and zero active
+sessions still explicitly mean session recording is unavailable. A recording
+request remains an unsupported-method error. Shutdown refuses active input
+subscriptions; active session acquisition still needs its separate stop workflow.
 
 Independent-process tests cover authentication, ownership, client reconnect
 without worker replacement, key rotation after process loss, malformed and
@@ -786,7 +851,7 @@ first attempts to attach to the existing owner and launches at most one detached
 process per connection attempt if needed. The launch uses the current application
 executable and does not create an unbounded append-only diagnostic file: worker
 diagnostics use standard error, not an evidence archive. A detached launch is not
-proof that initialization succeeded; only authenticated, matching-instance idle
+proof that initialization succeeded; only authenticated, matching-instance
 status enables the connected controls. Launch, authentication, protocol and
 deadline errors are shown in the workspace.
 
@@ -801,8 +866,9 @@ attaches to the same worker instance while it remains alive. **Stop idle
 companion** requires explicit confirmation, refreshes idle status and waits for
 the shutdown acknowledgement. If that acknowledgement is lost, the outcome is
 reported as unknown; the stop intent is not replayed against a replacement
-worker. This is still an idle-only preview, not proof of acquisition surviving
-a UI failure. Active acquisition must introduce the separately planned
+worker. The control client now accepts truthful idle/observing status and disables
+idle shutdown while inputs are active. This is not proof of durable recording
+surviving a UI failure. Session acquisition must introduce the separately planned
 continue/stop workflow before being exposed.
 
 Automated client tests cover attachment, heartbeat, UI destruction, owner

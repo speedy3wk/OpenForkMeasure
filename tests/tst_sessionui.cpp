@@ -188,6 +188,8 @@ private slots:
         QVERIFY(find("stabilityDb")->setProperty("text", "0.05"));
         QVERIFY(find("evidenceReference")->setProperty("text", "External protocol 123"));
         QTRY_VERIFY(find("saveExternalCheck")->property("enabled").toBool());
+        const auto externalStart = QDateTime::fromString(find("observedUtc")->property("text").toString(), Qt::ISODateWithMs);
+        QTRY_VERIFY(QDateTime::currentDateTimeUtc() >= externalStart.addMSecs(1));
         QVERIFY(QMetaObject::invokeMethod(find("saveExternalCheck"), "clicked"));
         QTRY_VERIFY(!find("checkDialog")->property("visible").toBool());
         const auto point = workspace.sessions().first().toMap().value("points").toList().first().toMap();

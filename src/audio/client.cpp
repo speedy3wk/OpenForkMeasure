@@ -79,7 +79,9 @@ void Client::initPlugins()
 #endif
 
 #ifdef USE_ASIO
-    m_plugins.push_back(QSharedPointer<Plugin>(new ASIOPlugin()));
+    // Enumerating ASIO drivers can initialize them; do not touch the desktop's duplex owner.
+    if (QCoreApplication::arguments().value(1) != "--soundlevel-worker")
+        m_plugins.push_back(QSharedPointer<Plugin>(new ASIOPlugin()));
 #endif
 
 #ifdef Q_OS_WINDOWS
@@ -221,6 +223,12 @@ Format Client::deviceInputFormat(const DeviceInfo::Id &id) const
 
 Stream *Client::openInput(const DeviceInfo::Id &id, InputDevice *source, const Format &format)
 {
+    m_inputStarted = true;
+    if (m_inputOpener && workerInputSupported(id)) {
+        return m_inputs.open(id, source, format, [this, id](InputDevice *endpoint, const Format &requested) {
+            return m_inputOpener(id, endpoint, requested);
+        });
+    }
     auto targetPlugin = pluginForDevice(id);
     if (!targetPlugin) {
         return nullptr;
@@ -228,6 +236,23 @@ Stream *Client::openInput(const DeviceInfo::Id &id, InputDevice *source, const F
     return m_inputs.open(id, source, format, [targetPlugin, id](InputDevice *endpoint, const Format &requested) {
         return targetPlugin->open(id, Plugin::Direction::Input, requested, endpoint);
     });
+}
+
+bool Client::workerInputSupported(const DeviceInfo::Id &id) const
+{
+    return std::any_of(m_deviceList.cbegin(), m_deviceList.cend(), [&id](const auto &device) {
+        return device.id() == id && !device.inputChannels().isEmpty() && device.pluginName() != "ASIO";
+    });
+}
+
+bool Client::setInputOpener(const InputOpener &opener)
+{
+    if (m_inputStarted || !opener) {
+        qWarning("The input owner must be configured before opening any audio inputs.");
+        return false;
+    }
+    m_inputOpener = opener;
+    return true;
 }
 
 } // namespace audio

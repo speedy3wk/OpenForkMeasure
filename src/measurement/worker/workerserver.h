@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <memory>
+#include "workerinput.h"
 
 class QLocalSocket;
 class QLockFile;
@@ -25,6 +26,7 @@ public:
     ~WorkerServer() override;
 
     StartResult start();
+    void setInputOpener(const WorkerInputOpener &opener);
     QString lastError() const;
     static QString endpointName(const QString &stateDirectory);
     static QString keyPath(const QString &stateDirectory);
@@ -37,6 +39,7 @@ private:
     {
         QByteArray buffer;
         bool authenticated = false;
+        std::shared_ptr<WorkerInput> input;
     };
 
     void acceptConnections();
@@ -56,9 +59,10 @@ private:
     QHash<QLocalSocket *, Connection> m_connections;
     bool m_started = false;
     bool m_stopping = false;
+    WorkerInputOpener m_inputOpener;
 };
 
-int runMeasurementWorker(int argc, char **argv);
+int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOpener = {});
 
 } // namespace soundlevel
 

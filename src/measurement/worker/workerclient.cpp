@@ -306,10 +306,14 @@ void WorkerClient::handleReply(const QJsonObject &reply)
         m_instanceId = result.value("instanceId").toString();
         send("status");
     } else if (method == "status") {
+        const auto devices = result.value("activeDevices").toInt(-1);
+        const auto state = result.value("state").toString();
         if (result.value("instanceId").toString() != m_instanceId ||
-            result.value("state") != QJsonValue("idle") ||
+            (state != "idle" && state != "observing") || devices < 0 ||
+            result.value("activeDevices") != QJsonValue(devices) ||
+            (state == "idle") != (devices == 0) ||
             result.value("captureAvailable") != QJsonValue(false) ||
-            result.value("activeSessions") != QJsonValue(0) || result.value("activeDevices") != QJsonValue(0)) {
+            result.value("activeSessions") != QJsonValue(0)) {
             fail(tr("The worker returned unsupported or invalid acquisition status."));
             return;
         }
@@ -320,8 +324,15 @@ void WorkerClient::handleReply(const QJsonObject &reply)
         if (!m_wanted)
             return;
         m_heartbeat.start();
-        if (m_shutdownRequested)
-            send("shutdown");
+        if (m_shutdownRequested) {
+            if (devices != 0) {
+                m_shutdownRequested = false;
+                m_lastError = tr("Close active audio input subscriptions before idle shutdown.");
+                emit lastErrorChanged();
+            } else {
+                send("shutdown");
+            }
+        }
     } else if (method == "shutdown") {
         if (result.value("stopping") != QJsonValue(true)) {
             fail(tr("The worker did not confirm idle shutdown."));

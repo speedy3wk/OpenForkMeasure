@@ -52,6 +52,9 @@ public:
 
     Format deviceInputFormat(const DeviceInfo::Id &id) const;
     Stream *openInput(const DeviceInfo::Id &id, InputDevice *source, const Format &format);
+    using InputOpener = std::function<Stream *(const QString &, InputDevice *, const Format &)>;
+    bool setInputOpener(const InputOpener &opener);
+    bool workerInputSupported(const DeviceInfo::Id &id) const;
 
 private:
     explicit Client();
@@ -64,6 +67,8 @@ private:
     QList<QSharedPointer<Plugin>> m_plugins;
     DeviceInfo::List m_deviceList;
     InputStreamRegistry m_inputs;
+    InputOpener m_inputOpener;
+    bool m_inputStarted = false;
 
 signals:
     void deviceListChanged();

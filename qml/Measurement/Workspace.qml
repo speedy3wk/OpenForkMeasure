@@ -71,7 +71,7 @@ ApplicationWindow {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("Setup preview: jobs, individual preparations and check observations are saved locally. Preparation evidence can be exported as draft PDF + JSON. Audio capture and completed measurement reports are not connected. No compliance assessment is performed.")
+            text: qsTr("Setup preview: jobs, individual preparations and check observations are saved locally. Preparation evidence can be exported as draft PDF + JSON. Session recording and completed measurement reports are not connected. No compliance assessment is performed.")
         }
         Label {
             Layout.fillWidth: true

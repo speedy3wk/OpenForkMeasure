@@ -13,7 +13,9 @@ Frame {
         case "disconnected": return qsTr("Disconnected");
         case "connecting": return qsTr("Connecting");
         case "authenticating": return qsTr("Authenticating");
-        case "ready": return qsTr("Connected / idle");
+        case "ready": return worker.status.activeDevices > 0 ?
+                                qsTr("Connected / %1 input devices").arg(worker.status.activeDevices) :
+                                qsTr("Connected / idle");
         case "reconnecting": return qsTr("Connection lost / reconnecting");
         case "error": return qsTr("Connection error");
         default: return qsTr("Unknown state");
@@ -32,7 +34,7 @@ Frame {
         }
         Label {
             Layout.fillWidth: true
-            text: qsTr("The companion is a separate process shared by all windows. Audio capture is not available yet. Disconnecting or closing the UI leaves the companion running.")
+            text: qsTr("Desktop OSM inputs share native capture in this process. Disconnecting this status view does not stop audio inputs. Measurement session recording is not available yet; the companion remains running when the UI disconnects.")
             wrapMode: Text.WordWrap
         }
         Flow {
@@ -56,7 +58,7 @@ Frame {
             Button {
                 objectName: "stopCompanion"
                 text: qsTr("Stop idle companion")
-                enabled: companion.worker.connectionState === "ready"
+                enabled: companion.worker.connectionState === "ready" && companion.worker.status.activeDevices === 0
                 onClicked: stopDialog.open()
             }
         }
@@ -97,7 +99,7 @@ Frame {
             width: parent.width
             Label {
                 Layout.fillWidth: true
-                text: qsTr("This stops the shared idle companion for every window. The UI will remain open. No audio acquisition is available in this preview.")
+                text: qsTr("This stops the shared idle companion for every window. The UI will remain open. Active audio input subscriptions prevent shutdown.")
                 wrapMode: Text.WordWrap
             }
             RowLayout {
@@ -109,7 +111,7 @@ Frame {
                 Button {
                     objectName: "confirmStopCompanion"
                     text: qsTr("Stop idle companion")
-                    enabled: companion.worker.connectionState === "ready"
+                    enabled: companion.worker.connectionState === "ready" && companion.worker.status.activeDevices === 0
                     onClicked: stopDialog.accept()
                 }
             }

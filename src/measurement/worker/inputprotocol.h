@@ -1,0 +1,31 @@
+#ifndef SOUNDLEVEL_INPUTPROTOCOL_H
+#define SOUNDLEVEL_INPUTPROTOCOL_H
+
+#include <QByteArray>
+#include <QString>
+#include "measurement/capture/sampleblockqueue.h"
+
+namespace soundlevel::inputprotocol {
+
+constexpr quint32 MaximumChannels = 64;
+constexpr quint32 MaximumFrames = 4096;
+constexpr quint32 MaximumPayload = MaximumChannels * MaximumFrames * sizeof(float) + 64;
+constexpr qint64 MaximumQueuedBytes = 4 * (MaximumPayload + 4);
+enum class Type : quint32 { Samples = 1, Rate = 2 };
+
+struct Message
+{
+    Type type = Type::Samples;
+    SampleBlock block;
+    quint32 sampleRate = 0;
+};
+
+QByteArray samples(const SampleBlock &block);
+QByteArray rate(quint32 sampleRate);
+// Zero means incomplete; negative means invalid. The prefix is not consumed here.
+qint64 messageSize(const QByteArray &buffer, QString &error);
+bool decode(const QByteArray &message, Message &decoded, QString &error);
+
+} // namespace soundlevel::inputprotocol
+
+#endif
