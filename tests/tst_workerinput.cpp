@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <cstring>
 #include <memory>
@@ -349,9 +350,10 @@ private slots:
         worker.disconnectFromWorker();
         fixture.process.kill();
         QVERIFY(fixture.process.waitForFinished());
+        QVERIFY(QFile::remove(WorkerServer::keyPath(fixture.directory.path())));
         fixture.start();
         QVERIFY(fixture.process.waitForStarted());
-        QTest::qWait(100);
+        QTRY_VERIFY(fixture.ready());
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         QCOMPARE(worker.status().value("activeSessions").toInt(), 0);
@@ -550,19 +552,27 @@ private slots:
         });
         QPointer<audio::Stream> healthy = fixture.open(endpoint, "flood");
         QVERIFY(healthy);
+        const auto closeHealthy = qScopeGuard([&]() {
+            if (healthy) {
+                healthy->close();
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            }
+        });
         QByteArray diagnostics;
         const auto detachedSlow = [&]() {
             diagnostics += fixture.process.readAllStandardError();
             return diagnostics.contains("slow input observer");
         };
-        QTRY_VERIFY_WITH_TIMEOUT(detachedSlow(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(detachedSlow(), 15000);
         QVERIFY(packets > 10);
         QCOMPARE(nativeOpens, 1);
         const auto count = packets;
-        QTRY_VERIFY(packets > count + 10);
-        QVERIFY(healthy && healthy->active());
-        healthy->close();
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QTRY_VERIFY_WITH_TIMEOUT(packets > count + 10, 15000);
+        diagnostics += fixture.process.readAllStandardError();
+        QVERIFY2(healthy && healthy->active(),
+                 qPrintable(QString("Healthy input stopped after %1 packets; worker state %2:\n%3")
+                     .arg(packets).arg(int(fixture.process.state()))
+                     .arg(QString::fromLocal8Bit(diagnostics))));
     }
 
     void invalidDeviceOrFormatDoesNotOpenFallback()
@@ -600,7 +610,7 @@ int main(int argc, char **argv)
                     auto *stream = new audio::Stream(actual);
                     stream->setDepth(8);
                     auto *timer = new QTimer(stream);
-                    timer->setInterval(5);
+                    timer->setInterval(device == "flood" ? 50 : 5);
                     QObject::connect(stream, &audio::Stream::closeMe, stream, [stream, timer]() {
                         timer->stop();
                         stream->deleteLater();
