@@ -233,8 +233,32 @@ writes, queue-loss flag composition, native-position discontinuity and binary
 archive timing readback. macOS tests also exercise the real host-time conversion
 and native validity/position boundaries. They do not establish device latency,
 physical input continuity, timestamp accuracy or long-duration performance.
-WASAPI/ASIO/ALSA/iOS timing transport and backend error provenance remain pending;
-their byte-only paths continue to report timing as unavailable.
+ASIO/ALSA/iOS timing transport and complete backend error provenance remain
+pending; their byte-only paths continue to report timing as unavailable.
+
+### Native timing and silent packets on Windows
+
+The existing WASAPI input now requests device position and QPC position from
+`IAudioCaptureClient::GetBuffer`. QPC is already expressed in 100-nanosecond
+units by this API, not raw counter ticks; conversion to signed nanoseconds is
+range-checked. `TIMESTAMP_ERROR` leaves both position outputs unavailable and
+sets the error flag. `DATA_DISCONTINUITY` is forwarded independently. No UTC
+mapping is claimed.
+
+Every available packet is drained before the next event wait. A native
+`SILENT` packet delivers the actual number of zero-valued Float32 frames to
+the same input/analysis endpoint instead of silently omitting that time.
+The zero buffer is allocated once, bounded by the negotiated capture-buffer
+size, not allocated per packet. Invalid packet size/missing non-silent data
+and native get/release errors are logged and stop the input loop; cleanup
+destroys the source stream rather than silently continuing after an error.
+
+Portable tests cover 100-nanosecond conversion and its exact overflow boundary,
+timestamp-error/discontinuity flags, and synthetic timed silence through the
+existing input, analysis callback and archive readback. The Windows-specific
+capture loop additionally requires hosted compilation and physical-device
+validation; a successful CI build is not a hardware continuity test.
+API semantics: [Microsoft GetBuffer documentation](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudiocaptureclient-getbuffer).
 
 ### Draining an attached source to its archive
 

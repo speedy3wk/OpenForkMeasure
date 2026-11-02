@@ -12,6 +12,7 @@
 #include "measurement/capture/sourcecapture.h"
 #include "measurement/capture/blockenergywriter.h"
 #include "measurement/capture/sourcearchiveconsumer.h"
+#include "audio/plugins/wasapiinputtiming.h"
 #ifdef Q_OS_MACOS
 #include "audio/plugins/coreaudiotiming.h"
 #endif
@@ -40,6 +41,75 @@ class SourceCaptureTest : public QObject
     Q_OBJECT
 
 private slots:
+    void wasapiTimingConvertsDocumented100nsUnitsWithoutInventingUtc()
+    {
+        const auto timing = audio::wasapiInputTiming(48000, 123456789, false, false);
+        QCOMPARE(timing.devicePosition, quint64(48000));
+        QCOMPARE(timing.monotonicStartNs, qint64(12345678900));
+        QCOMPARE(timing.flags, quint32(audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid));
+        QCOMPARE(timing.utcStartMs, qint64(0));
+        const auto discontinuous = audio::wasapiInputTiming(48000, 123456789, true, false);
+        QVERIFY(discontinuous.flags & audio::InputTiming::DeviceDiscontinuity);
+        QCOMPARE(discontinuous.devicePosition, quint64(48000));
+        const auto unreliable = audio::wasapiInputTiming(48000, 123456789, true, true);
+        QCOMPARE(unreliable.flags, quint32(audio::InputTiming::DeviceDiscontinuity | audio::InputTiming::TimestampError));
+        QCOMPARE(unreliable.devicePosition, quint64(0));
+        QCOMPARE(unreliable.monotonicStartNs, qint64(0));
+    }
+
+    void wasapiMonotonicConversionChecksExactOverflowBoundary()
+    {
+        const auto maximum = std::uint64_t(std::numeric_limits<qint64>::max()) / 100;
+        const auto valid = audio::wasapiInputTiming(1, maximum, false, false);
+        QVERIFY(valid.flags & audio::InputTiming::MonotonicTimeValid);
+        QCOMPARE(valid.monotonicStartNs, qint64(maximum * 100));
+        for (const auto value : {maximum + 1, std::numeric_limits<std::uint64_t>::max()}) {
+            const auto overflow = audio::wasapiInputTiming(1, value, false, false);
+            QVERIFY(overflow.flags & audio::InputTiming::TimestampError);
+            QVERIFY(!(overflow.flags & audio::InputTiming::MonotonicTimeValid));
+            QVERIFY(overflow.flags & audio::InputTiming::DevicePositionValid);
+            QCOMPARE(overflow.monotonicStartNs, qint64(0));
+        }
+    }
+
+    void timedSilencePreservesDurationBetweenNonSilentPackets()
+    {
+        QTemporaryDir directory;
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 2, 4);
+        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        QVERIFY(archive.open());
+        SourceArchiveConsumer consumer(capture, archive);
+        InputDevice input(nullptr);
+        int analysisFrames = 0;
+        input.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &timing) {
+            capture->accept(bytes, count, timing);
+        });
+        input.setCallback([&](const char *, qint64 count) { analysisFrames += count / (2 * sizeof(float)); });
+        QVERIFY(input.open(QIODevice::WriteOnly | QIODevice::Unbuffered));
+        const float samples[] = {0, 0.25f, 0, -0.5f};
+        const float silence[] = {0, 0, 0, 0};
+        for (quint64 index = 0; index < 3; ++index) {
+            const auto timing = audio::wasapiInputTiming(2 * index, 1000000 + index * 417, false, false);
+            const auto *bytes = reinterpret_cast<const char *>(index == 1 ? silence : samples);
+            QCOMPARE(input.writePacket(bytes, sizeof(samples), timing), qint64(sizeof(samples)));
+        }
+        capture->finish(SourceCapture::State::Stopped);
+        QVERIFY(consumer.drain());
+        QVERIFY(consumer.status().inputComplete);
+        QCOMPARE(analysisFrames, 6);
+        QCOMPARE(consumer.status().committedLevels.levels.energy.sampleCount, std::size_t(6));
+        QCOMPARE(consumer.status().committedLevels.levels.energy.sumSquaredFullScale, 0.625);
+        TimeSeriesChunk read;
+        QString error;
+        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), read, error));
+        QCOMPARE(read.intervals.size(), 3);
+        QCOMPARE(read.intervals[1].firstSample, quint64(2));
+        QCOMPARE(read.intervals[1].sampleCount, quint64(2));
+        QCOMPARE(read.intervals[1].sumSquaredFullScale, 0.0);
+        QVERIFY(read.intervals[1].zTimeResponseAvailable);
+        QVERIFY(read.intervals.last().zTimeResponseAvailable);
+    }
+
     void packetTimingAndLegacyAnalysisShareTheSameUnchangedBytes()
     {
         QTemporaryDir directory;

@@ -18,6 +18,9 @@
 
 #include <initguid.h>
 #include "wasapi.h"
+#include "wasapiinputtiming.h"
+#include "../../inputdevice.h"
+#include <vector>
 #include <comdef.h>
 #include <Audioclient.h>
 #include <endpointvolume.h>
@@ -336,25 +339,53 @@ Stream *WasapiPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mo
         endpoint->open(QIODevice::WriteOnly);
         stream = new Stream(streamFormat);
 
+        std::vector<float> silence(std::size_t(bufferSizeInFrames) * streamFormat.channelCount, 0.0f);
         QThread *audioEndpointThread = QThread::create(
-        [stream, captureClient, endpoint, streamReadyEvent, client, bytesPerFrame]() {
+        [stream, captureClient, endpoint, streamReadyEvent, client, bytesPerFrame,
+         bufferSizeInFrames, silence = std::move(silence)]() {
             BYTE *data;
             UINT32 availableFramesCount;
             DWORD flags;
 
             while (endpoint->isOpen() && (WaitForSingleObject(streamReadyEvent, 1000) == WAIT_OBJECT_0)) {
-                checkStatus(captureClient->GetNextPacketSize(&availableFramesCount), "GetNextPacketSize");
-                if (availableFramesCount == 0) {
-                    continue;
-                }
-                if (checkStatus(captureClient->GetBuffer(&data, &availableFramesCount, &flags, NULL, NULL), "GetBuffer")) {
-                    if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
-                        endpoint->write(reinterpret_cast<char *>(data), availableFramesCount * bytesPerFrame);
+                bool failed = false;
+                while (endpoint->isOpen()) {
+                    if (!checkStatus(captureClient->GetNextPacketSize(&availableFramesCount), "GetNextPacketSize")) {
+                        failed = true;
+                        break;
                     }
-                    checkStatus(captureClient->ReleaseBuffer(availableFramesCount), "ReleaseBuffer");
+                    if (availableFramesCount == 0)
+                        break;
+                    UINT64 devicePosition = 0, qpc100ns = 0;
+                    if (!checkStatus(captureClient->GetBuffer(&data, &availableFramesCount, &flags,
+                                                             &devicePosition, &qpc100ns), "GetBuffer")) {
+                        failed = true;
+                        break;
+                    }
+                    const auto timing = wasapiInputTiming(devicePosition, qpc100ns,
+                        (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0,
+                        (flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR) != 0);
+                    if (availableFramesCount > bufferSizeInFrames ||
+                        (!(flags & AUDCLNT_BUFFERFLAGS_SILENT) && availableFramesCount != 0 && !data)) {
+                        qCritical() << "Invalid WASAPI capture packet size or missing sample buffer.";
+                        failed = true;
+                    } else if (availableFramesCount != 0) {
+                        const auto *bytes = (flags & AUDCLNT_BUFFERFLAGS_SILENT) ?
+                            reinterpret_cast<const char *>(silence.data()) : reinterpret_cast<const char *>(data);
+                        const auto size = qint64(availableFramesCount) * bytesPerFrame;
+                        if (auto *input = qobject_cast<InputDevice *>(endpoint))
+                            input->writePacket(bytes, size, timing);
+                        else
+                            endpoint->write(bytes, size);
+                    }
+                    if (!checkStatus(captureClient->ReleaseBuffer(availableFramesCount), "ReleaseBuffer"))
+                        failed = true;
+                    if (failed)
+                        break;
+                    QCoreApplication::processEvents();
                 }
-
-                QCoreApplication::processEvents();
+                if (failed)
+                    break;
             }
             checkStatus(client->Stop(), "stop client");
             CloseHandle(streamReadyEvent);
