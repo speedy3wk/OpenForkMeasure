@@ -184,6 +184,51 @@ This is not a realtime performance, hardware-capture, thread-sanitizer or
 30-day endurance certification. Existing audio backends have not yet been
 switched to this handoff, and no UI measurement start is exposed.
 
+### Headless companion transport
+
+The same application binary supports an internal `--soundlevel-worker` entry
+point that creates a `QCoreApplication` without loading QML, creating windows,
+selecting a graphics backend or opening audio devices. The desktop does not
+launch this companion automatically yet: shared-device capture, session commands
+and UI reconnect/startup integration are still pending.
+
+The worker holds an exclusive process lock under `soundlevel/worker` in the
+application data directory. A duplicate process exits with code 2 and must not
+remove the active owner's endpoint or replace its key. A restart after process
+loss acquires the stale lock and rotates the key. It does not claim that any
+measurement survived or recovered continuously.
+
+The local endpoint name is `ofm-soundlevel-` plus the first 24 hexadecimal
+SHA-256 characters of the canonical worker directory path. Qt provides a
+current-user local socket; it is not an HTTP endpoint and must never be exposed
+through the future browser server. A fresh 256-bit random startup key is written
+atomically to `worker.key`, restricted to its owner and never logged. Clients
+must read that key locally and authenticate within five seconds. Local
+administrators or code running as the same user remain outside this trust boundary.
+Windows ACL/deployment behavior still needs native validation.
+
+Protocol 1 uses newline-delimited UTF-8 JSON objects, at most 8192 bytes per
+request, with `protocol: 1`, a nonempty string `id` (at most 128 characters),
+and a string `method`. The first method is `authenticate` with the hex key in
+`token`. Replies echo `protocol` and `id` and contain either `result` or an
+explicit `error` object with `code` and `message`. Unsupported versions/methods,
+malformed JSON, oversized frames and authentication failures are rejected;
+there is no permissive fallback. Active connections are capped at 32 and
+queued replies at 64 KiB per connection.
+
+Only authenticated `status` and idle `shutdown` are implemented. Status
+explicitly reports `state: "idle"`, `captureAvailable: false` and zero active
+sessions/devices. A recording request is an unsupported-method error, never a
+successful-looking acknowledgement. Before acquisition is enabled, shutdown
+must be wired to the active-session decision workflow rather than stopping jobs.
+
+Independent-process tests cover authentication, ownership, client reconnect
+without worker replacement, key rotation after process loss, malformed and
+fragmented requests, pipelined IDs, connection deadlines and slow-reader
+backpressure. They pass with address/undefined sanitizers. The actual macOS app
+binary was also launched headlessly and checked through authentication,
+truthful idle status and graceful shutdown; the temporary process was stopped.
+
 ## Qt 6.12 macOS validation
 
 The Metal build was compiled and launched with Qt 6.12.0 and Xcode 27.2 on

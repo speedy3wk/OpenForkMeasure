@@ -70,8 +70,16 @@ add_executable(tst_blockenergywriter
 target_include_directories(tst_blockenergywriter PRIVATE ../src)
 target_link_libraries(tst_blockenergywriter PRIVATE Qt6::Core Qt6::Test)
 
+add_executable(tst_measurementworker
+    tst_measurementworker.cpp
+    ../src/measurement/worker/workerserver.cpp
+    ../src/measurement/worker/workerserver.h
+)
+target_include_directories(tst_measurementworker PRIVATE ../src)
+target_link_libraries(tst_measurementworker PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
-    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter)
+    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_measurementworker)
         target_compile_options(${test_target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(${test_target} PRIVATE -fsanitize=address,undefined)
     endforeach()
@@ -84,6 +92,7 @@ add_test(NAME sessionui COMMAND tst_sessionui)
 add_test(NAME timeseriesarchive COMMAND tst_timeseriesarchive)
 add_test(NAME sampleblockqueue COMMAND tst_sampleblockqueue)
 add_test(NAME blockenergywriter COMMAND tst_blockenergywriter)
+add_test(NAME measurementworker COMMAND tst_measurementworker)
 set_tests_properties(sessionui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )

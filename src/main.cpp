@@ -25,6 +25,7 @@
 #include <QDir>
 #include <QStandardPaths>
 #include "measurement/workspace.h"
+#include "measurement/worker/workerserver.h"
 #include "common/settings.h"
 #include "common/logger.h"
 #include "common/notifier.h"
@@ -58,6 +59,9 @@
 
 int main(int argc, char *argv[])
 {
+    if (argc > 1 && QByteArray(argv[1]) == "--soundlevel-worker")
+        return soundlevel::runMeasurementWorker(argc, argv);
+
     QElapsedTimer startupTimer;
     startupTimer.start();
     qInstallMessageHandler(logger::messageHandler);

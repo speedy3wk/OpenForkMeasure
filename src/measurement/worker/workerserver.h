@@ -1,0 +1,65 @@
+#ifndef SOUNDLEVEL_WORKERSERVER_H
+#define SOUNDLEVEL_WORKERSERVER_H
+
+#include <QObject>
+#include <QHash>
+#include <QJsonObject>
+#include <QLocalServer>
+#include <memory>
+
+class QLocalSocket;
+class QLockFile;
+
+namespace soundlevel {
+
+class WorkerServer : public QObject
+{
+    Q_OBJECT
+
+public:
+    enum class StartResult { Started, AlreadyRunning, Failed };
+    static constexpr int ProtocolVersion = 1;
+    static constexpr int MaximumRequestBytes = 8192;
+
+    explicit WorkerServer(const QString &stateDirectory, QObject *parent = nullptr);
+    ~WorkerServer() override;
+
+    StartResult start();
+    QString lastError() const;
+    static QString endpointName(const QString &stateDirectory);
+    static QString keyPath(const QString &stateDirectory);
+
+signals:
+    void shutdownRequested();
+
+private:
+    struct Connection
+    {
+        QByteArray buffer;
+        bool authenticated = false;
+    };
+
+    void acceptConnections();
+    void readRequests(QLocalSocket *socket);
+    void dispatch(QLocalSocket *socket, const QJsonObject &request);
+    bool reply(QLocalSocket *socket, const QString &id, const QJsonObject &result);
+    void reject(QLocalSocket *socket, const QString &id, const QString &code, const QString &message);
+    StartResult fail(const QString &message);
+
+    QString m_directory;
+    QString m_lastError;
+    QString m_instanceId;
+    QString m_startedUtc;
+    QByteArray m_token;
+    QLocalServer m_server;
+    std::unique_ptr<QLockFile> m_lock;
+    QHash<QLocalSocket *, Connection> m_connections;
+    bool m_started = false;
+    bool m_stopping = false;
+};
+
+int runMeasurementWorker(int argc, char **argv);
+
+} // namespace soundlevel
+
+#endif
