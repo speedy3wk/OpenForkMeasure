@@ -56,6 +56,9 @@ Thumbs.db
 *.vcxproj
 *vcxproj.*
 
+# Visual Studio Code settings directory
+.vscode/
+
 #XCode
 *.xcodeproj
 /xcode/
