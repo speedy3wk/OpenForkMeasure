@@ -419,11 +419,13 @@ void Measurement::setActive(bool newActive)
 }
 void Measurement::setError()
 {
-    invalidateSourceCapture();
-    Abstract::Source::setActive(false);
-    m_error = true;
-    m_levelMeters.reset();
-    m_input.close();
+    {
+        std::lock_guard<std::mutex> guard(m_dataMutex);
+        Abstract::Source::setActive(false);
+        m_error = true;
+        m_levelMeters.reset();
+    }
+    updateAudio();
     emit errorChanged(m_error);
     emit levelChanged();
     emit referenceLevelChanged();
@@ -820,7 +822,6 @@ void Measurement::updateAudio()
     }
 
     if (oldStream) {
-        m_input.close();
         oldStream->disconnect(this);
         oldStream->close();
     }
@@ -855,8 +856,6 @@ void Measurement::updateAudio()
             std::lock_guard<std::mutex> guard(m_dataMutex);
             m_audioStream = audioStream;
         }
-        if (sampleRate() != audioStream->format().sampleRate)
-            onSampleRateChanged();
         emit audioFormatChanged();
     }
 }
