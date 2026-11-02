@@ -49,6 +49,77 @@ class BlockEnergyWriterTest : public QObject
     Q_OBJECT
 
 private slots:
+    void continuousLevelsMatchDirectDspAcrossChannelsAndArchiveFlushes()
+    {
+        QTemporaryDir directory;
+        const auto configuration = format();
+        TimeSeriesArchive archive(directory.path(), configuration);
+        QVERIFY(archive.open());
+        BlockEnergyWriter writer(archive, 1, 2, 3);
+        ZLevelDetector expected(configuration.sampleRate, configuration.pascalsPerFullScale);
+        std::vector<float> selected;
+        quint64 nextFrame = 0;
+        for (std::size_t part = 0; part < 23; ++part) {
+            SampleBlock value = block(nextFrame);
+            value.frameCount = 101 + part * 31;
+            value.interleaved.resize(value.frameCount * 2);
+            for (std::size_t frame = 0; frame < value.frameCount; ++frame) {
+                const auto sample = static_cast<float>(0.5 * std::sin((nextFrame + frame) * 0.13));
+                value.interleaved[frame * 2] = std::numeric_limits<float>::quiet_NaN();
+                value.interleaved[frame * 2 + 1] = sample;
+                selected.push_back(sample);
+            }
+            QVERIFY(writer.bufferBlock(value));
+            nextFrame += value.frameCount;
+            const auto live = writer.bufferedInputLevels();
+            QCOMPARE(live.nextFrame, nextFrame);
+            QCOMPARE(live.levels.energy.sampleCount, selected.size());
+            QVERIFY(live.levels.valid);
+            if (part % 5 == 0) {
+                QVERIFY(writer.flush());
+                QCOMPARE(writer.committedInputLevels().nextFrame, nextFrame);
+                QCOMPARE(writer.committedInputLevels().levels.fastDb, live.levels.fastDb);
+            }
+        }
+        expected.addSamples(selected.data(), selected.size());
+        QVERIFY(writer.flush());
+        const auto actual = writer.committedInputLevels().levels;
+        const auto direct = expected.result();
+        QCOMPARE(actual.fastDb, direct.fastDb);
+        QCOMPARE(actual.slowDb, direct.slowDb);
+        QCOMPARE(actual.fastMaximumDb, direct.fastMaximumDb);
+        QCOMPARE(actual.slowMaximumDb, direct.slowMaximumDb);
+        QCOMPARE(actual.energy.leqDb, direct.energy.leqDb);
+        QCOMPARE(actual.energy.invalidSampleCount, std::size_t(0));
+        QCOMPARE(writer.committedInputLevels().nextFrame, archive.recovery().nextSample);
+        double storedEnergy = 0.0;
+        quint64 storedSamples = 0;
+        for (quint64 index = 0; index < archive.recovery().chunkCount; ++index) {
+            for (const auto &interval : readChunk(directory.path(), index).intervals) {
+                storedEnergy += interval.sumSquaredFullScale;
+                storedSamples += interval.sampleCount;
+            }
+        }
+        QCOMPARE(storedSamples, quint64(selected.size()));
+        QVERIFY(std::abs(storedEnergy - actual.energy.sumSquaredFullScale) <
+                1.0e-12 * actual.energy.sumSquaredFullScale);
+    }
+
+    void timingUncertaintyAloneDoesNotInventMissingSampleEnergy()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        BlockEnergyWriter writer(archive, 0, 2);
+        auto value = block(0);
+        value.timing.flags = SampleTiming::TimestampError;
+        QVERIFY(writer.bufferBlock(value));
+        QVERIFY(writer.bufferedInputLevels().levels.valid);
+        QVERIFY(writer.flush());
+        QCOMPARE(readChunk(directory.path()).intervals.first().quality, quint32(EnergyInterval::ClockUncertain));
+        QCOMPARE(writer.committedInputLevels().levels.energy.sampleCount, std::size_t(2));
+    }
+
     void callbackQueueToChannelEnergyToVerifiedArchive()
     {
         QTemporaryDir directory;
@@ -69,10 +140,17 @@ private slots:
         QVERIFY(writer.bufferBlock(samples));
         QCOMPARE(writer.bufferedIntervals(), 3);
         QCOMPARE(archive.recovery().chunkCount, 0);
+        QCOMPARE(writer.bufferedInputLevels().nextFrame, quint64(8));
+        QVERIFY(!writer.bufferedInputLevels().levels.valid);
+        QVERIFY(std::isnan(writer.bufferedInputLevels().levels.fastDb));
+        QCOMPARE(writer.committedInputLevels().nextFrame, quint64(0));
+        QVERIFY(!writer.committedInputLevels().levels.valid);
         QVERIFY(writer.flush());
         QCOMPARE(writer.bufferedIntervals(), 0);
         QCOMPARE(archive.recovery().nextSample, 8);
         QCOMPARE(archive.recovery().missingSamples, 2);
+        QCOMPARE(writer.committedInputLevels().nextFrame, quint64(8));
+        QVERIFY(!writer.committedInputLevels().levels.valid);
         const auto chunk = readChunk(directory.path());
         double energy = 0;
         quint64 frames = 0;
@@ -99,14 +177,23 @@ private slots:
         BlockEnergyWriter writer(archive, 0, 2, 2);
         QVERIFY(writer.bufferBlock(block(0)));
         QVERIFY(writer.bufferBlock(block(2)));
+        QCOMPARE(writer.bufferedInputLevels().nextFrame, quint64(4));
+        QVERIFY(writer.bufferedInputLevels().levels.valid);
+        QCOMPARE(writer.committedInputLevels().nextFrame, quint64(0));
         QCOMPARE(writer.bufferedIntervals(), 2);
         QCOMPARE(archive.recovery().nextSample, 0);
         QVERIFY(writer.bufferBlock(block(4)));
         QCOMPARE(writer.bufferedIntervals(), 1);
         QCOMPARE(archive.recovery().nextSample, 4);
+        QCOMPARE(writer.committedInputLevels().nextFrame, quint64(4));
+        QCOMPARE(writer.committedInputLevels().levels.energy.sampleCount, std::size_t(4));
+        QCOMPARE(writer.bufferedInputLevels().nextFrame, quint64(6));
+        QCOMPARE(writer.bufferedInputLevels().levels.energy.sampleCount, std::size_t(6));
         QCOMPARE(readChunk(directory.path()).intervals.size(), 2);
         QVERIFY(writer.flush());
         QCOMPARE(archive.recovery().nextSample, 6);
+        QCOMPARE(writer.committedInputLevels().nextFrame, quint64(6));
+        QCOMPARE(writer.committedInputLevels().levels.fastDb, writer.bufferedInputLevels().levels.fastDb);
         QCOMPARE(readChunk(directory.path(), 1).intervals.size(), 1);
         QCOMPARE(readChunk(directory.path()).intervals.first().sumSquaredFullScale, 0.125);
     }
@@ -154,6 +241,9 @@ private slots:
         QCOMPARE(interval.clippedSampleCount, 1);
         QCOMPARE(interval.sumSquaredFullScale, 1.25);
         QCOMPARE(interval.peakFullScale, 1.0);
+        QVERIFY(!writer.committedInputLevels().levels.valid);
+        QVERIFY(std::isnan(writer.committedInputLevels().levels.fastDb));
+        QCOMPARE(writer.committedInputLevels().levels.energy.invalidSampleCount, std::size_t(2));
     }
 
     void missingTimingAndNativePositionJumpsAreNeverPresentedAsContinuous()
@@ -166,6 +256,7 @@ private slots:
         auto jump = block(2);
         jump.timing.devicePosition = 200;
         QVERIFY(writer.bufferBlock(jump));
+        QVERIFY(!writer.bufferedInputLevels().levels.valid);
         auto unknown = block(4);
         unknown.timing = {};
         QVERIFY(writer.bufferBlock(unknown));
@@ -188,16 +279,27 @@ private slots:
         QVERIFY(archive.open());
         BlockEnergyWriter writer(archive, 0, 2, 1);
         QVERIFY(writer.bufferBlock(block(0)));
+        const auto firstLevels = writer.bufferedInputLevels();
         QVERIFY(QDir().rename(path, moved));
         QVERIFY(!writer.bufferBlock(block(2)));
         QVERIFY(!writer.lastError().isEmpty());
         QCOMPARE(writer.bufferedIntervals(), 1);
         QCOMPARE(archive.recovery().chunkCount, 0);
+        QCOMPARE(writer.committedInputLevels().nextFrame, quint64(0));
+        QCOMPARE(writer.bufferedInputLevels().nextFrame, firstLevels.nextFrame);
+        QCOMPARE(writer.bufferedInputLevels().levels.fastDb, firstLevels.levels.fastDb);
         QVERIFY(QDir().rename(moved, path));
         QVERIFY(writer.bufferBlock(block(2)));
         QCOMPARE(archive.recovery().nextSample, 2);
+        QCOMPARE(writer.committedInputLevels().nextFrame, quint64(2));
+        QCOMPARE(writer.committedInputLevels().levels.fastDb, firstLevels.levels.fastDb);
+        QCOMPARE(writer.bufferedInputLevels().levels.energy.sampleCount, std::size_t(4));
         QVERIFY(writer.flush());
         QCOMPARE(archive.recovery().nextSample, 4);
+        ZLevelDetector expected(48000, 2.0);
+        const float samples[] = {0.25f, 0.25f, 0.25f, 0.25f};
+        expected.addSamples(samples, 4);
+        QCOMPARE(writer.committedInputLevels().levels.fastDb, expected.result().fastDb);
     }
 
     void recoveredArchiveCannotImplyUnprovenRuntimeContinuity()
@@ -214,12 +316,17 @@ private slots:
         TimeSeriesArchive reopened(directory.path(), configuration);
         QVERIFY(reopened.open());
         BlockEnergyWriter writer(reopened, 0, 2);
+        QCOMPARE(writer.committedInputLevels().nextFrame, quint64(2));
+        QVERIFY(!writer.committedInputLevels().levels.valid);
+        QVERIFY(std::isnan(writer.committedInputLevels().levels.fastDb));
         QVERIFY(!writer.bufferBlock(block(0)));
         QVERIFY(writer.bufferBlock(block(2)));
         QVERIFY(writer.flush());
         const auto interval = readChunk(directory.path(), 1).intervals.first();
         QVERIFY(interval.quality & EnergyInterval::ClockUncertain);
         QVERIFY(interval.quality & EnergyInterval::DeviceDiscontinuity);
+        QVERIFY(!writer.committedInputLevels().levels.valid);
+        QCOMPARE(writer.committedInputLevels().levels.energy.sampleCount, std::size_t(2));
     }
 
     void requiresAnOpenedArchiveAndValidChannelConfiguration()

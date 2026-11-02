@@ -77,6 +77,7 @@ add_executable(tst_blockenergywriter
     ../src/measurement/capture/blockenergywriter.cpp
     ../src/measurement/capture/sampleblockqueue.cpp
     ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/measurement/dsp/zleveldetector.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
 )
 target_include_directories(tst_blockenergywriter PRIVATE ../src)

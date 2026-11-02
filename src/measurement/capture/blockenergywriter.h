@@ -3,9 +3,16 @@
 
 #include "sampleblockqueue.h"
 #include "measurement/dsp/energyaccumulator.h"
+#include "measurement/dsp/zleveldetector.h"
 #include "measurement/storage/timeseriesarchive.h"
 
 namespace soundlevel {
+
+struct InputLevelSnapshot
+{
+    quint64 nextFrame;
+    ZLevelResult levels;
+};
 
 class BlockEnergyWriter
 {
@@ -21,6 +28,9 @@ public:
     bool flush();
     qsizetype bufferedIntervals() const;
     QString lastError() const;
+    InputLevelSnapshot bufferedInputLevels() const;
+    // Runtime summary of committed inputs, not time-weighted values stored in schema 1.
+    InputLevelSnapshot committedInputLevels() const;
 
 private:
     bool fail(const QString &message);
@@ -30,9 +40,11 @@ private:
     unsigned int m_channels;
     quint32 m_capacity;
     EnergyAccumulator m_energy;
+    ZLevelDetector m_levels;
     QVector<EnergyInterval> m_pending;
     std::vector<float> m_channelSamples;
     quint64 m_nextFrame;
+    InputLevelSnapshot m_committedLevels;
     quint64 m_previousDeviceEnd = 0;
     bool m_devicePositionValid = false;
     bool m_recovered;

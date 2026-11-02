@@ -17,7 +17,9 @@ BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int ch
                                    quint32 maximumBufferedIntervals)
     : m_archive(archive), m_channel(channel), m_channels(channelCount), m_capacity(maximumBufferedIntervals),
       m_energy(archive.format().sampleRate, archive.format().pascalsPerFullScale),
-      m_nextFrame(archive.recovery().nextSample), m_recovered(archive.recovery().chunkCount != 0)
+      m_levels(archive.format().sampleRate, archive.format().pascalsPerFullScale),
+      m_nextFrame(archive.recovery().nextSample), m_committedLevels{m_nextFrame, m_levels.result()},
+      m_recovered(archive.recovery().chunkCount != 0)
 {
     if (!archive.isOpen() || m_channels == 0 || m_channel >= m_channels ||
         m_capacity == 0 || m_capacity > TimeSeriesArchive::MaximumIntervalsPerChunk)
@@ -87,6 +89,9 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
             block.timing.devicePosition != m_previousDeviceEnd + queueGap)
             interval.quality |= EnergyInterval::DeviceDiscontinuity | EnergyInterval::ClockUncertain;
     }
+    if (interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity))
+        m_levels.markDiscontinuity();
+    m_levels.addSamples(m_channelSamples.data(), m_channelSamples.size());
     m_pending.append(interval);
     m_recovered = false;
     m_nextFrame = block.firstFrame + block.frameCount;
@@ -103,11 +108,14 @@ bool BlockEnergyWriter::flush()
         return true;
     if (!m_archive.append(m_pending))
         return fail(m_archive.lastError());
+    m_committedLevels = bufferedInputLevels();
     m_pending.clear();
     return true;
 }
 
 qsizetype BlockEnergyWriter::bufferedIntervals() const { return m_pending.size(); }
 QString BlockEnergyWriter::lastError() const { return m_lastError; }
+InputLevelSnapshot BlockEnergyWriter::bufferedInputLevels() const { return {m_nextFrame, m_levels.result()}; }
+InputLevelSnapshot BlockEnergyWriter::committedInputLevels() const { return m_committedLevels; }
 
 } // namespace soundlevel

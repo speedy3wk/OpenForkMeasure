@@ -200,6 +200,25 @@ an explicit `flush()` or before accepting a new block into a full buffer.
 the old buffer and does not consume the new block. Unflushed destruction warns
 explicitly and never claims a commit.
 
+The consumer also runs the sample-continuous Z Fast/Slow detector on that same
+selected channel. `bufferedInputLevels()` summarizes all accepted inputs in this
+writer lifetime; `committedInputLevels()` advances only after their energy
+intervals were successfully committed. Both include an exclusive input-frame
+frontier. Failed writes and invalid new blocks do not advance either summary;
+a successful retry processes a new block exactly once. Automatic chunk flushes
+do not reset detector history. These are **in-memory summaries of inputs**, not
+a claim that schema-1 chunks store Fast/Slow values or allow reconstructing them
+from aggregate energy. The chunk format still contains raw energy/peak only.
+
+Queue gaps, native discontinuities, rejected input and recovered-archive
+continuation invalidate the time response for this writer lifetime, while
+raw-energy diagnostics continue. Missing wall/monotonic timestamps alone flag
+archive clock uncertainty without inventing a sample gap. Technical sample
+validity does not imply reliable wall-clock timing, committed completeness,
+per-measurement calibration acceptance or regulatory validity. Reopening an
+archive exposes its original committed sample frontier but no reconstructed
+historical detector state.
+
 Missing timestamp validity or a backend timestamp error becomes clock
 uncertainty. A known queue gap is stored as missing sample coverage; a native
 device-position jump or input rejection becomes a discontinuity. A recovered
@@ -211,7 +230,12 @@ that richer provenance still needs acquisition/journal integration.
 The synthetic end-to-end regression runs queue -> channel integration ->
 buffer/flush -> binary readback and checks analytic SPL energy, clipping,
 non-finite samples, queue loss, channel/format rejection, missing/native timing,
-recovery discontinuity, and failed-write retry behavior. Producer/consumer
+recovery discontinuity, and failed-write retry behavior.
+Level tests additionally compare the consumer to direct continuous DSP across
+channel extraction and repeated chunk flushes, reject contamination from other
+channels, check separate buffered/committed frontiers, and ensure failed-write
+retry cannot double-integrate samples.
+Producer/consumer
 ordering and accounting are exercised with 50,000 blocks on separate threads.
 These four suites also pass the existing address/undefined sanitizer build.
 This is not a realtime performance, hardware-capture, thread-sanitizer or
