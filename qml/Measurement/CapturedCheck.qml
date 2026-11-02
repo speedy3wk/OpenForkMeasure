@@ -10,26 +10,81 @@ Dialog {
     objectName: "capturedCheckDialog"
     property var point: null
     property var preview: null
+    property var worker: null
+    property string phase: "pre"
+    property string operationId: ""
+    property bool captureInspected: false
+    readonly property var capture: worker && operationId && worker.recording.sessionId === operationId ? worker.recording : null
+    readonly property var liveCheck: capture && capture.points.length ? capture.points[0].fieldCheck : null
+    readonly property bool captureActive: operationId !== "" &&
+        (!capture ? worker && !worker.lastError : capture.state === "starting" || capture.state === "recording")
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
     width: Math.min(parent.width - 48, 620)
     height: Math.min(parent.height - 48, 740)
-    title: qsTr("Document captured pre-check")
+    title: phase === "post" ? qsTr("Guided acoustic post-check") : qsTr("Guided acoustic pre-check")
+    closePolicy: captureActive ? Popup.NoAutoClose : Popup.CloseOnEscape
     background: Rectangle {
         color: dialog.Material.background
         radius: 12
     }
 
-    function openFor(point) {
+    function openFor(point, phase = "pre") {
         dialog.point = point;
+        dialog.phase = phase;
+        operationId = "";
+        captureInspected = false;
         preview = null;
         archivePath.clear();
         operatorName.clear();
         protocol.clear();
         observedUtc.text = new Date().toISOString();
         confirmation.checked = false;
+        scroll.contentItem.contentY = 0;
         open();
+    }
+
+    Connections {
+        target: dialog.worker
+        function onRecordingChanged() {
+            const updated = dialog.worker.recording;
+            if (!dialog.operationId || updated.sessionId !== dialog.operationId)
+                return;
+            if (!dialog.captureInspected && (updated.state === "stopped" || updated.state === "incomplete")) {
+                dialog.captureInspected = true;
+                archivePath.text = updated.directory + "/" + dialog.point.id;
+                observedUtc.text = updated.startedUtc;
+                dialog.inspect();
+            }
+        }
+    }
+
+    function inspect() {
+        const result = phase === "post"
+            ? measurementWorkspace.inspectCapturedPostCheck(point.id, archivePath.text)
+            : measurementWorkspace.inspectCapturedPreCheck(point.id, archivePath.text);
+        preview = result.digest ? result : null;
+        confirmation.checked = false;
+        if (preview) {
+            Qt.callLater(function() {
+                scroll.contentItem.contentY = Math.max(0, Math.min(resultPreview.y,
+                    scroll.contentItem.contentHeight - scroll.contentItem.height));
+            });
+        }
+    }
+
+    component ActionButton: Button {
+        id: action
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        contentItem: Label {
+            text: action.text
+            font: action.font
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
     }
 
     ScrollView {
@@ -44,7 +99,117 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Inspect an existing capture archive for this exact session, point and source configuration. This does not start recording or adjust gain. A failed acoustic observation can be documented, but never becomes a passed check.")
+                visible: !dialog.preview && !dialog.captureActive
+                text: qsTr("Fit the documented calibrator, select its reference level and nominal frequency, then capture. Initial readings use the current OSM gain and remain unassessed. No gain changes automatically. A post-check never adjusts gain.")
+            }
+            ActionButton {
+                text: qsTr("Connect / start companion")
+                visible: dialog.worker && dialog.worker.connectionState !== "ready"
+                enabled: dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
+                onClicked: dialog.worker.connectToWorker(true)
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Calibrator reference (dB SPL)")
+                visible: !dialog.captureActive && !dialog.preview
+            }
+            TextField {
+                id: referenceDb
+                objectName: "acousticReferenceDb"
+                Layout.fillWidth: true
+                text: "94"
+                placeholderText: qsTr("Calibrator reference (dB SPL)")
+                Accessible.name: placeholderText
+                enabled: !dialog.captureActive
+                visible: !dialog.captureActive && !dialog.preview
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Nominal calibrator frequency (Hz, not measured here)")
+                visible: !dialog.captureActive && !dialog.preview
+            }
+            TextField {
+                id: frequencyHz
+                objectName: "acousticFrequencyHz"
+                Layout.fillWidth: true
+                text: "1000"
+                placeholderText: qsTr("Nominal calibrator frequency (Hz, not measured here)")
+                Accessible.name: placeholderText
+                enabled: !dialog.captureActive
+                visible: !dialog.captureActive && !dialog.preview
+            }
+            SpinBox {
+                id: duration
+                objectName: "acousticDuration"
+                from: 3
+                to: 300
+                value: 5
+                Accessible.name: qsTr("Capture duration in seconds (3-300)")
+                enabled: !dialog.captureActive
+                visible: !dialog.captureActive && !dialog.preview
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Capture duration: %1 seconds; stability uses complete one-second windows, not an automatic acceptance threshold.").arg(duration.value)
+                visible: !dialog.captureActive && !dialog.preview
+            }
+            ActionButton {
+                objectName: "startAcousticCheck"
+                text: qsTr("Capture acoustic check")
+                visible: !dialog.captureActive && !dialog.preview
+                enabled: dialog.worker && dialog.worker.connectionState === "ready" && !dialog.captureActive
+                onClicked: {
+                    const request = measurementWorkspace.prepareAcousticCheck(dialog.point.id, dialog.phase,
+                        Number(referenceDb.text), Number(frequencyHz.text), duration.value);
+                    if (request.sessionId && dialog.worker.startRecording(request)) {
+                        dialog.captureInspected = false;
+                        dialog.operationId = request.sessionId;
+                        dialog.preview = null;
+                        confirmation.checked = false;
+                    }
+                }
+            }
+            Label {
+                objectName: "acousticCaptureStatus"
+                Layout.fillWidth: true
+                wrapMode: Text.WrapAnywhere
+                text: {
+                    if (!dialog.capture)
+                        return "";
+                    let status = qsTr("Capture: %1\nStarted: %2\n%3")
+                        .arg(dialog.capture.state).arg(dialog.capture.startedUtc).arg(dialog.capture.error || "");
+                    if (dialog.liveCheck)
+                        status += qsTr("\nCaptured: %1 s\nZ level: %2 dB / stability range: %3 dB")
+                            .arg(Number(dialog.liveCheck.durationSeconds).toFixed(1))
+                            .arg(dialog.liveCheck.levelsAvailable ? Number(dialog.liveCheck.leqDb).toFixed(2) : qsTr("unavailable"))
+                            .arg(dialog.liveCheck.stabilityAvailable ? Number(dialog.liveCheck.stabilityRangeDb).toFixed(2) : qsTr("unavailable"));
+                    return status;
+                }
+            }
+            ActionButton {
+                text: qsTr("New capture / change reference")
+                visible: !!dialog.preview && !dialog.captureActive
+                onClicked: {
+                    dialog.preview = null;
+                    dialog.operationId = "";
+                    confirmation.checked = false;
+                }
+            }
+            ActionButton {
+                text: qsTr("Reconnect / check capture state")
+                visible: dialog.operationId !== ""
+                enabled: dialog.worker && dialog.worker.connectionState === "ready"
+                onClicked: dialog.worker.watchRecording(dialog.operationId)
+            }
+            ActionButton {
+                objectName: "stopAcousticCheck"
+                text: qsTr("Stop capture")
+                visible: dialog.captureActive
+                enabled: dialog.worker && dialog.worker.connectionState === "ready"
+                onClicked: dialog.worker.stopRecording(dialog.operationId)
             }
             TextField {
                 id: archivePath
@@ -52,22 +217,20 @@ Dialog {
                 Layout.fillWidth: true
                 placeholderText: qsTr("Local capture archive directory")
                 Accessible.name: placeholderText
+                enabled: !dialog.captureActive
                 onTextChanged: {
                     dialog.preview = null;
                     confirmation.checked = false;
                 }
             }
-            Button {
+            ActionButton {
                 objectName: "inspectCapturedCheck"
                 text: qsTr("Inspect archive")
-                enabled: archivePath.text.trim().length > 0
-                onClicked: {
-                    const result = measurementWorkspace.inspectCapturedPreCheck(dialog.point.id, archivePath.text);
-                    dialog.preview = result.digest ? result : null;
-                    confirmation.checked = false;
-                }
+                enabled: !dialog.captureActive && archivePath.text.trim().length > 0
+                onClicked: dialog.inspect()
             }
             Label {
+                id: resultPreview
                 objectName: "capturedPreview"
                 Layout.fillWidth: true
                 wrapMode: Text.WrapAnywhere
@@ -128,7 +291,7 @@ Dialog {
             }
             Label {
                 Layout.fillWidth: true
-                text: measurementWorkspace.lastError
+                text: measurementWorkspace.lastError + (dialog.worker && dialog.worker.lastError ? "\n" + dialog.worker.lastError : "")
                 color: Material.color(Material.Red)
                 wrapMode: Text.WordWrap
             }
@@ -142,6 +305,7 @@ Dialog {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: qsTr("Cancel")
+                    enabled: !dialog.captureActive
                     contentItem: Label {
                         text: cancelAction.text
                         font: cancelAction.font
@@ -166,13 +330,17 @@ Dialog {
                     }
                     enabled: !!dialog.preview && confirmation.checked && operatorName.text.trim().length > 0 && protocol.text.trim().length > 0 && observedUtc.text.trim().length > 0
                     onClicked: {
-                        if (measurementWorkspace.recordCapturedPreCheck(dialog.point.id, archivePath.text, dialog.preview.digest, {
+                        const documentation = {
                             operatorName: operatorName.text,
                             observedUtc: observedUtc.text,
                             calibrator: dialog.point.snapshot.chain.calibrator,
                             evidenceReference: protocol.text,
                             confirmedForThisMeasurement: confirmation.checked
-                        }))
+                        };
+                        const saved = dialog.phase === "post"
+                            ? measurementWorkspace.recordCapturedPostCheck(dialog.point.id, archivePath.text, dialog.preview.digest, documentation)
+                            : measurementWorkspace.recordCapturedPreCheck(dialog.point.id, archivePath.text, dialog.preview.digest, documentation);
+                        if (saved)
                             dialog.close();
                     }
                 }

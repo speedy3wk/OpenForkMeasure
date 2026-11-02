@@ -21,6 +21,7 @@
 #include <unordered_map>
 #include "math/weighting.h"
 #include "math/meter.h"
+#include "math/calibration.h"
 
 namespace Chart {
 
@@ -34,7 +35,7 @@ public:
     };
     Q_ENUM(Chart::LevelObject::Mode);
 
-    static constexpr float SPL_OFFSET = 140;
+    static constexpr float SPL_OFFSET = math::Calibration::splOffsetDb;
 
     LevelObject();
 

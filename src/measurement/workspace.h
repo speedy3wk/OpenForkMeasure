@@ -43,8 +43,18 @@ public:
     Q_INVOKABLE bool recordExternalPostCheck(const QString &sessionPointId,
                                             const QVariantMap &observation);
     Q_INVOKABLE QVariantMap inspectCapturedPreCheck(const QString &sessionPointId, const QString &directory);
+    Q_INVOKABLE QVariantMap inspectCapturedPostCheck(const QString &sessionPointId, const QString &directory);
     Q_INVOKABLE bool recordCapturedPreCheck(const QString &sessionPointId, const QString &directory,
                                            const QString &expectedDigest, const QVariantMap &documentation);
+    Q_INVOKABLE bool recordCapturedPostCheck(const QString &sessionPointId, const QString &directory,
+                                            const QString &expectedDigest, const QVariantMap &documentation);
+    Q_INVOKABLE QVariantMap prepareAcousticCheck(const QString &sessionPointId, const QString &phase,
+                                                double referenceDb, double frequencyHz, int durationSeconds);
+    using AcousticGainAdjuster = std::function<bool(const QString &, const QJsonObject &, double,
+                                                    QJsonObject &, QString &)>;
+    void setAcousticGainAdjuster(const AcousticGainAdjuster &adjuster);
+    Q_INVOKABLE QVariantMap applyCapturedGain(const QString &sessionPointId, const QString &checkId,
+                                             bool confirmed);
     Q_INVOKABLE QVariantMap exportPreparationReport(const QString &sessionId, const QUrl &directory,
                                                     const QString &language);
     Q_INVOKABLE QVariantMap exportRecordedReport(const QString &sessionId, const QUrl &directory,
@@ -70,12 +80,17 @@ private:
     bool appendEvent(const QString &jobId, const QString &kind, const QJsonObject &payload);
     bool requireDraft(const QString &jobId);
     bool migrateSessions();
+    bool insertPreparation(const QString &jobId, const QString &name, const QString &operatorName,
+                           const QString &id);
     bool loadSessions(QVariantList &sessions, const QString &sessionId = {});
     bool preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,
                                    bool recorded = false);
     QVariantMap exportEvidenceReport(const QString &sessionId, const QUrl &directory,
                                      const QString &language, bool recorded);
     bool recordExternalCheck(const QString &sessionPointId, const QVariantMap &observation, bool post);
+    QVariantMap inspectCapturedCheck(const QString &sessionPointId, const QString &directory, bool post);
+    bool recordCapturedCheck(const QString &sessionPointId, const QString &directory,
+                             const QString &expectedDigest, const QVariantMap &documentation, bool post);
     bool readRecordingRequest(const QString &sessionId, QJsonObject &request);
     bool readSessionEvent(const QString &sessionId, const QString &kind, QJsonObject &payload);
     bool requireUnrecordedPreparation(const QString &sessionId);
@@ -88,6 +103,7 @@ private:
     QVariantList m_jobs;
     QVariantList m_sessions;
     RecordingSourceResolver m_recordingSourceResolver;
+    AcousticGainAdjuster m_acousticGainAdjuster;
 };
 
 } // namespace soundlevel

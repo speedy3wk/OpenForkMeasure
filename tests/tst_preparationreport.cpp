@@ -183,6 +183,27 @@ private slots:
         QString renderedAgain;
         QVERIFY(soundlevel::preparationReportHtml(snapshot, digest, renderedAgain, error));
         QCOMPARE(renderedAgain, html);
+        auto adjustedSnapshot = snapshot;
+        auto adjustedSession = adjustedSnapshot.value("session").toObject();
+        auto adjustedPoints = adjustedSession.value("points").toArray();
+        auto adjustedPoint = adjustedPoints.first().toObject();
+        auto adjustedPointSnapshot = adjustedPoint.value("snapshot").toObject();
+        auto adjustedChain = adjustedPointSnapshot.value("chain").toObject();
+        adjustedChain["acousticCalibration"] = QJsonObject{
+            {"pascalsPerFullScale", 2.0}, {"originalSessionId", sessionId},
+            {"checkId", "<original-check>"}, {"capturedDigest", QString(64, 'a')}};
+        adjustedPointSnapshot["chain"] = adjustedChain;
+        adjustedPoint["snapshot"] = adjustedPointSnapshot;
+        adjustedPoints[0] = adjustedPoint;
+        adjustedSession["points"] = adjustedPoints;
+        adjustedSnapshot["session"] = adjustedSession;
+        QString adjustedHtml;
+        QVERIFY(soundlevel::preparationReportHtml(adjustedSnapshot, {}, adjustedHtml, error));
+        QVERIFY(adjustedHtml.contains(language == "de" ? "Expliziter akustischer OSM-Gain-Abgleich" :
+                                                       "Explicit OSM acoustic gain adjustment"));
+        QVERIFY(adjustedHtml.contains("Pa / full scale"));
+        QVERIFY(adjustedHtml.contains("&lt;original-check&gt;"));
+        QVERIFY(adjustedHtml.contains(QString(64, 'a')));
         // Optional local artefacts for independent PDF text/visual validation.
         const auto evidenceDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");
         if (!evidenceDirectory.isEmpty()) {

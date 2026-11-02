@@ -71,7 +71,7 @@ ApplicationWindow {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("Unvalidated measurement workspace: prepare individual measurements, document check observations and record raw Z energy using the existing OSM inputs. Preparation-only PDF + JSON export is available before recording. Guided calibration, completed measurement reports and compliance assessment are not available yet.")
+            text: qsTr("Unvalidated measurement workspace: guided acoustic pre/post checks, explicit existing-gain adjustment, raw Z recording and PDF + JSON evidence reports use the existing OSM inputs. A/C recording, completed measurement reports and compliance assessment are not available yet. Documented observations are not automatically accepted.")
         }
         Label {
             Layout.fillWidth: true

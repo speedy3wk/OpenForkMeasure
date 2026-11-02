@@ -38,9 +38,12 @@ Item {
     property int bottomPadding: spinbox.bottomPadding
 
     property string units: ""
+    property bool updatingDisplay: false
 
     onValueChanged: {
+        updatingDisplay = true;
         spinbox.updateValue();
+        updatingDisplay = false;
     }
 
     onUnitsChanged: {
@@ -64,7 +67,9 @@ Item {
         */
         Component.onCompleted: function() {
             completed = true;
-            value = Math.round(floatspinbox.value * floatspinbox.scale * Math.pow(10, floatspinbox.decimals));
+            floatspinbox.updatingDisplay = true;
+            updateValue();
+            floatspinbox.updatingDisplay = false;
 
             if (!floatspinbox.background) {
                 spinbox.background = null
@@ -79,7 +84,7 @@ Item {
         }
 
         onValueChanged: function() {
-            if (completed) {
+            if (completed && !floatspinbox.updatingDisplay) {
                 floatspinbox.value = value / (floatspinbox.scale * Math.pow(10, floatspinbox.decimals))
             }
         }

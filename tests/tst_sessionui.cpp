@@ -19,12 +19,12 @@
 
 namespace {
 
-QObject *findVisual(QQuickItem *item, const QString &name)
+QObject *findVisual(QQuickItem *item, const QString &name, bool visibleOnly = false)
 {
-    if (item->objectName() == name)
+    if (item->objectName() == name && (!visibleOnly || item->isVisible()))
         return item;
     for (auto *child : item->childItems()) {
-        if (auto *found = findVisual(child, name))
+        if (auto *found = findVisual(child, name, visibleOnly))
             return found;
     }
     return nullptr;
@@ -37,6 +37,25 @@ class SessionUiTest : public QObject
     Q_OBJECT
 
 private slots:
+    void displayingGainDoesNotRoundAcousticAdjustment()
+    {
+        QTemporaryDir directory;
+        QQmlApplicationEngine engine;
+        const auto elements = QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("../elements")).toString();
+        const auto qml = QString(
+            "import QtQuick\nimport QtQuick.Controls\nimport \"%1\" as Elements\n"
+            "ApplicationWindow { id: root; visible: true; width: 400; height: 300; property real gain: 6.041199826\n"
+            " Elements.FloatSpinBox { objectName: \"gain\"; from: -90; to: 90; decimals: 1;"
+            " value: root.gain; onValueChanged: root.gain = value }\n}").arg(elements);
+        engine.loadData(qml.toUtf8(), QUrl::fromLocalFile(directory.filePath("gain.qml")));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *root = engine.rootObjects().first();
+        QCOMPARE(root->property("gain").toDouble(), 6.041199826);
+        QVERIFY(root->setProperty("gain", -33.958800174));
+        QCOMPARE(root->property("gain").toDouble(), -33.958800174);
+        QCOMPARE(root->findChild<QObject *>("gain")->property("value").toDouble(), -33.958800174);
+    }
+
     void sharedCompanionControls_data()
     {
         QTest::addColumn<QString>("theme");
@@ -138,7 +157,11 @@ private slots:
             timer->setInterval(5);
             endpoint->open(QIODevice::WriteOnly);
             QObject::connect(timer, &QTimer::timeout, stream, [endpoint]() {
-                const float samples[] = {0.25f, 0.5f};
+                float samples[480];
+                for (int i = 0; i < 480; i += 2) {
+                    samples[i] = 0.25f;
+                    samples[i + 1] = 0.5f;
+                }
                 endpoint->writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), {});
             });
             QObject::connect(stream, &audio::Stream::closeMe, stream, [stream, timer, endpoint]() {
@@ -318,6 +341,48 @@ private slots:
         QVERIFY(!find("saveCapturedCheck")->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("capturedCheckDialog"), "close"));
         QTRY_VERIFY(!find("capturedCheckDialog")->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("capturedPreCheck"), "clicked"));
+        QVERIFY(find("acousticDuration")->setProperty("value", 3));
+        QVERIFY(find("startAcousticCheck")->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("startAcousticCheck"), "clicked"));
+        QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+        QVERIFY(!find("startAcousticCheck")->property("enabled").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(worker.recording().value("state").toString(), QString("stopped"), 12000);
+        QTRY_VERIFY2(find("capturedCheckDialog")->property("preview").toMap().contains("digest"),
+                     qPrintable(workspace.lastError() + "\n" + find("capturedPreview")->property("text").toString()));
+        const auto nativePreview = find("capturedCheckDialog")->property("preview").toMap();
+        QVERIFY(nativePreview.value("stabilityAvailable").toBool());
+        QVERIFY(nativePreview.value("inputComplete").toBool());
+        QVERIFY(std::abs(nativePreview.value("evidence").toMap().value("leqDb").toDouble() -
+                         (20 * std::log10(0.5) + 140)) < 1e-10);
+        QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "preparing");
+        QVERIFY(find("capturedOperator")->setProperty("text", "Native check operator"));
+        QVERIFY(find("capturedProtocol")->setProperty("text", "Native calibrator protocol"));
+        QVERIFY(find("confirmCapturedMeasurement")->setProperty("checked", true));
+        QTest::qWait(1200);
+        QVERIFY(find("confirmCapturedMeasurement")->property("checked").toBool());
+        QVERIFY(find("saveCapturedCheck")->property("enabled").toBool());
+        if (!screenshotDirectory.isEmpty())
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("guided-check-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+        QVERIFY(QMetaObject::invokeMethod(find("saveCapturedCheck"), "clicked"));
+        QTRY_VERIFY(!find("capturedCheckDialog")->property("visible").toBool());
+        QCOMPARE(workspace.sessions().first().toMap().value("points").toList().first().toMap().value("checks").toList().size(), 3);
+        auto *gainAction = findVisual(window->contentItem(), "applyAcousticGain", true);
+        QVERIFY(gainAction);
+        QVERIFY(QMetaObject::invokeMethod(gainAction, "clicked"));
+        QTRY_VERIFY(find("acousticGainConfirmation")->property("visible").toBool());
+        QCOMPARE(find("acousticGainConfirmation")->property("point").toMap().value("id").toString(), sessionPointId);
+        QVERIFY(std::abs(find("acousticGainConfirmation")->property("proposedGainDb").toDouble() -
+                         (94 - (20 * std::log10(0.5) + 140))) < 1e-10);
+        if (!screenshotDirectory.isEmpty()) {
+            QTest::qWait(250);
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("guided-gain-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+        }
+        QVERIFY(QMetaObject::invokeMethod(find("acousticGainConfirmation"), "reject"));
+        QTRY_VERIFY(!find("acousticGainConfirmation")->property("visible").toBool());
+        QCOMPARE(workspace.sessions().size(), 1);
         QVERIFY(QMetaObject::invokeMethod(find("prepareReport"), "clicked"));
         QTRY_VERIFY(find("preparationReportDialog")->property("visible").toBool());
         QVERIFY(!find("exportPreparationReport")->property("enabled").toBool());
@@ -458,6 +523,30 @@ private slots:
         QTRY_VERIFY(!find("recordingDialog")->property("visible").toBool());
         QVERIFY(!find("externalPreCheck")->property("enabled").toBool());
         QVERIFY(find("externalPostCheck")->property("enabled").toBool());
+        QVERIFY(find("capturedPostCheck")->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("capturedPostCheck"), "clicked"));
+        QCOMPARE(find("capturedCheckDialog")->property("phase").toString(), "post");
+        QVERIFY(QMetaObject::invokeMethod(find("startAcousticCheck"), "clicked"));
+        QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+        QTRY_COMPARE_WITH_TIMEOUT(worker.recording().value("state").toString(), QString("stopped"), 12000);
+        QTRY_VERIFY(find("capturedCheckDialog")->property("preview").toMap().contains("digest"));
+        const auto postPreview = find("capturedCheckDialog")->property("preview").toMap();
+        const auto postArchivePath = find("capturedArchivePath")->property("text").toString();
+        QVERIFY(workspace.inspectCapturedPreCheck(sessionPointId, postArchivePath).isEmpty());
+        auto earlyCaptured = QVariantMap{
+            {"operatorName", "Early"}, {"calibrator", "Calibrator / 789"}, {"evidenceReference", "Invalid timing"},
+            {"observedUtc", priorPost.addMSecs(-1).toString(Qt::ISODateWithMs)}, {"confirmedForThisMeasurement", true}};
+        QVERIFY(!workspace.recordCapturedPostCheck(sessionPointId, postArchivePath,
+            postPreview.value("digest").toString(), earlyCaptured));
+        QVERIFY(find("capturedOperator")->setProperty("text", "Captured post operator"));
+        QVERIFY(find("capturedProtocol")->setProperty("text", "Captured post protocol"));
+        QVERIFY(find("confirmCapturedMeasurement")->setProperty("checked", true));
+        QVERIFY(QMetaObject::invokeMethod(find("saveCapturedCheck"), "clicked"));
+        QTRY_VERIFY(!find("capturedCheckDialog")->property("visible").toBool());
+        const auto capturedPost = workspace.sessions().first().toMap().value("points").toList().first().toMap()
+                                      .value("checks").toList().last().toMap();
+        QCOMPARE(capturedPost.value("observation").toMap().value("phase").toString(), "post");
+        QVERIFY(workspace.applyCapturedGain(sessionPointId, capturedPost.value("id").toString(), true).isEmpty());
         QVERIFY(QMetaObject::invokeMethod(find("externalPostCheck"), "clicked"));
         QTRY_VERIFY(find("checkDialog")->property("visible").toBool());
         QCOMPARE(find("checkDialog")->property("phase").toString(), "post");

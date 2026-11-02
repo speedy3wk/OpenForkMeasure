@@ -85,10 +85,34 @@ Item {
                                         .arg(sessionPoint.modelData.snapshot.chain.microphone).arg(sessionPoint.modelData.snapshot.chain.interface).arg(sessionPoint.modelData.snapshot.chain.calibrator)
                                 }
                                 Button {
+                                    id: capturedPreAction
                                     objectName: "capturedPreCheck"
-                                    text: qsTr("Document captured pre-check")
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: qsTr("Guided acoustic pre-check / import capture")
+                                    contentItem: Label {
+                                        text: capturedPreAction.text
+                                        font: capturedPreAction.font
+                                        wrapMode: Text.Wrap
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
                                     enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
                                     onClicked: capturedDialog.openFor(sessionPoint.modelData)
+                                }
+                                Button {
+                                    id: capturedPostAction
+                                    objectName: "capturedPostCheck"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: qsTr("Guided acoustic post-check / import capture")
+                                    contentItem: Label {
+                                        text: capturedPostAction.text
+                                        font: capturedPostAction.font
+                                        wrapMode: Text.Wrap
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
+                                    enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "recorded"
+                                    onClicked: capturedDialog.openFor(sessionPoint.modelData, "post")
                                 }
                                 Button {
                                     objectName: "externalPreCheck"
@@ -120,6 +144,32 @@ Item {
                                             return check.supersedesId === checkRecord.modelData.id;
                                         })
                                         Layout.fillWidth: true
+                                        Button {
+                                            id: gainAction
+                                            objectName: "applyAcousticGain"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            text: qsTr("Apply measured gain and repeat pre-check")
+                                            visible: checkRecord.modelData.observation.kind === "captured-observation" &&
+                                                checkRecord.modelData.observation.phase === "pre" &&
+                                                checkRecord.modelData.observation.inputComplete &&
+                                                checkRecord.modelData.observation.levelsAvailable &&
+                                                checkRecord.modelData.observation.stabilityAvailable &&
+                                                checkRecord.modelData.observation.suggestedGainDb !== undefined
+                                            enabled: sessionFrame.modelData.state === "preparing"
+                                            contentItem: Label {
+                                                text: gainAction.text
+                                                font: gainAction.font
+                                                wrapMode: Text.Wrap
+                                                horizontalAlignment: Text.AlignHCenter
+                                            }
+                                            onClicked: {
+                                                gainConfirmation.point = sessionPoint.modelData;
+                                                gainConfirmation.checkId = checkRecord.modelData.id;
+                                                gainConfirmation.proposedGainDb = checkRecord.modelData.observation.suggestedGainDb;
+                                                gainConfirmation.open();
+                                            }
+                                        }
                                         Label {
                                             Layout.fillWidth: true
                                             wrapMode: Text.WrapAnywhere
@@ -199,8 +249,43 @@ Item {
 
     CapturedCheck {
         id: capturedDialog
+        worker: pane.worker
     }
 
+    Dialog {
+        id: gainConfirmation
+        objectName: "acousticGainConfirmation"
+        property var point: null
+        property string checkId: ""
+        property real proposedGainDb: 0
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 560)
+        height: Math.min(parent.height - 48, 480)
+        modal: true
+        title: qsTr("Explicit acoustic gain adjustment")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        background: Rectangle { color: gainConfirmation.Material.background; radius: 12 }
+        ScrollView {
+            id: gainScroll
+            anchors.fill: parent
+            clip: true
+            contentWidth: availableWidth
+            Label {
+                width: gainScroll.availableWidth
+                wrapMode: Text.WordWrap
+                text: qsTr("Proposed OSM gain: %1 dB.\nApply this observed correction to the existing OSM measurement gain? The reference offset and frequency calibration file are unchanged. The original preparation and observation are retained; a replacement preparation requires new pre-checks for every point. The recorder inherits the matching pressure factor without applying gain twice. This is not acoustic acceptance or certification.").arg(gainConfirmation.proposedGainDb.toFixed(3))
+            }
+        }
+        onAccepted: {
+            const replacement = measurementWorkspace.applyCapturedGain(point.id, checkId, true);
+            if (replacement.id) {
+                const nextPoint = replacement.points.find(function(p) { return p.pointId === gainConfirmation.point.pointId; });
+                if (nextPoint)
+                    capturedDialog.openFor(nextPoint);
+            }
+        }
+    }
     PreparationReport {
         id: reportDialog
     }

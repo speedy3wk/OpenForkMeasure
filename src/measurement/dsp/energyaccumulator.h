@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include "math/calibration.h"
 
 namespace soundlevel {
 
@@ -24,7 +25,7 @@ struct EnergyAccumulatorResult
 class EnergyAccumulator
 {
 public:
-    static constexpr double referencePressurePa = 20.0e-6;
+    static constexpr double referencePressurePa = math::Calibration::referencePressurePa;
 
     // pascalsPerFullScale maps an input magnitude of 1.0 to physical pressure.
     // The peak is a sampled peak, not an intersample or IEC true-peak estimate.

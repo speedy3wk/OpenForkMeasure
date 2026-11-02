@@ -154,6 +154,18 @@ int main(int argc, char *argv[])
                         {"channels", int(format.channelCount)}, {"sampleRate", int(format.sampleRate)}};
             return true;
         });
+    measurementWorkspace.setAcousticGainAdjuster(
+        [sourceList](const QString &sourceId, const QJsonObject &expected, double gain,
+                     QJsonObject &updated, QString &error) {
+            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(sourceId)));
+            if (!source || source->toJSON() != expected) {
+                error = QObject::tr("The existing Measurement changed; repeat preparation and the acoustic check.");
+                return false;
+            }
+            source->setGain(gain);
+            updated = source->toJSON();
+            return true;
+        });
     soundlevel::WorkerClient measurementWorker(
         QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
             .filePath("soundlevel/worker"),

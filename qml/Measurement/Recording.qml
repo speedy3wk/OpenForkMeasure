@@ -32,7 +32,9 @@ Dialog {
     }
     function frozenScale(id) {
         const point = frozenRequest.points ? frozenRequest.points.find(function(p) { return p.id === id; }) : null;
-        return point ? String(point.pascalsPerFullScale) : "";
+        const prepared = session ? session.points.find(function(p) { return p.id === id; }) : null;
+        const calibration = prepared ? prepared.snapshot.chain.acousticCalibration : null;
+        return point ? String(point.pascalsPerFullScale) : calibration ? String(calibration.pascalsPerFullScale) : "";
     }
     function db(value) {
         if (value === null || value === undefined)
@@ -72,7 +74,7 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("Before preparation, select exponential Fast/Slow in the existing Measurement options. Enter the independently established microphone/interface sensitivity in Pa per digital full scale for each point. Do not copy the OSM gain/offset or a calibrator's dB reference. This step does not calibrate or adjust the chain.")
+                text: qsTr("Before preparation, select exponential Fast/Slow in the existing Measurement options. A guided acoustic gain adjustment supplies the retained Pa/full-scale factor automatically; repeat its control check first. Otherwise enter independently established sensitivity, not the OSM gain/offset or a calibrator's dB reference. Raw samples are not gain-corrected twice.")
             }
             ActionButton {
                 text: qsTr("Connect / start companion")

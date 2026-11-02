@@ -171,59 +171,63 @@ bool Workspace::prepareSession(const QString &jobId, const QString &name, const 
     if (name.trimmed().isEmpty() || operatorName.trimmed().isEmpty())
         return fail(tr("A measurement name and operator identification are required."));
     const auto id = newId();
-    if (!transact([&]() {
-        if (!requireDraft(jobId))
-            return false;
-        QSqlQuery job(m_database);
-        job.prepare("SELECT profile FROM jobs WHERE id=?");
-        job.addBindValue(jobId);
-        if (!job.exec() || !job.next())
-            return fail(tr("Cannot snapshot the job profile: %1").arg(job.lastError().text()));
-        const auto profile = job.value(0);
-        job.finish();
-
-        QSqlQuery points(m_database);
-        points.prepare("SELECT id,name,source_id,chain FROM points WHERE job_id=? ORDER BY created_utc,id");
-        points.addBindValue(jobId);
-        if (!points.exec())
-            return fail(tr("Cannot snapshot measurement points: %1").arg(points.lastError().text()));
-        QVariantList snapshots;
-        while (points.next()) {
-            QJsonObject chain;
-            if (!readObject(points.value(3), chain))
-                return fail(tr("Cannot snapshot a damaged measurement chain."));
-            snapshots.append(QVariantMap{{"pointId", points.value(0)}, {"name", points.value(1)},
-                                          {"sourceId", points.value(2)}, {"chain", chain.toVariantMap()}});
-        }
-        if (points.lastError().isValid())
-            return fail(tr("Cannot finish reading measurement points: %1").arg(points.lastError().text()));
-        if (snapshots.isEmpty())
-            return fail(tr("Add at least one measurement point before preparing a measurement."));
-        QSqlQuery insert(m_database);
-        insert.prepare("INSERT INTO sessions(id,job_id,name,operator,created_utc,profile,state) "
-                       "VALUES(?,?,?,?,?,?,'preparing')");
-        insert.addBindValue(id);
-        insert.addBindValue(jobId);
-        insert.addBindValue(name.trimmed());
-        insert.addBindValue(operatorName.trimmed());
-        insert.addBindValue(utcNow());
-        insert.addBindValue(profile);
-        if (!insert.exec())
-            return fail(tr("Cannot prepare measurement: %1").arg(insert.lastError().text()));
-        for (const auto &entry : snapshots) {
-            const auto snapshot = entry.toMap();
-            insert.prepare("INSERT INTO session_points(id,session_id,point_id,snapshot) VALUES(?,?,?,?)");
-            insert.addBindValue(newId());
-            insert.addBindValue(id);
-            insert.addBindValue(snapshot.value("pointId"));
-            insert.addBindValue(json(QJsonObject::fromVariantMap(snapshot)));
-            if (!insert.exec())
-                return fail(tr("Cannot save session measurement chain: %1").arg(insert.lastError().text()));
-        }
-        return appendEvent(jobId, "session-prepared", {{"sessionId", id}, {"operator", operatorName.trimmed()}});
-    }))
+    if (!transact([&]() { return insertPreparation(jobId, name, operatorName, id); }))
         return false;
     return reload();
+}
+
+bool Workspace::insertPreparation(const QString &jobId, const QString &name, const QString &operatorName,
+                                  const QString &id)
+{
+    if (!requireDraft(jobId))
+        return false;
+    QSqlQuery job(m_database);
+    job.prepare("SELECT profile FROM jobs WHERE id=?");
+    job.addBindValue(jobId);
+    if (!job.exec() || !job.next())
+        return fail(tr("Cannot snapshot the job profile: %1").arg(job.lastError().text()));
+    const auto profile = job.value(0);
+    job.finish();
+
+    QSqlQuery points(m_database);
+    points.prepare("SELECT id,name,source_id,chain FROM points WHERE job_id=? ORDER BY created_utc,id");
+    points.addBindValue(jobId);
+    if (!points.exec())
+        return fail(tr("Cannot snapshot measurement points: %1").arg(points.lastError().text()));
+    QVariantList snapshots;
+    while (points.next()) {
+        QJsonObject chain;
+        if (!readObject(points.value(3), chain))
+            return fail(tr("Cannot snapshot a damaged measurement chain."));
+        snapshots.append(QVariantMap{{"pointId", points.value(0)}, {"name", points.value(1)},
+                                      {"sourceId", points.value(2)}, {"chain", chain.toVariantMap()}});
+    }
+    if (points.lastError().isValid())
+        return fail(tr("Cannot finish reading measurement points: %1").arg(points.lastError().text()));
+    if (snapshots.isEmpty())
+        return fail(tr("Add at least one measurement point before preparing a measurement."));
+    QSqlQuery insert(m_database);
+    insert.prepare("INSERT INTO sessions(id,job_id,name,operator,created_utc,profile,state) "
+                   "VALUES(?,?,?,?,?,?,'preparing')");
+    insert.addBindValue(id);
+    insert.addBindValue(jobId);
+    insert.addBindValue(name.trimmed());
+    insert.addBindValue(operatorName.trimmed());
+    insert.addBindValue(utcNow());
+    insert.addBindValue(profile);
+    if (!insert.exec())
+        return fail(tr("Cannot prepare measurement: %1").arg(insert.lastError().text()));
+    for (const auto &entry : snapshots) {
+        const auto snapshot = entry.toMap();
+        insert.prepare("INSERT INTO session_points(id,session_id,point_id,snapshot) VALUES(?,?,?,?)");
+        insert.addBindValue(newId());
+        insert.addBindValue(id);
+        insert.addBindValue(snapshot.value("pointId"));
+        insert.addBindValue(json(QJsonObject::fromVariantMap(snapshot)));
+        if (!insert.exec())
+            return fail(tr("Cannot save session measurement chain: %1").arg(insert.lastError().text()));
+    }
+    return appendEvent(jobId, "session-prepared", {{"sessionId", id}, {"operator", operatorName.trimmed()}});
 }
 
 bool Workspace::cancelPreparation(const QString &sessionId, const QString &reason)

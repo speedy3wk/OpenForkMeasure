@@ -94,9 +94,16 @@ or earlier measurement's check as if it were performed for this session.
 Corrections append a new revision linked to the previous observation and require
 a reason; originals are not overwritten. Cross-session correction links are rejected.
 
-**Document captured pre-check** now opens an inspect/confirm workflow in each
-prepared session point. Select a local archive directory produced by the C++
-capture API. The software validates the entire archive and requires matching
+**Guided acoustic pre-check / import capture** opens the shared capture and
+inspect/confirm workflow in each prepared session point. Fit the documented
+calibrator, enter its reference and nominal frequency, and capture 3-300 whole
+sample seconds (default 5). The existing recording worker, native input registry,
+source consumer, energy accumulator and field-check accumulator are reused.
+Capture automatically stops once the requested sample duration is present; it
+may include the remainder of an input block. Stop can also be requested early.
+The nominal frequency is declared, not measured by this workflow.
+Alternatively select an existing local capture archive. The software validates
+the entire archive and requires matching
 session/point IDs, the same source UUID and exact source-configuration snapshot,
 a persisted pre-check request and finalized observation. The preview shows raw
 Z level/deviation, fixed-window stability (or unavailable), sample count/duration,
@@ -116,11 +123,34 @@ corrections cannot replace a captured record. Failed acoustic observations
 remain documentable and **unassessed**, not hidden or passed.
 Retained journal summaries survive removal of the imported archive, but are
 not a backup of its original chunks/audio. The original archive is not modified
-or relocated. This workflow does not start capture, validate certificate contents,
-apply calibration/gain, establish a guided post-check lifecycle or
-grant normative acceptance. Archive selection currently uses a local directory
-path; direct guided check acquisition remains pending. Ordinary unvalidated
-session recording is now available separately, as described below.
+or relocated. Certificate contents and normative acoustic acceptance are not
+validated.
+
+The initial guided pre-check uses the existing OSM gain/SPL convention, not an
+assumption that a legacy gain was physically calibrated. A complete unclipped
+captured pre-check with at least two valid one-second stability windows offers
+an **explicit** gain adjustment. Its confirmation shows the proposed gain.
+This changes the existing Measurement gain, not the reference-channel offset
+or FFT frequency/phase calibration file. The original preparation and check
+remain intact in a cancelled preparation; the existing preparation writer
+creates a replacement with the adjusted source snapshot. All its points need
+new pre-checks. The matching Pa/full-scale factor is retained and automatically
+filled in the recorder. Raw recorder samples are before Measurement gain, so
+this factor is applied once, not in addition to gain-corrected samples.
+The shared DE/EN reports show the applied gain, pressure factor, original
+preparation/check IDs and original check digest.
+Recording after adjustment requires a complete captured control check and the
+retained pressure factor. Stability availability alone is not a tolerance test.
+If the journal transaction fails, the gain is restored; a failed restoration
+is explicitly reported. A changed live source or job chain prevents adjustment.
+
+After verifying stopped recording evidence, the same dialog captures/imports
+**post** observations with the frozen recording pressure factor. They must
+start after the recording ended. A post-check cannot adjust gain or hide drift.
+Capture disconnect/reconnect uses the existing worker status path; closing the
+application is blocked while capture may be active, like ordinary recording.
+These observations remain unassessed; drift limits, reviewer release and
+normative acceptance are separate remaining work.
 
 ### Preparation evidence export (not a completed measurement report)
 
@@ -185,8 +215,9 @@ intersample peak detection, or IEC instrument-class validation.
 
 This is an **experimental, unvalidated Z recorder, not a regulatory measurement log**.
 Worker-owned desktop input delivery, session start/stop, durable energy intervals
-and interrupted-session classification are implemented. Guided captured pre/post-checks,
-the completed measurement lifecycle, audio archive, calibrated weighted
+and interrupted-session classification are implemented, as are guided captured
+pre/post-checks and explicit existing-gain adjustments. The completed measurement
+lifecycle, audio archive, calibrated weighted
 metrics, scheduling/recovery, completed measurement reports, browser access, roles and alarms are
 still pending. No DIN compliance, instrument class or authority acceptance is claimed.
 
@@ -473,10 +504,11 @@ Original archive chunks/audio are not copied. Verification describes the import
 time; exporting an immutable snapshot does not promise that external files have
 remained unchanged since then. These remain draft evidence reports, not a normative
 assessment, reviewer release, signed report or full measurement-archive bundle.
-Guided native pre/post acquisition, captured post-check import, automatic drift
-assessment, review/release, A/C archives and full job closeout remain pending.
+Automatic drift assessment, review/release, A/C archives and full job closeout
+remain pending. Guided pre/post acquisition and captured post-check imports
+now use the shared workflow described above.
 Unreadable or malformed manifests explicitly prevent worker startup.
-No automatic resume, scheduling, guided post-check, raw audio or completed report
+No automatic resume, scheduling, raw audio or completed report
 is included in this recording increment.
 
 Synthetic subprocess tests cover native sharing, UI disconnect/reconnect, exact

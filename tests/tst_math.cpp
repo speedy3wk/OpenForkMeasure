@@ -9,6 +9,7 @@
 #include "math/calibration.h"
 #include "math/meter.h"
 #include "math/weighting.h"
+#include "chart/levelobject.h"
 #include "meta/metameasurement.h"
 #include "remote/metatype.h"
 #include "remote/tcpreciever.h"
@@ -86,6 +87,7 @@ private slots:
     void namesRoundTrip();
     void calibrationParsesAndSorts();
     void calibrationInterpolatesAndClamps();
+    void acousticGainAndPressureScaleShareSplConvention();
     void remoteHeaderUsesLittleEndianSize();
     void remoteMetaTypesPreserveCustomFallback();
 };
@@ -526,6 +528,20 @@ void MathTest::namesRoundTrip()
     }
     for (const auto time : Meter::allTimes) {
         QCOMPARE(Meter::timeByName(Meter::timeName(time)), time);
+    }
+}
+
+void MathTest::acousticGainAndPressureScaleShareSplConvention()
+{
+    QCOMPARE(math::Calibration::pressureScaleFromGainDb(0), 200.0);
+    for (double gain : {-90.0, -40.0, -6.5, 0.0, 6.5, 40.0, 90.0}) {
+        const auto scale = math::Calibration::pressureScaleFromGainDb(gain);
+        QVERIFY(std::abs(math::Calibration::gainDbFromPressureScale(scale) - gain) < 1e-12);
+        const double raw = 0.001;
+        const auto numericSpl = 20 * std::log10(raw * std::pow(10.0, gain / 20.0)) +
+                                Chart::LevelObject::SPL_OFFSET;
+        const auto recorderSpl = 20 * std::log10(raw * scale / math::Calibration::referencePressurePa);
+        QVERIFY(std::abs(numericSpl - recorderSpl) < 1e-12);
     }
 }
 

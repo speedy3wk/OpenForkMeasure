@@ -1,6 +1,7 @@
 #include "workspace.h"
 #include "worker/inputprotocol.h"
 #include "storage/timeseriesarchive.h"
+#include "math/calibration.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -69,6 +70,93 @@ QVariantMap Workspace::recordingRequest(const QString &sessionId)
     }
     if (request.isEmpty())
         fail(tr("This measurement has no recording request."));
+    return request.toVariantMap();
+}
+
+QVariantMap Workspace::prepareAcousticCheck(const QString &sessionPointId, const QString &phase,
+                                           double referenceDb, double frequencyHz, int durationSeconds)
+{
+    clearError();
+    if (!m_ready || !m_recordingSourceResolver) {
+        fail(tr("A ready workspace and the existing OSM input binding are required."));
+        return {};
+    }
+    if ((phase != "pre" && phase != "post") || durationSeconds < 3 || durationSeconds > 300) {
+        fail(tr("Select a pre/post check and 3-300 whole seconds."));
+        return {};
+    }
+    QJsonObject request;
+    if (!transact([&]() {
+        QSqlQuery query(m_database);
+        query.prepare("SELECT s.id,s.job_id,s.operator,s.state,p.snapshot FROM session_points p "
+                      "JOIN sessions s ON s.id=p.session_id WHERE p.id=?");
+        query.addBindValue(sessionPointId);
+        if (!query.exec() || !query.next())
+            return fail(tr("Cannot read the acoustic check point: %1").arg(query.lastError().text()));
+        if (query.value(3).toString() != "preparing")
+            return fail(tr("This measurement is no longer available for acoustic checks."));
+        const auto sessionId = query.value(0).toString();
+        const auto jobId = query.value(1).toString();
+        if (phase == "post") {
+            QJsonObject recording;
+            if (!readSessionEvent(sessionId, "session-recording-imported", recording))
+                return false;
+            if (recording.isEmpty())
+                return fail(tr("Verify the stopped recording before starting its post-check."));
+        } else if (!requireUnrecordedPreparation(sessionId)) {
+            return false;
+        }
+        QJsonParseError error;
+        const auto document = QJsonDocument::fromJson(query.value(4).toString().toUtf8(), &error);
+        if (error.error != QJsonParseError::NoError || !document.isObject())
+            return fail(tr("The session measurement-chain snapshot is damaged."));
+        const auto snapshot = document.object();
+        const auto source = snapshot.value("chain").toObject().value("sourceSnapshot").toObject();
+        if (!source.value("gain").isDouble() || !std::isfinite(source.value("gain").toDouble()))
+            return fail(tr("The prepared source needs its existing OSM measurement gain."));
+        QJsonObject binding;
+        QString bindingError;
+        if (!m_recordingSourceResolver(snapshot.value("sourceId").toString(), source, binding, bindingError))
+            return fail(tr("The prepared OSM source cannot be bound: %1").arg(bindingError));
+        const FieldCheckConfiguration configuration{
+            phase == "post" ? FieldCheckConfiguration::Phase::Post : FieldCheckConfiguration::Phase::Pre,
+            referenceDb, frequencyHz};
+        auto scale = math::Calibration::pressureScaleFromGainDb(source.value("gain").toDouble());
+        if (phase == "post") {
+            QJsonObject recording;
+            if (!readRecordingRequest(sessionId, recording))
+                return false;
+            bool found = false;
+            for (const auto &value : recording.value("points").toArray()) {
+                const auto point = value.toObject();
+                if (point.value("id") == QJsonValue(sessionPointId)) {
+                    scale = point.value("pascalsPerFullScale").toDouble();
+                    found = true;
+                }
+            }
+            if (!found)
+                return fail(tr("The post-check point has no frozen recording pressure factor."));
+        }
+        if (!configuration.isValid(binding.value("sampleRate").toInt()) || !std::isfinite(scale) || scale <= 0)
+            return fail(tr("A finite reference level, valid frequency and usable OSM gain are required."));
+        binding["id"] = sessionPointId;
+        binding["sourceId"] = snapshot.value("sourceId");
+        binding["sourceSnapshot"] = source;
+        binding["pascalsPerFullScale"] = scale;
+        request = {{"sessionId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+                   {"operatorName", query.value(2).toString()}, {"confirmedUnvalidated", true},
+                   {"points", QJsonArray{binding}},
+                   {"fieldCheck", QJsonObject{{"measurementSessionId", sessionId}, {"phase", phase},
+                       {"referenceDb", referenceDb}, {"nominalFrequencyHz", frequencyHz},
+                       {"durationSeconds", durationSeconds},
+                       {"pressureScaleProvenance", phase == "post" ? "frozen-recording-factor" : "existing-osm-spl-gain"}}}};
+        query.finish();
+        if (QJsonDocument(request).toJson(QJsonDocument::Compact).size() + 1024 > inputprotocol::MaximumControlBytes)
+            return fail(tr("The acoustic source snapshot is too large for a worker request."));
+        return appendEvent(jobId, "acoustic-check-requested",
+                           {{"sessionId", sessionId}, {"sessionPointId", sessionPointId}, {"request", request}});
+    }))
+        return {};
     return request.toVariantMap();
 }
 
@@ -210,6 +298,21 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariant
                 !ok || !std::isfinite(scale) || scale <= 0)
                 return fail(tr("Every pressure factor must be a finite positive number in Pa/full scale; gain is not a substitute."));
             const auto snapshot = QJsonObject::fromVariantMap(point.value("snapshot").toMap());
+            const auto chain = snapshot.value("chain").toObject();
+            if (chain.contains("acousticCalibration")) {
+                const auto calibration = chain.value("acousticCalibration").toObject();
+                const auto calibratedScale = calibration.value("pascalsPerFullScale").toDouble();
+                bool controlCheck = false;
+                for (const auto &checkValue : point.value("checks").toList()) {
+                    const auto check = checkValue.toMap().value("observation").toMap();
+                    controlCheck |= check.value("kind").toString() == "captured-observation" &&
+                        check.value("phase").toString() == "pre" && check.value("inputComplete").toBool() &&
+                        check.value("levelsAvailable").toBool() && check.value("stabilityAvailable").toBool();
+                }
+                if (!std::isfinite(calibratedScale) || calibratedScale <= 0 ||
+                    std::abs(scale - calibratedScale) > calibratedScale * 1e-12 || !controlCheck)
+                    return fail(tr("After an acoustic gain adjustment, repeat the captured pre-check and use its retained Pa/full-scale factor without another correction."));
+            }
             QJsonObject binding;
             QString error;
             if (!m_recordingSourceResolver(snapshot.value("sourceId").toString(),

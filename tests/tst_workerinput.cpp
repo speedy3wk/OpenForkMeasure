@@ -106,6 +106,42 @@ class WorkerInputTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void invalidAcousticRequests_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        for (const auto *name : {"phase", "measurement-id", "duration", "fractional-duration",
+                                 "reference", "frequency", "multiple-points"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void invalidAcousticRequests()
+    {
+        QFETCH(QString, scenario);
+        Fixture fixture;
+        fixture.start();
+        QVERIFY(fixture.process.waitForStarted());
+        QTRY_VERIFY(fixture.ready());
+        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker.connectToWorker(false);
+        QTRY_COMPARE(worker.connectionState(), QString("ready"));
+        auto spec = recordingSpec("shared", scenario == "multiple-points" ? 2 : 1);
+        QVariantMap check{{"measurementSessionId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+                          {"phase", "pre"}, {"referenceDb", 94}, {"nominalFrequencyHz", 1000},
+                          {"durationSeconds", 3}};
+        if (scenario == "phase") check["phase"] = "adjust";
+        if (scenario == "measurement-id") check["measurementSessionId"] = "../invalid";
+        if (scenario == "duration") check["durationSeconds"] = 301;
+        if (scenario == "fractional-duration") check["durationSeconds"] = 3.5;
+        if (scenario == "reference") check["referenceDb"] = true;
+        if (scenario == "frequency") check["nominalFrequencyHz"] = 50000;
+        spec["fieldCheck"] = check;
+        QVERIFY(worker.startRecording(spec));
+        QTRY_VERIFY(!worker.lastError().isEmpty());
+        QVERIFY(!QFileInfo::exists(fixture.directory.filePath("recordings/" + spec.value("sessionId").toString())));
+        QVERIFY(worker.shutdownIdleWorker());
+        QTRY_COMPARE(fixture.process.state(), QProcess::NotRunning);
+    }
+
     void recordingInputFailureDoesNotStopAnotherSession_data()
     {
         QTest::addColumn<QString>("device");

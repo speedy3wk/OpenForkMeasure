@@ -156,6 +156,21 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         chainFields += field(text("Source configuration snapshot", "Snapshot der Quellenkonfiguration"),
                       QString::fromUtf8(QJsonDocument(chain.value("sourceSnapshot").toObject())
                                             .toJson(QJsonDocument::Indented)));
+        if (chain.contains("acousticCalibration")) {
+            const auto calibration = chain.value("acousticCalibration").toObject();
+            chainFields += field(text("Explicit OSM acoustic gain adjustment / unassessed",
+                                      "Expliziter akustischer OSM-Gain-Abgleich / unbewertet"),
+                                 number(chain.value("sourceSnapshot").toObject().value("gain")) + " dB");
+            chainFields += field("Pa / full scale", number(calibration.value("pascalsPerFullScale")));
+            chainFields += field(text("Original preparation / check ID", "Urspruengliche Vorbereitung / Pruef-ID"),
+                                 calibration.value("originalSessionId").toString() + " / " +
+                                     calibration.value("checkId").toString());
+            chainFields += field(text("Original check SHA-256", "SHA-256 der urspruenglichen Pruefung"),
+                                 calibration.value("capturedDigest").toString());
+            chainFields += field(text("Control pre-check", "Kontroll-Vorpruefung"),
+                                 text("Required separately; no automatic acceptance",
+                                      "Gesondert erforderlich; keine automatische Akzeptanz"));
+        }
         if (recorded) {
             for (const auto &value : session.value("recordingEvidence").toObject().value("points").toArray()) {
                 const auto data = value.toObject();

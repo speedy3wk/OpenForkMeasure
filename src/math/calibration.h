@@ -3,6 +3,7 @@
 
 #include <QTextStream>
 #include <QVector>
+#include <cmath>
 
 namespace math {
 
@@ -21,6 +22,18 @@ class Calibration
 {
 public:
     using Points = QVector<CalibrationPoint>;
+    static constexpr double referencePressurePa = 20.0e-6;
+    static constexpr double splOffsetDb = 140.0;
+
+    static double pressureScaleFromGainDb(double gainDb)
+    {
+        return referencePressurePa * std::pow(10.0, (splOffsetDb + gainDb) / 20.0);
+    }
+
+    static double gainDbFromPressureScale(double pascalsPerFullScale)
+    {
+        return 20.0 * std::log10(pascalsPerFullScale / referencePressurePa) - splOffsetDb;
+    }
 
     static Points parse(QTextStream &stream);
     static CalibrationCorrection correctionAt(const Points &points, float frequency);

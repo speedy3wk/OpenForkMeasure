@@ -76,6 +76,158 @@ class SoundLevelWorkspaceTest : public QObject
     Q_OBJECT
 
 private slots:
+    void capturedGainAdjustment_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        for (const auto *name : {"valid", "confirmation", "changed-source", "audit-failure", "clipped", "no-stability"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void capturedGainAdjustment()
+    {
+        using namespace soundlevel;
+        QFETCH(QString, scenario);
+        QTemporaryDir directory;
+        const auto dbPath = directory.filePath("workspace.sqlite");
+        Workspace workspace(dbPath);
+        QVERIFY(workspace.initialize());
+        const auto sessionId = addPreparedSession(workspace);
+        auto point = workspace.sessions().last().toMap().value("points").toList().first().toMap();
+        const auto pointId = point.value("id").toString();
+        withDatabase(dbPath, [&](QSqlDatabase database) {
+            QSqlQuery query(database);
+            query.prepare("UPDATE sessions SET created_utc=? WHERE id=?");
+            query.addBindValue(QDateTime::currentDateTimeUtc().addSecs(-60).toString(Qt::ISODateWithMs));
+            query.addBindValue(sessionId);
+            QVERIFY(query.exec());
+        });
+        auto currentSource = QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap());
+        const auto originalSource = currentSource;
+        workspace.setRecordingSourceResolver([&](const QString &, const QJsonObject &expected,
+                                                  QJsonObject &binding, QString &error) {
+            if (expected != currentSource) {
+                error = "Source changed";
+                return false;
+            }
+            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 8}};
+            return true;
+        });
+        int adjustments = 0;
+        workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain,
+                                              QJsonObject &updated, QString &error) {
+            if (currentSource != expected) {
+                error = "Source changed";
+                return false;
+            }
+            ++adjustments;
+            currentSource["gain"] = gain;
+            updated = currentSource;
+            return true;
+        });
+        const auto writeCheck = [&](const QVariantMap &targetPoint, const QString &targetSession,
+                                    const QString &path, double scale) {
+            const auto snapshot = QJsonObject::fromVariantMap(targetPoint.value("snapshot").toMap());
+            TimeSeriesArchive archive(path, {QUuid(targetSession), QUuid(targetPoint.value("id").toString()), 8, scale});
+            QVERIFY(archive.open());
+            SourceArchiveStart start{QUuid(snapshot.value("sourceId").toString()),
+                snapshot.value("chain").toObject().value("sourceSnapshot").toObject(),
+                2, 1, FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0}};
+            QVERIFY(archive.recordSourceStart(start));
+            FieldCheckAccumulator accumulator(8, scale, *start.fieldCheck);
+            const std::vector<float> samples(scenario == "no-stability" ? 8 : 24,
+                                             scenario == "clipped" ? 1.0f : 0.0025f);
+            accumulator.addSamples(samples.data(), samples.size());
+            const auto energy = accumulator.result().energy;
+            EnergyInterval interval;
+            interval.sampleCount = energy.sampleCount;
+            interval.sumSquaredFullScale = energy.sumSquaredFullScale;
+            interval.peakFullScale = energy.peakFullScale;
+            interval.clippedSampleCount = energy.clippedSampleCount;
+            QVERIFY(archive.append({interval}));
+            SourceArchiveClosure closure;
+            closure.sourceId = start.sourceId;
+            closure.sourceSnapshot = start.sourceSnapshot;
+            closure.channelCount = 2;
+            closure.channel = 1;
+            closure.observedFrames = samples.size();
+            QVERIFY(archive.finalize(closure));
+            QVERIFY(archive.recordFieldCheck(accumulator.result()));
+        };
+        const auto capturePath = directory.filePath("capture");
+        writeCheck(point, sessionId, capturePath, 200);
+        const auto inspected = workspace.inspectCapturedPreCheck(pointId, capturePath);
+        QVERIFY2(!inspected.isEmpty(), qPrintable(workspace.lastError()));
+        auto documentation = preCheck();
+        documentation["observedUtc"] = QDateTime::currentDateTimeUtc().addSecs(-10).toString(Qt::ISODateWithMs);
+        documentation["confirmedForThisMeasurement"] = true;
+        QVERIFY(workspace.recordCapturedPreCheck(pointId, capturePath, inspected.value("digest").toString(), documentation));
+        point = workspace.sessions().last().toMap().value("points").toList().first().toMap();
+        const auto originalChecks = point.value("checks");
+        const auto checkId = point.value("checks").toList().last().toMap().value("id").toString();
+        if (scenario == "changed-source")
+            currentSource["gain"] = 1.0;
+        const auto beforeSource = currentSource;
+        if (scenario == "audit-failure") {
+            withDatabase(dbPath, [&](QSqlDatabase database) {
+                QVERIFY(QSqlQuery(database).exec(
+                    "CREATE TRIGGER reject_gain_event BEFORE INSERT ON events "
+                    "WHEN NEW.kind='acoustic-gain-adjusted' BEGIN SELECT RAISE(FAIL,'Injected gain audit failure'); END"));
+            });
+        }
+        const auto replacement = workspace.applyCapturedGain(pointId, checkId, scenario != "confirmation");
+        if (scenario != "valid") {
+            QVERIFY(replacement.isEmpty());
+            QVERIFY(!workspace.lastError().isEmpty());
+            QCOMPARE(currentSource, beforeSource);
+            QCOMPARE(countRows(dbPath, "sessions"), 1);
+            QCOMPARE(adjustments, scenario == "audit-failure" ? 2 : 0);
+            QVERIFY(workspace.reload());
+            QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "preparing");
+            QCOMPARE(workspace.jobs().first().toMap().value("points").toList().first().toMap()
+                         .value("chain").toMap().value("sourceSnapshot").toMap(), originalSource.toVariantMap());
+            return;
+        }
+        QCOMPARE(adjustments, 1);
+        QCOMPARE(workspace.sessions().size(), 2);
+        QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "cancelled");
+        QCOMPARE(workspace.sessions().first().toMap().value("points").toList().first().toMap().value("checks"), originalChecks);
+        const auto newPoint = replacement.value("points").toList().first().toMap();
+        QCOMPARE(newPoint.value("checks").toList().size(), 0);
+        const auto calibration = newPoint.value("snapshot").toMap().value("chain").toMap().value("acousticCalibration").toMap();
+        const auto scale = calibration.value("pascalsPerFullScale").toDouble();
+        const auto expectedScale = math::Calibration::referencePressurePa * std::pow(10.0, 94.0 / 20) / double(0.0025f);
+        QVERIFY(std::abs(scale - expectedScale) < expectedScale * 1e-12);
+        QCOMPARE(calibration.value("checkId").toString(), checkId);
+        const auto newSessionId = replacement.value("id").toString();
+        const auto newPointId = newPoint.value("id").toString();
+        QVERIFY(workspace.prepareRecording(newSessionId, {{newPointId, scale}}, true).isEmpty());
+        const auto request = workspace.prepareAcousticCheck(newPointId, "pre", 94, 1, 3);
+        QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
+        QCOMPARE(request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(), scale);
+        QVERIFY(workspace.prepareAcousticCheck(newPointId, "post", 94, 1, 3).isEmpty());
+        QVERIFY(workspace.prepareAcousticCheck(newPointId, "pre", 94, 1000, 3).isEmpty());
+        QVERIFY(workspace.prepareAcousticCheck(newPointId, "pre", 94, 1, 301).isEmpty());
+        const auto controlPath = directory.filePath("control");
+        const auto wrongScalePath = directory.filePath("wrong-scale");
+        writeCheck(newPoint, newSessionId, wrongScalePath, scale * 2);
+        QVERIFY(workspace.inspectCapturedPreCheck(newPointId, wrongScalePath).isEmpty());
+        writeCheck(newPoint, newSessionId, controlPath, scale);
+        const auto control = workspace.inspectCapturedPreCheck(newPointId, controlPath);
+        QVERIFY(std::abs(control.value("evidence").toMap().value("deviationDb").toDouble()) < 1e-12);
+        // The synthetic observation spans three seconds; retain real chronology at confirmation.
+        QTest::qWait(3050);
+        documentation["observedUtc"] = QDateTime::currentDateTimeUtc().addSecs(-3).toString(Qt::ISODateWithMs);
+        QVERIFY2(workspace.recordCapturedPreCheck(newPointId, controlPath, control.value("digest").toString(), documentation),
+                 qPrintable(workspace.lastError()));
+        QVERIFY(workspace.prepareRecording(newSessionId, {{newPointId, scale * 2}}, true).isEmpty());
+        QVERIFY2(!workspace.prepareRecording(newSessionId, {{newPointId, scale}}, true).isEmpty(),
+                 qPrintable(workspace.lastError()));
+        QVERIFY(workspace.applyCapturedGain(newPointId, checkId, true).isEmpty());
+        Workspace reopened(dbPath);
+        QVERIFY(reopened.initialize());
+        QCOMPARE(reopened.sessions().size(), 2);
+    }
+
     void recordingRequestsFreezePreparationWithoutClaimingAcquisition()
     {
         QTemporaryDir directory;

@@ -101,6 +101,21 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
         request.value("operatorName").toString().trimmed().isEmpty())
         return fail(tr("Confirm an unvalidated session with an operator and one to eight points."));
     QSet<QString> ids;
+    std::optional<FieldCheckConfiguration> fieldCheck;
+    auto archiveSessionId = id;
+    if (request.contains("fieldCheck")) {
+        const auto check = request.value("fieldCheck").toObject();
+        const auto phase = check.value("phase").toString();
+        archiveSessionId = check.value("measurementSessionId").toString();
+        fieldCheck = FieldCheckConfiguration{
+            phase == "post" ? FieldCheckConfiguration::Phase::Post : FieldCheckConfiguration::Phase::Pre,
+            check.value("referenceDb").toDouble(-1), check.value("nominalFrequencyHz").toDouble(-1)};
+        const auto duration = check.value("durationSeconds").toInt();
+        if ((phase != "pre" && phase != "post") || !canonicalId(archiveSessionId) ||
+            points.size() != 1 || duration < 3 || duration > 300 ||
+            check.value("durationSeconds") != QJsonValue(duration))
+            return fail(tr("An acoustic check needs one point, a measurement ID, pre/post phase and 3-300 whole seconds."));
+    }
     for (const auto &value : points) {
         const auto point = value.toObject();
         const auto pointId = point.value("id").toString();
@@ -117,6 +132,8 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
             point.value("channels") != QJsonValue(channels) || point.value("channel") != QJsonValue(channel) ||
             point.value("sampleRate") != QJsonValue(rate))
             return fail(tr("A point needs unique IDs, an exact source snapshot, device/channel/rate and a positive Pa/full-scale factor."));
+        if (fieldCheck && !fieldCheck->isValid(rate))
+            return fail(tr("The acoustic reference level or frequency is invalid for this input."));
         ids.insert(pointId);
     }
     if (!QDir().mkpath(m_root))
@@ -154,6 +171,10 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
             break;
         }
         format = raw->stream->format();
+        if (fieldCheck && !fieldCheck->isValid(format.sampleRate)) {
+            fail(tr("The acoustic reference frequency is invalid at the actual input sample rate."));
+            break;
+        }
         connect(raw->stream, &audio::Stream::sampleRateChanged, this, [raw]() {
             raw->changed.store(true, std::memory_order_release);
             std::lock_guard<std::mutex> guard(raw->mutex);
@@ -164,7 +185,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
             raw->changed.store(true, std::memory_order_release);
         });
         raw->archive = std::make_unique<TimeSeriesArchive>(QDir(m_directory).filePath(raw->id),
-            TimeSeriesFormat{QUuid(id), QUuid(raw->id), format.sampleRate,
+            TimeSeriesFormat{QUuid(archiveSessionId), QUuid(raw->id), format.sampleRate,
                              spec.value("pascalsPerFullScale").toDouble()});
         if (!raw->archive->open()) {
             fail(raw->archive->lastError());
@@ -174,13 +195,15 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
             auto capture = std::make_shared<SourceCapture>(QUuid(spec.value("sourceId").toString()),
                 spec.value("sourceSnapshot").toObject(), format, spec.value("channel").toInt(),
                 inputprotocol::MaximumFrames, 32);
-            raw->consumer = std::make_unique<SourceArchiveConsumer>(capture, *raw->archive, 128);
+            raw->consumer = std::make_unique<SourceArchiveConsumer>(capture, *raw->archive, 128, fieldCheck);
             std::lock_guard<std::mutex> guard(raw->mutex);
             raw->capture = std::move(capture);
         } catch (const std::exception &error) {
             fail(tr("Cannot prepare the point archive: %1").arg(QString::fromUtf8(error.what())));
             break;
         }
+        if (fieldCheck)
+            m_manifest["fieldCheck"] = request.value("fieldCheck");
     }
     if (!m_error.isEmpty() || !persist("recording")) {
         auto error = m_error;
@@ -253,6 +276,11 @@ void RecordingSession::drain()
             m_error = error;
         else
             m_error = error + "\n" + m_error;
+    } else if (m_manifest.contains("fieldCheck")) {
+        const auto seconds = m_manifest.value("fieldCheck").toObject().value("durationSeconds").toInt();
+        const auto &point = m_points.front();
+        if (point->capture->statistics().nextFrame >= quint64(seconds) * point->archive->format().sampleRate)
+            stop();
     }
 }
 
@@ -312,7 +340,7 @@ QJsonObject RecordingSession::pointStatus() const
                 return value;
             return std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
         };
-        points.append(QJsonObject{{"id", point->id}, {"device", point->device},
+        QJsonObject observation{{"id", point->id}, {"device", point->device},
             {"sampleRate", int(point->archive->format().sampleRate)},
             {"timeResponse", "exponential"},
             {"pascalsPerFullScale", point->archive->format().pascalsPerFullScale},
@@ -325,7 +353,18 @@ QJsonObject RecordingSession::pointStatus() const
             {"fastZDb", level(levels.fastDb, levels.valid)}, {"slowZDb", level(levels.slowDb, levels.valid)},
             {"fastMaximumZDb", level(levels.fastMaximumDb, levels.valid)},
             {"slowMaximumZDb", level(levels.slowMaximumDb, levels.valid)},
-            {"finished", status.finished}, {"inputComplete", status.inputComplete}});
+            {"finished", status.finished}, {"inputComplete", status.inputComplete}};
+        if (status.fieldCheck) {
+            const auto &check = status.fieldCheck->result;
+            observation["fieldCheck"] = QJsonObject{
+                {"referenceDb", check.configuration.referenceDb},
+                {"durationSeconds", check.energy.durationSeconds},
+                {"levelsAvailable", check.levelsAvailable}, {"stabilityAvailable", check.stabilityAvailable},
+                {"leqDb", level(check.energy.leqDb, check.levelsAvailable)},
+                {"deviationDb", level(check.deviationDb, check.levelsAvailable)},
+                {"stabilityRangeDb", level(check.stabilityRangeDb, check.stabilityAvailable)}};
+        }
+        points.append(observation);
     }
     return {{"points", points}};
 }
