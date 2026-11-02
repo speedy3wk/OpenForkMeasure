@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.24)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "18.0" CACHE STRING "Minimum iOS version")
+    elseif(CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS "18.0")
+        message(FATAL_ERROR "The current Qt iOS build requires iOS 18 or newer.")
+    endif()
+endif()
+
 project(OpenForkMeasure VERSION 0.1.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
@@ -202,7 +210,7 @@ elseif(IOS)
     target_link_libraries(OpenForkMeasure PRIVATE "-framework AVFoundation")
     set_target_properties(OpenForkMeasure PROPERTIES
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
-        XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "12.0"
+        XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "${CMAKE_OSX_DEPLOYMENT_TARGET}"
     )
 endif()
 
@@ -229,7 +237,7 @@ if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "METAL")
     find_program(XCRUN_EXECUTABLE xcrun REQUIRED)
     if(IOS)
         set(OPENFORKMEASURE_METAL_SDK iphoneos)
-        set(OPENFORKMEASURE_METAL_TARGET -mios-version-min=12.0)
+        set(OPENFORKMEASURE_METAL_TARGET "-mios-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}")
         set(OPENFORKMEASURE_METAL_STANDARD ios-metal2.0)
     else()
         set(OPENFORKMEASURE_METAL_SDK macosx)

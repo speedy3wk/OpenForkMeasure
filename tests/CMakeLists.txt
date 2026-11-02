@@ -119,8 +119,15 @@ add_executable(tst_workerclient
 target_include_directories(tst_workerclient PRIVATE ../src)
 target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
+set(OPENFORKMEASURE_TEST_TARGETS
+    tst_math tst_energyaccumulator tst_zleveldetector tst_soundlevelworkspace
+    tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter
+    tst_sourcecapture tst_measurementworker tst_workerclient
+)
+add_custom_target(OpenForkMeasureTests DEPENDS ${OPENFORKMEASURE_TEST_TARGETS})
+
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
-    foreach(test_target tst_math tst_energyaccumulator tst_zleveldetector tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_sourcecapture tst_measurementworker tst_workerclient)
+    foreach(test_target IN LISTS OPENFORKMEASURE_TEST_TARGETS)
         target_compile_options(${test_target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(${test_target} PRIVATE -fsanitize=address,undefined)
     endforeach()

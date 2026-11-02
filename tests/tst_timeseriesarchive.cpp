@@ -124,7 +124,7 @@ private slots:
         invalid.channel = 2;
         QVERIFY(!archive.recordSourceStart(invalid));
         invalid = start;
-        invalid.sourceId = {};
+        invalid.sourceId = QUuid();
         QVERIFY(!archive.recordSourceStart(invalid));
         invalid = start;
         invalid.sourceSnapshot = {};
@@ -878,7 +878,7 @@ private slots:
         TimeSeriesArchive unopened(directory.path(), format());
         QVERIFY(!unopened.append({interval()}));
         auto bad = format();
-        bad.sessionId = {};
+        bad.sessionId = QUuid();
         TimeSeriesArchive invalid(directory.path(), bad);
         QVERIFY(!invalid.open());
         bad = format();

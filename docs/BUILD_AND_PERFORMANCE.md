@@ -21,9 +21,27 @@ paths for additional modules such as QtPdf and Qt3D during packaging. A
 successful local launch does not certify that archive for distribution.
 
 Desktop CI covers Qt 6.8.3 and 6.12.0. Metal, iOS, and sanitizer jobs use
-Qt 6.12.0. macOS and iOS jobs explicitly select Xcode 26.3 rather than
-relying on the runner default. Metal and iOS jobs also download and verify
-the Metal toolchain.
+Qt 6.12.0. The baseline uses macOS 15, Ubuntu 24.04 and Windows Server 2025.
+Additional Qt 6.12 builds use the documented `macos-26`, `ubuntu-26.04` and
+`windows-2025-vs2026` hosted labels; VS 2026 is a compiler/image variant, not
+a Windows release named "2026". macOS 27.2/Xcode 27.2 are locally available,
+but a `macos-27` GitHub-hosted runner has not been verified as available.
+Hosted runner labels are checked against the
+[GitHub runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+
+Qt 6.8 on macOS selects Xcode 16.4: its binaries still link AGL, absent from
+the newer SDK. Current Metal and iOS jobs use macOS 26 with Xcode 26.6 and
+download/verify the Metal toolchain. The Qt 6.12 iOS build now targets iOS 18
+or newer, matching Qt's supported platform floor, instead of the obsolete
+iOS 12 target. This changes deployment eligibility, not just CI settings.
+Windows selects MSVC explicitly with the matching Qt MSVC 2022 ABI package.
+Until a released aqt includes the split Windows Qt >= 6.11 repository layout,
+desktop installation pins the upstream fix to immutable revision
+`5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7`.
+The sanitizer job builds the aggregate `OpenForkMeasureTests` target before
+running every registered test, rather than building only the math executable.
+New pushes cancel superseded runs for the same branch; individual jobs have
+bounded runtime and four build workers.
 Workflow changes were checked locally with `actionlint`; successful hosted
 execution must still be confirmed after pushing.
 
