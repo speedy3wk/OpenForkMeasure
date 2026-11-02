@@ -37,6 +37,78 @@ class SourceCaptureTest : public QObject
     Q_OBJECT
 
 private slots:
+    void failedStartDoesNotConsumeInputOrKeepTheConsumerClaim()
+    {
+        QTemporaryDir directory;
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        QVERIFY(archive.open());
+        const float samples[] = {0, 0.25f};
+        capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
+        const auto path = directory.filePath("source-start.ofmss");
+        QVERIFY(QDir().mkdir(path));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, SourceArchiveConsumer(capture, archive));
+        QVERIFY(!archive.sourceStart());
+        QCOMPARE(archive.recovery().chunkCount, quint64(0));
+        QVERIFY(capture->claimConsumer());
+        capture->releaseConsumer();
+        QVERIFY(QDir().rmdir(path));
+        SourceArchiveConsumer consumer(capture, archive);
+        QVERIFY(archive.sourceStart());
+        QCOMPARE(archive.sourceStart()->sourceId, capture->sourceId());
+        QCOMPARE(archive.sourceStart()->sourceSnapshot, snapshot());
+        QCOMPARE(archive.recovery().chunkCount, quint64(0));
+        capture->finish(SourceCapture::State::Stopped);
+        QVERIFY(consumer.drain());
+        QVERIFY(consumer.status().inputComplete);
+        QCOMPARE(consumer.status().committedLevels.levels.energy.sampleCount, std::size_t(1));
+    }
+
+    void interruptedConsumerLeavesPersistedStartWithoutACompletedMeasurement()
+    {
+        QTemporaryDir directory;
+        const TimeSeriesFormat format{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        {
+            TimeSeriesArchive archive(directory.path(), format);
+            QVERIFY(archive.open());
+            SourceArchiveConsumer consumer(capture, archive);
+            const float samples[] = {0, 0.25f};
+            capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
+            QVERIFY(consumer.drain());
+            QVERIFY(consumer.flush());
+        }
+        TimeSeriesArchive recovered(directory.path(), format);
+        QVERIFY(recovered.open());
+        QVERIFY(recovered.sourceStart());
+        QCOMPARE(recovered.sourceStart()->sourceId, capture->sourceId());
+        QCOMPARE(recovered.sourceStart()->sourceSnapshot, snapshot());
+        QVERIFY(!recovered.closure());
+        QVERIFY(!recovered.inputComplete());
+        auto fresh = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, SourceArchiveConsumer(fresh, recovered));
+    }
+
+    void persistedEmptyStartCannotBeReboundToANewCapture()
+    {
+        QTemporaryDir directory;
+        const TimeSeriesFormat format{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        {
+            TimeSeriesArchive archive(directory.path(), format);
+            QVERIFY(archive.open());
+            SourceArchiveConsumer consumer(capture, archive);
+            QVERIFY(archive.sourceStart());
+        }
+        TimeSeriesArchive recovered(directory.path(), format);
+        QVERIFY(recovered.open());
+        QVERIFY(recovered.sourceStart());
+        QCOMPARE(recovered.recovery().chunkCount, quint64(0));
+        auto fresh = std::make_shared<SourceCapture>(capture->sourceId(), snapshot(), inputFormat(), 1, 1, 2);
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, SourceArchiveConsumer(fresh, recovered));
+        QVERIFY(!recovered.inputComplete());
+    }
+
     void boundedConsumerFinalizesExistingInputWithoutStoppingAnalysis()
     {
         QTemporaryDir directory;

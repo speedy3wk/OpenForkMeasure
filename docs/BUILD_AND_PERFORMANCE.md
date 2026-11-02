@@ -188,6 +188,12 @@ calibration. A fresh zero-based source cannot append to an old archive and
 pretend continuity. The source attachment permits one archive-consumer claim.
 Do not also call `tryPop` from another consumer.
 
+Construction commits the immutable source configuration before any queued
+block is consumed. Storage failure throws explicitly, releases the consumer
+claim and leaves queued input available for retry. An existing start record
+cannot be rebound to a new capture, even if no chunks were committed: a new
+capture is a new segment, not proven continuity after interruption.
+
 Each `drain()` accepts a bounded number of blocks (1-65536). If an automatic
 flush fails after a block was popped, the consumer retains that exact block
 for retry before popping anything else. `flush()` can commit buffered intervals
@@ -229,7 +235,7 @@ overflow state. It binds these to session/point IDs, sample rate, pressure
 scaling, chunk count, final chunk SHA-256, committed sample frontier, known gaps
 and invalid-sample total. It is not a session signoff or calibration certificate.
 
-The version-1 closure is a compact UTF-8 JSON object followed by its 32-byte
+The closure is a compact UTF-8 JSON object followed by its 32-byte
 SHA-256 checksum. All 64-bit counters use decimal strings, not lossy JSON
 numbers. Reads and writes are bounded to 1 MiB including the checksum; unknown
 fields, unsupported versions, malformed counters and inconsistent accounting
@@ -249,9 +255,32 @@ normal completion. Deleting a final chunk while retaining the closure causes
 recovery to fail. The checksum is **not a signature**: deletion of the closure
 or coordinated rewriting of the entire archive cannot be proven without an
 external trusted manifest. Atomic replacement is not a tested power-loss or
-filesystem/hardware durability guarantee. Session lifecycle/journal, start-time
-configuration persistence, crash classification and external backup/signoff
+filesystem/hardware durability guarantee. Session lifecycle/journal,
+crash classification and external backup/signoff
 remain pending; no recording control is enabled by this increment.
+
+### Source configuration before the first archived sample
+
+`source-start.ofmss` records schema 1, session/point IDs, sample rate, pressure
+scaling, source UUID/snapshot and physical channel selection. It uses the same
+bounded checksummed JSON reader and atomic writer as source closures. The
+archive writer lock covers both records. A source start can only be introduced
+before the first chunk; repeating identical configuration is idempotent and
+changes/overwrites are rejected. This records the consumer's attachment
+configuration, not a native capture timestamp or completed calibration.
+
+After an interrupted consumer, recovery retains the source start and committed
+chunks without claiming normal completion. Missing start records on legacy
+archives remain supported. Present but malformed, mismatched, unreadable or
+linked start records fail opening explicitly.
+
+New closures for started archives use schema 2 and include the exact SHA-256
+of the start record's payload. Both channel/source configuration and this
+digest must match on finalization/recovery. Removing or changing the start
+record while retaining a schema-2 closure therefore fails recovery. Legacy
+schema-1 closures without starts remain readable and are not rewritten.
+Deletion of both records or a coordinated rewrite still requires external
+trusted evidence to detect.
 
 ### Sample-continuous Z time response
 

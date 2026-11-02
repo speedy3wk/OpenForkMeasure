@@ -24,6 +24,7 @@ constexpr qsizetype DigestSize = 32;
 constexpr char Magic[] = "OFMSLTS";
 constexpr qsizetype MaximumClosureBytes = 1024 * 1024;
 const QString ClosureName = QStringLiteral("source-closure.ofmsc");
+const QString StartName = QStringLiteral("source-start.ofmss");
 constexpr quint32 KnownQuality = EnergyInterval::GapBefore | EnergyInterval::ClockUncertain |
                                  EnergyInterval::DeviceDiscontinuity;
 
@@ -184,11 +185,102 @@ bool validClosure(const SourceArchiveClosure &closure, const TimeSeriesRecovery 
     return closure.counterOverflow ? closure.droppedFrames >= missing : closure.droppedFrames == missing;
 }
 
+QJsonObject sourceObject(const SourceArchiveStart &source, const TimeSeriesFormat &format)
+{
+    return {{"schema", 1}, {"session", format.sessionId.toString(QUuid::WithoutBraces)},
+            {"point", format.sessionPointId.toString(QUuid::WithoutBraces)},
+            {"sampleRate", double(format.sampleRate)}, {"pascalsPerFullScale", format.pascalsPerFullScale},
+            {"source", source.sourceId.toString(QUuid::WithoutBraces)},
+            {"sourceSnapshot", source.sourceSnapshot},
+            {"channels", double(source.channelCount)}, {"channel", double(source.channel)}};
+}
+
+bool validSource(const SourceArchiveStart &source)
+{
+    return !source.sourceId.isNull() && !source.sourceSnapshot.isEmpty() &&
+           source.channelCount > 0 && source.channel < source.channelCount;
+}
+
+bool decodeSource(const QJsonObject &object, SourceArchiveStart &source)
+{
+    source.sourceId = QUuid(object.value("source").toString());
+    source.sourceSnapshot = object.value("sourceSnapshot").toObject();
+    const auto channels = object.value("channels").toDouble(-1);
+    const auto channel = object.value("channel").toDouble(-1);
+    if (channels < 1 || channels > std::numeric_limits<quint32>::max() ||
+        channel < 0 || channel >= channels || std::floor(channels) != channels || std::floor(channel) != channel)
+        return false;
+    source.channelCount = static_cast<quint32>(channels);
+    source.channel = static_cast<quint32>(channel);
+    return validSource(source);
+}
+
+bool writeEvidence(const QString &path, const QJsonObject &object, QByteArray &digest, QString &error)
+{
+    if (QFileInfo::exists(path) || QFileInfo(path).isSymLink()) {
+        error = QStringLiteral("Refusing to overwrite existing source evidence.");
+        return false;
+    }
+    auto bytes = QJsonDocument(object).toJson(QJsonDocument::Compact);
+    const auto hash = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+    bytes.append(hash);
+    if (bytes.size() > MaximumClosureBytes) {
+        error = QStringLiteral("Source evidence exceeds the supported size.");
+        return false;
+    }
+    QSaveFile file(path);
+    file.setDirectWriteFallback(false);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        error = QStringLiteral("Cannot commit source evidence: %1").arg(file.errorString());
+        return false;
+    }
+    digest = hash;
+    return true;
+}
+
+bool readEvidence(const QString &path, QJsonObject &object, QByteArray &digest, QString &error)
+{
+    if (QFileInfo(path).isSymLink()) {
+        error = QStringLiteral("Linked source evidence is not supported.");
+        return false;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        error = QStringLiteral("Cannot read source evidence: %1").arg(file.errorString());
+        return false;
+    }
+    if (file.size() <= DigestSize || file.size() > MaximumClosureBytes) {
+        error = QStringLiteral("Invalid source evidence size.");
+        return false;
+    }
+    const auto bytes = file.read(MaximumClosureBytes + 1);
+    if (file.error() != QFileDevice::NoError || bytes.size() != file.size() ||
+        bytes.size() > MaximumClosureBytes || bytes.size() <= DigestSize) {
+        error = QStringLiteral("Cannot finish bounded source evidence read.");
+        return false;
+    }
+    const auto payload = bytes.first(bytes.size() - DigestSize);
+    if (QCryptographicHash::hash(payload, QCryptographicHash::Sha256) != bytes.last(DigestSize)) {
+        error = QStringLiteral("Source evidence checksum does not match.");
+        return false;
+    }
+    QJsonParseError parseError;
+    const auto document = QJsonDocument::fromJson(payload, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        error = QStringLiteral("Invalid source evidence JSON.");
+        return false;
+    }
+    object = document.object();
+    digest = bytes.last(DigestSize);
+    return true;
+}
+
 QJsonObject closureObject(const SourceArchiveClosure &closure, const TimeSeriesFormat &format,
-                          const TimeSeriesRecovery &state)
+                          const TimeSeriesRecovery &state, const QByteArray &startDigest)
 {
     // Decimal strings preserve all 64-bit counters; JSON numbers cannot.
-    return {{"schema", 1}, {"session", format.sessionId.toString(QUuid::WithoutBraces)},
+    QJsonObject object{{"schema", startDigest.isEmpty() ? 1 : 2},
+            {"session", format.sessionId.toString(QUuid::WithoutBraces)},
             {"point", format.sessionPointId.toString(QUuid::WithoutBraces)},
             {"sampleRate", double(format.sampleRate)}, {"pascalsPerFullScale", format.pascalsPerFullScale},
             {"chunks", QString::number(state.chunkCount)}, {"nextSample", QString::number(state.nextSample)},
@@ -203,20 +295,21 @@ QJsonObject closureObject(const SourceArchiveClosure &closure, const TimeSeriesF
             {"droppedFrames", QString::number(closure.droppedFrames)},
             {"rejectedBlocks", QString::number(closure.rejectedBlocks)},
             {"counterOverflow", closure.counterOverflow}};
+    if (!startDigest.isEmpty())
+        object.insert("startDigest", QString::fromLatin1(startDigest.toHex()));
+    return object;
 }
 
 bool decodeClosure(const QJsonObject &object, SourceArchiveClosure &closure,
-                   const TimeSeriesFormat &format, const TimeSeriesRecovery &state)
+                   const TimeSeriesFormat &format, const TimeSeriesRecovery &state, const QByteArray &startDigest)
 {
-    closure.sourceId = QUuid(object.value("source").toString());
-    closure.sourceSnapshot = object.value("sourceSnapshot").toObject();
-    const auto channels = object.value("channels").toDouble(-1);
-    const auto channel = object.value("channel").toDouble(-1);
-    if (channels < 1 || channels > std::numeric_limits<quint32>::max() ||
-        channel < 0 || channel >= channels || std::floor(channels) != channels || std::floor(channel) != channel)
+    SourceArchiveStart source;
+    if (!decodeSource(object, source))
         return false;
-    closure.channelCount = static_cast<quint32>(channels);
-    closure.channel = static_cast<quint32>(channel);
+    closure.sourceId = source.sourceId;
+    closure.sourceSnapshot = source.sourceSnapshot;
+    closure.channelCount = source.channelCount;
+    closure.channel = source.channel;
     const auto reason = object.value("reason").toInt(-1);
     if (reason < 1 || reason > 4)
         return false;
@@ -227,7 +320,7 @@ bool decodeClosure(const QJsonObject &object, SourceArchiveClosure &closure,
     closure.rejectedBlocks = object.value("rejectedBlocks").toString().toULongLong(&rejectedOk);
     closure.counterOverflow = object.value("counterOverflow").toBool();
     return observedOk && droppedOk && rejectedOk && validClosure(closure, state) &&
-           object == closureObject(closure, format, state);
+           object == closureObject(closure, format, state, startDigest);
 }
 
 } // namespace
@@ -244,6 +337,7 @@ bool TimeSeriesArchive::isOpen() const { return m_open; }
 TimeSeriesFormat TimeSeriesArchive::format() const { return m_format; }
 TimeSeriesRecovery TimeSeriesArchive::recovery() const { return m_recovery; }
 std::optional<SourceArchiveClosure> TimeSeriesArchive::closure() const { return m_closure; }
+std::optional<SourceArchiveStart> TimeSeriesArchive::sourceStart() const { return m_sourceStart; }
 
 bool TimeSeriesArchive::inputComplete() const
 {
@@ -304,7 +398,47 @@ bool TimeSeriesArchive::recover()
         ++state.chunkCount;
     }
     m_recovery = state;
-    return recoverClosure();
+    return recoverSourceStart() && recoverClosure();
+}
+
+bool TimeSeriesArchive::recordSourceStart(const SourceArchiveStart &start)
+{
+    m_lastError.clear();
+    if (!m_open || !validSource(start) || m_closure)
+        return fail(QStringLiteral("An open, unfinished archive and valid source configuration are required."));
+    const auto object = sourceObject(start, m_format);
+    if (m_sourceStart) {
+        if (object == sourceObject(*m_sourceStart, m_format))
+            return true;
+        return fail(QStringLiteral("Refusing to change an existing source start."));
+    }
+    if (m_recovery.chunkCount != 0)
+        return fail(QStringLiteral("Source configuration must be committed before the first interval."));
+    QString error;
+    if (!writeEvidence(QDir(m_directory).filePath(StartName), object, m_startDigest, error))
+        return fail(error);
+    m_sourceStart = start;
+    return true;
+}
+
+bool TimeSeriesArchive::recoverSourceStart()
+{
+    m_sourceStart.reset();
+    m_startDigest.clear();
+    const auto path = QDir(m_directory).filePath(StartName);
+    if (!QFileInfo::exists(path) && !QFileInfo(path).isSymLink())
+        return true;
+    QJsonObject object;
+    QByteArray digest;
+    QString error;
+    if (!readEvidence(path, object, digest, error))
+        return fail(error);
+    SourceArchiveStart source;
+    if (!decodeSource(object, source) || object != sourceObject(source, m_format))
+        return fail(QStringLiteral("Source start schema or measurement configuration does not match."));
+    m_sourceStart = source;
+    m_startDigest = digest;
+    return true;
 }
 
 bool TimeSeriesArchive::append(const QVector<EnergyInterval> &intervals)
@@ -347,23 +481,20 @@ bool TimeSeriesArchive::finalize(const SourceArchiveClosure &closure)
     m_lastError.clear();
     if (!m_open || !validClosure(closure, m_recovery))
         return fail(QStringLiteral("An open archive and consistent terminal source accounting are required."));
-    const auto object = closureObject(closure, m_format, m_recovery);
+    const SourceArchiveStart source{closure.sourceId, closure.sourceSnapshot, closure.channelCount, closure.channel};
+    if (m_sourceStart && sourceObject(source, m_format) != sourceObject(*m_sourceStart, m_format))
+        return fail(QStringLiteral("Source closure does not match the recorded start configuration."));
+    const auto object = closureObject(closure, m_format, m_recovery, m_startDigest);
     if (m_closure) {
-        if (object == closureObject(*m_closure, m_format, m_recovery))
+        if (object == closureObject(*m_closure, m_format, m_recovery, m_startDigest))
             return true;
         return fail(QStringLiteral("Refusing to change an existing source closure."));
     }
     const auto path = QDir(m_directory).filePath(ClosureName);
-    if (QFileInfo::exists(path) || QFileInfo(path).isSymLink())
-        return fail(QStringLiteral("Refusing to overwrite an existing source closure."));
-    auto bytes = QJsonDocument(object).toJson(QJsonDocument::Compact);
-    bytes.append(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256));
-    if (bytes.size() > MaximumClosureBytes)
-        return fail(QStringLiteral("Source closure exceeds the supported size."));
-    QSaveFile file(path);
-    file.setDirectWriteFallback(false);
-    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
-        return fail(QStringLiteral("Cannot commit source closure: %1").arg(file.errorString()));
+    QByteArray digest;
+    QString error;
+    if (!writeEvidence(path, object, digest, error))
+        return fail(error);
     m_closure = closure;
     return true;
 }
@@ -377,24 +508,17 @@ bool TimeSeriesArchive::recoverClosure()
         return fail(QStringLiteral("Linked source closures are not supported."));
     if (!info.exists())
         return true;
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return fail(QStringLiteral("Cannot read source closure: %1").arg(file.errorString()));
-    if (file.size() <= DigestSize || file.size() > MaximumClosureBytes)
-        return fail(QStringLiteral("Invalid source closure size."));
-    const auto bytes = file.read(MaximumClosureBytes + 1);
-    if (file.error() != QFileDevice::NoError || bytes.size() != file.size() ||
-        bytes.size() > MaximumClosureBytes || bytes.size() <= DigestSize)
-        return fail(QStringLiteral("Cannot finish bounded source closure read."));
-    const auto payload = bytes.first(bytes.size() - DigestSize);
-    if (QCryptographicHash::hash(payload, QCryptographicHash::Sha256) != bytes.last(DigestSize))
-        return fail(QStringLiteral("Source closure checksum does not match."));
-    QJsonParseError error;
-    const auto document = QJsonDocument::fromJson(payload, &error);
+    QJsonObject object;
+    QByteArray digest;
+    QString error;
+    if (!readEvidence(path, object, digest, error))
+        return fail(error);
     SourceArchiveClosure decoded;
-    if (error.error != QJsonParseError::NoError || !document.isObject() ||
-        !decodeClosure(document.object(), decoded, m_format, m_recovery))
+    if (!decodeClosure(object, decoded, m_format, m_recovery, m_startDigest))
         return fail(QStringLiteral("Source closure schema, configuration, accounting or archive frontier does not match."));
+    const SourceArchiveStart source{decoded.sourceId, decoded.sourceSnapshot, decoded.channelCount, decoded.channel};
+    if (m_sourceStart && sourceObject(source, m_format) != sourceObject(*m_sourceStart, m_format))
+        return fail(QStringLiteral("Source closure does not match the recorded start configuration."));
     m_closure = decoded;
     return true;
 }

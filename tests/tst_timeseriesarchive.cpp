@@ -87,6 +87,145 @@ class TimeSeriesArchiveTest : public QObject
     Q_OBJECT
 
 private slots:
+    void sourceStartSurvivesUnfinishedArchiveAndCannotChange()
+    {
+        QTemporaryDir directory;
+        const SourceArchiveStart start{QUuid::createUuid(), {{"gain", 12}}, 2, 1};
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVERIFY(archive.recordSourceStart(start));
+            QVERIFY(archive.recordSourceStart(start));
+            auto changed = start;
+            changed.sourceSnapshot.insert("gain", 24);
+            QVERIFY(!archive.recordSourceStart(changed));
+            QVERIFY(archive.append({interval()}));
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QVERIFY(recovered.sourceStart());
+        QCOMPARE(recovered.sourceStart()->sourceId, start.sourceId);
+        QCOMPARE(recovered.sourceStart()->sourceSnapshot, start.sourceSnapshot);
+        QCOMPARE(recovered.sourceStart()->channelCount, start.channelCount);
+        QCOMPARE(recovered.sourceStart()->channel, start.channel);
+        QCOMPARE(recovered.recovery().nextSample, quint64(48000));
+        QVERIFY(!recovered.closure());
+        QVERIFY(!recovered.inputComplete());
+    }
+
+    void sourceStartMustPrecedeChunksAndHaveValidConfiguration()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1};
+        QVERIFY(!archive.recordSourceStart(start));
+        QVERIFY(archive.open());
+        auto invalid = start;
+        invalid.channel = 2;
+        QVERIFY(!archive.recordSourceStart(invalid));
+        invalid = start;
+        invalid.sourceId = {};
+        QVERIFY(!archive.recordSourceStart(invalid));
+        invalid = start;
+        invalid.sourceSnapshot = {};
+        QVERIFY(!archive.recordSourceStart(invalid));
+        QVERIFY(archive.append({interval()}));
+        QVERIFY(!archive.recordSourceStart(start));
+        QVERIFY(!archive.sourceStart());
+    }
+
+    void closureMustMatchSourceStartAndBindItsExactDigest()
+    {
+        QTemporaryDir directory;
+        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1};
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVERIFY(archive.recordSourceStart(start));
+            QVERIFY(archive.append({interval()}));
+            SourceArchiveClosure closure;
+            closure.sourceId = start.sourceId;
+            closure.sourceSnapshot = start.sourceSnapshot;
+            closure.channelCount = start.channelCount;
+            closure.channel = 0;
+            closure.observedFrames = 48000;
+            QVERIFY(!archive.finalize(closure));
+            closure.channel = start.channel;
+            QVERIFY(archive.finalize(closure));
+        }
+        {
+            TimeSeriesArchive recovered(directory.path(), format());
+            QVERIFY(recovered.open());
+            QVERIFY(recovered.sourceStart());
+            QVERIFY(recovered.inputComplete());
+        }
+        // Even a rechecksummed, otherwise equivalent start has a different byte digest.
+        rewrite(directory.filePath("source-start.ofmss"), [](QByteArray &bytes) {
+            bytes.insert(0, ' ');
+        }, true);
+        TimeSeriesArchive mismatched(directory.path(), format());
+        QVERIFY(!mismatched.open());
+        QVERIFY(!mismatched.closure());
+    }
+
+    void damagedSourceStartFailsRecovery_data()
+    {
+        QTest::addColumn<QString>("mutation");
+        for (const auto *name : {"checksum", "schema", "format", "source", "channel", "type",
+                                 "extra", "trailing", "oversize", "deleted-start", "changed-snapshot"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void damagedSourceStartFailsRecovery()
+    {
+        QFETCH(QString, mutation);
+        QTemporaryDir directory;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            const SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1};
+            QVERIFY(archive.recordSourceStart(start));
+            SourceArchiveClosure closure;
+            closure.sourceId = start.sourceId;
+            closure.sourceSnapshot = start.sourceSnapshot;
+            closure.channelCount = start.channelCount;
+            closure.channel = start.channel;
+            QVERIFY(archive.finalize(closure));
+        }
+        const auto path = directory.filePath("source-start.ofmss");
+        if (mutation == "deleted-start") {
+            QVERIFY(QFile::remove(path));
+        } else {
+            rewrite(path, [&](QByteArray &bytes) {
+                if (mutation == "checksum") {
+                    bytes[0] = 'x';
+                    return;
+                }
+                if (mutation == "oversize") {
+                    bytes.resize(1024 * 1024 + 1);
+                    return;
+                }
+                if (mutation == "trailing") {
+                    bytes.insert(bytes.size() - 32, 'x');
+                    return;
+                }
+                auto object = QJsonDocument::fromJson(bytes.first(bytes.size() - 32)).object();
+                if (mutation == "schema") object.insert("schema", 2);
+                if (mutation == "format") object.insert("sampleRate", 44100);
+                if (mutation == "source") object.insert("source", "not-a-uuid");
+                if (mutation == "channel") object.insert("channel", 1.5);
+                if (mutation == "type") object.insert("channels", "2");
+                if (mutation == "extra") object.insert("unexpected", true);
+                if (mutation == "changed-snapshot") object.insert("sourceSnapshot", QJsonObject{{"source", "changed"}});
+                bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
+            }, mutation != "checksum" && mutation != "oversize");
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(!recovered.open());
+        QVERIFY(!recovered.closure());
+        QVERIFY(!recovered.lastError().isEmpty());
+    }
+
     void sourceClosureRoundTripAndImmutability()
     {
         QTemporaryDir directory;

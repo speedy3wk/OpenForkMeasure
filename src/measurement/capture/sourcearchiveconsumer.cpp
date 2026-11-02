@@ -1,6 +1,7 @@
 #include "sourcearchiveconsumer.h"
 
 #include <QDebug>
+#include <QScopeGuard>
 #include <stdexcept>
 
 namespace soundlevel {
@@ -9,13 +10,20 @@ SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capt
                                            TimeSeriesArchive &archive, quint32 maximumBufferedIntervals)
     : m_capture(std::move(capture)), m_archive(archive)
 {
-    if (!m_capture || !archive.isOpen() || archive.closure() || archive.recovery().chunkCount != 0 ||
+    if (!m_capture || !archive.isOpen() || archive.sourceStart() || archive.closure() ||
+        archive.recovery().chunkCount != 0 ||
         archive.format().sampleRate != m_capture->format().sampleRate)
         throw std::invalid_argument("Source consumption requires an opened, empty archive matching the existing input sample rate.");
     m_writer = std::make_unique<BlockEnergyWriter>(
         archive, m_capture->channel(), m_capture->format().channelCount, maximumBufferedIntervals);
     if (!m_capture->claimConsumer())
         throw std::invalid_argument("The existing source attachment already has an archive consumer.");
+    auto releaseOnFailure = qScopeGuard([this] { m_capture->releaseConsumer(); });
+    const SourceArchiveStart start{m_capture->sourceId(), m_capture->sourceSnapshot(),
+                                   m_capture->format().channelCount, m_capture->channel()};
+    if (!archive.recordSourceStart(start))
+        throw std::runtime_error(archive.lastError().toStdString());
+    releaseOnFailure.dismiss();
 }
 
 SourceArchiveConsumer::~SourceArchiveConsumer()

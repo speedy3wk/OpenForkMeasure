@@ -68,6 +68,14 @@ struct TimeSeriesRecovery
     quint64 invalidSamples = 0;
 };
 
+struct SourceArchiveStart
+{
+    QUuid sourceId;
+    QJsonObject sourceSnapshot;
+    quint32 channelCount = 0;
+    quint32 channel = 0;
+};
+
 struct SourceArchiveClosure
 {
     enum class Reason { Stopped = 1, SourceChanged = 2, InvalidInput = 3, CounterOverflow = 4 };
@@ -94,6 +102,8 @@ public:
     TimeSeriesArchive &operator=(const TimeSeriesArchive &) = delete;
 
     bool open();
+    bool recordSourceStart(const SourceArchiveStart &start);
+    std::optional<SourceArchiveStart> sourceStart() const;
     bool append(const QVector<EnergyInterval> &intervals);
     bool finalize(const SourceArchiveClosure &closure);
     std::optional<SourceArchiveClosure> closure() const;
@@ -109,6 +119,7 @@ private:
     bool fail(const QString &message);
     bool recover();
     bool recoverClosure();
+    bool recoverSourceStart();
 
     QString m_directory;
     TimeSeriesFormat m_format;
@@ -117,6 +128,8 @@ private:
     QString m_lastError;
     bool m_open = false;
     std::optional<SourceArchiveClosure> m_closure;
+    std::optional<SourceArchiveStart> m_sourceStart;
+    QByteArray m_startDigest;
 };
 
 } // namespace soundlevel
