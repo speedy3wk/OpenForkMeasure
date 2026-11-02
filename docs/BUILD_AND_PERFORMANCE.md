@@ -222,20 +222,35 @@ that same capture. Native timestamps, bounded handoff, format/chain changes
 and lifetime guarantees must be wired into that common path first.
 
 Reuse existing source selection, channel routing, gain/level adjustment,
-weighting and calibration-file facilities where their semantics fit. The
-current OSM `Meter` uses rectangular 125-ms/1-s means, while Numeric Leq samples
-the source on a UI-side timer. The new exponential/time-integrating components
-address those specific metrological differences; they must become explicit
-extensions of the common pipeline, not permanently duplicated device controls
-or an unrelated second meter system. Existing analysis behavior stays unchanged
-unless a deliberate, tested change is exposed. Source gain, reference-channel
+weighting and calibration-file facilities where their semantics fit.
+OSM `Meter` now supports both rectangular 125-ms/1-s means and exponential
+Fast/Slow time weighting in the same class. The existing **Measurement options**
+offer **Level: rolling window (legacy)** and **Level: exponential Fast/Slow**.
+Rolling windows remain the default, including files without `levelResponse`;
+FFT bin averaging is unchanged. The choice is saved, restored, cloned, exposed
+through existing remote Measurement metadata and included in source snapshots.
+Numeric RMS/Peak/Crest titles identify `[window]` or `[exp]` for these sources.
+Switching resets level history and numeric peak hold rather than mixing responses.
+In exponential mode, the sampled peak and time-response maxima are held since
+reset, not interpreted as rolling-window peaks. Invalid input makes the
+exponential response unavailable until reset. Sample-rate changes reset it.
+
+The recorder's Z adapter now delegates Fast/Slow and maxima to that same
+`Meter`, with no independent exponential formula. It only adds pressure scaling
+and the existing sample-energy summary. The desktop recorder requires an
+exponential source selected **before** creating its preparation; a legacy-window
+source is explicitly rejected, not silently reinterpreted.
+The existing Numeric Leq still samples source levels on a UI-side timer; it is
+not the recorder's continuous sample-energy integral. Consolidating that
+remaining semantic difference and validated A/C recording remains pending.
+Source gain, reference-channel
 offset, frequency calibration, acoustic pre/post checks and location correction
 must not be treated as interchangeable adjustments or applied twice.
 
 The session recorder reuses these DSP/queue/archive components directly. Supported
 desktop Measurements and session points share a worker-owned native input per
-device ID, as described below. Guided capture/calibration and integration of the
-improved sample/time semantics into the legacy displays remain pending.
+device ID, as described below. Guided capture/calibration and sample-integrated
+Numeric Leq remain pending.
 
 ### Shared native input ownership
 
@@ -346,6 +361,9 @@ explicitly confirm unvalidated recording. There is deliberately no invented
 sensitivity default or conversion from a calibrator's nominal dB reference.
 This does not perform calibration or apply the legacy source gain, polarity,
 filters, reference offset or microphone frequency correction.
+First select exponential Fast/Slow in the original Measurement options, then
+prepare that source. Changing an older preparation's source configuration does
+not retroactively alter its snapshot; create a fresh preparation.
 
 The existing source UUID and its exact prepared OSM configuration are resolved
 again before starting. Changed, missing, ASIO and generator-loopback sources are

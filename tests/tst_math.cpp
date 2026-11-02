@@ -8,13 +8,40 @@
 #include "math/calibration.h"
 #include "math/meter.h"
 #include "math/weighting.h"
+#include "meta/metameasurement.h"
 #include "remote/metatype.h"
 #include "remote/tcpreciever.h"
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
 
 struct CustomRemoteValue {
     int value;
 };
 Q_DECLARE_METATYPE(CustomRemoteValue)
+
+class MeasurementOptionsFixture : public QObject, public Meta::Measurement
+{
+    Q_OBJECT
+    Q_PROPERTY(Meter::Response levelResponse READ levelResponse WRITE setLevelResponse NOTIFY levelResponseChanged)
+public:
+    void resetAverage() noexcept override {}
+    void applyAutoGain(float) override {}
+signals:
+    void polarityChanged(bool) override;
+    void gainChanged(float) override;
+    void offsetChanged(float) override;
+    void modeChanged(Meta::Measurement::Mode) override;
+    void averageChanged(unsigned int) override;
+    void dataChanelChanged(unsigned int) override;
+    void referenceChanelChanged(unsigned int) override;
+    void averageTypeChanged(Meta::Measurement::AverageType) override;
+    void windowFunctionTypeChanged(WindowFunction::Type) override;
+    void filtersFrequencyChanged(Filter::Frequency) override;
+    void delayChanged(int) override;
+    void inputFilterChanged(Meta::Measurement::InputFilter) override;
+    void levelResponseChanged(Meter::Response) override;
+};
 
 class MathTest : public QObject
 {
@@ -28,6 +55,13 @@ private slots:
     void weightingResponse();
     void meterCalculatesRmsAndPeak();
     void meterUsesRollingWindow();
+    void meterExponentialStepAndDecay();
+    void meterResponseSwitchResetsHistory();
+    void meterExponentialInvalidInputRequiresReset();
+    void circularClearPreservesStorageAndRemovesHistory();
+    void measurementLevelResponsePropertyRoundTrip();
+    void exponentialMeterReusesOsmWeighting();
+    void measurementLevelResponseIsSelectableFromQml();
     void namesRoundTrip();
     void calibrationParsesAndSorts();
     void calibrationInterpolatesAndClamps();
@@ -138,6 +172,165 @@ void MathTest::meterUsesRollingWindow()
     QVERIFY(std::abs(meter.peakSquared() - 0.25) < 1.0e-12);
 }
 
+void MathTest::meterExponentialStepAndDecay()
+{
+    for (const auto time : Meter::allTimes) {
+        Meter meter(Weighting::Z, time, Meter::Exponential);
+        meter.setSampleRate(48000);
+        QVERIFY(!meter.valid());
+        QVERIFY(std::isnan(meter.value()));
+        for (int i = 0; i < 48000; ++i)
+            meter.add(0.5);
+        const auto tau = time == Meter::Fast ? 0.125 : 1.0;
+        const auto expected = 0.25 * -std::expm1(-1.0 / tau);
+        QVERIFY(std::abs(meter.value() - expected) < 1e-12);
+        QCOMPARE(meter.maximumSquared(), meter.value());
+        QCOMPARE(meter.peakSquared(), 0.25);
+        for (int i = 0; i < 48000; ++i)
+            meter.add(0.0);
+        QVERIFY(std::abs(meter.value() - expected * std::exp(-1.0 / tau)) < 1e-12);
+        QVERIFY(std::abs(meter.maximumSquared() - expected) < 1e-12);
+    }
+}
+
+void MathTest::meterResponseSwitchResetsHistory()
+{
+    Meter meter(Weighting::Z, Meter::Fast);
+    QCOMPARE(meter.response(), Meter::RollingWindow);
+    meter.setSampleRate(8000);
+    for (int i = 0; i < 1000; ++i)
+        meter.add(1.0);
+    QCOMPARE(meter.value(), 1.0);
+    meter.setResponse(Meter::Exponential);
+    QVERIFY(!meter.valid());
+    meter.add(1.0);
+    QVERIFY(std::abs(meter.value() - -std::expm1(-1.0 / 1000)) < 1e-15);
+    meter.setResponse(Meter::RollingWindow);
+    QVERIFY(!meter.valid());
+    for (int i = 0; i < 1000; ++i)
+        meter.add(0.25);
+    QCOMPARE(meter.value(), 0.0625);
+    meter.reset();
+    meter.add(0.5);
+    QCOMPARE(meter.value(), 0.25);
+    meter.setResponse(Meter::Exponential);
+    meter.setSampleRate(16000);
+    meter.add(1.0);
+    QVERIFY(std::abs(meter.value() - -std::expm1(-1.0 / 2000)) < 1e-15);
+}
+
+void MathTest::meterExponentialInvalidInputRequiresReset()
+{
+    Meter meter(Weighting::Z, Meter::Fast, Meter::Exponential);
+    meter.add(0.5);
+    QVERIFY(meter.valid());
+    meter.add(std::numeric_limits<double>::quiet_NaN());
+    meter.add(0.5);
+    QVERIFY(!meter.valid());
+    QVERIFY(std::isnan(meter.value()));
+    QVERIFY(std::isnan(meter.peakSquared()));
+    QVERIFY(std::isnan(meter.maximumSquared()));
+    meter.reset();
+    meter.add(0.0);
+    QVERIFY(meter.valid());
+    QCOMPARE(meter.value(), 0.0);
+    QVERIFY(std::isinf(meter.dB()) && meter.dB() < 0);
+    meter.invalidate();
+    QVERIFY(!meter.valid());
+    Meter weighted(Weighting::A, Meter::Fast, Meter::Exponential);
+    weighted.add(std::numeric_limits<float>::max());
+    QVERIFY(!weighted.valid());
+    weighted.reset();
+    weighted.add(0.0);
+    QVERIFY(weighted.valid());
+    QCOMPARE(weighted.value(), 0.0);
+}
+
+void MathTest::circularClearPreservesStorageAndRemovesHistory()
+{
+    Container::Circular<float> buffer(2);
+    buffer.replace(1.0f);
+    buffer.replace(2.0f);
+    buffer.clear();
+    QCOMPARE(buffer.size(), std::size_t(2));
+    QCOMPARE(buffer.collected(), std::size_t(0));
+    QCOMPARE(buffer.replace(3.0f), 0.0f);
+    QCOMPARE(buffer.replace(4.0f), 0.0f);
+    QCOMPARE(buffer.replace(5.0f), 3.0f);
+    Container::Circular<float> larger(4);
+    buffer = larger;
+    for (int i = 0; i < 4; ++i)
+        QCOMPARE(buffer.replace(1.0f), 0.0f);
+    QCOMPARE(buffer.replace(2.0f), 1.0f);
+}
+
+void MathTest::measurementLevelResponsePropertyRoundTrip()
+{
+    MeasurementOptionsFixture options;
+    QSignalSpy changes(&options, &MeasurementOptionsFixture::levelResponseChanged);
+    QCOMPARE(options.levelResponse(), Meter::RollingWindow);
+    QVERIFY(options.setProperty("levelResponse", 1));
+    QCOMPARE(options.levelResponse(), Meter::Exponential);
+    QCOMPARE(changes.size(), 1);
+    const auto json = QJsonObject{{"levelResponse", options.property("levelResponse").toInt()}};
+    MeasurementOptionsFixture restored;
+    restored.setLevelResponse(json.value("levelResponse").toVariant());
+    QCOMPARE(restored.levelResponse(), Meter::Exponential);
+    restored.setLevelResponse(QVariant::fromValue(Meter::RollingWindow));
+    QCOMPARE(restored.levelResponse(), Meter::RollingWindow);
+    QTest::ignoreMessage(QtWarningMsg, "Invalid Measurement level response: QVariant(int, 2)");
+    options.setLevelResponse(QVariant(2));
+    QTest::ignoreMessage(QtWarningMsg, "Invalid Measurement level response: QVariant(double, 0.5)");
+    options.setLevelResponse(QVariant(0.5));
+    QCOMPARE(options.levelResponse(), Meter::Exponential);
+    QCOMPARE(changes.size(), 1);
+    QVERIFY(options.setProperty("levelResponse", 0));
+    QCOMPARE(options.levelResponse(), Meter::RollingWindow);
+    QCOMPARE(changes.size(), 2);
+}
+
+void MathTest::exponentialMeterReusesOsmWeighting()
+{
+    for (const auto curve : Weighting::allCurves) {
+        Weighting filter(curve, 48000);
+        Meter meter(curve, Meter::Fast, Meter::Exponential);
+        Meter filtered(Weighting::Z, Meter::Fast, Meter::Exponential);
+        meter.setSampleRate(48000);
+        filtered.setSampleRate(48000);
+        for (int i = 0; i < 48000; ++i) {
+            const auto sample = float(0.5 * std::sin(i * 2 * M_PI * 1000 / 48000));
+            meter.add(sample);
+            filtered.add(filter(sample));
+        }
+        QCOMPARE(meter.value(), filtered.value());
+        QCOMPARE(meter.peakSquared(), filtered.peakSquared());
+        QCOMPARE(meter.maximumSquared(), filtered.maximumSquared());
+    }
+}
+
+void MathTest::measurementLevelResponseIsSelectableFromQml()
+{
+    MeasurementOptionsFixture options;
+    QQmlEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    engine.rootContext()->setContextProperty("measurementOptions", &options);
+    QQmlComponent component(&engine);
+    component.setData("import QtQml\nQtObject {\n"
+                      " property int response: measurementOptions.levelResponse\n"
+                      " function choose(index) { measurementOptions.levelResponse = index; }\n"
+                      "}", QUrl("test:measurement-options.qml"));
+    QTRY_COMPARE(component.status(), QQmlComponent::Ready);
+    QScopedPointer<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    QCOMPARE(object->property("response").toInt(), 0);
+    QVERIFY(QMetaObject::invokeMethod(object.data(), "choose", Q_ARG(QVariant, 1)));
+    QCOMPARE(options.levelResponse(), Meter::Exponential);
+    QCOMPARE(object->property("response").toInt(), 1);
+    options.setLevelResponse(Meter::RollingWindow);
+    QCOMPARE(object->property("response").toInt(), 0);
+    QVERIFY(warnings.isEmpty());
+}
+
 void MathTest::namesRoundTrip()
 {
     for (const auto curve : Weighting::allCurves) {
@@ -200,6 +393,6 @@ void MathTest::remoteMetaTypesPreserveCustomFallback()
     QCOMPARE(remote::metaTypeId(custom), static_cast<int>(QMetaType::User));
 }
 
-QTEST_APPLESS_MAIN(MathTest)
+QTEST_GUILESS_MAIN(MathTest)
 
 #include "tst_math.moc"

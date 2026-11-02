@@ -18,6 +18,8 @@
 #ifndef CONTAINER_CIRCULAR_H
 #define CONTAINER_CIRCULAR_H
 
+#include <algorithm>
+#include <atomic>
 #include <vector>
 
 namespace Container {
@@ -31,8 +33,7 @@ public:
 
     void operator=(Circular &other)
     {
-        m_size = other.m_size.load();
-        clear();
+        resize(other.m_size.load());
     }
 
     const T &read()
@@ -83,7 +84,7 @@ public:
 
     void clear()
     {
-        m_data.clear();
+        std::fill(m_data.begin(), m_data.end(), T{});
         reset();
     }
 

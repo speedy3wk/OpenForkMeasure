@@ -18,6 +18,7 @@
 #include "meterplot.h"
 #include "sourcelist.h"
 #include "measurement.h"//TODO: meta::measurement
+#include <QMetaProperty>
 
 namespace Chart {
 
@@ -46,6 +47,7 @@ MeterPlot::MeterPlot(QObject *parent) : QObject(parent), LevelObject(),
     connect(this, &MeterPlot::timeChanged, this, &MeterPlot::titleChanged);
 
     connect(this, &MeterPlot::sourceChanged, this, &MeterPlot::sourceNameChanged);
+    connect(this, &MeterPlot::sourceChanged, this, &MeterPlot::titleChanged);
     connect(this, &MeterPlot::typeChanged, this, &MeterPlot::sourceNameChanged);
 
     reset();
@@ -62,6 +64,7 @@ void MeterPlot::setSource(QUuid sourceId)
     auto source = m_sourceList ? m_sourceList->getByUUid(sourceId) : Shared::Source{};
     if (m_source != source) {
         disconnect(m_sourceConnection);
+        disconnect(m_responseConnection);
 
         m_source = source;
 
@@ -69,6 +72,12 @@ void MeterPlot::setSource(QUuid sourceId)
             m_sourceConnection = connect(m_source.get(), &Abstract::Source::readyRead, this, &MeterPlot::sourceReadyRead);
             connect(m_source.get(), &Abstract::Source::beforeDestroy, this, &MeterPlot::resetSource, Qt::DirectConnection);
             connect(m_source.get(), &Abstract::Source::nameChanged, this, &MeterPlot::sourceNameChanged);
+            const auto responseIndex = m_source->metaObject()->indexOfProperty("levelResponse");
+            if (responseIndex >= 0) {
+                const auto signal = m_source->metaObject()->property(responseIndex).notifySignal();
+                const auto slot = metaObject()->method(metaObject()->indexOfSlot("updateLevelResponse()"));
+                m_responseConnection = connect(m_source.get(), signal, this, slot);
+            }
         }
         emit sourceChanged(sourceId);
     }
@@ -76,6 +85,9 @@ void MeterPlot::setSource(QUuid sourceId)
 
 QString MeterPlot::title() const
 {
+    const auto response = m_source ? m_source->property("levelResponse") : QVariant{};
+    const auto suffix = !response.isValid() ? QString{} :
+                        response.toInt() == Meter::Exponential ? tr(" [exp]") : tr(" [window]");
     switch (m_type) {
     case Time:
     case Gain:
@@ -83,12 +95,19 @@ QString MeterPlot::title() const
     case THDN:
         return typeName() + (m_peakHold ? " max" : "");;
     case Crest:
-        return typeName() + " " + curveName() + " " + timeName();
+        return typeName() + " " + curveName() + " " + timeName() + suffix;
     case Leq:
         return "L" + curveName() + "eq " + (m_peakHold ? "Max" : "") + timeName();
     default:
-        return typeName() + " " + modeName() + " " + curveName() + " " + timeName();
+        return typeName() + " " + modeName() + " " + curveName() + " " + timeName() + suffix;
     }
+}
+
+void MeterPlot::updateLevelResponse()
+{
+    m_leq.setTime(m_leq.timeName());
+    reset();
+    emit titleChanged();
 }
 
 QString MeterPlot::value() const
@@ -143,6 +162,8 @@ QString MeterPlot::dBValue() const
         return "";
     }
 
+    if (std::isnan(level))
+        return tr("unavailable");
     if (m_peakHold) {
         m_peakLevel = std::max(m_peakLevel, level);
         level = m_peakLevel;

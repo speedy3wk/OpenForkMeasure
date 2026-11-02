@@ -26,25 +26,38 @@
 #include "weighting.h"
 class Meter
 {
+    Q_GADGET
 public:
     enum Time {
         Fast = 0,
         Slow = 1
     };
+    enum Response {
+        RollingWindow = 0,
+        Exponential = 1
+    };
+    Q_ENUM(Response)
     typedef double data_t;
 
     Meter(unsigned long size = DEFAULT_SIZE);
-    Meter(Weighting w, Time time);
+    Meter(Weighting w, Time time, Response response = RollingWindow);
     static const unsigned long DEFAULT_SIZE = 100;
+    static constexpr double fastTimeConstantSeconds = 0.125;
+    static constexpr double slowTimeConstantSeconds = 1.0;
 
     void  add(const data_t &data) noexcept;
     data_t value() const noexcept;   //! mean squared value
     data_t dB() const noexcept;
     data_t peakSquared() const noexcept;
     data_t peakdB() const noexcept;
+    data_t maximumSquared() const noexcept; // Exponential response maximum, not sampled peak.
+    bool valid() const noexcept;
+    void invalidate() noexcept;
     void  reset() noexcept;
 
     void setSampleRate(unsigned int sampleRate);
+    Response response() const noexcept;
+    void setResponse(Response response);
     static constexpr Time allTimes[] = {Fast, Slow};
 
     static QVariant availableTimes();
@@ -57,6 +70,10 @@ private:
     Time m_time;
     unsigned long m_size;
     data_t m_integrator, m_peak;
+    Response m_response = RollingWindow;
+    double m_exponentialGain = 0.0;
+    double m_maximum = 0.0;
+    bool m_valid = true;
 
     static const std::map<Time, QString> m_timeMap;
 };

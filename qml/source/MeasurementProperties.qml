@@ -51,6 +51,17 @@ Item {
                 Layout.preferredHeight: childrenRect.height
 
             DropDown {
+                objectName: "measurementLevelResponse"
+                width: elementWidth * 2 + 8
+                height: controlHeight
+                model: [qsTr("Level: rolling window (legacy)"), qsTr("Level: exponential Fast/Slow")]
+                currentIndex: dataObjectData.levelResponse
+                onActivated: dataObjectData.levelResponse = currentIndex
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("FFT averaging is unchanged. Switching resets level history. In exponential mode the sampled peak and time-response maxima are held until reset.")
+            }
+
+            DropDown {
                 id: averageType
                 width: elementWidth
                 height: controlHeight

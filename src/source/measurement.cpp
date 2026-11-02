@@ -114,6 +114,15 @@ Measurement::Measurement(QObject *parent) : Abstract::Source(parent), Meta::Meas
     connect(this, &Measurement::windowFunctionTypeChanged, this, &Measurement::updateWindowFunction);
     connect(this, &Measurement::filtersFrequencyChanged, this, &Measurement::updateFilterFrequency);
     connect(this, &Measurement::inputFilterChanged, this, &Measurement::applyInputFilters);
+    connect(this, &Measurement::levelResponseChanged, this, [this](Meter::Response response) {
+        {
+            std::lock_guard<std::mutex> guard(m_dataMutex);
+            m_levelMeters.setResponse(response);
+        }
+        invalidateSourceCapture();
+        emit levelChanged();
+        emit referenceLevelChanged();
+    }, Qt::DirectConnection);
     const auto sourceChanged = [this]() {
         invalidateSourceCapture();
     };
@@ -156,6 +165,7 @@ QJsonObject Measurement::toJSON() const noexcept
     data["deviceName"]      = deviceName();
     data["mode"]            = mode();
     data["inputFilters"]    = static_cast<int>(inputFilter());
+    data["levelResponse"]   = static_cast<int>(levelResponse());
 
     QJsonObject calibration;
     calibration["enabled"] = m_enableCalibration;
@@ -197,6 +207,8 @@ void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
     setPolarity(         data["polarity"         ].toBool(polarity()));
     selectDevice(        data["deviceName"       ].toString(deviceName()));
     setInputFilter(      data["inputFilters"     ].toInt(inputFilter()));
+    setLevelResponse(data.contains("levelResponse") ? data.value("levelResponse").toVariant() :
+                     QVariant::fromValue(Meter::RollingWindow));
 
     QJsonObject calibration = data["calibration"].toObject();
     if (!calibration.isEmpty()) {
@@ -730,6 +742,7 @@ Shared::Source Measurement::clone() const
     cloned->setActive(false);
     cloned->setMode(mode());
     cloned->setAverageType(averageType());
+    cloned->setLevelResponse(levelResponse());
     cloned->setAverage(average());
     cloned->setFiltersFrequency(filtersFrequency());
     cloned->setPolarity(polarity());
@@ -973,6 +986,13 @@ void Measurement::Meters::setSampleRate(unsigned int sampleRate)
         meter.second.setSampleRate(sampleRate);
     }
     m_reference.setSampleRate(sampleRate);
+}
+
+void Measurement::Meters::setResponse(Meter::Response response)
+{
+    for (auto &&meter : m_meters)
+        meter.second.setResponse(response);
+    m_reference.setResponse(response);
 }
 
 void Measurement::Meters::add(float value)

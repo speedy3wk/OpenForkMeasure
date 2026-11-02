@@ -314,6 +314,7 @@ QJsonObject RecordingSession::pointStatus() const
         };
         points.append(QJsonObject{{"id", point->id}, {"device", point->device},
             {"sampleRate", int(point->archive->format().sampleRate)},
+            {"timeResponse", "exponential"},
             {"pascalsPerFullScale", point->archive->format().pascalsPerFullScale},
             {"committedFrames", QString::number(status.committedNextFrame)},
             {"droppedFrames", QString::number(status.input.droppedFrames)},

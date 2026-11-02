@@ -62,7 +62,35 @@ Measurement::Measurement() : Base(),
     qRegisterMetaType<Meta::Measurement::Mode>();
     qRegisterMetaType<Meta::Measurement::AverageType>();
     qRegisterMetaType<Meta::Measurement::InputFilter>();
+    qRegisterMetaType<Meter::Response>();
     qRegisterMetaType<WindowFunction::Type>();
+}
+
+Meter::Response Measurement::levelResponse() const
+{
+    return m_levelResponse.load();
+}
+
+void Measurement::setLevelResponse(Meter::Response response)
+{
+    if (response != Meter::RollingWindow && response != Meter::Exponential) {
+        qWarning() << "Unsupported Measurement level response:" << response;
+        return;
+    }
+    if (m_levelResponse.exchange(response) != response)
+        emit levelResponseChanged(response);
+}
+
+void Measurement::setLevelResponse(QVariant response)
+{
+    bool ok = false;
+    const auto value = response.toInt(&ok);
+    if (!ok || response.toDouble() != value || response.metaType().id() == QMetaType::Bool ||
+        (value != Meter::RollingWindow && value != Meter::Exponential)) {
+        qWarning() << "Invalid Measurement level response:" << response;
+        return;
+    }
+    setLevelResponse(static_cast<Meter::Response>(value));
 }
 
 bool Measurement::polarity() const

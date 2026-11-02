@@ -24,6 +24,7 @@
 #include "math/bessellpf.h"
 #include "math/meter.h"
 #include "math/windowfunction.h"
+#include <atomic>
 #include "abstract/source.h"
 
 namespace Meta {
@@ -93,6 +94,10 @@ public:
     void setInputFilter(Meta::Measurement::InputFilter inputFilter);
     void setInputFilter(QVariant inputFilter);
 
+    Meter::Response levelResponse() const;
+    void setLevelResponse(Meter::Response response);
+    void setLevelResponse(QVariant response);
+
     Q_INVOKABLE virtual void resetAverage() noexcept = 0;
     Q_INVOKABLE virtual void applyAutoGain(const float reference) = 0;
 
@@ -109,6 +114,7 @@ public:
     virtual void filtersFrequencyChanged(Filter::Frequency) = 0;
     virtual void delayChanged(int) = 0;
     virtual void inputFilterChanged(Meta::Measurement::InputFilter) = 0;
+    virtual void levelResponseChanged(Meter::Response) = 0;
 
     static const std::map<Mode, QString> m_modeMap;
     static const std::map<InputFilter, QString> m_inputFilterMap;
@@ -118,6 +124,7 @@ protected:
     std::atomic<bool> m_polarity;
     std::atomic<float> m_gain;
     std::atomic<float> m_offset;
+    std::atomic<Meter::Response> m_levelResponse{Meter::RollingWindow};
     unsigned int m_dataChanel, m_referenceChanel;
     int m_delay;
     std::atomic<unsigned int> m_average;

@@ -16,6 +16,29 @@ class ZLevelDetectorTest : public QObject
     Q_OBJECT
 
 private slots:
+    void recorderUsesTheExistingOsmMeter()
+    {
+        ZLevelDetector detector(48000, EnergyAccumulator::referencePressurePa);
+        Meter fast(Weighting::Z, Meter::Fast, Meter::Exponential);
+        Meter slow(Weighting::Z, Meter::Slow, Meter::Exponential);
+        fast.setSampleRate(48000);
+        slow.setSampleRate(48000);
+        std::vector<float> samples(10003);
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            samples[i] = static_cast<float>(std::sin(i * 0.07) * 0.7);
+            fast.add(samples[i]);
+            slow.add(samples[i]);
+        }
+        detector.addSamples(samples.data(), samples.size());
+        const auto result = detector.result();
+        QCOMPARE(result.fastSquaredFullScale, fast.value());
+        QCOMPARE(result.slowSquaredFullScale, slow.value());
+        QCOMPARE(result.fastMaximumSquaredFullScale, fast.maximumSquared());
+        QCOMPARE(result.slowMaximumSquaredFullScale, slow.maximumSquared());
+        QCOMPARE(result.fastDb, fast.dB());
+        QCOMPARE(result.slowDb, slow.dB());
+    }
+
     void emptyAndSilenceRemainDistinct()
     {
         ZLevelDetector detector(48000, 1.0);

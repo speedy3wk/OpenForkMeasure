@@ -72,7 +72,7 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("Enter the independently established microphone/interface sensitivity in Pa per digital full scale for each point. Do not copy the OSM gain/offset or a calibrator's dB reference. This step does not calibrate or adjust the chain.")
+                text: qsTr("Before preparation, select exponential Fast/Slow in the existing Measurement options. Enter the independently established microphone/interface sensitivity in Pa per digital full scale for each point. Do not copy the OSM gain/offset or a calibrator's dB reference. This step does not calibrate or adjust the chain.")
             }
             ActionButton {
                 text: qsTr("Connect / start companion")

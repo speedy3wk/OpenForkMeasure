@@ -29,16 +29,36 @@ Meter::Meter(unsigned long size) :
 {
 }
 
-Meter::Meter(Weighting w, Time time) :
+Meter::Meter(Weighting w, Time time, Response response) :
     m_data(DEFAULT_SIZE), m_weighting(w), m_time(time),
     m_size(0),
     m_integrator(0.f),
     m_peak(0.f)
 {
-
+    setResponse(response);
 }
 void Meter::add(const data_t &data) noexcept
 {
+    if (m_response == Exponential) {
+        if (!m_valid)
+            return;
+        if (!std::isfinite(data)) {
+            invalidate();
+            return;
+        }
+        const double weighted = m_weighting(data);
+        const double square = weighted * weighted;
+        const auto next = std::fma(m_exponentialGain, square - m_integrator, m_integrator);
+        if (!std::isfinite(next) || next < 0.0) {
+            invalidate();
+            return;
+        }
+        m_integrator = next;
+        m_maximum = std::max(m_maximum, next);
+        m_peak = std::max(m_peak, square);
+        m_size = 1;
+        return;
+    }
     data_t d = std::pow(m_weighting(data), 2);
     if (std::isnan(d)) {
         d = 0;
@@ -74,6 +94,8 @@ void Meter::add(const data_t &data) noexcept
 }
 Meter::data_t Meter::value() const noexcept
 {
+    if (m_response == Exponential)
+        return valid() ? m_integrator : std::numeric_limits<data_t>::quiet_NaN();
     if (m_size == 0)
         return std::numeric_limits<data_t>::min();
 
@@ -87,34 +109,71 @@ Meter::data_t Meter::dB() const noexcept
 
 Meter::data_t Meter::peakSquared() const noexcept
 {
+    if (m_response == Exponential && !valid())
+        return std::numeric_limits<data_t>::quiet_NaN();
     return m_peak;
 }
 
 Meter::data_t Meter::peakdB() const noexcept
 {
-    return 10.f * std::log10(m_peak);;
+    return 10.f * std::log10(peakSquared());
 }
+
+Meter::data_t Meter::maximumSquared() const noexcept
+{
+    return m_response == Exponential && valid() ? m_maximum : std::numeric_limits<data_t>::quiet_NaN();
+}
+
+bool Meter::valid() const noexcept { return m_valid && m_size > 0; }
+void Meter::invalidate() noexcept { m_valid = false; }
 
 void Meter::reset() noexcept
 {
     m_size = 0;
     m_integrator = 0.f;
     m_peak = 0.f;
+    m_maximum = 0.0;
+    m_valid = true;
     m_data.clear();
+    if (m_response == Exponential)
+        m_weighting.setSampleRate(m_weighting.sampleRate());
 }
 
 void Meter::setSampleRate(unsigned int sampleRate)
 {
-    switch (m_time) {
-    case Fast:
-        m_data.resize(0.125 * sampleRate);
-        break;
-    case Slow:
-        m_data.resize(1 * sampleRate);
-        break;
+    if (sampleRate == 0) {
+        qWarning() << "Meter requires a positive sample rate.";
+        invalidate();
+        return;
+    }
+    m_exponentialGain = -std::expm1(-1.0 / (sampleRate *
+        (m_time == Fast ? fastTimeConstantSeconds : slowTimeConstantSeconds)));
+    if (m_response == RollingWindow) {
+        switch (m_time) {
+        case Fast:
+            m_data.resize(std::max(1UL, static_cast<unsigned long>(fastTimeConstantSeconds * sampleRate)));
+            break;
+        case Slow:
+            m_data.resize(sampleRate);
+            break;
+        }
     }
     m_weighting.setSampleRate(sampleRate);
     reset();
+}
+
+Meter::Response Meter::response() const noexcept { return m_response; }
+
+void Meter::setResponse(Response response)
+{
+    if (response != RollingWindow && response != Exponential) {
+        qWarning() << "Unsupported meter time response:" << response;
+        return;
+    }
+    if (m_response == response)
+        return;
+    m_response = response;
+    setSampleRate(m_weighting.sampleRate());
 }
 
 const std::map<Meter::Time, QString>Meter::m_timeMap = {

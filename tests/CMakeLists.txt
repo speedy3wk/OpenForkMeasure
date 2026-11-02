@@ -8,6 +8,10 @@ add_executable(tst_math
     ../src/math/leq.cpp
     ../src/math/meter.cpp
     ../src/math/weighting.cpp
+    ../src/math/windowfunction.cpp
+    ../src/math/bessellpf.h
+    ../src/meta/metameasurement.cpp
+    ../src/meta/metabase.cpp
     ../src/remote/tcpreciever.cpp
 )
 
@@ -15,6 +19,8 @@ target_include_directories(tst_math PRIVATE ../src)
 target_link_libraries(tst_math PRIVATE
     Qt6::Core
     Qt6::Network
+    Qt6::Qml
+    Qt6::Gui
     Qt6::Test
 )
 
@@ -212,6 +218,14 @@ set(OPENFORKMEASURE_TEST_TARGETS
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter
     tst_sourcecapture tst_inputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
 )
+foreach(test_target tst_zleveldetector tst_blockenergywriter tst_sourcecapture
+        tst_sessionui tst_measurementworker tst_workerclient tst_workerinput)
+    target_sources(${test_target} PRIVATE
+        ../src/math/meter.cpp
+        ../src/math/weighting.cpp
+        ../src/math/biquad.cpp
+    )
+endforeach()
 add_custom_target(OpenForkMeasureTests DEPENDS ${OPENFORKMEASURE_TEST_TARGETS})
 
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")

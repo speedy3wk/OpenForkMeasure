@@ -56,6 +56,7 @@ class Measurement : public Abstract::Source, public Meta::Measurement
     Q_PROPERTY(int average READ average WRITE setAverage NOTIFY averageChanged)
     Q_PROPERTY(Meta::Measurement::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(Meta::Measurement::AverageType averageType READ averageType WRITE setAverageType NOTIFY averageTypeChanged)
+    Q_PROPERTY(Meter::Response levelResponse READ levelResponse WRITE setLevelResponse NOTIFY levelResponseChanged)
     Q_PROPERTY(Filter::Frequency filtersFrequency READ filtersFrequency WRITE setFiltersFrequency NOTIFY
                filtersFrequencyChanged)
     Q_PROPERTY(WindowFunction::Type window READ windowFunctionType WRITE setWindowFunctionType NOTIFY
@@ -176,6 +177,7 @@ private:
 
         Meters();
         void setSampleRate(unsigned int sampleRate);
+        void setResponse(Meter::Response response);
         void add(float value);
         void addToReference(const float &value);
         void reset();
@@ -230,6 +232,7 @@ signals:
     void filtersFrequencyChanged(Filter::Frequency) override;
     void delayChanged(int) override;
     void inputFilterChanged(Meta::Measurement::InputFilter) override;
+    void levelResponseChanged(Meter::Response) override;
 };
 
 #endif // MEASUREMENT_H

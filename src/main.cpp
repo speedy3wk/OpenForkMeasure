@@ -137,6 +137,10 @@ int main(int argc, char *argv[])
                 error = QObject::tr("The existing Measurement is missing or changed since preparation. Create a new preparation.");
                 return false;
             }
+            if (source->levelResponse() != Meter::Exponential) {
+                error = QObject::tr("Select exponential Fast/Slow in the existing Measurement options, then create a new preparation. Recording does not reinterpret rolling-window values as exponential levels.");
+                return false;
+            }
             if (!audioClient->workerInputSupported(source->deviceId())) {
                 error = QObject::tr("This input backend does not support worker recording (ASIO duplex migration is pending).");
                 return false;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "energyaccumulator.h"
+#include "math/meter.h"
 
 namespace soundlevel {
 
@@ -22,8 +23,8 @@ struct ZLevelResult
 class ZLevelDetector
 {
 public:
-    static constexpr double fastTimeConstantSeconds = 0.125;
-    static constexpr double slowTimeConstantSeconds = 1.0;
+    static constexpr double fastTimeConstantSeconds = Meter::fastTimeConstantSeconds;
+    static constexpr double slowTimeConstantSeconds = Meter::slowTimeConstantSeconds;
 
     ZLevelDetector(unsigned int sampleRate, double pascalsPerFullScale);
     void addSamples(const float *samples, std::size_t count);
@@ -37,14 +38,9 @@ private:
     double level(double squaredFullScale) const;
 
     EnergyAccumulator m_energy;
-    double m_fastGain;
-    double m_slowGain;
+    Meter m_fast{Weighting::Z, Meter::Fast, Meter::Exponential};
+    Meter m_slow{Weighting::Z, Meter::Slow, Meter::Exponential};
     double m_calibrationDb;
-    double m_fast = 0.0;
-    double m_slow = 0.0;
-    double m_fastMaximum = 0.0;
-    double m_slowMaximum = 0.0;
-    bool m_responseValid = true;
 };
 
 } // namespace soundlevel
