@@ -9,6 +9,7 @@
 #include <QUuid>
 
 #include "measurement/workspace.h"
+#include "measurement/storage/timeseriesarchive.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
 
@@ -107,8 +108,19 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void preparingAndDocumentingAnExternalCheck_data()
+    {
+        QTest::addColumn<QString>("theme");
+        QTest::addColumn<int>("windowWidth");
+        QTest::newRow("light") << QString("Light") << 760;
+        QTest::newRow("dark") << QString("Dark") << 760;
+        QTest::newRow("narrow") << QString("Light") << 400;
+    }
+
     void preparingAndDocumentingAnExternalCheck()
     {
+        QFETCH(QString, theme);
+        QFETCH(int, windowWidth);
         QTemporaryDir directory;
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
@@ -117,7 +129,8 @@ private slots:
         const auto jobId = job.value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
                                    {{"microphone", "Mic / 123"}, {"interface", "Interface / 456"},
-                                    {"calibrator", "Calibrator / 789"}}));
+                                    {"calibrator", "Calibrator / 789"},
+                                    {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}}}));
 
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
@@ -128,17 +141,19 @@ private slots:
         const auto qml = QString(
             "import QtQuick\n"
             "import QtQuick.Controls\n"
+            "import QtQuick.Controls.Material\n"
             "import \"%1\" as SoundLevel\n"
-            "ApplicationWindow { width: 760; height: 540; visible: true\n"
+            "ApplicationWindow { width: 760; height: 540; visible: true; Material.theme: Material.%2\n"
             "  ScrollView { anchors.fill: parent\n"
             "    SoundLevel.Sessions { width: parent.width; job: measurementWorkspace.jobs[0] }\n"
             "  }\n"
-            "}\n").arg(componentUrl);
+            "}\n").arg(componentUrl, theme);
         engine.loadData(qml.toUtf8(), QUrl::fromLocalFile(directory.filePath("harness.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *root = engine.rootObjects().first();
         auto *window = qobject_cast<QQuickWindow *>(root);
         QVERIFY(window);
+        window->setWidth(windowWidth);
         const auto find = [&](const char *name) {
             const auto objectName = QString::fromLatin1(name);
             if (auto *object = root->findChild<QObject *>(objectName))
@@ -170,6 +185,82 @@ private slots:
         QCOMPARE(point.value("checks").toList().size(), 1);
         QCOMPARE(point.value("preCheckStatus").toString(), "unassessed");
         QCOMPARE(workspace.sessions().first().toMap().value("recording").toBool(), false);
+        const auto session = workspace.sessions().first().toMap();
+        const auto archivePath = directory.filePath("capture");
+        const auto observed = QDateTime::currentDateTimeUtc();
+        {
+            using namespace soundlevel;
+            const auto snapshot = point.value("snapshot").toMap();
+            TimeSeriesArchive archive(archivePath, {QUuid(session.value("id").toString()),
+                                                   QUuid(point.value("id").toString()), 48000, 2.0});
+            QVERIFY(archive.open());
+            const SourceArchiveStart start{
+                QUuid(snapshot.value("sourceId").toString()),
+                QJsonObject::fromVariantMap(snapshot.value("chain").toMap().value("sourceSnapshot").toMap()),
+                2, 1, FieldCheckConfiguration{}};
+            QVERIFY(archive.recordSourceStart(start));
+            const float sample = 0.25f;
+            FieldCheckAccumulator accumulator(48000, 2.0, *start.fieldCheck);
+            accumulator.addSamples(&sample, 1);
+            EnergyInterval interval;
+            interval.sampleCount = 1;
+            interval.sumSquaredFullScale = 0.0625;
+            interval.peakFullScale = 0.25;
+            QVERIFY(archive.append({interval}));
+            SourceArchiveClosure closure;
+            closure.sourceId = start.sourceId;
+            closure.sourceSnapshot = start.sourceSnapshot;
+            closure.channelCount = 2;
+            closure.channel = 1;
+            closure.observedFrames = 1;
+            QVERIFY(archive.finalize(closure));
+            QVERIFY(archive.recordFieldCheck(accumulator.result()));
+        }
+        QVERIFY(QMetaObject::invokeMethod(find("capturedPreCheck"), "clicked"));
+        QTRY_VERIFY(find("capturedCheckDialog")->property("visible").toBool());
+        QVERIFY(!find("saveCapturedCheck")->property("enabled").toBool());
+        QVERIFY(find("capturedArchivePath")->setProperty("text", archivePath));
+        QVERIFY(QMetaObject::invokeMethod(find("inspectCapturedCheck"), "clicked"));
+        QTRY_VERIFY(find("capturedPreview")->property("text").toString().contains("Captured Z"));
+        QVERIFY(find("capturedPreview")->property("text").toString().contains("reading: 87.959 dB"));
+        QVERIFY(find("capturedPreview")->property("text").toString().contains("Deviation: -6.041 dB"));
+        QVERIFY(find("capturedPreview")->property("text").toString().contains("stability: unavailable"));
+        QVERIFY(find("capturedOperator")->setProperty("text", "Operator"));
+        QVERIFY(find("capturedProtocol")->setProperty("text", "Certificate / 789"));
+        QVERIFY(find("capturedObservedUtc")->setProperty("text", observed.toString(Qt::ISODateWithMs)));
+        QVERIFY(!find("saveCapturedCheck")->property("enabled").toBool());
+        QVERIFY(find("confirmCapturedMeasurement")->setProperty("checked", true));
+        QTRY_VERIFY(find("saveCapturedCheck")->property("enabled").toBool());
+        QTRY_COMPARE(find("capturedCheckDialog")->property("opacity").toDouble(), 1.0);
+        auto *flickable = qvariant_cast<QObject *>(find("capturedCheckScroll")->property("contentItem"));
+        QVERIFY(flickable);
+        QVERIFY(flickable->setProperty("contentY", flickable->property("contentHeight").toDouble() -
+                                                  flickable->property("height").toDouble()));
+        QTest::qWait(100);
+        auto *saveButton = qobject_cast<QQuickItem *>(find("saveCapturedCheck"));
+        QVERIFY(saveButton);
+        const auto topLeft = saveButton->mapToScene(QPointF(0, 0));
+        QVERIFY(topLeft.x() >= 0);
+        QVERIFY(topLeft.y() >= 0);
+        QVERIFY(topLeft.x() + saveButton->width() <= window->width());
+        QVERIFY(topLeft.y() + saveButton->height() <= window->height());
+        const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (!screenshotDirectory.isEmpty()) {
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("captured-check-%1-%2.png").arg(theme).arg(windowWidth))));
+        }
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          saveButton->mapToScene(QPointF(saveButton->width() / 2, saveButton->height() / 2)).toPoint());
+        QTRY_VERIFY(!find("capturedCheckDialog")->property("visible").toBool());
+        const auto allChecks = workspace.sessions().first().toMap().value("points").toList().first().toMap().value("checks").toList();
+        QCOMPARE(allChecks.size(), 2);
+        QCOMPARE(allChecks.last().toMap().value("observation").toMap().value("kind").toString(), "captured-observation");
+        QVERIFY(QMetaObject::invokeMethod(find("capturedPreCheck"), "clicked"));
+        QVERIFY(find("capturedArchivePath")->setProperty("text", archivePath));
+        QVERIFY(QMetaObject::invokeMethod(find("inspectCapturedCheck"), "clicked"));
+        QVERIFY(find("capturedArchivePath")->setProperty("text", directory.filePath("different")));
+        QVERIFY(find("confirmCapturedMeasurement")->setProperty("checked", true));
+        QVERIFY(!find("saveCapturedCheck")->property("enabled").toBool());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 };

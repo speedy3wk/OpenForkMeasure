@@ -116,6 +116,7 @@ public:
     std::optional<SourceArchiveClosure> closure() const;
     bool recordFieldCheck(const FieldCheckResult &result);
     std::optional<FieldCheckResult> fieldCheck() const;
+    QJsonObject fieldCheckEvidence() const;
     FieldCheckState fieldCheckState() const;
     bool inputComplete() const;
     bool isOpen() const;

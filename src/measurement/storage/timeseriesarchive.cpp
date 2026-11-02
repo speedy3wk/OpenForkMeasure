@@ -530,6 +530,11 @@ TimeSeriesRecovery TimeSeriesArchive::recovery() const { return m_recovery; }
 std::optional<SourceArchiveClosure> TimeSeriesArchive::closure() const { return m_closure; }
 std::optional<SourceArchiveStart> TimeSeriesArchive::sourceStart() const { return m_sourceStart; }
 std::optional<FieldCheckResult> TimeSeriesArchive::fieldCheck() const { return m_fieldCheck; }
+QJsonObject TimeSeriesArchive::fieldCheckEvidence() const
+{
+    return m_fieldCheck && m_closure ?
+        fieldCheckObject(*m_fieldCheck, m_format, m_recovery, m_startDigest, *m_closure) : QJsonObject{};
+}
 TimeSeriesArchive::FieldCheckState TimeSeriesArchive::fieldCheckState() const
 {
     if (m_fieldCheck)

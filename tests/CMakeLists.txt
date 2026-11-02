@@ -45,6 +45,10 @@ add_executable(tst_soundlevelworkspace
     tst_soundlevelworkspace.cpp
     ../src/measurement/workspace.cpp
     ../src/measurement/workspace_sessions.cpp
+    ../src/measurement/workspace_capturedchecks.cpp
+    ../src/measurement/storage/timeseriesarchive.cpp
+    ../src/measurement/dsp/fieldcheckaccumulator.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
     ../src/measurement/workspace.h
 )
 target_include_directories(tst_soundlevelworkspace PRIVATE ../src)
@@ -54,6 +58,10 @@ add_executable(tst_sessionui
     tst_sessionui.cpp
     ../src/measurement/workspace.cpp
     ../src/measurement/workspace_sessions.cpp
+    ../src/measurement/workspace_capturedchecks.cpp
+    ../src/measurement/storage/timeseriesarchive.cpp
+    ../src/measurement/dsp/fieldcheckaccumulator.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
     ../src/measurement/workspace.h
     ../src/measurement/worker/workerclient.cpp
     ../src/measurement/worker/workerclient.h

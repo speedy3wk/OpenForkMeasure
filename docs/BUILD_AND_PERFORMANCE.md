@@ -94,6 +94,33 @@ or earlier measurement's check as if it were performed for this session.
 Corrections append a new revision linked to the previous observation and require
 a reason; originals are not overwritten. Cross-session correction links are rejected.
 
+**Document captured pre-check** now opens an inspect/confirm workflow in each
+prepared session point. Select a local archive directory produced by the C++
+capture API. The software validates the entire archive and requires matching
+session/point IDs, the same source UUID and exact source-configuration snapshot,
+a persisted pre-check request and finalized observation. The preview shows raw
+Z level/deviation, fixed-window stability (or unavailable), sample count/duration,
+technical input coverage and a canonical evidence SHA-256 digest.
+Changing the directory clears the preview and confirmation.
+
+The operator supplies their identification, actual observation start with UTC
+offset, and calibrator certificate/protocol reference, and explicitly confirms
+the documented acoustic chain was used for this individual measurement.
+The full declared interval must fall after preparation and in the past.
+Its time is operator-declared, not verified by the native audio clock.
+Saving revalidates the archive and preview digest. The complete numerical
+evidence summary, source snapshot, input-quality status, operator declaration
+and digest are copied into the existing SQLite field-check table and audit
+event in one transaction. Duplicate imports are rejected; external manual
+corrections cannot replace a captured record. Failed acoustic observations
+remain documentable and **unassessed**, not hidden or passed.
+Retained journal summaries survive removal of the imported archive, but are
+not a backup of its original chunks/audio. The original archive is not modified
+or relocated. This workflow does not start capture, validate certificate contents,
+apply calibration/gain, establish a session recording/post-check lifecycle or
+grant normative acceptance. Archive selection currently uses a local directory
+path; the session recorder and direct guided acquisition remain pending.
+
 The database is separate from project/autosave files, under the application's
 platform-specific data directory at `soundlevel/workspace.sqlite`. A project
 export does **not** include these drafts. Source UUIDs and a setup snapshot are

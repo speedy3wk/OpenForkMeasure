@@ -1,13 +1,17 @@
 #include <QtTest>
 #include <QJsonDocument>
+#include <QDir>
+#include <QFile>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 #include "measurement/workspace.h"
+#include "measurement/storage/timeseriesarchive.h"
 
 namespace {
 
@@ -72,6 +76,131 @@ class SoundLevelWorkspaceTest : public QObject
     Q_OBJECT
 
 private slots:
+    void documentingCapturedPreCheck_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        for (const auto *name : {"valid", "failed-acoustics", "wrong-session", "wrong-point", "wrong-source",
+                                 "wrong-snapshot", "post", "pending", "no-intent", "digest", "operator",
+                                 "calibrator", "confirmation", "old-time", "future-time", "cancelled",
+                                 "changed-after-preview", "event-failure"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void documentingCapturedPreCheck()
+    {
+        using namespace soundlevel;
+        QFETCH(QString, scenario);
+        QTemporaryDir directory;
+        const auto dbPath = directory.filePath("workspace.sqlite");
+        Workspace workspace(dbPath);
+        QVERIFY(workspace.initialize());
+        const auto sessionId = addPreparedSession(workspace);
+        QVERIFY(!sessionId.isEmpty());
+        const auto point = workspace.sessions().last().toMap().value("points").toList().first().toMap();
+        const auto pointId = point.value("id").toString();
+        const auto snapshot = point.value("snapshot").toMap();
+        const auto observed = QDateTime::currentDateTimeUtc();
+        const auto archivePath = directory.filePath("capture");
+        {
+            TimeSeriesFormat format{QUuid(sessionId), QUuid(pointId), 48000, 2.0};
+            if (scenario == "wrong-session") format.sessionId = QUuid::createUuid();
+            if (scenario == "wrong-point") format.sessionPointId = QUuid::createUuid();
+            TimeSeriesArchive archive(archivePath, format);
+            QVERIFY(archive.open());
+            SourceArchiveStart start{QUuid(snapshot.value("sourceId").toString()),
+                                     QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap()), 2, 1,
+                                     FieldCheckConfiguration{}};
+            if (scenario == "wrong-source") start.sourceId = QUuid::createUuid();
+            if (scenario == "wrong-snapshot") start.sourceSnapshot.insert("gain", 42);
+            if (scenario == "post") start.fieldCheck->phase = FieldCheckConfiguration::Phase::Post;
+            const auto configuration = *start.fieldCheck;
+            if (scenario == "no-intent") start.fieldCheck.reset();
+            QVERIFY(archive.recordSourceStart(start));
+            const float value = scenario == "failed-acoustics" ? 1.0f : 0.25f;
+            FieldCheckAccumulator check(48000, 2.0, configuration);
+            const std::vector<float> samples(48, value);
+            check.addSamples(samples.data(), samples.size());
+            EnergyInterval interval;
+            interval.sampleCount = 48;
+            interval.sumSquaredFullScale = check.result().energy.sumSquaredFullScale;
+            interval.peakFullScale = value;
+            interval.clippedSampleCount = check.result().energy.clippedSampleCount;
+            QVERIFY(archive.append({interval}));
+            SourceArchiveClosure closure;
+            closure.sourceId = start.sourceId;
+            closure.sourceSnapshot = start.sourceSnapshot;
+            closure.channelCount = start.channelCount;
+            closure.channel = start.channel;
+            closure.observedFrames = 48;
+            QVERIFY(archive.finalize(closure));
+            if (scenario != "pending")
+                QVERIFY(archive.recordFieldCheck(check.result()));
+        }
+        QTest::qWait(5);
+        if (scenario == "cancelled")
+            QVERIFY(workspace.cancelPreparation(sessionId, "Test cancellation"));
+        const auto preview = workspace.inspectCapturedPreCheck(pointId, archivePath);
+        const bool inspectable = scenario == "valid" || scenario == "failed-acoustics" ||
+            scenario == "digest" || scenario == "operator" || scenario == "calibrator" ||
+            scenario == "confirmation" || scenario == "old-time" || scenario == "future-time" ||
+            scenario == "changed-after-preview" || scenario == "event-failure";
+        QCOMPARE(!preview.isEmpty(), inspectable);
+        auto documentation = preCheck();
+        documentation.insert("observedUtc", observed.toString(Qt::ISODateWithMs));
+        documentation.insert("confirmedForThisMeasurement", true);
+        if (scenario == "operator") documentation.insert("operatorName", "");
+        if (scenario == "calibrator") documentation.insert("calibrator", "Another calibrator");
+        if (scenario == "confirmation") documentation.insert("confirmedForThisMeasurement", false);
+        if (scenario == "old-time") documentation.insert("observedUtc", observed.addDays(-1).toString(Qt::ISODateWithMs));
+        if (scenario == "future-time") documentation.insert("observedUtc", observed.addDays(1).toString(Qt::ISODateWithMs));
+        if (scenario == "changed-after-preview") {
+            QFile file(QDir(archivePath).filePath("field-check.ofmfc"));
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            const auto bytes = file.readAll();
+            QVERIFY(file.seek(bytes.size() - 1));
+            QCOMPARE(file.write(QByteArray(1, char(bytes.back() ^ 1))), qint64(1));
+        }
+        if (scenario == "event-failure")
+            withDatabase(dbPath, [&](QSqlDatabase database) {
+                QVERIFY(QSqlQuery(database).exec(
+                    "CREATE TRIGGER reject_captured_event BEFORE INSERT ON events "
+                    "WHEN NEW.kind='captured-pre-check-documented' "
+                    "BEGIN SELECT RAISE(FAIL,'Injected audit event failure'); END"));
+            });
+        const auto digest = scenario == "digest" ? QString("wrong") : preview.value("digest").toString();
+        const auto beforeEvents = countRows(dbPath, "events");
+        const bool expected = scenario == "valid" || scenario == "failed-acoustics";
+        QCOMPARE(workspace.recordCapturedPreCheck(pointId, archivePath, digest, documentation), expected);
+        QCOMPARE(countRows(dbPath, "field_checks"), expected ? 1 : 0);
+        QCOMPARE(countRows(dbPath, "events"), beforeEvents + (expected ? 1 : 0));
+        if (!expected) {
+            QVERIFY(!workspace.lastError().isEmpty());
+            return;
+        }
+        QVERIFY(!workspace.recordCapturedPreCheck(pointId, archivePath, digest, documentation));
+        QCOMPARE(countRows(dbPath, "field_checks"), 1);
+        QCOMPARE(countRows(dbPath, "events"), beforeEvents + 1);
+        const auto checks = workspace.sessions().last().toMap().value("points").toList().first().toMap().value("checks").toList();
+        const auto record = checks.first().toMap().value("observation").toMap();
+        QCOMPARE(record.value("kind").toString(), "captured-observation");
+        QCOMPARE(record.value("assessment").toString(), "unassessed");
+        QCOMPARE(record.value("capturedDigest").toString(), digest);
+        QCOMPARE(record.value("evidence").toMap(), preview.value("evidence").toMap());
+        QCOMPARE(record.value("levelsAvailable").toBool(), scenario != "failed-acoustics");
+        auto correction = preCheck();
+        correction.insert("supersedesId", checks.first().toMap().value("id"));
+        correction.insert("reason", "Cannot overwrite captured evidence");
+        QVERIFY(!workspace.recordExternalPreCheck(pointId, correction));
+        QVERIFY(workspace.reload());
+        QCOMPARE(countRows(dbPath, "field_checks"), 1);
+        QVERIFY(QFile::remove(QDir(archivePath).filePath("field-check.ofmfc")));
+        Workspace reopened(dbPath);
+        QVERIFY(reopened.initialize());
+        const auto retained = reopened.sessions().last().toMap().value("points").toList().first().toMap()
+                                  .value("checks").toList().first().toMap().value("observation").toMap();
+        QCOMPARE(retained, record);
+    }
+
     void profilesAreExplicitlyUnvalidated()
     {
         soundlevel::Workspace workspace("unused.sqlite");

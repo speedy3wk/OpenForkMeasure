@@ -39,6 +39,9 @@ public:
     Q_INVOKABLE bool cancelPreparation(const QString &sessionId, const QString &reason);
     Q_INVOKABLE bool recordExternalPreCheck(const QString &sessionPointId,
                                            const QVariantMap &observation);
+    Q_INVOKABLE QVariantMap inspectCapturedPreCheck(const QString &sessionPointId, const QString &directory);
+    Q_INVOKABLE bool recordCapturedPreCheck(const QString &sessionPointId, const QString &directory,
+                                           const QString &expectedDigest, const QVariantMap &documentation);
 
 signals:
     void readyChanged();

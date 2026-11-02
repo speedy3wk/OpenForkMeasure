@@ -296,7 +296,7 @@ bool Workspace::recordExternalPreCheck(const QString &sessionPointId, const QVar
             return fail(tr("A pre-check must be performed for this measurement, after its preparation was created."));
         point.finish();
         if (!supersedes.isEmpty()) {
-            point.prepare("SELECT c.id FROM field_checks c WHERE c.id=? AND c.session_point_id=? "
+            point.prepare("SELECT c.observation FROM field_checks c WHERE c.id=? AND c.session_point_id=? "
                           "AND NOT EXISTS(SELECT 1 FROM field_checks r WHERE r.supersedes_id=c.id)");
             point.addBindValue(supersedes);
             point.addBindValue(sessionPointId);
@@ -304,6 +304,9 @@ bool Workspace::recordExternalPreCheck(const QString &sessionPointId, const QVar
                 return fail(tr("Cannot read the earlier field check: %1").arg(point.lastError().text()));
             if (!point.next())
                 return fail(tr("Corrections may only supersede the latest revision of a check for this session point."));
+            QJsonObject earlier;
+            if (!readObject(point.value(0), earlier) || earlier.value("kind").toString() != "external-observation")
+                return fail(tr("External corrections cannot replace captured observations."));
             point.finish();
         }
         QSqlQuery insert(m_database);
