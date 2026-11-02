@@ -49,8 +49,11 @@ desktop installation pins the upstream fix to immutable revision
 `5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7`.
 The sanitizer job builds the aggregate `OpenForkMeasureTests` target before
 running every registered test, rather than building only the math executable.
-New pushes cancel superseded runs for the same branch; individual jobs have
-bounded runtime and four build workers.
+Push builds let an active run for the same branch finish; the newest pending
+push waits behind it and replaces older pending runs. This permits implementation
+to continue without repeatedly cancelling near-finished native builds.
+Pull-request updates still cancel superseded runs for that PR.
+Individual jobs have bounded runtime and four build workers.
 Workflow changes were checked locally with `actionlint`; successful hosted
 execution must still be confirmed after pushing.
 
