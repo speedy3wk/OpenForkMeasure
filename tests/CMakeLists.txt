@@ -18,9 +18,28 @@ target_link_libraries(tst_math PRIVATE
     Qt6::Test
 )
 
+add_executable(tst_energyaccumulator
+    tst_energyaccumulator.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
+)
+target_include_directories(tst_energyaccumulator PRIVATE ../src)
+target_link_libraries(tst_energyaccumulator PRIVATE Qt6::Core Qt6::Test)
+
+add_executable(tst_soundlevelworkspace
+    tst_soundlevelworkspace.cpp
+    ../src/measurement/workspace.cpp
+    ../src/measurement/workspace.h
+)
+target_include_directories(tst_soundlevelworkspace PRIVATE ../src)
+target_link_libraries(tst_soundlevelworkspace PRIVATE Qt6::Core Qt6::Sql Qt6::Test)
+
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
-    target_compile_options(tst_math PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-    target_link_options(tst_math PRIVATE -fsanitize=address,undefined)
+    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace)
+        target_compile_options(${test_target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(${test_target} PRIVATE -fsanitize=address,undefined)
+    endforeach()
 endif()
 
 add_test(NAME math COMMAND tst_math)
+add_test(NAME energyaccumulator COMMAND tst_energyaccumulator)
+add_test(NAME soundlevelworkspace COMMAND tst_soundlevelworkspace)

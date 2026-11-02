@@ -22,6 +22,9 @@
 #include <QQuickStyle>
 #include <QQmlContext>
 #include <QFontDatabase>
+#include <QDir>
+#include <QStandardPaths>
+#include "measurement/workspace.h"
 #include "common/settings.h"
 #include "common/logger.h"
 #include "common/notifier.h"
@@ -94,6 +97,9 @@ int main(int argc, char *argv[])
     AutoSaver autoSaver(settings.getGroup("autosaver"), sourceList);
     auto t = new TargetTrace(settings.getGroup("targettrace"));
     auto notifier = Notifier::getInstance();
+    soundlevel::Workspace measurementWorkspace(
+        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+            .filePath("soundlevel/workspace.sqlite"));
 
     auto client = remote::Client(settings.getGroup("apiClient"));
     client.setSourceList(sourceList);
@@ -133,6 +139,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("generatorModel", generator.get());
     engine.rootContext()->setContextProperty("targetTraceModel", t);
     engine.rootContext()->setContextProperty("notifier", notifier);
+    engine.rootContext()->setContextProperty("measurementWorkspace", &measurementWorkspace);
 
     engine.rootContext()->setContextProperty("autoSaver", &autoSaver);
 

@@ -27,6 +27,54 @@ the Metal toolchain.
 Workflow changes were checked locally with `actionlint`; successful hosted
 execution must still be confirmed after pushing.
 
+## Sound-level workspace: initial foundation
+
+Open **View > Sound level & protocol** (also available from the side drawer).
+Each invocation opens an independent window; **New window** opens another view
+of the same local jobs without opening another audio stream. Create draft jobs,
+select a provisional assessment profile, and document local Measurement sources
+and microphone/interface/calibrator identification for their measurement points.
+Job creation, point creation and draft archival are journalled in the same
+SQLite transaction as their metadata. Archived drafts remain available read-only.
+
+The database is separate from project/autosave files, under the application's
+platform-specific data directory at `soundlevel/workspace.sqlite`. A project
+export does **not** include these drafts. Source UUIDs and a setup snapshot are
+retained, not a live/locked measurement-chain association. Unsupported future
+schema versions are rejected rather than overwritten. SQLite uses foreign keys,
+WAL and FULL synchronous commits; this is not a power-loss certification or a
+tamper-proof evidence archive.
+
+All four starter profile families are explicitly **unvalidated** and contain
+no regulatory limit tables. Referenced public pages are research pointers, not
+proof that a complete normative method is implemented.
+Hardware descriptions are not certificates. Every future measurement session
+will require its own documented pre/post checks according to the applicable
+procedure; a reusable hardware profile never replaces those checks.
+
+The independent sample-energy accumulator integrates all finite input samples
+with compensated summation, calibrated pressure scaling, sampled absolute peak,
+duration and clipping/invalid-sample counters. It is not connected to acquisition
+or the existing Numeric chart. It does not implement frequency/time weighting,
+intersample peak detection, or IEC instrument-class validation.
+
+This is a **setup preview, not a measurement recorder**. The acquisition worker,
+session/check workflow, durable time-series/audio archive, calibrated weighted
+metrics, scheduling/recovery, PDF reports, browser access, roles and alarms are
+still pending. No recording, DIN compliance, instrument class or authority
+acceptance is claimed. Do not use this preview as a regulatory measurement log.
+
+Build with `-DOPENFORKMEASURE_BUILD_TESTS=ON`, then run
+`ctest --test-dir <build-directory> --output-on-failure`.
+The sound-level tests cover analytic sample integration and block invariance,
+metadata restart persistence, profile snapshots, invalid inputs, archival,
+concurrent views, schema rejection, storage errors and journal rollback.
+SQLite driver deployment must also be verified for distributable bundles.
+The native macOS preview was checked with two shared windows, job/point creation,
+archival, clean application shutdown and restart persistence. The minimum-size
+layout was checked in light and dark themes. These checks do not replace the
+planned Windows, acquisition, long-duration or metrological acceptance tests.
+
 ## Qt 6.12 macOS validation
 
 The Metal build was compiled and launched with Qt 6.12.0 and Xcode 27.2 on

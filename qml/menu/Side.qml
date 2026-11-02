@@ -43,6 +43,11 @@ Drawer {
     ListModel {
         id: actions
         ListElement {
+            name: qsTr("Sound level & protocol")
+            onclick: function() { applicationWindow.openSoundLevelWorkspace(); }
+            separator: true
+        }
+        ListElement {
             name: qsTr("New")
             onclick: function() {
                 dialog.title = qsTr("Create new workspace?")

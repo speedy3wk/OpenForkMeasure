@@ -27,6 +27,7 @@ import OpenForkMeasure 1.0
 
 import "menu" as Menu
 import "elements" as Elements
+import "Measurement" as SoundLevel
 
 ApplicationWindow {
     id:applicationWindow
@@ -43,6 +44,7 @@ ApplicationWindow {
     readonly property bool narrowWindow: width < 1024
     readonly property url homeFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
     property bool layoutPersistenceReady: false
+    property var soundLevelWindows: []
 
     visible: true
     flags: Qt.Window
@@ -100,6 +102,9 @@ ApplicationWindow {
         askBeforeClose = false;
         autoSaver.stop();
         autoSaver.save();
+        const windows = soundLevelWindows.slice();
+        for (let i = 0; i < windows.length; ++i)
+            windows[i].close();
         close();
     }
     function closeRejected() {
@@ -113,6 +118,34 @@ ApplicationWindow {
     }
     Menu.Top {
         id: topMenu;
+    }
+
+    Component {
+        id: soundLevelWindow
+        SoundLevel.Workspace {
+            id: soundLevelView
+            onNewWindowRequested: function(jobId) {
+                applicationWindow.openSoundLevelWorkspace(jobId);
+            }
+            onWindowClosing: {
+                applicationWindow.soundLevelWindows = applicationWindow.soundLevelWindows.filter(
+                    function(window) { return window !== soundLevelView; });
+            }
+        }
+    }
+
+    function openSoundLevelWorkspace(jobId) {
+        const window = soundLevelWindow.createObject(applicationWindow, {
+            selectedJobId: jobId || ""
+        });
+        if (!window) {
+            console.error("Could not create the sound-level workspace window");
+            return;
+        }
+        soundLevelWindows.push(window);
+        window.show();
+        window.raise();
+        window.requestActivate();
     }
 
     menuBar: (applicationAppearance.showMenuBar ? topMenu : null)

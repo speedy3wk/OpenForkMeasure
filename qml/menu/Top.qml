@@ -170,6 +170,10 @@ MenuBar {
     Menu {
         title: qsTr("&View")
         Compat.MenuItem {
+            text: qsTr("Sound level && protocol")
+            onTriggered: applicationWindow.openSoundLevelWorkspace()
+        }
+        Compat.MenuItem {
             id: darkModeSelect
             text: qsTr("&Dark Mode")
             shortcut: "Ctrl+D"

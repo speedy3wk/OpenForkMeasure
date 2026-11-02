@@ -30,7 +30,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-set(OPENFORKMEASURE_QT_COMPONENTS Core Gui Network Qml Quick QuickControls2 Widgets)
+set(OPENFORKMEASURE_QT_COMPONENTS Core Gui Network Qml Quick QuickControls2 Widgets Sql)
 if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")
     list(APPEND OPENFORKMEASURE_QT_COMPONENTS OpenGL)
 endif()
@@ -143,6 +143,7 @@ target_link_libraries(OpenForkMeasure PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Widgets
+    Qt6::Sql
 )
 
 if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")
