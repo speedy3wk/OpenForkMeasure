@@ -33,6 +33,14 @@ add_executable(tst_zleveldetector
 target_include_directories(tst_zleveldetector PRIVATE ../src)
 target_link_libraries(tst_zleveldetector PRIVATE Qt6::Core Qt6::Test)
 
+add_executable(tst_fieldcheckaccumulator
+    tst_fieldcheckaccumulator.cpp
+    ../src/measurement/dsp/fieldcheckaccumulator.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
+)
+target_include_directories(tst_fieldcheckaccumulator PRIVATE ../src)
+target_link_libraries(tst_fieldcheckaccumulator PRIVATE Qt6::Core Qt6::Test)
+
 add_executable(tst_soundlevelworkspace
     tst_soundlevelworkspace.cpp
     ../src/measurement/workspace.cpp
@@ -77,6 +85,7 @@ add_executable(tst_blockenergywriter
     ../src/measurement/capture/blockenergywriter.cpp
     ../src/measurement/capture/sampleblockqueue.cpp
     ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/measurement/dsp/fieldcheckaccumulator.cpp
     ../src/measurement/dsp/zleveldetector.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
 )
@@ -92,6 +101,7 @@ add_executable(tst_sourcecapture
     ../src/measurement/capture/sampleblockqueue.cpp
     ../src/measurement/capture/blockenergywriter.cpp
     ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/measurement/dsp/fieldcheckaccumulator.cpp
     ../src/measurement/dsp/zleveldetector.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
 )
@@ -120,7 +130,7 @@ target_include_directories(tst_workerclient PRIVATE ../src)
 target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
 set(OPENFORKMEASURE_TEST_TARGETS
-    tst_math tst_energyaccumulator tst_zleveldetector tst_soundlevelworkspace
+    tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter
     tst_sourcecapture tst_measurementworker tst_workerclient
 )
@@ -136,6 +146,7 @@ endif()
 add_test(NAME math COMMAND tst_math)
 add_test(NAME energyaccumulator COMMAND tst_energyaccumulator)
 add_test(NAME zleveldetector COMMAND tst_zleveldetector)
+add_test(NAME fieldcheckaccumulator COMMAND tst_fieldcheckaccumulator)
 add_test(NAME soundlevelworkspace COMMAND tst_soundlevelworkspace)
 add_test(NAME sessionui COMMAND tst_sessionui)
 add_test(NAME timeseriesarchive COMMAND tst_timeseriesarchive)

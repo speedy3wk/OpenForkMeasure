@@ -14,7 +14,8 @@ constexpr quint32 KnownTiming = SampleTiming::DevicePositionValid | SampleTiming
 } // namespace
 
 BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int channel, unsigned int channelCount,
-                                   quint32 maximumBufferedIntervals)
+                                   quint32 maximumBufferedIntervals,
+                                   const std::optional<FieldCheckConfiguration> &fieldCheck)
     : m_archive(archive), m_channel(channel), m_channels(channelCount), m_capacity(maximumBufferedIntervals),
       m_energy(archive.format().sampleRate, archive.format().pascalsPerFullScale),
       m_levels(archive.format().sampleRate, archive.format().pascalsPerFullScale),
@@ -24,6 +25,9 @@ BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int ch
     if (!archive.isOpen() || m_channels == 0 || m_channel >= m_channels ||
         m_capacity == 0 || m_capacity > TimeSeriesArchive::MaximumIntervalsPerChunk)
         throw std::invalid_argument("Open the archive, select a valid input channel and 1-65536 buffered intervals before creating an energy writer.");
+    if (fieldCheck)
+        m_fieldCheck = std::make_unique<FieldCheckAccumulator>(
+            archive.format().sampleRate, archive.format().pascalsPerFullScale, *fieldCheck);
     m_pending.reserve(m_capacity);
 }
 
@@ -101,6 +105,11 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
         interval.zSlowMaximumSquaredFullScale = levels.slowMaximumSquaredFullScale;
     }
     m_pending.append(interval);
+    if (m_fieldCheck) {
+        if (m_recovered || (interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)))
+            m_fieldCheck->markDiscontinuity();
+        m_fieldCheck->addSamples(m_channelSamples.data(), m_channelSamples.size());
+    }
     m_recovered = false;
     m_nextFrame = block.firstFrame + block.frameCount;
     m_devicePositionValid = deviceValid;
@@ -125,5 +134,9 @@ qsizetype BlockEnergyWriter::bufferedIntervals() const { return m_pending.size()
 QString BlockEnergyWriter::lastError() const { return m_lastError; }
 InputLevelSnapshot BlockEnergyWriter::bufferedInputLevels() const { return {m_nextFrame, m_levels.result()}; }
 InputLevelSnapshot BlockEnergyWriter::committedInputLevels() const { return m_committedLevels; }
+std::optional<FieldCheckResult> BlockEnergyWriter::fieldCheckResult() const
+{
+    return m_fieldCheck ? std::optional<FieldCheckResult>(m_fieldCheck->result()) : std::nullopt;
+}
 
 } // namespace soundlevel

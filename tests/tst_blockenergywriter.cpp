@@ -286,13 +286,13 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("archive");
-        const auto moved = directory.filePath("moved");
+        const auto blockedChunk = QDir(path).filePath("00000000000000000000.ofmts");
         TimeSeriesArchive archive(path, format());
         QVERIFY(archive.open());
         BlockEnergyWriter writer(archive, 0, 2, 1);
         QVERIFY(writer.bufferBlock(block(0)));
         const auto firstLevels = writer.bufferedInputLevels();
-        QVERIFY(QDir().rename(path, moved));
+        QVERIFY(QDir().mkdir(blockedChunk));
         QVERIFY(!writer.bufferBlock(block(2)));
         QVERIFY(!writer.lastError().isEmpty());
         QCOMPARE(writer.bufferedIntervals(), 1);
@@ -300,7 +300,7 @@ private slots:
         QCOMPARE(writer.committedInputLevels().nextFrame, quint64(0));
         QCOMPARE(writer.bufferedInputLevels().nextFrame, firstLevels.nextFrame);
         QCOMPARE(writer.bufferedInputLevels().levels.fastDb, firstLevels.levels.fastDb);
-        QVERIFY(QDir().rename(moved, path));
+        QVERIFY(QDir().rmdir(blockedChunk));
         QVERIFY(writer.bufferBlock(block(2)));
         QCOMPARE(archive.recovery().nextSample, 2);
         QCOMPARE(writer.committedInputLevels().nextFrame, quint64(2));

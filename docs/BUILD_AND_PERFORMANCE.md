@@ -41,6 +41,9 @@ Desktop CI runs the aggregate test build and CTest before compiling the full
 application, so native test failures are reported without waiting for chart
 compilation. Windows tests force Qt's stderr logging; otherwise Qt Test may
 send failure details only to the Windows debugger when run through CTest.
+Archive write-failure tests block the exact next output path with a directory,
+then remove that blocker for retry. They do not require renaming a directory
+containing the still-open archive lock, which Windows correctly prevents.
 Until a released aqt includes the split Windows Qt >= 6.11 repository layout,
 desktop installation pins the upstream fix to immutable revision
 `5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7`.
@@ -207,6 +210,38 @@ The native Metal app was also launched with the existing Measurement source:
 Numeric A/C/Leq displays continued updating and the sound-level workspace stayed
 disconnected. Normal application shutdown completed. This smoke check does not
 exercise a running source-capture attachment or certify native capture lifetime.
+
+### Captured field-check observation foundation
+
+The existing source/archive consumer optionally observes a pre- or post-check
+on its **same selected raw channel**, using `FieldCheckAccumulator` and the
+existing `EnergyAccumulator`. It opens no device, consumes no second queue and
+does not alter the original analysis. Pressure scaling comes only from the
+archive format; the declared reference level affects deviation, not the input
+gain or calibration. Source snapshot, session/point IDs, scaling and check phase
+accompany the runtime result. Each consumer starts a fresh observation; there is
+no daily or cross-session reuse.
+
+Stability is the max-minus-min of complete, sample-counted **one-second Z-energy
+windows**, not the range of arbitrary audio packets or GUI timer readings.
+At least two complete windows are needed to report that range. A partial final
+window is separately counted and excluded from the range, but included in total
+energy and duration. Silence, non-finite values, clipping and discontinuities
+cannot produce an apparently stable check. Gaps/native position jumps invalidate
+continuity. Failed archive writes retain their retry semantics without
+integrating the same check samples twice. `archiveComplete` remains false during
+capture, after a failed final commit, and for incomplete terminal input, including
+a loss at the end with no subsequent packet.
+
+This is a **runtime C++ preview**, not yet a durable, operator-confirmed field
+check: its fixed windows/result are not in the field-check journal and are not
+reconstructed on recovery. `archiveComplete` establishes technical input
+coverage only, not persistence of the observation or acoustic validity. The
+nominal frequency is declared, not measured/verified. There is no acceptance
+tolerance, warm-up selection, automatic adjustment, weighting/class validation
+or normative minimum-duration claim. The guided UI and immutable association
+with session pre/post-check evidence remain pending. Existing manual external
+observations remain clearly separate and unassessed.
 
 ### Native timing on the existing macOS input
 

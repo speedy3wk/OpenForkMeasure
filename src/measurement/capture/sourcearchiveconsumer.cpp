@@ -7,7 +7,8 @@
 namespace soundlevel {
 
 SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture,
-                                           TimeSeriesArchive &archive, quint32 maximumBufferedIntervals)
+                                           TimeSeriesArchive &archive, quint32 maximumBufferedIntervals,
+                                           const std::optional<FieldCheckConfiguration> &fieldCheck)
     : m_capture(std::move(capture)), m_archive(archive)
 {
     if (!m_capture || !archive.isOpen() || archive.sourceStart() || archive.closure() ||
@@ -15,7 +16,7 @@ SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capt
         archive.format().sampleRate != m_capture->format().sampleRate)
         throw std::invalid_argument("Source consumption requires an opened, empty archive matching the existing input sample rate.");
     m_writer = std::make_unique<BlockEnergyWriter>(
-        archive, m_capture->channel(), m_capture->format().channelCount, maximumBufferedIntervals);
+        archive, m_capture->channel(), m_capture->format().channelCount, maximumBufferedIntervals, fieldCheck);
     if (!m_capture->claimConsumer())
         throw std::invalid_argument("The existing source attachment already has an archive consumer.");
     auto releaseOnFailure = qScopeGuard([this] { m_capture->releaseConsumer(); });
@@ -113,8 +114,15 @@ SourceArchiveStatus SourceArchiveConsumer::status() const
     const auto committed = m_writer->committedInputLevels();
     const auto trailing = input.nextFrame > committed.nextFrame ? input.nextFrame - committed.nextFrame : 0;
     const bool complete = m_finished && m_archive.inputComplete();
+    std::optional<SourceFieldCheckObservation> fieldCheck;
+    if (const auto result = m_writer->fieldCheckResult())
+        fieldCheck = SourceFieldCheckObservation{
+            m_archive.format(),
+            {m_capture->sourceId(), m_capture->sourceSnapshot(),
+             m_capture->format().channelCount, m_capture->channel()},
+            *result, complete};
     return {m_finished, complete, sourceState, input, committed.nextFrame,
-            m_finished ? trailing : 0, committed};
+            m_finished ? trailing : 0, committed, fieldCheck};
 }
 
 QString SourceArchiveConsumer::lastError() const { return m_error; }

@@ -4,6 +4,7 @@
 #include "sampleblockqueue.h"
 #include "measurement/dsp/energyaccumulator.h"
 #include "measurement/dsp/zleveldetector.h"
+#include "measurement/dsp/fieldcheckaccumulator.h"
 #include "measurement/storage/timeseriesarchive.h"
 
 namespace soundlevel {
@@ -18,7 +19,8 @@ class BlockEnergyWriter
 {
 public:
     BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int channel, unsigned int channelCount,
-                      quint32 maximumBufferedIntervals = 128);
+                      quint32 maximumBufferedIntervals = 128,
+                      const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt);
     ~BlockEnergyWriter();
     BlockEnergyWriter(const BlockEnergyWriter &) = delete;
     BlockEnergyWriter &operator=(const BlockEnergyWriter &) = delete;
@@ -31,6 +33,7 @@ public:
     InputLevelSnapshot bufferedInputLevels() const;
     // Runtime input summary; schema-2 interval states are committed separately.
     InputLevelSnapshot committedInputLevels() const;
+    std::optional<FieldCheckResult> fieldCheckResult() const;
 
 private:
     bool fail(const QString &message);
@@ -41,6 +44,7 @@ private:
     quint32 m_capacity;
     EnergyAccumulator m_energy;
     ZLevelDetector m_levels;
+    std::unique_ptr<FieldCheckAccumulator> m_fieldCheck;
     QVector<EnergyInterval> m_pending;
     std::vector<float> m_channelSamples;
     quint64 m_nextFrame;

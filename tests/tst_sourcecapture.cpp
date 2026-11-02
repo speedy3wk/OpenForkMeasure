@@ -41,6 +41,112 @@ class SourceCaptureTest : public QObject
     Q_OBJECT
 
 private slots:
+    void fieldCheckUsesTheSameSelectedRawChannelAndSession()
+    {
+        QTemporaryDir directory;
+        auto format = inputFormat();
+        format.sampleRate = 8;
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 3, 8);
+        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
+        QVERIFY(archive.open());
+        const FieldCheckConfiguration settings{FieldCheckConfiguration::Phase::Post, 94.0, 1.0};
+        SourceArchiveConsumer consumer(capture, archive, 2, settings);
+        const float samples[] = {1, 0.25f, 1, -0.25f, 1, 0.25f};
+        for (int i = 0; i < 6; ++i)
+            capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
+        QVERIFY(consumer.drain(2));
+        auto check = consumer.status().fieldCheck;
+        QVERIFY(check);
+        QVERIFY(!check->archiveComplete);
+        QCOMPARE(check->result.energy.sampleCount, std::size_t(6));
+        capture->finish(SourceCapture::State::Stopped);
+        QVERIFY(consumer.drain());
+        check = consumer.status().fieldCheck;
+        QVERIFY(check->archiveComplete);
+        QCOMPARE(check->source.sourceId, capture->sourceId());
+        QCOMPARE(check->source.sourceSnapshot, snapshot());
+        QCOMPARE(check->source.channel, quint32(1));
+        QCOMPARE(check->format.sessionId, archive.format().sessionId);
+        QCOMPARE(check->format.sessionPointId, archive.format().sessionPointId);
+        QCOMPARE(check->format.pascalsPerFullScale, 2.0);
+        QCOMPARE(check->result.energy.sampleCount, std::size_t(18));
+        QCOMPARE(check->result.energy.clippedSampleCount, std::size_t(0));
+        QCOMPARE(check->result.completeWindows, std::size_t(2));
+        QCOMPARE(check->result.partialWindowSamples, std::size_t(2));
+        QCOMPARE(check->result.stabilityRangeDb, 0.0);
+        QCOMPARE(check->result.configuration.phase, FieldCheckConfiguration::Phase::Post);
+        QCOMPARE(check->result.energy.sumSquaredFullScale,
+                 consumer.status().committedLevels.levels.energy.sumSquaredFullScale);
+    }
+
+    void fieldCheckCannotHideATrailingQueueLoss()
+    {
+        QTemporaryDir directory;
+        auto format = inputFormat();
+        format.sampleRate = 8;
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 16, 2);
+        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
+        QVERIFY(archive.open());
+        SourceArchiveConsumer consumer(capture, archive, 2,
+                                      FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
+        std::vector<float> samples(32, 0.25f);
+        for (int i = 0; i < 3; ++i)
+            capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)));
+        capture->finish(SourceCapture::State::Stopped);
+        QVERIFY(consumer.drain());
+        QVERIFY(consumer.status().finished);
+        QVERIFY(consumer.status().fieldCheck->result.stabilityAvailable);
+        QVERIFY(!consumer.status().fieldCheck->archiveComplete);
+        QCOMPARE(consumer.status().trailingMissingFrames, quint64(16));
+    }
+
+    void fieldCheckInvalidConfigurationDoesNotClaimOrConsumeTheSource()
+    {
+        QTemporaryDir directory;
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        QVERIFY(archive.open());
+        FieldCheckConfiguration bad;
+        bad.referenceDb = std::numeric_limits<double>::quiet_NaN();
+        const float samples[] = {0, 0.25f};
+        capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, SourceArchiveConsumer(capture, archive, 1, bad));
+        QVERIFY(!archive.sourceStart());
+        SourceArchiveConsumer consumer(capture, archive);
+        capture->finish(SourceCapture::State::Stopped);
+        QVERIFY(consumer.drain());
+        QVERIFY(consumer.status().inputComplete);
+        QVERIFY(!consumer.status().fieldCheck);
+        QCOMPARE(consumer.status().committedLevels.levels.energy.sampleCount, std::size_t(1));
+    }
+
+    void fieldCheckNativePositionJumpInvalidatesAnOtherwiseStableObservation()
+    {
+        QTemporaryDir directory;
+        auto format = inputFormat();
+        format.sampleRate = 8;
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 8, 2);
+        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
+        QVERIFY(archive.open());
+        SourceArchiveConsumer consumer(capture, archive, 2,
+                                      FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
+        const std::vector<float> samples(16, 0.25f);
+        SampleTiming timing;
+        timing.flags = SampleTiming::DevicePositionValid;
+        timing.devicePosition = 100;
+        capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)), timing);
+        timing.devicePosition += 9;
+        capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)), timing);
+        capture->finish(SourceCapture::State::Stopped);
+        QVERIFY(consumer.drain());
+        const auto result = consumer.status().fieldCheck->result;
+        QCOMPARE(result.completeWindows, std::size_t(2));
+        QVERIFY(!result.continuous);
+        QVERIFY(!result.stabilityAvailable);
+        QVERIFY(!result.levelsAvailable);
+        QVERIFY(!consumer.status().fieldCheck->archiveComplete);
+    }
+
     void wasapiTimingConvertsDocumented100nsUnitsWithoutInventingUtc()
     {
         const auto timing = audio::wasapiInputTiming(48000, 123456789, false, false);
@@ -453,34 +559,37 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("archive");
-        const auto moved = directory.filePath("moved");
+        const auto blockedChunk = QDir(path).filePath("00000000000000000000.ofmts");
         auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 4);
         TimeSeriesArchive archive(path, {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive, 1);
+        SourceArchiveConsumer consumer(capture, archive, 1, FieldCheckConfiguration{});
         const float samples[] = {0, 0.25f};
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
         capture->finish(SourceCapture::State::Stopped);
-        QVERIFY(QDir().rename(path, moved));
+        QVERIFY(QDir().mkdir(blockedChunk));
         QVERIFY(!consumer.drain());
         QVERIFY(!consumer.lastError().isEmpty());
         QVERIFY(!consumer.status().finished);
         QCOMPARE(consumer.status().committedNextFrame, quint64(0));
-        QVERIFY(QDir().rename(moved, path));
+        QCOMPARE(consumer.status().fieldCheck->result.energy.sampleCount, std::size_t(1));
+        QVERIFY(QDir().rmdir(blockedChunk));
         QVERIFY(consumer.drain());
         QVERIFY(consumer.lastError().isEmpty());
         QVERIFY(consumer.status().inputComplete);
         QCOMPARE(consumer.status().committedLevels.levels.energy.sampleCount, std::size_t(2));
         QCOMPARE(consumer.status().committedLevels.levels.energy.sumSquaredFullScale, 0.125);
         QCOMPARE(archive.recovery().chunkCount, quint64(2));
+        QCOMPARE(consumer.status().fieldCheck->result.energy.sampleCount, std::size_t(2));
+        QVERIFY(consumer.status().fieldCheck->archiveComplete);
     }
 
     void failedFinalFlushMustNotClaimFinished()
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("archive");
-        const auto moved = directory.filePath("moved");
+        const auto blockedChunk = QDir(path).filePath("00000000000000000000.ofmts");
         auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
         TimeSeriesArchive archive(path, {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
@@ -488,11 +597,11 @@ private slots:
         const float samples[] = {0, 0.25f};
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
         capture->finish(SourceCapture::State::Stopped);
-        QVERIFY(QDir().rename(path, moved));
+        QVERIFY(QDir().mkdir(blockedChunk));
         QVERIFY(!consumer.drain());
         QVERIFY(!consumer.status().finished);
         QVERIFY(!consumer.status().inputComplete);
-        QVERIFY(QDir().rename(moved, path));
+        QVERIFY(QDir().rmdir(blockedChunk));
         QVERIFY(consumer.drain());
         QVERIFY(consumer.status().finished);
         QVERIFY(consumer.status().inputComplete);
@@ -502,7 +611,6 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("archive");
-        const auto moved = directory.filePath("moved");
         auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
         TimeSeriesArchive archive(path, {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
@@ -521,13 +629,11 @@ private slots:
         QCOMPARE(consumer.status().committedNextFrame, quint64(1));
         QCOMPARE(archive.recovery().chunkCount, quint64(1));
         QVERIFY(!archive.closure());
-        QVERIFY(QDir().rmdir(closurePath));
-        QVERIFY(QDir().rename(path, moved));
         QVERIFY(!consumer.drain());
         QVERIFY(!consumer.status().finished);
         QVERIFY(!consumer.lastError().isEmpty());
         QCOMPARE(archive.recovery().chunkCount, quint64(1));
-        QVERIFY(QDir().rename(moved, path));
+        QVERIFY(QDir().rmdir(closurePath));
         QVERIFY(consumer.drain());
         QVERIFY(consumer.status().finished);
         QVERIFY(consumer.status().inputComplete);

@@ -7,6 +7,14 @@
 
 namespace soundlevel {
 
+struct SourceFieldCheckObservation
+{
+    TimeSeriesFormat format;
+    SourceArchiveStart source;
+    FieldCheckResult result;
+    bool archiveComplete;
+};
+
 struct SourceArchiveStatus
 {
     bool finished;
@@ -16,6 +24,8 @@ struct SourceArchiveStatus
     quint64 committedNextFrame;
     quint64 trailingMissingFrames;
     InputLevelSnapshot committedLevels;
+    // Runtime preview only; not a persisted field-check journal or acceptance.
+    std::optional<SourceFieldCheckObservation> fieldCheck;
 };
 
 // Single consumer thread. Does not open devices, alter a source or own its lifetime.
@@ -23,7 +33,8 @@ class SourceArchiveConsumer
 {
 public:
     SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture, TimeSeriesArchive &archive,
-                          quint32 maximumBufferedIntervals = 128);
+                          quint32 maximumBufferedIntervals = 128,
+                          const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt);
     ~SourceArchiveConsumer();
     SourceArchiveConsumer(const SourceArchiveConsumer &) = delete;
     SourceArchiveConsumer &operator=(const SourceArchiveConsumer &) = delete;

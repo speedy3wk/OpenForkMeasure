@@ -893,18 +893,18 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("archive");
-        const auto moved = directory.filePath("moved");
+        const auto blockedChunk = QDir(path).filePath("00000000000000000001.ofmts");
         TimeSeriesArchive archive(path, format());
         QVERIFY(archive.open());
         QVERIFY(archive.append({interval()}));
         const auto digest = archive.recovery().lastDigest;
-        QVERIFY(QDir().rename(path, moved));
+        QVERIFY(QDir().mkdir(blockedChunk));
         QVERIFY(!archive.append({interval(48000)}));
         QVERIFY(!archive.lastError().isEmpty());
         QCOMPARE(archive.recovery().chunkCount, 1);
         QCOMPARE(archive.recovery().nextSample, 48000);
         QCOMPARE(archive.recovery().lastDigest, digest);
-        QVERIFY(QDir().rename(moved, path));
+        QVERIFY(QDir().rmdir(blockedChunk));
         QVERIFY(archive.append({interval(48000)}));
         QCOMPARE(archive.recovery().chunkCount, 2);
     }
