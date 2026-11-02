@@ -4,6 +4,8 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <cmath>
+#include <limits>
 
 #include "measurement/workspace.h"
 
@@ -40,6 +42,27 @@ int countRows(const QString &path, const QString &table)
         count = query.value(0).toInt();
     });
     return count;
+}
+
+QVariantMap preCheck()
+{
+    QTest::qWait(2);
+    return {{"operatorName", "Test operator"}, {"calibrator", chain().value("calibrator")},
+            {"evidenceReference", "External instrument protocol / test record"},
+            {"observedUtc", QDateTime::currentDateTimeUtc().addMSecs(-1).toString(Qt::ISODateWithMs)},
+            {"referenceDb", 94.0}, {"measuredDb", 94.2}, {"frequencyHz", 1000.0},
+            {"durationSeconds", 0.001}, {"stabilityDb", 0.05}};
+}
+
+QString addPreparedSession(soundlevel::Workspace &workspace)
+{
+    if (!workspace.createJob("Session job", "custom"))
+        return {};
+    const auto jobId = workspace.jobs().last().toMap().value("id").toString();
+    if (!workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(), chain()) ||
+        !workspace.prepareSession(jobId, "Measurement", "Test operator"))
+        return {};
+    return workspace.sessions().last().toMap().value("id").toString();
 }
 
 } // namespace
@@ -266,6 +289,226 @@ private slots:
         QVERIFY(!directoryAsDatabase.initialize());
         QVERIFY(!directoryAsDatabase.ready());
         QVERIFY(!directoryAsDatabase.lastError().isEmpty());
+    }
+
+    void sessionsSnapshotChainsAndNeverCopyChecks()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        QString firstSessionId;
+        QVariantMap firstPoint;
+        {
+            soundlevel::Workspace workspace(path);
+            QVERIFY(workspace.initialize());
+            firstSessionId = addPreparedSession(workspace);
+            QVERIFY(!firstSessionId.isEmpty());
+            const auto first = workspace.sessions().first().toMap();
+            QCOMPARE(first.value("state").toString(), "preparing");
+            QCOMPARE(first.value("recording").toBool(), false);
+            QCOMPARE(first.value("evidenceStatus").toString(), "unvalidated");
+            firstPoint = first.value("points").toList().first().toMap();
+            QCOMPARE(firstPoint.value("snapshot").toMap().value("chain").toMap(), chain());
+            QCOMPARE(firstPoint.value("preCheckStatus").toString(), "missing");
+            QVERIFY(workspace.recordExternalPreCheck(firstPoint.value("id").toString(), preCheck()));
+            const auto jobId = first.value("jobId").toString();
+            QVERIFY(workspace.addPoint(jobId, "Later point", QUuid::createUuid().toString(), chain()));
+            QVERIFY(workspace.prepareSession(jobId, "Second measurement", "Other operator"));
+            const auto firstReloaded = workspace.sessions().first().toMap();
+            QCOMPARE(firstReloaded.value("points").toList().size(), 1);
+            const auto second = workspace.sessions().last().toMap();
+            QCOMPARE(second.value("points").toList().size(), 2);
+            for (const auto &entry : second.value("points").toList()) {
+                const auto point = entry.toMap();
+                QCOMPARE(point.value("checks").toList().size(), 0);
+                QCOMPARE(point.value("preCheckStatus").toString(), "missing");
+                QCOMPARE(point.value("postCheckStatus").toString(), "missing");
+            }
+        }
+        soundlevel::Workspace reopened(path);
+        QVERIFY(reopened.initialize());
+        QCOMPARE(reopened.sessions().size(), 2);
+        const auto first = reopened.sessions().first().toMap();
+        QCOMPARE(first.value("id").toString(), firstSessionId);
+        const auto point = first.value("points").toList().first().toMap();
+        QCOMPARE(point.value("preCheckStatus").toString(), "unassessed");
+        QCOMPARE(point.value("postCheckStatus").toString(), "missing");
+        const auto observation = point.value("checks").toList().first().toMap().value("observation").toMap();
+        QCOMPARE(observation.value("assessment").toString(), "unassessed");
+        QCOMPARE(observation.value("kind").toString(), "external-observation");
+        QVERIFY(std::abs(observation.value("deviationDb").toDouble() - 0.2) < 1e-10);
+    }
+
+    void invalidSessionPreparationHasNoSideEffects()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        soundlevel::Workspace workspace(path);
+        QVERIFY(!workspace.prepareSession("missing", "Measurement", "Operator"));
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("Job", "custom"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        QVERIFY(!workspace.prepareSession(jobId, "Measurement", "Operator"));
+        QVERIFY(workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(), chain()));
+        QVERIFY(!workspace.prepareSession(jobId, " ", "Operator"));
+        QVERIFY(!workspace.prepareSession(jobId, "Measurement", " "));
+        QVERIFY(!workspace.prepareSession("missing", "Measurement", "Operator"));
+        QVERIFY(workspace.sessions().isEmpty());
+        QCOMPARE(countRows(path, "sessions"), 0);
+        QCOMPARE(countRows(path, "events"), 2);
+    }
+
+    void cancellationRetainsCheckHistoryAndBlocksEdits()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        soundlevel::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        const auto sessionId = addPreparedSession(workspace);
+        QVERIFY(!sessionId.isEmpty());
+        const auto session = workspace.sessions().first().toMap();
+        const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
+        const auto jobId = session.value("jobId").toString();
+        QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
+        QVERIFY(!workspace.archiveDraft(jobId));
+        QVERIFY(!workspace.cancelPreparation(sessionId, " "));
+        QVERIFY(!workspace.cancelPreparation("missing", "Reason"));
+        QVERIFY(workspace.cancelPreparation(sessionId, "Test cancellation"));
+        QVERIFY(!workspace.recordExternalPreCheck(pointId, preCheck()));
+        QVERIFY(!workspace.cancelPreparation(sessionId, "Again"));
+        QVERIFY(workspace.archiveDraft(jobId));
+        QVERIFY(!workspace.prepareSession(jobId, "Cannot prepare", "Operator"));
+        QCOMPARE(countRows(path, "sessions"), 1);
+        QCOMPARE(countRows(path, "session_points"), 1);
+        QCOMPARE(countRows(path, "field_checks"), 1);
+        QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "cancelled");
+    }
+
+    void externalChecksValidateProvenanceAndNumbers()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        soundlevel::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        QVERIFY(!addPreparedSession(workspace).isEmpty());
+        const auto pointId = workspace.sessions().first().toMap().value("points").toList()
+                .first().toMap().value("id").toString();
+        QVERIFY(!workspace.recordExternalPreCheck("missing", preCheck()));
+        for (const auto &key : {"operatorName", "calibrator", "evidenceReference"}) {
+            auto check = preCheck();
+            check[key] = " ";
+            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
+        }
+        for (const auto &key : {"referenceDb", "measuredDb", "frequencyHz", "durationSeconds", "stabilityDb"}) {
+            auto check = preCheck();
+            check[key] = std::numeric_limits<double>::quiet_NaN();
+            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
+            check[key] = std::numeric_limits<double>::infinity();
+            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
+            check[key] = -1.0;
+            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
+            check[key] = "94";
+            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
+            check[key] = true;
+            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
+        }
+        for (const auto &date : {"invalid", "2020-01-01T10:00:00.000Z", "2099-01-01T10:00:00.000Z",
+                                 "2020-01-01T10:00:00.000"}) {
+            auto check = preCheck();
+            check["observedUtc"] = date;
+            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
+        }
+        auto wrongCalibrator = preCheck();
+        wrongCalibrator["calibrator"] = "Another calibrator";
+        QVERIFY(!workspace.recordExternalPreCheck(pointId, wrongCalibrator));
+        auto unfinishedObservation = preCheck();
+        unfinishedObservation["durationSeconds"] = 60.0;
+        QVERIFY(!workspace.recordExternalPreCheck(pointId, unfinishedObservation));
+        QCOMPARE(countRows(path, "field_checks"), 0);
+        QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
+    }
+
+    void correctionsAreAppendOnlyAndSessionSpecific()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        soundlevel::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        QVERIFY(!addPreparedSession(workspace).isEmpty());
+        const auto session = workspace.sessions().first().toMap();
+        const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
+        QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
+        const auto originalId = workspace.sessions().first().toMap().value("points").toList()
+                .first().toMap().value("checks").toList().first().toMap().value("id").toString();
+        auto correction = preCheck();
+        correction["supersedesId"] = originalId;
+        QVERIFY(!workspace.recordExternalPreCheck(pointId, correction));
+        correction["reason"] = "Corrected transcription";
+        correction["measuredDb"] = 94.1;
+        QVERIFY(workspace.recordExternalPreCheck(pointId, correction));
+        QVERIFY(!workspace.recordExternalPreCheck(pointId, correction));
+        QVERIFY(workspace.prepareSession(session.value("jobId").toString(), "Other", "Operator"));
+        const auto otherPoint = workspace.sessions().last().toMap().value("points").toList()
+                .first().toMap().value("id").toString();
+        QVERIFY(!workspace.recordExternalPreCheck(otherPoint, correction));
+        QCOMPARE(countRows(path, "field_checks"), 2);
+        const auto checks = workspace.sessions().first().toMap().value("points").toList()
+                .first().toMap().value("checks").toList();
+        QCOMPARE(checks.first().toMap().value("observation").toMap().value("measuredDb").toDouble(), 94.2);
+        QCOMPARE(checks.last().toMap().value("observation").toMap().value("measuredDb").toDouble(), 94.1);
+        QCOMPARE(checks.last().toMap().value("supersedesId").toString(), originalId);
+    }
+
+    void journalFailureRollsBackSessionsChecksAndCancellation()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        soundlevel::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        QVERIFY(!addPreparedSession(workspace).isEmpty());
+        const auto session = workspace.sessions().first().toMap();
+        const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
+        withDatabase(path, [](QSqlDatabase &database) {
+            QSqlQuery query(database);
+            QVERIFY(query.exec("CREATE TRIGGER reject_event BEFORE INSERT ON events "
+                               "BEGIN SELECT RAISE(FAIL,'journal test failure'); END"));
+        });
+        QVERIFY(!workspace.prepareSession(session.value("jobId").toString(), "Other", "Operator"));
+        QVERIFY(!workspace.recordExternalPreCheck(pointId, preCheck()));
+        QVERIFY(!workspace.cancelPreparation(session.value("id").toString(), "Reason"));
+        QCOMPARE(countRows(path, "sessions"), 1);
+        QCOMPARE(countRows(path, "session_points"), 1);
+        QCOMPARE(countRows(path, "field_checks"), 0);
+        QVERIFY(workspace.reload());
+        QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "preparing");
+    }
+
+    void migratesVersionOneWithoutDiscardingDrafts()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        {
+            soundlevel::Workspace workspace(path);
+            QVERIFY(workspace.initialize());
+            QVERIFY(workspace.createJob("Existing draft", "custom"));
+        }
+        withDatabase(path, [](QSqlDatabase &database) {
+            QSqlQuery query(database);
+            QVERIFY(query.exec("DROP TABLE field_checks"));
+            QVERIFY(query.exec("DROP TABLE session_points"));
+            QVERIFY(query.exec("DROP TABLE sessions"));
+            QVERIFY(query.exec("PRAGMA user_version=1"));
+        });
+        soundlevel::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        QCOMPARE(workspace.jobs().first().toMap().value("name").toString(), "Existing draft");
+        QCOMPARE(countRows(path, "sessions"), 0);
+        QCOMPARE(countRows(path, "events"), 1);
+        withDatabase(path, [](QSqlDatabase &database) {
+            QSqlQuery query(database);
+            QVERIFY(query.exec("PRAGMA user_version"));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toInt(), 2);
+        });
     }
 };
 

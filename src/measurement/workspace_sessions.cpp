@@ -1,0 +1,328 @@
+#include "workspace.h"
+
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QUuid>
+#include <cmath>
+
+namespace soundlevel {
+namespace {
+
+QString newId()
+{
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+QString utcNow()
+{
+    return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+}
+
+QString json(const QJsonObject &object)
+{
+    return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
+}
+
+bool readObject(const QVariant &value, QJsonObject &object)
+{
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(value.toString().toUtf8(), &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject())
+        return false;
+    object = document.object();
+    return true;
+}
+
+bool finiteNumber(const QVariantMap &values, const QString &key, double &number)
+{
+    const auto value = values.value(key);
+    if (value.metaType().id() == QMetaType::Bool || value.metaType().id() == QMetaType::QString)
+        return false;
+    bool ok = false;
+    number = value.toDouble(&ok);
+    return ok && std::isfinite(number);
+}
+
+} // namespace
+
+bool Workspace::migrateSessions()
+{
+    return transact([&]() {
+        QSqlQuery query(m_database);
+        const QStringList statements = {
+            "SELECT id,name,profile,created_utc,state FROM jobs LIMIT 0",
+            "SELECT id,job_id,name,source_id,chain,created_utc FROM points LIMIT 0",
+            "SELECT sequence,job_id,kind,utc,payload FROM events LIMIT 0",
+            "CREATE TABLE sessions (id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), "
+            "name TEXT NOT NULL, operator TEXT NOT NULL, created_utc TEXT NOT NULL, "
+            "profile TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('preparing','cancelled')))",
+            "CREATE TABLE session_points (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id), "
+            "point_id TEXT NOT NULL REFERENCES points(id), snapshot TEXT NOT NULL, "
+            "UNIQUE(session_id,point_id))",
+            "CREATE TABLE field_checks (id TEXT PRIMARY KEY, "
+            "session_point_id TEXT NOT NULL REFERENCES session_points(id), "
+            "recorded_utc TEXT NOT NULL, observation TEXT NOT NULL, "
+            "supersedes_id TEXT UNIQUE REFERENCES field_checks(id), reason TEXT NOT NULL)",
+            "CREATE INDEX sessions_job ON sessions(job_id)",
+            "CREATE INDEX session_points_session ON session_points(session_id)",
+            "CREATE INDEX field_checks_point ON field_checks(session_point_id)",
+            "PRAGMA user_version=2"
+        };
+        for (const auto &statement : statements) {
+            if (!query.exec(statement))
+                return fail(tr("Cannot migrate session storage: %1").arg(query.lastError().text()));
+            query.finish();
+        }
+        return true;
+    });
+}
+
+bool Workspace::loadSessions(QVariantList &sessions)
+{
+    QSqlQuery sessionsQuery(m_database);
+    if (!sessionsQuery.exec("SELECT id,job_id,name,operator,created_utc,profile,state "
+                            "FROM sessions ORDER BY created_utc,rowid"))
+        return fail(tr("Cannot read measurement sessions: %1").arg(sessionsQuery.lastError().text()));
+    // Validate the check table even when there are no sessions yet.
+    QSqlQuery schemaQuery(m_database);
+    for (const auto &statement : {
+             "SELECT id,session_id,point_id,snapshot FROM session_points LIMIT 0",
+             "SELECT id,session_point_id,recorded_utc,observation,supersedes_id,reason FROM field_checks LIMIT 0"}) {
+        if (!schemaQuery.exec(statement))
+            return fail(tr("The session schema is damaged: %1").arg(schemaQuery.lastError().text()));
+        schemaQuery.finish();
+    }
+    while (sessionsQuery.next()) {
+        QJsonObject profile;
+        if (!readObject(sessionsQuery.value(5), profile))
+            return fail(tr("The session rule profile is damaged."));
+        QVariantList points;
+        QSqlQuery pointsQuery(m_database);
+        pointsQuery.prepare("SELECT id,point_id,snapshot FROM session_points WHERE session_id=? ORDER BY id");
+        pointsQuery.addBindValue(sessionsQuery.value(0));
+        if (!pointsQuery.exec())
+            return fail(tr("Cannot read session measurement chains: %1").arg(pointsQuery.lastError().text()));
+        while (pointsQuery.next()) {
+            QJsonObject snapshot;
+            if (!readObject(pointsQuery.value(2), snapshot))
+                return fail(tr("A session measurement-chain snapshot is damaged."));
+            QVariantList checks;
+            QSqlQuery checksQuery(m_database);
+            checksQuery.prepare("SELECT id,recorded_utc,observation,supersedes_id,reason "
+                                "FROM field_checks WHERE session_point_id=? ORDER BY rowid");
+            checksQuery.addBindValue(pointsQuery.value(0));
+            if (!checksQuery.exec())
+                return fail(tr("Cannot read session field checks: %1").arg(checksQuery.lastError().text()));
+            while (checksQuery.next()) {
+                QJsonObject observation;
+                if (!readObject(checksQuery.value(2), observation))
+                    return fail(tr("A session field-check observation is damaged."));
+                checks.append(QVariantMap{{"id", checksQuery.value(0)}, {"recordedUtc", checksQuery.value(1)},
+                                           {"observation", observation.toVariantMap()},
+                                           {"supersedesId", checksQuery.value(3)}, {"reason", checksQuery.value(4)}});
+            }
+            if (checksQuery.lastError().isValid())
+                return fail(tr("Cannot finish reading field checks: %1").arg(checksQuery.lastError().text()));
+            points.append(QVariantMap{{"id", pointsQuery.value(0)}, {"pointId", pointsQuery.value(1)},
+                                      {"snapshot", snapshot.toVariantMap()}, {"checks", checks},
+                                      {"preCheckStatus", checks.isEmpty() ? "missing" : "unassessed"},
+                                      {"postCheckStatus", "missing"}});
+        }
+        if (pointsQuery.lastError().isValid())
+            return fail(tr("Cannot finish reading session points: %1").arg(pointsQuery.lastError().text()));
+        sessions.append(QVariantMap{{"id", sessionsQuery.value(0)}, {"jobId", sessionsQuery.value(1)},
+                                    {"name", sessionsQuery.value(2)}, {"operatorName", sessionsQuery.value(3)},
+                                    {"createdUtc", sessionsQuery.value(4)}, {"profile", profile.toVariantMap()},
+                                    {"state", sessionsQuery.value(6)}, {"points", points},
+                                    {"evidenceStatus", "unvalidated"}, {"recording", false}});
+    }
+    if (sessionsQuery.lastError().isValid())
+        return fail(tr("Cannot finish reading sessions: %1").arg(sessionsQuery.lastError().text()));
+    return true;
+}
+
+bool Workspace::prepareSession(const QString &jobId, const QString &name, const QString &operatorName)
+{
+    clearError();
+    if (!requireDraft(jobId))
+        return false;
+    if (name.trimmed().isEmpty() || operatorName.trimmed().isEmpty())
+        return fail(tr("A measurement name and operator identification are required."));
+    const auto id = newId();
+    if (!transact([&]() {
+        if (!requireDraft(jobId))
+            return false;
+        QSqlQuery job(m_database);
+        job.prepare("SELECT profile FROM jobs WHERE id=?");
+        job.addBindValue(jobId);
+        if (!job.exec() || !job.next())
+            return fail(tr("Cannot snapshot the job profile: %1").arg(job.lastError().text()));
+        const auto profile = job.value(0);
+        job.finish();
+
+        QSqlQuery points(m_database);
+        points.prepare("SELECT id,name,source_id,chain FROM points WHERE job_id=? ORDER BY created_utc,id");
+        points.addBindValue(jobId);
+        if (!points.exec())
+            return fail(tr("Cannot snapshot measurement points: %1").arg(points.lastError().text()));
+        QVariantList snapshots;
+        while (points.next()) {
+            QJsonObject chain;
+            if (!readObject(points.value(3), chain))
+                return fail(tr("Cannot snapshot a damaged measurement chain."));
+            snapshots.append(QVariantMap{{"pointId", points.value(0)}, {"name", points.value(1)},
+                                          {"sourceId", points.value(2)}, {"chain", chain.toVariantMap()}});
+        }
+        if (points.lastError().isValid())
+            return fail(tr("Cannot finish reading measurement points: %1").arg(points.lastError().text()));
+        if (snapshots.isEmpty())
+            return fail(tr("Add at least one measurement point before preparing a measurement."));
+        QSqlQuery insert(m_database);
+        insert.prepare("INSERT INTO sessions(id,job_id,name,operator,created_utc,profile,state) "
+                       "VALUES(?,?,?,?,?,?,'preparing')");
+        insert.addBindValue(id);
+        insert.addBindValue(jobId);
+        insert.addBindValue(name.trimmed());
+        insert.addBindValue(operatorName.trimmed());
+        insert.addBindValue(utcNow());
+        insert.addBindValue(profile);
+        if (!insert.exec())
+            return fail(tr("Cannot prepare measurement: %1").arg(insert.lastError().text()));
+        for (const auto &entry : snapshots) {
+            const auto snapshot = entry.toMap();
+            insert.prepare("INSERT INTO session_points(id,session_id,point_id,snapshot) VALUES(?,?,?,?)");
+            insert.addBindValue(newId());
+            insert.addBindValue(id);
+            insert.addBindValue(snapshot.value("pointId"));
+            insert.addBindValue(json(QJsonObject::fromVariantMap(snapshot)));
+            if (!insert.exec())
+                return fail(tr("Cannot save session measurement chain: %1").arg(insert.lastError().text()));
+        }
+        return appendEvent(jobId, "session-prepared", {{"sessionId", id}, {"operator", operatorName.trimmed()}});
+    }))
+        return false;
+    return reload();
+}
+
+bool Workspace::cancelPreparation(const QString &sessionId, const QString &reason)
+{
+    clearError();
+    if (!m_ready)
+        return fail(tr("The workspace is not ready."));
+    if (reason.trimmed().isEmpty())
+        return fail(tr("A reason is required to cancel a measurement preparation."));
+    if (!transact([&]() {
+        QSqlQuery query(m_database);
+        query.prepare("SELECT job_id,state FROM sessions WHERE id=?");
+        query.addBindValue(sessionId);
+        if (!query.exec())
+            return fail(tr("Cannot read measurement preparation: %1").arg(query.lastError().text()));
+        if (!query.next() || query.value(1).toString() != "preparing")
+            return fail(tr("Only an existing measurement preparation can be cancelled."));
+        const auto jobId = query.value(0).toString();
+        query.finish();
+        query.prepare("UPDATE sessions SET state='cancelled' WHERE id=? AND state='preparing'");
+        query.addBindValue(sessionId);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(tr("Cannot cancel measurement preparation: %1").arg(query.lastError().text()));
+        return appendEvent(jobId, "session-preparation-cancelled",
+                           {{"sessionId", sessionId}, {"reason", reason.trimmed()}});
+    }))
+        return false;
+    return reload();
+}
+
+bool Workspace::recordExternalPreCheck(const QString &sessionPointId, const QVariantMap &observation)
+{
+    clearError();
+    if (!m_ready)
+        return fail(tr("The workspace is not ready."));
+    for (const auto &key : {"operatorName", "calibrator", "evidenceReference"}) {
+        if (observation.value(key).toString().trimmed().isEmpty())
+            return fail(tr("An operator, calibrator identification and external protocol reference are required."));
+    }
+    double referenceDb, measuredDb, frequencyHz, durationSeconds, stabilityDb;
+    if (!finiteNumber(observation, "referenceDb", referenceDb) ||
+        !finiteNumber(observation, "measuredDb", measuredDb) ||
+        !finiteNumber(observation, "frequencyHz", frequencyHz) ||
+        !finiteNumber(observation, "durationSeconds", durationSeconds) ||
+        !finiteNumber(observation, "stabilityDb", stabilityDb) ||
+        referenceDb < 0 || referenceDb > 200 || measuredDb < 0 || measuredDb > 200 ||
+        frequencyHz <= 0 || frequencyHz > 100000 || durationSeconds <= 0 || stabilityDb < 0)
+        return fail(tr("Enter finite field-check levels (0-200 dB), positive frequency/duration and nonnegative stability."));
+    const auto observed = QDateTime::fromString(observation.value("observedUtc").toString(), Qt::ISODateWithMs);
+    if (!observed.isValid() || observed.timeSpec() == Qt::LocalTime ||
+        observed > QDateTime::currentDateTimeUtc())
+        return fail(tr("The observation time must include a UTC offset and must not be in the future."));
+    const double elapsedSeconds = static_cast<double>(observed.msecsTo(QDateTime::currentDateTimeUtc())) / 1000.0;
+    if (durationSeconds > elapsedSeconds)
+        return fail(tr("The complete observation interval must be in the past; enter its start time and actual duration."));
+    const auto supersedes = observation.value("supersedesId").toString();
+    const auto reason = observation.value("reason").toString().trimmed();
+    if (!supersedes.isEmpty() && reason.isEmpty())
+        return fail(tr("A correction must identify the earlier check and document its reason."));
+    QJsonObject record{{"kind", "external-observation"}, {"phase", "pre"},
+                       {"operatorName", observation.value("operatorName").toString().trimmed()},
+                       {"calibrator", observation.value("calibrator").toString().trimmed()},
+                       {"evidenceReference", observation.value("evidenceReference").toString().trimmed()},
+                       {"observedUtc", observed.toUTC().toString(Qt::ISODateWithMs)},
+                       {"referenceDb", referenceDb}, {"measuredDb", measuredDb},
+                       {"deviationDb", measuredDb - referenceDb}, {"frequencyHz", frequencyHz},
+                       {"durationSeconds", durationSeconds}, {"stabilityDb", stabilityDb},
+                       {"assessment", "unassessed"}};
+    const auto checkId = newId();
+    if (!transact([&]() {
+        QSqlQuery point(m_database);
+        point.prepare("SELECT s.id,s.job_id,s.state,p.snapshot,s.created_utc FROM session_points p "
+                      "JOIN sessions s ON s.id=p.session_id WHERE p.id=?");
+        point.addBindValue(sessionPointId);
+        if (!point.exec())
+            return fail(tr("Cannot read the session measurement chain: %1").arg(point.lastError().text()));
+        if (!point.next() || point.value(2).toString() != "preparing")
+            return fail(tr("Pre-check observations require an existing measurement preparation."));
+        const auto sessionId = point.value(0).toString();
+        const auto jobId = point.value(1).toString();
+        QJsonObject snapshot;
+        if (!readObject(point.value(3), snapshot))
+            return fail(tr("The session measurement-chain snapshot is damaged."));
+        if (snapshot.value("chain").toObject().value("calibrator").toString().trimmed() !=
+            record.value("calibrator").toString())
+            return fail(tr("The observed calibrator does not match this session's documented chain."));
+        const auto created = QDateTime::fromString(point.value(4).toString(), Qt::ISODateWithMs);
+        if (!created.isValid() || observed < created)
+            return fail(tr("A pre-check must be performed for this measurement, after its preparation was created."));
+        point.finish();
+        if (!supersedes.isEmpty()) {
+            point.prepare("SELECT c.id FROM field_checks c WHERE c.id=? AND c.session_point_id=? "
+                          "AND NOT EXISTS(SELECT 1 FROM field_checks r WHERE r.supersedes_id=c.id)");
+            point.addBindValue(supersedes);
+            point.addBindValue(sessionPointId);
+            if (!point.exec())
+                return fail(tr("Cannot read the earlier field check: %1").arg(point.lastError().text()));
+            if (!point.next())
+                return fail(tr("Corrections may only supersede the latest revision of a check for this session point."));
+            point.finish();
+        }
+        QSqlQuery insert(m_database);
+        insert.prepare("INSERT INTO field_checks(id,session_point_id,recorded_utc,observation,supersedes_id,reason) "
+                       "VALUES(?,?,?,?,?,?)");
+        insert.addBindValue(checkId);
+        insert.addBindValue(sessionPointId);
+        insert.addBindValue(utcNow());
+        insert.addBindValue(json(record));
+        insert.addBindValue(supersedes.isEmpty() ? QVariant(QMetaType::fromType<QString>()) : QVariant(supersedes));
+        insert.addBindValue(reason.isEmpty() ? QStringLiteral("") : reason);
+        if (!insert.exec())
+            return fail(tr("Cannot record the external field check: %1").arg(insert.lastError().text()));
+        return appendEvent(jobId, "external-pre-check-recorded",
+                           {{"sessionId", sessionId}, {"sessionPointId", sessionPointId}, {"checkId", checkId},
+                            {"supersedesId", supersedes}, {"reason", reason}});
+    }))
+        return false;
+    return reload();
+}
+
+} // namespace soundlevel

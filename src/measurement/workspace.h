@@ -16,6 +16,7 @@ class Workspace : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
     Q_PROPERTY(QVariantList profiles READ profiles CONSTANT)
+    Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged)
 
 public:
     explicit Workspace(const QString &databasePath, QObject *parent = nullptr);
@@ -25,6 +26,7 @@ public:
     QString lastError() const;
     QVariantList jobs() const;
     QVariantList profiles() const;
+    QVariantList sessions() const;
 
     Q_INVOKABLE bool initialize();
     Q_INVOKABLE bool reload();
@@ -32,11 +34,17 @@ public:
     Q_INVOKABLE bool addPoint(const QString &jobId, const QString &name,
                               const QString &sourceId, const QVariantMap &chain);
     Q_INVOKABLE bool archiveDraft(const QString &jobId);
+    Q_INVOKABLE bool prepareSession(const QString &jobId, const QString &name,
+                                    const QString &operatorName);
+    Q_INVOKABLE bool cancelPreparation(const QString &sessionId, const QString &reason);
+    Q_INVOKABLE bool recordExternalPreCheck(const QString &sessionPointId,
+                                           const QVariantMap &observation);
 
 signals:
     void readyChanged();
     void lastErrorChanged();
     void jobsChanged();
+    void sessionsChanged();
 
 private:
     bool fail(const QString &message);
@@ -44,6 +52,8 @@ private:
     bool transact(const std::function<bool()> &write);
     bool appendEvent(const QString &jobId, const QString &kind, const QJsonObject &payload);
     bool requireDraft(const QString &jobId);
+    bool migrateSessions();
+    bool loadSessions(QVariantList &sessions);
 
     QString m_databasePath;
     QSqlDatabase m_database;
@@ -51,6 +61,7 @@ private:
     bool m_ready = false;
     QString m_lastError;
     QVariantList m_jobs;
+    QVariantList m_sessions;
 };
 
 } // namespace soundlevel

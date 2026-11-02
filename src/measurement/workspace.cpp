@@ -48,6 +48,7 @@ Workspace::~Workspace()
 bool Workspace::ready() const { return m_ready; }
 QString Workspace::lastError() const { return m_lastError; }
 QVariantList Workspace::jobs() const { return m_jobs; }
+QVariantList Workspace::sessions() const { return m_sessions; }
 
 QVariantList Workspace::profiles() const
 {
@@ -112,7 +113,7 @@ bool Workspace::initialize()
         return fail(tr("Cannot read the workspace schema: %1").arg(query.lastError().text()));
     const auto version = query.value(0).toInt();
     query.finish();
-    if (version != 0 && version != 1)
+    if (version < 0 || version > 2)
         return fail(tr("Unsupported workspace schema version: %1. The database was not changed.").arg(version));
     if (!query.exec("PRAGMA journal_mode=WAL") || !query.next())
         return fail(tr("Cannot configure durable workspace storage: %1").arg(query.lastError().text()));
@@ -145,6 +146,8 @@ bool Workspace::initialize()
             return false;
         }
     }
+    if (version < 2 && !migrateSessions())
+        return false;
     m_schemaAccepted = true;
     return reload();
 }
@@ -170,7 +173,7 @@ bool Workspace::reload()
     }
     QVariantList loaded;
     QSqlQuery jobsQuery(m_database);
-    if (!jobsQuery.exec("SELECT id,name,profile,created_utc,state FROM jobs ORDER BY created_utc,id"))
+    if (!jobsQuery.exec("SELECT id,name,profile,created_utc,state FROM jobs ORDER BY created_utc,rowid"))
         return fail(tr("Cannot read measurement jobs: %1").arg(jobsQuery.lastError().text()));
     while (jobsQuery.next()) {
         QJsonParseError parseError;
@@ -198,12 +201,17 @@ bool Workspace::reload()
     }
     if (jobsQuery.lastError().isValid())
         return fail(tr("Cannot finish reading measurement jobs: %1").arg(jobsQuery.lastError().text()));
+    QVariantList sessions;
+    if (!loadSessions(sessions))
+        return false;
     m_jobs = loaded;
+    m_sessions = sessions;
     if (!m_ready) {
         m_ready = true;
         emit readyChanged();
     }
     emit jobsChanged();
+    emit sessionsChanged();
     return true;
 }
 
@@ -326,6 +334,13 @@ bool Workspace::archiveDraft(const QString &jobId)
         if (!requireDraft(jobId))
             return false;
         QSqlQuery query(m_database);
+        query.prepare("SELECT id FROM sessions WHERE job_id=? AND state='preparing' LIMIT 1");
+        query.addBindValue(jobId);
+        if (!query.exec())
+            return fail(tr("Cannot read session preparations: %1").arg(query.lastError().text()));
+        if (query.next())
+            return fail(tr("Cancel all session preparations before archiving this draft."));
+        query.finish();
         query.prepare("UPDATE jobs SET state='archived' WHERE id=? AND state='draft'");
         query.addBindValue(jobId);
         if (!query.exec() || query.numRowsAffected() != 1)

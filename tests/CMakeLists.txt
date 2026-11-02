@@ -28,13 +28,26 @@ target_link_libraries(tst_energyaccumulator PRIVATE Qt6::Core Qt6::Test)
 add_executable(tst_soundlevelworkspace
     tst_soundlevelworkspace.cpp
     ../src/measurement/workspace.cpp
+    ../src/measurement/workspace_sessions.cpp
     ../src/measurement/workspace.h
 )
 target_include_directories(tst_soundlevelworkspace PRIVATE ../src)
 target_link_libraries(tst_soundlevelworkspace PRIVATE Qt6::Core Qt6::Sql Qt6::Test)
 
+add_executable(tst_sessionui
+    tst_sessionui.cpp
+    ../src/measurement/workspace.cpp
+    ../src/measurement/workspace_sessions.cpp
+    ../src/measurement/workspace.h
+)
+target_include_directories(tst_sessionui PRIVATE ../src)
+target_compile_definitions(tst_sessionui PRIVATE
+    SOUNDLEVEL_QML_DIRECTORY="${PROJECT_SOURCE_DIR}/qml/Measurement/"
+)
+target_link_libraries(tst_sessionui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Sql Qt6::Test)
+
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
-    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace)
+    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace tst_sessionui)
         target_compile_options(${test_target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(${test_target} PRIVATE -fsanitize=address,undefined)
     endforeach()
@@ -43,3 +56,7 @@ endif()
 add_test(NAME math COMMAND tst_math)
 add_test(NAME energyaccumulator COMMAND tst_energyaccumulator)
 add_test(NAME soundlevelworkspace COMMAND tst_soundlevelworkspace)
+add_test(NAME sessionui COMMAND tst_sessionui)
+set_tests_properties(sessionui PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+)

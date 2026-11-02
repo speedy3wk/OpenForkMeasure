@@ -37,6 +37,27 @@ and microphone/interface/calibrator identification for their measurement points.
 Job creation, point creation and draft archival are journalled in the same
 SQLite transaction as their metadata. Archived drafts remain available read-only.
 
+**Prepare measurement** creates a separate individual session with immutable
+copies of the current rule profile and all point/chain descriptions. It never
+copies another session's field checks or acceptance. A preparation does not
+open an audio stream or start recording. Preparations may be cancelled with a
+reason; their snapshots and observations remain retained. Cancel outstanding
+preparations before archiving the parent draft.
+
+The preparation UI can document an **external pre-check observation** performed
+after that individual preparation was created. It requires the chain's
+calibrator identification, actual observation start time with UTC offset, operator,
+reference/observed SPL, frequency, duration, observed stability range and an
+external instrument protocol reference. These are manually transcribed values:
+the whole stated observation interval must have elapsed before recording it.
+These entries are not a minimum-duration acceptance test:
+the software has not captured their samples, verified the external evidence,
+applied an adjustment, or evaluated a normative tolerance. The result remains
+**unassessed**, and the post-check remains missing. Do not enter a theoretical
+or earlier measurement's check as if it were performed for this session.
+Corrections append a new revision linked to the previous observation and require
+a reason; originals are not overwritten. Cross-session correction links are rejected.
+
 The database is separate from project/autosave files, under the application's
 platform-specific data directory at `soundlevel/workspace.sqlite`. A project
 export does **not** include these drafts. Source UUIDs and a setup snapshot are
@@ -59,7 +80,7 @@ or the existing Numeric chart. It does not implement frequency/time weighting,
 intersample peak detection, or IEC instrument-class validation.
 
 This is a **setup preview, not a measurement recorder**. The acquisition worker,
-session/check workflow, durable time-series/audio archive, calibrated weighted
+captured pre/post-check and measurement lifecycle, durable time-series/audio archive, calibrated weighted
 metrics, scheduling/recovery, PDF reports, browser access, roles and alarms are
 still pending. No recording, DIN compliance, instrument class or authority
 acceptance is claimed. Do not use this preview as a regulatory measurement log.
@@ -69,6 +90,11 @@ Build with `-DOPENFORKMEASURE_BUILD_TESTS=ON`, then run
 The sound-level tests cover analytic sample integration and block invariance,
 metadata restart persistence, profile snapshots, invalid inputs, archival,
 concurrent views, schema rejection, storage errors and journal rollback.
+Session tests additionally cover migration from draft schema 1 to schema 2,
+per-session snapshot isolation, non-reuse of checks, observation provenance and
+numeric validation, cancellation, correction history and transaction rollback.
+An offscreen QML integration test exercises the actual preparation and external
+observation dialogs against a temporary SQLite workspace.
 SQLite driver deployment must also be verified for distributable bundles.
 The native macOS preview was checked with two shared windows, job/point creation,
 archival, clean application shutdown and restart persistence. The minimum-size

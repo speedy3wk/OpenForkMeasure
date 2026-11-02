@@ -1,0 +1,406 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+Item {
+    id: pane
+    property var job: null
+    readonly property var sessions: measurementWorkspace.sessions.filter(function (session) {
+        return pane.job && session.jobId === pane.job.id;
+    })
+    implicitHeight: content.implicitHeight
+    implicitWidth: content.implicitWidth
+
+    ColumnLayout {
+        id: content
+        anchors.fill: parent
+        spacing: 12
+
+        RowLayout {
+            Layout.fillWidth: true
+            Label {
+                text: qsTr("Individual measurements")
+                font.bold: true
+                Layout.fillWidth: true
+            }
+            Button {
+                objectName: "prepareMeasurement"
+                text: qsTr("Prepare measurement")
+                enabled: measurementWorkspace.ready && pane.job && pane.job.state === "draft"
+                onClicked: prepareDialog.open()
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("Each preparation has its own chain snapshots and check history. Nothing is recording. External observations are manually documented, not captured or accepted by this software.")
+        }
+        Repeater {
+            model: pane.sessions
+            delegate: Frame {
+                id: sessionFrame
+                required property var modelData
+                Layout.fillWidth: true
+                ColumnLayout {
+                    width: parent.width
+                    Label {
+                        text: sessionFrame.modelData.name
+                        font.bold: true
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: (sessionFrame.modelData.state === "preparing" ? qsTr("Preparing") : qsTr("Cancelled")) + " / " + qsTr("Not recording / unvalidated") + "\n" + qsTr("Operator: %1\nCreated: %2\nSession: %3").arg(sessionFrame.modelData.operatorName).arg(sessionFrame.modelData.createdUtc).arg(sessionFrame.modelData.id)
+                    }
+                    Repeater {
+                        model: sessionFrame.modelData.points
+                        delegate: Frame {
+                            id: sessionPoint
+                            required property var modelData
+                            Layout.fillWidth: true
+                            ColumnLayout {
+                                width: parent.width
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: sessionPoint.modelData.snapshot.name
+                                    font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: qsTr("Pre-check: %1\nPost-check: missing\nMicrophone: %2\nInterface: %3\nCalibrator: %4").arg(sessionPoint.modelData.preCheckStatus === "missing" ? qsTr("missing") : qsTr("external observation, unassessed")).arg(sessionPoint.modelData.snapshot.chain.microphone).arg(sessionPoint.modelData.snapshot.chain.interface).arg(sessionPoint.modelData.snapshot.chain.calibrator)
+                                }
+                                Button {
+                                    objectName: "externalPreCheck"
+                                    text: qsTr("Document external pre-check")
+                                    enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
+                                    onClicked: checkDialog.openFor(sessionPoint.modelData, null)
+                                }
+                                Repeater {
+                                    model: sessionPoint.modelData.checks
+                                    delegate: ColumnLayout {
+                                        id: checkRecord
+                                        required property var modelData
+                                        readonly property bool superseded: sessionPoint.modelData.checks.some(function (check) {
+                                            return check.supersedesId === checkRecord.modelData.id;
+                                        })
+                                        Layout.fillWidth: true
+                                        Label {
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.WrapAnywhere
+                                            text: qsTr("External observation / unassessed%1\nObserved: %2\nReference: %3 dB / reading: %4 dB\nDeviation: %5 dB / stability: %6 dB\nFrequency: %7 Hz / duration: %8 s\nOperator: %9\nProtocol: %10\nCheck ID: %11").arg(checkRecord.superseded ? qsTr(" / superseded") : "").arg(checkRecord.modelData.observation.observedUtc).arg(checkRecord.modelData.observation.referenceDb).arg(checkRecord.modelData.observation.measuredDb).arg(Number(checkRecord.modelData.observation.deviationDb).toFixed(3)).arg(checkRecord.modelData.observation.stabilityDb).arg(checkRecord.modelData.observation.frequencyHz).arg(checkRecord.modelData.observation.durationSeconds).arg(checkRecord.modelData.observation.operatorName).arg(checkRecord.modelData.observation.evidenceReference).arg(checkRecord.modelData.id)
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            visible: !!checkRecord.modelData.supersedesId
+                                            text: qsTr("Corrects: %1\nReason: %2").arg(checkRecord.modelData.supersedesId || "").arg(checkRecord.modelData.reason)
+                                            wrapMode: Text.WrapAnywhere
+                                        }
+                                        Button {
+                                            text: qsTr("Append correction")
+                                            enabled: measurementWorkspace.ready && !checkRecord.superseded && sessionFrame.modelData.state === "preparing"
+                                            onClicked: checkDialog.openFor(sessionPoint.modelData, checkRecord.modelData)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Button {
+                        text: qsTr("Cancel preparation")
+                        enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
+                        onClicked: {
+                            cancelDialog.sessionId = sessionFrame.modelData.id;
+                            cancelDialog.open();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: prepareDialog
+        objectName: "prepareDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(parent.width - 48, 540)
+        title: qsTr("Prepare an individual measurement")
+        ColumnLayout {
+            width: parent.width
+            Label {
+                text: qsTr("The current job profile and point configurations will be copied, but no earlier calibration checks. This does not start recording.")
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: measurementName
+                objectName: "measurementName"
+                placeholderText: qsTr("Measurement name")
+                Accessible.name: placeholderText
+                Layout.fillWidth: true
+                maximumLength: 200
+            }
+            TextField {
+                id: operatorName
+                objectName: "operatorName"
+                placeholderText: qsTr("Operator identification")
+                Accessible.name: placeholderText
+                Layout.fillWidth: true
+                maximumLength: 200
+            }
+            Label {
+                text: measurementWorkspace.lastError
+                color: Material.color(Material.Red)
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: prepareDialog.close()
+                }
+                Button {
+                    objectName: "confirmPreparation"
+                    text: qsTr("Prepare")
+                    enabled: !!pane.job && measurementName.text.trim().length > 0 && operatorName.text.trim().length > 0
+                    onClicked: {
+                        if (measurementWorkspace.prepareSession(pane.job.id, measurementName.text, operatorName.text)) {
+                            measurementName.clear();
+                            prepareDialog.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: cancelDialog
+        property string sessionId: ""
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(parent.width - 48, 540)
+        title: qsTr("Cancel measurement preparation")
+        ColumnLayout {
+            width: parent.width
+            Label {
+                text: qsTr("The preparation and all observations remain in the journal. Nothing is deleted.")
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            TextField {
+                id: cancellationReason
+                placeholderText: qsTr("Reason")
+                Accessible.name: placeholderText
+                Layout.fillWidth: true
+                maximumLength: 1000
+            }
+            Label {
+                text: measurementWorkspace.lastError
+                color: Material.color(Material.Red)
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button {
+                    text: qsTr("Keep preparation")
+                    onClicked: cancelDialog.close()
+                }
+                Button {
+                    text: qsTr("Cancel preparation")
+                    enabled: cancellationReason.text.trim().length > 0
+                    onClicked: {
+                        if (measurementWorkspace.cancelPreparation(cancelDialog.sessionId, cancellationReason.text)) {
+                            cancellationReason.clear();
+                            cancelDialog.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: checkDialog
+        objectName: "checkDialog"
+        property var point: null
+        property string supersedesId: ""
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(parent.width - 48, 580)
+        height: Math.min(parent.height - 48, 740)
+        title: supersedesId ? qsTr("Correct external observation") : qsTr("Document external pre-check")
+
+        function openFor(point, earlier) {
+            checkDialog.point = point;
+            supersedesId = earlier ? earlier.id : "";
+            const observation = earlier ? earlier.observation : null;
+            checkOperator.text = observation ? observation.operatorName : "";
+            observedUtc.text = observation ? observation.observedUtc : new Date().toISOString();
+            reference.text = observation ? String(observation.referenceDb) : "94";
+            reading.text = observation ? String(observation.measuredDb) : "";
+            frequency.text = observation ? String(observation.frequencyHz) : "1000";
+            duration.text = observation ? String(observation.durationSeconds) : "";
+            stability.text = observation ? String(observation.stabilityDb) : "";
+            evidence.text = observation ? observation.evidenceReference : "";
+            correctionReason.clear();
+            open();
+        }
+
+        ScrollView {
+            id: checkScroll
+            anchors.fill: parent
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ColumnLayout {
+                width: checkScroll.availableWidth
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Only transcribe a check actually performed for this measurement, after its preparation. This is an external observation, not a software-captured calibration, adjustment or pass result. Numeric entries use a decimal point.")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: checkDialog.point ? qsTr("Calibrator: %1").arg(checkDialog.point.snapshot.chain.calibrator) : ""
+                }
+                TextField {
+                    id: checkOperator
+                    objectName: "checkOperator"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Operator identification")
+                    Accessible.name: placeholderText
+                    maximumLength: 200
+                }
+                TextField {
+                    id: observedUtc
+                    objectName: "observedUtc"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Observation start (ISO 8601 with UTC offset)")
+                    Accessible.name: placeholderText
+                    maximumLength: 40
+                }
+                TextField {
+                    id: reference
+                    objectName: "referenceDb"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Reference level (dB SPL)")
+                    Accessible.name: placeholderText
+                    validator: DoubleValidator {
+                        bottom: 0
+                        top: 200
+                        locale: "en_US"
+                    }
+                }
+                TextField {
+                    id: reading
+                    objectName: "measuredDb"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Observed level (dB SPL)")
+                    Accessible.name: placeholderText
+                    validator: DoubleValidator {
+                        bottom: 0
+                        top: 200
+                        locale: "en_US"
+                    }
+                }
+                TextField {
+                    id: frequency
+                    objectName: "frequencyHz"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Frequency (Hz)")
+                    Accessible.name: placeholderText
+                    validator: DoubleValidator {
+                        bottom: 0.000001
+                        top: 100000
+                        locale: "en_US"
+                    }
+                }
+                TextField {
+                    id: duration
+                    objectName: "durationSeconds"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Observation duration (s)")
+                    Accessible.name: placeholderText
+                    validator: DoubleValidator {
+                        bottom: 0.000001
+                        locale: "en_US"
+                    }
+                }
+                TextField {
+                    id: stability
+                    objectName: "stabilityDb"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Observed level range / stability (dB)")
+                    Accessible.name: placeholderText
+                    validator: DoubleValidator {
+                        bottom: 0
+                        locale: "en_US"
+                    }
+                }
+                TextField {
+                    id: evidence
+                    objectName: "evidenceReference"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("External instrument protocol / evidence reference")
+                    Accessible.name: placeholderText
+                    maximumLength: 1000
+                }
+                TextField {
+                    id: correctionReason
+                    visible: !!checkDialog.supersedesId
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Correction reason (original is retained)")
+                    Accessible.name: placeholderText
+                    maximumLength: 1000
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: measurementWorkspace.lastError
+                    color: Material.color(Material.Red)
+                    wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+                    Button {
+                        text: qsTr("Cancel")
+                        onClicked: checkDialog.close()
+                    }
+                    Button {
+                        objectName: "saveExternalCheck"
+                        text: qsTr("Save unassessed observation")
+                        enabled: checkOperator.text.trim().length > 0 && observedUtc.text.trim().length > 0 && reference.acceptableInput && reading.acceptableInput && frequency.acceptableInput && duration.acceptableInput && stability.acceptableInput && evidence.text.trim().length > 0 && (!checkDialog.supersedesId || correctionReason.text.trim().length > 0)
+                        onClicked: {
+                            if (measurementWorkspace.recordExternalPreCheck(checkDialog.point.id, {
+                                operatorName: checkOperator.text,
+                                observedUtc: observedUtc.text,
+                                calibrator: checkDialog.point.snapshot.chain.calibrator,
+                                referenceDb: Number(reference.text),
+                                measuredDb: Number(reading.text),
+                                frequencyHz: Number(frequency.text),
+                                durationSeconds: Number(duration.text),
+                                stabilityDb: Number(stability.text),
+                                evidenceReference: evidence.text,
+                                supersedesId: checkDialog.supersedesId,
+                                reason: correctionReason.text
+                            }))
+                                checkDialog.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

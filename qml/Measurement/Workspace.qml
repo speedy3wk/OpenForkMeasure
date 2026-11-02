@@ -71,7 +71,7 @@ ApplicationWindow {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("Setup preview: jobs and measurement-chain drafts are saved locally. Recording, calibration checks and reports are not connected yet. No compliance assessment is performed.")
+            text: qsTr("Setup preview: jobs, individual preparations and external check observations are saved locally. Audio capture and reports are not connected. No compliance assessment is performed.")
         }
         Label {
             Layout.fillWidth: true
@@ -187,6 +187,12 @@ ApplicationWindow {
                                           .arg(pointFrame.modelData.sourceId)
                                     wrapMode: Text.WordWrap
                                 }
+                            }
+                            Sessions {
+                                Layout.fillWidth: true
+                                Layout.margins: 8
+                                visible: !!workspace.selectedJob
+                                job: workspace.selectedJob
                             }
                         }
                     }
