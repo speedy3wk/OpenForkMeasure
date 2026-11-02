@@ -60,6 +60,7 @@ private slots:
         QCOMPARE(result.slowSquaredFullScale, slow.value());
         QCOMPARE(result.fastMaximumSquaredFullScale, fast.maximumSquared());
         QCOMPARE(result.slowMaximumSquaredFullScale, slow.maximumSquared());
+        QCOMPARE(result.interpolatedPeakFullScale, whole.result().interpolatedPeakFullScale);
         QCOMPARE(result.energy.sumSquaredFullScale, whole.result().energy.sumSquaredFullScale);
         QCOMPARE(result.energy.sumSquaredFullScale, interval.result().sumSquaredFullScale);
         QCOMPARE(result.fastSquaredFullScale, whole.result().fastSquaredFullScale);
@@ -69,6 +70,25 @@ private slots:
         split.reset();
         split.addSamples(samples.data(), samples.size());
         QCOMPARE(split.result().energy.sumSquaredFullScale, whole.result().energy.sumSquaredFullScale);
+    }
+
+    void parabolicPeakEstimateFindsSubSampleMaximumAcrossBlocks()
+    {
+        ZLevelDetector detector(48000, 1.0);
+        const float samples[] = {0.2f, 0.9f, 0.8f};
+        for (const auto sample : samples)
+            detector.addSamples(&sample, 1);
+        const auto result = detector.result();
+        QCOMPARE(result.sampledPeakFullScale, double(0.9f));
+        QVERIFY(result.interpolatedPeakFullScale > result.sampledPeakFullScale);
+        QVERIFY(std::abs(result.interpolatedPeakFullScale - 0.95625) < 1e-6);
+
+        ZLevelDetector negative(48000, 1.0);
+        const float negativeSamples[] = {-0.2f, -0.9f, -0.8f};
+        negative.addSamples(negativeSamples, 2);
+        negative.addSamples(negativeSamples + 2, 1);
+        QCOMPARE(negative.result().sampledPeakFullScale, result.sampledPeakFullScale);
+        QCOMPARE(negative.result().interpolatedPeakFullScale, result.interpolatedPeakFullScale);
     }
 
     void recorderUsesTheExistingOsmMeter()

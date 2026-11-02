@@ -33,6 +33,8 @@ struct WeightedInterval
     double slowSquaredFullScale = 0;
     double fastMaximumSquaredFullScale = 0;
     double slowMaximumSquaredFullScale = 0;
+    bool interpolatedPeakAvailable = false;
+    double interpolatedPeakFullScale = 0;
 };
 
 struct EnergyInterval
@@ -81,6 +83,8 @@ struct WeightedRecovery
     quint64 sampleCount = 0;
     double sumSquaredFullScale = 0;
     double peakFullScale = 0;
+    bool interpolatedPeakAvailable = true;
+    double interpolatedPeakFullScale = 0;
     double fastSquaredFullScale = 0;
     double slowSquaredFullScale = 0;
     double fastMaximumSquaredFullScale = 0;

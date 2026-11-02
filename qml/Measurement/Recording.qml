@@ -46,8 +46,7 @@ Dialog {
         return value === "-inf" ? qsTr("silence (-inf)") : Number(value).toFixed(2) + " dB(" + curve + ")";
     }
     function weightedLevels(point, curve) {
-        const peak = curve === "C" ? "" :
-            qsTr(" / sampled peak: %1").arg(db(point["sampledPeak" + curve + "Db"], curve));
+        const peak = qsTr(" / sampled peak: %1").arg(db(point["sampledPeak" + curve + "Db"], curve));
         return qsTr("\nCommitted %1 levels:\nLeq: %2%3\nFast: %4 / Slow: %5\nFast maximum: %6 / Slow maximum: %7")
             .arg(curve).arg(db(point["leq" + curve + "Db"], curve))
             .arg(peak).arg(db(point["fast" + curve + "Db"], curve))
@@ -95,13 +94,13 @@ Dialog {
                 objectName: "recordingWarning"
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("UNVALIDATED: A/C/Z energy, exponential Fast/Slow and sampled peaks. No audio or instrument-class certification. Pre/post checks are not automatically accepted.")
+                text: qsTr("UNVALIDATED: A/C/Z energy, exponential Fast/Slow, sampled peaks and a parabolic peak estimate. No audio or instrument-class certification. Pre/post checks are not automatically accepted.")
                 font.bold: true
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("DIN/LevelCheck aids (unvalidated): synchronized 30-minute LAeq(A), 99 dB threshold; C-weighted sampled-peak estimate, 135 dB threshold. No alarm or compliance claim.")
+                text: qsTr("DIN/LevelCheck aids (unvalidated): synchronized 30-minute LAeq(A), 99 dB threshold; interpolated C-weighted peak estimate, 135 dB threshold. No alarm or compliance claim.")
             }
             Label {
                 Layout.fillWidth: true
@@ -239,10 +238,11 @@ Dialog {
                             .arg(dialog.db(modelData.fastZDb)).arg(dialog.db(modelData.slowZDb))
                             .arg(dialog.db(modelData.fastMaximumZDb)).arg(dialog.db(modelData.slowMaximumZDb))
                             .arg(modelData.invalidSamples).arg(modelData.clippedSamples) +
-                        "\n" + qsTr("Short-term LAeq(A), %1 min: %2\nC-weighted sampled-peak estimate: %3 (%4)\n%5")
+                        "\n" + qsTr("Short-term LAeq(A), %1 min: %2\nC-weighted peak: sampled %3 / parabolic estimate %4 (%5)\n%6")
                             .arg(modelData.shortLeqWindowMinutes || dialog.frozenRequest.shortLeqWindowMinutes || 1)
                             .arg(dialog.db(modelData.shortLeqADb, "A"))
                             .arg(dialog.db(modelData.lcpeakSampledEstimateDb, "C"))
+                            .arg(dialog.db(modelData.lcpeakInterpolatedEstimateDb, "C"))
                             .arg(modelData.lcpeakThresholdExceeded === true ? qsTr("at-or-above 135 dB threshold") :
                                 modelData.lcpeakThresholdExceeded === false ? qsTr("below 135 dB threshold") :
                                 qsTr("threshold not assessable"))

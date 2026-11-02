@@ -227,7 +227,9 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                         {"lastDigest", text("Verified archive chain SHA-256", "Verifizierte Archivkette SHA-256")}})
                     chainFields += field(entry.second, number(data.value(entry.first)));
                 const auto peakWarning = data.value("lcpeakThresholdExceeded");
-                chainFields += field(text("135 dB(C) sampled-peak threshold", "135-dB(C)-Sample-Peak-Schwelle"),
+                chainFields += field(text("C-weighted parabolic peak estimate", "C-bewertete parabolische Peak-Schaetzung"),
+                    number(data.value("lcpeakInterpolatedEstimateDb")));
+                chainFields += field(text("135 dB(C) interpolated-peak threshold", "135-dB(C)-Interpolations-Peak-Schwelle"),
                     peakWarning.isBool() ?
                         (peakWarning.toBool() ? text("at/above threshold", "ab/ueber Schwelle") :
                                                 text("below threshold", "unter Schwelle")) :
@@ -267,11 +269,16 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                                  "Nur informative Schwellen; keine DIN-/LevelCheck-Konformitaetsbewertung.")) +
                     "</p>";
                 chainFields += windowTable;
+                chainFields += "<p>" + escaped(text(
+                    "The C-weighted peak estimate uses parabolic interpolation between adjacent filtered samples. "
+                    "It is not a validated true peak or a claim of DIN/IEC conformity.",
+                    "Die C-bewertete Peak-Schaetzung verwendet parabolische Interpolation zwischen benachbarten gefilterten Samples. "
+                    "Sie ist weder ein validierter True-Peak noch eine DIN-/IEC-Konformitaetsbehauptung.")) + "</p>";
                 for (const auto &curve : {QString("A"), QString("C")}) {
                     for (const auto &entry : {std::pair<QString, QString>{"leq", "Leq"},
                             {"sampledPeak", curve == "C" ?
-                                text("C-weighted sampled peak estimate (not validated LCpeak)",
-                                     "C-bewertete Sample-Peak-Schaetzung (kein validierter LCpeak)") :
+                                text("C-weighted sampled peak (not validated LCpeak)",
+                                     "C-bewerteter Sample-Peak (kein validierter LCpeak)") :
                                 text("Sampled peak", "Sample-Peak")},
                             {"fast", "Fast"}, {"slow", "Slow"},
                             {"fastMaximum", text("Fast maximum", "Fast-Maximum")},

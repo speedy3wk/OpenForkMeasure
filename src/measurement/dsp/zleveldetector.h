@@ -18,6 +18,8 @@ struct LevelResult
     double slowSquaredFullScale;
     double fastMaximumSquaredFullScale;
     double slowMaximumSquaredFullScale;
+    double sampledPeakFullScale;
+    double interpolatedPeakFullScale;
 };
 
 // Shared OSM weighting and sampled pressure; no instrument-class claim.
@@ -50,6 +52,12 @@ private:
     std::vector<float> m_weightedSamples;
     math::Leq m_shortLeq;
     unsigned int m_shortLeqWindowMinutes = 0;
+    double m_interpolatedPeakFullScale = 0.0;
+    float m_previousPeakSample = 0.0f;
+    float m_lastPeakSample = 0.0f;
+    unsigned int m_peakHistorySize = 0;
+
+    void addPeakSample(float sample);
 };
 
 using ZLevelResult = LevelResult;

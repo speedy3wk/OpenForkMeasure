@@ -20,7 +20,7 @@ case "$mode" in
 		echo "Deploy ZIP: build-deploy/deploy/OpenForkMeasure-macOS.zip"
 		;;
 	clean)
-		rm -rf build build-deploy
+		rm -rf build build-deploy build-cmake build-measurement-sanitized build-qt6-opengl
 		;;
 	*)
 		echo "Usage: $0 [local|test|deploy|clean]" >&2

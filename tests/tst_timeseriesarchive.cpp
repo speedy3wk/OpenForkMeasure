@@ -75,8 +75,15 @@ QByteArray legacyChunkFixture(quint16 version = 1)
     for (quint64 firstSample : {quint64(0), quint64(48000)}) {
         stream << firstSample << quint64(48000) << quint64(0) << quint64(0)
                << double(12000) << double(0.5) << qint64(1700000000000) << qint64(1000000000) << quint32(0);
-        if (version == 2)
+        if (version >= 2)
             stream << quint32(0) << double(0) << double(0) << double(0) << double(0);
+        if (version >= 3) {
+            for (int curve = 0; curve < 2; ++curve)
+                stream << quint32(1) << double(12000) << double(0.5) << double(0.1) << double(0.05)
+                       << double(0.14) << double(0.12);
+        }
+        if (version >= 4)
+            stream << quint32(0) << quint32(0) << double(0);
     }
     if (stream.status() != QDataStream::Ok)
         qFatal("Cannot encode fixed schema-1 fixture.");
@@ -118,6 +125,8 @@ private slots:
             auto first = interval();
             first.a = {true, 6000, 0.4, 0.1, 0.05, 0.14, 0.12};
             first.c = {true, 10000, 0.5, 0.2, 0.1, 0.24, 0.2};
+            first.c.interpolatedPeakAvailable = true;
+            first.c.interpolatedPeakFullScale = 0.55;
             QVERIFY(archive.append({first}));
             auto second = first;
             second.firstSample = 48000;
@@ -132,12 +141,16 @@ private slots:
                              EnergyAccumulator::levelFromMeanSquare(0.125, 2)) < 1e-12);
             QVERIFY(std::abs(metrics.value("sampledPeakCDb").toDouble() -
                              EnergyAccumulator::levelFromMeanSquare(0.25, 2)) < 1e-12);
+            QVERIFY(std::abs(metrics.value("lcpeakInterpolatedEstimateDb").toDouble() -
+                             EnergyAccumulator::levelFromMeanSquare(0.55 * 0.55, 2)) < 1e-12);
+            QCOMPARE(metrics.value("lcpeakPeakEstimateMethod").toString(), "parabolic-interpolation");
             TimeSeriesChunk read;
             QString error;
             QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
-            QCOMPARE(read.schemaVersion, quint16(4));
+            QCOMPARE(read.schemaVersion, quint16(5));
             QCOMPARE(read.intervals.first().a.sumSquaredFullScale, first.a.sumSquaredFullScale);
             QCOMPARE(read.intervals.first().c.fastMaximumSquaredFullScale, first.c.fastMaximumSquaredFullScale);
+            QCOMPARE(read.intervals.first().c.interpolatedPeakFullScale, 0.55);
             expected = metrics;
         }
         TimeSeriesArchive reopened(directory.path(), format());
@@ -150,10 +163,29 @@ private slots:
         QVERIFY(reopened.levelMetrics().value("leqADb").isNull());
     }
 
+    void schemaFourKeepsSampledPeakWithoutInventingInterpolation()
+    {
+        QTemporaryDir directory;
+        const auto bytes = legacyChunkFixture(4);
+        QFile file(chunkPath(directory.path()));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY2(archive.open(), qPrintable(archive.lastError()));
+        const auto metrics = archive.levelMetrics();
+        QVERIFY(metrics.value("sampledPeakCDb").isDouble());
+        QVERIFY(metrics.value("lcpeakInterpolatedEstimateDb").isNull());
+        QCOMPARE(metrics.value("lcpeakPeakEstimateMethod").toString(), "sampled-only");
+        QVERIFY(metrics.value("lcpeakThresholdExceeded").isNull());
+    }
+
     void malformedWeightedIntervals_data()
     {
         QTest::addColumn<QString>("scenario");
-        for (auto name : {"negative", "nan", "peak", "mean", "max", "unavailable", "gap", "invalid"})
+        for (auto name : {"negative", "nan", "peak", "mean", "max", "unavailable", "gap", "invalid",
+                          "interpolated-below-sample", "interpolated-huge"})
             QTest::newRow(name) << QString(name);
     }
 
@@ -196,6 +228,14 @@ private slots:
         if (scenario == "unavailable") value.a.available = false;
         if (scenario == "gap") value.quality |= EnergyInterval::DeviceDiscontinuity;
         if (scenario == "invalid") value.invalidSampleCount = 1;
+        if (scenario == "interpolated-below-sample") {
+            value.a.interpolatedPeakAvailable = true;
+            value.a.interpolatedPeakFullScale = 0.3;
+        }
+        if (scenario == "interpolated-huge") {
+            value.a.interpolatedPeakAvailable = true;
+            value.a.interpolatedPeakFullScale = double(std::numeric_limits<float>::max()) * 2;
+        }
         QVERIFY(!archive.append({value}));
         QVERIFY(!archive.lastError().isEmpty());
         QCOMPARE(archive.recovery().nextSample, quint64(0));
@@ -772,7 +812,7 @@ private slots:
             const auto previous = archive.recovery().lastDigest;
             QVERIFY(archive.append({interval(96000)}));
             QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path(), 1), read, error));
-            QCOMPARE(read.schemaVersion, quint16(4));
+            QCOMPARE(read.schemaVersion, quint16(5));
             QCOMPARE(read.previousDigest, previous);
         }
         TimeSeriesArchive recovered(directory.path(), format());
@@ -907,11 +947,11 @@ private slots:
         add("unavailable-z-nonzero", 177);
         add("unsupported-a-flags", 202);
         add("unavailable-a-energy", 206);
-        add("unsupported-c-flags", 254);
-        add("unavailable-c-energy", 258);
+        add("unsupported-c-flags", 262);
+        add("unavailable-c-energy", 266);
         add("nonfinite-a-energy", 206);
         add("unavailable-a-fast", 222);
-        add("unavailable-c-slow", 282);
+        add("unavailable-c-slow", 290);
     }
 
     void rehashedInvalidLevelFieldsStillFailDecoding()
@@ -926,7 +966,7 @@ private slots:
         }
         rewrite(chunkPath(directory.path()), [=](QByteArray &bytes) {
             if (scenario.contains("unsupported"))
-                bytes[offset] = 2;
+                bytes[offset] = 4;
             else if (scenario == "nonfinite-a-energy")
                 bytes.replace(offset, sizeof(double), QByteArray(sizeof(double), char(0xff)));
             else
@@ -946,14 +986,14 @@ private slots:
         TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QVERIFY(archive.append({interval()}));
-        QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), 98 + 224 + 32);
+        QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), 98 + 240 + 32);
         QFile bytes(chunkPath(directory.path()));
         QVERIFY(bytes.open(QIODevice::ReadOnly));
-        QCOMPARE(bytes.read(10).toHex(), QByteArray("4f464d534c5453000400"));
+        QCOMPARE(bytes.read(10).toHex(), QByteArray("4f464d534c5453000500"));
         TimeSeriesChunk read;
         QString error;
         QVERIFY2(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error), qPrintable(error));
-        QCOMPARE(read.schemaVersion, quint16(4));
+        QCOMPARE(read.schemaVersion, quint16(5));
         QCOMPARE(read.sequence, 0);
         QCOMPARE(read.previousDigest, QByteArray(32, '\0'));
         QCOMPARE(read.format.sessionId, format().sessionId);
@@ -1279,7 +1319,7 @@ private slots:
         const auto path = directory.filePath("oversized.ofmts");
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        QVERIFY(file.resize(98 + 224LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 33));
+        QVERIFY(file.resize(98 + 240LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 33));
         file.close();
         TimeSeriesChunk chunk;
         chunk.sequence = 123;
@@ -1299,7 +1339,7 @@ private slots:
         for (quint32 index = 0; index < TimeSeriesArchive::MaximumIntervalsPerChunk; ++index)
             values.append(interval(quint64(index) * 48000));
         QVERIFY(archive.append(values));
-        const auto size = 98 + 224LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 32;
+        const auto size = 98 + 240LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 32;
         QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), size);
         TimeSeriesChunk read;
         QString error;

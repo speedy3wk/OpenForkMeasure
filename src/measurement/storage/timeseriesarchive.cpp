@@ -19,12 +19,13 @@
 namespace soundlevel {
 namespace {
 
-constexpr quint16 SchemaVersion = 4;
+constexpr quint16 SchemaVersion = 5;
 constexpr qsizetype HeaderSize = 98;
 constexpr qsizetype LegacyIntervalSize = 68;
 constexpr qsizetype TimeResponseIntervalSize = 104;
 constexpr qsizetype LegacyWeightedIntervalSize = 208;
-constexpr qsizetype IntervalSize = 224;
+constexpr qsizetype SchemaFourIntervalSize = 224;
+constexpr qsizetype IntervalSize = 240;
 constexpr qsizetype DigestSize = 32;
 constexpr char Magic[] = "OFMSLTS";
 constexpr qsizetype MaximumClosureBytes = 1024 * 1024;
@@ -102,8 +103,15 @@ bool advanceWeighted(const WeightedInterval &interval, const EnergyInterval &raw
             return false;
         }
     }
+    if (!std::isfinite(interval.interpolatedPeakFullScale) || interval.interpolatedPeakFullScale < 0 ||
+        (!interval.interpolatedPeakAvailable && interval.interpolatedPeakFullScale != 0) ||
+        (interval.interpolatedPeakAvailable && !interval.available)) {
+        error = QStringLiteral("Invalid or unavailable interpolated peak estimate.");
+        return false;
+    }
     if (!interval.available) {
         state.complete = false;
+        state.interpolatedPeakAvailable = false;
         return true;
     }
     const auto peakSquared = interval.peakFullScale * interval.peakFullScale;
@@ -121,6 +129,12 @@ bool advanceWeighted(const WeightedInterval &interval, const EnergyInterval &raw
         error = QStringLiteral("Inconsistent A/C energy, peak, coverage or response maxima.");
         return false;
     }
+    if (interval.interpolatedPeakAvailable &&
+        (interval.interpolatedPeakFullScale < interval.peakFullScale ||
+         interval.interpolatedPeakFullScale > double(std::numeric_limits<float>::max()) * 1.125)) {
+        error = QStringLiteral("Interpolated peak estimate is inconsistent with sampled peak bounds.");
+        return false;
+    }
     const auto corrected = interval.sumSquaredFullScale - state.energyCompensation;
     const auto sum = state.sumSquaredFullScale + corrected;
     if (!std::isfinite(sum)) {
@@ -130,6 +144,10 @@ bool advanceWeighted(const WeightedInterval &interval, const EnergyInterval &raw
     state.energyCompensation = (sum - state.sumSquaredFullScale) - corrected;
     state.sumSquaredFullScale = sum;
     state.peakFullScale = std::max(state.peakFullScale, interval.peakFullScale);
+    state.interpolatedPeakAvailable &= interval.interpolatedPeakAvailable;
+    if (interval.interpolatedPeakAvailable)
+        state.interpolatedPeakFullScale =
+            std::max(state.interpolatedPeakFullScale, interval.interpolatedPeakFullScale);
     state.fastSquaredFullScale = interval.fastSquaredFullScale;
     state.slowSquaredFullScale = interval.slowSquaredFullScale;
     state.fastMaximumSquaredFullScale = interval.fastMaximumSquaredFullScale;
@@ -258,10 +276,12 @@ QByteArray encode(const TimeSeriesFormat &format, const TimeSeriesRecovery &stat
             << interval.zFastSquaredFullScale << interval.zSlowSquaredFullScale
             << interval.zFastMaximumSquaredFullScale << interval.zSlowMaximumSquaredFullScale;
         for (const auto &weighted : {interval.a, interval.c})
-            out << quint32(weighted.available ? 1 : 0)
+            out << quint32((weighted.available ? 1 : 0) |
+                           (weighted.interpolatedPeakAvailable ? 2 : 0))
                 << weighted.sumSquaredFullScale << weighted.peakFullScale
                 << weighted.fastSquaredFullScale << weighted.slowSquaredFullScale
-                << weighted.fastMaximumSquaredFullScale << weighted.slowMaximumSquaredFullScale;
+                << weighted.fastMaximumSquaredFullScale << weighted.slowMaximumSquaredFullScale
+                << weighted.interpolatedPeakFullScale;
         out << interval.shortLeqWindowSeconds << quint32(interval.shortLeqAvailable ? 1 : 0)
             << interval.shortLeqADb;
     }
@@ -909,7 +929,8 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
     in >> count;
     const auto intervalSize = version == 1 ? LegacyIntervalSize :
         version == 2 ? TimeResponseIntervalSize :
-        version == 3 ? LegacyWeightedIntervalSize : IntervalSize;
+        version == 3 ? LegacyWeightedIntervalSize :
+        version == 4 ? SchemaFourIntervalSize : IntervalSize;
     if (QByteArray(magic, 8) != QByteArray(Magic, 8) || (version < 1 || version > SchemaVersion) ||
         !validFormat(decoded.format) || count == 0 || count > MaximumIntervalsPerChunk ||
         payload.size() != HeaderSize + intervalSize * count) {
@@ -939,11 +960,17 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
                 in >> flags >> weighted->sumSquaredFullScale >> weighted->peakFullScale
                    >> weighted->fastSquaredFullScale >> weighted->slowSquaredFullScale
                    >> weighted->fastMaximumSquaredFullScale >> weighted->slowMaximumSquaredFullScale;
-                if (flags > 1) {
+                if (version >= 5)
+                    in >> weighted->interpolatedPeakFullScale;
+                if (flags > (version >= 5 ? 3U : 1U)) {
                     error = QStringLiteral("Unsupported A/C interval flags.");
                     return false;
                 }
                 weighted->available = flags == 1;
+                if (version >= 5) {
+                    weighted->available = (flags & 1U) != 0;
+                    weighted->interpolatedPeakAvailable = (flags & 2U) != 0;
+                }
             }
         }
         if (version >= 4) {
@@ -1004,9 +1031,14 @@ QJsonObject TimeSeriesArchive::levelMetrics(bool requireClosure) const
             level(weighted.peakFullScale * weighted.peakFullScale, valid);
         if (entry.first == "C") {
             result["lcpeakSampledEstimateDb"] = level(weighted.peakFullScale * weighted.peakFullScale, valid);
+            result["lcpeakInterpolatedEstimateDb"] = level(
+                weighted.interpolatedPeakFullScale * weighted.interpolatedPeakFullScale,
+                valid && weighted.interpolatedPeakAvailable);
+            result["lcpeakPeakEstimateMethod"] = weighted.interpolatedPeakAvailable ?
+                QStringLiteral("parabolic-interpolation") : QStringLiteral("sampled-only");
             result["lcpeakThresholdDb"] = 135.0;
-            result["lcpeakThresholdExceeded"] = valid ?
-                QJsonValue(result.value("lcpeakSampledEstimateDb").toDouble() >= 135.0) :
+            result["lcpeakThresholdExceeded"] = valid && weighted.interpolatedPeakAvailable ?
+                QJsonValue(result.value("lcpeakInterpolatedEstimateDb").toDouble() >= 135.0) :
                 QJsonValue(QJsonValue::Null);
         }
         result["fast" + entry.first + "Db"] = level(weighted.fastSquaredFullScale, valid);

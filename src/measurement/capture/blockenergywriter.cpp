@@ -159,9 +159,12 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
             const auto response = detector.result();
             if (!weightedEnergy.valid || !response.valid)
                 return WeightedInterval{};
-            return WeightedInterval{true, weightedEnergy.sumSquaredFullScale, weightedEnergy.peakFullScale,
+            WeightedInterval result{true, weightedEnergy.sumSquaredFullScale, weightedEnergy.peakFullScale,
                 response.fastSquaredFullScale, response.slowSquaredFullScale,
                 response.fastMaximumSquaredFullScale, response.slowMaximumSquaredFullScale};
+            result.interpolatedPeakAvailable = true;
+            result.interpolatedPeakFullScale = response.interpolatedPeakFullScale;
+            return result;
         };
         interval.a = weighted(m_a);
         interval.c = weighted(m_c);

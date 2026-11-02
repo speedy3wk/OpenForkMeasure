@@ -639,6 +639,7 @@ private slots:
         QCOMPARE(sealedPoint.value("shortLeqWindowMinutes").toInt(), 1);
         QVERIFY(sealedPoint.value("halfHourLeqA").toList().size() > 0);
         QCOMPARE(sealedPoint.value("lcpeakSampledEstimateDb").typeId(), QMetaType::Double);
+        QCOMPARE(sealedPoint.value("lcpeakInterpolatedEstimateDb").typeId(), QMetaType::Double);
         QVERIFY(std::abs(sealedPoint.value("leqZDb").toDouble() - levels.value("leqZDb").toDouble()) < 1e-10);
         for (const auto *key : {"leqADb", "leqCDb", "sampledPeakADb", "sampledPeakCDb",
                                "fastMaximumADb", "slowMaximumCDb"}) {
@@ -743,6 +744,8 @@ private slots:
         QVERIFY(html.contains("Leq dB(A)"));
         QVERIFY(html.contains("Leq dB(C)"));
         QVERIFY(html.contains("sampledPeakCDb"));
+        QVERIFY(html.contains("C-weighted parabolic peak estimate"));
+        QVERIFY(html.contains("135 dB(C) interpolated-peak threshold"));
         QVERIFY(html.contains("under-limit"));
         QVERIFY(html.contains("Synthetic capture test policy"));
         QCOMPARE(recordedSnapshot.value("session").toObject().value("profileAssessment").toObject(),
