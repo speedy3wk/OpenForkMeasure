@@ -112,15 +112,18 @@ private slots:
     {
         QTest::addColumn<QString>("theme");
         QTest::addColumn<int>("windowWidth");
-        QTest::newRow("light") << QString("Light") << 760;
-        QTest::newRow("dark") << QString("Dark") << 760;
-        QTest::newRow("narrow") << QString("Light") << 400;
+        QTest::addColumn<int>("fontPixelSize");
+        QTest::newRow("light") << QString("Light") << 760 << 0;
+        QTest::newRow("dark") << QString("Dark") << 760 << 0;
+        QTest::newRow("narrow") << QString("Light") << 400 << 0;
+        QTest::newRow("large-font") << QString("Light") << 400 << 28;
     }
 
     void preparingAndDocumentingAnExternalCheck()
     {
         QFETCH(QString, theme);
         QFETCH(int, windowWidth);
+        QFETCH(int, fontPixelSize);
         QTemporaryDir directory;
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
@@ -154,6 +157,11 @@ private slots:
         auto *window = qobject_cast<QQuickWindow *>(root);
         QVERIFY(window);
         window->setWidth(windowWidth);
+        if (fontPixelSize > 0) {
+            auto font = root->property("font").value<QFont>();
+            font.setPixelSize(fontPixelSize);
+            QVERIFY(root->setProperty("font", font));
+        }
         const auto find = [&](const char *name) {
             const auto objectName = QString::fromLatin1(name);
             if (auto *object = root->findChild<QObject *>(objectName))
@@ -247,7 +255,7 @@ private slots:
         const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshotDirectory.isEmpty()) {
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("captured-check-%1-%2.png").arg(theme).arg(windowWidth))));
+                QString("captured-check-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           saveButton->mapToScene(QPointF(saveButton->width() / 2, saveButton->height() / 2)).toPoint());

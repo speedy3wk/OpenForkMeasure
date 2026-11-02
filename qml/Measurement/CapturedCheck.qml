@@ -133,14 +133,35 @@ Dialog {
             }
             GridLayout {
                 Layout.alignment: Qt.AlignRight
+                Layout.fillWidth: true
                 columns: dialog.width < 480 ? 1 : 2
                 Button {
+                    id: cancelAction
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: qsTr("Cancel")
+                    contentItem: Label {
+                        text: cancelAction.text
+                        font: cancelAction.font
+                        wrapMode: Text.WordWrap
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: dialog.close()
                 }
                 Button {
+                    id: saveAction
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     objectName: "saveCapturedCheck"
                     text: qsTr("Document unassessed check")
+                    contentItem: Label {
+                        text: saveAction.text
+                        font: saveAction.font
+                        wrapMode: Text.WordWrap
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     enabled: !!dialog.preview && confirmation.checked && operatorName.text.trim().length > 0 && protocol.text.trim().length > 0 && observedUtc.text.trim().length > 0
                     onClicked: {
                         if (measurementWorkspace.recordCapturedPreCheck(dialog.point.id, archivePath.text, dialog.preview.digest, {
