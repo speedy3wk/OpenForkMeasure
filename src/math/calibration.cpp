@@ -69,9 +69,10 @@ CalibrationCorrection Calibration::correctionAt(const Points &points, float freq
         phaseDegrees = left.phaseDegrees + ratio * (right->phaseDegrees - left.phaseDegrees);
     }
 
+    constexpr float degreesToRadians = 0.017453292519943295769f;
     return {
         std::pow(10.0f, gainDb / 20.0f),
-        phaseDegrees * static_cast<float>(M_PI / 180.0)
+        phaseDegrees * degreesToRadians
     };
 }
 
