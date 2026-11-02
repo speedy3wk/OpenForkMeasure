@@ -27,6 +27,13 @@ ComboBox {
     leftPadding: 12
     rightPadding: 36
 
+    Component.onCompleted: {
+        if (!editable) {
+            contentItem.leftPadding = 0;
+            contentItem.rightPadding = 0;
+        }
+    }
+
     function alpha(color, opacity) {
         return Qt.rgba(color.r, color.g, color.b, opacity)
     }

@@ -77,7 +77,7 @@ Item {
             if (propertiesQml) {
                 var item = propertiesStack.replace(
                         propertiesQml,
-                        {
+                        pushObject === undefined ? {} : {
                             dataObject: pushObject
                         }
                 );

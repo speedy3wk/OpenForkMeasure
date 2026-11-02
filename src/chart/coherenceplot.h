@@ -43,7 +43,7 @@ class CoherencePlot : public FrequencyBasedPlot
 
 public:
     enum Type {Normal, Squared, SNR};
-    Q_ENUMS(Type)
+    Q_ENUM(Type)
     static constexpr float THRESHOLD_NORMAL     = 0.95;
     static constexpr float THRESHOLD_SQUARED    = 0.91;
     static constexpr float THRESHOLD_SNR        = 10;

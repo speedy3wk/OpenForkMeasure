@@ -6,7 +6,7 @@ on:
 
 jobs:
   legacy-qt5:
-    runs-on: macos-15
+    runs-on: macos-15-intel
 
     steps:
       - uses: actions/checkout@v4
@@ -15,6 +15,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '5.15.2'
+          arch: clang_64
           cache: true
 
       - name: Configure
@@ -35,10 +36,15 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, ubuntu-24.04, windows-2025]
+        qt: ['6.8.3', '6.12.0']
     runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        if: runner.os == 'macOS'
+        run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
 
       - name: Install Linux audio dependencies
         if: runner.os == 'Linux'
@@ -47,7 +53,8 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: ${{ matrix.qt }}
+          modules: qt5compat
           cache: true
 
       - name: Configure
@@ -61,6 +68,8 @@ jobs:
 
   macos-metal:
     runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
 
     steps:
       - uses: actions/checkout@v4
@@ -68,17 +77,25 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: '6.12.0'
+          modules: qt5compat
           cache: true
 
       - name: Install Metal toolchain
-        run: xcodebuild -downloadComponent MetalToolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -downloadComponent MetalToolchain
+          xcrun --find metal
+          xcrun --find metallib
 
       - name: Configure
-        run: cmake -S . -B build-metal -G Ninja -DOPENFORKMEASURE_BUILD_TESTS=OFF -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
+        run: cmake -S . -B build-metal -G Ninja -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
 
       - name: Build
         run: cmake --build build-metal --parallel
+
+      - name: Test
+        run: ctest --test-dir build-metal --output-on-failure
 
   sanitizers:
     runs-on: ubuntu-24.04
@@ -92,7 +109,7 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: '6.12.0'
           cache: true
 
       - name: Configure
@@ -106,6 +123,8 @@ jobs:
 
   ios:
     runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
 
     steps:
       - uses: actions/checkout@v4
@@ -113,13 +132,18 @@ jobs:
       - name: Install Qt for iOS
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: '6.12.0'
+          modules: qt5compat
           target: ios
           arch: ios
           cache: true
 
       - name: Install Metal toolchain
-        run: xcodebuild -downloadComponent MetalToolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -downloadComponent MetalToolchain
+          xcrun -sdk iphoneos --find metal
+          xcrun -sdk iphoneos --find metallib
 
       - name: Configure
         run: >-

@@ -19,7 +19,14 @@ import QtQuick 2.0
 import QtQuick.Controls 2.2
 
 SpinBox {
+    leftPadding: mirrored ? (up.indicator.visible ? up.indicator.width : 0)
+                          : (down.indicator.visible ? down.indicator.width : 0)
+    rightPadding: mirrored ? (down.indicator.visible ? down.indicator.width : 0)
+                           : (up.indicator.visible ? up.indicator.width : 0)
+
     Component.onCompleted: {
+        up.indicator.width = 32;
+        down.indicator.width = 32;
         contentItem.selectByMouse = true;
     }
 

@@ -55,8 +55,8 @@ public:
         {dB,        "dB"},
         {Power,     "Power"}
     };
-    Q_ENUMS(Operation)
-    Q_ENUMS(Type)
+    Q_ENUM(Operation)
+    Q_ENUM(Type)
 
     explicit Union(QObject *parent = nullptr);
     ~Union() override;

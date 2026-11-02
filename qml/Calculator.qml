@@ -23,8 +23,8 @@ import "elements"
 
 Item {
     id: calculator
-    property var temp : 20
-    property double speed : speedOfSound()
+    property var temp: 20
+    property double speed: speedOfSound()
     property var frequency: 1000
     property double wave
     property var mode: 0 //0 - meter | 1 - foot
@@ -38,176 +38,171 @@ Item {
         return wave = (mode ? 3.281 : 1) * speed / frequency;
     }
 
-    onTempChanged:     speed = speedOfSound();
-    onWaveChanged: frequency = (mode ? 3.281 : 1) * speed / wave;
-    onFrequencyChanged: waveLength();
-    onSpeedChanged:     waveLength();
-    onModeChanged:      waveLength();
+    onTempChanged: speed = speedOfSound()
+    onWaveChanged: frequency = (mode ? 3.281 : 1) * speed / wave
+    onFrequencyChanged: waveLength()
+    onSpeedChanged: waveLength()
+    onModeChanged: waveLength()
 
-    ColumnLayout {
+    ScrollView {
+        id: calculatorScroll
         anchors.fill: parent
-        spacing: 0
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-    RowLayout {
-        spacing: 0
+        ColumnLayout {
+            width: calculatorScroll.availableWidth
+            spacing: 0
 
-        SelectableSpinBox {
-            id: frequencySB
-            editable: true
-            from: 1
-            to: 200000
-            value: frequency
-            onValueModified: frequency = value;
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("frequency")
+            ResponsiveFlow {
+                spacing: 0
 
-            textFromValue: function(value, locale) {
-                return Number(value) + " Hz"
-            }
+                SelectableSpinBox {
+                    id: frequencySB
+                    editable: true
+                    from: 1
+                    to: 200000
+                    value: frequency
+                    onValueModified: frequency = value
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("frequency")
 
-            valueFromText: function(text, locale) {
-                return parseInt(text)
-            }
-        }
+                    textFromValue: function (value, locale) {
+                        return Number(value) + " Hz";
+                    }
 
-        SelectableSpinBox {
-            id: time
-            property int decimals: 1000
-            editable: true
-            stepSize: 10
-            from:  1000 * decimals / frequencySB.to
-            to:    1000 * decimals / frequencySB.from
-            value: 1000 * decimals / frequency
-            onValueModified: {
-                frequency = Math.round(10000 * decimals / value) / 10;
-            }
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("period")
+                    valueFromText: function (text, locale) {
+                        return parseInt(text);
+                    }
+                }
 
-            textFromValue: function(value, locale) {
-                return Number(value / decimals).toLocaleString(locale, 'f', 3) + " ms";
-            }
+                SelectableSpinBox {
+                    id: time
+                    property int decimals: 1000
+                    editable: true
+                    stepSize: 10
+                    from: 1000 * decimals / frequencySB.to
+                    to: 1000 * decimals / frequencySB.from
+                    value: 1000 * decimals / frequency
+                    onValueModified: {
+                        frequency = Math.round(10000 * decimals / value) / 10;
+                    }
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("period")
 
-            valueFromText: function(text, locale) {
-                return parseFloat(text.replace(',', '.')) * decimals
-            }
+                    textFromValue: function (value, locale) {
+                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + " ms";
+                    }
 
-        }
+                    valueFromText: function (text, locale) {
+                        return parseFloat(text.replace(',', '.')) * decimals;
+                    }
+                }
 
-        Rectangle {
-            Layout.fillWidth: true
-        }
+                SelectableSpinBox {
+                    value: calculator.temp
+                    onValueChanged: {
+                        if (value != calculator.temp) {
+                            calculator.temp = value;
+                        }
+                    }
+                    from: -30
+                    to: 50
+                    editable: true
+                    implicitWidth: 170
 
-        SelectableSpinBox {
-            value: calculator.temp
-            onValueChanged: {
-                if (value != calculator.temp) {
-                    calculator.temp = value;
+                    ToolTip.visible: hovered
+                    ToolTip.text: Number(value * 9 / 5 + 32).toLocaleString(locale, 'f', 0) + "ºF"
+
+                    textFromValue: function (value, locale) {
+                        return Number(value) + "ºC";
+                    }
+
+                    valueFromText: function (text, locale) {
+                        return parseInt(text);
+                    }
+                }
+
+                SelectableSpinBox {
+                    id: airSpeed
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: 170
+                    value: calculator.speed * 10
+                    from: 0
+                    to: 5000
+                    editable: false
+                    down.indicator.visible: false
+                    up.indicator.visible: false
+                    down.indicator.enabled: false
+                    up.indicator.enabled: false
+
+                    textFromValue: function (value, locale) {
+                        return Number(calculator.speed).toLocaleString(locale, 'f', 1) + " m/s";
+                    }
+
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("speed of sound")
                 }
             }
-            from: -30
-            to: 50
-            editable: true
-            implicitWidth: 170
+            ResponsiveFlow {
+                spacing: 0
 
-            ToolTip.visible: hovered
-            ToolTip.text: Number(value * 9/5 + 32).toLocaleString(locale, 'f', 0) + "ºF"
+                SelectableSpinBox {
+                    id: wavelength
+                    property int decimals: 1000
+                    editable: true
+                    stepSize: 10
+                    from: 1
+                    to: 100000 * decimals
+                    value: wave * decimals
+                    onValueModified: wave = value / decimals
 
-            textFromValue: function(value, locale) {
-                return Number(value) + "ºC"
-            }
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("wave length")
 
-            valueFromText: function(text, locale) {
-                return parseInt(text)
-            }
+                    textFromValue: function (value, locale) {
+                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (mode ? " ft" : " m");
+                    }
 
-        }
+                    valueFromText: function (text, locale) {
+                        return parseFloat(text.replace(',', '.')) * decimals;
+                    }
+                }
 
-        SelectableSpinBox {
-            id: airSpeed
-            Layout.alignment: Qt.AlignVCenter
-            implicitWidth: 170
-            value: calculator.speed * 10
-            from: 0
-            to: 5000
-            editable: false
-            down.indicator.visible: false
-            up.indicator.visible:   false
-            down.indicator.enabled: false
-            up.indicator.enabled:   false
+                SelectableSpinBox {
+                    property int decimals: 1000
+                    editable: true
+                    stepSize: 1
+                    from: 1
+                    to: 100000 * decimals
+                    value: wave * decimals / 2
+                    onValueModified: wave = value * 2 / decimals
 
-            textFromValue: function(value, locale) {
-                return Number(calculator.speed).toLocaleString(locale, 'f', 1) + " m/s";
-            }
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("wave length / 2")
 
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("speed of sound");
-        }
-    }
-    RowLayout {
-        spacing: 0
+                    textFromValue: function (value, locale) {
+                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (mode ? " ft" : " m");
+                    }
 
-        SelectableSpinBox {
-            id: wavelength
-            property int decimals: 1000
-            editable: true
-            stepSize: 10
-            from:  1
-            to:    100000 * decimals
-            value: wave * decimals
-            onValueModified: wave = value / decimals
+                    valueFromText: function (text, locale) {
+                        return parseFloat(text.replace(',', '.')) * decimals;
+                    }
+                }
 
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("wave length")
-
-            textFromValue: function(value, locale) {
-                return Number(value / decimals).toLocaleString(locale, 'f', 3) + (mode ? " ft" : " m");
-            }
-
-            valueFromText: function(text, locale) {
-                return parseFloat(text.replace(',', '.')) * decimals;
-            }
-
-        }
-
-        SelectableSpinBox {
-            property int decimals: 1000
-            editable: true
-            stepSize: 1
-            from:  1
-            to:    100000 * decimals
-            value: wave * decimals / 2
-            onValueModified: wave = value * 2 / decimals
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("wave length / 2")
-
-            textFromValue: function(value, locale) {
-                return Number(value / decimals).toLocaleString(locale, 'f', 3) + (mode ? " ft" : " m");
-            }
-
-            valueFromText: function(text, locale) {
-                return parseFloat(text.replace(',', '.')) * decimals;
-            }
-
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-        }
-
-        DropDown {
-            implicitWidth: 170
-            model: ["meter", "foot"]
-            currentIndex: mode
-            onCurrentIndexChanged: {
-                if (mode != currentIndex) {
-                    mode = currentIndex
+                DropDown {
+                    implicitWidth: 170
+                    model: ["meter", "foot"]
+                    currentIndex: mode
+                    onCurrentIndexChanged: {
+                        if (mode != currentIndex) {
+                            mode = currentIndex;
+                        }
+                    }
                 }
             }
         }
     }
-  }
     Component.onCompleted: {
         if (dataObject && dataObject.frequency) {
             frequency = dataObject.frequency;

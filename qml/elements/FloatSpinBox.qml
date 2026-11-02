@@ -66,12 +66,6 @@ Item {
             completed = true;
             value = Math.round(floatspinbox.value * floatspinbox.scale * Math.pow(10, floatspinbox.decimals));
 
-            //if indicators is true use default value
-            if (!indicators) {
-                down.indicator.width = 0;
-                up.indicator.height = 0;
-                spacing = 0;
-            }
             if (!floatspinbox.background) {
                 spinbox.background = null
             }
@@ -101,6 +95,8 @@ Item {
             stepSize = Math.round(floatspinbox.step * Math.pow(10, floatspinbox.decimals));
         }
         editable:   floatspinbox.editable
+        down.indicator.visible: floatspinbox.indicators
+        up.indicator.visible: floatspinbox.indicators
         ToolTip.visible: (tooltiptext ? hovered : false)
         ToolTip.text: floatspinbox.tooltiptext
 
