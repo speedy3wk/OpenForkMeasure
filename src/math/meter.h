@@ -46,6 +46,8 @@ public:
     static constexpr double slowTimeConstantSeconds = 1.0;
 
     void  add(const data_t &data) noexcept;
+    float filterSample(float data) noexcept;
+    void addWeighted(const data_t &data) noexcept;
     data_t value() const noexcept;   //! mean squared value
     data_t dB() const noexcept;
     data_t peakSquared() const noexcept;

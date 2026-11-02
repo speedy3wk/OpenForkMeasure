@@ -21,6 +21,7 @@
 #include <unordered_map>
 #include <QVariant>
 #include "math/integration_tree.h"
+#include "measurement/dsp/energyaccumulator.h"
 
 namespace math {
 
@@ -30,6 +31,11 @@ public:
     Leq();
 
     void addOneSecondValue(const float value);
+    // Alternative to snapshot input: complete sample-aligned seconds, with full window coverage required.
+    void addSample(float value);
+    void setSampleRate(unsigned int sampleRate);
+    void reset();
+    float sampleValue(const QString &time) const;
 
     static QVariant availableTimes();
     QString timeName() const;
@@ -39,6 +45,11 @@ public:
 
 private:
     integration_tree m_integration;
+    unsigned int m_sampleRate = 48000;
+    soundlevel::EnergyAccumulator m_secondEnergy;
+    unsigned int m_secondSamples = 0;
+    std::size_t m_completeSeconds = 0;
+    std::size_t m_validSeconds = 0;
 
     static const std::map<std::size_t, QString> m_timeMap;
 };

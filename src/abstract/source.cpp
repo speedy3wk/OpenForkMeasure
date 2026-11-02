@@ -17,6 +17,30 @@
  */
 
 #include "source.h"
+#include "math/leq.h"
+#include <QDebug>
+#include <limits>
+
+namespace {
+
+QJsonValue levelValue(float value)
+{
+    return std::isfinite(value) ? QJsonValue(value) :
+        std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
+}
+
+float readLevelValue(const QJsonValue &value)
+{
+    if (value == QJsonValue("-inf"))
+        return -std::numeric_limits<float>::infinity();
+    if (value.isDouble() && std::abs(value.toDouble()) <= std::numeric_limits<float>::max())
+        return value.toDouble();
+    if (!value.isNull() && !value.isUndefined())
+        qWarning() << "Invalid remote level value:" << value;
+    return std::numeric_limits<float>::quiet_NaN();
+}
+
+}
 
 namespace Abstract {
 
@@ -91,7 +115,14 @@ QJsonObject Source::levels()
         auto time = Meter::timeName(key.time);
 
         auto curveData = levels[curve].toObject();
-        curveData[time] = level(key.curve, key.time);
+        curveData[time] = levelValue(level(key.curve, key.time));
+        if (!curveData.contains("Leq") && property("levelResponse").toInt() == Meter::Exponential) {
+            QJsonObject leq;
+            for (const auto &window : math::Leq::availableTimes().toStringList()) {
+                leq[window] = levelValue(sampleLeq(key.curve, window));
+            }
+            curveData["Leq"] = leq;
+        }
         levels[curve] = curveData;
     }
     return levels;
@@ -99,13 +130,19 @@ QJsonObject Source::levels()
 
 void Source::setLevels(const QJsonObject &data)
 {
+    m_levelsData.m_sampleLeq.clear();
     for (auto &&[key, value] : m_levelsData) {
 
         auto curve = Weighting::curveName(key.curve);
         auto time = Meter::timeName(key.time);
 
         auto curveData = data[curve].toObject();
-        value = curveData[time].toDouble();
+        value = readLevelValue(curveData[time]);
+        if (key.time == Meter::Fast) {
+            const auto leq = curveData["Leq"].toObject();
+            for (const auto &window : math::Leq::availableTimes().toStringList())
+                m_levelsData.m_sampleLeq[key.curve][window] = readLevelValue(leq[window]);
+        }
     }
 }
 

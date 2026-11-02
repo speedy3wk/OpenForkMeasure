@@ -240,17 +240,35 @@ The recorder's Z adapter now delegates Fast/Slow and maxima to that same
 and the existing sample-energy summary. The desktop recorder requires an
 exponential source selected **before** creating its preparation; a legacy-window
 source is explicitly rejected, not silently reinterpreted.
-The existing Numeric Leq still samples source levels on a UI-side timer; it is
-not the recorder's continuous sample-energy integral. Consolidating that
-remaining semantic difference and validated A/C recording remains pending.
+For exponential sources, the existing Numeric Leq now reads source-owned
+sample-energy windows, not UI-timer snapshots. Existing OSM weighting is applied
+once per curve and the identical weighted sample feeds Fast, Slow and Leq.
+The existing `math::Leq` and integration tree reuse `EnergyAccumulator` for
+compensated second energies, rather than introducing another integrator.
+All selectable 1--120-minute windows share one bounded history per curve.
+Values describe the latest complete sample-aligned second and remain unavailable
+until the entire selected window is present and valid. A partial second is never
+stretched into a full second; silence is `-inf`, not missing data.
+Reported input discontinuities, rejected packets and relevant chain changes
+reset coverage; non-finite samples invalidate every window containing their
+completed second. These are sample-count windows, not a guarantee of
+wall-clock continuity where a backend does not report loss.
+Numeric titles distinguish `[samples/1s]` from `[legacy timer]`. Legacy-window
+sources retain the previous timer-based Numeric Leq semantics.
+The existing remote level packet carries the same source-computed Leq windows;
+viewers do not independently integrate them. Missing values from older peers
+remain unavailable. Level packets preserve silence as `"-inf"` and unavailable
+values as `null`, instead of decoding them as zero dB.
+The shared integration tree uses double precision and sufficient capacity for
+all 7,200 seconds of the existing 120-minute choice.
+Validated A/C recording remains pending.
 Source gain, reference-channel
 offset, frequency calibration, acoustic pre/post checks and location correction
 must not be treated as interchangeable adjustments or applied twice.
 
 The session recorder reuses these DSP/queue/archive components directly. Supported
 desktop Measurements and session points share a worker-owned native input per
-device ID, as described below. Guided capture/calibration and sample-integrated
-Numeric Leq remain pending.
+device ID, as described below. Guided capture/calibration remains pending.
 
 ### Shared native input ownership
 

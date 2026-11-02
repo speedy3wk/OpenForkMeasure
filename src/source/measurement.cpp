@@ -135,6 +135,17 @@ Measurement::Measurement(QObject *parent) : Abstract::Source(parent), Meta::Meas
     connect(this, &Measurement::calibrationChanged, this, sourceChanged, Qt::DirectConnection);
     connect(this, &Measurement::calibrationLoadedChanged, this, sourceChanged, Qt::DirectConnection);
     connect(this, &Measurement::sampleRateChanged, this, sourceChanged, Qt::DirectConnection);
+    const auto resetWeightedLevels = [this]() {
+        if (levelResponse() == Meter::Exponential) {
+            std::lock_guard<std::mutex> guard(m_dataMutex);
+            m_levelMeters.reset();
+        }
+    };
+    connect(this, &Measurement::gainChanged, this, resetWeightedLevels, Qt::DirectConnection);
+    connect(this, &Measurement::offsetChanged, this, resetWeightedLevels, Qt::DirectConnection);
+    connect(this, &Measurement::dataChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
+    connect(this, &Measurement::referenceChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
+    connect(this, &Measurement::inputFilterChanged, this, resetWeightedLevels, Qt::DirectConnection);
 
     m_timerThread.start();
     this->setActive(true);
@@ -249,6 +260,13 @@ float Measurement::peak(const Weighting::Curve curve, const Meter::Time time) co
 float Measurement::referenceLevel() const
 {
     return m_levelMeters.m_reference.dB();
+}
+float Measurement::sampleLeq(Weighting::Curve curve, const QString &time) const
+{
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    const auto it = m_levelMeters.m_leq.find(curve);
+    return levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end() ?
+        it->second.sampleValue(time) : std::numeric_limits<float>::quiet_NaN();
 }
 float Measurement::measurementPeak() const
 {
@@ -505,6 +523,8 @@ void Measurement::writeData(const char *data, qint64 len)
     if (!data || len <= 0 || audioStream->format().channelCount == 0 ||
         quint64(len) % (quint64(audioStream->format().channelCount) * sizeof(float)) != 0) {
         qWarning() << "Ignoring malformed Measurement input: expected complete interleaved Float32 frames.";
+        if (levelResponse() == Meter::Exponential)
+            m_levelMeters.reset();
         return;
     }
     float sample;
@@ -910,6 +930,13 @@ bool Measurement::endSourceCapture(const std::shared_ptr<soundlevel::SourceCaptu
 
 void Measurement::captureSourceData(const char *data, qint64 len, const audio::InputTiming &timing)
 {
+    if (levelResponse() == Meter::Exponential &&
+        (timing.flags & (audio::InputTiming::DeviceDiscontinuity |
+                         audio::InputTiming::TimestampError | audio::InputTiming::InputRejectedBefore))) {
+        std::lock_guard<std::mutex> guard(m_dataMutex);
+        m_levelMeters.reset();
+        qWarning() << "Measurement level history reset after an input discontinuity.";
+    }
     std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
     m_sourceCaptures.accept(data, len, timing);
 }
@@ -982,10 +1009,13 @@ void Measurement::Meters::addToReference(const float &value)
 
 void Measurement::Meters::setSampleRate(unsigned int sampleRate)
 {
+    m_sampleRate = sampleRate;
     for (auto &&meter : m_meters) {
         meter.second.setSampleRate(sampleRate);
     }
     m_reference.setSampleRate(sampleRate);
+    for (auto &[curve, leq] : m_leq)
+        leq.setSampleRate(sampleRate);
 }
 
 void Measurement::Meters::setResponse(Meter::Response response)
@@ -993,15 +1023,30 @@ void Measurement::Meters::setResponse(Meter::Response response)
     for (auto &&meter : m_meters)
         meter.second.setResponse(response);
     m_reference.setResponse(response);
+    if (response == Meter::RollingWindow) {
+        m_leq.clear();
+        return;
+    }
+    if (m_leq.empty()) {
+        for (const auto curve : Weighting::allCurves)
+            m_leq.try_emplace(curve).first->second.setSampleRate(m_sampleRate);
+    }
+    for (auto &[curve, leq] : m_leq)
+        leq.reset();
 }
 
 void Measurement::Meters::add(float value)
 {
-    if (auto filter = m_filter) {
+    if (auto filter = std::atomic_load(&m_filter)) {
         value = filter->operator()(value);
     }
-    for (auto &&meter : m_meters) {
-        meter.second.add(value);
+    for (const auto curve : Weighting::allCurves) {
+        auto &fast = m_meters.at({curve, Meter::Fast});
+        const auto weighted = fast.filterSample(value);
+        for (const auto time : Meter::allTimes)
+            m_meters.at({curve, time}).addWeighted(weighted);
+        if (fast.response() == Meter::Exponential)
+            m_leq.at(curve).addSample(weighted);
     }
 }
 
@@ -1011,4 +1056,6 @@ void Measurement::Meters::reset()
         meter.second.reset();
     }
     m_reference.reset();
+    for (auto &[curve, leq] : m_leq)
+        leq.reset();
 }

@@ -79,6 +79,8 @@ void MeterPlot::setSource(QUuid sourceId)
                 m_responseConnection = connect(m_source.get(), signal, this, slot);
             }
         }
+        m_leq.setTime(m_leq.timeName());
+        reset();
         emit sourceChanged(sourceId);
     }
 }
@@ -97,7 +99,8 @@ QString MeterPlot::title() const
     case Crest:
         return typeName() + " " + curveName() + " " + timeName() + suffix;
     case Leq:
-        return "L" + curveName() + "eq " + (m_peakHold ? "Max" : "") + timeName();
+        return "L" + curveName() + "eq " + (m_peakHold ? "Max" : "") + timeName() +
+            (response.toInt() == Meter::Exponential ? tr(" [samples/1s]") : tr(" [legacy timer]"));
     default:
         return typeName() + " " + modeName() + " " + curveName() + " " + timeName() + suffix;
     }
@@ -151,7 +154,8 @@ QString MeterPlot::dBValue() const
         level = m_source->peak(curve(), time()) - m_source->level(curve(), time());
         break;
     case Leq:
-        level = m_leq.value() + SPL_OFFSET;
+        level = (m_source->property("levelResponse").toInt() == Meter::Exponential ?
+            m_source->sampleLeq(curve(), m_leq.timeName()) : m_leq.value()) + SPL_OFFSET;
         break;
     case Gain:
         level = m_source->level(Weighting::Z, Meter::Slow) - m_source->referenceLevel();
@@ -360,6 +364,9 @@ void MeterPlot::sourceReadyRead()
         emit valueChanged();
         break;
     case Leq:
+        if (m_source && m_source->property("levelResponse").toInt() == Meter::Exponential)
+            emit valueChanged();
+        break;
     case Time:
     {/*ignore*/}
     }
@@ -368,7 +375,8 @@ void MeterPlot::sourceReadyRead()
 void MeterPlot::timeReadyRead()
 {
     if (m_source && m_source->active() && m_type == Leq) {
-        m_leq.addOneSecondValue(m_source->level(curve(), Meter::Time::Fast));
+        if (m_source->property("levelResponse").toInt() != Meter::Exponential)
+            m_leq.addOneSecondValue(m_source->level(curve(), Meter::Time::Fast));
         emit valueChanged();
     } else if (m_type == Time) {
         emit valueChanged();

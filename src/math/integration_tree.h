@@ -28,9 +28,12 @@ namespace math {
 struct integration_tree {
 
     integration_tree(std::size_t size, std::size_t depth);
+    integration_tree(const integration_tree &) = delete;
+    integration_tree &operator=(const integration_tree &) = delete;
 
-    float value() const;
-    void add_value(float value);
+    double value() const;
+    double lastValue(std::size_t count) const;
+    void add_value(double value);
 
     std::size_t size() const;
     void setSize(std::size_t size);
@@ -43,13 +46,13 @@ private:
 
         void setBound(node *left, node *right);
 
-        float value() const;
-        void set_value(float value);
+        double value() const;
+        void set_value(double value);
 
         void update();
 
     private:
-        Atomic<float> m_value = 0;
+        Atomic<double> m_value = 0;
         node *m_left  = nullptr;
         node *m_right = nullptr;
         node *m_top   = nullptr;

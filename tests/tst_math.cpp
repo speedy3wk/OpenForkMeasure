@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <deque>
 
 #include "math/leq.h"
 #include "math/calibration.h"
@@ -43,6 +44,19 @@ signals:
     void levelResponseChanged(Meter::Response) override;
 };
 
+class LevelsFixture : public Abstract::Source
+{
+    Q_OBJECT
+    Q_PROPERTY(int levelResponse MEMBER response)
+public:
+    int response = Meter::Exponential;
+    Shared::Source clone() const override { return {}; }
+    void setSampleValue(Weighting::Curve curve, const QString &time, float value)
+    {
+        m_levelsData.m_sampleLeq[curve][time] = value;
+    }
+};
+
 class MathTest : public QObject
 {
     Q_OBJECT
@@ -50,6 +64,13 @@ class MathTest : public QObject
 private slots:
     void leqPreservesConstantLevel();
     void leqUsesEnergeticMean();
+    void leqSampleWindowsAreCompleteAndIndependent();
+    void leqSampleGapsAndRateChangesResetCoverage();
+    void leqLongWindowUsesAllSeconds();
+    void integrationTreeTrailingRangesWrap();
+    void metersShareOneWeightedSample();
+    void sampleLeqUsesExistingRemoteLevelsTransport();
+    void sampleLeqUsesSharedWeightedEnergy();
     void zWeightingIsFlat();
     void weightingResponse_data();
     void weightingResponse();
@@ -93,6 +114,173 @@ void MathTest::leqUsesEnergeticMean()
 
     const auto expected = 10.0f * std::log10((std::pow(10.0f, 8.0f) + std::pow(10.0f, 9.0f)) / 2.0f);
     QVERIFY(std::abs(leq.value() - expected) < 0.001f);
+}
+
+void MathTest::leqSampleWindowsAreCompleteAndIndependent()
+{
+    math::Leq leq;
+    leq.setSampleRate(8);
+    for (int i = 0; i < 60 * 8 - 1; ++i)
+        leq.addSample(i % 8 == 0 ? 1.0f : 0.0f);
+    QVERIFY(std::isnan(leq.sampleValue("  1 min")));
+    leq.addSample(0.0f);
+    QVERIFY(std::abs(leq.sampleValue("  1 min") - 10.0 * std::log10(1.0 / 8.0)) < 1e-6);
+    QVERIFY(std::isnan(leq.sampleValue("  5 min")));
+    const auto completed = leq.sampleValue("  1 min");
+    for (int i = 0; i < 7; ++i)
+        leq.addSample(0.5f);
+    QCOMPARE(completed, leq.sampleValue("  1 min"));
+    leq.addSample(0.5f);
+    const auto expected = 10.0 * std::log10((59.0 / 8.0 + 0.25) / 60.0);
+    QVERIFY(std::abs(leq.sampleValue("  1 min") - expected) < 1e-6);
+    for (int i = 0; i < 60 * 8; ++i)
+        leq.addSample(0.0f);
+    QVERIFY(std::isinf(leq.sampleValue("  1 min")));
+    QVERIFY(leq.sampleValue("  1 min") < 0);
+}
+
+void MathTest::leqSampleGapsAndRateChangesResetCoverage()
+{
+    math::Leq leq;
+    leq.setSampleRate(2);
+    for (int i = 0; i < 120; ++i)
+        leq.addSample(0.5f);
+    QVERIFY(std::abs(leq.sampleValue("  1 min") - 20.0 * std::log10(0.5)) < 1e-6);
+    leq.addSample(std::numeric_limits<float>::quiet_NaN());
+    leq.addSample(0.5f);
+    QVERIFY(std::isnan(leq.sampleValue("  1 min")));
+    for (int i = 0; i < 118; ++i)
+        leq.addSample(0.5f);
+    QVERIFY(std::isnan(leq.sampleValue("  1 min")));
+    leq.addSample(0.5f);
+    leq.addSample(0.5f);
+    QVERIFY(std::isfinite(leq.sampleValue("  1 min")));
+    leq.setSampleRate(4);
+    QVERIFY(std::isnan(leq.sampleValue("  1 min")));
+    for (int i = 0; i < 240; ++i)
+        leq.addSample(0.25f);
+    QVERIFY(std::abs(leq.sampleValue("  1 min") - 20.0 * std::log10(0.25)) < 1e-6);
+    leq.reset();
+    QVERIFY(std::isnan(leq.sampleValue("  1 min")));
+    QTest::ignoreMessage(QtWarningMsg, "Leq requires a positive sample rate.");
+    leq.setSampleRate(0);
+    for (int i = 0; i < 240; ++i)
+        leq.addSample(1.0f);
+    QVERIFY(std::isnan(leq.sampleValue("  1 min")));
+    leq.setSampleRate(1);
+    for (int i = 0; i < 60; ++i)
+        leq.addSample(0.5f);
+    QVERIFY(std::isfinite(leq.sampleValue("  1 min")));
+}
+
+void MathTest::leqLongWindowUsesAllSeconds()
+{
+    math::Leq legacy;
+    for (int i = 0; i < 7200; ++i)
+        legacy.addOneSecondValue(94.0f);
+    QVERIFY(std::abs(legacy.value() - 94.0f) < 0.001f);
+    math::Leq leq;
+    leq.setSampleRate(1);
+    for (int i = 0; i < 7200; ++i)
+        leq.addSample(0.5f);
+    QVERIFY(std::abs(leq.sampleValue("120 min") - 20.0 * std::log10(0.5)) < 1e-6);
+    for (int i = 0; i < 3600; ++i)
+        leq.addSample(1.0f);
+    QVERIFY(std::abs(leq.sampleValue("120 min") - 10.0 * std::log10(0.625)) < 1e-6);
+    QCOMPARE(leq.sampleValue(" 60 min"), 0.0f);
+    QCOMPARE(leq.sampleValue("  1 min"), 0.0f);
+}
+
+void MathTest::integrationTreeTrailingRangesWrap()
+{
+    math::integration_tree tree(17, 5);
+    std::deque<double> expected(17, 0.0);
+    for (int i = 0; i < 100; ++i) {
+        const double value = i * 0.25;
+        tree.add_value(value);
+        expected.pop_front();
+        expected.push_back(value);
+        for (std::size_t count = 0; count <= 17; ++count) {
+            double sum = 0;
+            for (std::size_t j = expected.size() - count; j < expected.size(); ++j)
+                sum += expected[j];
+            QCOMPARE(tree.lastValue(count), sum);
+        }
+    }
+    tree.reset();
+    QCOMPARE(tree.lastValue(17), 0.0);
+}
+
+void MathTest::metersShareOneWeightedSample()
+{
+    for (const auto response : {Meter::RollingWindow, Meter::Exponential}) {
+        for (const auto curve : Weighting::allCurves) {
+            Meter sharedFast(curve, Meter::Fast, response);
+            Meter sharedSlow(curve, Meter::Slow, response);
+            Meter originalFast(curve, Meter::Fast, response);
+            Meter originalSlow(curve, Meter::Slow, response);
+            for (auto *meter : {&sharedFast, &sharedSlow, &originalFast, &originalSlow})
+                meter->setSampleRate(8000);
+            for (int i = 0; i < 10000; ++i) {
+                const auto sample = static_cast<float>(std::sin(i * 0.1) * 0.25);
+                const auto weighted = sharedFast.filterSample(sample);
+                sharedFast.addWeighted(weighted);
+                sharedSlow.addWeighted(weighted);
+                originalFast.add(sample);
+                originalSlow.add(sample);
+            }
+            QCOMPARE(sharedFast.value(), originalFast.value());
+            QCOMPARE(sharedSlow.value(), originalSlow.value());
+            QCOMPARE(sharedFast.peakSquared(), originalFast.peakSquared());
+            QCOMPARE(sharedSlow.peakSquared(), originalSlow.peakSquared());
+        }
+    }
+}
+
+void MathTest::sampleLeqUsesExistingRemoteLevelsTransport()
+{
+    LevelsFixture source;
+    source.setSampleValue(Weighting::A, "  1 min", -6.25f);
+    source.setSampleValue(Weighting::C, "  5 min", -std::numeric_limits<float>::infinity());
+    const auto packet = QJsonDocument::fromJson(QJsonDocument(source.levels()).toJson()).object();
+    QCOMPARE(packet["A"].toObject()["Leq"].toObject()["  1 min"].toDouble(), -6.25);
+    QCOMPARE(packet["C"].toObject()["Leq"].toObject()["  5 min"].toString(), QString("-inf"));
+    QVERIFY(packet["Z"].toObject()["Leq"].toObject()["  1 min"].isNull());
+    LevelsFixture remote;
+    remote.setLevels(packet);
+    QCOMPARE(remote.sampleLeq(Weighting::A, "  1 min"), -6.25f);
+    QVERIFY(std::isinf(remote.level(Weighting::A, Meter::Fast)));
+    QVERIFY(remote.level(Weighting::A, Meter::Fast) < 0);
+    QVERIFY(std::isinf(remote.sampleLeq(Weighting::C, "  5 min")));
+    QVERIFY(remote.sampleLeq(Weighting::C, "  5 min") < 0);
+    QVERIFY(std::isnan(remote.sampleLeq(Weighting::Z, "  1 min")));
+    source.response = Meter::RollingWindow;
+    const auto legacy = source.levels();
+    QVERIFY(!legacy["A"].toObject().contains("Leq"));
+    remote.setLevels(legacy);
+    QVERIFY(std::isnan(remote.sampleLeq(Weighting::A, "  1 min")));
+}
+
+void MathTest::sampleLeqUsesSharedWeightedEnergy()
+{
+    constexpr unsigned int rate = 8000;
+    for (const auto curve : Weighting::allCurves) {
+        math::Leq leq;
+        leq.setSampleRate(rate);
+        Meter meter(curve, Meter::Fast, Meter::Exponential);
+        meter.setSampleRate(rate);
+        soundlevel::EnergyAccumulator reference(
+            rate, soundlevel::EnergyAccumulator::referencePressurePa);
+        for (unsigned int i = 0; i < rate * 60; ++i) {
+            const auto sample = static_cast<float>(std::sin(2.0 * M_PI * 440.0 * i / rate) * 0.25);
+            const auto weighted = meter.filterSample(sample);
+            meter.addWeighted(weighted);
+            leq.addSample(weighted);
+            reference.addSamples(&weighted, 1);
+        }
+        QVERIFY(reference.result().valid);
+        QVERIFY(std::abs(leq.sampleValue("  1 min") - reference.result().leqDb) < 1e-5);
+    }
 }
 
 void MathTest::zWeightingIsFlat()

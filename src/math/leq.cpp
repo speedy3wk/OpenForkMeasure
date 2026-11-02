@@ -16,10 +16,13 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "leq.h"
+#include <QDebug>
+#include <limits>
 
 namespace math {
 
-Leq::Leq() : m_integration((*m_timeMap.rbegin()).first, 12)
+Leq::Leq() : m_integration((*m_timeMap.rbegin()).first, 13),
+    m_secondEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa)
 {
 
 }
@@ -27,6 +30,59 @@ Leq::Leq() : m_integration((*m_timeMap.rbegin()).first, 12)
 void Leq::addOneSecondValue(const float value)
 {
     m_integration.add_value(std::pow(10.f, value / 10));
+}
+
+void Leq::addSample(float value)
+{
+    if (m_sampleRate == 0)
+        return;
+    m_secondEnergy.addSamples(&value, 1);
+    if (++m_secondSamples < m_sampleRate)
+        return;
+
+    const auto energy = m_secondEnergy.result();
+    m_integration.add_value(energy.valid ? energy.sumSquaredFullScale / m_sampleRate : 0.0);
+    m_completeSeconds = std::min(m_completeSeconds + 1, m_integration.size());
+    m_validSeconds = energy.valid ? std::min(m_validSeconds + 1, m_integration.size()) : 0;
+    m_secondSamples = 0;
+    m_secondEnergy.reset();
+}
+
+void Leq::setSampleRate(unsigned int sampleRate)
+{
+    if (sampleRate == 0) {
+        qWarning() << "Leq requires a positive sample rate.";
+        m_sampleRate = 0;
+        reset();
+        return;
+    }
+    m_sampleRate = sampleRate;
+    m_secondEnergy = soundlevel::EnergyAccumulator(
+        sampleRate, soundlevel::EnergyAccumulator::referencePressurePa);
+    reset();
+}
+
+void Leq::reset()
+{
+    m_integration.reset();
+    m_secondEnergy.reset();
+    m_secondSamples = 0;
+    m_completeSeconds = 0;
+    m_validSeconds = 0;
+}
+
+float Leq::sampleValue(const QString &time) const
+{
+    const auto it = std::find_if(m_timeMap.begin(), m_timeMap.end(), [&time](const auto &entry) {
+        return entry.second == time;
+    });
+    if (it == m_timeMap.end()) {
+        qWarning() << "Unsupported Leq integration time:" << time;
+        return std::numeric_limits<float>::quiet_NaN();
+    }
+    if (m_completeSeconds < it->first || m_validSeconds < it->first)
+        return std::numeric_limits<float>::quiet_NaN();
+    return 10.0 * std::log10(m_integration.lastValue(it->first) / it->first);
 }
 
 QVariant Leq::availableTimes()
@@ -52,6 +108,7 @@ void Leq::setTime(const QString &time)
 
     if (it != m_timeMap.end()) {
         m_integration.setSize(it->first);
+        reset();
     }
 }
 

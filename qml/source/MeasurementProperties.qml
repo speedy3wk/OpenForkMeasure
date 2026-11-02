@@ -58,7 +58,7 @@ Item {
                 currentIndex: dataObjectData.levelResponse
                 onActivated: dataObjectData.levelResponse = currentIndex
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("FFT averaging is unchanged. Switching resets level history. In exponential mode the sampled peak and time-response maxima are held until reset.")
+                ToolTip.text: qsTr("FFT averaging is unchanged. Switching resets level history. Exponential mode holds peaks/maxima until reset and uses sample-energy Leq; Leq is unavailable until its full integration window is covered.")
             }
 
             DropDown {

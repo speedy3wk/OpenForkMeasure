@@ -39,6 +39,16 @@ Meter::Meter(Weighting w, Time time, Response response) :
 }
 void Meter::add(const data_t &data) noexcept
 {
+    addWeighted(filterSample(data));
+}
+
+float Meter::filterSample(float data) noexcept
+{
+    return m_weighting(data);
+}
+
+void Meter::addWeighted(const data_t &data) noexcept
+{
     if (m_response == Exponential) {
         if (!m_valid)
             return;
@@ -46,8 +56,7 @@ void Meter::add(const data_t &data) noexcept
             invalidate();
             return;
         }
-        const double weighted = m_weighting(data);
-        const double square = weighted * weighted;
+        const double square = data * data;
         const auto next = std::fma(m_exponentialGain, square - m_integrator, m_integrator);
         if (!std::isfinite(next) || next < 0.0) {
             invalidate();
@@ -59,7 +68,7 @@ void Meter::add(const data_t &data) noexcept
         m_size = 1;
         return;
     }
-    data_t d = std::pow(m_weighting(data), 2);
+    data_t d = std::pow(data, 2);
     if (std::isnan(d)) {
         d = 0;
     }

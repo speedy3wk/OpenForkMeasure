@@ -6,6 +6,7 @@ add_executable(tst_math
     ../src/math/calibration.cpp
     ../src/math/integration_tree.cpp
     ../src/math/leq.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
     ../src/math/meter.cpp
     ../src/math/weighting.cpp
     ../src/math/windowfunction.cpp
@@ -13,6 +14,11 @@ add_executable(tst_math
     ../src/meta/metameasurement.cpp
     ../src/meta/metabase.cpp
     ../src/remote/tcpreciever.cpp
+    ../src/abstract/data.cpp
+    ../src/abstract/levelsdata.cpp
+    ../src/abstract/source.cpp
+    ../src/shared/source_shared.cpp
+    ../src/math/complex.cpp
 )
 
 target_include_directories(tst_math PRIVATE ../src)

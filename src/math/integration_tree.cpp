@@ -17,6 +17,7 @@
  */
 
 #include "integration_tree.h"
+#include <algorithm>
 
 namespace math {
 
@@ -38,12 +39,33 @@ integration_tree::integration_tree(std::size_t size, std::size_t depth) : m_size
     m_top.setBound(&data[depth - 1][0], &data[depth - 1][1]);
 }
 
-float integration_tree::value() const
+double integration_tree::value() const
 {
     return m_top.value();
 }
 
-void integration_tree::add_value(float value)
+double integration_tree::lastValue(std::size_t count) const
+{
+    count = std::min(count, size());
+    const auto next = (m_pos + 1) % size();
+    auto first = (next + size() - count) % size();
+    double sum = 0.0;
+    while (count > 0) {
+        std::size_t level = 0;
+        std::size_t width = 1;
+        while (level + 1 < data.size() && width * 2 <= count &&
+               first % (width * 2) == 0 && first + width * 2 <= size()) {
+            ++level;
+            width *= 2;
+        }
+        sum += data[level][first / width].value();
+        count -= width;
+        first = (first + width) % size();
+    }
+    return sum;
+}
+
+void integration_tree::add_value(double value)
 {
     ++m_pos;
     if (m_pos == m_size) {
@@ -89,12 +111,12 @@ void integration_tree::node::setBound(node *left, node *right)
     m_right->m_top = this;
 }
 
-float integration_tree::node::value() const
+double integration_tree::node::value() const
 {
     return m_value;
 }
 
-void integration_tree::node::set_value(float value)
+void integration_tree::node::set_value(double value)
 {
     m_value = value;
     if (m_top) {

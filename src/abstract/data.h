@@ -71,6 +71,7 @@ struct Data {
     virtual float   level(const Weighting::Curve curve = Weighting::Z, const Meter::Time time = Meter::Fast) const;
     virtual float   peak( const Weighting::Curve curve = Weighting::Z, const Meter::Time time = Meter::Fast) const;
     virtual float   referenceLevel() const;
+    virtual float   sampleLeq(Weighting::Curve curve, const QString &time) const;
 
     void            copyTo(Data &dist) const;
     void            setFrequencyDomainData(std::vector<FTData> &&data);

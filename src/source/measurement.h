@@ -30,6 +30,7 @@
 #include "abstract/source.h"
 #include "stored.h"
 #include "math/meter.h"
+#include "math/leq.h"
 #include "math/averaging.h"
 #include "math/fouriertransform.h"
 #include "math/deconvolution.h"
@@ -104,6 +105,7 @@ public:
     float level(const Weighting::Curve curve = Weighting::Z, const Meter::Time time = Meter::Fast) const override;
     float peak(const Weighting::Curve curve = Weighting::Z, const Meter::Time time = Meter::Fast) const override;
     float referenceLevel() const override;
+    float sampleLeq(Weighting::Curve curve, const QString &time) const override;
 
     float measurementPeak() const;
     float referencePeak() const;
@@ -172,6 +174,8 @@ private:
     Container::Circular<float> m_data, m_reference, m_loopBuffer;
     struct Meters {
         std::unordered_map<::Abstract::LevelsData::Key, Meter, ::Abstract::LevelsData::Key::Hash> m_meters;
+        std::map<Weighting::Curve, math::Leq> m_leq;
+        unsigned int m_sampleRate = 48000;
         Meter m_reference;
         std::shared_ptr<math::Filter> m_filter;
 

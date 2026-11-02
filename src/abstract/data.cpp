@@ -17,6 +17,7 @@
  */
 
 #include "data.h"
+#include <limits>
 
 namespace Abstract {
 
@@ -154,6 +155,17 @@ float Data::peak(const Weighting::Curve curve, const Meter::Time time) const
 float Data::referenceLevel() const
 {
     return m_levelsData.m_referenceLevel;
+}
+
+float Data::sampleLeq(Weighting::Curve curve, const QString &time) const
+{
+    const auto values = m_levelsData.m_sampleLeq.find(curve);
+    if (values != m_levelsData.m_sampleLeq.end()) {
+        const auto value = values->second.find(time);
+        if (value != values->second.end())
+            return value->second;
+    }
+    return std::numeric_limits<float>::quiet_NaN();
 }
 
 void Data::copyTo(Data &dist) const
