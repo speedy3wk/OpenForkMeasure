@@ -12,6 +12,10 @@ struct ZLevelResult
     double fastMaximumDb;
     double slowMaximumDb;
     bool valid;
+    double fastSquaredFullScale;
+    double slowSquaredFullScale;
+    double fastMaximumSquaredFullScale;
+    double slowMaximumSquaredFullScale;
 };
 
 // Unweighted sampled pressure only; no A/C weighting or instrument-class claim.

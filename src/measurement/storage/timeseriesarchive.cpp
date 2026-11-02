@@ -14,9 +14,10 @@
 namespace soundlevel {
 namespace {
 
-constexpr quint16 SchemaVersion = 1;
+constexpr quint16 SchemaVersion = 2;
 constexpr qsizetype HeaderSize = 98;
-constexpr qsizetype IntervalSize = 68;
+constexpr qsizetype LegacyIntervalSize = 68;
+constexpr qsizetype IntervalSize = 104;
 constexpr qsizetype DigestSize = 32;
 constexpr char Magic[] = "OFMSLTS";
 constexpr quint32 KnownQuality = EnergyInterval::GapBefore | EnergyInterval::ClockUncertain |
@@ -47,8 +48,27 @@ QString chunkName(quint64 sequence)
     return QString("%1.ofmts").arg(sequence, 20, 10, QLatin1Char('0'));
 }
 
-bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state, QString &error)
+bool validTimeResponse(const EnergyInterval &interval)
 {
+    const double maximum = static_cast<double>(std::numeric_limits<float>::max()) *
+                           std::numeric_limits<float>::max();
+    for (const auto value : {interval.zFastSquaredFullScale, interval.zSlowSquaredFullScale,
+                             interval.zFastMaximumSquaredFullScale, interval.zSlowMaximumSquaredFullScale}) {
+        if (!std::isfinite(value) || value < 0 || value > maximum ||
+            (!interval.zTimeResponseAvailable && value != 0))
+            return false;
+    }
+    return !interval.zTimeResponseAvailable ||
+           (interval.invalidSampleCount == 0 &&
+            !(interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)) &&
+            interval.zFastSquaredFullScale <= interval.zFastMaximumSquaredFullScale &&
+            interval.zSlowSquaredFullScale <= interval.zSlowMaximumSquaredFullScale);
+}
+
+bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state, QString &error,
+             bool isolatedChunk = false)
+{
+    bool first = true;
     for (const auto &interval : intervals) {
         const auto maximum = std::numeric_limits<quint64>::max();
         if (interval.sampleCount == 0 || interval.sampleCount > maximum - interval.firstSample ||
@@ -63,10 +83,31 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
             error = QStringLiteral("Invalid time-series interval, sample range, counters, energy or quality flags.");
             return false;
         }
+        if (!validTimeResponse(interval)) {
+            error = QStringLiteral("Invalid, unavailable or discontinuous Z time-response values.");
+            return false;
+        }
         const auto missing = interval.firstSample - state.nextSample;
-        if ((missing != 0) != ((interval.quality & EnergyInterval::GapBefore) != 0)) {
+        if (!(first && isolatedChunk) &&
+            (missing != 0) != ((interval.quality & EnergyInterval::GapBefore) != 0)) {
             error = QStringLiteral("Sample gaps must be explicitly flagged, and gap flags must identify missing samples.");
             return false;
+        }
+        if (missing != 0 || interval.invalidSampleCount != 0 ||
+            (interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)))
+            state.zTimeResponseInterrupted = true;
+        if (state.zTimeResponseInterrupted && interval.zTimeResponseAvailable) {
+            error = QStringLiteral("Z time response cannot resume after an interrupted sample history.");
+            return false;
+        }
+        if (interval.zTimeResponseAvailable) {
+            if (interval.zFastMaximumSquaredFullScale < state.zFastMaximumSquaredFullScale ||
+                interval.zSlowMaximumSquaredFullScale < state.zSlowMaximumSquaredFullScale) {
+                error = QStringLiteral("Z time-response segment maxima cannot decrease.");
+                return false;
+            }
+            state.zFastMaximumSquaredFullScale = interval.zFastMaximumSquaredFullScale;
+            state.zSlowMaximumSquaredFullScale = interval.zSlowMaximumSquaredFullScale;
         }
         const auto finiteSamples = interval.sampleCount - interval.invalidSampleCount;
         if ((finiteSamples == 0 && (interval.sumSquaredFullScale != 0 || interval.peakFullScale != 0)) ||
@@ -92,6 +133,7 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
         if (interval.quality & (EnergyInterval::ClockUncertain | EnergyInterval::DeviceDiscontinuity))
             ++state.uncertainIntervals;
         state.nextSample = interval.firstSample + interval.sampleCount;
+        first = false;
     }
     return true;
 }
@@ -114,6 +156,9 @@ QByteArray encode(const TimeSeriesFormat &format, const TimeSeriesRecovery &stat
         out << interval.firstSample << interval.sampleCount << interval.invalidSampleCount
             << interval.clippedSampleCount << interval.sumSquaredFullScale << interval.peakFullScale
             << interval.utcStartMs << interval.monotonicStartNs << interval.quality;
+        out << quint32(interval.zTimeResponseAvailable ? 1 : 0)
+            << interval.zFastSquaredFullScale << interval.zSlowSquaredFullScale
+            << interval.zFastMaximumSquaredFullScale << interval.zSlowMaximumSquaredFullScale;
     }
     if (out.status() != QDataStream::Ok)
         return {};
@@ -227,12 +272,12 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
         error = QStringLiteral("Cannot read time-series chunk: %1").arg(file.errorString());
         return false;
     }
-    if (file.size() < HeaderSize + IntervalSize + DigestSize ||
+    if (file.size() < HeaderSize + LegacyIntervalSize + DigestSize ||
         file.size() > HeaderSize + IntervalSize * MaximumIntervalsPerChunk + DigestSize) {
         error = QStringLiteral("Time-series chunk has an invalid or unsupported size.");
         return false;
     }
-    const auto bytes = file.readAll();
+    const auto bytes = file.read(HeaderSize + IntervalSize * MaximumIntervalsPerChunk + DigestSize + 1);
     if (file.error() != QFileDevice::NoError || bytes.size() != file.size()) {
         error = QStringLiteral("Cannot finish reading time-series chunk: %1").arg(file.errorString());
         return false;
@@ -259,18 +304,30 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
     decoded.previousDigest.resize(DigestSize);
     in.readRawData(decoded.previousDigest.data(), DigestSize);
     in >> count;
-    if (QByteArray(magic, 8) != QByteArray(Magic, 8) || version != SchemaVersion ||
+    const auto intervalSize = version == 1 ? LegacyIntervalSize : IntervalSize;
+    if (QByteArray(magic, 8) != QByteArray(Magic, 8) || (version != 1 && version != SchemaVersion) ||
         !validFormat(decoded.format) || count == 0 || count > MaximumIntervalsPerChunk ||
-        payload.size() != HeaderSize + IntervalSize * count) {
+        payload.size() != HeaderSize + intervalSize * count) {
         error = QStringLiteral("Time-series chunk header, schema, format or interval count is invalid.");
         return false;
     }
+    decoded.schemaVersion = version;
     decoded.intervals.reserve(count);
     for (quint32 index = 0; index < count; ++index) {
         EnergyInterval interval;
         in >> interval.firstSample >> interval.sampleCount >> interval.invalidSampleCount
            >> interval.clippedSampleCount >> interval.sumSquaredFullScale >> interval.peakFullScale
            >> interval.utcStartMs >> interval.monotonicStartNs >> interval.quality;
+        if (version >= 2) {
+            quint32 flags = 0;
+            in >> flags >> interval.zFastSquaredFullScale >> interval.zSlowSquaredFullScale
+               >> interval.zFastMaximumSquaredFullScale >> interval.zSlowMaximumSquaredFullScale;
+            if (flags > 1) {
+                error = QStringLiteral("Unsupported Z time-response flags.");
+                return false;
+            }
+            interval.zTimeResponseAvailable = flags == 1;
+        }
         decoded.intervals.append(interval);
     }
     if (in.status() != QDataStream::Ok || !in.atEnd()) {
@@ -280,9 +337,7 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
     TimeSeriesRecovery validation;
     validation.nextSample = decoded.intervals.first().firstSample;
     // The predecessor's end is checked by archive recovery, not an isolated chunk read.
-    auto validationIntervals = decoded.intervals;
-    validationIntervals.first().quality &= ~EnergyInterval::GapBefore;
-    if (!advance(validationIntervals, validation, error))
+    if (!advance(decoded.intervals, validation, error, true))
         return false;
     decoded.digest = digest;
     chunk = std::move(decoded);

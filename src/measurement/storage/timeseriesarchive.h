@@ -36,10 +36,16 @@ struct EnergyInterval
     qint64 utcStartMs = 0;
     qint64 monotonicStartNs = 0;
     quint32 quality = 0;
+    bool zTimeResponseAvailable = false;
+    double zFastSquaredFullScale = 0;
+    double zSlowSquaredFullScale = 0;
+    double zFastMaximumSquaredFullScale = 0;
+    double zSlowMaximumSquaredFullScale = 0;
 };
 
 struct TimeSeriesChunk
 {
+    quint16 schemaVersion = 0;
     TimeSeriesFormat format;
     quint64 sequence = 0;
     QByteArray previousDigest;
@@ -54,6 +60,9 @@ struct TimeSeriesRecovery
     quint64 missingSamples = 0;
     quint64 uncertainIntervals = 0;
     QByteArray lastDigest;
+    bool zTimeResponseInterrupted = false;
+    double zFastMaximumSquaredFullScale = 0;
+    double zSlowMaximumSquaredFullScale = 0;
 };
 
 class TimeSeriesArchive

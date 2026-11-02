@@ -101,6 +101,35 @@ archival, clean application shutdown and restart persistence. The minimum-size
 layout was checked in light and dark themes. These checks do not replace the
 planned Windows, acquisition, long-duration or metrological acceptance tests.
 
+### Reuse boundary: existing OSM measurements
+
+The sound-level module extends existing local OSM Measurement sources; it is
+not a second standalone measurement application. The point dialog already
+selects an existing Measurement UUID and snapshots its configuration. That
+reference alone does **not** connect samples or create a recorder.
+
+The integration path is the existing `audio::Client::openInput` ->
+`InputDevice` -> `Measurement::writeData` flow. Analysis and logging must share
+one native input owner, including after moving ownership to the companion.
+Do not enable an independent companion input while the desktop still owns
+that same capture. Native timestamps, bounded handoff, format/chain changes
+and lifetime guarantees must be wired into that common path first.
+
+Reuse existing source selection, channel routing, gain/level adjustment,
+weighting and calibration-file facilities where their semantics fit. The
+current OSM `Meter` uses rectangular 125-ms/1-s means, while Numeric Leq samples
+the source on a UI-side timer. The new exponential/time-integrating components
+address those specific metrological differences; they must become explicit
+extensions of the common pipeline, not permanently duplicated device controls
+or an unrelated second meter system. Existing analysis behavior stays unchanged
+unless a deliberate, tested change is exposed. Source gain, reference-channel
+offset, frequency calibration, acoustic pre/post checks and location correction
+must not be treated as interchangeable adjustments or applied twice.
+
+The current DSP/queue/archive components are tested building blocks. Their
+hardware source connection, shared-device ownership and captured calibration
+workflow are still pending. No UI acquisition start is available.
+
 ### Sample-continuous Z time response
 
 The separate `ZLevelDetector` reuses `EnergyAccumulator` for original sampled
@@ -130,7 +159,8 @@ Analytic tests cover step rise/decay at 8, 44.1, 48, 96 and 192 kHz, impulse
 maxima, exact block partition invariance, pressure calibration, silence/empty
 inputs, discontinuities, invalid inputs/count overflow and extreme finite
 values. They also pass with address/undefined sanitizers.
-This detector is not connected to acquisition, archives, reports or live UI yet.
+The detector is connected to the synthetic channel/archive consumer described
+below, but not to hardware acquisition, reports or live UI yet.
 A/C weighting, spectra, true-peak estimation, exposure procedures and full
 metrological/reference validation remain pending. The legacy Numeric chart and
 its existing weighting/time semantics are unchanged.
@@ -144,14 +174,32 @@ using `QSaveFile` without direct-write fallback; existing chunks are never
 overwritten by the archive API. Encoding, hashing, locking and storage belong on
 the worker/consumer side, never in the realtime audio callback.
 
-Schema 1 uses little-endian fixed-width integers and IEEE-754 binary64 values
+New chunks use schema 2 with little-endian fixed-width integers and IEEE-754 binary64 values
 (Qt data stream version 6.8, double precision):
 
 | Section | Fields | Bytes |
 | --- | --- | --- |
-| Header | `OFMSLTS` plus NUL; uint16 schema; uint32 sample rate; float64 Pa/full-scale; session UUID and session-point UUID as 16 RFC-4122 bytes each; uint64 chunk sequence; previous SHA-256 (32 zero bytes for the first chunk); uint32 interval count | 98 |
-| Interval | uint64 first sample, sample count, invalid count, clipped count; float64 sum of squared raw full-scale samples and absolute sampled peak; int64 UTC start (ms since Unix epoch), monotonic start (ns); uint32 quality flags | 68 each |
+| Header | `OFMSLTS` plus NUL; uint16 schema 2; uint32 sample rate; float64 Pa/full-scale; session UUID and session-point UUID as 16 RFC-4122 bytes each; uint64 chunk sequence; previous SHA-256 (32 zero bytes for the first chunk); uint32 interval count | 98 |
+| Interval base | uint64 first sample, sample count, invalid count, clipped count; float64 sum of squared raw full-scale samples and absolute sampled peak; int64 UTC start (ms since Unix epoch), monotonic start (ns); uint32 quality flags | 68 each |
+| Interval Z extension | uint32 availability flags (bit 0 only); float64 Fast mean square, Slow mean square, Fast maximum mean square, Slow maximum mean square, all in squared full-scale units | 36 each |
 | Trailer | SHA-256 of header and all interval bytes | 32 |
+
+Each schema-2 interval is 104 bytes. The detector stores state at the interval's
+exclusive sample end, with maxima over the entire uninterrupted detector segment,
+not just that block. Values are calibration-independent; pressure levels follow
+from the immutable header's Pa/full-scale factor and the 20-micropascal reference.
+Available zero is valid silence (`-infinity` dB). Unavailable responses have flag
+zero and all four fields zero; those zeros must never be displayed as silence.
+Negative, non-finite, out-of-range or unavailable-but-nonzero states, current
+states greater than their maxima, decreasing segment maxima, and availability
+after a sample gap/invalid sample/device discontinuity are rejected.
+
+Readers continue accepting original schema-1 chunks (68-byte intervals), whose
+Z time response is explicitly unavailable. Recovery can verify a mixed schema-1/
+schema-2 hash chain and append new schema-2 chunks without rewriting any existing
+file. A fixed schema-1 fixture verifies this compatibility. Older application
+versions that only understand schema 1 cannot read new schema-2 chunks.
+No historical time response is reconstructed from interval energy/peak totals.
 
 Chunks contain 1-65536 intervals; decoding checks size before allocation and
 rejects unknown schemas/flags, checksum failures and inconsistent energy/counts.
@@ -208,7 +256,9 @@ frontier. Failed writes and invalid new blocks do not advance either summary;
 a successful retry processes a new block exactly once. Automatic chunk flushes
 do not reset detector history. These are **in-memory summaries of inputs**, not
 a claim that schema-1 chunks store Fast/Slow values or allow reconstructing them
-from aggregate energy. The chunk format still contains raw energy/peak only.
+from aggregate energy. The consumer now also stores the corresponding
+per-interval detector states/maxima in new schema-2 chunks. Runtime cumulative
+energy summaries are not reconstructed automatically when reopening an archive.
 
 Queue gaps, native discontinuities, rejected input and recovered-archive
 continuation invalidate the time response for this writer lifetime, while
@@ -235,8 +285,8 @@ Level tests additionally compare the consumer to direct continuous DSP across
 channel extraction and repeated chunk flushes, reject contamination from other
 channels, check separate buffered/committed frontiers, and ensure failed-write
 retry cannot double-integrate samples.
-Producer/consumer
-ordering and accounting are exercised with 50,000 blocks on separate threads.
+Producer/consumer ordering and accounting are exercised with 50,000 blocks on
+separate threads.
 These four suites also pass the existing address/undefined sanitizer build.
 This is not a realtime performance, hardware-capture, thread-sanitizer or
 30-day endurance certification. Existing audio backends have not yet been

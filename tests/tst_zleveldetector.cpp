@@ -36,6 +36,10 @@ private slots:
             QVERIFY(std::isinf(value));
             QVERIFY(value < 0.0);
         }
+        QCOMPARE(result.fastSquaredFullScale, 0.0);
+        QCOMPARE(result.slowSquaredFullScale, 0.0);
+        QCOMPARE(result.fastMaximumSquaredFullScale, 0.0);
+        QCOMPARE(result.slowMaximumSquaredFullScale, 0.0);
     }
 
     void analyticStepAndDecay_data()
@@ -61,6 +65,8 @@ private slots:
         };
         QVERIFY(std::abs(step.fastDb - expected(1.0, 0.125)) < 1.0e-9);
         QVERIFY(std::abs(step.slowDb - expected(1.0, 1.0)) < 1.0e-9);
+        QVERIFY(std::abs(step.fastSquaredFullScale - 0.25 * -std::expm1(-8.0)) < 1.0e-12);
+        QVERIFY(std::abs(step.slowSquaredFullScale - 0.25 * -std::expm1(-1.0)) < 1.0e-12);
         QCOMPARE(step.fastMaximumDb, step.fastDb);
         QCOMPARE(step.slowMaximumDb, step.slowDb);
         const std::vector<float> silence(rate, 0.0f);
@@ -157,6 +163,10 @@ private slots:
         QVERIFY(std::isnan(result.slowDb));
         QVERIFY(std::isnan(result.fastMaximumDb));
         QVERIFY(std::isnan(result.slowMaximumDb));
+        QVERIFY(std::isnan(result.fastSquaredFullScale));
+        QVERIFY(std::isnan(result.slowSquaredFullScale));
+        QVERIFY(std::isnan(result.fastMaximumSquaredFullScale));
+        QVERIFY(std::isnan(result.slowMaximumSquaredFullScale));
         detector.reset();
         detector.addSamples(later.data(), later.size());
         QVERIFY(detector.result().valid);

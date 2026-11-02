@@ -61,7 +61,11 @@ ZLevelResult ZLevelDetector::result() const
         valid ? level(m_slow) : unavailable,
         valid ? level(m_fastMaximum) : unavailable,
         valid ? level(m_slowMaximum) : unavailable,
-        valid
+        valid,
+        valid ? m_fast : unavailable,
+        valid ? m_slow : unavailable,
+        valid ? m_fastMaximum : unavailable,
+        valid ? m_slowMaximum : unavailable
     };
 }
 

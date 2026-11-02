@@ -1,5 +1,6 @@
 #include <QtTest>
 #include <QCryptographicHash>
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -54,6 +55,30 @@ void rewrite(const QString &path, const std::function<void(QByteArray &)> &modif
     QCOMPARE(file.write(bytes), bytes.size());
 }
 
+QByteArray legacyChunkFixture()
+{
+    QByteArray bytes;
+    QDataStream stream(&bytes, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_8);
+    stream.setByteOrder(QDataStream::LittleEndian);
+    stream.setFloatingPointPrecision(QDataStream::DoublePrecision);
+    stream.writeRawData("OFMSLTS", 8);
+    stream << quint16(1) << quint32(48000) << double(2.0);
+    stream.writeRawData(format().sessionId.toRfc4122().constData(), 16);
+    stream.writeRawData(format().sessionPointId.toRfc4122().constData(), 16);
+    stream << quint64(0);
+    stream.writeRawData(QByteArray(32, '\0').constData(), 32);
+    stream << quint32(2);
+    for (quint64 firstSample : {quint64(0), quint64(48000)}) {
+        stream << firstSample << quint64(48000) << quint64(0) << quint64(0)
+               << double(12000) << double(0.5) << qint64(1700000000000) << qint64(1000000000) << quint32(0);
+    }
+    if (stream.status() != QDataStream::Ok)
+        qFatal("Cannot encode fixed schema-1 fixture.");
+    bytes.append(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256));
+    return bytes;
+}
+
 } // namespace
 
 class TimeSeriesArchiveTest : public QObject
@@ -61,19 +86,197 @@ class TimeSeriesArchiveTest : public QObject
     Q_OBJECT
 
 private slots:
+    void schemaOneOriginalsRemainReadableAndUnchangedInMixedChains()
+    {
+        QTemporaryDir directory;
+        const auto original = legacyChunkFixture();
+        QCOMPARE(original.size(), qsizetype(98 + 2 * 68 + 32));
+        QFile legacy(chunkPath(directory.path()));
+        QVERIFY(legacy.open(QIODevice::WriteOnly));
+        QCOMPARE(legacy.write(original), original.size());
+        legacy.close();
+        TimeSeriesChunk read;
+        QString error;
+        QVERIFY2(TimeSeriesArchive::readChunk(legacy.fileName(), read, error), qPrintable(error));
+        QCOMPARE(read.schemaVersion, quint16(1));
+        QCOMPARE(read.intervals.size(), 2);
+        for (const auto &value : read.intervals) {
+            QVERIFY(!value.zTimeResponseAvailable);
+            QCOMPARE(value.zFastSquaredFullScale, 0.0);
+            QCOMPARE(value.zSlowSquaredFullScale, 0.0);
+            QCOMPARE(value.zFastMaximumSquaredFullScale, 0.0);
+            QCOMPARE(value.zSlowMaximumSquaredFullScale, 0.0);
+        }
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QCOMPARE(archive.recovery().nextSample, quint64(96000));
+            const auto previous = archive.recovery().lastDigest;
+            QVERIFY(archive.append({interval(96000)}));
+            QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path(), 1), read, error));
+            QCOMPARE(read.schemaVersion, quint16(2));
+            QCOMPARE(read.previousDigest, previous);
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY2(recovered.open(), qPrintable(recovered.lastError()));
+        QCOMPARE(recovered.recovery().chunkCount, quint64(2));
+        QCOMPARE(recovered.recovery().nextSample, quint64(144000));
+        QVERIFY(legacy.open(QIODevice::ReadOnly));
+        QCOMPARE(legacy.readAll(), original);
+    }
+
+    void timeResponsesAndSilenceHaveAnExplicitAvailableRepresentation()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        auto value = interval();
+        value.zTimeResponseAvailable = true;
+        value.zFastSquaredFullScale = 0.1;
+        value.zSlowSquaredFullScale = 0.05;
+        value.zFastMaximumSquaredFullScale = 0.2;
+        value.zSlowMaximumSquaredFullScale = 0.15;
+        auto silence = interval(48000);
+        silence.sumSquaredFullScale = silence.peakFullScale = 0;
+        silence.zTimeResponseAvailable = true;
+        // A zero-initialized silent detector segment has available zero states.
+        QVERIFY(archive.append({value}));
+        TimeSeriesChunk read;
+        QString error;
+        QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
+        const auto response = read.intervals.first();
+        QVERIFY(response.zTimeResponseAvailable);
+        QCOMPARE(response.zFastSquaredFullScale, value.zFastSquaredFullScale);
+        QCOMPARE(response.zSlowSquaredFullScale, value.zSlowSquaredFullScale);
+        QCOMPARE(response.zFastMaximumSquaredFullScale, value.zFastMaximumSquaredFullScale);
+        QCOMPARE(response.zSlowMaximumSquaredFullScale, value.zSlowMaximumSquaredFullScale);
+        QTemporaryDir silentDirectory;
+        TimeSeriesArchive silentArchive(silentDirectory.path(), format());
+        QVERIFY(silentArchive.open());
+        silence.firstSample = 0;
+        QVERIFY(silentArchive.append({silence}));
+        QVERIFY(TimeSeriesArchive::readChunk(chunkPath(silentDirectory.path()), read, error));
+        QVERIFY(read.intervals.first().zTimeResponseAvailable);
+        QCOMPARE(read.intervals.first().zFastSquaredFullScale, 0.0);
+    }
+
+    void invalidTimeResponsesAreRejectedBeforeWriting()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        const auto response = []() {
+            auto value = interval();
+            value.zTimeResponseAvailable = true;
+            value.zFastSquaredFullScale = value.zSlowSquaredFullScale = 0.1;
+            value.zFastMaximumSquaredFullScale = value.zSlowMaximumSquaredFullScale = 0.2;
+            return value;
+        };
+        QVector<EnergyInterval> bad;
+        auto value = response(); value.zFastSquaredFullScale = -1; bad.append(value);
+        value = response(); value.zSlowSquaredFullScale = std::numeric_limits<double>::quiet_NaN(); bad.append(value);
+        value = response(); value.zFastMaximumSquaredFullScale = std::numeric_limits<double>::infinity(); bad.append(value);
+        value = response(); value.zSlowMaximumSquaredFullScale = std::numeric_limits<double>::max(); bad.append(value);
+        value = response(); value.zTimeResponseAvailable = false; bad.append(value);
+        value = response(); value.invalidSampleCount = 1; bad.append(value);
+        value = response(); value.quality = EnergyInterval::DeviceDiscontinuity; bad.append(value);
+        value = response(); value.zFastSquaredFullScale = 0.3; bad.append(value);
+        value = response(); value.zSlowSquaredFullScale = 0.3; bad.append(value);
+        for (const auto &invalid : bad) {
+            QVERIFY(!archive.append({invalid}));
+            QCOMPARE(archive.recovery().chunkCount, quint64(0));
+            QVERIFY(!archive.lastError().isEmpty());
+        }
+        QVERIFY(archive.append({response()}));
+    }
+
+    void aLaterIntervalCannotClaimTimeResponseRecoveryAfterAGap()
+    {
+        QTemporaryDir directory;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            auto missing = interval(48000);
+            missing.quality = EnergyInterval::GapBefore;
+            QVERIFY(archive.append({missing}));
+            QVERIFY(archive.recovery().zTimeResponseInterrupted);
+            auto resumed = interval(96000);
+            resumed.zTimeResponseAvailable = true;
+            QVERIFY(!archive.append({resumed}));
+            QCOMPARE(archive.recovery().chunkCount, quint64(1));
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QVERIFY(recovered.recovery().zTimeResponseInterrupted);
+        auto resumed = interval(96000);
+        resumed.zTimeResponseAvailable = true;
+        QVERIFY(!recovered.append({resumed}));
+    }
+
+    void segmentMaximaCannotDecreaseAcrossChunksOrRecovery()
+    {
+        QTemporaryDir directory;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            auto value = interval();
+            value.zTimeResponseAvailable = true;
+            value.zFastMaximumSquaredFullScale = value.zSlowMaximumSquaredFullScale = 0.25;
+            QVERIFY(archive.append({value}));
+            auto decreased = value;
+            decreased.firstSample = 48000;
+            decreased.zSlowMaximumSquaredFullScale = 0.125;
+            QVERIFY(!archive.append({decreased}));
+            QCOMPARE(archive.recovery().zSlowMaximumSquaredFullScale, 0.25);
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QCOMPARE(recovered.recovery().zFastMaximumSquaredFullScale, 0.25);
+        auto decreased = interval(48000);
+        decreased.zTimeResponseAvailable = true;
+        QVERIFY(!recovered.append({decreased}));
+        QCOMPARE(recovered.recovery().chunkCount, quint64(1));
+    }
+
+    void rehashedInvalidTimeResponseFieldsStillFailDecoding_data()
+    {
+        QTest::addColumn<int>("offset");
+        QTest::newRow("unsupported-flags") << 166;
+        QTest::newRow("unavailable-nonzero") << 177;
+    }
+
+    void rehashedInvalidTimeResponseFieldsStillFailDecoding()
+    {
+        QFETCH(int, offset);
+        QTemporaryDir directory;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVERIFY(archive.append({interval()}));
+        }
+        rewrite(chunkPath(directory.path()), [=](QByteArray &bytes) { bytes[offset] = 2; }, true);
+        TimeSeriesChunk output;
+        output.sequence = 321;
+        QString error;
+        QVERIFY(!TimeSeriesArchive::readChunk(chunkPath(directory.path()), output, error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(output.sequence, quint64(321));
+    }
+
     void roundTripUsesDocumentedBinaryShape()
     {
         QTemporaryDir directory;
         TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QVERIFY(archive.append({interval()}));
-        QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), 98 + 68 + 32);
+        QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), 98 + 104 + 32);
         QFile bytes(chunkPath(directory.path()));
         QVERIFY(bytes.open(QIODevice::ReadOnly));
-        QCOMPARE(bytes.read(10).toHex(), QByteArray("4f464d534c5453000100"));
+        QCOMPARE(bytes.read(10).toHex(), QByteArray("4f464d534c5453000200"));
         TimeSeriesChunk read;
         QString error;
         QVERIFY2(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error), qPrintable(error));
+        QCOMPARE(read.schemaVersion, quint16(2));
         QCOMPARE(read.sequence, 0);
         QCOMPARE(read.previousDigest, QByteArray(32, '\0'));
         QCOMPARE(read.format.sessionId, format().sessionId);
@@ -91,6 +294,9 @@ private slots:
         QCOMPARE(value.utcStartMs, interval().utcStartMs);
         QCOMPARE(value.monotonicStartNs, interval().monotonicStartNs);
         QCOMPARE(value.quality, 0);
+        QVERIFY(!value.zTimeResponseAvailable);
+        QCOMPARE(value.zFastSquaredFullScale, 0.0);
+        QCOMPARE(value.zSlowSquaredFullScale, 0.0);
         QCOMPARE(read.digest, archive.recovery().lastDigest);
         QCOMPARE(archive.recovery().nextSample, 48000);
     }
@@ -340,7 +546,7 @@ private slots:
         const auto path = directory.filePath("oversized.ofmts");
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        QVERIFY(file.resize(98 + 68LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 33));
+        QVERIFY(file.resize(98 + 104LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 33));
         file.close();
         TimeSeriesChunk chunk;
         chunk.sequence = 123;
@@ -348,6 +554,40 @@ private slots:
         QVERIFY(!TimeSeriesArchive::readChunk(path, chunk, error));
         QVERIFY(error.contains("size"));
         QCOMPARE(chunk.sequence, 123);
+    }
+
+    void maximumRecordCountRoundTripsAtTheExactSizeBound()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        QVector<EnergyInterval> values;
+        values.reserve(TimeSeriesArchive::MaximumIntervalsPerChunk);
+        for (quint32 index = 0; index < TimeSeriesArchive::MaximumIntervalsPerChunk; ++index)
+            values.append(interval(quint64(index) * 48000));
+        QVERIFY(archive.append(values));
+        const auto size = 98 + 104LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 32;
+        QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), size);
+        TimeSeriesChunk read;
+        QString error;
+        QVERIFY2(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error), qPrintable(error));
+        QCOMPARE(read.intervals.size(), qsizetype(TimeSeriesArchive::MaximumIntervalsPerChunk));
+        QCOMPARE(read.intervals.last().firstSample, values.last().firstSample);
+    }
+
+    void legacySchemaCannotAcceptSchemaTwoTrailingFields()
+    {
+        QTemporaryDir directory;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVERIFY(archive.append({interval()}));
+        }
+        rewrite(chunkPath(directory.path()), [](QByteArray &bytes) { bytes[8] = 1; }, true);
+        TimeSeriesChunk output;
+        QString error;
+        QVERIFY(!TimeSeriesArchive::readChunk(chunkPath(directory.path()), output, error));
+        QVERIFY(error.contains("header"));
     }
 
     void recoveryAfterWriterProcessExitsWithoutCleanup()

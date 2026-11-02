@@ -92,6 +92,14 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
     if (interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity))
         m_levels.markDiscontinuity();
     m_levels.addSamples(m_channelSamples.data(), m_channelSamples.size());
+    const auto levels = m_levels.result();
+    if (levels.valid) {
+        interval.zTimeResponseAvailable = true;
+        interval.zFastSquaredFullScale = levels.fastSquaredFullScale;
+        interval.zSlowSquaredFullScale = levels.slowSquaredFullScale;
+        interval.zFastMaximumSquaredFullScale = levels.fastMaximumSquaredFullScale;
+        interval.zSlowMaximumSquaredFullScale = levels.slowMaximumSquaredFullScale;
+    }
     m_pending.append(interval);
     m_recovered = false;
     m_nextFrame = block.firstFrame + block.frameCount;

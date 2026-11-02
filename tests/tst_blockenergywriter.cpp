@@ -96,6 +96,7 @@ private slots:
         quint64 storedSamples = 0;
         for (quint64 index = 0; index < archive.recovery().chunkCount; ++index) {
             for (const auto &interval : readChunk(directory.path(), index).intervals) {
+                QVERIFY(interval.zTimeResponseAvailable);
                 storedEnergy += interval.sumSquaredFullScale;
                 storedSamples += interval.sampleCount;
             }
@@ -103,6 +104,13 @@ private slots:
         QCOMPARE(storedSamples, quint64(selected.size()));
         QVERIFY(std::abs(storedEnergy - actual.energy.sumSquaredFullScale) <
                 1.0e-12 * actual.energy.sumSquaredFullScale);
+        const auto finalInterval = readChunk(directory.path(), archive.recovery().chunkCount - 1).intervals.last();
+        QCOMPARE(finalInterval.zFastSquaredFullScale, actual.fastSquaredFullScale);
+        QCOMPARE(finalInterval.zSlowSquaredFullScale, actual.slowSquaredFullScale);
+        QCOMPARE(finalInterval.zFastMaximumSquaredFullScale, actual.fastMaximumSquaredFullScale);
+        QCOMPARE(finalInterval.zSlowMaximumSquaredFullScale, actual.slowMaximumSquaredFullScale);
+        const double calibrationDb = 20 * std::log10(configuration.pascalsPerFullScale / 20e-6);
+        QVERIFY(std::abs(10 * std::log10(finalInterval.zFastSquaredFullScale) + calibrationDb - direct.fastDb) < 1e-12);
     }
 
     void timingUncertaintyAloneDoesNotInventMissingSampleEnergy()
@@ -167,6 +175,9 @@ private slots:
         QVERIFY(std::abs(leq - 93.97940008672037) < 1e-10);
         QVERIFY(chunk.intervals.last().quality & EnergyInterval::GapBefore);
         QVERIFY(chunk.intervals.last().quality & EnergyInterval::DeviceDiscontinuity);
+        QVERIFY(chunk.intervals.first().zTimeResponseAvailable);
+        QVERIFY(!chunk.intervals.last().zTimeResponseAvailable);
+        QCOMPARE(chunk.intervals.last().zFastSquaredFullScale, 0.0);
     }
 
     void bufferedAndCommittedFrontiersAreSeparateAndBounded()
@@ -241,6 +252,7 @@ private slots:
         QCOMPARE(interval.clippedSampleCount, 1);
         QCOMPARE(interval.sumSquaredFullScale, 1.25);
         QCOMPARE(interval.peakFullScale, 1.0);
+        QVERIFY(!interval.zTimeResponseAvailable);
         QVERIFY(!writer.committedInputLevels().levels.valid);
         QVERIFY(std::isnan(writer.committedInputLevels().levels.fastDb));
         QCOMPARE(writer.committedInputLevels().levels.energy.invalidSampleCount, std::size_t(2));
@@ -325,6 +337,7 @@ private slots:
         const auto interval = readChunk(directory.path(), 1).intervals.first();
         QVERIFY(interval.quality & EnergyInterval::ClockUncertain);
         QVERIFY(interval.quality & EnergyInterval::DeviceDiscontinuity);
+        QVERIFY(!interval.zTimeResponseAvailable);
         QVERIFY(!writer.committedInputLevels().levels.valid);
         QCOMPARE(writer.committedInputLevels().levels.energy.sampleCount, std::size_t(2));
     }

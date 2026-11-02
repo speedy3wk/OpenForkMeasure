@@ -29,7 +29,7 @@ public:
     qsizetype bufferedIntervals() const;
     QString lastError() const;
     InputLevelSnapshot bufferedInputLevels() const;
-    // Runtime summary of committed inputs, not time-weighted values stored in schema 1.
+    // Runtime input summary; schema-2 interval states are committed separately.
     InputLevelSnapshot committedInputLevels() const;
 
 private:
