@@ -111,6 +111,7 @@ set(OPENFORKMEASURE_TARGET_SOURCES
     fonts/fonts.qrc
     images.qrc
     shaders/shaders.qrc
+    src/measurement/report/templates.qrc
 )
 
 qt_add_executable(OpenForkMeasure MACOSX_BUNDLE ${OPENFORKMEASURE_TARGET_SOURCES})

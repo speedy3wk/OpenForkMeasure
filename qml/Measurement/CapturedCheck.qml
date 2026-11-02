@@ -37,6 +37,7 @@ Dialog {
         objectName: "capturedCheckScroll"
         anchors.fill: parent
         clip: true
+        contentWidth: availableWidth
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ColumnLayout {
             width: scroll.availableWidth
@@ -132,8 +133,9 @@ Dialog {
                 wrapMode: Text.WordWrap
             }
             GridLayout {
-                Layout.alignment: Qt.AlignRight
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: scroll.availableWidth
                 columns: dialog.width < 480 ? 1 : 2
                 Button {
                     id: cancelAction

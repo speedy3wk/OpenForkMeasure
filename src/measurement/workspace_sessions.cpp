@@ -80,11 +80,15 @@ bool Workspace::migrateSessions()
     });
 }
 
-bool Workspace::loadSessions(QVariantList &sessions)
+bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
 {
     QSqlQuery sessionsQuery(m_database);
-    if (!sessionsQuery.exec("SELECT id,job_id,name,operator,created_utc,profile,state "
-                            "FROM sessions ORDER BY created_utc,rowid"))
+    sessionsQuery.prepare("SELECT id,job_id,name,operator,created_utc,profile,state FROM sessions " +
+                          (sessionId.isEmpty() ? QString() : QString("WHERE id=? ")) +
+                          "ORDER BY created_utc,rowid");
+    if (!sessionId.isEmpty())
+        sessionsQuery.addBindValue(sessionId);
+    if (!sessionsQuery.exec())
         return fail(tr("Cannot read measurement sessions: %1").arg(sessionsQuery.lastError().text()));
     // Validate the check table even when there are no sessions yet.
     QSqlQuery schemaQuery(m_database);

@@ -121,6 +121,46 @@ apply calibration/gain, establish a session recording/post-check lifecycle or
 grant normative acceptance. Archive selection currently uses a local directory
 path; the session recorder and direct guided acquisition remain pending.
 
+### Preparation evidence export (not a completed measurement report)
+
+Each individual preparation now offers **Export preparation evidence**, including
+cancelled preparations. Select German or English, choose an existing local directory,
+and acknowledge the draft-only scope. A new `ofm-preparation-<report UUID>` directory
+contains `report.pdf`, `snapshot.json` and `manifest.json`; existing exports are not
+overwritten. The PDF has A4 pagination, report identity/digest and page numbers.
+It lists the immutable session chain, original profile/source references, every
+retained pre-check revision with correction links, captured observation availability
+and quality counters, and the session-specific journal. Missing pre/post checks,
+measurement time series, uncertainty, corrections and normative assessment are
+explicitly marked; the export never turns an observation into an accepted check.
+Original operator/profile declarations remain in their stored language.
+
+The report snapshot is read from SQLite in one transaction, not assembled from
+mutable QML models. Both PDF and JSON use this same frozen snapshot. The manifest
+binds their exact byte sizes and SHA-256 digests, and an export event records the
+report identity/manifest in the job journal. The complete file set is staged in
+the chosen directory and published by a directory rename; write/render/rename
+errors are surfaced without reporting success. If journal persistence fails,
+only the just-created bundle is removed, with explicit notification if cleanup
+cannot complete. Filesystem publication and SQLite journaling are not one atomic
+transaction: a process/power failure between those steps may leave an intact
+unjournaled bundle. There is no signature, trusted external timestamp, PDF/A or
+accessible-PDF certification, reviewer release, original-audio backup or full
+completed-measurement report yet. Generation currently runs synchronously on the
+UI thread; this preparation-only export is not a recording-time background service.
+
+Report layout lives in the embedded HTML resources under
+`src/measurement/report/templates/`: document, point, check and field templates.
+Keep CSS/markup there and data selection, localization and numeric semantics in
+the C++ renderer. Templates use only named `{{placeholder}}` substitutions and the
+HTML/CSS subset supported by Qt's `QTextDocument`; there is no JavaScript, runtime
+template download or new template-engine dependency. User values are HTML-escaped
+and inserted once, so literal tags and placeholder-like input cannot change the
+template. Missing resources or unknown placeholders stop generation explicitly.
+Tests load the same resource bundle used by the app and check DE/EN output,
+literal-input handling, retained revisions, unavailable captured values,
+manifest integrity, frozen exports and failed-export rollback.
+
 The database is separate from project/autosave files, under the application's
 platform-specific data directory at `soundlevel/workspace.sqlite`. A project
 export does **not** include these drafts. Source UUIDs and a setup snapshot are

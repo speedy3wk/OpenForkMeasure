@@ -136,6 +136,12 @@ Item {
                         }
                     }
                     Button {
+                        objectName: "prepareReport"
+                        text: qsTr("Export preparation evidence")
+                        enabled: measurementWorkspace.ready
+                        onClicked: reportDialog.openFor(sessionFrame.modelData.id)
+                    }
+                    Button {
                         text: qsTr("Cancel preparation")
                         enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
                         onClicked: {
@@ -150,6 +156,10 @@ Item {
 
     CapturedCheck {
         id: capturedDialog
+    }
+
+    PreparationReport {
+        id: reportDialog
     }
 
     Dialog {

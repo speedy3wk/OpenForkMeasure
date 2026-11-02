@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QSqlDatabase>
 #include <QVariantList>
+#include <QUrl>
 #include <functional>
 
 namespace soundlevel {
@@ -42,6 +43,8 @@ public:
     Q_INVOKABLE QVariantMap inspectCapturedPreCheck(const QString &sessionPointId, const QString &directory);
     Q_INVOKABLE bool recordCapturedPreCheck(const QString &sessionPointId, const QString &directory,
                                            const QString &expectedDigest, const QVariantMap &documentation);
+    Q_INVOKABLE QVariantMap exportPreparationReport(const QString &sessionId, const QUrl &directory,
+                                                    const QString &language);
 
 signals:
     void readyChanged();
@@ -56,7 +59,8 @@ private:
     bool appendEvent(const QString &jobId, const QString &kind, const QJsonObject &payload);
     bool requireDraft(const QString &jobId);
     bool migrateSessions();
-    bool loadSessions(QVariantList &sessions);
+    bool loadSessions(QVariantList &sessions, const QString &sessionId = {});
+    bool preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot);
 
     QString m_databasePath;
     QSqlDatabase m_database;

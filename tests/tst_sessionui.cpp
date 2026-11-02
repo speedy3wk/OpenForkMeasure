@@ -117,6 +117,7 @@ private slots:
         QTest::newRow("dark") << QString("Dark") << 760 << 0;
         QTest::newRow("narrow") << QString("Light") << 400 << 0;
         QTest::newRow("large-font") << QString("Light") << 400 << 28;
+        QTest::newRow("very-large-font") << QString("Light") << 400 << 48;
     }
 
     void preparingAndDocumentingAnExternalCheck()
@@ -250,7 +251,12 @@ private slots:
         const auto topLeft = saveButton->mapToScene(QPointF(0, 0));
         QVERIFY(topLeft.x() >= 0);
         QVERIFY(topLeft.y() >= 0);
-        QVERIFY(topLeft.x() + saveButton->width() <= window->width());
+        QVERIFY2(topLeft.x() + saveButton->width() <= window->width(),
+                 qPrintable(QString("x=%1 width=%2 window=%3 grid=%4 column=%5 scroll=%6")
+                     .arg(topLeft.x()).arg(saveButton->width()).arg(window->width())
+                     .arg(saveButton->parentItem()->width())
+                     .arg(saveButton->parentItem()->parentItem()->width())
+                     .arg(find("capturedCheckScroll")->property("availableWidth").toDouble())));
         QVERIFY(topLeft.y() + saveButton->height() <= window->height());
         const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshotDirectory.isEmpty()) {
@@ -269,6 +275,36 @@ private slots:
         QVERIFY(find("capturedArchivePath")->setProperty("text", directory.filePath("different")));
         QVERIFY(find("confirmCapturedMeasurement")->setProperty("checked", true));
         QVERIFY(!find("saveCapturedCheck")->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("capturedCheckDialog"), "close"));
+        QTRY_VERIFY(!find("capturedCheckDialog")->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("prepareReport"), "clicked"));
+        QTRY_VERIFY(find("preparationReportDialog")->property("visible").toBool());
+        QVERIFY(!find("exportPreparationReport")->property("enabled").toBool());
+        QVERIFY(find("preparationReportDialog")->setProperty("destination", QUrl::fromLocalFile(directory.path())));
+        QVERIFY(find("preparationReportLanguage")->setProperty("currentIndex", 1));
+        QVERIFY(!find("exportPreparationReport")->property("enabled").toBool());
+        QVERIFY(find("confirmPreparationReport")->setProperty("checked", true));
+        QTRY_VERIFY(find("exportPreparationReport")->property("enabled").toBool());
+        QTRY_COMPARE(find("preparationReportDialog")->property("opacity").toDouble(), 1.0);
+        auto *reportFlickable = qvariant_cast<QObject *>(find("preparationReportScroll")->property("contentItem"));
+        QVERIFY(reportFlickable);
+        QVERIFY(reportFlickable->setProperty("contentY", reportFlickable->property("contentHeight").toDouble() -
+                                                       reportFlickable->property("height").toDouble()));
+        QTest::qWait(100);
+        auto *exportButton = qobject_cast<QQuickItem *>(find("exportPreparationReport"));
+        QVERIFY(exportButton);
+        const auto reportButtonOrigin = exportButton->mapToScene(QPointF(0, 0));
+        QVERIFY(reportButtonOrigin.x() >= 0);
+        QVERIFY(reportButtonOrigin.y() >= 0);
+        QVERIFY(reportButtonOrigin.x() + exportButton->width() <= window->width());
+        QVERIFY(reportButtonOrigin.y() + exportButton->height() <= window->height());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          exportButton->mapToScene(QPointF(exportButton->width() / 2, exportButton->height() / 2)).toPoint());
+        QTRY_VERIFY(find("preparationReportResult")->property("visible").toBool());
+        const auto exportResult = find("preparationReportDialog")->property("exportResult").toMap();
+        QVERIFY(!exportResult.value("reportId").toString().isEmpty());
+        QVERIFY(QFileInfo::exists(exportResult.value("pdf").toUrl().toLocalFile()));
+        QVERIFY(!find("exportPreparationReport")->property("enabled").toBool());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 };

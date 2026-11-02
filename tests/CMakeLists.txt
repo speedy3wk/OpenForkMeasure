@@ -43,22 +43,28 @@ target_link_libraries(tst_fieldcheckaccumulator PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_soundlevelworkspace
     tst_soundlevelworkspace.cpp
+    ../src/measurement/report/templates.qrc
     ../src/measurement/workspace.cpp
     ../src/measurement/workspace_sessions.cpp
     ../src/measurement/workspace_capturedchecks.cpp
+    ../src/measurement/workspace_reports.cpp
+    ../src/measurement/report/preparationreport.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
     ../src/measurement/dsp/fieldcheckaccumulator.cpp
     ../src/measurement/dsp/energyaccumulator.cpp
     ../src/measurement/workspace.h
 )
 target_include_directories(tst_soundlevelworkspace PRIVATE ../src)
-target_link_libraries(tst_soundlevelworkspace PRIVATE Qt6::Core Qt6::Sql Qt6::Test)
+target_link_libraries(tst_soundlevelworkspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
 add_executable(tst_sessionui
     tst_sessionui.cpp
+    ../src/measurement/report/templates.qrc
     ../src/measurement/workspace.cpp
     ../src/measurement/workspace_sessions.cpp
     ../src/measurement/workspace_capturedchecks.cpp
+    ../src/measurement/workspace_reports.cpp
+    ../src/measurement/report/preparationreport.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
     ../src/measurement/dsp/fieldcheckaccumulator.cpp
     ../src/measurement/dsp/energyaccumulator.cpp
@@ -73,6 +79,21 @@ target_compile_definitions(tst_sessionui PRIVATE
     SOUNDLEVEL_QML_DIRECTORY="${PROJECT_SOURCE_DIR}/qml/Measurement/"
 )
 target_link_libraries(tst_sessionui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Sql Qt6::Test)
+
+add_executable(tst_preparationreport
+    tst_preparationreport.cpp
+    ../src/measurement/workspace.cpp
+    ../src/measurement/workspace_sessions.cpp
+    ../src/measurement/workspace_capturedchecks.cpp
+    ../src/measurement/workspace_reports.cpp
+    ../src/measurement/storage/timeseriesarchive.cpp
+    ../src/measurement/dsp/fieldcheckaccumulator.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/measurement/report/preparationreport.cpp
+    ../src/measurement/report/templates.qrc
+)
+target_include_directories(tst_preparationreport PRIVATE ../src)
+target_link_libraries(tst_preparationreport PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
 add_executable(tst_timeseriesarchive
     tst_timeseriesarchive.cpp
@@ -155,7 +176,7 @@ target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter
-    tst_sourcecapture tst_inputstreamregistry tst_measurementworker tst_workerclient
+    tst_sourcecapture tst_inputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport
 )
 add_custom_target(OpenForkMeasureTests DEPENDS ${OPENFORKMEASURE_TEST_TARGETS})
 
@@ -179,9 +200,11 @@ add_test(NAME sourcecapture COMMAND tst_sourcecapture)
 add_test(NAME inputstreamregistry COMMAND tst_inputstreamregistry)
 add_test(NAME measurementworker COMMAND tst_measurementworker)
 add_test(NAME workerclient COMMAND tst_workerclient)
+add_test(NAME preparationreport COMMAND tst_preparationreport)
 set_tests_properties(sessionui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
+set_tests_properties(preparationreport PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 if(WIN32)
     # Keep Qt Test diagnostics in CTest pipes rather than the Windows debugger.

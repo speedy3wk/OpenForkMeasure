@@ -4,6 +4,7 @@
         <file alias="Measurement/Workspace.qml">qml/Measurement/Workspace.qml</file>
         <file alias="Measurement/Sessions.qml">qml/Measurement/Sessions.qml</file>
         <file alias="Measurement/CapturedCheck.qml">qml/Measurement/CapturedCheck.qml</file>
+        <file alias="Measurement/PreparationReport.qml">qml/Measurement/PreparationReport.qml</file>
         <file alias="Measurement/Companion.qml">qml/Measurement/Companion.qml</file>
         <file alias="Generator.qml">qml/Generator.qml</file>
         <file alias="source/Measurement.qml">qml/source/Measurement.qml</file>
