@@ -104,6 +104,9 @@ target_link_libraries(tst_blockenergywriter PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_sourcecapture
     tst_sourcecapture.cpp
+    ../src/audio/inputstreamregistry.cpp
+    ../src/audio/stream.cpp
+    ../src/audio/format.cpp
     ../src/inputdevice.cpp
     ../src/inputdevice.h
     ../src/measurement/capture/sourcecapture.cpp
@@ -117,6 +120,16 @@ add_executable(tst_sourcecapture
 )
 target_include_directories(tst_sourcecapture PRIVATE ../src)
 target_link_libraries(tst_sourcecapture PRIVATE Qt6::Core Qt6::Test)
+
+add_executable(tst_inputstreamregistry
+    tst_inputstreamregistry.cpp
+    ../src/audio/inputstreamregistry.cpp
+    ../src/audio/stream.cpp
+    ../src/audio/format.cpp
+    ../src/inputdevice.cpp
+)
+target_include_directories(tst_inputstreamregistry PRIVATE ../src)
+target_link_libraries(tst_inputstreamregistry PRIVATE Qt6::Core Qt6::Test)
 if(APPLE AND NOT IOS)
     target_link_libraries(tst_sourcecapture PRIVATE "-framework CoreAudio")
 endif()
@@ -142,7 +155,7 @@ target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter
-    tst_sourcecapture tst_measurementworker tst_workerclient
+    tst_sourcecapture tst_inputstreamregistry tst_measurementworker tst_workerclient
 )
 add_custom_target(OpenForkMeasureTests DEPENDS ${OPENFORKMEASURE_TEST_TARGETS})
 
@@ -163,6 +176,7 @@ add_test(NAME timeseriesarchive COMMAND tst_timeseriesarchive)
 add_test(NAME sampleblockqueue COMMAND tst_sampleblockqueue)
 add_test(NAME blockenergywriter COMMAND tst_blockenergywriter)
 add_test(NAME sourcecapture COMMAND tst_sourcecapture)
+add_test(NAME inputstreamregistry COMMAND tst_inputstreamregistry)
 add_test(NAME measurementworker COMMAND tst_measurementworker)
 add_test(NAME workerclient COMMAND tst_workerclient)
 set_tests_properties(sessionui PROPERTIES

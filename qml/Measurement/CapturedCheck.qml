@@ -143,7 +143,7 @@ Dialog {
                     contentItem: Label {
                         text: cancelAction.text
                         font: cancelAction.font
-                        wrapMode: Text.WordWrap
+                        wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
@@ -158,7 +158,7 @@ Dialog {
                     contentItem: Label {
                         text: saveAction.text
                         font: saveAction.font
-                        wrapMode: Text.WordWrap
+                        wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }

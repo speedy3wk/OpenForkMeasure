@@ -17,6 +17,7 @@
  */
 #include "client.h"
 #include "deviceinfo.h"
+#include "inputdevice.h"
 #include <QtCore>
 
 #ifdef Q_OS_MACOS
@@ -218,13 +219,15 @@ Format Client::deviceInputFormat(const DeviceInfo::Id &id) const
     return targetPlugin->deviceFormat(id, Plugin::Direction::Input);
 }
 
-Stream *Client::openInput(const DeviceInfo::Id &id, QIODevice *source, const Format &format)
+Stream *Client::openInput(const DeviceInfo::Id &id, InputDevice *source, const Format &format)
 {
     auto targetPlugin = pluginForDevice(id);
     if (!targetPlugin) {
         return nullptr;
     }
-    return targetPlugin->open(id, Plugin::Direction::Input, format, source);
+    return m_inputs.open(id, source, format, [targetPlugin, id](InputDevice *endpoint, const Format &requested) {
+        return targetPlugin->open(id, Plugin::Direction::Input, requested, endpoint);
+    });
 }
 
 } // namespace audio

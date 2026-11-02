@@ -132,7 +132,10 @@ Measurement::Measurement(QObject *parent) : Abstract::Source(parent), Meta::Meas
 }
 Measurement::~Measurement()
 {
-    this->setActive(false);
+    if (active())
+        setActive(false);
+    else
+        updateAudio();
 
     m_timerThread.quit();
     m_timerThread.wait();
@@ -852,6 +855,8 @@ void Measurement::updateAudio()
             std::lock_guard<std::mutex> guard(m_dataMutex);
             m_audioStream = audioStream;
         }
+        if (sampleRate() != audioStream->format().sampleRate)
+            onSampleRateChanged();
         emit audioFormatChanged();
     }
 }

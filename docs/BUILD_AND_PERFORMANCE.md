@@ -191,8 +191,50 @@ offset, frequency calibration, acoustic pre/post checks and location correction
 must not be treated as interchangeable adjustments or applied twice.
 
 The current DSP/queue/archive components and source attachment are building
-blocks. The workspace/session consumer, shared-device ownership and captured
-calibration workflow are still pending. No UI acquisition start is available.
+blocks. The workspace/session recording consumer, worker ownership migration and
+guided capture/calibration workflow are still pending. Desktop Measurements now
+share a native input per device ID, as described below. No UI acquisition start
+is available.
+
+### Shared native input ownership
+
+The existing `audio::Client::openInput` now routes local Measurements through
+`InputStreamRegistry`, not directly into repeated plugin opens. Compatible
+subscriptions with the same existing device ID receive distinct logical
+`audio::Stream` handles from one native plugin stream. The original interleaved
+Float32 bytes and all available native timing/quality flags reach each existing
+`InputDevice`; each Measurement still applies its own established channel/FFT
+analysis and offers its existing raw archive subscriptions.
+
+Logical close is idempotent and removes only that subscriber. Closing a handle
+waits for in-flight packet fanout, so its endpoint may then be destroyed safely.
+Endpoints and logical handles must be opened/closed on the owner's thread, and
+each endpoint's handle must be closed before its endpoint is destroyed.
+The last removal schedules native shutdown on the owner event loop; immediate
+compatible source reconfiguration can rejoin without reopening the device.
+The native endpoint remains alive until the backend actually destroys its stream,
+including asynchronous WASAPI shutdown. A new subscription while shutdown is
+still pending fails explicitly; it never creates a competing native stream.
+Incompatible rate/channel requests and duplicate endpoints also fail explicitly
+without disturbing existing inputs. There is no implicit resampling or channel
+remapping. Actual backend rate, channel count and buffering depth are preserved.
+
+Rate-change notifications reach every logical stream. Delivery is paused across
+a native-thread rate change until subscribers have received the new format, so
+no packet is intentionally delivered under their old rate. Existing source
+attachments terminate on that notification, rather than claiming continuity
+across reconfiguration. Native input disappearance closes all subscribers and
+is logged. Different device IDs remain independent; aliases referring to the
+same hardware through different driver/plugin IDs are not detected.
+
+Tests cover one-open/eight-subscriber fanout, exact timing/bytes, separate
+devices, independent/idempotent stop, actual rate/depth, incompatible formats,
+same-turn reattachment, asynchronous shutdown, native loss, cross-thread rate
+changes and concurrent packet delivery/endpoint destruction. They use injected
+native streams, not physical hardware. The registry still lives in the desktop:
+this is not the planned worker-owner migration, UI-stall isolation, realtime
+certification or long-duration acceptance. Legacy callback fanout is serial
+and uses synchronization.
 
 ### Existing Measurement source attachment
 
@@ -246,8 +288,8 @@ archive continues to flag clock uncertainty when UTC is missing.
 The source path still uses synchronization; this is not a
 lock-free/native-callback realtime certification. The attachment is currently a
 C++ integration API, **not an enabled session recorder**. The worker does not
-open inputs. Multiple existing desktop Measurements can still independently
-open the same device: shared-device ownership and worker migration remain
+open inputs. Desktop Measurements now share compatible device inputs through
+the registry above. Worker migration and session lifecycle integration remain
 required before enabling the planned recording UI.
 
 Tests pass the existing `InputDevice` byte callback through the attachment and

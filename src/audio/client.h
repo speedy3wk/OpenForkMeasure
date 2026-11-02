@@ -24,6 +24,9 @@
 #include <QSharedPointer>
 
 #include "plugin.h"
+#include "inputstreamregistry.h"
+
+class InputDevice;
 
 namespace audio {
 
@@ -48,7 +51,7 @@ public:
     Stream *openOutput(const DeviceInfo::Id &id, QIODevice *source, const Format &format);
 
     Format deviceInputFormat(const DeviceInfo::Id &id) const;
-    Stream *openInput(const DeviceInfo::Id &id, QIODevice *source, const Format &format);
+    Stream *openInput(const DeviceInfo::Id &id, InputDevice *source, const Format &format);
 
 private:
     explicit Client();
@@ -60,6 +63,7 @@ private:
     static QSharedPointer<Client> m_instance;
     QList<QSharedPointer<Plugin>> m_plugins;
     DeviceInfo::List m_deviceList;
+    InputStreamRegistry m_inputs;
 
 signals:
     void deviceListChanged();

@@ -14,6 +14,8 @@
 #include <thread>
 
 #include "inputdevice.h"
+#include "audio/inputstreamregistry.h"
+#include "audio/stream.h"
 #include "measurement/capture/sourcecapture.h"
 #include "measurement/capture/blockenergywriter.h"
 #include "measurement/capture/sourcearchiveconsumer.h"
@@ -46,6 +48,86 @@ class SourceCaptureTest : public QObject
     Q_OBJECT
 
 private slots:
+    void distinctMeasurementSourcesArchiveTheSameNativeInput()
+    {
+        QTemporaryDir directory;
+        InputDevice firstInput(nullptr), secondInput(nullptr);
+        SourceCaptureGroup firstGroup, secondGroup;
+        InputDevice *nativeInput = nullptr;
+        int opens = 0, closes = 0;
+        audio::InputStreamRegistry registry;
+        const auto open = [&](InputDevice *endpoint, const audio::Format &format) {
+            ++opens;
+            nativeInput = endpoint;
+            endpoint->open(QIODevice::WriteOnly);
+            auto *stream = new audio::Stream(format);
+            connect(stream, &audio::Stream::closeMe, stream, [&, endpoint, stream]() {
+                ++closes;
+                endpoint->close();
+                delete stream;
+            });
+            return stream;
+        };
+        auto *firstStream = registry.open("same-device", &firstInput, inputFormat(), open);
+        auto *secondStream = registry.open("same-device", &secondInput, inputFormat(), open);
+        QVERIFY(firstStream);
+        QVERIFY(secondStream);
+        QCOMPARE(opens, 1);
+        const auto firstId = QUuid::createUuid(), secondId = QUuid::createUuid();
+        const QJsonObject firstSnapshot{{"gain", 12}, {"dataChanel", 0}, {"deviceId", "same-device"}};
+        const QJsonObject secondSnapshot{{"gain", -6}, {"dataChanel", 1}, {"deviceId", "same-device"}};
+        auto firstCapture = firstGroup.begin(firstId, firstSnapshot, firstStream->format(), 0, 2, 4);
+        auto secondCapture = secondGroup.begin(secondId, secondSnapshot, secondStream->format(), 1, 2, 4);
+        firstInput.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &timing) {
+            firstGroup.accept(bytes, count, timing);
+        });
+        secondInput.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &timing) {
+            secondGroup.accept(bytes, count, timing);
+        });
+        QByteArray firstAnalysis, secondAnalysis;
+        firstInput.setCallback([&](const char *bytes, qint64 count) { firstAnalysis.append(bytes, count); });
+        secondInput.setCallback([&](const char *bytes, qint64 count) { secondAnalysis.append(bytes, count); });
+        TimeSeriesArchive firstArchive(directory.filePath("first"), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        TimeSeriesArchive secondArchive(directory.filePath("second"), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        QVERIFY(firstArchive.open());
+        QVERIFY(secondArchive.open());
+        SourceArchiveConsumer firstConsumer(firstCapture, firstArchive);
+        SourceArchiveConsumer secondConsumer(secondCapture, secondArchive);
+        const float samples[] = {0.25f, 0.5f, -0.5f, -0.25f};
+        const QByteArray bytes(reinterpret_cast<const char *>(samples), sizeof(samples));
+        auto timing = audio::wasapiInputTiming(100, 1000000, false, false);
+        QCOMPARE(nativeInput->writePacket(bytes.constData(), bytes.size(), timing), qint64(bytes.size()));
+        QVERIFY(firstGroup.end(firstCapture));
+        firstStream->close();
+        QVERIFY(firstConsumer.drain());
+        QVERIFY(firstConsumer.status().inputComplete);
+        timing.devicePosition += 2;
+        QCOMPARE(nativeInput->writePacket(bytes.constData(), bytes.size(), timing), qint64(bytes.size()));
+        QVERIFY(secondGroup.end(secondCapture));
+        QVERIFY(secondConsumer.drain());
+        QVERIFY(secondConsumer.status().inputComplete);
+        QCOMPARE(firstAnalysis, bytes);
+        QCOMPARE(secondAnalysis, bytes + bytes);
+        QCOMPARE(firstArchive.sourceStart()->sourceId, firstId);
+        QCOMPARE(secondArchive.sourceStart()->sourceId, secondId);
+        QCOMPARE(firstArchive.sourceStart()->sourceSnapshot, firstSnapshot);
+        QCOMPARE(secondArchive.sourceStart()->sourceSnapshot, secondSnapshot);
+        QCOMPARE(firstConsumer.status().committedLevels.levels.energy.sumSquaredFullScale, 0.3125);
+        QCOMPARE(secondConsumer.status().committedLevels.levels.energy.sumSquaredFullScale, 0.625);
+        QCOMPARE(firstArchive.recovery().nextSample, quint64(2));
+        QCOMPARE(secondArchive.recovery().nextSample, quint64(4));
+        TimeSeriesChunk firstChunk, secondChunk;
+        QString error;
+        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("first/00000000000000000000.ofmts"), firstChunk, error));
+        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("second/00000000000000000000.ofmts"), secondChunk, error));
+        QCOMPARE(firstChunk.intervals.first().monotonicStartNs, timing.monotonicStartNs);
+        QCOMPARE(secondChunk.intervals.first().monotonicStartNs, timing.monotonicStartNs);
+        QCOMPARE(closes, 0);
+        secondStream->close();
+        QTRY_COMPARE(closes, 1);
+        QCOMPARE(opens, 1);
+    }
+
     void parallelSourceAttachmentsKeepAnalysisAndArchiveJobsIndependent()
     {
         QTemporaryDir directory;

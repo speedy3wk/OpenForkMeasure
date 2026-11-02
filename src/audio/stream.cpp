@@ -26,7 +26,8 @@ Stream::Stream(const Format &format) : QObject(), m_active(true), m_depth(2)
 
 void Stream::close()
 {
-    m_active = false;
+    if (!m_active.exchange(false))
+        return;
     emit closeMe();
 }
 
