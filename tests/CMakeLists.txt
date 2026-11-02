@@ -83,6 +83,20 @@ add_executable(tst_blockenergywriter
 target_include_directories(tst_blockenergywriter PRIVATE ../src)
 target_link_libraries(tst_blockenergywriter PRIVATE Qt6::Core Qt6::Test)
 
+add_executable(tst_sourcecapture
+    tst_sourcecapture.cpp
+    ../src/inputdevice.cpp
+    ../src/inputdevice.h
+    ../src/measurement/capture/sourcecapture.cpp
+    ../src/measurement/capture/sampleblockqueue.cpp
+    ../src/measurement/capture/blockenergywriter.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/measurement/dsp/zleveldetector.cpp
+    ../src/measurement/storage/timeseriesarchive.cpp
+)
+target_include_directories(tst_sourcecapture PRIVATE ../src)
+target_link_libraries(tst_sourcecapture PRIVATE Qt6::Core Qt6::Test)
+
 add_executable(tst_measurementworker
     tst_measurementworker.cpp
     ../src/measurement/worker/workerserver.cpp
@@ -102,7 +116,7 @@ target_include_directories(tst_workerclient PRIVATE ../src)
 target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
-    foreach(test_target tst_math tst_energyaccumulator tst_zleveldetector tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_measurementworker tst_workerclient)
+    foreach(test_target tst_math tst_energyaccumulator tst_zleveldetector tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_sourcecapture tst_measurementworker tst_workerclient)
         target_compile_options(${test_target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(${test_target} PRIVATE -fsanitize=address,undefined)
     endforeach()
@@ -116,6 +130,7 @@ add_test(NAME sessionui COMMAND tst_sessionui)
 add_test(NAME timeseriesarchive COMMAND tst_timeseriesarchive)
 add_test(NAME sampleblockqueue COMMAND tst_sampleblockqueue)
 add_test(NAME blockenergywriter COMMAND tst_blockenergywriter)
+add_test(NAME sourcecapture COMMAND tst_sourcecapture)
 add_test(NAME measurementworker COMMAND tst_measurementworker)
 add_test(NAME workerclient COMMAND tst_workerclient)
 set_tests_properties(sessionui PROPERTIES

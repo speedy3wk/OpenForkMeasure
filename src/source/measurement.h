@@ -39,6 +39,7 @@
 #include "math/filter.h"
 #include "common/settings.h"
 #include "container/circular.h"
+#include "measurement/capture/sourcecapture.h"
 
 class Measurement : public Abstract::Source, public Meta::Measurement
 {
@@ -124,6 +125,9 @@ public:
 
     Q_INVOKABLE void applyAutoGain(const float reference) override;
     Q_INVOKABLE void destroy() override final;
+    std::shared_ptr<soundlevel::SourceCapture> beginSourceCapture(
+        std::size_t maximumFramesPerBlock = 8192, std::size_t capacity = 64);
+    void endSourceCapture();
 
 public slots:
     void transform();
@@ -148,6 +152,10 @@ private:
 
     audio::DeviceInfo::Id m_deviceId;
     audio::Stream *m_audioStream;
+    std::shared_ptr<soundlevel::SourceCapture> m_sourceCapture;
+    std::mutex m_sourceCaptureMutex;
+    void captureSourceData(const char *data, qint64 len);
+    void invalidateSourceCapture();
 
     Settings *m_settings;
     Mode m_currentMode;

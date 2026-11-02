@@ -109,7 +109,8 @@ selects an existing Measurement UUID and snapshots its configuration. That
 reference alone does **not** connect samples or create a recorder.
 
 The integration path is the existing `audio::Client::openInput` ->
-`InputDevice` -> `Measurement::writeData` flow. Analysis and logging must share
+`InputDevice` -> `Measurement::writeData` flow. A C++ source-capture attachment
+now taps that existing input callback, as described below. Analysis and logging must share
 one native input owner, including after moving ownership to the companion.
 Do not enable an independent companion input while the desktop still owns
 that same capture. Native timestamps, bounded handoff, format/chain changes
@@ -126,9 +127,55 @@ unless a deliberate, tested change is exposed. Source gain, reference-channel
 offset, frequency calibration, acoustic pre/post checks and location correction
 must not be treated as interchangeable adjustments or applied twice.
 
-The current DSP/queue/archive components are tested building blocks. Their
-hardware source connection, shared-device ownership and captured calibration
-workflow are still pending. No UI acquisition start is available.
+The current DSP/queue/archive components and source attachment are building
+blocks. The workspace/session consumer, shared-device ownership and captured
+calibration workflow are still pending. No UI acquisition start is available.
+
+### Existing Measurement source attachment
+
+`Measurement::beginSourceCapture()` attaches a bounded raw Float32 queue to an
+already active physical input channel of that same Measurement. It does not call
+`openInput`, reopen a device or start the companion. A duplicate running
+attachment, inactive input or synthetic generator-loopback channel is rejected.
+The handle snapshots the source UUID, existing source configuration, native
+format and selected channel. Queue configuration is validated before use.
+
+The existing `InputDevice` callback copies the unchanged multichannel bytes
+before invoking the original analysis path. The source's gain, reference offset,
+polarity, filters and frequency calibration are not applied to these raw copies.
+The source snapshot records their settings; the future calibrated consumer must
+explicitly define which transformations apply and must not apply them twice.
+Stopping the capture leaves analysis/input running. Existing FFT reset behavior
+remains separate: skipping analysis during an average reset does not skip the
+raw capture attachment.
+
+The source owns the producer lifetime; a consumer may retain its shared handle
+and drain already queued originals after stop. Gain, offset, channel, polarity,
+input-filter or calibration changes terminate the attachment as `SourceChanged`,
+as do input replacement, format notification, input errors, deactivation and
+source destruction. A new attachment requires a new snapshot; ended handles
+cannot silently restart. Queue overflow remains explicit through sample indices,
+rejection flags and loss counters. Malformed/partial-frame input terminates
+capture rather than pretending it contains complete frames.
+
+This legacy QIODevice input path does not carry native timestamps. Attached
+blocks therefore have no valid timestamp flags, and the archive marks their
+clock uncertainty. The source path still uses synchronization; this is not a
+lock-free/native-callback realtime certification. The attachment is currently a
+C++ integration API, **not an enabled session recorder**. The worker does not
+open inputs. Multiple existing desktop Measurements can still independently
+open the same device: shared-device ownership and worker migration remain
+required before enabling the planned recording UI.
+
+Tests pass the existing `InputDevice` byte callback through the attachment and
+channel/archive consumer, checking unchanged analysis bytes, channel energy,
+gain non-application, unaligned buffers, overflow accounting, immutable source
+identity, closure/drain behavior and concurrent production/consumption. These
+tests use synthetic bytes, not a physical Measurement/driver fixture.
+The native Metal app was also launched with the existing Measurement source:
+Numeric A/C/Leq displays continued updating and the sound-level workspace stayed
+disconnected. Normal application shutdown completed. This smoke check does not
+exercise a running source-capture attachment or certify native capture lifetime.
 
 ### Sample-continuous Z time response
 

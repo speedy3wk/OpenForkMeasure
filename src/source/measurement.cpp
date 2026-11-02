@@ -114,6 +114,18 @@ Measurement::Measurement(QObject *parent) : Abstract::Source(parent), Meta::Meas
     connect(this, &Measurement::windowFunctionTypeChanged, this, &Measurement::updateWindowFunction);
     connect(this, &Measurement::filtersFrequencyChanged, this, &Measurement::updateFilterFrequency);
     connect(this, &Measurement::inputFilterChanged, this, &Measurement::applyInputFilters);
+    const auto sourceChanged = [this]() {
+        invalidateSourceCapture();
+    };
+    connect(this, &Measurement::gainChanged, this, sourceChanged, Qt::DirectConnection);
+    connect(this, &Measurement::offsetChanged, this, sourceChanged, Qt::DirectConnection);
+    connect(this, &Measurement::dataChanelChanged, this, sourceChanged, Qt::DirectConnection);
+    connect(this, &Measurement::referenceChanelChanged, this, sourceChanged, Qt::DirectConnection);
+    connect(this, &Measurement::polarityChanged, this, sourceChanged, Qt::DirectConnection);
+    connect(this, &Measurement::inputFilterChanged, this, sourceChanged, Qt::DirectConnection);
+    connect(this, &Measurement::calibrationChanged, this, sourceChanged, Qt::DirectConnection);
+    connect(this, &Measurement::calibrationLoadedChanged, this, sourceChanged, Qt::DirectConnection);
+    connect(this, &Measurement::sampleRateChanged, this, sourceChanged, Qt::DirectConnection);
 
     m_timerThread.start();
     this->setActive(true);
@@ -161,6 +173,7 @@ QJsonObject Measurement::toJSON() const noexcept
 }
 void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
 {
+    invalidateSourceCapture();
     Abstract::Source::fromJSON(data, list);
 
     auto castUInt = [](const QJsonValue & value, unsigned int defaultValue = 0) {
@@ -333,6 +346,7 @@ void Measurement::applyInputFilters()
 void Measurement::onSampleRateChanged()
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
+    invalidateSourceCapture();
     auto *audioStream = m_audioStream;
     if (audioStream) {
         setSampleRate(audioStream->format().sampleRate);
@@ -402,6 +416,7 @@ void Measurement::setActive(bool newActive)
 }
 void Measurement::setError()
 {
+    invalidateSourceCapture();
     Abstract::Source::setActive(false);
     m_error = true;
     m_levelMeters.reset();
@@ -463,12 +478,16 @@ void Measurement::updateWindowFunction()
 }
 void Measurement::writeData(const char *data, qint64 len)
 {
-    if (m_onReset.load()) {
+    if (m_onReset.load())
         return;
-    }
     std::lock_guard<std::mutex> guard(m_dataMutex);
     auto *audioStream = m_audioStream;
     if (!audioStream || !active()) {
+        return;
+    }
+    if (!data || len <= 0 || audioStream->format().channelCount == 0 ||
+        quint64(len) % (quint64(audioStream->format().channelCount) * sizeof(float)) != 0) {
+        qWarning() << "Ignoring malformed Measurement input: expected complete interleaved Float32 frames.";
         return;
     }
     float sample;
@@ -794,6 +813,7 @@ void Measurement::updateAudio()
         std::lock_guard<std::mutex> guard(m_dataMutex);
         oldStream = m_audioStream;
         m_audioStream = nullptr;
+        invalidateSourceCapture();
     }
 
     if (oldStream) {
@@ -807,6 +827,7 @@ void Measurement::updateAudio()
         audio::Format format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
         setSampleRate(format.sampleRate);
         m_input.setCallback([this](const char *buffer, qint64 size) {
+            captureSourceData(buffer, size);
             writeData(buffer, size);
         });
         auto *audioStream = audio::Client::getInstance()->openInput(m_deviceId, &m_input, format);
@@ -814,7 +835,17 @@ void Measurement::updateAudio()
             setError();
             return;
         }
+        connect(audioStream, &audio::Stream::sampleRateChanged, this, [this]() {
+            invalidateSourceCapture();
+        }, Qt::DirectConnection);
         connect(audioStream, &audio::Stream::sampleRateChanged, this, &Measurement::onSampleRateChanged);
+        connect(audioStream, &QObject::destroyed, this, [this, audioStream]() {
+            std::lock_guard<std::mutex> guard(m_dataMutex);
+            if (m_audioStream == audioStream) {
+                m_audioStream = nullptr;
+                invalidateSourceCapture();
+            }
+        });
         {
             std::lock_guard<std::mutex> guard(m_dataMutex);
             m_audioStream = audioStream;
@@ -822,6 +853,47 @@ void Measurement::updateAudio()
         emit audioFormatChanged();
     }
 }
+std::shared_ptr<soundlevel::SourceCapture> Measurement::beginSourceCapture(
+    std::size_t maximumFramesPerBlock, std::size_t capacity)
+{
+    if (QThread::currentThread() != thread()) {
+        qWarning() << "Source capture must be attached from the Measurement object's thread.";
+        return {};
+    }
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    std::lock_guard<std::mutex> captureGuard(m_sourceCaptureMutex);
+    if (!active() || !m_audioStream || !m_audioStream->active() ||
+        dataChanel() >= m_audioStream->format().channelCount ||
+        (m_sourceCapture && m_sourceCapture->state() == soundlevel::SourceCapture::State::Running)) {
+        qWarning() << "Cannot attach source capture: an active physical input channel and no existing capture are required.";
+        return {};
+    }
+    m_sourceCapture = std::make_shared<soundlevel::SourceCapture>(
+        uuid(), toJSON(), m_audioStream->format(), dataChanel(), maximumFramesPerBlock, capacity);
+    return m_sourceCapture;
+}
+
+void Measurement::endSourceCapture()
+{
+    std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
+    if (m_sourceCapture)
+        m_sourceCapture->finish(soundlevel::SourceCapture::State::Stopped);
+}
+
+void Measurement::captureSourceData(const char *data, qint64 len)
+{
+    std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
+    if (m_sourceCapture)
+        m_sourceCapture->accept(data, len);
+}
+
+void Measurement::invalidateSourceCapture()
+{
+    std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
+    if (m_sourceCapture)
+        m_sourceCapture->finish(soundlevel::SourceCapture::State::SourceChanged);
+}
+
 void Measurement::checkChannels()
 {
     audio::Format format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);

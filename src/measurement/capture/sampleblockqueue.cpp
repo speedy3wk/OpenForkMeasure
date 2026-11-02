@@ -56,7 +56,13 @@ SampleBlockQueue::PushResult SampleBlockQueue::pushSilence(std::size_t frames,
     return enqueue(nullptr, frames, timing, true);
 }
 
-SampleBlockQueue::PushResult SampleBlockQueue::enqueue(const float *samples, std::size_t frames,
+SampleBlockQueue::PushResult SampleBlockQueue::pushBytes(const char *samples, std::size_t frames,
+                                                       const SampleTiming &timing) noexcept
+{
+    return enqueue(samples, frames, timing, false);
+}
+
+SampleBlockQueue::PushResult SampleBlockQueue::enqueue(const void *samples, std::size_t frames,
                                                      const SampleTiming &timing, bool silence) noexcept
 {
     if (m_counterOverflow.load(std::memory_order_relaxed))

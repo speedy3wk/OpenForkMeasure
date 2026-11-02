@@ -1,0 +1,40 @@
+#pragma once
+
+#include "sampleblockqueue.h"
+#include "audio/format.h"
+
+#include <QJsonObject>
+#include <QUuid>
+
+namespace soundlevel {
+
+// Producer operations require the source's existing input mutex.
+// The consumer owns its shared handle and may drain queued blocks after closure.
+class SourceCapture
+{
+public:
+    enum class State { Running, Stopped, SourceChanged, InvalidInput, CounterOverflow };
+
+    SourceCapture(const QUuid &sourceId, const QJsonObject &sourceSnapshot, const audio::Format &format,
+                  unsigned int channel, std::size_t maximumFramesPerBlock, std::size_t capacity);
+
+    void accept(const char *bytes, qint64 byteCount) noexcept;
+    void finish(State reason) noexcept;
+    bool tryPop(SampleBlock &block);
+    SampleQueueStatistics statistics() const noexcept;
+    State state() const noexcept;
+    QUuid sourceId() const;
+    QJsonObject sourceSnapshot() const;
+    audio::Format format() const;
+    unsigned int channel() const;
+
+private:
+    const QUuid m_sourceId;
+    const QJsonObject m_snapshot;
+    const audio::Format m_format;
+    const unsigned int m_channel;
+    SampleBlockQueue m_queue;
+    std::atomic<State> m_state{State::Running};
+};
+
+} // namespace soundlevel

@@ -53,6 +53,8 @@ public:
     SampleBlockQueue &operator=(const SampleBlockQueue &) = delete;
 
     PushResult push(const float *interleaved, std::size_t frameCount, const SampleTiming &timing) noexcept;
+    // Copies complete Float32 frames from a possibly unaligned native byte buffer.
+    PushResult pushBytes(const char *interleaved, std::size_t frameCount, const SampleTiming &timing) noexcept;
     PushResult pushSilence(std::size_t frameCount, const SampleTiming &timing) noexcept;
     bool tryPop(SampleBlock &block);
     SampleQueueStatistics statistics() const noexcept;
@@ -66,7 +68,7 @@ private:
         std::vector<float> samples;
     };
 
-    PushResult enqueue(const float *samples, std::size_t frames, const SampleTiming &timing,
+    PushResult enqueue(const void *samples, std::size_t frames, const SampleTiming &timing,
                        bool silence) noexcept;
     void reject(std::uint64_t frames) noexcept;
 
