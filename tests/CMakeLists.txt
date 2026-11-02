@@ -39,12 +39,16 @@ add_executable(tst_sessionui
     ../src/measurement/workspace.cpp
     ../src/measurement/workspace_sessions.cpp
     ../src/measurement/workspace.h
+    ../src/measurement/worker/workerclient.cpp
+    ../src/measurement/worker/workerclient.h
+    ../src/measurement/worker/workerserver.cpp
+    ../src/measurement/worker/workerserver.h
 )
 target_include_directories(tst_sessionui PRIVATE ../src)
 target_compile_definitions(tst_sessionui PRIVATE
     SOUNDLEVEL_QML_DIRECTORY="${PROJECT_SOURCE_DIR}/qml/Measurement/"
 )
-target_link_libraries(tst_sessionui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Sql Qt6::Test)
+target_link_libraries(tst_sessionui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Sql Qt6::Test)
 
 add_executable(tst_timeseriesarchive
     tst_timeseriesarchive.cpp
@@ -78,8 +82,18 @@ add_executable(tst_measurementworker
 target_include_directories(tst_measurementworker PRIVATE ../src)
 target_link_libraries(tst_measurementworker PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
+add_executable(tst_workerclient
+    tst_workerclient.cpp
+    ../src/measurement/worker/workerserver.cpp
+    ../src/measurement/worker/workerserver.h
+    ../src/measurement/worker/workerclient.cpp
+    ../src/measurement/worker/workerclient.h
+)
+target_include_directories(tst_workerclient PRIVATE ../src)
+target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
-    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_measurementworker)
+    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_measurementworker tst_workerclient)
         target_compile_options(${test_target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(${test_target} PRIVATE -fsanitize=address,undefined)
     endforeach()
@@ -93,6 +107,7 @@ add_test(NAME timeseriesarchive COMMAND tst_timeseriesarchive)
 add_test(NAME sampleblockqueue COMMAND tst_sampleblockqueue)
 add_test(NAME blockenergywriter COMMAND tst_blockenergywriter)
 add_test(NAME measurementworker COMMAND tst_measurementworker)
+add_test(NAME workerclient COMMAND tst_workerclient)
 set_tests_properties(sessionui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )

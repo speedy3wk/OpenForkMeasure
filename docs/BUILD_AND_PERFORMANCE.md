@@ -188,9 +188,9 @@ switched to this handoff, and no UI measurement start is exposed.
 
 The same application binary supports an internal `--soundlevel-worker` entry
 point that creates a `QCoreApplication` without loading QML, creating windows,
-selecting a graphics backend or opening audio devices. The desktop does not
-launch this companion automatically yet: shared-device capture, session commands
-and UI reconnect/startup integration are still pending.
+selecting a graphics backend or opening audio devices. The sound-level workspace
+can explicitly connect to or start this companion. Shared-device capture,
+session commands, login autostart and scheduling are still pending.
 
 The worker holds an exclusive process lock under `soundlevel/worker` in the
 application data directory. A duplicate process exits with code 2 and must not
@@ -202,7 +202,8 @@ The local endpoint name is `ofm-soundlevel-` plus the first 24 hexadecimal
 SHA-256 characters of the canonical worker directory path. Qt provides a
 current-user local socket; it is not an HTTP endpoint and must never be exposed
 through the future browser server. A fresh 256-bit random startup key is written
-atomically to `worker.key`, restricted to its owner and never logged. Clients
+atomically to `worker.key` before accepting connections, restricted to its owner
+and never logged. Clients
 must read that key locally and authenticate within five seconds. Local
 administrators or code running as the same user remain outside this trust boundary.
 Windows ACL/deployment behavior still needs native validation.
@@ -228,6 +229,46 @@ fragmented requests, pipelined IDs, connection deadlines and slow-reader
 backpressure. They pass with address/undefined sanitizers. The actual macOS app
 binary was also launched headlessly and checked through authentication,
 truthful idle status and graceful shutdown; the temporary process was stopped.
+
+### Desktop companion connection
+
+All desktop measurement windows share one client. **Connect / start companion**
+first attempts to attach to the existing owner and launches at most one detached
+process per connection attempt if needed. The launch uses the current application
+executable and does not create an unbounded append-only diagnostic file: worker
+diagnostics use standard error, not an evidence archive. A detached launch is not
+proof that initialization succeeded; only authenticated, matching-instance idle
+status enables the connected controls. Launch, authentication, protocol and
+deadline errors are shown in the workspace.
+
+The client has a ten-second connection/reconnection budget, five-second request
+deadline and two-second status heartbeat. A lost connection immediately clears
+all displayed status and timestamps before retrying. Repeated authentication
+disconnects do not extend the budget. The status timestamp denotes a control
+reply, **not an audio sample or durable recording frontier**.
+
+**Disconnect UI** and UI destruction do not stop the companion. Reconnection
+attaches to the same worker instance while it remains alive. **Stop idle
+companion** requires explicit confirmation, refreshes idle status and waits for
+the shutdown acknowledgement. If that acknowledgement is lost, the outcome is
+reported as unknown; the stop intent is not replayed against a replacement
+worker. This is still an idle-only preview, not proof of acquisition surviving
+a UI failure. Active acquisition must introduce the separately planned
+continue/stop workflow before being exposed.
+
+Automated client tests cover attachment, heartbeat, UI destruction, owner
+replacement, stale-status removal, failed launch, invalid keys/replies/status,
+unknown shutdown outcomes, reentrant disconnects and bounded connection/request
+deadlines. Shared QML controls are exercised in light and dark themes, including
+confirmation and reconnection without a replacement worker.
+
+The native Metal application was also checked at the minimum workspace size:
+light/dark rendering, two synchronized windows, disconnect/reconnect, cancellation
+of shutdown, detached startup, normal desktop exit while the idle worker stayed
+responsive, attachment after desktop restart to that same instance, and explicit
+confirmed shutdown. The temporary desktop and companion processes were stopped;
+the companion removed its key and process lock. This does not substitute for
+Windows testing or active-recording recovery tests.
 
 ## Qt 6.12 macOS validation
 

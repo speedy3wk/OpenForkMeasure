@@ -25,6 +25,7 @@
 #include <QDir>
 #include <QStandardPaths>
 #include "measurement/workspace.h"
+#include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
 #include "common/settings.h"
 #include "common/logger.h"
@@ -104,6 +105,10 @@ int main(int argc, char *argv[])
     soundlevel::Workspace measurementWorkspace(
         QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
             .filePath("soundlevel/workspace.sqlite"));
+    soundlevel::WorkerClient measurementWorker(
+        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+            .filePath("soundlevel/worker"),
+        QCoreApplication::applicationFilePath(), {"--soundlevel-worker"});
 
     auto client = remote::Client(settings.getGroup("apiClient"));
     client.setSourceList(sourceList);
@@ -144,6 +149,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("targetTraceModel", t);
     engine.rootContext()->setContextProperty("notifier", notifier);
     engine.rootContext()->setContextProperty("measurementWorkspace", &measurementWorkspace);
+    engine.rootContext()->setContextProperty("measurementWorker", &measurementWorker);
 
     engine.rootContext()->setContextProperty("autoSaver", &autoSaver);
 

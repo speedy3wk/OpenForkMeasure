@@ -9,6 +9,8 @@
 #include <QUuid>
 
 #include "measurement/workspace.h"
+#include "measurement/worker/workerclient.h"
+#include "measurement/worker/workerserver.h"
 
 namespace {
 
@@ -30,6 +32,81 @@ class SessionUiTest : public QObject
     Q_OBJECT
 
 private slots:
+    void sharedCompanionControls_data()
+    {
+        QTest::addColumn<QString>("theme");
+        QTest::newRow("light") << QString("Light");
+        QTest::newRow("dark") << QString("Dark");
+    }
+
+    void sharedCompanionControls()
+    {
+        QFETCH(QString, theme);
+        QTemporaryDir directory;
+        soundlevel::WorkerServer server(directory.path());
+        QCOMPARE(server.start(), soundlevel::WorkerServer::StartResult::Started);
+        soundlevel::WorkerClient worker(directory.path(), "must-not-be-launched", {});
+        QSignalSpy launches(&worker, &soundlevel::WorkerClient::workerLaunched);
+        QSignalSpy stopped(&server, &soundlevel::WorkerServer::shutdownRequested);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("measurementWorker", &worker);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlApplicationEngine::warnings, this,
+                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        const auto componentUrl = QUrl::fromLocalFile(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).toString();
+        const auto qml = QString(
+            "import QtQuick\n"
+            "import QtQuick.Controls\n"
+            "import QtQuick.Controls.Material\n"
+            "import \"%1\" as SoundLevel\n"
+            "ApplicationWindow { width: 760; height: 540; visible: true; Material.theme: Material.%2\n"
+            " Column { width: parent.width\n"
+            "  SoundLevel.Companion { objectName: \"first\"; width: parent.width; worker: measurementWorker }\n"
+            "  SoundLevel.Companion { objectName: \"second\"; width: parent.width; worker: measurementWorker }\n"
+            " }\n"
+            "}\n").arg(componentUrl, theme);
+        engine.loadData(qml.toUtf8(), QUrl::fromLocalFile(directory.filePath("companion-harness.qml")));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *root = engine.rootObjects().first();
+        auto *first = root->findChild<QObject *>("first");
+        auto *second = root->findChild<QObject *>("second");
+        QVERIFY(first);
+        QVERIFY(second);
+        auto *start = first->findChild<QObject *>("connectCompanion");
+        auto *disconnect = first->findChild<QObject *>("disconnectCompanion");
+        auto *stop = second->findChild<QObject *>("stopCompanion");
+        QVERIFY(start);
+        QVERIFY(disconnect);
+        QVERIFY(stop);
+        QVERIFY(start->property("enabled").toBool());
+        QVERIFY(!stop->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
+        QTRY_COMPARE(worker.connectionState(), "ready");
+        QTRY_VERIFY(stop->property("enabled").toBool());
+        QTRY_VERIFY(first->findChild<QObject *>("companionStatus")->property("text").toString().contains("idle"));
+        QTRY_VERIFY(second->findChild<QObject *>("companionStatus")->property("text").toString().contains("idle"));
+        QCOMPARE(launches.count(), 0);
+        const auto instance = worker.status().value("instanceId");
+        QVERIFY(QMetaObject::invokeMethod(disconnect, "clicked"));
+        QCOMPARE(worker.connectionState(), "disconnected");
+        QTRY_VERIFY(!stop->property("enabled").toBool());
+        QVERIFY(worker.status().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
+        QTRY_COMPARE(worker.connectionState(), "ready");
+        QCOMPARE(worker.status().value("instanceId"), instance);
+        QVERIFY(QMetaObject::invokeMethod(stop, "clicked"));
+        auto *dialog = second->findChild<QObject *>("stopCompanionDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QCOMPARE(stopped.count(), 0);
+        auto *confirmStop = second->findChild<QObject *>("confirmStopCompanion");
+        QVERIFY(confirmStop);
+        QVERIFY(QMetaObject::invokeMethod(confirmStop, "clicked"));
+        QTRY_COMPARE(worker.connectionState(), "disconnected");
+        QCOMPARE(stopped.count(), 1);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void preparingAndDocumentingAnExternalCheck()
     {
         QTemporaryDir directory;

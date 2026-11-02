@@ -81,6 +81,11 @@ ApplicationWindow {
             wrapMode: Text.WordWrap
             Accessible.role: Accessible.AlertMessage
         }
+        Companion {
+            Layout.fillWidth: true
+            worker: measurementWorker
+            visible: Qt.platform.os !== "ios" && Qt.platform.os !== "android"
+        }
 
         SplitView {
             Layout.fillWidth: true

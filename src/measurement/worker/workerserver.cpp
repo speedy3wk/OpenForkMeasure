@@ -117,13 +117,6 @@ WorkerServer::StartResult WorkerServer::start()
         }
         return fail(tr("Cannot acquire the worker ownership lock."));
     }
-    const auto endpoint = endpointName(m_directory);
-    if (!m_server.listen(endpoint)) {
-        // Only the owner of the process lock may remove a stale local endpoint.
-        if (m_server.serverError() != QAbstractSocket::AddressInUseError ||
-            !QLocalServer::removeServer(endpoint) || !m_server.listen(endpoint))
-            return fail(tr("Cannot listen on the local worker endpoint: %1").arg(m_server.errorString()));
-    }
     m_token = randomToken();
     QSaveFile key(keyPath(m_directory));
     key.setDirectWriteFallback(false);
@@ -133,6 +126,16 @@ WorkerServer::StartResult WorkerServer::start()
         !key.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
         key.write(m_token) != m_token.size() || !key.commit())
         return fail(tr("Cannot publish the private worker startup key: %1").arg(key.errorString()));
+    const auto endpoint = endpointName(m_directory);
+    if (!m_server.listen(endpoint)) {
+        // Only the owner of the process lock may remove a stale local endpoint.
+        if (m_server.serverError() != QAbstractSocket::AddressInUseError ||
+            !QLocalServer::removeServer(endpoint) || !m_server.listen(endpoint)) {
+            if (!QFile::remove(keyPath(m_directory)))
+                qWarning() << "Cannot remove the failed sound-level worker's startup key.";
+            return fail(tr("Cannot listen on the local worker endpoint: %1").arg(m_server.errorString()));
+        }
+    }
     m_instanceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     m_startedUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     m_started = true;
