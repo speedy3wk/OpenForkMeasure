@@ -1,0 +1,236 @@
+#include <QtTest>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <vector>
+
+#include "measurement/dsp/zleveldetector.h"
+
+using soundlevel::EnergyAccumulator;
+using soundlevel::ZLevelDetector;
+
+class ZLevelDetectorTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void emptyAndSilenceRemainDistinct()
+    {
+        ZLevelDetector detector(48000, 1.0);
+        const auto empty = detector.result();
+        QVERIFY(!empty.valid);
+        QVERIFY(std::isnan(empty.fastDb));
+        QVERIFY(std::isnan(empty.slowDb));
+        QVERIFY(std::isnan(empty.fastMaximumDb));
+        QVERIFY(std::isnan(empty.slowMaximumDb));
+        detector.addSamples(nullptr, 0);
+        QVERIFY(!detector.result().valid);
+        const std::vector<float> silence(48000, 0.0f);
+        detector.addSamples(silence.data(), silence.size());
+        const auto result = detector.result();
+        QVERIFY(result.valid);
+        QCOMPARE(result.energy.durationSeconds, 1.0);
+        for (const auto value : {result.fastDb, result.slowDb, result.fastMaximumDb, result.slowMaximumDb}) {
+            QVERIFY(std::isinf(value));
+            QVERIFY(value < 0.0);
+        }
+    }
+
+    void analyticStepAndDecay_data()
+    {
+        QTest::addColumn<unsigned int>("rate");
+        QTest::newRow("8k") << 8000u;
+        QTest::newRow("44k1") << 44100u;
+        QTest::newRow("48k") << 48000u;
+        QTest::newRow("96k") << 96000u;
+        QTest::newRow("192k") << 192000u;
+    }
+
+    void analyticStepAndDecay()
+    {
+        QFETCH(unsigned int, rate);
+        ZLevelDetector detector(rate, EnergyAccumulator::referencePressurePa);
+        const std::vector<float> signal(rate, 0.5f);
+        detector.addSamples(signal.data(), signal.size());
+        const auto step = detector.result();
+        QVERIFY(step.valid);
+        const auto expected = [](double duration, double tau) {
+            return 10.0 * std::log10(0.25 * -std::expm1(-duration / tau));
+        };
+        QVERIFY(std::abs(step.fastDb - expected(1.0, 0.125)) < 1.0e-9);
+        QVERIFY(std::abs(step.slowDb - expected(1.0, 1.0)) < 1.0e-9);
+        QCOMPARE(step.fastMaximumDb, step.fastDb);
+        QCOMPARE(step.slowMaximumDb, step.slowDb);
+        const std::vector<float> silence(rate, 0.0f);
+        detector.addSamples(silence.data(), silence.size());
+        const auto decay = detector.result();
+        QVERIFY(std::abs(decay.fastDb - (step.fastDb - 10.0 / (0.125 * std::log(10.0)))) < 1.0e-9);
+        QVERIFY(std::abs(decay.slowDb - (step.slowDb - 10.0 / std::log(10.0))) < 1.0e-9);
+        QCOMPARE(decay.fastMaximumDb, step.fastDb);
+        QCOMPARE(decay.slowMaximumDb, step.slowDb);
+        QCOMPARE(decay.energy.sampleCount, std::size_t(2 * rate));
+    }
+
+    void impulseMaximaAreNotSampledPeaks()
+    {
+        constexpr unsigned int rate = 48000;
+        ZLevelDetector detector(rate, EnergyAccumulator::referencePressurePa);
+        std::vector<float> pulse(rate, 0.0f);
+        pulse[0] = 1.0f;
+        detector.addSamples(pulse.data(), pulse.size());
+        const auto result = detector.result();
+        QVERIFY(result.valid);
+        QCOMPARE(result.energy.peakDb, 0.0);
+        QCOMPARE(result.energy.clippedSampleCount, std::size_t(1));
+        const auto maximum = [](double tau) {
+            return 10.0 * std::log10(-std::expm1(-1.0 / (rate * tau)));
+        };
+        QVERIFY(std::abs(result.fastMaximumDb - maximum(0.125)) < 1.0e-12);
+        QVERIFY(std::abs(result.slowMaximumDb - maximum(1.0)) < 1.0e-12);
+        QVERIFY(result.fastDb < result.fastMaximumDb);
+        QVERIFY(result.slowDb < result.slowMaximumDb);
+    }
+
+    void exactBlockPartitionIndependence()
+    {
+        std::vector<float> samples(100003);
+        for (std::size_t index = 0; index < samples.size(); ++index)
+            samples[index] = static_cast<float>(0.6 * std::sin(0.17 * index) + 0.2 * std::cos(0.019 * index));
+        ZLevelDetector whole(44100, 2.0);
+        ZLevelDetector split(44100, 2.0);
+        whole.addSamples(samples.data(), samples.size());
+        std::size_t offset = 0;
+        while (offset < samples.size()) {
+            const auto count = std::min<std::size_t>((offset % 997) + 1, samples.size() - offset);
+            split.addSamples(samples.data() + offset, count);
+            split.addSamples(nullptr, 0);
+            offset += count;
+        }
+        const auto expected = whole.result();
+        const auto actual = split.result();
+        QVERIFY(actual.valid);
+        QCOMPARE(actual.energy.sampleCount, expected.energy.sampleCount);
+        QCOMPARE(actual.energy.sumSquaredFullScale, expected.energy.sumSquaredFullScale);
+        QCOMPARE(actual.energy.leqDb, expected.energy.leqDb);
+        QCOMPARE(actual.energy.peakDb, expected.energy.peakDb);
+        QCOMPARE(actual.fastDb, expected.fastDb);
+        QCOMPARE(actual.slowDb, expected.slowDb);
+        QCOMPARE(actual.fastMaximumDb, expected.fastMaximumDb);
+        QCOMPARE(actual.slowMaximumDb, expected.slowMaximumDb);
+    }
+
+    void calibrationUsesPressureNotPowerGain()
+    {
+        const std::vector<float> samples(20000, 0.25f);
+        ZLevelDetector first(48000, 0.5);
+        ZLevelDetector second(48000, 1.0);
+        first.addSamples(samples.data(), samples.size());
+        second.addSamples(samples.data(), samples.size());
+        const auto a = first.result();
+        const auto b = second.result();
+        const auto difference = 20.0 * std::log10(2.0);
+        QVERIFY(std::abs(b.fastDb - a.fastDb - difference) < 1.0e-12);
+        QVERIFY(std::abs(b.slowDb - a.slowDb - difference) < 1.0e-12);
+        QVERIFY(std::abs(b.fastMaximumDb - a.fastMaximumDb - difference) < 1.0e-12);
+        QVERIFY(std::abs(b.slowMaximumDb - a.slowMaximumDb - difference) < 1.0e-12);
+    }
+
+    void missingSamplesCannotSilentlyResumeAValidTimeResponse()
+    {
+        ZLevelDetector detector(48000, 1.0);
+        const float samples[] = {0.5f, std::numeric_limits<float>::quiet_NaN(), 0.25f};
+        detector.addSamples(samples, 3);
+        auto result = detector.result();
+        QVERIFY(!result.valid);
+        QVERIFY(!result.energy.valid);
+        QCOMPARE(result.energy.sampleCount, std::size_t(3));
+        QCOMPARE(result.energy.invalidSampleCount, std::size_t(1));
+        QCOMPARE(result.energy.durationSeconds, 3.0 / 48000);
+        const std::vector<float> later(48000, 0.5f);
+        detector.addSamples(later.data(), later.size());
+        result = detector.result();
+        QCOMPARE(result.energy.sampleCount, std::size_t(48003));
+        QVERIFY(!result.valid);
+        QVERIFY(std::isnan(result.fastDb));
+        QVERIFY(std::isnan(result.slowDb));
+        QVERIFY(std::isnan(result.fastMaximumDb));
+        QVERIFY(std::isnan(result.slowMaximumDb));
+        detector.reset();
+        detector.addSamples(later.data(), later.size());
+        QVERIFY(detector.result().valid);
+        QCOMPARE(detector.result().energy.sampleCount, std::size_t(48000));
+    }
+
+    void rejectedInputCannotPartiallyChangeDetectorState()
+    {
+        ZLevelDetector detector(48000, 1.0);
+        const float value = 0.5f;
+        detector.addSamples(&value, 1);
+        const auto before = detector.result();
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, detector.addSamples(nullptr, 1));
+        QVERIFY_THROWS_EXCEPTION(std::overflow_error,
+                                 detector.addSamples(&value, std::numeric_limits<std::size_t>::max()));
+        const auto after = detector.result();
+        QCOMPARE(after.energy.sampleCount, before.energy.sampleCount);
+        QCOMPARE(after.fastDb, before.fastDb);
+        QCOMPARE(after.slowDb, before.slowDb);
+        QCOMPARE(after.fastMaximumDb, before.fastMaximumDb);
+        QCOMPARE(after.slowMaximumDb, before.slowMaximumDb);
+    }
+
+    void explicitCaptureGapsInvalidateTheSegmentWithoutInventingSamples()
+    {
+        ZLevelDetector detector(48000, 1.0);
+        const float samples[] = {0.5f, 0.25f};
+        detector.addSamples(samples, 2);
+        detector.markDiscontinuity();
+        detector.addSamples(samples, 2);
+        const auto result = detector.result();
+        QVERIFY(!result.valid);
+        QCOMPARE(result.energy.sampleCount, std::size_t(4));
+        QCOMPARE(result.energy.invalidSampleCount, std::size_t(0));
+        QVERIFY(std::isnan(result.fastDb));
+        QVERIFY(std::isnan(result.slowDb));
+        detector.reset();
+        detector.addSamples(samples, 2);
+        ZLevelDetector fresh(48000, 1.0);
+        fresh.addSamples(samples, 2);
+        QCOMPARE(detector.result().fastDb, fresh.result().fastDb);
+        QCOMPARE(detector.result().slowDb, fresh.result().slowDb);
+        QCOMPARE(detector.result().fastMaximumDb, fresh.result().fastMaximumDb);
+        QCOMPARE(detector.result().slowMaximumDb, fresh.result().slowMaximumDb);
+        QVERIFY(detector.result().valid);
+    }
+
+    void extremeFiniteCalibrationAndSamplesDoNotOverflow()
+    {
+        for (const auto calibration : {std::numeric_limits<double>::denorm_min(),
+                                      std::numeric_limits<double>::max()}) {
+            ZLevelDetector detector(48000, calibration);
+            const float sample = std::numeric_limits<float>::max();
+            detector.addSamples(&sample, 1);
+            const auto result = detector.result();
+            QVERIFY(result.valid);
+            QVERIFY(std::isfinite(result.fastDb));
+            QVERIFY(std::isfinite(result.slowDb));
+            QVERIFY(std::isfinite(result.fastMaximumDb));
+            QVERIFY(std::isfinite(result.slowMaximumDb));
+        }
+    }
+
+    void invalidConfigurationIsRejected()
+    {
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, ZLevelDetector(0, 1.0));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, ZLevelDetector(48000, 0.0));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, ZLevelDetector(48000, -1.0));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
+                                 ZLevelDetector(48000, std::numeric_limits<double>::quiet_NaN()));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
+                                 ZLevelDetector(48000, std::numeric_limits<double>::infinity()));
+    }
+};
+
+QTEST_APPLESS_MAIN(ZLevelDetectorTest)
+#include "tst_zleveldetector.moc"

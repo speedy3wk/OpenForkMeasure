@@ -25,6 +25,14 @@ add_executable(tst_energyaccumulator
 target_include_directories(tst_energyaccumulator PRIVATE ../src)
 target_link_libraries(tst_energyaccumulator PRIVATE Qt6::Core Qt6::Test)
 
+add_executable(tst_zleveldetector
+    tst_zleveldetector.cpp
+    ../src/measurement/dsp/zleveldetector.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
+)
+target_include_directories(tst_zleveldetector PRIVATE ../src)
+target_link_libraries(tst_zleveldetector PRIVATE Qt6::Core Qt6::Test)
+
 add_executable(tst_soundlevelworkspace
     tst_soundlevelworkspace.cpp
     ../src/measurement/workspace.cpp
@@ -93,7 +101,7 @@ target_include_directories(tst_workerclient PRIVATE ../src)
 target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
-    foreach(test_target tst_math tst_energyaccumulator tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_measurementworker tst_workerclient)
+    foreach(test_target tst_math tst_energyaccumulator tst_zleveldetector tst_soundlevelworkspace tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_measurementworker tst_workerclient)
         target_compile_options(${test_target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(${test_target} PRIVATE -fsanitize=address,undefined)
     endforeach()
@@ -101,6 +109,7 @@ endif()
 
 add_test(NAME math COMMAND tst_math)
 add_test(NAME energyaccumulator COMMAND tst_energyaccumulator)
+add_test(NAME zleveldetector COMMAND tst_zleveldetector)
 add_test(NAME soundlevelworkspace COMMAND tst_soundlevelworkspace)
 add_test(NAME sessionui COMMAND tst_sessionui)
 add_test(NAME timeseriesarchive COMMAND tst_timeseriesarchive)

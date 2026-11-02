@@ -101,6 +101,40 @@ archival, clean application shutdown and restart persistence. The minimum-size
 layout was checked in light and dark themes. These checks do not replace the
 planned Windows, acquisition, long-duration or metrological acceptance tests.
 
+### Sample-continuous Z time response
+
+The separate `ZLevelDetector` reuses `EnergyAccumulator` for original sampled
+energy/peak/count diagnostics and adds unweighted exponential Fast/Slow responses
+and their segment maxima. Each supplied sample updates mean square with
+`y += (1 - exp(-1 / (rate * tau))) * (sample² - y)`, using time constants
+0.125 s and 1 s. The coefficient uses `expm1` and the update uses fused
+multiply-add. Calibration is applied in the logarithmic domain, avoiding
+overflow from squaring extreme finite calibration factors.
+
+State persists across arbitrary input block boundaries; it is not a rectangular
+moving average, UI-timer integrator or peak-hold approximation. A new segment
+starts from zero response, including its initial settling behavior. Silence is
+valid negative-infinity level; no samples is unavailable. The maxima are
+time-weighted maxima, not sampled pressure peaks.
+
+A non-finite sample or explicit capture discontinuity makes all time responses
+and their maxima unavailable for the rest of that segment. Valid samples later
+in the segment do not silently restore validity. Raw-energy diagnostics continue
+to count the supplied positions, without inventing missing samples or duration.
+`reset()` starts a new analysis segment; a future acquisition caller must retain
+the gap/invalid interval in the archive and must not present reset as continuous
+recovery. Result validity denotes technical sample continuity only, never
+calibration acceptance, regulatory suitability or instrument-class validation.
+
+Analytic tests cover step rise/decay at 8, 44.1, 48, 96 and 192 kHz, impulse
+maxima, exact block partition invariance, pressure calibration, silence/empty
+inputs, discontinuities, invalid inputs/count overflow and extreme finite
+values. They also pass with address/undefined sanitizers.
+This detector is not connected to acquisition, archives, reports or live UI yet.
+A/C weighting, spectra, true-peak estimation, exposure procedures and full
+metrological/reference validation remain pending. The legacy Numeric chart and
+its existing weighting/time semantics are unchanged.
+
 ### Time-series chunk foundation
 
 The standalone `TimeSeriesArchive` stores unweighted energy intervals, not audio
