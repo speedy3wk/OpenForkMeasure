@@ -6,10 +6,12 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTemporaryDir>
+#include <QJsonDocument>
 #include <QUuid>
 #include <cmath>
 
 #include "measurement/workspace.h"
+#include "measurement/report/preparationreport.h"
 #include "measurement/storage/timeseriesarchive.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
@@ -223,6 +225,13 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("saveExternalCheck"), "clicked"));
         QTRY_VERIFY(!find("checkDialog")->property("visible").toBool());
         const auto point = workspace.sessions().first().toMap().value("points").toList().first().toMap();
+        const auto sessionPointId = point.value("id").toString();
+        QVERIFY(!workspace.recordExternalPostCheck(sessionPointId, {
+            {"operatorName", "Invalid early post"}, {"calibrator", "Calibrator / 789"},
+            {"evidenceReference", "Not after recording"},
+            {"observedUtc", QDateTime::currentDateTimeUtc().addMSecs(-2).toString(Qt::ISODateWithMs)},
+            {"referenceDb", 94.0}, {"measuredDb", 94.0}, {"frequencyHz", 1000.0},
+            {"durationSeconds", 0.001}, {"stabilityDb", 0.05}}));
         QCOMPARE(point.value("checks").toList().size(), 1);
         QCOMPARE(point.value("preCheckStatus").toString(), "unassessed");
         QCOMPARE(workspace.sessions().first().toMap().value("recording").toBool(), false);
@@ -366,6 +375,9 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           startRecording->mapToScene(QPointF(startRecording->width()/2, startRecording->height()/2)).toPoint());
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+        QVERIFY(!find("importRecordedSession")->property("enabled").toBool());
+        QVERIFY(!workspace.importRecordedSession(
+            workspace.sessions().first().toMap().value("id").toString(), worker.recording().value("directory").toString()));
         QVERIFY(worker.recordingMayBeActive());
         QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "recording-requested");
         QVERIFY(!find("externalPreCheck")->property("enabled").toBool());
@@ -397,7 +409,105 @@ private slots:
             QVERIFY(recorded.inputComplete());
             QVERIFY(recorded.recovery().nextSample > 0);
             QCOMPARE(recorded.recovery().sumSquaredFullScale, double(recorded.recovery().nextSample) * 0.25);
+            QVERIFY(!workspace.importRecordedSession(sessionId, recordingDirectory));
         }
+        QFile manifestFile(QDir(recordingDirectory).filePath("session.json"));
+        QVERIFY(manifestFile.open(QIODevice::ReadOnly));
+        const auto originalManifest = manifestFile.readAll();
+        manifestFile.close();
+        auto wrongManifest = QJsonDocument::fromJson(originalManifest).object();
+        auto wrongRequest = wrongManifest.value("request").toObject();
+        wrongRequest["operatorName"] = "Different operator";
+        wrongManifest["request"] = wrongRequest;
+        const auto changedManifest = QJsonDocument(wrongManifest).toJson();
+        QVERIFY(manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(manifestFile.write(changedManifest), changedManifest.size());
+        manifestFile.close();
+        QVERIFY(!workspace.importRecordedSession(sessionId, recordingDirectory));
+        QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "recording-requested");
+        QVERIFY(manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(manifestFile.write(originalManifest), originalManifest.size());
+        manifestFile.close();
+        QVERIFY(QMetaObject::invokeMethod(find("importRecordedSession"), "clicked"));
+        QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "recorded");
+        const auto sealed = workspace.sessions().first().toMap().value("recordingEvidence").toMap();
+        const auto sealedPoint = sealed.value("points").toList().first().toMap();
+        QVERIFY(sealedPoint.value("inputComplete").toBool());
+        QVERIFY(std::abs(sealedPoint.value("leqZDb").toDouble() - levels.value("leqZDb").toDouble()) < 1e-10);
+        QVERIFY(!sealed.value("manifestSha256").toString().isEmpty());
+        QVERIFY(workspace.importRecordedSession(sessionId, recordingDirectory));
+        const auto missingPostReport = workspace.exportRecordedReport(
+            sessionId, QUrl::fromLocalFile(directory.path()), "de");
+        QVERIFY(!missingPostReport.isEmpty());
+        QFile missingPostSnapshot(QDir(missingPostReport.value("directory").toUrl().toLocalFile()).filePath("snapshot.json"));
+        QVERIFY(missingPostSnapshot.open(QIODevice::ReadOnly));
+        QString germanHtml, germanError;
+        QVERIFY(soundlevel::preparationReportHtml(
+            QJsonDocument::fromJson(missingPostSnapshot.readAll()).object(), {}, germanHtml, germanError));
+        QVERIFY(germanHtml.contains("Nachweis der Messaufzeichnung"));
+        QVERIFY(germanHtml.contains("Nachpruefung: fehlt"));
+        auto priorPost = QDateTime::fromString(sealed.value("startedUtc").toString(), Qt::ISODateWithMs);
+        auto tooEarlyPost = QVariantMap{
+            {"operatorName", "Too early"}, {"calibrator", "Calibrator / 789"},
+            {"evidenceReference", "Invalid timing"}, {"observedUtc", priorPost.addMSecs(-1).toString(Qt::ISODateWithMs)},
+            {"referenceDb", 94.0}, {"measuredDb", 94.0}, {"frequencyHz", 1000.0},
+            {"durationSeconds", 0.001}, {"stabilityDb", 0.05}};
+        QVERIFY(!workspace.recordExternalPostCheck(sessionPointId, tooEarlyPost));
+        QVERIFY(workspace.exportPreparationReport(sessionId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(find("recordingDialog"), "close"));
+        QTRY_VERIFY(!find("recordingDialog")->property("visible").toBool());
+        QVERIFY(!find("externalPreCheck")->property("enabled").toBool());
+        QVERIFY(find("externalPostCheck")->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("externalPostCheck"), "clicked"));
+        QTRY_VERIFY(find("checkDialog")->property("visible").toBool());
+        QCOMPARE(find("checkDialog")->property("phase").toString(), "post");
+        QVERIFY(find("checkOperator")->setProperty("text", "Post operator"));
+        QTest::qWait(10);
+        QVERIFY(find("observedUtc")->setProperty("text", QDateTime::currentDateTimeUtc().addMSecs(-2).toString(Qt::ISODateWithMs)));
+        QVERIFY(find("measuredDb")->setProperty("text", "94.1"));
+        QVERIFY(find("durationSeconds")->setProperty("text", "0.001"));
+        QVERIFY(find("stabilityDb")->setProperty("text", "0.05"));
+        QVERIFY(find("evidenceReference")->setProperty("text", "Post protocol"));
+        QVERIFY(QMetaObject::invokeMethod(find("saveExternalCheck"), "clicked"));
+        QTRY_VERIFY(!find("checkDialog")->property("visible").toBool());
+        const auto finalPoint = workspace.sessions().first().toMap().value("points").toList().first().toMap();
+        QCOMPARE(finalPoint.value("postCheckStatus").toString(), "unassessed");
+        QCOMPARE(finalPoint.value("checks").toList().last().toMap().value("observation").toMap().value("phase").toString(), "post");
+        const auto postObservation = finalPoint.value("checks").toList().last().toMap().value("observation").toMap();
+        auto crossPhaseCorrection = postObservation;
+        crossPhaseCorrection["supersedesId"] = finalPoint.value("checks").toList().first().toMap().value("id");
+        crossPhaseCorrection["reason"] = "Must not replace pre-checks with post-checks";
+        QVERIFY(!workspace.recordExternalPostCheck(sessionPointId, crossPhaseCorrection));
+        QVERIFY(QMetaObject::invokeMethod(find("prepareReport"), "clicked"));
+        QTRY_VERIFY(find("preparationReportDialog")->property("visible").toBool());
+        QVERIFY(find("preparationReportDialog")->property("recorded").toBool());
+        QVERIFY(find("preparationReportDialog")->setProperty("destination", QUrl::fromLocalFile(directory.path())));
+        QVERIFY(find("confirmPreparationReport")->setProperty("checked", true));
+        QVERIFY(QMetaObject::invokeMethod(find("exportPreparationReport"), "clicked"));
+        QTRY_VERIFY(find("preparationReportResult")->property("visible").toBool());
+        const auto finalReport = find("preparationReportDialog")->property("exportResult").toMap();
+        QVERIFY(QFileInfo::exists(finalReport.value("pdf").toUrl().toLocalFile()));
+        QFile snapshot(QDir(finalReport.value("directory").toUrl().toLocalFile()).filePath("snapshot.json"));
+        QVERIFY(snapshot.open(QIODevice::ReadOnly));
+        const auto recordedSnapshot = QJsonDocument::fromJson(snapshot.readAll()).object();
+        QCOMPARE(recordedSnapshot.value("kind").toString(), "unvalidated-recording-report");
+        QVERIFY(recordedSnapshot.value("measurementDataAvailable").toBool());
+        QCOMPARE(recordedSnapshot.value("session").toObject().value("recordingEvidence").toObject(),
+                 QJsonObject::fromVariantMap(sealed));
+        QString html, renderError;
+        QVERIFY(soundlevel::preparationReportHtml(recordedSnapshot, {}, html, renderError));
+        QVERIFY(html.contains("Recorded measurement evidence"));
+        QVERIFY(html.contains("Post-check / unassessed"));
+        QVERIFY(html.contains("Leq dB(Z)"));
+        if (!screenshotDirectory.isEmpty()) {
+            QTest::qWait(250);
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("recorded-report-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+        }
+        soundlevel::Workspace reopenedWorkspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(reopenedWorkspace.initialize());
+        QCOMPARE(reopenedWorkspace.sessions().first().toMap().value("state").toString(), "recorded");
+        QCOMPARE(reopenedWorkspace.sessions().first().toMap().value("recordingEvidence").toMap(), sealed);
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 };

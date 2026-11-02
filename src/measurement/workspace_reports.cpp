@@ -17,7 +17,8 @@
 
 namespace soundlevel {
 
-bool Workspace::preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot)
+bool Workspace::preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,
+                                          bool recorded)
 {
     return transact([&]() {
         QVariantList sessions;
@@ -27,14 +28,16 @@ bool Workspace::preparationReportSnapshot(const QString &sessionId, const QStrin
             return fail(tr("Select an existing individual measurement preparation."));
         const auto session = QJsonObject::fromVariantMap(sessions.first().toMap());
         const auto state = session.value("state").toString();
-        if ((state != "preparing" && state != "cancelled") || session.value("recording").toBool())
-            return fail(tr("This export only supports preparations, not recorded measurement sessions."));
+        if (recorded ? state != "recorded" || session.value("recordingEvidence").toObject().isEmpty() :
+            (state != "preparing" && state != "cancelled") || session.value("recording").toBool())
+            return fail(tr("The selected report does not match this session's verified evidence state."));
         for (const auto &point : session.value("points").toArray()) {
             for (const auto &check : point.toObject().value("checks").toArray()) {
                 const auto observation = check.toObject().value("observation").toObject();
                 const auto kind = observation.value("kind").toString();
                 if ((kind != "external-observation" && kind != "captured-observation") ||
-                    observation.value("phase").toString() != "pre" ||
+                    (observation.value("phase").toString() != "pre" &&
+                     (!recorded || observation.value("phase").toString() != "post")) ||
                     observation.value("assessment").toString() != "unassessed")
                     return fail(tr("A field-check record is not supported by this preparation report."));
             }
@@ -65,11 +68,11 @@ bool Workspace::preparationReportSnapshot(const QString &sessionId, const QStrin
         if (events.lastError().isValid())
             return fail(tr("Cannot finish reading the report journal: %1").arg(events.lastError().text()));
         const auto version = QCoreApplication::applicationVersion();
-        snapshot = {{"schema", 1}, {"kind", "unvalidated-preparation-report"},
+        snapshot = {{"schema", 1}, {"kind", recorded ? "unvalidated-recording-report" : "unvalidated-preparation-report"},
                     {"reportId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
                     {"createdUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
                     {"language", language}, {"assessment", "unvalidated"}, {"release", "draft"},
-                    {"measurementDataAvailable", false}, {"originalArchivesIncluded", false},
+                    {"measurementDataAvailable", recorded}, {"originalArchivesIncluded", false},
                     {"software", QJsonObject{{"name", "OpenForkMeasure"},
                                              {"version", version.isEmpty() ? QJsonValue() : QJsonValue(version)},
                                              {"qtVersion", qVersion()}}},
@@ -81,6 +84,17 @@ bool Workspace::preparationReportSnapshot(const QString &sessionId, const QStrin
 
 QVariantMap Workspace::exportPreparationReport(const QString &sessionId, const QUrl &directory,
                                                const QString &language)
+{
+    return exportEvidenceReport(sessionId, directory, language, false);
+}
+
+QVariantMap Workspace::exportRecordedReport(const QString &sessionId, const QUrl &directory, const QString &language)
+{
+    return exportEvidenceReport(sessionId, directory, language, true);
+}
+
+QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl &directory,
+                                           const QString &language, bool recorded)
 {
     clearError();
     if (!m_ready) {
@@ -98,7 +112,7 @@ QVariantMap Workspace::exportPreparationReport(const QString &sessionId, const Q
         return {};
     }
     QJsonObject snapshot;
-    if (sessionId.isEmpty() || !preparationReportSnapshot(sessionId, language, snapshot)) {
+    if (sessionId.isEmpty() || !preparationReportSnapshot(sessionId, language, snapshot, recorded)) {
         if (sessionId.isEmpty())
             fail(tr("Select an existing individual measurement preparation."));
         return {};
@@ -149,12 +163,12 @@ QVariantMap Workspace::exportPreparationReport(const QString &sessionId, const Q
                                   {"sha256", QString::fromLatin1(hash.result().toHex())}});
     }
     const auto reportId = snapshot.value("reportId").toString();
-    const QJsonObject manifest{{"schema", 1}, {"kind", "unvalidated-preparation-bundle"},
+    const QJsonObject manifest{{"schema", 1}, {"kind", recorded ? "unvalidated-recording-bundle" : "unvalidated-preparation-bundle"},
                                {"reportId", reportId}, {"snapshotSha256", QString::fromLatin1(snapshotDigest)},
                                {"pdfPages", pages}, {"files", files}, {"signed", false}};
     if (!writeJson("manifest.json", QJsonDocument(manifest).toJson(QJsonDocument::Indented)))
         return {};
-    const auto folderName = "ofm-preparation-" + reportId;
+    const auto folderName = (recorded ? "ofm-recording-" : "ofm-preparation-") + reportId;
     const auto published = QDir(target.canonicalFilePath()).filePath(folderName);
     if (!QDir().rename(staging.path(), published)) {
         fail(tr("Cannot publish the complete report directory. No report was exported."));
@@ -163,7 +177,7 @@ QVariantMap Workspace::exportPreparationReport(const QString &sessionId, const Q
     staging.setAutoRemove(false);
     if (!transact([&]() {
         return appendEvent(snapshot.value("session").toObject().value("jobId").toString(),
-                           "preparation-report-exported",
+                           recorded ? "recording-report-exported" : "preparation-report-exported",
                            {{"sessionId", sessionId}, {"reportId", reportId}, {"language", language},
                             {"snapshotSha256", QString::fromLatin1(snapshotDigest)}, {"manifest", manifest}});
     })) {

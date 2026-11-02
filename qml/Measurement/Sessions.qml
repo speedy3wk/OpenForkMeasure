@@ -58,6 +58,7 @@ Item {
                         wrapMode: Text.WordWrap
                         text: (sessionFrame.modelData.state === "preparing" ? qsTr("Preparing / not recording") :
                             sessionFrame.modelData.state === "cancelled" ? qsTr("Cancelled / not recording") :
+                            sessionFrame.modelData.state === "recorded" ? qsTr("Recording evidence verified / unvalidated") :
                             qsTr("Recording requested / check worker state")) + " / " + qsTr("Unvalidated") + "\n" +
                             qsTr("Operator: %1\nCreated: %2\nSession: %3").arg(sessionFrame.modelData.operatorName).arg(sessionFrame.modelData.createdUtc).arg(sessionFrame.modelData.id)
                     }
@@ -78,7 +79,10 @@ Item {
                                 Label {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    text: qsTr("Pre-check: %1\nPost-check: missing\nMicrophone: %2\nInterface: %3\nCalibrator: %4").arg(sessionPoint.modelData.preCheckStatus === "missing" ? qsTr("missing") : qsTr("observation documented, unassessed")).arg(sessionPoint.modelData.snapshot.chain.microphone).arg(sessionPoint.modelData.snapshot.chain.interface).arg(sessionPoint.modelData.snapshot.chain.calibrator)
+                                    text: qsTr("Pre-check: %1\nPost-check: %2\nMicrophone: %3\nInterface: %4\nCalibrator: %5")
+                                        .arg(sessionPoint.modelData.preCheckStatus === "missing" ? qsTr("missing") : qsTr("observation documented, unassessed"))
+                                        .arg(sessionPoint.modelData.postCheckStatus === "missing" ? qsTr("missing") : qsTr("observation documented, unassessed"))
+                                        .arg(sessionPoint.modelData.snapshot.chain.microphone).arg(sessionPoint.modelData.snapshot.chain.interface).arg(sessionPoint.modelData.snapshot.chain.calibrator)
                                 }
                                 Button {
                                     objectName: "capturedPreCheck"
@@ -92,6 +96,21 @@ Item {
                                     enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
                                     onClicked: checkDialog.openFor(sessionPoint.modelData, null)
                                 }
+                                Button {
+                                    id: postCheckAction
+                                    objectName: "externalPostCheck"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: qsTr("Document external post-check")
+                                    contentItem: Label {
+                                        text: postCheckAction.text
+                                        font: postCheckAction.font
+                                        wrapMode: Text.Wrap
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
+                                    enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "recorded"
+                                    onClicked: checkDialog.openFor(sessionPoint.modelData, null, "post")
+                                }
                                 Repeater {
                                     model: sessionPoint.modelData.checks
                                     delegate: ColumnLayout {
@@ -104,7 +123,8 @@ Item {
                                         Label {
                                             Layout.fillWidth: true
                                             wrapMode: Text.WrapAnywhere
-                                            text: checkRecord.modelData.observation.kind === "captured-observation" ?
+                                            text: (checkRecord.modelData.observation.phase === "post" ? qsTr("Post-check") : qsTr("Pre-check")) + "\n" +
+                                                (checkRecord.modelData.observation.kind === "captured-observation" ?
                                                 qsTr("Captured Z observation / unassessed\nObserved (operator-declared): %1\nReference: %2 dB / reading: %3 dB\nDeviation: %4 dB / stability: %5 dB\nDuration: %6 s / samples: %7\nClipped samples: %8 / invalid samples: %9\nOperator: %10\nProtocol: %11\nInput coverage: %12\nDigest: %13\nCheck ID: %14")
                                                     .arg(checkRecord.modelData.observation.observedUtc)
                                                     .arg(checkRecord.modelData.observation.evidence.referenceDb)
@@ -120,7 +140,18 @@ Item {
                                                     .arg(checkRecord.modelData.observation.inputComplete ? qsTr("complete, not acceptance") : qsTr("incomplete"))
                                                     .arg(checkRecord.modelData.observation.capturedDigest)
                                                     .arg(checkRecord.modelData.id) :
-                                                qsTr("External observation / unassessed%1\nObserved: %2\nReference: %3 dB / reading: %4 dB\nDeviation: %5 dB / stability: %6 dB\nFrequency: %7 Hz / duration: %8 s\nOperator: %9\nProtocol: %10\nCheck ID: %11").arg(checkRecord.superseded ? qsTr(" / superseded") : "").arg(checkRecord.modelData.observation.observedUtc).arg(checkRecord.modelData.observation.referenceDb).arg(checkRecord.modelData.observation.measuredDb).arg(Number(checkRecord.modelData.observation.deviationDb).toFixed(3)).arg(checkRecord.modelData.observation.stabilityDb).arg(checkRecord.modelData.observation.frequencyHz).arg(checkRecord.modelData.observation.durationSeconds).arg(checkRecord.modelData.observation.operatorName).arg(checkRecord.modelData.observation.evidenceReference).arg(checkRecord.modelData.id)
+                                                qsTr("External observation / unassessed%1\nObserved: %2\nReference: %3 dB / reading: %4 dB\nDeviation: %5 dB / stability: %6 dB\nFrequency: %7 Hz / duration: %8 s\nOperator: %9\nProtocol: %10\nCheck ID: %11")
+                                                    .arg(checkRecord.superseded ? qsTr(" / superseded") : "")
+                                                    .arg(checkRecord.modelData.observation.observedUtc)
+                                                    .arg(checkRecord.modelData.observation.referenceDb)
+                                                    .arg(checkRecord.modelData.observation.measuredDb)
+                                                    .arg(Number(checkRecord.modelData.observation.deviationDb).toFixed(3))
+                                                    .arg(checkRecord.modelData.observation.stabilityDb)
+                                                    .arg(checkRecord.modelData.observation.frequencyHz)
+                                                    .arg(checkRecord.modelData.observation.durationSeconds)
+                                                    .arg(checkRecord.modelData.observation.operatorName)
+                                                    .arg(checkRecord.modelData.observation.evidenceReference)
+                                                    .arg(checkRecord.modelData.id))
                                         }
                                         Label {
                                             Layout.fillWidth: true
@@ -131,7 +162,9 @@ Item {
                                         Button {
                                             text: qsTr("Append correction")
                                             visible: checkRecord.modelData.observation.kind === "external-observation"
-                                            enabled: measurementWorkspace.ready && !checkRecord.superseded && sessionFrame.modelData.state === "preparing"
+                                            enabled: measurementWorkspace.ready && !checkRecord.superseded &&
+                                                (checkRecord.modelData.observation.phase === "post" ?
+                                                    sessionFrame.modelData.state === "recorded" : sessionFrame.modelData.state === "preparing")
                                             onClicked: checkDialog.openFor(sessionPoint.modelData, checkRecord.modelData)
                                         }
                                     }
@@ -147,9 +180,9 @@ Item {
                     }
                     Button {
                         objectName: "prepareReport"
-                        text: qsTr("Export preparation evidence")
+                        text: sessionFrame.modelData.state === "recorded" ? qsTr("Export recording evidence") : qsTr("Export preparation evidence")
                         enabled: measurementWorkspace.ready && sessionFrame.modelData.state !== "recording-requested"
-                        onClicked: reportDialog.openFor(sessionFrame.modelData.id)
+                        onClicked: reportDialog.openFor(sessionFrame.modelData.id, sessionFrame.modelData.state === "recorded")
                     }
                     Button {
                         text: qsTr("Cancel preparation")
@@ -287,15 +320,18 @@ Item {
         objectName: "checkDialog"
         property var point: null
         property string supersedesId: ""
+        property string phase: "pre"
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
         width: Math.min(parent.width - 48, 580)
         height: Math.min(parent.height - 48, 740)
-        title: supersedesId ? qsTr("Correct external observation") : qsTr("Document external pre-check")
+        title: supersedesId ? qsTr("Correct external observation") :
+            phase === "post" ? qsTr("Document external post-check") : qsTr("Document external pre-check")
 
-        function openFor(point, earlier) {
+        function openFor(point, earlier, selectedPhase) {
             checkDialog.point = point;
+            phase = earlier ? earlier.observation.phase : selectedPhase || "pre";
             supersedesId = earlier ? earlier.id : "";
             const observation = earlier ? earlier.observation : null;
             checkOperator.text = observation ? observation.operatorName : "";
@@ -320,7 +356,9 @@ Item {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: qsTr("Only transcribe a check actually performed for this measurement, after its preparation. This is an external observation, not a software-captured calibration, adjustment or pass result. Numeric entries use a decimal point.")
+                    text: checkDialog.phase === "post" ?
+                        qsTr("Only transcribe a post-check actually performed after this recording ended. It remains an unassessed external observation, not accepted drift, calibration or adjustment. Numeric entries use a decimal point.") :
+                        qsTr("Only transcribe a check actually performed for this measurement, after its preparation. This is an external observation, not a software-captured calibration, adjustment or pass result. Numeric entries use a decimal point.")
                 }
                 Label {
                     Layout.fillWidth: true
@@ -434,7 +472,7 @@ Item {
                         text: qsTr("Save unassessed observation")
                         enabled: checkOperator.text.trim().length > 0 && observedUtc.text.trim().length > 0 && reference.acceptableInput && reading.acceptableInput && frequency.acceptableInput && duration.acceptableInput && stability.acceptableInput && evidence.text.trim().length > 0 && (!checkDialog.supersedesId || correctionReason.text.trim().length > 0)
                         onClicked: {
-                            if (measurementWorkspace.recordExternalPreCheck(checkDialog.point.id, {
+                            const observation = {
                                 operatorName: checkOperator.text,
                                 observedUtc: observedUtc.text,
                                 calibrator: checkDialog.point.snapshot.chain.calibrator,
@@ -446,7 +484,11 @@ Item {
                                 evidenceReference: evidence.text,
                                 supersedesId: checkDialog.supersedesId,
                                 reason: correctionReason.text
-                            }))
+                            };
+                            const saved = checkDialog.phase === "post" ?
+                                measurementWorkspace.recordExternalPostCheck(checkDialog.point.id, observation) :
+                                measurementWorkspace.recordExternalPreCheck(checkDialog.point.id, observation);
+                            if (saved)
                                 checkDialog.close();
                         }
                     }

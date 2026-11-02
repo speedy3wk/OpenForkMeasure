@@ -130,10 +130,16 @@ bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
             }
             if (checksQuery.lastError().isValid())
                 return fail(tr("Cannot finish reading field checks: %1").arg(checksQuery.lastError().text()));
+            bool pre = false, post = false;
+            for (const auto &check : checks) {
+                const auto phase = check.toMap().value("observation").toMap().value("phase").toString();
+                pre |= phase == "pre";
+                post |= phase == "post";
+            }
             points.append(QVariantMap{{"id", pointsQuery.value(0)}, {"pointId", pointsQuery.value(1)},
                                       {"snapshot", snapshot.toVariantMap()}, {"checks", checks},
-                                      {"preCheckStatus", checks.isEmpty() ? "missing" : "unassessed"},
-                                      {"postCheckStatus", "missing"}});
+                                      {"preCheckStatus", pre ? "unassessed" : "missing"},
+                                      {"postCheckStatus", post ? "unassessed" : "missing"}});
         }
         if (pointsQuery.lastError().isValid())
             return fail(tr("Cannot finish reading session points: %1").arg(pointsQuery.lastError().text()));
@@ -141,10 +147,15 @@ bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
         if (!readRecordingRequest(sessionsQuery.value(0).toString(), recordingRequest))
             return false;
         const bool requested = !recordingRequest.isEmpty();
+        QJsonObject recorded;
+        if (!readSessionEvent(sessionsQuery.value(0).toString(), "session-recording-imported", recorded))
+            return false;
         sessions.append(QVariantMap{{"id", sessionsQuery.value(0)}, {"jobId", sessionsQuery.value(1)},
                                     {"name", sessionsQuery.value(2)}, {"operatorName", sessionsQuery.value(3)},
                                     {"createdUtc", sessionsQuery.value(4)}, {"profile", profile.toVariantMap()},
-                                    {"state", requested ? QVariant("recording-requested") : sessionsQuery.value(6)}, {"points", points},
+                                    {"state", !recorded.isEmpty() ? QVariant("recorded") :
+                                        requested ? QVariant("recording-requested") : sessionsQuery.value(6)}, {"points", points},
+                                    {"recordingEvidence", recorded.toVariantMap()},
                                     {"evidenceStatus", "unvalidated"}, {"recording", false}});
     }
     if (sessionsQuery.lastError().isValid())
@@ -247,6 +258,16 @@ bool Workspace::cancelPreparation(const QString &sessionId, const QString &reaso
 
 bool Workspace::recordExternalPreCheck(const QString &sessionPointId, const QVariantMap &observation)
 {
+    return recordExternalCheck(sessionPointId, observation, false);
+}
+
+bool Workspace::recordExternalPostCheck(const QString &sessionPointId, const QVariantMap &observation)
+{
+    return recordExternalCheck(sessionPointId, observation, true);
+}
+
+bool Workspace::recordExternalCheck(const QString &sessionPointId, const QVariantMap &observation, bool post)
+{
     clearError();
     if (!m_ready)
         return fail(tr("The workspace is not ready."));
@@ -274,7 +295,7 @@ bool Workspace::recordExternalPreCheck(const QString &sessionPointId, const QVar
     const auto reason = observation.value("reason").toString().trimmed();
     if (!supersedes.isEmpty() && reason.isEmpty())
         return fail(tr("A correction must identify the earlier check and document its reason."));
-    QJsonObject record{{"kind", "external-observation"}, {"phase", "pre"},
+    QJsonObject record{{"kind", "external-observation"}, {"phase", post ? "post" : "pre"},
                        {"operatorName", observation.value("operatorName").toString().trimmed()},
                        {"calibrator", observation.value("calibrator").toString().trimmed()},
                        {"evidenceReference", observation.value("evidenceReference").toString().trimmed()},
@@ -294,8 +315,16 @@ bool Workspace::recordExternalPreCheck(const QString &sessionPointId, const QVar
         if (!point.next() || point.value(2).toString() != "preparing")
             return fail(tr("Pre-check observations require an existing measurement preparation."));
         const auto sessionId = point.value(0).toString();
-        if (!requireUnrecordedPreparation(sessionId))
+        if (post) {
+            QJsonObject recorded;
+            if (!readSessionEvent(sessionId, "session-recording-imported", recorded))
+                return false;
+            const auto ended = QDateTime::fromString(recorded.value("endedUtc").toString(), Qt::ISODateWithMs);
+            if (recorded.isEmpty() || !ended.isValid() || observed < ended)
+                return fail(tr("A post-check must start after the verified recording has ended."));
+        } else if (!requireUnrecordedPreparation(sessionId)) {
             return false;
+        }
         const auto jobId = point.value(1).toString();
         QJsonObject snapshot;
         if (!readObject(point.value(3), snapshot))
@@ -317,8 +346,9 @@ bool Workspace::recordExternalPreCheck(const QString &sessionPointId, const QVar
             if (!point.next())
                 return fail(tr("Corrections may only supersede the latest revision of a check for this session point."));
             QJsonObject earlier;
-            if (!readObject(point.value(0), earlier) || earlier.value("kind").toString() != "external-observation")
-                return fail(tr("External corrections cannot replace captured observations."));
+            if (!readObject(point.value(0), earlier) || earlier.value("kind").toString() != "external-observation" ||
+                earlier.value("phase") != record.value("phase"))
+                return fail(tr("A correction must retain the evidence type and pre/post phase."));
             point.finish();
         }
         QSqlQuery insert(m_database);
@@ -332,7 +362,7 @@ bool Workspace::recordExternalPreCheck(const QString &sessionPointId, const QVar
         insert.addBindValue(reason.isEmpty() ? QStringLiteral("") : reason);
         if (!insert.exec())
             return fail(tr("Cannot record the external field check: %1").arg(insert.lastError().text()));
-        return appendEvent(jobId, "external-pre-check-recorded",
+        return appendEvent(jobId, post ? "external-post-check-recorded" : "external-pre-check-recorded",
                            {{"sessionId", sessionId}, {"sessionPointId", sessionPointId}, {"checkId", checkId},
                             {"supersedesId", supersedes}, {"reason", reason}});
     }))

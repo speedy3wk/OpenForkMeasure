@@ -1,6 +1,12 @@
 #include "workspace.h"
 #include "worker/inputprotocol.h"
+#include "storage/timeseriesarchive.h"
 
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSqlQuery>
@@ -16,10 +22,16 @@ void Workspace::setRecordingSourceResolver(const RecordingSourceResolver &resolv
 
 bool Workspace::readRecordingRequest(const QString &sessionId, QJsonObject &request)
 {
+    return readSessionEvent(sessionId, "session-recording-requested", request);
+}
+
+bool Workspace::readSessionEvent(const QString &sessionId, const QString &kind, QJsonObject &request)
+{
     request = {};
     QSqlQuery query(m_database);
-    query.prepare("SELECT payload FROM events WHERE kind='session-recording-requested' "
+    query.prepare("SELECT payload FROM events WHERE kind=? "
                   "AND job_id=(SELECT job_id FROM sessions WHERE id=?) ORDER BY sequence");
+    query.addBindValue(kind);
     query.addBindValue(sessionId);
     if (!query.exec())
         return fail(tr("Cannot read the recording request journal: %1").arg(query.lastError().text()));
@@ -30,7 +42,7 @@ bool Workspace::readRecordingRequest(const QString &sessionId, QJsonObject &requ
             return fail(tr("The recording request journal is damaged."));
         if (document.object().value("sessionId") == QJsonValue(sessionId)) {
             if (!request.isEmpty())
-                return fail(tr("The session has duplicate recording requests."));
+                return fail(tr("The session has duplicate %1 events.").arg(kind));
             request = document.object();
         }
     }
@@ -58,6 +70,113 @@ QVariantMap Workspace::recordingRequest(const QString &sessionId)
     if (request.isEmpty())
         fail(tr("This measurement has no recording request."));
     return request.toVariantMap();
+}
+
+bool Workspace::importRecordedSession(const QString &sessionId, const QString &directory)
+{
+    clearError();
+    if (!m_ready)
+        return fail(tr("The workspace is not ready."));
+    const QFileInfo root(directory);
+    if (!root.isAbsolute() || !root.isDir())
+        return fail(tr("Select an existing local recording directory."));
+    if (!transact([&]() {
+        QJsonObject request;
+        if (!readRecordingRequest(sessionId, request))
+            return false;
+        if (request.isEmpty())
+            return fail(tr("This measurement has no frozen recording request."));
+        QFile file(QDir(root.canonicalFilePath()).filePath("session.json"));
+        if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024)
+            return fail(tr("Cannot read the terminal recording manifest: %1").arg(file.errorString()));
+        const auto bytes = file.readAll();
+        if (file.error() != QFileDevice::NoError)
+            return fail(tr("Cannot finish reading the recording manifest: %1").arg(file.errorString()));
+        QJsonParseError error;
+        const auto document = QJsonDocument::fromJson(bytes, &error);
+        const auto manifest = document.object();
+        if (error.error != QJsonParseError::NoError || manifest.value("schema") != QJsonValue(1) ||
+            manifest.value("kind") != QJsonValue("unvalidated-recording") ||
+            manifest.value("sessionId") != QJsonValue(sessionId) ||
+            manifest.value("request").toObject() != request ||
+            !QStringList{"stopped", "incomplete"}.contains(manifest.value("state").toString()))
+            return fail(tr("Only a stopped recording matching the exact frozen request can be imported."));
+        const auto started = QDateTime::fromString(manifest.value("startedUtc").toString(), Qt::ISODateWithMs);
+        const auto ended = QDateTime::fromString(manifest.value("updatedUtc").toString(), Qt::ISODateWithMs);
+        if (!started.isValid() || !ended.isValid() || started.timeSpec() == Qt::LocalTime ||
+            ended.timeSpec() == Qt::LocalTime || ended < started || ended > QDateTime::currentDateTimeUtc())
+            return fail(tr("The recording manifest has inconsistent UTC times."));
+        QJsonArray points;
+        for (const auto &value : request.value("points").toArray()) {
+            const auto spec = value.toObject();
+            const auto pointId = spec.value("id").toString();
+            if (QUuid(pointId).isNull() || QUuid(pointId).toString(QUuid::WithoutBraces) != pointId)
+                return fail(tr("The frozen recording point ID is invalid."));
+            const auto pointDirectory = QDir(root.canonicalFilePath()).filePath(pointId);
+            TimeSeriesChunk first;
+            QString archiveError;
+            if (!TimeSeriesArchive::readChunk(
+                    QDir(pointDirectory).filePath("00000000000000000000.ofmts"), first, archiveError))
+                return fail(tr("Cannot verify recorded point %1: %2").arg(pointId, archiveError));
+            if (first.format.sessionId != QUuid(sessionId) || first.format.sessionPointId != QUuid(pointId) ||
+                first.format.pascalsPerFullScale != spec.value("pascalsPerFullScale").toDouble())
+                return fail(tr("The archive format does not match the frozen measurement request."));
+            TimeSeriesArchive archive(pointDirectory, first.format);
+            if (!archive.open())
+                return fail(archive.lastError());
+            const auto source = archive.sourceStart();
+            const auto closure = archive.closure();
+            if (!source || !closure || source->fieldCheck ||
+                source->sourceId != QUuid(spec.value("sourceId").toString()) ||
+                source->sourceSnapshot != spec.value("sourceSnapshot").toObject() ||
+                source->channel != quint32(spec.value("channel").toInt()) ||
+                source->channelCount != quint32(spec.value("channels").toInt()))
+                return fail(tr("A finalized archive with the exact source and channel binding is required."));
+            const auto recovery = archive.recovery();
+            const auto energy = EnergyAccumulator::resultFromTotals(
+                first.format.sampleRate, first.format.pascalsPerFullScale,
+                recovery.nextSample - recovery.missingSamples, recovery.invalidSamples,
+                recovery.clippedSamples, recovery.sumSquaredFullScale, recovery.peakFullScale);
+            const auto level = [&](double value) -> QJsonValue {
+                if (!archive.inputComplete() || !energy.valid)
+                    return QJsonValue::Null;
+                return std::isfinite(value) ? QJsonValue(value) :
+                    std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
+            };
+            points.append(QJsonObject{
+                {"id", pointId}, {"sourceId", spec.value("sourceId")},
+                {"sampleRate", int(first.format.sampleRate)}, {"pascalsPerFullScale", first.format.pascalsPerFullScale},
+                {"sampleCount", QString::number(energy.sampleCount)}, {"durationSeconds", energy.durationSeconds},
+                {"missingSamples", QString::number(recovery.missingSamples)},
+                {"invalidSamples", QString::number(recovery.invalidSamples)},
+                {"clippedSamples", QString::number(recovery.clippedSamples)},
+                {"uncertainIntervals", QString::number(recovery.uncertainIntervals)},
+                {"droppedFrames", QString::number(closure->droppedFrames)},
+                {"rejectedBlocks", QString::number(closure->rejectedBlocks)},
+                {"closureReason", int(closure->reason)}, {"inputComplete", archive.inputComplete()},
+                {"chunkCount", QString::number(recovery.chunkCount)},
+                {"lastDigest", QString::fromLatin1(recovery.lastDigest.toHex())},
+                {"sumSquaredFullScale", recovery.sumSquaredFullScale}, {"peakFullScale", recovery.peakFullScale},
+                {"leqZDb", level(energy.leqDb)}, {"sampledPeakZDb", level(energy.peakDb)}});
+        }
+        if (points.isEmpty())
+            return fail(tr("The frozen request has no recorded points."));
+        const QJsonObject evidence{{"sessionId", sessionId}, {"directory", root.canonicalFilePath()},
+            {"manifestSha256", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())},
+            {"startedUtc", started.toUTC().toString(Qt::ISODateWithMs)},
+            {"endedUtc", ended.toUTC().toString(Qt::ISODateWithMs)},
+            {"timeProvenance", "worker-system-clock-not-independent-clock-validation"},
+            {"workerState", manifest.value("state")}, {"workerError", manifest.value("error")},
+            {"assessment", "unvalidated"}, {"points", points}};
+        QJsonObject prior;
+        if (!readSessionEvent(sessionId, "session-recording-imported", prior))
+            return false;
+        if (!prior.isEmpty())
+            return prior == evidence || fail(tr("This session already has different frozen recording evidence."));
+        return appendEvent(request.value("jobId").toString(), "session-recording-imported", evidence);
+    }))
+        return false;
+    return reload();
 }
 
 QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,

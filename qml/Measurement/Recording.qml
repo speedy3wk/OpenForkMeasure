@@ -24,10 +24,10 @@ Dialog {
     function openFor(session) {
         dialog.session = session;
         scales = {};
-        frozenRequest = session.state === "recording-requested" ? measurementWorkspace.recordingRequest(session.id) : {};
+        frozenRequest = session.state === "recording-requested" || session.state === "recorded" ? measurementWorkspace.recordingRequest(session.id) : {};
         confirmation.checked = false;
         open();
-        if (worker && worker.connectionState === "ready" && session.state === "recording-requested")
+        if (worker && worker.connectionState === "ready" && (session.state === "recording-requested" || session.state === "recorded"))
             worker.watchRecording(session.id);
     }
     function frozenScale(id) {
@@ -88,7 +88,8 @@ Dialog {
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WrapAnywhere
-                        text: point.modelData.snapshot.name + "\n" + qsTr("Pre-check: %1 / post-check: missing").arg(point.modelData.preCheckStatus)
+                        text: point.modelData.snapshot.name + "\n" + qsTr("Pre-check: %1 / post-check: %2")
+                            .arg(point.modelData.preCheckStatus).arg(point.modelData.postCheckStatus)
                     }
                     TextField {
                         objectName: "recordingPressureScale"
@@ -141,7 +142,7 @@ Dialog {
             ActionButton {
                 objectName: "refreshSessionRecording"
                 text: qsTr("Refresh recording state")
-                visible: dialog.session && dialog.session.state === "recording-requested"
+                visible: dialog.session && (dialog.session.state === "recording-requested" || dialog.session.state === "recorded")
                 enabled: dialog.worker && dialog.worker.connectionState === "ready"
                 onClicked: dialog.worker.watchRecording(dialog.session.id)
             }
@@ -163,6 +164,15 @@ Dialog {
                 text: dialog.recording ? qsTr("State: %1 / unvalidated\nArchive: %2\n%3")
                     .arg(dialog.recording.state).arg(dialog.recording.directory).arg(dialog.recording.error || "") :
                     qsTr("No confirmed worker recording state. A requested start is not proof of acquisition.")
+            }
+            ActionButton {
+                objectName: "importRecordedSession"
+                text: qsTr("Verify archives for post-checks and evidence report")
+                enabled: !!dialog.recording && (dialog.recording.state === "stopped" || dialog.recording.state === "incomplete")
+                onClicked: {
+                    if (measurementWorkspace.importRecordedSession(dialog.session.id, dialog.recording.directory))
+                        dialog.session = Object.assign({}, dialog.session, {state: "recorded"});
+                }
             }
             Repeater {
                 model: dialog.recording ? dialog.recording.points : []

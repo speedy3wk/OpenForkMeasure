@@ -72,6 +72,31 @@ void EnergyAccumulator::reset()
     clippedSampleCount_ = 0;
 }
 
+EnergyAccumulatorResult EnergyAccumulator::resultFromTotals(
+    unsigned int sampleRate, double pascalsPerFullScale, std::size_t sampleCount,
+    std::size_t invalidSamples, std::size_t clippedSamples, double sumSquares, double peakMagnitude)
+{
+    EnergyAccumulator accumulator(sampleRate, pascalsPerFullScale);
+    if (invalidSamples > sampleCount || clippedSamples > sampleCount - invalidSamples ||
+        !std::isfinite(sumSquares) || sumSquares < 0 ||
+        !std::isfinite(peakMagnitude) || peakMagnitude < 0 ||
+        peakMagnitude > std::numeric_limits<float>::max() ||
+        ((peakMagnitude >= 1.0) != (clippedSamples != 0)) ||
+        ((sumSquares == 0) != (peakMagnitude == 0)) ||
+        (sampleCount == invalidSamples && (sumSquares != 0 || peakMagnitude != 0)) ||
+        peakMagnitude * peakMagnitude > sumSquares * (1.0 + 1e-12) ||
+        (sampleCount > invalidSamples && sumSquares / double(sampleCount - invalidSamples) >
+            peakMagnitude * peakMagnitude * (1.0 + 1e-12)))
+        throw std::invalid_argument("Invalid aggregate sample statistics.");
+    accumulator.sampleCount_ = sampleCount;
+    accumulator.finiteSampleCount_ = sampleCount - invalidSamples;
+    accumulator.invalidSampleCount_ = invalidSamples;
+    accumulator.clippedSampleCount_ = clippedSamples;
+    accumulator.sumSquares_ = sumSquares;
+    accumulator.peakMagnitude_ = peakMagnitude;
+    return accumulator.result();
+}
+
 EnergyAccumulatorResult EnergyAccumulator::result() const
 {
     const double unavailable = std::numeric_limits<double>::quiet_NaN();

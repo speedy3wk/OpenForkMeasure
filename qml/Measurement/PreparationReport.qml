@@ -12,24 +12,27 @@ Dialog {
     property string sessionId: ""
     property url destination: ""
     property var exportResult: null
+    property bool recorded: false
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
     width: Math.min(parent.width - 48, 620)
     height: Math.min(parent.height - 48, 540)
-    title: qsTr("Export preparation evidence")
+    title: recorded ? qsTr("Export recording evidence") : qsTr("Export preparation evidence")
     background: Rectangle {
         color: dialog.Material.background
         radius: 12
     }
 
-    function openFor(id) {
+    function openFor(id, recordedSession) {
         sessionId = id;
+        recorded = recordedSession === true;
         exportResult = null;
         destination = "";
         acknowledged.checked = false;
         openError.visible = false;
         open();
+        scroll.contentItem.contentY = 0;
     }
 
     NativeDialogs.FolderDialog {
@@ -55,12 +58,16 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Export an immutable preparation snapshot: PDF, matching JSON and a SHA-256 manifest in a new directory. All retained pre-check revisions and missing data are included. Original capture chunks/audio are not copied.")
+                text: dialog.recorded ?
+                    qsTr("Export frozen recorded Z evidence, check history and archive-chain references as PDF, matching JSON and SHA-256 manifest. Original archives/audio are not copied. Archive verification describes the import time, not ongoing file monitoring.") :
+                    qsTr("Export an immutable preparation snapshot: PDF, matching JSON and a SHA-256 manifest in a new directory. All retained pre-check revisions and missing data are included. Original capture chunks/audio are not copied.")
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("DRAFT / UNVALIDATED: this is not a completed measurement report, accepted calibration check, reviewer approval or compliance certificate. No measurement time series or post-check is available.")
+                text: dialog.recorded ?
+                    qsTr("DRAFT / UNVALIDATED: recorded evidence is not a normative assessment, accepted pre/post check, drift decision or compliance certificate. Missing checks stay missing.") :
+                    qsTr("DRAFT / UNVALIDATED: this is not a completed measurement report, accepted calibration check, reviewer approval or compliance certificate. No measurement time series or post-check is available.")
                 font.bold: true
             }
             ComboBox {
@@ -92,7 +99,9 @@ Dialog {
                 id: acknowledged
                 objectName: "confirmPreparationReport"
                 Layout.fillWidth: true
-                text: qsTr("I understand this exports preparation evidence only, not a completed measurement or compliance assessment.")
+                text: dialog.recorded ?
+                    qsTr("I understand this exports unvalidated recorded evidence, not a compliance assessment or reviewer approval.") :
+                    qsTr("I understand this exports preparation evidence only, not a completed measurement or compliance assessment.")
                 contentItem: Label {
                     text: acknowledged.text
                     font: acknowledged.font
@@ -151,8 +160,9 @@ Dialog {
                 }
                 enabled: !dialog.exportResult && acknowledged.checked && dialog.destination.toString().length > 0
                 onClicked: {
-                    const exported = measurementWorkspace.exportPreparationReport(
-                        dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en");
+                    const exported = dialog.recorded ?
+                        measurementWorkspace.exportRecordedReport(dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en") :
+                        measurementWorkspace.exportPreparationReport(dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en");
                     dialog.exportResult = exported.reportId ? exported : null;
                 }
             }

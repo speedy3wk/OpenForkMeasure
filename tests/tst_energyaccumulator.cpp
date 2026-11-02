@@ -27,7 +27,34 @@ private slots:
     void sampleCountOverflowDoesNotMutateState();
     void constructorRejectsInvalidConfiguration();
     void resetClearsAllState();
+    void aggregateResultsReuseSampleCalculation();
 };
+
+void EnergyAccumulatorTest::aggregateResultsReuseSampleCalculation()
+{
+    for (const auto invalid : {false, true}) {
+        EnergyAccumulator accumulator(48000, 2.0);
+        const float samples[] = {0.0f, 0.25f, -0.5f, 1.0f,
+            invalid ? std::numeric_limits<float>::quiet_NaN() : 0.125f};
+        accumulator.addSamples(samples, 5);
+        const auto expected = accumulator.result();
+        const auto restored = EnergyAccumulator::resultFromTotals(
+            48000, 2.0, expected.sampleCount, expected.invalidSampleCount,
+            expected.clippedSampleCount, expected.sumSquaredFullScale, expected.peakFullScale);
+        QCOMPARE(restored.sampleCount, expected.sampleCount);
+        QCOMPARE(restored.invalidSampleCount, expected.invalidSampleCount);
+        QCOMPARE(restored.clippedSampleCount, expected.clippedSampleCount);
+        QCOMPARE(restored.durationSeconds, expected.durationSeconds);
+        QCOMPARE(restored.leqDb, expected.leqDb);
+        QCOMPARE(restored.peakDb, expected.peakDb);
+        QCOMPARE(restored.valid, expected.valid);
+    }
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 2, 0, 0, 0));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 1, 1, 0, 0));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 0, 0, -1, 0));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator::resultFromTotals(48000, 1.0, 0, 0, 0, 0.25, 0.5));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 0, 0, 0.5, 0.5));
+}
 
 void EnergyAccumulatorTest::emptyResultIsUnavailable()
 {

@@ -40,17 +40,22 @@ public:
     Q_INVOKABLE bool cancelPreparation(const QString &sessionId, const QString &reason);
     Q_INVOKABLE bool recordExternalPreCheck(const QString &sessionPointId,
                                            const QVariantMap &observation);
+    Q_INVOKABLE bool recordExternalPostCheck(const QString &sessionPointId,
+                                            const QVariantMap &observation);
     Q_INVOKABLE QVariantMap inspectCapturedPreCheck(const QString &sessionPointId, const QString &directory);
     Q_INVOKABLE bool recordCapturedPreCheck(const QString &sessionPointId, const QString &directory,
                                            const QString &expectedDigest, const QVariantMap &documentation);
     Q_INVOKABLE QVariantMap exportPreparationReport(const QString &sessionId, const QUrl &directory,
                                                     const QString &language);
+    Q_INVOKABLE QVariantMap exportRecordedReport(const QString &sessionId, const QUrl &directory,
+                                                 const QString &language);
     using RecordingSourceResolver = std::function<bool(const QString &, const QJsonObject &,
                                                         QJsonObject &, QString &)>;
     void setRecordingSourceResolver(const RecordingSourceResolver &resolver);
     Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
                                              bool confirmedUnvalidated);
     Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
+    Q_INVOKABLE bool importRecordedSession(const QString &sessionId, const QString &directory);
 
 signals:
     void readyChanged();
@@ -66,8 +71,13 @@ private:
     bool requireDraft(const QString &jobId);
     bool migrateSessions();
     bool loadSessions(QVariantList &sessions, const QString &sessionId = {});
-    bool preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot);
+    bool preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,
+                                   bool recorded = false);
+    QVariantMap exportEvidenceReport(const QString &sessionId, const QUrl &directory,
+                                     const QString &language, bool recorded);
+    bool recordExternalCheck(const QString &sessionPointId, const QVariantMap &observation, bool post);
     bool readRecordingRequest(const QString &sessionId, QJsonObject &request);
+    bool readSessionEvent(const QString &sessionId, const QString &kind, QJsonObject &payload);
     bool requireUnrecordedPreparation(const QString &sessionId);
 
     QString m_databasePath;

@@ -390,8 +390,9 @@ and pressure factors are frozen in a SQLite audit event before dispatch.
 Pre-check edits, cancellation and preparation-only report export then become
 unavailable. The persistent workspace state is **recording requested**, not
 proof that samples were acquired; only the authenticated worker reply confirms that.
-Completed session closeout/post-checks and completed measurement reports are not
-implemented yet, so the preparation remains frozen after recording stops.
+The original preparation and pre-checks remain frozen after stop. Stopped
+recordings can now be verified/imported for external post-check observations
+and an unvalidated recorded-evidence PDF/JSON bundle, as described below.
 
 The worker supports at most four simultaneous sessions and eight total points.
 Each point uses the existing `SourceCapture` -> `SourceArchiveConsumer` ->
@@ -436,6 +437,44 @@ resending its identical frozen request cannot overwrite or silently restart
 existing evidence. On worker restart, persisted `starting`/`recording` manifests
 become `interrupted`, without reopening devices or inventing continuity.
 Retained status summaries do not replace revalidating the hashed archives.
+
+### Recorded evidence, external post-checks and report reuse
+
+After a confirmed stop, **Verify archives for post-checks and evidence report**
+opens each existing point archive with its existing lock, recovery, hash-chain
+and closure validation. An active/locked archive, different immutable request,
+wrong session/source/channel/pressure binding, absent data or damaged chain
+is rejected explicitly. `stopped` and finalized `incomplete` manifests are
+supported; interrupted or partially started recordings still need a separate
+recovery/review workflow. No automatic repair or invented closure occurs.
+
+The immutable SQLite import event retains manifest SHA-256, archive-chain roots,
+actual sample rates, pressure factors, sample durations, quality counters and
+worker-system-clock times/provenance. Leq(Z) and sampled peak are derived from
+validated original energy totals through the existing `EnergyAccumulator`,
+not copied from runtime status or calculated by a second report engine.
+Incomplete input keeps aggregate levels unavailable; counters remain visible.
+Clipping and uncertain clock intervals remain explicit even when input coverage
+is complete. Import does not certify native timestamps, clocks or acoustic validity.
+Identical verified imports are idempotent; different replacement evidence is refused.
+
+The existing external-check form now also documents **post** observations after
+the imported recording end. Calibrator/source identity, actual duration, UTC
+offset, operator, protocol and correction history retain the existing checks.
+Corrections cannot replace a pre-check with a post-check or replace captured
+evidence. Pre-check history stays frozen. A documented post-check is unassessed,
+not passed drift, calibration or instrument acceptance.
+
+**Export recording evidence** reuses the same embedded HTML field/point/check
+templates, PDF renderer, frozen JSON snapshot, staged SHA-256 bundle and journal
+rollback as preparation exports. DE/EN reports include recorded levels, quality,
+archive references and pre/post history, with missing checks explicitly missing.
+Original archive chunks/audio are not copied. Verification describes the import
+time; exporting an immutable snapshot does not promise that external files have
+remained unchanged since then. These remain draft evidence reports, not a normative
+assessment, reviewer release, signed report or full measurement-archive bundle.
+Guided native pre/post acquisition, captured post-check import, automatic drift
+assessment, review/release, A/C archives and full job closeout remain pending.
 Unreadable or malformed manifests explicitly prevent worker startup.
 No automatic resume, scheduling, guided post-check, raw audio or completed report
 is included in this recording increment.

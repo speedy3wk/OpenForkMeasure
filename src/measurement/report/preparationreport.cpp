@@ -89,7 +89,16 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     };
     const auto session = snapshot.value("session").toObject();
     const auto profile = session.value("profile").toObject();
-    const auto warning = text(
+    const bool recorded = snapshot.value("measurementDataAvailable").toBool();
+    const auto warning = recorded ? text(
+        "DRAFT / UNVALIDATED / RECORDED Z EVIDENCE\n"
+        "Not a compliance certificate or reviewer approval. Pre/post observations are unassessed. "
+        "No normative limits, drift acceptance, uncertainty or site correction are applied. "
+        "Original archives/audio are not included.",
+        "ENTWURF / UNVALIDIERT / AUFGEZEICHNETE Z-NACHWEISE\n"
+        "Kein Konformitaetsnachweis und keine Prueferfreigabe. Vor-/Nachbeobachtungen sind unbewertet. "
+        "Keine Normgrenzen, Driftakzeptanz, Unsicherheit oder Ortskorrektur werden angewendet. "
+        "Originalarchive/Audio sind nicht enthalten.") : text(
         "DRAFT / UNVALIDATED / NO RECORDING\n"
         "Not a completed measurement report or compliance certificate. No acoustic check is accepted by this report. "
         "Post-checks, recorded measurement time series and normative assessment are missing. "
@@ -108,9 +117,21 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     metadata += field(text("Session ID", "Session-ID"), session.value("id").toString());
     metadata += field(text("Operator", "Bediener"), session.value("operatorName").toString());
     metadata += field(text("Preparation UTC", "Vorbereitung UTC"), session.value("createdUtc").toString());
-    metadata += field(text("State", "Status"), session.value("state").toString() == "cancelled" ?
+    metadata += field(text("State", "Status"), recorded ?
+                      text("Recording evidence imported / unvalidated", "Aufzeichnungsnachweise importiert / unvalidiert") :
+                      session.value("state").toString() == "cancelled" ?
                       text("Cancelled / not recording", "Abgebrochen / keine Aufzeichnung") :
                       text("Preparing / not recording", "Vorbereitung / keine Aufzeichnung"));
+    if (recorded) {
+        const auto evidence = session.value("recordingEvidence").toObject();
+        metadata += field(text("Worker start UTC", "Worker-Start UTC"), evidence.value("startedUtc").toString());
+        metadata += field(text("Worker end UTC", "Worker-Ende UTC"), evidence.value("endedUtc").toString());
+        metadata += field(text("Time provenance", "Zeitprovenienz"), evidence.value("timeProvenance").toString());
+        metadata += field(text("Worker terminal state", "Worker-Abschlussstatus"), evidence.value("workerState").toString());
+        metadata += field(text("Worker error", "Worker-Fehler"), evidence.value("workerError").toString());
+        metadata += field(text("Recording manifest SHA-256", "Aufzeichnungsmanifest SHA-256"),
+                          evidence.value("manifestSha256").toString());
+    }
     QString profileFields;
     profileFields += field(text("Profile", "Profil"), profile.value("name").toString());
     profileFields += field(text("Profile ID / revision", "Profil-ID / Revision"),
@@ -135,7 +156,37 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         chainFields += field(text("Source configuration snapshot", "Snapshot der Quellenkonfiguration"),
                       QString::fromUtf8(QJsonDocument(chain.value("sourceSnapshot").toObject())
                                             .toJson(QJsonDocument::Indented)));
-        const auto missingDataNotice = text(
+        if (recorded) {
+            for (const auto &value : session.value("recordingEvidence").toObject().value("points").toArray()) {
+                const auto data = value.toObject();
+                if (data.value("id") != point.value("id"))
+                    continue;
+                for (const auto &entry : {
+                        std::pair<const char *, QString>{"sampleRate", text("Actual sample rate (Hz)", "Tatsaechliche Abtastrate (Hz)")},
+                        {"pascalsPerFullScale", "Pa / full scale"},
+                        {"durationSeconds", text("Recorded sample duration (s), not wall time", "Aufgezeichnete Sampledauer (s), keine Wandzeit")},
+                        {"sampleCount", text("Recorded samples", "Aufgezeichnete Samples")},
+                        {"missingSamples", text("Missing samples", "Fehlende Samples")},
+                        {"invalidSamples", text("Invalid samples", "Ungueltige Samples")},
+                        {"clippedSamples", text("Clipped samples", "Uebersteuerte Samples")},
+                        {"uncertainIntervals", text("Clock-uncertain intervals", "Zeitunsichere Intervalle")},
+                        {"droppedFrames", text("Dropped frames", "Verworfene Frames")},
+                        {"rejectedBlocks", text("Rejected input blocks", "Abgewiesene Eingangsbloecke")},
+                        {"leqZDb", "Leq dB(Z)"}, {"sampledPeakZDb", text("Sampled peak dB(Z)", "Sample-Peak dB(Z)")},
+                        {"chunkCount", text("Verified chunks", "Verifizierte Chunks")},
+                        {"lastDigest", text("Verified archive chain SHA-256", "Verifizierte Archivkette SHA-256")}})
+                    chainFields += field(entry.second, number(data.value(entry.first)));
+                chainFields += field(text("Technical input coverage, not acceptance", "Technische Eingangsabdeckung, keine Akzeptanz"),
+                    data.value("inputComplete").toBool() ? text("Complete", "Vollstaendig") : text("Incomplete", "Unvollstaendig"));
+            }
+        }
+        const auto missingDataNotice = recorded ? text(
+            "Recording archive chains and closure accounting were checked at import. This snapshot does not contain the original chunks. "
+            "Missing pre/post checks stay missing; documented checks are unassessed. "
+            "Instrument class, certificates, drift, uncertainty, site corrections, limits and compliance remain unvalidated.",
+            "Archivketten und Abschlusszaehler wurden beim Import geprueft. Dieser Snapshot enthaelt keine Original-Chunks. "
+            "Fehlende Vor-/Nachpruefungen bleiben fehlend; dokumentierte Pruefungen sind unbewertet. "
+            "Geraeteklasse, Zertifikate, Drift, Unsicherheit, Ortskorrekturen, Grenzwerte und Konformitaet bleiben unvalidiert.") : text(
             "Equipment and certificate references are operator declarations, not verified device classes or certificate contents. "
             "Post-check: missing. Measurement recording: unavailable. Uncertainty, site corrections, limits and assessment: unavailable.",
             "Geraete- und Zertifikatsreferenzen sind Bedienerangaben, keine geprueften Geraeteklassen oder Zertifikatsinhalte. "
@@ -149,7 +200,9 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             bool superseded = false;
             for (const auto &candidate : checks)
                 superseded |= candidate.toObject().value("supersedesId").toString() == check.value("id").toString();
-            const auto checkHeading = text("Pre-check / unassessed", "Vorpruefung / unbewertet") +
+            const auto checkHeading = (observation.value("phase") == QJsonValue("post") ?
+                    text("Post-check / unassessed", "Nachpruefung / unbewertet") :
+                    text("Pre-check / unassessed", "Vorpruefung / unbewertet")) +
                     (superseded ? text(" / SUPERSEDED", " / ERSETZT") : "");
             QString fields;
             fields += field(text("Evidence type", "Nachweistyp"), captured ?
@@ -210,8 +263,12 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         pointsHtml += render(templates.value("point"), {
             {"heading", escaped(text("Measurement point", "Messpunkt") + ": " + pointSnapshot.value("name").toString())},
             {"chain", chainFields}, {"missingDataNotice", escaped(missingDataNotice)}, {"checks", checksHtml},
-            {"preCheckStatus", escaped(checks.isEmpty() ? text("Pre-check: missing", "Vorpruefung: fehlt") :
-                text("Pre-check observations documented / unassessed", "Vorpruefungen dokumentiert / unbewertet"))}}, error);
+            {"preCheckStatus", escaped((point.value("preCheckStatus").toString("missing") == "missing" ?
+                text("Pre-check: missing", "Vorpruefung: fehlt") :
+                text("Pre-check observations documented / unassessed", "Vorpruefungen dokumentiert / unbewertet")) +
+                (recorded ? "\n" + (point.value("postCheckStatus").toString("missing") == "missing" ?
+                    text("Post-check: missing", "Nachpruefung: fehlt") :
+                    text("Post-check observations documented / unassessed", "Nachpruefungen dokumentiert / unbewertet")) : QString{}))}}, error);
     }
     QString journal;
     for (const auto &value : snapshot.value("journal").toArray()) {
@@ -226,14 +283,15 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     softwareFields += field(text("Application version", "Anwendungsversion"), number(software.value("version")));
     softwareFields += field("Qt", software.value("qtVersion").toString());
     const auto integrityNotice = text(
-        "report.pdf and snapshot.json describe the same frozen preparation. manifest.json binds their exact bytes with SHA-256. "
+        "report.pdf and snapshot.json describe the same frozen session evidence. manifest.json binds their exact bytes with SHA-256. "
         "Checksums detect changes only when compared with a trusted copy; they are not a digital signature or tamper-proof certification. "
         "This is not PDF/A, an accessible-PDF certification, a reviewer approval or a complete measurement archive.",
-        "report.pdf und snapshot.json beschreiben dieselbe eingefrorene Vorbereitung. manifest.json bindet ihre exakten Bytes mit SHA-256. "
+        "report.pdf und snapshot.json beschreiben dieselben eingefrorenen Messungsnachweise. manifest.json bindet ihre exakten Bytes mit SHA-256. "
         "Pruefsummen erkennen Aenderungen nur im Vergleich mit einer vertrauenswuerdigen Kopie; sie sind keine digitale Signatur oder manipulationssichere Zertifizierung. "
         "Dies ist weder PDF/A noch eine Barrierefreiheitszertifizierung, Prueferfreigabe oder ein vollstaendiges Messarchiv.");
     const auto rendered = render(templates.value("preparation"), {
-        {"title", escaped(text("Measurement preparation evidence", "Nachweis der Messvorbereitung"))},
+        {"title", escaped(recorded ? text("Recorded measurement evidence", "Nachweis der Messaufzeichnung") :
+                                    text("Measurement preparation evidence", "Nachweis der Messvorbereitung"))},
         {"warning", escaped(warning)}, {"metadata", metadata}, {"profile", profileFields},
         {"profileHeading", escaped(text("Rule profile / unvalidated", "Regelprofil / unvalidiert"))},
         {"originalLanguageNotice", escaped(text("Profile names and original declarations below are retained in their original language.",
@@ -258,8 +316,10 @@ bool writePreparationPdf(QIODevice &output, const QJsonObject &snapshot, const Q
     writer.setResolution(96);
     writer.setPageSize(QPageSize(QPageSize::A4));
     writer.setPageMargins(QMarginsF(16, 16, 16, 16), QPageLayout::Millimeter);
+    const bool recorded = snapshot.value("measurementDataAvailable").toBool();
     writer.setTitle(snapshot.value("language").toString() == "de" ?
-                        "Messvorbereitung / unvalidiert" : "Measurement preparation / unvalidated");
+                        (recorded ? "Messaufzeichnung / unvalidiert" : "Messvorbereitung / unvalidiert") :
+                        (recorded ? "Recorded measurement / unvalidated" : "Measurement preparation / unvalidated"));
     writer.setCreator("OpenForkMeasure");
     const auto area = writer.pageLayout().paintRectPixels(writer.resolution());
     constexpr int HeaderHeight = 32;
