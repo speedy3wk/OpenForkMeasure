@@ -270,14 +270,14 @@ ApplicationWindow {
                                     opacity: 0.76
                                 }
                             }
-                            Sessions {
-                                worker: measurementWorker
-                                Layout.fillWidth: true
-                                Layout.margins: 4
-                                visible: !!workspace.selectedJob
-                                job: workspace.selectedJob
-                            }
                         }
+                    }
+                    Sessions {
+                        worker: measurementWorker
+                        Layout.fillWidth: true
+                        Layout.margins: 8
+                        visible: !!workspace.selectedJob
+                        job: workspace.selectedJob
                     }
                 }
             }
