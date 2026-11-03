@@ -34,7 +34,7 @@ Rectangle {
         id: meter
         anchors.fill: parent
 
-        property int heightPart : height / 4
+        property int heightPart: height / (preview.visible ? 7 : status.visible ? 5 : 4)
         spacing: 0
 
         Label {
@@ -44,13 +44,20 @@ Rectangle {
             text: dataSource ? dataSource.title : "";
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignBottom
+            elide: Text.ElideRight
         }
 
         Label {
+            objectName: "numericMeterValue"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumWidth: 0
 
             color:
+                dataSource && dataSource.indication === "red" ? Material.color(Material.Red) :
+                dataSource && dataSource.indication === "yellow" ? Material.color(Material.Amber) :
+                dataSource && dataSource.indication === "unknown" ? Material.color(Material.Grey) :
+                dataSource && dataSource.indication === "green" ? Material.color(Material.LightGreen) :
                 dataSource && (dataSource.value > dataSource.threshold) ?
                     Material.color(Material.Red) :
                     Material.color(Material.LightGreen)
@@ -61,7 +68,37 @@ Rectangle {
             text: dataSource ? dataSource.value : ""
 
             font.pixelSize: {(2 * height < parent.width ? meter.heightPart * 2 : parent.width / 3)}
+            fontSizeMode: Text.Fit
+            minimumPixelSize: 10
+            clip: true
             font.capitalization: Font.AllUppercase
+        }
+
+        Label {
+            id: status
+            objectName: "numericMeterStatus"
+            Layout.fillWidth: true
+            Layout.preferredHeight: meter.heightPart
+            visible: text.length > 0
+            text: dataSource ? dataSource.statusText : ""
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            font.pixelSize: Math.max(10, Math.min(12, meter.heightPart))
+        }
+
+        Label {
+            id: preview
+            objectName: "numericMeterPreview"
+            Layout.fillWidth: true
+            Layout.preferredHeight: meter.heightPart * 2
+            Layout.minimumWidth: 0
+            visible: text.length > 0
+            text: dataSource ? dataSource.previewText : ""
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: 12
+            fontSizeMode: Text.Fit
+            minimumPixelSize: 9
+            clip: true
         }
 
         Label {
@@ -71,6 +108,7 @@ Rectangle {
             text: dataSource ? dataSource.sourceName : ""
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
         }
     }
 

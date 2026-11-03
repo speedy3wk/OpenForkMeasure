@@ -40,6 +40,7 @@ public:
     virtual QString name() const = 0;
     virtual DeviceInfo::List getDeviceInfoList() const = 0;
     virtual DeviceInfo::Id defaultDeviceId(const Direction &mode) const = 0;
+    virtual QString deviceKey(const DeviceInfo::Id &id) const;
 
     virtual Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const = 0;
     virtual Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) = 0;

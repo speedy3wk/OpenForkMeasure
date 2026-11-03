@@ -21,6 +21,19 @@
 
 namespace math {
 
+Leq::LiveValue::Budget Leq::LiveValue::budget(double limitDb) const
+{
+    if (std::isnan(minimumEndDb) || !std::isfinite(limitDb))
+        return Unknown;
+    if (minimumEndDb >= limitDb)
+        return Exhausted;
+    if (std::isnan(projectedEndDb))
+        return Unknown;
+    if (projectedEndDb >= limitDb)
+        return Reduce;
+    return windowCovered ? Safe : Unknown;
+}
+
 Leq::Leq() : m_integration((*m_timeMap.rbegin()).first, 13),
     m_secondEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa)
 {
@@ -37,10 +50,32 @@ void Leq::addSample(float value)
     if (m_sampleRate == 0)
         return;
     m_secondEnergy.addSamples(&value, 1);
+    if (m_clockUtcMs) {
+        ++m_clockSamples;
+        ++m_windowObservedSamples;
+        m_windowValid &= std::isfinite(value);
+        if (--m_windowSamplesRemaining == 0) {
+            m_windowStartUtcMs = m_windowEndUtcMs;
+            m_windowEndUtcMs += 1800000;
+            m_windowSamplesRemaining = quint64(m_sampleRate) * 1800;
+            m_windowObservedSamples = 0;
+            m_windowSquaredSum = m_windowCompensation = 0;
+            m_secondBaseline = m_secondEnergy.result().sumSquaredFullScale;
+            m_windowCovered = true;
+            m_windowValid = true;
+        }
+    }
     if (++m_secondSamples < m_sampleRate)
         return;
 
     const auto energy = m_secondEnergy.result();
+    if (m_clockUtcMs) {
+        const auto corrected = energy.sumSquaredFullScale - m_secondBaseline - m_windowCompensation;
+        const auto sum = m_windowSquaredSum + corrected;
+        m_windowCompensation = (sum - m_windowSquaredSum) - corrected;
+        m_windowSquaredSum = sum;
+        m_secondBaseline = 0;
+    }
     m_integration.add_value(energy.valid ? energy.sumSquaredFullScale / m_sampleRate : 0.0);
     m_completeSeconds = std::min(m_completeSeconds + 1, m_integration.size());
     m_validSeconds = energy.valid ? std::min(m_validSeconds + 1, m_integration.size()) : 0;
@@ -69,6 +104,95 @@ void Leq::reset()
     m_secondSamples = 0;
     m_completeSeconds = 0;
     m_validSeconds = 0;
+    m_clockUtcMs = 0;
+    m_clockSamples = 0;
+    m_windowStartUtcMs = m_windowEndUtcMs = 0;
+    m_windowSamplesRemaining = 0;
+    m_windowObservedSamples = 0;
+    m_windowSquaredSum = m_windowCompensation = m_secondBaseline = 0;
+    m_windowCovered = false;
+    m_windowValid = true;
+}
+
+Leq::LiveValue Leq::liveValue(const QString &time) const
+{
+    LiveValue result;
+    const auto it = std::find_if(m_timeMap.begin(), m_timeMap.end(), [&time](const auto &entry) {
+        return entry.second == time;
+    });
+    if (it == m_timeMap.end() || m_sampleRate == 0) {
+        qWarning() << "Unsupported live Leq time or sample rate:" << time << m_sampleRate;
+        return result;
+    }
+    if (m_validSeconds >= it->first) {
+        result.db = sampleValue(time);
+        result.seconds = it->first;
+        result.complete = true;
+        return result;
+    }
+    const auto partial = m_secondEnergy.result();
+    if (partial.invalidSampleCount != 0)
+        return result;
+    const auto seconds = std::min(m_validSeconds, it->first);
+    result.seconds = seconds + double(m_secondSamples) / m_sampleRate;
+    if (result.seconds > 0) {
+        const auto energy = m_integration.lastValue(seconds) +
+                            partial.sumSquaredFullScale / m_sampleRate;
+        result.db = 10.0 * std::log10(energy / result.seconds);
+    }
+    return result;
+}
+
+void Leq::beginBlock(qint64 utcStartMs, const QTimeZone &zone)
+{
+    if (utcStartMs <= 0 || !zone.isValid() || m_sampleRate == 0) {
+        qWarning() << "Live Leq preview needs a valid clock, time zone and sample rate.";
+        m_clockUtcMs = 0;
+        return;
+    }
+    const auto expected = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
+    if (m_clockUtcMs && m_clockZone == zone && std::abs(utcStartMs - expected) <= 1000)
+        return;
+    if (m_clockUtcMs)
+        qWarning() << "Live Leq preview restarted after a clock or time-zone discontinuity.";
+    m_clockUtcMs = utcStartMs;
+    m_clockSamples = 0;
+    m_clockZone = zone;
+    m_windowStartUtcMs = halfHourStartUtcMs(utcStartMs, zone);
+    m_windowEndUtcMs = m_windowStartUtcMs + 1800000;
+    m_windowSamplesRemaining = (quint64(m_windowEndUtcMs - utcStartMs) * m_sampleRate + 999) / 1000;
+    m_windowObservedSamples = 0;
+    m_windowSquaredSum = m_windowCompensation = 0;
+    m_secondBaseline = m_secondEnergy.result().sumSquaredFullScale;
+    m_windowCovered = utcStartMs == m_windowStartUtcMs;
+    m_windowValid = true;
+}
+
+Leq::LiveValue Leq::livePreview(const QString &time) const
+{
+    auto result = liveValue(time);
+    if (!m_clockUtcMs || !m_windowValid || !m_clockSamples)
+        return result;
+    const auto partial = m_secondEnergy.result();
+    if (partial.invalidSampleCount)
+        return result;
+    result.windowStartUtcMs = m_windowStartUtcMs;
+    result.windowEndUtcMs = m_windowEndUtcMs;
+    result.sampleUtcMs = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
+    result.windowCovered = m_windowCovered;
+    const auto energySeconds = std::max(0.0, m_windowSquaredSum +
+        partial.sumSquaredFullScale - m_secondBaseline) / m_sampleRate;
+    result.windowSeconds = double(m_windowObservedSamples) / m_sampleRate;
+    if (result.windowSeconds > 0)
+        result.windowDb = 10.0 * std::log10(energySeconds / result.windowSeconds);
+    result.minimumEndDb = 10.0 * std::log10(energySeconds / 1800);
+    const auto recent = liveValue("  1 min");
+    if (!std::isnan(recent.db)) {
+        const auto remaining = double(m_windowSamplesRemaining) / m_sampleRate;
+        result.projectedEndDb = 10.0 * std::log10(
+            (energySeconds + std::pow(10.0, recent.db / 10.0) * remaining) / 1800);
+    }
+    return result;
 }
 
 float Leq::sampleValue(const QString &time) const

@@ -59,6 +59,55 @@ class InputStreamRegistryTest : public QObject
     Q_OBJECT
 
 private slots:
+    void nativePacketsAreSplitWithoutLosingSamplesOrTiming_data()
+    {
+        QTest::addColumn<unsigned int>("rate");
+        QTest::addColumn<int>("frames");
+        QTest::newRow("coreaudio-8192") << 48000u << 8192;
+        QTest::newRow("partial-tail-44100") << 44100u << 9001;
+    }
+
+    void nativePacketsAreSplitWithoutLosingSamplesOrTiming()
+    {
+        QFETCH(unsigned int, rate);
+        QFETCH(int, frames);
+        NativeInput native;
+        InputDevice endpoint(nullptr);
+        audio::InputStreamRegistry registry;
+        QByteArray received;
+        int packets = 0;
+        quint64 receivedFrames = 0;
+        const audio::InputTiming timing{123, 456, 789,
+            audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
+            audio::InputTiming::UtcTimeValid | audio::InputTiming::DeviceDiscontinuity |
+            audio::InputTiming::InputRejectedBefore};
+        endpoint.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &packet) {
+            QVERIFY(count > 0 && count <= qint64(audio::MaximumInputFramesPerPacket * 2 * sizeof(float)));
+            QCOMPARE(count % (2 * sizeof(float)), 0);
+            QCOMPARE(packet.devicePosition, timing.devicePosition + receivedFrames);
+            QCOMPARE(packet.monotonicStartNs, timing.monotonicStartNs + qint64(receivedFrames * 1000000000 / rate));
+            QCOMPARE(packet.utcStartMs, timing.utcStartMs + qint64(receivedFrames * 1000 / rate));
+            QCOMPARE(packet.flags, packets == 0 ? timing.flags :
+                timing.flags & ~(audio::InputTiming::DeviceDiscontinuity | audio::InputTiming::InputRejectedBefore));
+            received.append(bytes, count);
+            receivedFrames += quint64(count) / (2 * sizeof(float));
+            ++packets;
+        });
+        auto *stream = registry.open("device", &endpoint, format(rate), native.opener());
+        QVERIFY(stream);
+        std::vector<float> samples(frames * 2);
+        for (std::size_t i = 0; i < samples.size(); ++i)
+            samples[i] = float(i);
+        const QByteArray bytes(reinterpret_cast<const char *>(samples.data()), samples.size() * sizeof(float));
+        QCOMPARE(native.input->writePacket(bytes.data(), bytes.size(), timing), qint64(bytes.size()));
+        QCOMPARE(received, bytes);
+        QCOMPARE(receivedFrames, quint64(frames));
+        QCOMPARE(packets, (frames + int(audio::MaximumInputFramesPerPacket) - 1) /
+                          int(audio::MaximumInputFramesPerPacket));
+        stream->close();
+        QTRY_COMPARE(native.closes, 1);
+    }
+
     void oneNativeInputAndIndependentLogicalHandles()
     {
         NativeInput native;

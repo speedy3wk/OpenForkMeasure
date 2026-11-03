@@ -157,6 +157,14 @@ float Data::referenceLevel() const
     return m_levelsData.m_referenceLevel;
 }
 
+math::Leq::LiveValue Data::liveLeq(Weighting::Curve curve, const QString &time) const
+{
+    math::Leq::LiveValue result;
+    result.db = sampleLeq(curve, time);
+    result.complete = !std::isnan(result.db);
+    return result;
+}
+
 float Data::sampleLeq(Weighting::Curve curve, const QString &time) const
 {
     const auto values = m_levelsData.m_sampleLeq.find(curve);

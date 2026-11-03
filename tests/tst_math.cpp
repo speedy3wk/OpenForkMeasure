@@ -65,6 +65,11 @@ class MathTest : public QObject
 private slots:
     void leqPreservesConstantLevel();
     void leqUsesEnergeticMean();
+    void liveLeqStartsWithPartialSampleEnergy();
+    void liveLeqBudgetUsesEnergyAndRecentLevel();
+    void liveLeqHalfHourRolloverExcludesEarlierEnergy();
+    void rollingAndRasterLeqRemainIndependent();
+    void liveLeqMissingHistoryAndClockChangesAreExplicit();
     void leqSampleWindowsAreCompleteAndIndependent();
     void leqSampleGapsAndRateChangesResetCoverage();
     void leqLongWindowUsesAllSeconds();
@@ -102,6 +107,136 @@ void MathTest::leqPreservesConstantLevel()
     }
 
     QVERIFY(std::abs(leq.value() - 94.0f) < 0.001f);
+}
+
+void MathTest::liveLeqStartsWithPartialSampleEnergy()
+{
+    math::Leq leq;
+    leq.setSampleRate(8);
+    QVERIFY(std::isnan(leq.liveValue(" 30 min").db));
+    leq.addSample(0.5f);
+    const auto first = leq.liveValue(" 30 min");
+    QCOMPARE(first.seconds, 0.125);
+    QVERIFY(!first.complete);
+    QVERIFY(std::abs(first.db - 20 * std::log10(0.5)) < 1e-10);
+    QVERIFY(std::isnan(leq.sampleValue(" 30 min")));
+    for (int i = 1; i < 60 * 8; ++i)
+        leq.addSample(0.5f);
+    const auto minute = leq.liveValue("  1 min");
+    QVERIFY(minute.complete);
+    QCOMPARE(minute.seconds, 60.0);
+    QCOMPARE(minute.db, double(leq.sampleValue("  1 min")));
+    QVERIFY(!leq.liveValue(" 30 min").complete);
+    leq.reset();
+    leq.addSample(0);
+    QCOMPARE(leq.liveValue("  1 min").db, -std::numeric_limits<double>::infinity());
+}
+
+void MathTest::liveLeqBudgetUsesEnergyAndRecentLevel()
+{
+    const auto start = QDateTime(QDate(2026, 11, 3), QTime(9, 0), QTimeZone::UTC).toMSecsSinceEpoch();
+    math::Leq leq;
+    leq.setSampleRate(4);
+    leq.beginBlock(start, QTimeZone::UTC);
+    for (int i = 0; i < 40; ++i)
+        leq.addSample(2);
+    auto preview = leq.livePreview(" 30 min");
+    QCOMPARE(preview.budget(0), math::Leq::LiveValue::Reduce);
+    QVERIFY(preview.minimumEndDb < 0);
+    QVERIFY(std::abs(preview.projectedEndDb - 10 * std::log10(4.0)) < 1e-10);
+    for (int i = 0; i < 60 * 4; ++i)
+        leq.addSample(0);
+    preview = leq.livePreview(" 30 min");
+    QCOMPARE(preview.budget(0), math::Leq::LiveValue::Safe);
+    QVERIFY(std::abs(preview.minimumEndDb - 10 * std::log10(40.0 / 1800)) < 1e-10);
+    QCOMPARE(preview.projectedEndDb, preview.minimumEndDb);
+
+    for (int i = 0; i < 10 * 4; ++i)
+        leq.addSample(20);
+    QCOMPARE(leq.livePreview(" 30 min").budget(0), math::Leq::LiveValue::Exhausted);
+    for (int i = 0; i < 60 * 4; ++i)
+        leq.addSample(0);
+    QCOMPARE(leq.livePreview(" 30 min").budget(0), math::Leq::LiveValue::Exhausted);
+
+    math::Leq::LiveValue boundary;
+    boundary.minimumEndDb = -41;
+    QCOMPARE(boundary.budget(99 - 140), math::Leq::LiveValue::Exhausted);
+}
+
+void MathTest::liveLeqHalfHourRolloverExcludesEarlierEnergy()
+{
+    const auto start = QDateTime(QDate(2026, 11, 3), QTime(9, 29, 59, 250),
+                                QTimeZone::UTC).toMSecsSinceEpoch();
+    math::Leq leq;
+    leq.setSampleRate(4);
+    leq.beginBlock(start, QTimeZone::UTC);
+    leq.addSample(16);
+    leq.addSample(0);
+    leq.addSample(0);
+    leq.addSample(1);
+    const auto preview = leq.livePreview(" 30 min");
+    QCOMPARE(preview.windowStartUtcMs, start + 750);
+    QCOMPARE(preview.windowEndUtcMs, start + 750 + 1800000);
+    QCOMPARE(preview.windowSeconds, 0.25);
+    QCOMPARE(preview.windowDb, 0.0);
+    QVERIFY(preview.windowCovered);
+    QVERIFY(std::abs(preview.minimumEndDb - 10 * std::log10(0.25 / 1800)) < 1e-10);
+    QVERIFY(preview.db > 10);
+    QCOMPARE(math::Leq::halfHourStartUtcMs(start, QTimeZone("Asia/Kathmandu")),
+             start - 899250);
+}
+
+void MathTest::rollingAndRasterLeqRemainIndependent()
+{
+    const auto start = QDateTime(QDate(2026, 11, 3), QTime(9, 29), QTimeZone::UTC).toMSecsSinceEpoch();
+    math::Leq leq;
+    leq.setSampleRate(4);
+    leq.beginBlock(start, QTimeZone::UTC);
+    for (int i = 0; i < 60 * 4; ++i)
+        leq.addSample(1);
+    const auto boundary = leq.livePreview(" 30 min");
+    QCOMPARE(boundary.db, 0.0);
+    QCOMPARE(boundary.windowSeconds, 0.0);
+    QVERIFY(std::isnan(boundary.windowDb));
+
+    for (int i = 0; i < 60 * 4; ++i)
+        leq.addSample(0.5f);
+    const auto live = leq.livePreview(" 30 min");
+    QCOMPARE(live.seconds, 120.0);
+    QCOMPARE(live.windowSeconds, 60.0);
+    QVERIFY(std::abs(live.db - 10 * std::log10(0.625)) < 1e-10);
+    QVERIFY(std::abs(live.windowDb - 10 * std::log10(0.25)) < 1e-10);
+    QVERIFY(live.windowCovered);
+    QCOMPARE(live.budget(-8), math::Leq::LiveValue::Reduce);
+    QCOMPARE(live.budget(-5), math::Leq::LiveValue::Safe);
+    QCOMPARE(live.budget(-22), math::Leq::LiveValue::Exhausted);
+    QCOMPARE(leq.livePreview("  1 min").db, double(leq.sampleValue("  1 min")));
+    QCOMPARE(leq.livePreview("  1 min").windowDb, live.windowDb);
+}
+
+void MathTest::liveLeqMissingHistoryAndClockChangesAreExplicit()
+{
+    const auto start = QDateTime(QDate(2026, 11, 3), QTime(9, 10), QTimeZone::UTC).toMSecsSinceEpoch();
+    math::Leq leq;
+    leq.setSampleRate(4);
+    leq.beginBlock(start, QTimeZone::UTC);
+    leq.addSample(0.1f);
+    QCOMPARE(leq.livePreview(" 30 min").budget(0), math::Leq::LiveValue::Unknown);
+    QVERIFY(!leq.livePreview(" 30 min").windowCovered);
+    leq.beginBlock(start + 250, QTimeZone::UTC);
+    leq.addSample(0.1f);
+    QCOMPARE(leq.livePreview(" 30 min").seconds, 0.5);
+    QCOMPARE(leq.livePreview(" 30 min").windowSeconds, 0.5);
+    QVERIFY(std::abs(leq.livePreview(" 30 min").windowDb - 20 * std::log10(double(0.1f))) < 1e-10);
+    leq.beginBlock(start + 60000, QTimeZone::UTC);
+    leq.addSample(0);
+    QCOMPARE(leq.livePreview(" 30 min").minimumEndDb, -std::numeric_limits<double>::infinity());
+    QCOMPARE(leq.livePreview(" 30 min").windowSeconds, 0.25);
+    QCOMPARE(leq.livePreview(" 30 min").windowDb, -std::numeric_limits<double>::infinity());
+    leq.addSample(std::numeric_limits<float>::quiet_NaN());
+    QCOMPARE(leq.livePreview(" 30 min").budget(0), math::Leq::LiveValue::Unknown);
+    leq.setSampleRate(8);
+    QCOMPARE(leq.livePreview(" 30 min").budget(0), math::Leq::LiveValue::Unknown);
 }
 
 void MathTest::leqUsesEnergeticMean()

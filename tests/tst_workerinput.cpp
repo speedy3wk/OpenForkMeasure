@@ -7,6 +7,7 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <cstring>
 #include <memory>
 
@@ -15,6 +16,9 @@
 #include "measurement/worker/workerserver.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/storage/timeseriesarchive.h"
+#ifdef Q_OS_MACOS
+#include "audio/client.h"
+#endif
 
 using namespace soundlevel;
 
@@ -35,9 +39,10 @@ struct Fixture
         }
         QLocalServer::removeServer(WorkerServer::endpointName(directory.path()));
     }
-    void start()
+    void start(bool native = false)
     {
-        process.start(QCoreApplication::applicationFilePath(), {"--input-fixture", directory.path()});
+        process.start(QCoreApplication::applicationFilePath(),
+                      {native ? "--native-input-fixture" : "--input-fixture", directory.path()});
     }
     bool ready() const { return QFileInfo::exists(WorkerServer::keyPath(directory.path())); }
     audio::Stream *open(InputDevice &endpoint, const QString &device = "shared")
@@ -107,6 +112,70 @@ class WorkerInputTest : public QObject
 {
     Q_OBJECT
 private slots:
+#ifdef Q_OS_MACOS
+    void nativeCoreAudioInput()
+    {
+        const auto device = qEnvironmentVariable("OPENFORKMEASURE_TEST_AUDIO_DEVICE");
+        if (device.isEmpty())
+            QSKIP("Set OPENFORKMEASURE_TEST_AUDIO_DEVICE to an input device name for a real CoreAudio smoke test.");
+        const auto client = audio::Client::getInstance();
+        const auto devices = client->getDeviceList();
+        const auto selected = std::find_if(devices.cbegin(), devices.cend(), [&](const auto &info) {
+            return info.name() == device && !info.inputChannels().isEmpty();
+        });
+        QVERIFY2(selected != devices.cend(), qPrintable("Input device not found: " + device));
+        const auto key = client->inputDeviceKey(selected->id());
+        QVERIFY(!key.isEmpty());
+        QVERIFY(key != selected->id());
+        QCOMPARE(client->inputDeviceId(key), selected->id());
+        Fixture fixture;
+        fixture.start(true);
+        QVERIFY(fixture.process.waitForStarted());
+        QTRY_VERIFY(fixture.ready());
+        InputDevice endpoint(nullptr);
+        quint64 frames = 0;
+        endpoint.setPacketCallback([&](const char *, qint64 count, const audio::InputTiming &) {
+            frames += quint64(count) / (selected->inputChannels().size() * sizeof(float));
+        });
+        const auto format = client->deviceInputFormat(selected->id());
+        QString error;
+        QPointer<audio::Stream> stream = RemoteInput::open(fixture.directory.path(), {}, {},
+            key, &endpoint, format, error);
+        QVERIFY2(stream, qPrintable(error + "\n" + fixture.process.readAllStandardError()));
+        const auto close = qScopeGuard([&]() {
+            if (stream)
+                stream->close();
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(frames >= quint64(format.sampleRate) * 2 || !stream, 10000);
+        QVERIFY2(stream && stream->active(),
+                 fixture.process.readAllStandardError().constData());
+        QVERIFY(frames >= quint64(format.sampleRate) * 2);
+
+        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker.connectToWorker(false);
+        QTRY_COMPARE(worker.connectionState(), QString("ready"));
+        auto spec = recordingSpec(key);
+        auto point = spec.value("points").toList().first().toMap();
+        point["sampleRate"] = int(format.sampleRate);
+        point["channels"] = int(format.channelCount);
+        spec["points"] = QVariantList{point};
+        QVERIFY(worker.startRecording(spec));
+        QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+        const auto before = frames;
+        QTRY_VERIFY_WITH_TIMEOUT(frames >= before + format.sampleRate, 10000);
+        QVERIFY(worker.stopRecording(spec.value("sessionId").toString()));
+        QTRY_COMPARE(worker.recording().value("state").toString(), QString("stopped"));
+        const auto status = worker.recording().value("points").toList().first().toMap();
+        QVERIFY2(status.value("inputComplete").toBool(),
+                 qPrintable(QJsonDocument::fromVariant(status).toJson()));
+        QVERIFY(status.value("committedFrames").toString().toULongLong() > 0);
+        QVERIFY(stream && stream->active());
+        const auto after = frames;
+        QTRY_VERIFY_WITH_TIMEOUT(frames > after, 5000);
+    }
+#endif
+
     void invalidAcousticRequests_data()
     {
         QTest::addColumn<QString>("scenario");
@@ -595,6 +664,22 @@ private slots:
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
+#ifdef Q_OS_MACOS
+    if (app.arguments().size() == 3 && app.arguments().at(1) == "--native-input-fixture") {
+        const auto client = audio::Client::getInstance();
+        WorkerServer server(app.arguments().at(2));
+        server.setInputOpener([&](const QString &device, InputDevice *endpoint, const audio::Format &format) {
+            const auto localDevice = client->inputDeviceId(device);
+            if (localDevice.isEmpty() || !client->workerInputSupported(localDevice))
+                return static_cast<audio::Stream *>(nullptr);
+            return client->openInput(localDevice, endpoint, format);
+        });
+        if (server.start() != WorkerServer::StartResult::Started)
+            return 3;
+        QObject::connect(&server, &WorkerServer::shutdownRequested, &app, &QCoreApplication::quit);
+        return app.exec();
+    }
+#endif
     if (app.arguments().size() == 3 && app.arguments().at(1) == "--input-fixture") {
         audio::InputStreamRegistry registry;
         int opens = 0;

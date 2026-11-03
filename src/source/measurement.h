@@ -106,6 +106,7 @@ public:
     float peak(const Weighting::Curve curve = Weighting::Z, const Meter::Time time = Meter::Fast) const override;
     float referenceLevel() const override;
     float sampleLeq(Weighting::Curve curve, const QString &time) const override;
+    math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
 
     float measurementPeak() const;
     float referencePeak() const;

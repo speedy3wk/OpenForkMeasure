@@ -268,6 +268,13 @@ float Measurement::sampleLeq(Weighting::Curve curve, const QString &time) const
     return levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end() ?
         it->second.sampleValue(time) : std::numeric_limits<float>::quiet_NaN();
 }
+math::Leq::LiveValue Measurement::liveLeq(Weighting::Curve curve, const QString &time) const
+{
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    const auto it = m_levelMeters.m_leq.find(curve);
+    return active() && levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end() ?
+        it->second.livePreview(time) : math::Leq::LiveValue{};
+}
 float Measurement::measurementPeak() const
 {
     return m_levelMeters.m_meters.at({Weighting::Z, Meter::Slow}).peakdB();
@@ -930,12 +937,26 @@ bool Measurement::endSourceCapture(const std::shared_ptr<soundlevel::SourceCaptu
 
 void Measurement::captureSourceData(const char *data, qint64 len, const audio::InputTiming &timing)
 {
-    if (levelResponse() == Meter::Exponential &&
-        (timing.flags & (audio::InputTiming::DeviceDiscontinuity |
-                         audio::InputTiming::TimestampError | audio::InputTiming::InputRejectedBefore))) {
+    if (levelResponse() == Meter::Exponential) {
         std::lock_guard<std::mutex> guard(m_dataMutex);
-        m_levelMeters.reset();
-        qWarning() << "Measurement level history reset after an input discontinuity.";
+        if (timing.flags & (audio::InputTiming::DeviceDiscontinuity |
+                            audio::InputTiming::TimestampError | audio::InputTiming::InputRejectedBefore)) {
+            m_levelMeters.reset();
+            qWarning() << "Measurement level history reset after an input discontinuity.";
+        }
+        if (m_audioStream && len > 0) {
+            const auto format = m_audioStream->format();
+            const auto frameBytes = quint64(format.channelCount) * sizeof(float);
+            if (format.isValid() && quint64(len) % frameBytes == 0) {
+                const auto frames = quint64(len) / frameBytes;
+                const auto utcStartMs = timing.flags & audio::InputTiming::UtcTimeValid ?
+                    timing.utcStartMs : QDateTime::currentMSecsSinceEpoch() -
+                        qint64(frames * 1000 / format.sampleRate);
+                const auto zone = QTimeZone::systemTimeZone();
+                for (auto &[curve, leq] : m_levelMeters.m_leq)
+                    leq.beginBlock(utcStartMs, zone);
+            }
+        }
     }
     std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
     m_sourceCaptures.accept(data, len, timing);

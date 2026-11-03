@@ -1,4 +1,5 @@
 #include "timeseriesarchive.h"
+#include "math/leq.h"
 
 #include <QCryptographicHash>
 #include <QDataStream>
@@ -1076,12 +1077,7 @@ bool TimeSeriesArchive::halfHourLeqA(const QTimeZone &timeZone, QJsonArray &wind
         for (const auto &interval : chunk.intervals) {
             if (interval.utcStartMs <= 0)
                 continue;
-            const auto local = QDateTime::fromMSecsSinceEpoch(interval.utcStartMs, QTimeZone::UTC)
-                                   .toTimeZone(timeZone);
-            const auto time = local.time();
-            const qint64 elapsedMs = qint64(time.minute() % 30) * 60000 +
-                                     qint64(time.second()) * 1000 + time.msec();
-            const qint64 startUtcMs = interval.utcStartMs - elapsedMs;
+            const qint64 startUtcMs = math::Leq::halfHourStartUtcMs(interval.utcStartMs, timeZone);
             auto &window = grouped[startUtcMs];
             window.samples += interval.sampleCount;
             window.invalidSamples += interval.invalidSampleCount;

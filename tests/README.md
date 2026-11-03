@@ -23,3 +23,23 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
+## Real macOS audio input
+
+The default suite uses synthetic inputs and does not prove that a hardware device
+can be opened. For an explicit CoreAudio smoke test, select an available input by
+its exact device name:
+
+```sh
+OPENFORKMEASURE_TEST_AUDIO_DEVICE='BlackHole 2ch' \
+  ./build/tests/tst_workerinput nativeCoreAudioInput
+```
+
+This opens the selected device through the worker in a separate process, checks
+continuous sample delivery, and records a temporary measurement while the live
+input remains active. Use a virtual loopback device to avoid capturing microphone
+audio. The test is skipped unless the environment variable is set.
+
+Native audio packets are split in the shared input registry into at most 4096
+frames, preserving frame positions and timestamp offsets. CoreAudio device UIDs,
+not process-local numeric AudioObjectIDs, identify devices across processes.
+Existing local device selections and generator settings retain their original IDs.

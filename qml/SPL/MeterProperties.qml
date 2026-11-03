@@ -76,7 +76,7 @@ Item {
                 onCurrentValueChanged: dataObject.meter.type = currentValue
 
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("type")
+                ToolTip.text: qsTr("Leq: rolling energy average over the selected duration. Leq Raster: energy average in the current clock-aligned half-hour, with forecast and budget indication.")
             }
 
             TitledCombo {
@@ -91,6 +91,7 @@ Item {
                 enabled: dataObject.meter.type !== "Time"  &&
                          dataObject.meter.type !== "THD+N" &&
                          dataObject.meter.type !== "Leq"   &&
+                         dataObject.meter.type !== "Leq Raster" &&
                          dataObject.meter.type !== "Crest" &&
                          dataObject.meter.type !== "Gain"  &&
                          dataObject.meter.type !== "Delay"
@@ -125,6 +126,7 @@ Item {
 
                 enabled: dataObject.meter.type !== "Time" &&
                          dataObject.meter.type !== "THD+N" &&
+                         dataObject.meter.type !== "Leq Raster" &&
                          dataObject.meter.type !== "Gain" &&
                          dataObject.meter.type !== "Delay"
 
@@ -200,6 +202,7 @@ Item {
                 ToolTip.text: qsTr("hold on peak")
                 enabled: dataObject.meter.type !== "Time"  &&
                          dataObject.meter.type !== "THD+N" &&
+                         dataObject.meter.type !== "Leq Raster" &&
                          dataObject.meter.type !== "Delay"
             }
 
@@ -214,6 +217,7 @@ Item {
                 ToolTip.text: qsTr("reset peak")
                 enabled: dataObject.meter.type !== "Time"  &&
                          dataObject.meter.type !== "THD+N" &&
+                         dataObject.meter.type !== "Leq Raster" &&
                          dataObject.meter.type !== "Delay"
             }
 

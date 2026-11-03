@@ -33,6 +33,7 @@ public:
     QString name() const override;
     DeviceInfo::List getDeviceInfoList() const override;
     DeviceInfo::Id defaultDeviceId(const Direction &mode) const override;
+    QString deviceKey(const DeviceInfo::Id &id) const override;
 
     Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
     Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) override;

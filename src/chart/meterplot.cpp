@@ -31,6 +31,7 @@ const std::map<MeterPlot::Type, QString> MeterPlot::m_typesMap = {
     {MeterPlot::Type::Leq,   "Leq"  },
     {MeterPlot::Type::Gain,  "Gain" },
     {MeterPlot::Type::Delay, "Delay"},
+    {MeterPlot::Type::LeqRaster, "Leq Raster"},
 };
 
 MeterPlot::MeterPlot(QObject *parent) : QObject(parent), LevelObject(),
@@ -45,6 +46,8 @@ MeterPlot::MeterPlot(QObject *parent) : QObject(parent), LevelObject(),
     connect(this, &MeterPlot::modeChanged, this, &MeterPlot::titleChanged);
     connect(this, &MeterPlot::curveChanged, this, &MeterPlot::titleChanged);
     connect(this, &MeterPlot::timeChanged, this, &MeterPlot::titleChanged);
+    connect(this, &MeterPlot::thresholdChanged, this, &MeterPlot::valueChanged);
+    connect(this, &MeterPlot::timeChanged, this, &MeterPlot::valueChanged);
 
     connect(this, &MeterPlot::sourceChanged, this, &MeterPlot::sourceNameChanged);
     connect(this, &MeterPlot::sourceChanged, this, &MeterPlot::titleChanged);
@@ -89,7 +92,7 @@ QString MeterPlot::title() const
 {
     const auto response = m_source ? m_source->property("levelResponse") : QVariant{};
     const auto suffix = !response.isValid() ? QString{} :
-                        response.toInt() == Meter::Exponential ? tr(" [exp]") : tr(" [window]");
+                        response.toInt() == Meter::Exponential ? tr(" [exponential]") : tr(" [moving average]");
     switch (m_type) {
     case Time:
     case Gain:
@@ -100,7 +103,9 @@ QString MeterPlot::title() const
         return typeName() + " " + curveName() + " " + timeName() + suffix;
     case Leq:
         return "L" + curveName() + "eq " + (m_peakHold ? "Max" : "") + timeName() +
-            (response.toInt() == Meter::Exponential ? tr(" [samples/1s]") : tr(" [legacy timer]"));
+            tr(" [rolling]");
+    case LeqRaster:
+        return "L" + curveName() + "eq Raster 30 min";
     default:
         return typeName() + " " + modeName() + " " + curveName() + " " + timeName() + suffix;
     }
@@ -130,6 +135,78 @@ QString MeterPlot::value() const
     }
 }
 
+bool MeterPlot::sampleEnergyLeq() const
+{
+    return m_source && (m_type == Leq || m_type == LeqRaster) &&
+           m_source->property("levelResponse").toInt() == Meter::Exponential;
+}
+
+math::Leq::LiveValue MeterPlot::liveLeq() const
+{
+    auto result = m_source->liveLeq(curve(), timeName());
+    if (result.sampleUtcMs && std::abs(QDateTime::currentMSecsSinceEpoch() - result.sampleUtcMs) > 2000)
+        return {};
+    return result;
+}
+
+QString MeterPlot::statusText() const
+{
+    if (m_type == LeqRaster && !sampleEnergyLeq())
+        return tr("Select exponential Fast / Slow in Measurement settings");
+    if (!sampleEnergyLeq())
+        return {};
+    const auto live = liveLeq();
+    if (m_type == LeqRaster) {
+        if (std::isnan(live.windowDb))
+            return tr("Waiting for timed audio");
+        return (live.windowCovered ? tr("Elapsed: %1 s / 30 min") : tr("Observed: %1 s / 30 min"))
+            .arg(live.windowSeconds, 0, 'f', 1);
+    }
+    if (std::isnan(live.db))
+        return tr("Waiting for audio");
+    return live.complete ? QString{} :
+        tr("Provisional: %1 s / %2").arg(live.seconds, 0, 'f', 1).arg(m_leq.timeName().trimmed());
+}
+
+QString MeterPlot::indication() const
+{
+    if (m_type != LeqRaster)
+        return {};
+    if (!sampleEnergyLeq() || curve() != Weighting::A)
+        return "unknown";
+    switch (liveLeq().budget(threshold() - SPL_OFFSET)) {
+    case math::Leq::LiveValue::Safe: return "green";
+    case math::Leq::LiveValue::Reduce: return "yellow";
+    case math::Leq::LiveValue::Exhausted: return "red";
+    default: return "unknown";
+    }
+}
+
+QString MeterPlot::previewText() const
+{
+    if (m_type != LeqRaster || !sampleEnergyLeq() || curve() != Weighting::A)
+        return {};
+    const auto live = liveLeq();
+    if (!live.windowEndUtcMs)
+        return std::isnan(live.db) ? tr("Half-hour forecast: waiting for audio") :
+                                   tr("Half-hour forecast: timing unavailable");
+    if (std::isnan(live.projectedEndDb))
+        return tr("Half-hour forecast: insufficient valid audio");
+    const auto start = QDateTime::fromMSecsSinceEpoch(live.windowStartUtcMs).toLocalTime().toString("HH:mm");
+    const auto end = QDateTime::fromMSecsSinceEpoch(live.windowEndUtcMs).toLocalTime().toString("HH:mm");
+    QString advice;
+    switch (live.budget(threshold() - SPL_OFFSET)) {
+    case math::Leq::LiveValue::Safe: advice = tr("Below forecast limit"); break;
+    case math::Leq::LiveValue::Reduce: advice = tr("Reduce level"); break;
+    case math::Leq::LiveValue::Exhausted: advice = tr("Energy budget exhausted"); break;
+    default: advice = tr("Earlier exposure unknown"); break;
+    }
+    return tr("%1-%2 forecast: %3 dB(A)\n%4 (limit %5 dB)")
+        .arg(start, end)
+        .arg(live.projectedEndDb + SPL_OFFSET, 0, 'f', 1)
+        .arg(advice).arg(threshold(), 0, 'f', 1);
+}
+
 QString MeterPlot::sourceName() const
 {
     switch (m_type) {
@@ -155,7 +232,11 @@ QString MeterPlot::dBValue() const
         break;
     case Leq:
         level = (m_source->property("levelResponse").toInt() == Meter::Exponential ?
-            m_source->sampleLeq(curve(), m_leq.timeName()) : m_leq.value()) + SPL_OFFSET;
+            liveLeq().db : m_leq.value()) + SPL_OFFSET;
+        break;
+    case LeqRaster:
+        level = sampleEnergyLeq() ? liveLeq().windowDb + SPL_OFFSET :
+                                   std::numeric_limits<float>::quiet_NaN();
         break;
     case Gain:
         level = m_source->level(Weighting::Z, Meter::Slow) - m_source->referenceLevel();
@@ -168,7 +249,7 @@ QString MeterPlot::dBValue() const
 
     if (std::isnan(level))
         return tr("unavailable");
-    if (m_peakHold) {
+    if (m_peakHold && m_type != LeqRaster) {
         m_peakLevel = std::max(m_peakLevel, level);
         level = m_peakLevel;
     }
@@ -290,7 +371,11 @@ QVariant MeterPlot::getAvailableTypes() const
 {
     QStringList typeList;
     for (const auto &type : m_typesMap) {
+        if (type.first == LeqRaster)
+            continue;
         typeList << type.second;
+        if (type.first == Leq)
+            typeList << m_typesMap.at(LeqRaster);
     }
     return typeList;
 }
@@ -300,6 +385,8 @@ QVariant MeterPlot::getAvailableTimes() const
     switch (m_type) {
     case Type::Leq:
         return math::Leq::availableTimes();
+    case Type::LeqRaster:
+        return QStringList{" 30 min"};
     default:
         break;
     }
@@ -311,6 +398,8 @@ QString MeterPlot::timeName() const
     switch (m_type) {
     case Type::Leq:
         return m_leq.timeName();
+    case Type::LeqRaster:
+        return " 30 min";
     default:
         break;
     }
@@ -320,6 +409,8 @@ QString MeterPlot::timeName() const
 void MeterPlot::setTime(const QString &time)
 {
     switch (m_type) {
+    case LeqRaster:
+        break;
     case Leq:
         m_leq.setTime(time);
         emit timeChanged(timeName());
@@ -364,6 +455,7 @@ void MeterPlot::sourceReadyRead()
         emit valueChanged();
         break;
     case Leq:
+    case LeqRaster:
         if (m_source && m_source->property("levelResponse").toInt() == Meter::Exponential)
             emit valueChanged();
         break;
@@ -374,8 +466,9 @@ void MeterPlot::sourceReadyRead()
 
 void MeterPlot::timeReadyRead()
 {
-    if (m_source && m_source->active() && m_type == Leq) {
-        if (m_source->property("levelResponse").toInt() != Meter::Exponential)
+    if (m_type == Leq || m_type == LeqRaster) {
+        if (m_source && m_source->active() &&
+            m_type == Leq && m_source->property("levelResponse").toInt() != Meter::Exponential)
             m_leq.addOneSecondValue(m_source->level(curve(), Meter::Time::Fast));
         emit valueChanged();
     } else if (m_type == Time) {
@@ -407,7 +500,7 @@ void MeterPlot::setType(const Type &type)
     emit valueChanged();
     emit timeChanged(timeName());
 
-    if (m_type == Time || m_type == Leq) {
+    if (m_type == Time || m_type == Leq || m_type == LeqRaster) {
         m_timer.start();
     } else {
         m_timer.stop();

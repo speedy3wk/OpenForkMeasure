@@ -229,6 +229,15 @@ add_executable(tst_workerinput
 )
 target_include_directories(tst_workerinput PRIVATE ../src)
 target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+if(APPLE AND NOT IOS)
+    target_sources(tst_workerinput PRIVATE
+        ../src/audio/client.cpp
+        ../src/audio/plugins/coreaudio.cpp
+        ../src/audio/plugin.cpp
+        ../src/audio/deviceinfo.cpp
+    )
+    target_link_libraries(tst_workerinput PRIVATE "-framework CoreAudio" "-framework AudioToolbox")
+endif()
 
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace

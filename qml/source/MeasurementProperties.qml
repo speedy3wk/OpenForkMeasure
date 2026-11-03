@@ -54,11 +54,11 @@ Item {
                 objectName: "measurementLevelResponse"
                 width: elementWidth * 2 + 8
                 height: controlHeight
-                model: [qsTr("Level: rolling window (legacy)"), qsTr("Level: exponential Fast/Slow")]
+                model: [qsTr("Moving average"), qsTr("Fast / Slow: exponential")]
                 currentIndex: dataObjectData.levelResponse
                 onActivated: dataObjectData.levelResponse = currentIndex
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("FFT averaging is unchanged. Switching resets level history. Exponential mode holds peaks/maxima until reset and uses sample-energy Leq; Leq is unavailable until its full integration window is covered.")
+                ToolTip.text: qsTr("Moving average: all samples within the last 125 ms (Fast) or 1 s (Slow) have equal weight. Exponential Fast/Slow: older samples contribute progressively less, with time constants of 125 ms or 1 s; Leq uses sample energy. FFT windowing and averaging are unchanged. Switching resets level history.")
             }
 
             DropDown {

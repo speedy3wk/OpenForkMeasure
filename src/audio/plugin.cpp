@@ -22,4 +22,6 @@ namespace audio {
 Plugin::Plugin() = default;
 Plugin::~Plugin() = default;
 
+QString Plugin::deviceKey(const DeviceInfo::Id &id) const { return id; }
+
 } // namespace audio

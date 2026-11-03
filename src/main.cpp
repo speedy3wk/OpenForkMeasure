@@ -66,11 +66,14 @@ int main(int argc, char *argv[])
         return soundlevel::runMeasurementWorker(argc, argv,
             [](const QString &device, InputDevice *endpoint, const audio::Format &format) {
                 const auto client = audio::Client::getInstance();
-                if (!client->workerInputSupported(device)) {
+                const auto localDevice = client->inputDeviceId(device);
+                if (localDevice.isEmpty())
+                    return static_cast<audio::Stream *>(nullptr);
+                if (!client->workerInputSupported(localDevice)) {
                     qWarning("This audio backend requires shared input/output ownership before worker capture is supported.");
                     return static_cast<audio::Stream *>(nullptr);
                 }
-                return client->openInput(device, endpoint, format);
+                return client->openInput(localDevice, endpoint, format);
             });
 
     QElapsedTimer startupTimer;
@@ -113,8 +116,13 @@ int main(int argc, char *argv[])
     if (!audioClient->setInputOpener([workerDirectory](const QString &device, InputDevice *endpoint,
                                                       const audio::Format &format) {
         QString error;
+        const auto key = audio::Client::getInstance()->inputDeviceKey(device);
+        if (key.isEmpty()) {
+            qWarning("Cannot open the shared worker input: the selected device has no cross-process key.");
+            return static_cast<audio::Stream *>(nullptr);
+        }
         auto *stream = soundlevel::RemoteInput::open(workerDirectory, QCoreApplication::applicationFilePath(),
-                         {"--soundlevel-worker"}, device, endpoint, format, error);
+                         {"--soundlevel-worker"}, key, endpoint, format, error);
         if (!stream)
             qWarning().noquote() << "Cannot open the shared worker input:" << error;
         return stream;
@@ -150,7 +158,12 @@ int main(int argc, char *argv[])
                 error = QObject::tr("Select an available physical input channel, not generator loopback.");
                 return false;
             }
-            binding = {{"device", source->deviceId()}, {"channel", int(source->dataChanel())},
+            const auto key = audioClient->inputDeviceKey(source->deviceId());
+            if (key.isEmpty()) {
+                error = QObject::tr("The selected input device has no cross-process device key.");
+                return false;
+            }
+            binding = {{"device", key}, {"channel", int(source->dataChanel())},
                         {"channels", int(format.channelCount)}, {"sampleRate", int(format.sampleRate)}};
             return true;
         });

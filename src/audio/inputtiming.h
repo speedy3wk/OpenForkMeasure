@@ -1,8 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <cstddef>
 
 namespace audio {
+
+constexpr std::size_t MaximumInputFramesPerPacket = 4096;
 
 struct InputTiming
 {

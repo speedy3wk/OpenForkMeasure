@@ -54,6 +54,24 @@ namespace audio {
 
 bool checkStatus(OSStatus status, QString message = "", std::list<OSStatus> goodStatuses = {noErr});
 
+namespace {
+
+QString deviceUid(AudioObjectID device)
+{
+    CFStringRef uid = nullptr;
+    UInt32 size = sizeof(uid);
+    const AudioObjectPropertyAddress address{
+        kAudioDevicePropertyDeviceUID, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    if (!checkStatus(AudioObjectGetPropertyData(device, &address, 0, nullptr, &size, &uid),
+                     "read device UID"))
+        return {};
+    const auto result = QString::fromCFString(uid);
+    CFRelease(uid);
+    return result;
+}
+
+} // namespace
+
 # define checkCall(foo, returnval, message) \
     if (!checkStatus(foo, message)) {\
     return returnval;\
@@ -150,6 +168,12 @@ DeviceInfo::Id CoreaudioPlugin::defaultDeviceId(const Plugin::Direction &mode) c
         "Default device data"
     );
     return QString::number(deviceId);
+}
+
+QString CoreaudioPlugin::deviceKey(const DeviceInfo::Id &id) const
+{
+    // AudioObjectIDs are process-local; only the worker boundary uses persistent UIDs.
+    return deviceUid(id.toUInt());
 }
 
 Format CoreaudioPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Direction &mode) const
@@ -317,8 +341,13 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
         return nullptr;
     }
 
-    AudioQueueSetProperty(queue, kAudioQueueProperty_CurrentDevice, &deviceUID, sizeof(deviceUID));
+    const auto deviceStatus = AudioQueueSetProperty(queue, kAudioQueueProperty_CurrentDevice,
+                                                    &deviceUID, sizeof(deviceUID));
     CFRelease(deviceUID);
+    if (!checkStatus(deviceStatus, "select audio queue device")) {
+        AudioQueueDispose(queue, true);
+        return nullptr;
+    }
 
     for (int i = 0; i < 3; i++) {
         checkCall(AudioQueueAllocateBuffer(queue, bufferSize, &buffers[i]),

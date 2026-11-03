@@ -55,6 +55,8 @@ public:
     using InputOpener = std::function<Stream *(const QString &, InputDevice *, const Format &)>;
     bool setInputOpener(const InputOpener &opener);
     bool workerInputSupported(const DeviceInfo::Id &id) const;
+    QString inputDeviceKey(const DeviceInfo::Id &id) const;
+    DeviceInfo::Id inputDeviceId(const QString &key) const;
 
 private:
     explicit Client();

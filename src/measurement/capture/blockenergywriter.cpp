@@ -16,11 +16,7 @@ constexpr quint32 KnownTiming = SampleTiming::DevicePositionValid | SampleTiming
 quint64 framesUntilHalfHourBoundary(qint64 utcStartMs, quint32 sampleRate, const QTimeZone &timeZone,
                                     qint64 &millisecondsUntilBoundary)
 {
-    const auto local = QDateTime::fromMSecsSinceEpoch(utcStartMs, QTimeZone::UTC).toTimeZone(timeZone);
-    const auto time = local.time();
-    const qint64 elapsed = qint64(time.minute() % 30) * 60000 +
-                           qint64(time.second()) * 1000 + time.msec();
-    millisecondsUntilBoundary = 1800000 - elapsed;
+    millisecondsUntilBoundary = math::Leq::halfHourStartUtcMs(utcStartMs, timeZone) + 1800000 - utcStartMs;
     const quint64 frames = quint64(millisecondsUntilBoundary) * sampleRate;
     return std::max<quint64>(1, (frames + 999) / 1000);
 }

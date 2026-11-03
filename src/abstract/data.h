@@ -25,6 +25,7 @@
 
 #include "abstract/levelsdata.h"
 #include "math/complex.h"
+#include "math/leq.h"
 
 namespace Abstract {
 
@@ -72,6 +73,7 @@ struct Data {
     virtual float   peak( const Weighting::Curve curve = Weighting::Z, const Meter::Time time = Meter::Fast) const;
     virtual float   referenceLevel() const;
     virtual float   sampleLeq(Weighting::Curve curve, const QString &time) const;
+    virtual math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const;
 
     void            copyTo(Data &dist) const;
     void            setFrequencyDomainData(std::vector<FTData> &&data);

@@ -245,6 +245,27 @@ bool Client::workerInputSupported(const DeviceInfo::Id &id) const
     });
 }
 
+QString Client::inputDeviceKey(const DeviceInfo::Id &id) const
+{
+    const auto backend = pluginForDevice(id);
+    return backend ? backend->deviceKey(id) : QString{};
+}
+
+DeviceInfo::Id Client::inputDeviceId(const QString &key) const
+{
+    if (!key.isEmpty()) {
+        for (const auto &device : m_deviceList) {
+            if (device.inputChannels().isEmpty())
+                continue;
+            const auto backend = plugin(device.pluginName());
+            if (backend && backend->deviceKey(device.id()) == key)
+                return device.id();
+        }
+    }
+    qWarning() << "Shared audio input device key is unavailable:" << key;
+    return {};
+}
+
 bool Client::setInputOpener(const InputOpener &opener)
 {
     if (m_inputStarted || !opener) {

@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <QAbstractListModel>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlError>
 #include <QQuickStyle>
@@ -51,6 +52,26 @@ private:
     bool m_unrollGroups = false;
 };
 
+class NumericMeterFixture : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QString title MEMBER title CONSTANT)
+    Q_PROPERTY(QString value MEMBER value CONSTANT)
+    Q_PROPERTY(QString sourceName MEMBER sourceName CONSTANT)
+    Q_PROPERTY(QString statusText MEMBER statusText CONSTANT)
+    Q_PROPERTY(QString previewText MEMBER previewText CONSTANT)
+    Q_PROPERTY(QString indication MEMBER indication CONSTANT)
+    Q_PROPERTY(float threshold MEMBER threshold CONSTANT)
+public:
+    QString title = "LAeq Raster 30 min";
+    QString value;
+    QString sourceName = "Measurement";
+    QString statusText;
+    QString previewText;
+    QString indication;
+    float threshold = 99;
+};
+
 class SessionUiTest : public QObject
 {
     Q_OBJECT
@@ -59,6 +80,93 @@ private slots:
     void initTestCase()
     {
         qmlRegisterType<EmptySourceModel>("SourceModel", 1, 0, "SourceModel");
+        qmlRegisterUncreatableType<NumericMeterFixture>("OpenForkMeasure", 1, 0, "MeterPlot", "Test fixture");
+    }
+
+    void numericLeqFitsTile_data()
+    {
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<bool>("dark");
+        QTest::addColumn<int>("tileWidth");
+        for (const auto &state : {"unknown", "green", "yellow", "red", "unavailable", "rolling"})
+            for (const bool dark : {false, true})
+                for (const int width : {200, 320})
+                    QTest::newRow(qPrintable(QString("%1-%2-%3").arg(state).arg(dark).arg(width)))
+                        << QString(state) << dark << width;
+    }
+
+    void numericLeqFitsTile()
+    {
+        QFETCH(QString, state);
+        QFETCH(bool, dark);
+        QFETCH(int, tileWidth);
+        NumericMeterFixture model;
+        model.value = state == "unavailable" ? "unavailable" : "98.7";
+        model.indication = state == "unavailable" ? "unknown" : state;
+        model.statusText = state == "unavailable" ? "Waiting for audio" : "Provisional: 42.0 s / 30 min";
+        const auto advice = state == "red" ? "Energy budget exhausted" :
+                            state == "green" ? "Below forecast limit" :
+                            state == "yellow" ? "Reduce level" : "Earlier exposure unknown";
+        model.previewText = state == "unavailable" ? "Half-hour forecast: waiting for audio" :
+            QString("09:00-09:30 forecast: %1 dB(A)\n%2 (limit 99.0 dB)")
+                .arg(state == "green" || state == "unknown" ? "98.7" : "100.2", advice);
+        if (state == "rolling") {
+            model.title = "LAeq 30 min [rolling]";
+            model.indication.clear();
+            model.previewText.clear();
+        } else if (state != "unavailable") {
+            model.statusText = "Observed: 42.0 s / 30 min";
+        }
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
+        engine.rootContext()->setContextProperty("testDark", dark);
+        engine.rootContext()->setContextProperty("testMeter", &model);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Window
+            import QtQuick.Controls.Material
+            import "../SPL" as SPL
+            Window {
+                Material.theme: testDark ? Material.Dark : Material.Light
+                SPL.Meter {
+                    objectName: "testTile"
+                    anchors.fill: parent
+                    dataSource: testMeter
+                }
+            }
+        )", QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("NumericMeterTest.qml")));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *tile = object->findChild<QQuickItem *>("testTile");
+        QVERIFY(tile);
+        auto *window = qobject_cast<QQuickWindow *>(object.get());
+        QVERIFY(window);
+        window->resize(tileWidth, 130);
+        window->show();
+        QTest::qWait(100);
+        for (const auto &name : {"numericMeterValue", "numericMeterStatus", "numericMeterPreview"}) {
+            auto *label = object->findChild<QQuickItem *>(name);
+            QVERIFY(label);
+            if (!label->isVisible())
+                continue;
+            QVERIFY(label->width() <= tileWidth);
+            QVERIFY(label->mapToItem(tile, QPointF()).y() >= 0);
+            QVERIFY(label->mapToItem(tile, QPointF(0, label->height())).y() <= tile->height() + 1);
+            QVERIFY2(label->property("contentWidth").toDouble() <= label->width() + 1, name);
+            QVERIFY2(label->property("contentHeight").toDouble() <= label->height() + 1, name);
+        }
+        const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (!screenshotDirectory.isEmpty())
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("leq-%1-%2-%3.png").arg(state, dark ? "dark" : "light").arg(tileWidth))));
+        const auto textColor = object->findChild<QObject *>("numericMeterStatus")->property("color").value<QColor>();
+        QCOMPARE(textColor.lightness() > 128, dark);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
     void creatingCustomProfileThroughWorkspace_data()

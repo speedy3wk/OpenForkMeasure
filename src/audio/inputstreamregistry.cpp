@@ -8,10 +8,42 @@
 #include <QTimer>
 #include <algorithm>
 #include <atomic>
+#include <limits>
 #include <mutex>
 #include <vector>
 
 namespace audio {
+namespace {
+
+InputTiming offsetTiming(InputTiming timing, quint64 frames, unsigned int sampleRate)
+{
+    timing.flags &= ~(InputTiming::DeviceDiscontinuity | InputTiming::InputRejectedBefore);
+    if (timing.flags & InputTiming::DevicePositionValid) {
+        if (frames > std::numeric_limits<quint64>::max() - timing.devicePosition) {
+            timing.flags &= ~InputTiming::DevicePositionValid;
+            timing.flags |= InputTiming::TimestampError;
+        } else {
+            timing.devicePosition += frames;
+        }
+    }
+    const auto shift = [&](qint64 &time, quint32 flag, quint64 unitsPerSecond) {
+        if (!(timing.flags & flag))
+            return;
+        const auto maximum = quint64(std::numeric_limits<qint64>::max());
+        if (time < 0 || frames > maximum / unitsPerSecond ||
+            frames * unitsPerSecond / sampleRate > maximum - quint64(time)) {
+            timing.flags &= ~flag;
+            timing.flags |= InputTiming::TimestampError;
+        } else {
+            time += qint64(frames * unitsPerSecond / sampleRate);
+        }
+    };
+    shift(timing.monotonicStartNs, InputTiming::MonotonicTimeValid, 1000000000);
+    shift(timing.utcStartMs, InputTiming::UtcTimeValid, 1000);
+    return timing;
+}
+
+} // namespace
 
 struct InputStreamRegistry::Session
 {
@@ -24,11 +56,23 @@ struct InputStreamRegistry::Session
     {
         input.setPacketCallback([this](const char *bytes, qint64 count, const InputTiming &timing) {
             std::lock_guard<std::mutex> guard(mutex);
-            if (formatChanging.load(std::memory_order_acquire))
+            if (formatChanging.load(std::memory_order_acquire) || subscribers.empty())
                 return;
-            for (const auto &subscriber : subscribers) {
-                if (subscriber.endpoint->isWritable())
-                    subscriber.endpoint->writePacket(bytes, count, timing);
+            const auto frameBytes = qint64(deliveryFormat.channelCount) * qint64(sizeof(float));
+            const bool valid = bytes && count > 0 && count % frameBytes == 0;
+            // Native callbacks (including CoreAudio's 8192 frames) need not match IPC blocks.
+            for (qint64 offset = 0; offset < count || (!valid && offset == 0);) {
+                const auto size = valid ? std::min<qint64>(
+                    count - offset, MaximumInputFramesPerPacket * frameBytes) : count;
+                const auto packetTiming = offset == 0 ? timing :
+                    offsetTiming(timing, quint64(offset / frameBytes), deliveryFormat.sampleRate);
+                for (const auto &subscriber : subscribers) {
+                    if (subscriber.endpoint->isWritable())
+                        subscriber.endpoint->writePacket(bytes ? bytes + offset : nullptr, size, packetTiming);
+                }
+                if (!valid)
+                    break;
+                offset += size;
             }
         });
     }
@@ -71,6 +115,7 @@ struct InputStreamRegistry::Session
     InputDevice input;
     QPointer<Stream> native;
     Format requestedFormat;
+    Format deliveryFormat;
     std::mutex mutex;
     std::vector<Subscriber> subscribers;
     bool closing = false;
@@ -150,6 +195,7 @@ Stream *InputStreamRegistry::open(const QString &deviceId, InputDevice *endpoint
             std::vector<QPointer<Stream>> handles;
             {
                 std::lock_guard<std::mutex> guard(session->mutex);
+                session->deliveryFormat = session->native->format();
                 for (const auto &subscriber : session->subscribers)
                     handles.push_back(subscriber.handle);
             }
@@ -185,6 +231,7 @@ Stream *InputStreamRegistry::open(const QString &deviceId, InputDevice *endpoint
     handle->setDepth(session->native->depth());
     {
         std::lock_guard<std::mutex> guard(session->mutex);
+        session->deliveryFormat = session->native->format();
         session->subscribers.push_back({handle, endpoint});
     }
     connect(handle, &Stream::closeMe, this, [this, session, handle, endpoint]() {

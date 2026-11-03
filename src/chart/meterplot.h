@@ -40,6 +40,7 @@ public:
         Leq     = 0x05,
         Gain    = 0x06,
         Delay   = 0x07,
+        LeqRaster = 0x08,
     };
     Q_OBJECT
     Q_ENUM(Type);
@@ -59,6 +60,9 @@ public:
 
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     Q_PROPERTY(QString value READ value NOTIFY valueChanged)
+    Q_PROPERTY(QString statusText READ statusText NOTIFY valueChanged)
+    Q_PROPERTY(QString previewText READ previewText NOTIFY valueChanged)
+    Q_PROPERTY(QString indication READ indication NOTIFY valueChanged)
     Q_PROPERTY(QString sourceName READ sourceName NOTIFY sourceNameChanged)
     Q_PROPERTY(float threshold READ threshold WRITE setThreshold NOTIFY thresholdChanged)
     Q_PROPERTY(bool pause READ pause WRITE setPause NOTIFY pauseChanged)
@@ -72,6 +76,9 @@ public:
 
     QString title() const;
     QString value() const;
+    QString statusText() const;
+    QString previewText() const;
+    QString indication() const;
     QString sourceName() const;
 
     float threshold() const;
@@ -126,6 +133,8 @@ private:
     QString timeValue() const;
     QString thdnValue() const;
     QString delayValue() const;
+    bool sampleEnergyLeq() const;
+    math::Leq::LiveValue liveLeq() const;
 
     Shared::Source m_source;
     SourceList *m_sourceList;

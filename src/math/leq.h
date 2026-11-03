@@ -20,6 +20,9 @@
 
 #include <unordered_map>
 #include <QVariant>
+#include <QDateTime>
+#include <QTimeZone>
+#include <limits>
 #include "math/integration_tree.h"
 #include "measurement/dsp/energyaccumulator.h"
 
@@ -28,6 +31,23 @@ namespace math {
 class Leq
 {
 public:
+    struct LiveValue {
+        enum Budget { Unknown, Safe, Reduce, Exhausted };
+        double db = std::numeric_limits<double>::quiet_NaN();
+        double seconds = 0;
+        bool complete = false;
+        qint64 windowStartUtcMs = 0;
+        qint64 windowEndUtcMs = 0;
+        qint64 sampleUtcMs = 0;
+        double minimumEndDb = std::numeric_limits<double>::quiet_NaN();
+        double projectedEndDb = std::numeric_limits<double>::quiet_NaN();
+        double windowDb = std::numeric_limits<double>::quiet_NaN();
+        double windowSeconds = 0;
+        bool windowCovered = false;
+
+        Budget budget(double limitDb) const;
+    };
+
     Leq();
 
     void addOneSecondValue(const float value);
@@ -36,6 +56,16 @@ public:
     void setSampleRate(unsigned int sampleRate);
     void reset();
     float sampleValue(const QString &time) const;
+    LiveValue liveValue(const QString &time) const;
+    void beginBlock(qint64 utcStartMs, const QTimeZone &zone);
+    LiveValue livePreview(const QString &time) const;
+
+    static qint64 halfHourStartUtcMs(qint64 utcMs, const QTimeZone &zone)
+    {
+        const auto local = QDateTime::fromMSecsSinceEpoch(utcMs, zone).time();
+        return utcMs - qint64(local.minute() % 30) * 60000 -
+               qint64(local.second()) * 1000 - local.msec();
+    }
 
     static QVariant availableTimes();
     QString timeName() const;
@@ -50,6 +80,18 @@ private:
     unsigned int m_secondSamples = 0;
     std::size_t m_completeSeconds = 0;
     std::size_t m_validSeconds = 0;
+    qint64 m_clockUtcMs = 0;
+    quint64 m_clockSamples = 0;
+    QTimeZone m_clockZone;
+    qint64 m_windowStartUtcMs = 0;
+    qint64 m_windowEndUtcMs = 0;
+    quint64 m_windowSamplesRemaining = 0;
+    quint64 m_windowObservedSamples = 0;
+    double m_windowSquaredSum = 0;
+    double m_windowCompensation = 0;
+    double m_secondBaseline = 0;
+    bool m_windowCovered = false;
+    bool m_windowValid = true;
 
     static const std::map<std::size_t, QString> m_timeMap;
 };
