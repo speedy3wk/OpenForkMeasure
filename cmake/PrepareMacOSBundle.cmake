@@ -3,6 +3,7 @@ if(NOT DEFINED BUNDLE_EXECUTABLE)
 endif()
 
 get_filename_component(executable_directory "${BUNDLE_EXECUTABLE}" DIRECTORY)
+file(REAL_PATH "${executable_directory}" executable_directory)
 get_filename_component(contents_directory "${executable_directory}" DIRECTORY)
 set(framework_directory "${contents_directory}/Frameworks")
 

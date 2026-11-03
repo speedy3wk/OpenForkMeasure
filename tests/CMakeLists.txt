@@ -267,6 +267,7 @@ set_tests_properties(meterplot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen
 if(APPLE AND NOT IOS)
     add_test(NAME macosdeployment COMMAND "${CMAKE_COMMAND}"
         "-DDEPLOY_SCRIPT=${PROJECT_SOURCE_DIR}/cmake/DeployMacOSBundle.cmake"
+        "-DPREPARE_SCRIPT=${PROJECT_SOURCE_DIR}/cmake/PrepareMacOSBundle.cmake"
         "-DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/macosdeployment"
         "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tst_macosdeployment.cmake"
