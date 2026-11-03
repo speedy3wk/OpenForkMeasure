@@ -15,10 +15,21 @@ Cursor shadows use native `QtQuick.Effects.MultiEffect`; Qt5Compat is not needed
 The Qt 6-only configuration was built and its regression suite passed with
 both Metal and OpenGL on macOS/Qt 6.12. The native cursor effect was visually
 checked in both light and dark themes with Metal.
-The deployment bundle also launched and contained Qt Quick Effects but no
-Qt5Compat module. However, Homebrew `macdeployqt` reported unresolved framework
-paths for additional modules such as QtPdf and Qt3D during packaging. A
-successful local launch does not certify that archive for distribution.
+The deployment bundle contains Qt Quick Effects but no Qt5Compat module.
+macOS deployment passes the selected Qt installation's library directory to
+`macdeployqt`, including optional frameworks in split Homebrew installations.
+Packaging stops on `macdeployqt` errors even when the tool returns exit code zero;
+its output is retained in `build-deploy/deploy/macdeployqt.log`.
+Before signing, all bundled Mach-O dependencies are checked for missing libraries
+and references outside the bundle (apart from macOS system libraries), and absolute
+build-machine rpaths are removed. Ad-hoc signing is verified before creating the ZIP.
+This verifies local packaging, not notarization or compatibility with another macOS
+version. A successful local launch alone does not certify distribution.
+
+Measurement activation/error notifications are emitted outside the DSP data lock.
+Synchronous UI observers can therefore read shared Leq state while switching an
+input off or reporting an input failure without re-entering the same mutex.
+The chart regression suite covers both notification paths without native capture.
 
 Desktop CI covers Qt 6.8.3 and 6.12.0. Metal, iOS, and sanitizer jobs use
 Qt 6.12.0. The baseline uses macOS 15, Ubuntu 24.04 and Windows Server 2025.

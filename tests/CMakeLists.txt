@@ -262,7 +262,17 @@ target_include_directories(tst_meterplot PRIVATE ${OPENFORKMEASURE_APP_INCLUDE_D
 target_compile_definitions(tst_meterplot PRIVATE ${OPENFORKMEASURE_APP_DEFINITIONS})
 target_link_libraries(tst_meterplot PRIVATE ${OPENFORKMEASURE_APP_LIBRARIES} Qt6::Test)
 add_test(NAME meterplot COMMAND tst_meterplot)
-set_tests_properties(meterplot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+set_tests_properties(meterplot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
+if(APPLE AND NOT IOS)
+    add_test(NAME macosdeployment COMMAND "${CMAKE_COMMAND}"
+        "-DDEPLOY_SCRIPT=${PROJECT_SOURCE_DIR}/cmake/DeployMacOSBundle.cmake"
+        "-DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/macosdeployment"
+        "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tst_macosdeployment.cmake"
+    )
+    set_tests_properties(macosdeployment PROPERTIES TIMEOUT 30)
+endif()
 
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace

@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <QStandardPaths>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -13,6 +14,9 @@
 #include "common/workingfolder.h"
 #include "model/sourcemodel.h"
 #include "sourcelist.h"
+#include "source/measurement.h"
+#include "audio/client.h"
+#include "generator/generatorthread.h"
 
 class MeterSource : public Abstract::Source
 {
@@ -42,12 +46,56 @@ signals:
 class MeterPlotTest : public QObject
 {
     Q_OBJECT
+    std::unique_ptr<GeneratorThread> m_generator;
+
 private slots:
+    void measurementStateNotificationsAllowLevelReads_data()
+    {
+        QTest::addColumn<bool>("error");
+        QTest::newRow("disable") << false;
+        QTest::newRow("input-error") << true;
+    }
+
+    void measurementStateNotificationsAllowLevelReads()
+    {
+        QFETCH(bool, error);
+        Measurement source;
+        source.Abstract::Source::setActive(true);
+        int notifications = 0;
+        connect(&source, &Abstract::Source::activeChanged, &source, [&]() {
+            source.sampleLeq(Weighting::A, "  1 min");
+            source.liveLeq(Weighting::A, "  1 min");
+            ++notifications;
+        }, Qt::DirectConnection);
+        if (error)
+            source.setError();
+        else
+            source.setActive(false);
+        QCOMPARE(notifications, 1);
+        QVERIFY(!source.active());
+        QCOMPARE(source.property("error").toBool(), error);
+        source.setActive(false);
+        QCOMPARE(notifications, 1);
+    }
+
     void initTestCase()
     {
         QCoreApplication::setOrganizationName("OpenForkMeasureTests");
         QCoreApplication::setApplicationName("ChartTests-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
         QStandardPaths::setTestModeEnabled(true);
+        m_generator = std::make_unique<GeneratorThread>(nullptr);
+        m_generator->quit();
+        QVERIFY(m_generator->wait(3000));
+        QVERIFY(audio::Client::getInstance()->setInputOpener(
+            [](const QString &, InputDevice *endpoint, const audio::Format &format) {
+                endpoint->open(QIODevice::WriteOnly);
+                auto *stream = new audio::Stream(format);
+                connect(stream, &audio::Stream::closeMe, stream, [stream, endpoint]() {
+                    endpoint->close();
+                    delete stream;
+                });
+                return stream;
+            }));
         qmlRegisterType<SourceModel>("SourceModel", 1, 0, "SourceModel");
         qmlRegisterUncreatableType<SourceList>("SourceModel", 1, 0, "SourceList", "Fixture only");
         qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");

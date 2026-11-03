@@ -443,12 +443,12 @@ void Measurement::setActive(bool newActive)
         return;
     {
         std::lock_guard<std::mutex> guard(m_dataMutex);
-        Abstract::Source::setActive(newActive);
         m_error = false;
         m_levelMeters.reset();
         m_loopBuffer.reset();
     }
 
+    Abstract::Source::setActive(newActive);
     emit errorChanged(m_error);
     updateAudio();
     emit levelChanged();
@@ -458,10 +458,10 @@ void Measurement::setError()
 {
     {
         std::lock_guard<std::mutex> guard(m_dataMutex);
-        Abstract::Source::setActive(false);
         m_error = true;
         m_levelMeters.reset();
     }
+    Abstract::Source::setActive(false);
     updateAudio();
     emit errorChanged(m_error);
     emit levelChanged();
