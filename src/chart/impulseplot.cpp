@@ -16,13 +16,23 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "impulseplot.h"
+#include <cmath>
+#include <algorithm>
 
 using namespace Chart;
 
-ImpulsePlot::ImpulsePlot(Settings *settings, QQuickItem *parent): XYPlot(settings, parent), m_mode(Log)
+ImpulsePlot::ImpulsePlot(Settings *settings, QQuickItem *parent): XYPlot(settings, parent), m_mode(Log), m_normalized(false)
 {
     setMode(Linear);
     setFlag(QQuickItem::ItemHasContents);
+}
+
+float ImpulsePlot::displayValue(float sample, float dcOffset, float normalization, Mode mode, float logFloor)
+{
+    const float value = (sample - dcOffset) / (normalization == 0 ? 1 : normalization);
+    if (mode == Linear || !std::isfinite(value))
+        return value;
+    return value == 0 ? logFloor : std::max(logFloor, 20 * std::log10(std::abs(value)));
 }
 
 void ImpulsePlot::setSettings(Settings *settings) noexcept

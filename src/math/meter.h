@@ -19,6 +19,8 @@
 #define METER_H
 
 #include <queue>
+#include <deque>
+#include <cstdint>
 #include <map>
 #include <vector>
 #include <QVariant>
@@ -67,6 +69,7 @@ public:
     static Time timeByName(QString name);
 
 private:
+    void updatePeak(data_t square) noexcept;
     Container::Circular<data_t> m_data;
     Weighting m_weighting;
     Time m_time;
@@ -75,6 +78,9 @@ private:
     Response m_response = RollingWindow;
     double m_exponentialGain = 0.0;
     double m_maximum = 0.0;
+    std::deque<std::pair<std::uint64_t, data_t>> m_recentPeaks;
+    std::uint64_t m_peakSamples = 0;
+    unsigned long m_peakWindowSamples = DEFAULT_SIZE;
     bool m_valid = true;
 
     static const std::map<Time, QString> m_timeMap;

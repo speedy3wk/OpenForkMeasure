@@ -42,7 +42,12 @@ Leq::Leq() : m_integration((*m_timeMap.rbegin()).first, 13),
 
 void Leq::addOneSecondValue(const float value)
 {
-    m_integration.add_value(std::pow(10.f, value / 10));
+    const bool valid = std::isfinite(value) || value == -std::numeric_limits<float>::infinity();
+    if (!valid)
+        qWarning() << "Invalid one-second Leq input:" << value;
+    m_integration.add_value(valid ? std::pow(10.0, value / 10.0) : 0.0);
+    m_completeSeconds = std::min(m_completeSeconds + 1, m_integration.size());
+    m_validSeconds = valid ? std::min(m_validSeconds + 1, m_integration.size()) : 0;
 }
 
 void Leq::addSample(float value)
@@ -124,15 +129,15 @@ Leq::LiveValue Leq::liveValue(const QString &time) const
         qWarning() << "Unsupported live Leq time or sample rate:" << time << m_sampleRate;
         return result;
     }
+    const auto partial = m_secondEnergy.result();
+    if (partial.invalidSampleCount != 0)
+        return result;
     if (m_validSeconds >= it->first) {
         result.db = sampleValue(time);
         result.seconds = it->first;
         result.complete = true;
         return result;
     }
-    const auto partial = m_secondEnergy.result();
-    if (partial.invalidSampleCount != 0)
-        return result;
     const auto seconds = std::min(m_validSeconds, it->first);
     result.seconds = seconds + double(m_secondSamples) / m_sampleRate;
     if (result.seconds > 0) {

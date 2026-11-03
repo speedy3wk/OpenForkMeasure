@@ -192,15 +192,6 @@ MenuBar {
                 applicationWindow.properiesbar.open(null, "qrc:/Calculator.qml");
             }
         }
-        Compat.MenuItem {
-            id: experimentFunctions
-            text: qsTr("&Experiment functions")
-            checkable: true
-            checked: applicationAppearance.experimentFunctions
-            onCheckedChanged: {
-                applicationAppearance.experimentFunctions = experimentFunctions.checked;
-            }
-        }
     }
 
     Menu {

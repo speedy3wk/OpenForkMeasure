@@ -38,7 +38,8 @@ VariableChart::VariableChart(QQuickItem *parent) :
     m_plot(nullptr),
     m_sources(nullptr),
     m_settings(nullptr),
-    m_selected(RTA)
+    m_selected(RTA),
+    m_darkMode(false)
 {
     setFlag(QQuickItem::ItemHasContents);
     initType();

@@ -34,6 +34,8 @@ void MagnitudePlot::setSettings(Settings *settings) noexcept
     if (settings && (settings->value("type") == "Magnitude")) {
         FrequencyBasedPlot::setSettings(settings);
 
+        setInvert(m_settings->reactValue<MagnitudePlot, bool>(
+                      "invert", this, &MagnitudePlot::invertChanged, m_invert).toBool());
         setMode(m_settings->reactValue<MagnitudePlot, MagnitudePlot::Mode>(
                     "mode", this, &MagnitudePlot::modeChanged, m_mode).toInt());
         setSensor(m_settings->reactValue<MagnitudePlot, float>(
@@ -47,6 +49,8 @@ void MagnitudePlot::storeSettings() noexcept
 
     FrequencyBasedPlot::storeSettings();
     m_settings->setValue("mode", m_mode);
+    m_settings->setValue("invert", m_invert);
+    m_settings->setValue("sensor", m_sensor);
 }
 bool MagnitudePlot::invert() const
 {

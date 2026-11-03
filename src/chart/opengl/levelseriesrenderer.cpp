@@ -57,15 +57,19 @@ void LevelSeriesRenderer::init()
 void LevelSeriesRenderer::synchronize(QQuickFramebufferObject *item)
 {
     XYSeriesRenderer::synchronize(item);
+    if (!m_source)
+        return;
 
     if (auto *plot = dynamic_cast<LevelPlot *>(m_item ? m_item->parent() : nullptr)) {
+        const auto response = m_source->property("levelResponse").toInt();
 
         if (
             m_curve != plot->curve() ||
             m_time != plot->time() ||
             m_mode != plot->mode() ||
             m_type != plot->type() ||
-            m_timeName != plot->timeName()
+            m_timeName != plot->timeName() ||
+            m_response != response
         ) {
 
             m_curve = plot->curve();
@@ -73,13 +77,26 @@ void LevelSeriesRenderer::synchronize(QQuickFramebufferObject *item)
             m_mode = plot->mode();
             m_type = plot->type();
             m_timeName = plot->timeName();
+            m_response = response;
 
             if (m_type == LevelPlot::Type::Leq) {
                 m_leq.setTime(m_timeName);
             }
             m_history.clear();
+            m_leq.reset();
+            m_timer.restart();
         }
+        if (m_pause != plot->pause())
+            m_timer.restart();
         m_pause = plot->pause();
+        if (!m_source->active()) {
+            m_history.clear();
+            m_leq.reset();
+            m_timer.restart();
+        }
+        // Live source getters take their own data lock, unlike the render callback.
+        if (m_type == LevelPlot::Leq && m_response == Meter::Exponential)
+            m_sampleLeq = m_source->currentLeq(m_curve, m_timeName, m_leq).db;
     }
 }
 
@@ -92,6 +109,9 @@ void LevelSeriesRenderer::updateMatrix()
 void LevelSeriesRenderer::renderSeries()
 {
     if (!m_source->active()) {
+        m_history.clear();
+        m_leq.reset();
+        m_timer.restart();
         return;
     }
 
@@ -106,13 +126,17 @@ void LevelSeriesRenderer::renderSeries()
                 }
                 m_history.push_back( {time, level});
             }
+            break;
         case LevelPlot::Type::Leq:
             if (m_timer.elapsed() >= 1000) {
                 auto time = static_cast<float>(m_timer.restart()) / 1000.f;
-                m_leq.addOneSecondValue(m_source->level(m_curve, Meter::Time::Fast));
-                auto level = m_leq.value() + LevelPlot::SPL_OFFSET;
+                if (m_response != Meter::Exponential)
+                    m_leq.addOneSecondValue(m_source->level(m_curve, Meter::Time::Fast));
+                const float level = (m_response == Meter::Exponential ? m_sampleLeq :
+                    m_source->currentLeq(m_curve, m_timeName, m_leq).db) + LevelPlot::SPL_OFFSET;
                 m_history.push_back( {time, level});
             }
+            break;
         }
     }
 
@@ -143,7 +167,7 @@ void LevelSeriesRenderer::renderSeries()
             verticiesCount += 1;
             j += 2;
         } else {
-            if (lastPoint.time < 0) {
+            if (lastPoint.time < 0 && std::isfinite(level) && std::isfinite(lastPoint.value)) {
                 addLineSegment(j, verticiesCount,
                                lastPoint.time, lastPoint.value,
                                time, level,
@@ -173,7 +197,14 @@ void LevelSeriesRenderer::renderSeries()
         m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 2 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
 
         m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
-        m_openGL33CoreFunctions->glDrawArrays(GL_LINE_STRIP, 0, verticiesCount);
+        unsigned int start = 0;
+        for (unsigned int i = 0; i <= verticiesCount; ++i) {
+            if (i == verticiesCount || !std::isfinite(m_vertices[2 * i + 1])) {
+                if (i > start + 1)
+                    m_openGL33CoreFunctions->glDrawArrays(GL_LINE_STRIP, start, i - start);
+                start = i + 1;
+            }
+        }
         m_openGL33CoreFunctions->glDisableVertexAttribArray(0);
 
         m_refreshBuffers = false;

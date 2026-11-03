@@ -52,6 +52,14 @@ MeterPlot::MeterPlot(QObject *parent) : QObject(parent), LevelObject(),
     connect(this, &MeterPlot::sourceChanged, this, &MeterPlot::sourceNameChanged);
     connect(this, &MeterPlot::sourceChanged, this, &MeterPlot::titleChanged);
     connect(this, &MeterPlot::typeChanged, this, &MeterPlot::sourceNameChanged);
+    connect(this, &MeterPlot::modeChanged, this, &MeterPlot::reset);
+    connect(this, &MeterPlot::timeChanged, this, &MeterPlot::reset);
+    const auto resetHistory = [this]() {
+        m_leq.reset();
+        reset();
+    };
+    connect(this, &MeterPlot::curveChanged, this, resetHistory);
+    connect(this, &MeterPlot::typeChanged, this, resetHistory);
 
     reset();
     updateThreshold();
@@ -66,20 +74,21 @@ void MeterPlot::setSource(QUuid sourceId)
 {
     auto source = m_sourceList ? m_sourceList->getByUUid(sourceId) : Shared::Source{};
     if (m_source != source) {
-        disconnect(m_sourceConnection);
-        disconnect(m_responseConnection);
+        if (m_source)
+            disconnect(m_source.get(), nullptr, this, nullptr);
 
         m_source = source;
 
         if (m_source) {
-            m_sourceConnection = connect(m_source.get(), &Abstract::Source::readyRead, this, &MeterPlot::sourceReadyRead);
+            connect(m_source.get(), &Abstract::Source::readyRead, this, &MeterPlot::sourceReadyRead);
             connect(m_source.get(), &Abstract::Source::beforeDestroy, this, &MeterPlot::resetSource, Qt::DirectConnection);
             connect(m_source.get(), &Abstract::Source::nameChanged, this, &MeterPlot::sourceNameChanged);
+            connect(m_source.get(), &Abstract::Source::activeChanged, this, &MeterPlot::updateLevelResponse);
             const auto responseIndex = m_source->metaObject()->indexOfProperty("levelResponse");
             if (responseIndex >= 0) {
                 const auto signal = m_source->metaObject()->property(responseIndex).notifySignal();
                 const auto slot = metaObject()->method(metaObject()->indexOfSlot("updateLevelResponse()"));
-                m_responseConnection = connect(m_source.get(), signal, this, slot);
+                connect(m_source.get(), signal, this, slot);
             }
         }
         m_leq.setTime(m_leq.timeName());
@@ -100,14 +109,15 @@ QString MeterPlot::title() const
     case THDN:
         return typeName() + (m_peakHold ? " max" : "");;
     case Crest:
-        return typeName() + " " + curveName() + " " + timeName() + suffix;
+        return typeName() + " " + curveName() + " " + timeName() + suffix + (m_peakHold ? " max" : "");
     case Leq:
         return "L" + curveName() + "eq " + (m_peakHold ? "Max" : "") + timeName() +
             tr(" [rolling]");
     case LeqRaster:
         return "L" + curveName() + "eq Raster 30 min";
     default:
-        return typeName() + " " + modeName() + " " + curveName() + " " + timeName() + suffix;
+        return typeName() + " " + modeName() + " " + curveName() + " " + timeName() + suffix +
+            (m_peakHold ? " max" : "");
     }
 }
 
@@ -120,9 +130,13 @@ void MeterPlot::updateLevelResponse()
 
 QString MeterPlot::value() const
 {
+    if (m_type == Time)
+        return timeValue();
     if (!m_source) {
         return "";
     }
+    if (m_source->property("levelResponse").isValid() && !m_source->active())
+        return tr("unavailable");
     switch (m_type) {
     case Time:
         return timeValue();
@@ -170,11 +184,16 @@ QString MeterPlot::statusText() const
 
 QString MeterPlot::indication() const
 {
+    if (value().isEmpty() || value() == tr("unavailable") || value() == "N/A")
+        return "unknown";
     if (m_type != LeqRaster)
         return {};
     if (!sampleEnergyLeq() || curve() != Weighting::A)
         return "unknown";
-    switch (liveLeq().budget(threshold() - SPL_OFFSET)) {
+    const auto live = liveLeq();
+    if (live.windowSeconds <= 0 || std::isnan(live.windowDb))
+        return "unknown";
+    switch (live.budget(threshold() - SPL_OFFSET)) {
     case math::Leq::LiveValue::Safe: return "green";
     case math::Leq::LiveValue::Reduce: return "yellow";
     case math::Leq::LiveValue::Exhausted: return "red";
@@ -231,8 +250,7 @@ QString MeterPlot::dBValue() const
         level = m_source->peak(curve(), time()) - m_source->level(curve(), time());
         break;
     case Leq:
-        level = (m_source->property("levelResponse").toInt() == Meter::Exponential ?
-            liveLeq().db : m_leq.value()) + SPL_OFFSET;
+        level = m_source->currentLeq(curve(), timeName(), m_leq).db + SPL_OFFSET;
         break;
     case LeqRaster:
         level = sampleEnergyLeq() ? liveLeq().windowDb + SPL_OFFSET :
@@ -247,7 +265,7 @@ QString MeterPlot::dBValue() const
         return "";
     }
 
-    if (std::isnan(level))
+    if (std::isnan(level) || level == std::numeric_limits<float>::infinity())
         return tr("unavailable");
     if (m_peakHold && m_type != LeqRaster) {
         m_peakLevel = std::max(m_peakLevel, level);
@@ -265,9 +283,13 @@ QString MeterPlot::timeValue() const
 QString MeterPlot::thdnValue() const
 {
     auto level = m_source->level(Weighting::Curve::Z, Meter::Time::Slow) - m_source->referenceLevel();//Ref: Z Slow
+    if (!std::isfinite(level) && level != -std::numeric_limits<float>::infinity())
+        return tr("unavailable");
     level = 100 * std::pow(10, level / 20);
+    if (!std::isfinite(level))
+        return tr("unavailable");
     if (level < 1) {
-        return QString("%1"   ).arg(level * 1000, 0, 'f', 0) + QString::fromUtf8("‰");
+        return QString("%1").arg(level * 10, 0, 'f', 1) + QString::fromUtf8("‰");
     } else {
         return QString("%1\%" ).arg(level, 0, 'f', 1);
     }

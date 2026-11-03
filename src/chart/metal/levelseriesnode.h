@@ -42,17 +42,19 @@ protected:
 
 private:
     //! MTLRenderPipelineState
-    void *m_pipeline;
+    void *m_pipeline = nullptr;
 
-    Weighting::Curve m_curve;
-    Meter::Time m_time;
+    Weighting::Curve m_curve = Weighting::A;
+    Meter::Time m_time = Meter::Slow;
     QString m_timeName;
-    LevelPlot::Mode m_mode;
-    LevelPlot::Type m_type;
+    LevelPlot::Mode m_mode = LevelPlot::SPL;
+    LevelPlot::Type m_type = LevelPlot::RMS;
+    int m_response = -1;
+    double m_sampleLeq = NAN;
     QElapsedTimer m_timer;
     math::Leq m_leq;
 
-    bool m_pause;
+    bool m_pause = false;
 
     struct timePoint {
         float time;

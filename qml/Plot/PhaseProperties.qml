@@ -118,7 +118,7 @@ Item {
             SelectableSpinBox {
                 value: dataObject.range
                 onValueChanged: dataObject.range = value;
-                from: 0
+                from: 1
                 to: 360
                 editable: true
                 Layout.fillWidth: true

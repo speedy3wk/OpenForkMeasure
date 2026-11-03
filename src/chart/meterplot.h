@@ -142,8 +142,6 @@ private:
     QTimer m_timer;
     Type m_type;
     math::Leq m_leq;
-    QMetaObject::Connection m_sourceConnection;
-    QMetaObject::Connection m_responseConnection;
     float m_threshold;
     bool m_peakHold;
     mutable float m_peakLevel;

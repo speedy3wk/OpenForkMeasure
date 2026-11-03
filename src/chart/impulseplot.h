@@ -45,6 +45,7 @@ public:
 
     bool normalized() const;
     void setNormalized(bool newNormalized);
+    static float displayValue(float sample, float dcOffset, float normalization, Mode mode, float logFloor);
 
 signals:
     void modeChanged(Mode);

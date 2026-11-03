@@ -43,13 +43,15 @@ void LevelSeriesNode::synchronizeSeries()
 {
     synchronizeMatrix();
     if (auto *levelPlot = dynamic_cast<LevelPlot *>(plot())) {
+        const auto response = m_source->property("levelResponse").toInt();
 
         if (
             m_curve    != levelPlot->curve() ||
             m_time     != levelPlot->time() ||
             m_mode     != levelPlot->mode() ||
             m_type     != levelPlot->type() ||
-            m_timeName != levelPlot->timeName()
+            m_timeName != levelPlot->timeName() ||
+            m_response != response
         ) {
 
             m_curve = levelPlot->curve();
@@ -57,19 +59,35 @@ void LevelSeriesNode::synchronizeSeries()
             m_mode = levelPlot->mode();
             m_type = levelPlot->type();
             m_timeName = levelPlot->timeName();
+            m_response = response;
 
             if (m_type == LevelPlot::Type::Leq) {
                 m_leq.setTime(m_timeName);
             }
             m_history.clear();
+            m_leq.reset();
+            m_timer.restart();
         }
+        if (m_pause != levelPlot->pause())
+            m_timer.restart();
         m_pause = levelPlot->pause();
+        if (!m_source->active()) {
+            m_history.clear();
+            m_leq.reset();
+            m_timer.restart();
+        }
+        // Live source getters take their own data lock, unlike the render callback.
+        if (m_type == LevelPlot::Leq && m_response == Meter::Exponential)
+            m_sampleLeq = m_source->currentLeq(m_curve, m_timeName, m_leq).db;
     }
 }
 
 void LevelSeriesNode::renderSeries()
 {
     if (!m_source->active()) {
+        m_history.clear();
+        m_leq.reset();
+        m_timer.restart();
         clearRender();
         return;
     }
@@ -85,13 +103,17 @@ void LevelSeriesNode::renderSeries()
                 }
                 m_history.push_back( {time, level});
             }
+            break;
         case LevelPlot::Type::Leq:
             if (m_timer.elapsed() >= 1000) {
                 auto time = static_cast<float>(m_timer.restart()) / 1000.f;
-                m_leq.addOneSecondValue(m_source->level(m_curve, Meter::Time::Fast));
-                auto level = m_leq.value() + LevelPlot::SPL_OFFSET;
+                if (m_response != Meter::Exponential)
+                    m_leq.addOneSecondValue(m_source->level(m_curve, Meter::Time::Fast));
+                const float level = (m_response == Meter::Exponential ? m_sampleLeq :
+                    m_source->currentLeq(m_curve, m_timeName, m_leq).db) + LevelPlot::SPL_OFFSET;
                 m_history.push_back( {time, level});
             }
+            break;
         }
     }
 
@@ -111,7 +133,7 @@ void LevelSeriesNode::renderSeries()
         level = point->value;
         ++i;
 
-        if (lastPoint.time < 0) {
+        if (lastPoint.time < 0 && std::isfinite(level) && std::isfinite(lastPoint.value)) {
             addLineSegment(vertex_ptr, j, verticiesCount,
                            lastPoint.time, lastPoint.value,
                            time, level,

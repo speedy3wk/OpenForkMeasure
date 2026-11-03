@@ -138,6 +138,8 @@ void CoherencePlot::setSettings(Settings *settings) noexcept
         setThreshold(
             m_settings->reactValue<CoherencePlot, float>("threshold", this,
                                                          &CoherencePlot::thresholdChanged, m_threshold).toFloat());
+        setShowThreshold(m_settings->reactValue<CoherencePlot, bool>(
+                             "showThreshold", this, &CoherencePlot::showThresholdChanged, m_showThreshold).toBool());
     }
 }
 void CoherencePlot::storeSettings() noexcept
@@ -148,7 +150,8 @@ void CoherencePlot::storeSettings() noexcept
     XYPlot::storeSettings();
     m_settings->setValue("ctype", m_type);
     m_settings->setValue("pointsPerOctave", m_pointsPerOctave);
-    m_settings->setValue("coherenceThreshold", m_threshold);
+    m_settings->setValue("threshold", m_threshold);
+    m_settings->setValue("showThreshold", m_showThreshold);
 }
 
 CoherenceThresholdLine::CoherenceThresholdLine(QQuickItem *parent) : PaintedItem(parent)

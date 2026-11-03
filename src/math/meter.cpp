@@ -27,6 +27,7 @@ Meter::Meter(unsigned long size) :
     m_integrator(0.f),
     m_peak(0.f)
 {
+    m_peakWindowSamples = size;
 }
 
 Meter::Meter(Weighting w, Time time, Response response) :
@@ -64,7 +65,7 @@ void Meter::addWeighted(const data_t &data) noexcept
         }
         m_integrator = next;
         m_maximum = std::max(m_maximum, next);
-        m_peak = std::max(m_peak, square);
+        updatePeak(square);
         m_size = 1;
         return;
     }
@@ -89,10 +90,7 @@ void Meter::addWeighted(const data_t &data) noexcept
         m_integrator += d;
     }
 
-    if (qFuzzyCompare(m_peak, p)) {
-        m_peak = d;
-    }
-    m_peak = std::max(m_peak, d);
+    updatePeak(d);
 
     if (m_integrator < 0.f)
         m_integrator = 0.f;
@@ -101,6 +99,16 @@ void Meter::addWeighted(const data_t &data) noexcept
         ++m_size;
     }
 }
+void Meter::updatePeak(data_t square) noexcept
+{
+    while (!m_recentPeaks.empty() && m_peakSamples - m_recentPeaks.front().first >= m_peakWindowSamples)
+        m_recentPeaks.pop_front();
+    while (!m_recentPeaks.empty() && m_recentPeaks.back().second <= square)
+        m_recentPeaks.pop_back();
+    m_recentPeaks.emplace_back(m_peakSamples++, square);
+    m_peak = m_recentPeaks.front().second;
+}
+
 Meter::data_t Meter::value() const noexcept
 {
     if (m_response == Exponential)
@@ -142,6 +150,8 @@ void Meter::reset() noexcept
     m_integrator = 0.f;
     m_peak = 0.f;
     m_maximum = 0.0;
+    m_recentPeaks.clear();
+    m_peakSamples = 0;
     m_valid = true;
     m_data.clear();
     if (m_response == Exponential)
@@ -156,6 +166,8 @@ void Meter::setSampleRate(unsigned int sampleRate)
         return;
     }
     m_exponentialGain = -std::expm1(-1.0 / (sampleRate *
+        (m_time == Fast ? fastTimeConstantSeconds : slowTimeConstantSeconds)));
+    m_peakWindowSamples = std::max(1UL, static_cast<unsigned long>(sampleRate *
         (m_time == Fast ? fastTimeConstantSeconds : slowTimeConstantSeconds)));
     if (m_response == RollingWindow) {
         switch (m_time) {

@@ -76,13 +76,19 @@ private slots:
     void integrationTreeTrailingRangesWrap();
     void metersShareOneWeightedSample();
     void sampleLeqUsesExistingRemoteLevelsTransport();
+    void remotePeaksRemainDistinctAndMissingPeaksAreUnavailable();
+    void currentLeqUsesSharedLiveOrObservedSnapshotEnergy();
     void sampleLeqUsesSharedWeightedEnergy();
     void zWeightingIsFlat();
     void weightingResponse_data();
     void weightingResponse();
     void meterCalculatesRmsAndPeak();
     void meterUsesRollingWindow();
+    void meterRollingPeakRetainsRemainingSamples();
+    void meterPeakMatchesRemainingWindow();
+    void liveLeqRejectsInvalidPartialSecond();
     void meterExponentialStepAndDecay();
+    void meterExponentialPeakExpiresWithoutLosingRecordedMaximum();
     void meterResponseSwitchResetsHistory();
     void meterExponentialInvalidInputRequiresReset();
     void circularClearPreservesStorageAndRemovesHistory();
@@ -398,6 +404,57 @@ void MathTest::sampleLeqUsesExistingRemoteLevelsTransport()
     QVERIFY(std::isnan(remote.sampleLeq(Weighting::A, "  1 min")));
 }
 
+void MathTest::remotePeaksRemainDistinctAndMissingPeaksAreUnavailable()
+{
+    QJsonObject packet;
+    for (const auto curve : Weighting::allCurves) {
+        QJsonObject values, peaks;
+        for (const auto time : Meter::allTimes) {
+            values[Meter::timeName(time)] = -60.0 + int(curve) + int(time);
+            peaks[Meter::timeName(time)] = -48.0 + int(curve) + int(time);
+        }
+        values["Peak"] = peaks;
+        packet[Weighting::curveName(curve)] = values;
+    }
+    LevelsFixture source, remote;
+    source.setLevels(packet);
+    remote.setLevels(QJsonDocument::fromJson(QJsonDocument(source.levels()).toJson()).object());
+    for (const auto curve : Weighting::allCurves)
+        for (const auto time : Meter::allTimes) {
+            QCOMPARE(remote.level(curve, time), -60.f + int(curve) + int(time));
+            QCOMPARE(remote.peak(curve, time), -48.f + int(curve) + int(time));
+            QCOMPARE(remote.peak(curve, time) - remote.level(curve, time), 12.f);
+        }
+    auto oldCurve = packet["A"].toObject();
+    oldCurve.remove("Peak");
+    packet["A"] = oldCurve;
+    remote.setLevels(packet);
+    QVERIFY(std::isnan(remote.peak(Weighting::A, Meter::Fast)));
+    QCOMPARE(remote.level(Weighting::A, Meter::Fast), -60.f);
+    auto silentCurve = packet["C"].toObject();
+    silentCurve["Peak"] = QJsonObject{{"Fast", "-inf"}, {"Slow", QJsonValue(QJsonValue::Null)}};
+    packet["C"] = silentCurve;
+    remote.setLevels(packet);
+    QCOMPARE(remote.peak(Weighting::C, Meter::Fast), -std::numeric_limits<float>::infinity());
+    QVERIFY(std::isnan(remote.peak(Weighting::C, Meter::Slow)));
+}
+
+void MathTest::currentLeqUsesSharedLiveOrObservedSnapshotEnergy()
+{
+    LevelsFixture source;
+    source.setActive(true);
+    math::Leq snapshots;
+    snapshots.setTime(" 30 min");
+    snapshots.addOneSecondValue(-60);
+    source.response = Meter::RollingWindow;
+    QCOMPARE(source.currentLeq(Weighting::A, " 30 min", snapshots).db, -60.0);
+    source.setSampleValue(Weighting::A, " 30 min", -42);
+    source.response = Meter::Exponential;
+    QCOMPARE(source.currentLeq(Weighting::A, " 30 min", snapshots).db, -42.0);
+    source.setActive(false);
+    QVERIFY(std::isnan(source.currentLeq(Weighting::A, " 30 min", snapshots).db));
+}
+
 void MathTest::sampleLeqUsesSharedWeightedEnergy()
 {
     constexpr unsigned int rate = 8000;
@@ -418,6 +475,26 @@ void MathTest::sampleLeqUsesSharedWeightedEnergy()
         QVERIFY(reference.result().valid);
         QVERIFY(std::abs(leq.sampleValue("  1 min") - reference.result().leqDb) < 1e-5);
     }
+}
+
+void MathTest::meterPeakMatchesRemainingWindow()
+{
+    for (const auto response : {Meter::RollingWindow, Meter::Exponential})
+        for (const auto time : Meter::allTimes) {
+            Meter meter(Weighting::Z, time, response);
+            meter.setSampleRate(128);
+            const std::size_t window = time == Meter::Fast ? 16 : 128;
+            std::deque<double> samples;
+            for (int i = 0; i < 1024; ++i) {
+                const double sample = i < 800 ? ((i * 37) % 101) / 100.0 - 0.5 : 0;
+                const double square = sample * sample;
+                samples.push_back(square);
+                if (samples.size() > window)
+                    samples.pop_front();
+                meter.addWeighted(sample);
+                QCOMPARE(meter.peakSquared(), *std::max_element(samples.begin(), samples.end()));
+            }
+        }
 }
 
 void MathTest::zWeightingIsFlat()
@@ -497,6 +574,42 @@ void MathTest::meterUsesRollingWindow()
     QVERIFY(std::abs(meter.peakSquared() - 0.25) < 1.0e-12);
 }
 
+void MathTest::meterRollingPeakRetainsRemainingSamples()
+{
+    Meter meter(3);
+    meter.add(1);
+    meter.add(0.75);
+    meter.add(0.5);
+    meter.add(0.25);
+    QCOMPARE(meter.peakSquared(), 0.5625);
+    meter.add(0);
+    QCOMPARE(meter.peakSquared(), 0.25);
+    meter.add(0);
+    QCOMPARE(meter.peakSquared(), 0.0625);
+    meter.add(0);
+    QCOMPARE(meter.peakSquared(), 0.0);
+    meter.reset();
+    meter.add(0.5);
+    QCOMPARE(meter.peakSquared(), 0.25);
+}
+
+void MathTest::liveLeqRejectsInvalidPartialSecond()
+{
+    math::Leq leq;
+    leq.setSampleRate(2);
+    for (int i = 0; i < 120; ++i)
+        leq.addSample(0.5f);
+    QVERIFY(leq.liveValue("  1 min").complete);
+    leq.addSample(std::numeric_limits<float>::quiet_NaN());
+    QVERIFY(std::isnan(leq.liveValue("  1 min").db));
+    leq.addSample(0.5f);
+    QVERIFY(std::isnan(leq.liveValue("  1 min").db));
+    leq.addSample(0.25f);
+    QCOMPARE(leq.liveValue("  1 min").seconds, 0.5);
+    QVERIFY(!leq.liveValue("  1 min").complete);
+    QVERIFY(std::abs(leq.liveValue("  1 min").db - 20 * std::log10(0.25)) < 1e-10);
+}
+
 void MathTest::meterExponentialStepAndDecay()
 {
     for (const auto time : Meter::allTimes) {
@@ -515,6 +628,46 @@ void MathTest::meterExponentialStepAndDecay()
             meter.add(0.0);
         QVERIFY(std::abs(meter.value() - expected * std::exp(-1.0 / tau)) < 1e-12);
         QVERIFY(std::abs(meter.maximumSquared() - expected) < 1e-12);
+        QCOMPARE(meter.peakSquared(), 0.0);
+    }
+}
+
+void MathTest::meterExponentialPeakExpiresWithoutLosingRecordedMaximum()
+{
+    for (const auto time : Meter::allTimes) {
+        Meter meter(Weighting::C, time, Meter::Exponential);
+        meter.setSampleRate(8000);
+        const auto window = time == Meter::Fast ? 1000 : 8000;
+        meter.addWeighted(1);
+        const auto maximum = meter.maximumSquared();
+        for (int i = 0; i < window - 1; ++i)
+            meter.addWeighted(0.5);
+        QCOMPARE(meter.peakSquared(), 1.0);
+        meter.addWeighted(0.25);
+        QCOMPARE(meter.peakSquared(), 0.25);
+        for (int i = 0; i < window - 1; ++i)
+            meter.addWeighted(0.25);
+        QCOMPARE(meter.peakSquared(), 0.0625);
+        for (int i = 0; i < window; ++i)
+            meter.addWeighted(0);
+        QCOMPARE(meter.peakSquared(), 0.0);
+        QVERIFY(std::isinf(meter.peakdB()) && meter.peakdB() < 0);
+        QVERIFY(meter.maximumSquared() >= maximum);
+        QVERIFY(meter.value() > 0);
+        meter.addWeighted(0.75);
+        QCOMPARE(meter.peakSquared(), 0.5625);
+        meter.reset();
+        meter.addWeighted(0.125);
+        QCOMPARE(meter.peakSquared(), 0.015625);
+        meter.setSampleRate(16000);
+        meter.addWeighted(0.25);
+        QCOMPARE(meter.peakSquared(), 0.0625);
+        for (int i = 0; i < window; ++i)
+            meter.addWeighted(0);
+        QCOMPARE(meter.peakSquared(), 0.0625);
+        for (int i = 0; i < window; ++i)
+            meter.addWeighted(0);
+        QCOMPARE(meter.peakSquared(), 0.0);
     }
 }
 

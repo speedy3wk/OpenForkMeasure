@@ -55,6 +55,8 @@ public:
     virtual             void                fromJSON(QJsonObject data, const SourceList * = nullptr) noexcept;
     virtual             QJsonObject         levels();
     virtual             void                setLevels(const QJsonObject &data);
+    math::Leq::LiveValue currentLeq(Weighting::Curve curve, const QString &time,
+                                   const math::Leq &snapshots) const;
 
 
     QString          name() const;

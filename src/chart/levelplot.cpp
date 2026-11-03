@@ -24,7 +24,7 @@ const std::map<LevelPlot::Type, QString> LevelPlot::m_typesMap = {
     { LevelPlot::Type::Leq,   "Leq" },
 };
 
-LevelPlot::LevelPlot(Settings *settings, QQuickItem *parent): XYPlot(settings, parent), LevelObject()
+LevelPlot::LevelPlot(Settings *settings, QQuickItem *parent): XYPlot(settings, parent), LevelObject(), m_type(RMS)
 {
     setFlag(QQuickItem::ItemHasContents);
 
@@ -40,6 +40,10 @@ LevelPlot::LevelPlot(Settings *settings, QQuickItem *parent): XYPlot(settings, p
     m_y.setUnit("dB");
 
     connect(this, &LevelPlot::modeChanged, this, &LevelPlot::updateAxes);
+    connect(this, &LevelPlot::typeChanged, this, [this]() {
+        if (m_settings)
+            m_settings->setValue("levelType", typeName());
+    });
 
     updateAxes();
 }
@@ -47,12 +51,20 @@ LevelPlot::LevelPlot(Settings *settings, QQuickItem *parent): XYPlot(settings, p
 void LevelPlot::setSettings(Settings *settings) noexcept
 {
     if (settings && (settings->value("type") == "Level")) {
+        const auto savedTime = settings->value("time", timeName()).toString();
+        const auto defaultType = math::Leq::availableTimes().toStringList().contains(savedTime) ? "Leq" : typeName();
+        const auto savedType = settings->value("levelType", defaultType).toString();
+        const auto savedMode = settings->value("mode", mode()).toInt();
+        const auto savedCurve = settings->value("curve", curveName()).toString();
+        setType(savedType);
+        setMode(savedMode);
+        setCurve(savedCurve);
+        setTime(savedTime);
         XYPlot::setSettings(settings);
 
-        setMode(
-            m_settings->reactValue<LevelPlot, Mode>("mode", this, &LevelPlot::modeChanged, mode()).toInt());
-        setCurve(m_settings->reactValue<LevelPlot, QString>("curve", this, &LevelPlot::curveChanged, curveName()).toString());
-        setTime(m_settings->reactValue<LevelPlot, QString>("time",   this, &LevelPlot::timeChanged,  timeName() ).toString());
+        m_settings->reactValue<LevelPlot, Mode>("mode", this, &LevelPlot::modeChanged, mode());
+        m_settings->reactValue<LevelPlot, QString>("curve", this, &LevelPlot::curveChanged, curveName());
+        m_settings->reactValue<LevelPlot, QString>("time", this, &LevelPlot::timeChanged, timeName());
 
     }
 }
@@ -64,6 +76,7 @@ void LevelPlot::storeSettings() noexcept
 
     XYPlot::storeSettings();
     m_settings->setValue("type", "Level");
+    m_settings->setValue("levelType", typeName());
 
     m_settings->setValue("mode", mode());
     m_settings->setValue("curve", curveName());

@@ -17,6 +17,7 @@
  */
 #include "phaseplot.h"
 #include <QtMath>
+#include <algorithm>
 
 using namespace Chart;
 static unsigned int PHASE_TICKS = 9;
@@ -53,6 +54,7 @@ void PhasePlot::setRotate(int r) noexcept
 }
 void PhasePlot::setRange(int range) noexcept
 {
+    range = std::clamp(range, 1, 360);
     if (m_range == range)
         return;
 

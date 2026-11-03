@@ -145,11 +145,8 @@ float Data::level(const Weighting::Curve curve, const Meter::Time time) const
 
 float Data::peak(const Weighting::Curve curve, const Meter::Time time) const
 {
-    if (m_levelsData.m_data.find({curve, time}) == m_levelsData.m_data.end()) {
-        Q_ASSERT(false);
-        return 0;
-    }
-    return m_levelsData.m_data.at({curve, time});//TODO: m_peakData ??
+    const auto value = m_levelsData.m_peaks.find({curve, time});
+    return value == m_levelsData.m_peaks.end() ? std::numeric_limits<float>::quiet_NaN() : value->second;
 }
 
 float Data::referenceLevel() const

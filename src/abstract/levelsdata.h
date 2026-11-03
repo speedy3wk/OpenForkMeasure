@@ -46,6 +46,7 @@ struct LevelsData {
     key_map::iterator end();
 
     key_map     m_data;
+    key_map     m_peaks;
     std::map<Weighting::Curve, std::map<QString, float>> m_sampleLeq;
     float       m_referenceLevel;
 };

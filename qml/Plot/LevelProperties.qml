@@ -126,7 +126,7 @@ Item {
             model: dataObject.availableTypes
             currentIndex: model.indexOf(dataObject.type)
 
-            onCurrentValueChanged: dataObject.type = currentValue
+            onActivated: function(index) { dataObject.type = model[index]; }
 
             ToolTip.visible: hovered
             ToolTip.text: qsTr("type")
@@ -138,9 +138,7 @@ Item {
             model: ["dBFs", "SPL"]
             enabled: dataObject.type === "RMS"
             currentIndex: dataObject.mode
-            onCurrentIndexChanged: {
-                dataObject.mode = currentIndex;
-            }
+            onActivated: function(index) { dataObject.mode = index; }
 
             ToolTip.visible: hovered
             ToolTip.text: qsTr("scale")
@@ -150,7 +148,7 @@ Item {
             Layout.preferredWidth: 100
             model: dataObject.availableCurves
             currentIndex: model.indexOf(dataObject.curve)
-            onCurrentValueChanged: dataObject.curve = currentValue
+            onActivated: function(index) { dataObject.curve = model[index]; }
 
             ToolTip.visible: hovered
             ToolTip.text: qsTr("weighting")
@@ -161,7 +159,7 @@ Item {
 
             model: dataObject.availableTimes
             currentIndex: model.indexOf(dataObject ? dataObject.time : "")
-            onCurrentValueChanged: if(dataObject && currentValue) { dataObject.time = currentValue; }
+            onActivated: function(index) { dataObject.time = model[index]; }
 
             ToolTip.visible: hovered
             ToolTip.text: qsTr("time")

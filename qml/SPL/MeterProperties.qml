@@ -76,7 +76,7 @@ Item {
                 onCurrentValueChanged: dataObject.meter.type = currentValue
 
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Leq: rolling energy average over the selected duration. Leq Raster: energy average in the current clock-aligned half-hour, with forecast and budget indication.")
+                ToolTip.text: qsTr("RMS: time-weighted level (e.g. C + Fast = LCF). Peak: sample peak within the Fast/Slow window, not peak hold. Leq: rolling energy average over the selected duration. Leq Raster: energy average in the current clock-aligned half-hour, with forecast and budget indication.")
             }
 
             TitledCombo {
@@ -190,8 +190,8 @@ Item {
             }
 
             Button {
-                text: "peak"
-                width: 80
+                text: qsTr("Peak hold")
+                width: 110
                 height: controlHeight
                 checkable: true
                 checked: dataObject.meter.peakHold
@@ -199,7 +199,7 @@ Item {
                 Material.background: parent.Material.background
 
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("hold on peak")
+                ToolTip.text: qsTr("Hold the highest displayed value until reset; independent of the selected meter type.")
                 enabled: dataObject.meter.type !== "Time"  &&
                          dataObject.meter.type !== "THD+N" &&
                          dataObject.meter.type !== "Leq Raster" &&

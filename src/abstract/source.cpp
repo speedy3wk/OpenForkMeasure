@@ -19,6 +19,7 @@
 #include "source.h"
 #include "math/leq.h"
 #include <QDebug>
+#include <QDateTime>
 #include <limits>
 
 namespace {
@@ -116,6 +117,9 @@ QJsonObject Source::levels()
 
         auto curveData = levels[curve].toObject();
         curveData[time] = levelValue(level(key.curve, key.time));
+        auto peaks = curveData["Peak"].toObject();
+        peaks[time] = levelValue(peak(key.curve, key.time));
+        curveData["Peak"] = peaks;
         if (!curveData.contains("Leq") && property("levelResponse").toInt() == Meter::Exponential) {
             QJsonObject leq;
             for (const auto &window : math::Leq::availableTimes().toStringList()) {
@@ -131,6 +135,7 @@ QJsonObject Source::levels()
 void Source::setLevels(const QJsonObject &data)
 {
     m_levelsData.m_sampleLeq.clear();
+    m_levelsData.m_peaks.clear();
     for (auto &&[key, value] : m_levelsData) {
 
         auto curve = Weighting::curveName(key.curve);
@@ -138,12 +143,26 @@ void Source::setLevels(const QJsonObject &data)
 
         auto curveData = data[curve].toObject();
         value = readLevelValue(curveData[time]);
+        m_levelsData.m_peaks[key] = readLevelValue(curveData["Peak"].toObject()[time]);
         if (key.time == Meter::Fast) {
             const auto leq = curveData["Leq"].toObject();
             for (const auto &window : math::Leq::availableTimes().toStringList())
                 m_levelsData.m_sampleLeq[key.curve][window] = readLevelValue(leq[window]);
         }
     }
+}
+
+math::Leq::LiveValue Source::currentLeq(Weighting::Curve curve, const QString &time,
+                                       const math::Leq &snapshots) const
+{
+    if (!active())
+        return {};
+    if (property("levelResponse").toInt() != Meter::Exponential)
+        return snapshots.liveValue(time);
+    const auto result = liveLeq(curve, time);
+    if (result.sampleUtcMs && std::abs(QDateTime::currentMSecsSinceEpoch() - result.sampleUtcMs) > 2000)
+        return {};
+    return result;
 }
 
 QString Source::name() const

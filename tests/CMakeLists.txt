@@ -239,10 +239,32 @@ if(APPLE AND NOT IOS)
     target_link_libraries(tst_workerinput PRIVATE "-framework CoreAudio" "-framework AudioToolbox")
 endif()
 
+set(OPENFORKMEASURE_METER_TEST_SOURCES ${OPENFORKMEASURE_SOURCES})
+list(FILTER OPENFORKMEASURE_METER_TEST_SOURCES EXCLUDE REGEX "/main\\.cpp$")
+foreach(source IN LISTS OPENFORKMEASURE_METER_TEST_SOURCES)
+    get_filename_component(absolute_source "${source}" ABSOLUTE BASE_DIR "${PROJECT_SOURCE_DIR}")
+    list(APPEND OPENFORKMEASURE_METER_TEST_ABSOLUTE_SOURCES "${absolute_source}")
+endforeach()
+add_executable(tst_meterplot
+    tst_meterplot.cpp
+    ${OPENFORKMEASURE_METER_TEST_ABSOLUTE_SOURCES}
+    ../src/math/bessellpf.h
+    ../qml.qrc
+)
+get_target_property(OPENFORKMEASURE_APP_INCLUDE_DIRECTORIES OpenForkMeasure INCLUDE_DIRECTORIES)
+get_target_property(OPENFORKMEASURE_APP_LIBRARIES OpenForkMeasure LINK_LIBRARIES)
+get_target_property(OPENFORKMEASURE_APP_DEFINITIONS OpenForkMeasure COMPILE_DEFINITIONS)
+target_include_directories(tst_meterplot PRIVATE ${OPENFORKMEASURE_APP_INCLUDE_DIRECTORIES})
+target_compile_definitions(tst_meterplot PRIVATE ${OPENFORKMEASURE_APP_DEFINITIONS})
+target_link_libraries(tst_meterplot PRIVATE ${OPENFORKMEASURE_APP_LIBRARIES} Qt6::Test)
+add_test(NAME meterplot COMMAND tst_meterplot)
+set_tests_properties(meterplot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter
     tst_sourcecapture tst_inputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
+    tst_meterplot
 )
 foreach(test_target tst_zleveldetector tst_blockenergywriter tst_sourcecapture
         tst_sessionui tst_measurementworker tst_workerclient tst_workerinput)

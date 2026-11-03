@@ -16,6 +16,19 @@ windowing or FFT averaging. **Moving average** weights all samples within the la
 older samples' contribution, with time constants of 125 ms and 1 s. Its Leq uses
 sample energy in the existing Leq integration.
 
+Numeric **RMS** displays the time-weighted level: select C and Fast for LCF.
+**Peak** displays the weighted sample peak within the last 125 ms (Fast) or
+1 s (Slow), including with exponential RMS time weighting. It is not a
+since-start maximum or a validated true-peak detector. The separate **Peak hold**
+switch holds the highest displayed value until reset and adds `max` to the title.
+Recorded Fast/Slow maxima and recording peak estimates retain their independent
+whole-recording scope.
+
+Remote level packets carry Fast/Slow peaks separately from RMS. With older senders
+that omit peaks, Numeric Peak/Crest is unavailable instead of substituting RMS.
+Numeric THD+N below 1% uses permille units (0.1% = 1.0 permille); invalid input is
+unavailable, not a green clearance.
+
 Live Leq is displayed from the first samples, marked provisional until the selected
 integration window is covered. Recorded full-window metrics retain their stricter
 coverage requirements.
@@ -48,3 +61,17 @@ the Leq's existing per-second energy accumulation. It is an operational estimate
 not an archived DIN/IEC assessment or an alarm. Where device UTC timestamps are
 unavailable, the live preview uses local packet-receipt time; archive timing quality
 is not upgraded by this estimate.
+
+The Level chart and Numeric Leq use the same source live-energy result in
+exponential mode. Moving-average sources retain the existing Fast-level
+snapshot integration, normalized to the observed duration during startup.
+This snapshot estimate is not a sample-continuous Leq for varying signals.
+
+Phase range is limited to 1-360 degrees. A normalized silent impulse remains zero
+in linear mode; logarithmic silence is drawn at the chart's lower display limit.
+Magnitude inversion, Coherence threshold visibility, Crest Factor/Nyquist
+resolution and Level RMS/Leq selection are restored with chart settings.
+Spectrogram pause remains temporary: a newly opened plot starts active.
+
+Phase Delay, Crest Factor and Nyquist are now offered in the standard chart menu.
+The experimental-features menu switch has been removed; no chart was removed.
