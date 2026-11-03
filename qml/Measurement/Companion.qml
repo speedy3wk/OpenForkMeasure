@@ -8,43 +8,51 @@ import QtQuick.Layouts
 Frame {
     id: companion
     required property var worker
+    padding: 16
+    background: Rectangle {
+        color: companion.Material.theme === Material.Dark ? "#22242A" : "#F4F6FA"
+        radius: 10
+        border.color: companion.Material.theme === Material.Dark ? "#373A43" : "#E0E4EB"
+    }
     readonly property string stateText: {
         switch (worker.connectionState) {
-        case "disconnected": return qsTr("Disconnected");
+        case "disconnected": return qsTr("Not connected");
         case "connecting": return qsTr("Connecting");
-        case "authenticating": return qsTr("Authenticating");
+        case "authenticating": return qsTr("Connecting");
         case "ready": return worker.status.activeSessions > 0 ?
-                                qsTr("Connected / %1 recording sessions").arg(worker.status.activeSessions) :
+                                qsTr("Recording - %1 active").arg(worker.status.activeSessions) :
                             worker.status.activeDevices > 0 ?
-                                qsTr("Connected / %1 input devices").arg(worker.status.activeDevices) :
-                                qsTr("Connected / idle");
-        case "reconnecting": return qsTr("Connection lost / reconnecting");
+                                qsTr("Ready - %1 input devices").arg(worker.status.activeDevices) :
+                                qsTr("Ready - idle");
+        case "reconnecting": return qsTr("Reconnecting");
         case "error": return qsTr("Connection error");
-        default: return qsTr("Unknown state");
+        default: return qsTr("Unavailable");
         }
     }
 
     ColumnLayout {
         width: parent.width
-        spacing: 6
+        spacing: 10
         Label {
             Layout.fillWidth: true
-            text: qsTr("Measurement companion: %1").arg(companion.stateText)
+            text: qsTr("Audio capture - %1").arg(companion.stateText)
             font.bold: true
+            font.pixelSize: 15
             wrapMode: Text.WordWrap
             objectName: "companionStatus"
         }
         Label {
             Layout.fillWidth: true
-            text: qsTr("Desktop OSM inputs and recording sessions share native capture in this process. Disconnecting this status view or closing a measurement window does not stop recording. Stop sessions explicitly before quitting.")
+            text: qsTr("Connect to record from the selected Measurement input. Closing this window does not stop an active recording; stop it from the recording controls.")
             wrapMode: Text.WordWrap
+            opacity: 0.76
         }
         Flow {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: 6
             Button {
                 objectName: "connectCompanion"
-                text: qsTr("Connect / start companion")
+                text: qsTr("Connect audio capture")
                 enabled: companion.worker.launchSupported &&
                          (companion.worker.connectionState === "disconnected" ||
                           companion.worker.connectionState === "error")
@@ -52,31 +60,23 @@ Frame {
             }
             Button {
                 objectName: "disconnectCompanion"
-                text: qsTr("Disconnect UI")
+                text: qsTr("Disconnect")
                 enabled: companion.worker.connectionState !== "disconnected" &&
                          companion.worker.connectionState !== "error"
                 onClicked: companion.worker.disconnectFromWorker()
             }
             Button {
                 objectName: "stopCompanion"
-                text: qsTr("Stop idle companion")
+                text: qsTr("Stop idle capture")
                 enabled: companion.worker.connectionState === "ready" && companion.worker.status.activeDevices === 0
                 onClicked: stopDialog.open()
             }
         }
         Label {
+            Layout.fillWidth: true
             visible: !companion.worker.launchSupported
-            text: qsTr("Starting a measurement companion process is not supported on this platform.")
+            text: qsTr("Audio capture is not available on this platform.")
             wrapMode: Text.WordWrap
-            Layout.fillWidth: true
-        }
-        Label {
-            Layout.fillWidth: true
-            visible: companion.worker.lastUpdateUtc.length > 0
-            text: qsTr("Last status response: %1\nWorker: %2")
-                .arg(companion.worker.lastUpdateUtc)
-                .arg(companion.worker.status.instanceId || "")
-            wrapMode: Text.WrapAnywhere
         }
         Label {
             Layout.fillWidth: true
@@ -94,14 +94,15 @@ Frame {
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(460, parent ? parent.width - 32 : 460)
-        title: qsTr("Stop idle companion?")
+        title: qsTr("Stop audio capture?")
         modal: true
+        padding: 20
         onAccepted: companion.worker.shutdownIdleWorker()
         ColumnLayout {
             width: parent.width
             Label {
                 Layout.fillWidth: true
-                text: qsTr("This stops the shared idle companion for every window. The UI will remain open. Active audio input subscriptions prevent shutdown.")
+                text: qsTr("This disconnects audio capture for all measurement windows. You can connect again at any time. Active recordings must be stopped first.")
                 wrapMode: Text.WordWrap
             }
             RowLayout {
@@ -112,7 +113,7 @@ Frame {
                 }
                 Button {
                     objectName: "confirmStopCompanion"
-                    text: qsTr("Stop idle companion")
+                    text: qsTr("Stop audio capture")
                     enabled: companion.worker.connectionState === "ready" && companion.worker.status.activeDevices === 0
                     onClicked: stopDialog.accept()
                 }

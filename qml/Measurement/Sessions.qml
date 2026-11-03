@@ -9,6 +9,8 @@ Item {
     id: pane
     property var job: null
     property var worker: null
+    readonly property color surfaceColor: pane.Material.theme === Material.Dark ? "#22242A" : "#F4F6FA"
+    readonly property color surfaceBorderColor: pane.Material.theme === Material.Dark ? "#373A43" : "#E0E4EB"
     readonly property var sessions: measurementWorkspace.sessions.filter(function (session) {
         return pane.job && session.jobId === pane.job.id;
     })
@@ -30,22 +32,32 @@ Item {
         }
         return text;
     }
+    function sessionStateText(state) {
+        switch (state) {
+        case "preparing": return qsTr("Preparation - not recording");
+        case "cancelled": return qsTr("Cancelled");
+        case "recorded": return qsTr("Recording imported - archive checked");
+        case "recording-requested": return qsTr("Start requested - waiting for capture");
+        default: return qsTr("Recording");
+        }
+    }
 
     ColumnLayout {
         id: content
         anchors.fill: parent
-        spacing: 12
+        spacing: 16
 
         RowLayout {
             Layout.fillWidth: true
             Label {
                 text: qsTr("Individual measurements")
                 font.bold: true
+                font.pixelSize: 18
                 Layout.fillWidth: true
             }
             Button {
                 objectName: "prepareMeasurement"
-                text: qsTr("Prepare measurement")
+                text: qsTr("New measurement")
                 enabled: measurementWorkspace.ready && pane.job && pane.job.state === "draft"
                 onClicked: prepareDialog.open()
             }
@@ -53,7 +65,8 @@ Item {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("Each preparation has its own chain snapshots and check history. Recording requests freeze their pre-check history; worker status confirms actual acquisition. External observations are manually documented, not accepted calibration.")
+            text: qsTr("Each measurement has its own equipment details and check history. Starting a recording locks its preparation and pre-checks.")
+            opacity: 0.76
         }
         Repeater {
             model: pane.sessions
@@ -61,22 +74,28 @@ Item {
                 id: sessionFrame
                 required property var modelData
                 Layout.fillWidth: true
+                padding: 16
+                background: Rectangle {
+                    color: pane.surfaceColor
+                    radius: 10
+                    border.color: pane.surfaceBorderColor
+                }
                 ColumnLayout {
                     width: parent.width
+                    spacing: 12
                     Label {
                         text: sessionFrame.modelData.name
                         font.bold: true
+                        font.pixelSize: 16
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                     }
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: (sessionFrame.modelData.state === "preparing" ? qsTr("Preparing / not recording") :
-                            sessionFrame.modelData.state === "cancelled" ? qsTr("Cancelled / not recording") :
-                            sessionFrame.modelData.state === "recorded" ? qsTr("Recording evidence verified / unvalidated") :
-                            qsTr("Recording requested / check worker state")) + " / " + qsTr("Unvalidated") + "\n" +
-                            qsTr("Operator: %1\nCreated: %2\nSession: %3").arg(sessionFrame.modelData.operatorName).arg(sessionFrame.modelData.createdUtc).arg(sessionFrame.modelData.id)
+                        text: pane.sessionStateText(sessionFrame.modelData.state) + "\n" +
+                            qsTr("Operator: %1 | Created: %2").arg(sessionFrame.modelData.operatorName).arg(sessionFrame.modelData.createdUtc)
+                        opacity: 0.76
                     }
                     Label {
                         Layout.fillWidth: true
@@ -90,8 +109,15 @@ Item {
                             id: sessionPoint
                             required property var modelData
                             Layout.fillWidth: true
+                            padding: 12
+                            background: Rectangle {
+                                color: pane.surfaceColor
+                                radius: 8
+                                border.color: pane.surfaceBorderColor
+                            }
                             ColumnLayout {
                                 width: parent.width
+                                spacing: 8
                                 Label {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
@@ -102,16 +128,17 @@ Item {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     text: qsTr("Pre-check: %1\nPost-check: %2\nMicrophone: %3\nInterface: %4\nCalibrator: %5")
-                                        .arg(sessionPoint.modelData.preCheckStatus === "missing" ? qsTr("missing") : qsTr("observation documented, unassessed"))
-                                        .arg(sessionPoint.modelData.postCheckStatus === "missing" ? qsTr("missing") : qsTr("observation documented, unassessed"))
+                                        .arg(sessionPoint.modelData.preCheckStatus === "missing" ? qsTr("missing") : qsTr("recorded, not assessed"))
+                                        .arg(sessionPoint.modelData.postCheckStatus === "missing" ? qsTr("missing") : qsTr("recorded, not assessed"))
                                         .arg(sessionPoint.modelData.snapshot.chain.microphone).arg(sessionPoint.modelData.snapshot.chain.interface).arg(sessionPoint.modelData.snapshot.chain.calibrator)
+                                    opacity: 0.78
                                 }
                                 Button {
                                     id: capturedPreAction
                                     objectName: "capturedPreCheck"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    text: qsTr("Guided acoustic pre-check / import capture")
+                                    text: qsTr("Capture or import pre-check")
                                     contentItem: Label {
                                         text: capturedPreAction.text
                                         font: capturedPreAction.font
@@ -126,7 +153,7 @@ Item {
                                     objectName: "capturedPostCheck"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    text: qsTr("Guided acoustic post-check / import capture")
+                                    text: qsTr("Capture or import post-check")
                                     contentItem: Label {
                                         text: capturedPostAction.text
                                         font: capturedPostAction.font
@@ -171,7 +198,7 @@ Item {
                                             objectName: "applyAcousticGain"
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
-                                            text: qsTr("Apply measured gain and repeat pre-check")
+                                            text: qsTr("Apply gain and repeat pre-check")
                                             visible: checkRecord.modelData.observation.kind === "captured-observation" &&
                                                 checkRecord.modelData.observation.phase === "pre" &&
                                                 checkRecord.modelData.observation.inputComplete &&
@@ -197,7 +224,7 @@ Item {
                                             wrapMode: Text.WrapAnywhere
                                             text: (checkRecord.modelData.observation.phase === "post" ? qsTr("Post-check") : qsTr("Pre-check")) + "\n" +
                                                 (checkRecord.modelData.observation.kind === "captured-observation" ?
-                                                qsTr("Captured Z observation / unassessed\nObserved (operator-declared): %1\nReference: %2 dB / reading: %3 dB\nDeviation: %4 dB / stability: %5 dB\nDuration: %6 s / samples: %7\nClipped samples: %8 / invalid samples: %9\nOperator: %10\nProtocol: %11\nInput coverage: %12\nDigest: %13\nCheck ID: %14")
+                                                qsTr("Captured Z observation - not assessed\nObserved (operator-declared): %1\nReference: %2 dB / reading: %3 dB\nDeviation: %4 dB / stability: %5 dB\nDuration: %6 s / samples: %7\nClipped samples: %8 / invalid samples: %9\nOperator: %10\nProtocol: %11\nInput coverage: %12\nDigest: %13\nCheck ID: %14")
                                                     .arg(checkRecord.modelData.observation.observedUtc)
                                                     .arg(checkRecord.modelData.observation.evidence.referenceDb)
                                                     .arg(checkRecord.modelData.observation.levelsAvailable ? Number(checkRecord.modelData.observation.evidence.leqDb).toFixed(3) : qsTr("unavailable"))
@@ -209,10 +236,10 @@ Item {
                                                     .arg(checkRecord.modelData.observation.evidence.invalidSampleCount)
                                                     .arg(checkRecord.modelData.observation.operatorName)
                                                     .arg(checkRecord.modelData.observation.evidenceReference)
-                                                    .arg(checkRecord.modelData.observation.inputComplete ? qsTr("complete, not acceptance") : qsTr("incomplete"))
+                                                    .arg(checkRecord.modelData.observation.inputComplete ? qsTr("complete, not a pass/fail result") : qsTr("incomplete"))
                                                     .arg(checkRecord.modelData.observation.capturedDigest)
                                                     .arg(checkRecord.modelData.id) :
-                                                qsTr("External observation / unassessed%1\nObserved: %2\nReference: %3 dB / reading: %4 dB\nDeviation: %5 dB / stability: %6 dB\nFrequency: %7 Hz / duration: %8 s\nOperator: %9\nProtocol: %10\nCheck ID: %11")
+                                                qsTr("External observation - not assessed%1\nObserved: %2\nReference: %3 dB / reading: %4 dB\nDeviation: %5 dB / stability: %6 dB\nFrequency: %7 Hz / duration: %8 s\nOperator: %9\nProtocol: %10\nCheck ID: %11")
                                                     .arg(checkRecord.superseded ? qsTr(" / superseded") : "")
                                                     .arg(checkRecord.modelData.observation.observedUtc)
                                                     .arg(checkRecord.modelData.observation.referenceDb)
@@ -246,7 +273,7 @@ Item {
                     }
                     Button {
                         objectName: "sessionRecording"
-                        text: qsTr("Recording / status")
+                        text: qsTr("Recording details")
                         enabled: pane.worker && sessionFrame.modelData.state !== "cancelled"
                         onClicked: recordingDialog.openFor(sessionFrame.modelData)
                     }
@@ -285,8 +312,9 @@ Item {
         width: Math.min(parent.width - 48, 560)
         height: Math.min(parent.height - 48, 480)
         modal: true
-        title: qsTr("Explicit acoustic gain adjustment")
+        title: qsTr("Apply measured gain correction")
         standardButtons: Dialog.Ok | Dialog.Cancel
+        padding: 20
         background: Rectangle { color: gainConfirmation.Material.background; radius: 12 }
         ScrollView {
             id: gainScroll
@@ -296,7 +324,8 @@ Item {
             Label {
                 width: gainScroll.availableWidth
                 wrapMode: Text.WordWrap
-                text: qsTr("Proposed OSM gain: %1 dB.\nApply this observed correction to the existing OSM measurement gain? The reference offset and frequency calibration file are unchanged. The original preparation and observation are retained; a replacement preparation requires new pre-checks for every point. The recorder inherits the matching pressure factor without applying gain twice. This is not acoustic acceptance or certification.").arg(gainConfirmation.proposedGainDb.toFixed(3))
+                text: qsTr("Proposed gain correction: %1 dB. Apply it to the existing Measurement source? The original preparation and observation remain in the history. You will need to prepare a new measurement and repeat its pre-checks.")
+                    .arg(gainConfirmation.proposedGainDb.toFixed(3))
             }
         }
         onAccepted: {
@@ -322,12 +351,14 @@ Item {
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
+        padding: 20
         width: Math.min(parent.width - 48, 540)
         title: qsTr("Prepare an individual measurement")
         ColumnLayout {
             width: parent.width
+            spacing: 12
             Label {
-                text: qsTr("The current job profile and point configurations will be copied, but no earlier calibration checks. This does not start recording.")
+                text: qsTr("The job profile and measurement points will be copied. Checks from earlier measurements are not carried over. This does not start recording.")
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
             }
@@ -380,10 +411,12 @@ Item {
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
+        padding: 20
         width: Math.min(parent.width - 48, 540)
         title: qsTr("Cancel measurement preparation")
         ColumnLayout {
             width: parent.width
+            spacing: 12
             Label {
                 text: qsTr("The preparation and all observations remain in the journal. Nothing is deleted.")
                 Layout.fillWidth: true
@@ -431,6 +464,7 @@ Item {
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
+        padding: 20
         width: Math.min(parent.width - 48, 580)
         height: Math.min(parent.height - 48, 740)
         title: supersedesId ? qsTr("Correct external observation") :
@@ -460,12 +494,13 @@ Item {
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ColumnLayout {
                 width: checkScroll.availableWidth
+                spacing: 12
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     text: checkDialog.phase === "post" ?
-                        qsTr("Only transcribe a post-check actually performed after this recording ended. It remains an unassessed external observation, not accepted drift, calibration or adjustment. Numeric entries use a decimal point.") :
-                        qsTr("Only transcribe a check actually performed for this measurement, after its preparation. This is an external observation, not a software-captured calibration, adjustment or pass result. Numeric entries use a decimal point.")
+                        qsTr("Record a post-check only if it was performed after this recording ended. It is an observation, not a pass/fail calibration result. Enter decimal values with a period.") :
+                        qsTr("Record a check only if it was performed for this measurement, after preparation. It is an observation, not a pass/fail calibration result. Enter decimal values with a period.")
                 }
                 Label {
                     Layout.fillWidth: true
@@ -576,7 +611,7 @@ Item {
                     }
                     Button {
                         objectName: "saveExternalCheck"
-                        text: qsTr("Save unassessed observation")
+                        text: qsTr("Save check record")
                         enabled: checkOperator.text.trim().length > 0 && observedUtc.text.trim().length > 0 && reference.acceptableInput && reading.acceptableInput && frequency.acceptableInput && duration.acceptableInput && stability.acceptableInput && evidence.text.trim().length > 0 && (!checkDialog.supersedesId || correctionReason.text.trim().length > 0)
                         onClicked: {
                             const observation = {

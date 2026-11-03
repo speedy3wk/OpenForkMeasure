@@ -16,6 +16,7 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
+    padding: 20
     width: Math.min(parent.width - 48, 620)
     height: Math.min(parent.height - 48, 540)
     title: recorded ? qsTr("Export recording evidence") : qsTr("Export preparation evidence")
@@ -59,16 +60,28 @@ Dialog {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: dialog.recorded ?
-                    qsTr("Export frozen recorded Z evidence, check history and archive-chain references as PDF, matching JSON and SHA-256 manifest. Original archives/audio are not copied. Archive verification describes the import time, not ongoing file monitoring.") :
-                    qsTr("Export an immutable preparation snapshot: PDF, matching JSON and a SHA-256 manifest in a new directory. All retained pre-check revisions and missing data are included. Original capture chunks/audio are not copied.")
+                    qsTr("Export the recorded levels, check history and archive references as a PDF, matching JSON file and SHA-256 manifest. Audio is not included.") :
+                    qsTr("Export this preparation and its check history as a PDF, matching JSON file and SHA-256 manifest. Missing information is shown in the report. Audio is not included.")
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: dialog.recorded ?
-                    qsTr("DRAFT / UNVALIDATED: recorded evidence is not a normative assessment, accepted pre/post check, drift decision or compliance certificate. Missing checks stay missing.") :
-                    qsTr("DRAFT / UNVALIDATED: this is not a completed measurement report, accepted calibration check, reviewer approval or compliance certificate. No measurement time series or post-check is available.")
+                    qsTr("This report documents measurements; it is not a compliance certificate. Checks and missing information are reported as recorded.") :
+                    qsTr("This is a preparation report, not a completed measurement or compliance certificate.")
                 font.bold: true
+                padding: 12
+                background: Rectangle {
+                    color: dialog.Material.theme === Material.Dark ? "#22242A" : "#F4F6FA"
+                    radius: 8
+                    border.color: dialog.Material.theme === Material.Dark ? "#373A43" : "#E0E4EB"
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Export options")
+                font.bold: true
+                font.pixelSize: 16
             }
             ComboBox {
                 id: language
@@ -100,8 +113,8 @@ Dialog {
                 objectName: "confirmPreparationReport"
                 Layout.fillWidth: true
                 text: dialog.recorded ?
-                    qsTr("I understand this exports unvalidated recorded evidence, not a compliance assessment or reviewer approval.") :
-                    qsTr("I understand this exports preparation evidence only, not a completed measurement or compliance assessment.")
+                    qsTr("I understand this report is not a compliance certificate.") :
+                    qsTr("I understand this report covers preparation only, not a completed measurement.")
                 contentItem: Label {
                     text: acknowledged.text
                     font: acknowledged.font
@@ -150,7 +163,7 @@ Dialog {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.maximumWidth: scroll.availableWidth
-                text: qsTr("Export draft PDF + JSON")
+                text: qsTr("Export PDF + JSON")
                 contentItem: Label {
                     text: exportAction.text
                     font: exportAction.font

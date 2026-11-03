@@ -21,6 +21,7 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
+    padding: 20
     width: Math.min(parent.width - 48, 620)
     height: Math.min(parent.height - 48, 740)
     title: phase === "post" ? qsTr("Guided acoustic post-check") : qsTr("Guided acoustic pre-check")
@@ -96,14 +97,15 @@ Dialog {
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ColumnLayout {
             width: scroll.availableWidth
+            spacing: 12
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 visible: !dialog.preview && !dialog.captureActive
-                text: qsTr("Fit the documented calibrator, select its reference level and nominal frequency, then capture. Initial readings use the current OSM gain and remain unassessed. No gain changes automatically. A post-check never adjusts gain.")
+                text: qsTr("Use the documented calibrator and enter its reference level and nominal frequency. This saves an observation, not a pass/fail result. Gain is never changed automatically; post-checks cannot change it.")
             }
             ActionButton {
-                text: qsTr("Connect / start companion")
+                text: qsTr("Connect audio capture")
                 visible: dialog.worker && dialog.worker.connectionState !== "ready"
                 enabled: dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
                 onClicked: dialog.worker.connectToWorker(true)
@@ -111,7 +113,9 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Calibrator reference (dB SPL)")
+                text: qsTr("Calibrator settings")
+                font.bold: true
+                font.pixelSize: 16
                 visible: !dialog.captureActive && !dialog.preview
             }
             TextField {
@@ -189,6 +193,13 @@ Dialog {
                     return status;
                 }
             }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Saved capture")
+                font.bold: true
+                font.pixelSize: 16
+                visible: !dialog.captureActive
+            }
             ActionButton {
                 text: qsTr("New capture / change reference")
                 visible: !!dialog.preview && !dialog.captureActive
@@ -215,7 +226,7 @@ Dialog {
                 id: archivePath
                 objectName: "capturedArchivePath"
                 Layout.fillWidth: true
-                placeholderText: qsTr("Local capture archive directory")
+                placeholderText: qsTr("Capture archive folder")
                 Accessible.name: placeholderText
                 enabled: !dialog.captureActive
                 onTextChanged: {
@@ -233,14 +244,20 @@ Dialog {
                 id: resultPreview
                 objectName: "capturedPreview"
                 Layout.fillWidth: true
+                padding: 12
                 wrapMode: Text.WrapAnywhere
-                text: dialog.preview ? qsTr("Captured Z observation / unassessed\nReference: %1 dB / reading: %2 dB\nDeviation: %3 dB / stability: %4 dB\nDuration: %5 s / samples: %6\nInput coverage: %7\nDigest: %8")
+                background: Rectangle {
+                    color: dialog.Material.theme === Material.Dark ? "#22242A" : "#F4F6FA"
+                    radius: 8
+                    border.color: dialog.Material.theme === Material.Dark ? "#373A43" : "#E0E4EB"
+                }
+                text: dialog.preview ? qsTr("Captured Z level - not assessed\nReference: %1 dB / reading: %2 dB\nDeviation: %3 dB / stability: %4 dB\nDuration: %5 s / samples: %6\nInput coverage: %7\nDigest: %8")
                     .arg(dialog.preview.evidence.referenceDb)
                     .arg(dialog.preview.levelsAvailable ? Number(dialog.preview.evidence.leqDb).toFixed(3) : qsTr("unavailable"))
                     .arg(dialog.preview.levelsAvailable ? Number(dialog.preview.evidence.deviationDb).toFixed(3) : qsTr("unavailable"))
                     .arg(dialog.preview.stabilityAvailable ? Number(dialog.preview.evidence.stabilityRangeDb).toFixed(3) : qsTr("unavailable"))
                     .arg(dialog.preview.durationSeconds).arg(dialog.preview.evidence.sampleCount)
-                    .arg(dialog.preview.inputComplete ? qsTr("complete (not acoustic acceptance)") : qsTr("incomplete"))
+                    .arg(dialog.preview.inputComplete ? qsTr("complete (not a pass/fail result)") : qsTr("incomplete"))
                     .arg(dialog.preview.digest) : qsTr("No verified archive selected.")
             }
             Label {
@@ -320,7 +337,7 @@ Dialog {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     objectName: "saveCapturedCheck"
-                    text: qsTr("Document unassessed check")
+                    text: qsTr("Save check record")
                     contentItem: Label {
                         text: saveAction.text
                         font: saveAction.font

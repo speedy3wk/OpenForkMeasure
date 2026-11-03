@@ -18,6 +18,8 @@ ApplicationWindow {
     Material.accent: Material.Indigo
     signal newWindowRequested(string jobId)
     signal windowClosing()
+    readonly property color surfaceColor: applicationAppearance.darkMode ? "#22242A" : "#F4F6FA"
+    readonly property color surfaceBorderColor: applicationAppearance.darkMode ? "#373A43" : "#E0E4EB"
 
     property string selectedJobId: ""
     readonly property var selectedJob: {
@@ -30,9 +32,23 @@ ApplicationWindow {
     }
 
     onVisibleChanged: {
-        if (visible)
+        if (visible) {
             measurementWorkspace.initialize();
+            selectFirstJob();
+        }
     }
+    Connections {
+        target: measurementWorkspace
+        function onJobsChanged() {
+            workspace.selectFirstJob();
+        }
+    }
+
+    function selectFirstJob() {
+        if (!selectedJobId && measurementWorkspace.jobs.length > 0)
+            selectedJobId = measurementWorkspace.jobs[0].id;
+    }
+
     onClosing: {
         windowClosing();
         Qt.callLater(function() { workspace.destroy(); });
@@ -45,6 +61,7 @@ ApplicationWindow {
             Label {
                 text: qsTr("Measurement jobs")
                 font.bold: true
+                font.pixelSize: 16
                 Layout.fillWidth: true
             }
             ToolButton {
@@ -69,10 +86,22 @@ ApplicationWindow {
         anchors.margins: 16
         spacing: 12
 
-        Label {
+        ColumnLayout {
             Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            text: qsTr("Unvalidated measurement workspace: guided acoustic checks, existing-gain adjustment, A/C/Z recording and PDF + JSON evidence reports reuse the existing OSM inputs. Profile comparisons are not certification; incomplete or unsupported procedures remain not assessable. Web access and alarms are outside the current scope.")
+            spacing: 4
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Plan and document sound measurements")
+                font.pixelSize: 18
+                font.bold: true
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Create a job, add measurement points, then prepare and record each measurement.")
+                opacity: 0.76
+                wrapMode: Text.WordWrap
+            }
         }
         Label {
             Layout.fillWidth: true
@@ -105,11 +134,27 @@ ApplicationWindow {
                     required property var modelData
                     width: ListView.view.width
                     highlighted: workspace.selectedJobId === modelData.id
-                    text: modelData.name + "\n" +
-                          (modelData.state === "draft" ? qsTr("Draft") : qsTr("Archived")) +
-                          " / " + (modelData.points.length === 1 ? qsTr("1 point") :
-                                   qsTr("%1 points").arg(modelData.points.length))
-                    Accessible.name: text
+                    contentItem: ColumnLayout {
+                        spacing: 3
+                        Label {
+                            Layout.fillWidth: true
+                            text: modelData.name
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: (modelData.state === "draft" ? qsTr("Draft") : qsTr("Archived")) +
+                                  " | " + (modelData.points.length === 1 ? qsTr("1 point") :
+                                           qsTr("%1 points").arg(modelData.points.length))
+                            opacity: 0.72
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                    }
+                    Accessible.name: modelData.name + ", " +
+                                     (modelData.state === "draft" ? qsTr("Draft") : qsTr("Archived")) +
+                                     ", " + qsTr("%1 points").arg(modelData.points.length)
                     onClicked: workspace.selectedJobId = modelData.id
                 }
                 Label {
@@ -117,7 +162,7 @@ ApplicationWindow {
                     anchors.margins: 12
                     visible: jobsList.count === 0
                     wrapMode: Text.WordWrap
-                    text: qsTr("No measurement jobs yet. Create a job to document its purpose and measurement points.")
+                    text: qsTr("No jobs yet. Create one to document the purpose and measurement points.")
                 }
             }
 
@@ -130,28 +175,52 @@ ApplicationWindow {
                 ColumnLayout {
                     width: detailScroll.availableWidth
                     spacing: 12
-                    Label {
+                    RowLayout {
                         Layout.fillWidth: true
                         Layout.margins: 8
-                        text: workspace.selectedJob ? workspace.selectedJob.name : qsTr("Select a job")
-                        font.pixelSize: 24
-                        wrapMode: Text.WordWrap
+                        Label {
+                            Layout.fillWidth: true
+                            text: workspace.selectedJob ? workspace.selectedJob.name : qsTr("Select a job")
+                            font.pixelSize: 24
+                            font.bold: true
+                            wrapMode: Text.WordWrap
+                        }
+                        Label {
+                            visible: !!workspace.selectedJob
+                            text: workspace.selectedJob && workspace.selectedJob.state === "draft" ?
+                                      qsTr("Draft") : qsTr("Archived")
+                            padding: 8
+                            background: Rectangle {
+                                radius: 8
+                                color: workspace.surfaceColor
+                                border.color: workspace.surfaceBorderColor
+                            }
+                        }
                     }
                     Label {
                         Layout.fillWidth: true
                         Layout.margins: 8
                         visible: !!workspace.selectedJob
                         text: workspace.selectedJob ?
-                                  qsTr("Rule profile: %1\nUnvalidated - not an official compliance certificate.\n%2")
+                                  qsTr("%1 | %2")
                                   .arg(workspace.selectedJob.profile.name)
                                   .arg(workspace.selectedJob.profile.scope) : ""
                         wrapMode: Text.WordWrap
+                        opacity: 0.78
                     }
                     Label {
                         Layout.fillWidth: true
                         Layout.margins: 8
                         visible: !!workspace.selectedJob
-                        text: qsTr("Every measurement requires its own documented pre/post checks according to the applicable procedure. A saved hardware profile is not a calibration check.")
+                        text: qsTr("Profile comparisons are informational, not a compliance certificate. Record pre- and post-checks for each measurement.")
+                        wrapMode: Text.WordWrap
+                        opacity: 0.72
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.margins: 8
+                        visible: !workspace.selectedJob
+                        text: qsTr("Choose a job to review its points and measurement history, or create a new job to get started.")
                         wrapMode: Text.WordWrap
                     }
                     RowLayout {
@@ -176,6 +245,12 @@ ApplicationWindow {
                             required property var modelData
                             Layout.fillWidth: true
                             Layout.margins: 8
+                            padding: 14
+                            background: Rectangle {
+                                color: workspace.surfaceColor
+                                radius: 10
+                                border.color: workspace.surfaceBorderColor
+                            }
                             ColumnLayout {
                                 width: parent.width
                                 Label {
@@ -186,18 +261,19 @@ ApplicationWindow {
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    text: qsTr("Microphone: %1\nInterface: %2\nCalibrator: %3\nSource: %4\nNo measurement-specific checks recorded.")
+                                    text: qsTr("Source: %1\nMicrophone: %2 | Interface: %3 | Calibrator: %4")
+                                          .arg(pointFrame.modelData.sourceId)
                                           .arg(pointFrame.modelData.chain.microphone)
                                           .arg(pointFrame.modelData.chain.interface)
                                           .arg(pointFrame.modelData.chain.calibrator)
-                                          .arg(pointFrame.modelData.sourceId)
                                     wrapMode: Text.WordWrap
+                                    opacity: 0.76
                                 }
                             }
                             Sessions {
                                 worker: measurementWorker
                                 Layout.fillWidth: true
-                                Layout.margins: 8
+                                Layout.margins: 4
                                 visible: !!workspace.selectedJob
                                 job: workspace.selectedJob
                             }
@@ -213,6 +289,7 @@ ApplicationWindow {
         objectName: "newMeasurementJobDialog"
         title: qsTr("New measurement job")
         modal: true
+        padding: 20
         anchors.centerIn: parent
         width: Math.min(workspace.width - 48, 540)
         height: Math.min(implicitHeight, workspace.height - 48)
@@ -227,6 +304,7 @@ ApplicationWindow {
             ColumnLayout {
                 id: jobFields
                 width: jobForm.width
+                spacing: 12
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
@@ -254,7 +332,7 @@ ApplicationWindow {
                               measurementWorkspace.profiles[profile.currentIndex].scope : ""
                 }
                 Label {
-                    text: qsTr("Threshold comparisons are diagnostic, not legal compliance or instrument certification. Unsupported procedures remain not assessable. Custom thresholds are frozen with the job and every preparation.")
+                    text: qsTr("Profile comparisons are for reference, not a compliance determination. Unsupported procedures are marked not assessable. Any custom threshold source is saved with the job.")
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                 }
@@ -354,6 +432,7 @@ ApplicationWindow {
         id: pointDialog
         title: qsTr("Document measurement point")
         modal: true
+        padding: 20
         anchors.centerIn: parent
         width: Math.min(workspace.width - 48, 580)
         height: Math.min(workspace.height - 48, 580)
@@ -367,9 +446,10 @@ ApplicationWindow {
             clip: true
             ColumnLayout {
                 width: pointScroll.availableWidth
+                spacing: 12
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Select a local Measurement source. Hardware descriptions should include model and serial number; these entries do not certify its measurement class.")
+                    text: qsTr("Choose an existing Measurement source and enter the microphone, interface and calibrator used at this point.")
                     wrapMode: Text.WordWrap
                 }
                 TextField {
@@ -458,6 +538,7 @@ ApplicationWindow {
         id: archiveDialog
         title: qsTr("Archive this draft?")
         modal: true
+        padding: 20
         anchors.centerIn: parent
         width: Math.min(workspace.width - 48, 468)
         implicitHeight: 320

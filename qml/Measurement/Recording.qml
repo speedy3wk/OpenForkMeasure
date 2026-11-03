@@ -17,6 +17,7 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
+    padding: 20
     width: Math.min(parent.width - 48, 620)
     height: Math.min(parent.height - 48, 700)
     title: qsTr("Record individual measurement")
@@ -89,26 +90,34 @@ Dialog {
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ColumnLayout {
             width: scroll.availableWidth
-            spacing: 10
+            spacing: 14
             Label {
                 objectName: "recordingWarning"
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("UNVALIDATED: A/C/Z energy, exponential Fast/Slow, sampled peaks and a parabolic peak estimate. No audio or instrument-class certification. Pre/post checks are not automatically accepted.")
+                text: qsTr("Technical measurement record - not a compliance assessment. Pre- and post-checks are documented separately and are not automatically accepted.")
                 font.bold: true
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("DIN/LevelCheck aids (unvalidated): synchronized 30-minute LAeq(A), 99 dB threshold; interpolated C-weighted peak estimate, 135 dB threshold. No alarm or compliance claim.")
+                text: qsTr("Includes synchronized 30-minute LAeq(A), a 99 dB reference threshold and an interpolated C-weighted peak estimate with a 135 dB reference threshold.")
+                opacity: 0.78
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("Before preparation, select exponential Fast/Slow in the existing Measurement options. A guided acoustic gain adjustment supplies the retained Pa/full-scale factor automatically; repeat its control check first. Otherwise enter independently established sensitivity, not the OSM gain/offset or a calibrator's dB reference. Raw samples are not gain-corrected twice.")
+                text: qsTr("Before preparing, select exponential Fast/Slow in the existing Measurement options. Use the source gain or an independently established pressure sensitivity; a calibrator's reference level alone is not a sensitivity value. Gain is applied once.")
+                opacity: 0.78
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Recording setup")
+                font.bold: true
+                font.pixelSize: 16
             }
             ActionButton {
-                text: qsTr("Connect / start companion")
+                text: qsTr("Connect audio capture")
                 enabled: dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
                 onClicked: dialog.worker.connectToWorker(true)
             }
@@ -121,8 +130,9 @@ Dialog {
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WrapAnywhere
-                        text: point.modelData.snapshot.name + "\n" + qsTr("Pre-check: %1 / post-check: %2")
+                        text: point.modelData.snapshot.name + "\n" + qsTr("Pre-check: %1 | Post-check: %2")
                             .arg(point.modelData.preCheckStatus).arg(point.modelData.postCheckStatus)
+                        font.bold: true
                     }
                     TextField {
                         objectName: "recordingPressureScale"
@@ -160,7 +170,7 @@ Dialog {
                 objectName: "confirmRecording"
                 Layout.fillWidth: true
                 visible: dialog.session && dialog.session.state === "preparing"
-                text: qsTr("I confirm these pressure factors and this unvalidated measurement. Requesting recording permanently freezes this preparation and its pre-check history.")
+                text: qsTr("I have checked the pressure sensitivity. Starting will lock this preparation and its pre-check history.")
                 contentItem: Label {
                     text: confirmation.text
                     font: confirmation.font
@@ -171,7 +181,7 @@ Dialog {
             ActionButton {
                 id: startAction
                 objectName: "startSessionRecording"
-                text: qsTr("Start unvalidated recording")
+                text: qsTr("Start recording")
                 visible: dialog.session && dialog.session.state === "preparing"
                 enabled: dialog.worker && dialog.worker.connectionState === "ready" &&
                     dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked &&
@@ -210,9 +220,9 @@ Dialog {
                 objectName: "sessionRecordingStatus"
                 Layout.fillWidth: true
                 wrapMode: Text.WrapAnywhere
-                text: dialog.recording ? qsTr("State: %1 / unvalidated\nArchive: %2\n%3")
+                text: dialog.recording ? qsTr("State: %1\nArchive: %2\n%3")
                     .arg(dialog.recording.state).arg(dialog.recording.directory).arg(dialog.recording.error || "") :
-                    qsTr("No confirmed worker recording state. A requested start is not proof of acquisition.")
+                    qsTr("Waiting for capture confirmation. A start request alone does not confirm that recording has begun.")
             }
             ActionButton {
                 objectName: "importRecordedSession"
@@ -260,7 +270,8 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("Original Z energy and A/C energy from the existing OSM filters are recorded before source gain and FFT calibration, not audio. Clipping counters refer to the raw ADC samples, not filter overshoot. Old Z-only archives show A/C as unavailable. Closing this dialog does not stop recording; stop explicitly before quitting. Worker loss never silently resumes a session.")
+                text: qsTr("The archive stores measured levels, not audio. A/C/Z levels are calculated before source gain is applied again; clipping counts refer to raw input samples. Older Z-only archives show A/C as unavailable. Closing this dialog does not stop a recording.")
+                opacity: 0.74
             }
             Label {
                 Layout.fillWidth: true
