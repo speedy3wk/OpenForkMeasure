@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  QT_VERSION: '>=6.12.0,<7.0.0'
+
 concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -17,28 +20,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04, windows-2025]
-        qt: ['6.8.3', '6.12.0']
-        include:
-          - os: macos-26
-            qt: '6.12.0'
-          - os: ubuntu-26.04
-            qt: '6.12.0'
-          - os: windows-2025-vs2026
-            qt: '6.12.0'
+        os: [macos-latest, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v5
-
-      - name: Select Xcode
-        if: runner.os == 'macOS'
-        run: |
-          if [ "${{ matrix.qt }}" = "6.8.3" ]; then
-            sudo xcode-select --switch /Applications/Xcode_16.4.app/Contents/Developer
-          fi
-          xcodebuild -version
 
       - name: Select MSVC
         if: runner.os == 'Windows'
@@ -51,7 +38,7 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ matrix.qt }}
+          version: ${{ env.QT_VERSION }}
           arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || '' }}
           # Released aqt 3.3 cannot resolve the split Windows Qt >= 6.11 repositories.
           aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
@@ -71,10 +58,8 @@ jobs:
         run: cmake --build build --target OpenForkMeasure --parallel 4
 
   macos-metal:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 45
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
     steps:
       - uses: actions/checkout@v5
@@ -82,7 +67,7 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.12.0'
+          version: ${{ env.QT_VERSION }}
           cache: true
 
       - name: Install Metal toolchain
@@ -102,7 +87,7 @@ jobs:
         run: ctest --test-dir build-metal --output-on-failure
 
   sanitizers:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 45
 
     steps:
@@ -114,7 +99,7 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.12.0'
+          version: ${{ env.QT_VERSION }}
           cache: true
 
       - name: Configure
@@ -127,10 +112,8 @@ jobs:
         run: ctest --test-dir build-sanitized --output-on-failure
 
   ios:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 45
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
     steps:
       - uses: actions/checkout@v5
@@ -138,7 +121,7 @@ jobs:
       - name: Install Qt for iOS
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.12.0'
+          version: ${{ env.QT_VERSION }}
           target: ios
           arch: ios
           cache: true

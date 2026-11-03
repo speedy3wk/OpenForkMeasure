@@ -31,20 +31,12 @@ Synchronous UI observers can therefore read shared Leq state while switching an
 input off or reporting an input failure without re-entering the same mutex.
 The chart regression suite covers both notification paths without native capture.
 
-Desktop CI covers Qt 6.8.3 and 6.12.0. Metal, iOS, and sanitizer jobs use
-Qt 6.12.0. The baseline uses macOS 15, Ubuntu 24.04 and Windows Server 2025.
-Additional Qt 6.12 builds use the documented `macos-26`, `ubuntu-26.04` and
-`windows-2025-vs2026` hosted labels; VS 2026 is a compiler/image variant, not
-a Windows release named "2026". macOS 27.2/Xcode 27.2 are locally available,
-but a `macos-27` GitHub-hosted runner has not been verified as available.
-Hosted runner labels are checked against the
-[GitHub runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
-
-Qt 6.8 on macOS selects Xcode 16.4: its binaries still link AGL, absent from
-the newer SDK. Current Metal and iOS jobs use macOS 26 with Xcode 26.6 and
-download/verify the Metal toolchain. The Qt 6.12 iOS build now targets iOS 18
-or newer, matching Qt's supported platform floor, instead of the obsolete
-iOS 12 target. This changes deployment eligibility, not just CI settings.
+CI uses GitHub's current `*-latest` runner images and resolves the newest
+stable Qt 6 release from 6.12 onward. The desktop job builds OpenGL on Linux,
+Windows, and macOS; a separate macOS job builds Metal, and the iOS job builds
+Metal without code signing. Metal jobs download and verify the runner's Metal
+toolchain. The iOS build targets iOS 18 or newer, matching Qt's supported
+platform floor; this changes deployment eligibility, not just CI settings.
 Windows selects MSVC explicitly with the matching Qt MSVC 2022 ABI package.
 Windows compilation defines `NOMINMAX` for application and tests so Windows SDK
 macros do not rewrite chart methods or standard-library min/max calls.
