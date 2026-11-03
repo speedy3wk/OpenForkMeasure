@@ -10,6 +10,23 @@ Future standards, logging, automation, OSC, and release documentation belongs he
 
 ## Live sound-level metering
 
+Sound level & protocol switches from recording setup to a full-window,
+non-modal live measurement view after a start request. Capture status confirms
+whether acquisition has actually begun. Each point displays recorded LAeq,
+short-term LAeq, Fast/Slow levels, maxima and the C-weighted peak estimate from
+the same recording pipeline. These values reflect committed recording blocks,
+not a second input or independently calibrated live meter. The displayed duration
+is the shortest committed sample duration across the recording's points.
+Missing values are shown as `--`; connection loss or delayed updates must not
+be presented as live levels or as confirmation that recording stopped.
+
+The status and stop controls remain outside the scrolling content. Returning to
+the job keeps an active recording running; **Open live measurement** returns to
+its controls. Once stopped, **Review recording** verifies and imports the
+archives, enabling post-check documentation and protocol export. Technical
+counters and full A/C/Z details are available on demand. The analysis main window
+remains available and its existing layout is not changed.
+
 The Measurement level option changes **Fast/Slow time weighting**, not FFT
 windowing or FFT averaging. **Moving average** weights all samples within the last
 125 ms (Fast) or 1 s (Slow) equally. **Exponential Fast / Slow** progressively reduces

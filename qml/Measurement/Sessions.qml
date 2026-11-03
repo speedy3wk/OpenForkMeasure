@@ -38,7 +38,24 @@ Item {
         case "cancelled": return qsTr("Cancelled");
         case "recorded": return qsTr("Recording imported - archive checked");
         case "recording-requested": return qsTr("Start requested - waiting for capture");
-        default: return qsTr("Recording");
+        default: return qsTr("Unknown measurement state");
+        }
+    }
+    function recordingStateText(session) {
+        if (session.state !== "recording-requested")
+            return sessionStateText(session.state);
+        if (!worker || worker.connectionState !== "ready")
+            return qsTr("Recording state unknown - reconnect audio capture");
+        if (!worker.recording || worker.recording.sessionId !== session.id)
+            return qsTr("Start requested - open live measurement to check capture");
+        switch (worker.recording.state) {
+        case "starting": return qsTr("Starting recording");
+        case "recording": return qsTr("Recording");
+        case "stopped": return qsTr("Stopped - review recording");
+        case "incomplete": return qsTr("Incomplete - review recording");
+        case "failed": return qsTr("Recording failed");
+        case "interrupted": return qsTr("Recording interrupted");
+        default: return qsTr("Unknown recording state");
         }
     }
 
@@ -93,7 +110,7 @@ Item {
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: pane.sessionStateText(sessionFrame.modelData.state) + "\n" +
+                        text: pane.recordingStateText(sessionFrame.modelData) + "\n" +
                             qsTr("Operator: %1 | Created: %2").arg(sessionFrame.modelData.operatorName).arg(sessionFrame.modelData.createdUtc)
                         opacity: 0.76
                     }
@@ -273,7 +290,8 @@ Item {
                     }
                     Button {
                         objectName: "sessionRecording"
-                        text: qsTr("Recording details")
+                        text: sessionFrame.modelData.state === "preparing" ?
+                            qsTr("Set up recording") : qsTr("Open live measurement")
                         enabled: pane.worker && sessionFrame.modelData.state !== "cancelled"
                         onClicked: recordingDialog.openFor(sessionFrame.modelData)
                     }
@@ -343,6 +361,7 @@ Item {
     Recording {
         id: recordingDialog
         worker: pane.worker
+        onReportRequested: function(sessionId) { reportDialog.openFor(sessionId, true); }
     }
 
     Dialog {

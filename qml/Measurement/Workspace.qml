@@ -168,11 +168,15 @@ ApplicationWindow {
 
             ScrollView {
                 id: detailScroll
+                objectName: "measurementJobScroll"
                 SplitView.fillWidth: true
                 SplitView.minimumWidth: 320
                 clip: true
+                contentHeight: jobDetails.implicitHeight
+                contentWidth: availableWidth
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                 ColumnLayout {
+                    id: jobDetails
                     width: detailScroll.availableWidth
                     spacing: 12
                     RowLayout {

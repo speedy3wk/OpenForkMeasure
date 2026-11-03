@@ -277,6 +277,79 @@ private slots:
         QCOMPARE(root->findChild<QObject *>("gain")->property("value").toDouble(), -33.958800174);
     }
 
+    void scrollingMeasurementHistory()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("History", "custom",
+            {QVariantMap{{"id", "sampled-c"}, {"metric", "sampledPeakCDb"},
+                {"limitDb", 200.0}, {"comparison", "less-or-equal"}}}, "GUI test"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "BlackHole", QUuid::createUuid().toString(),
+            {{"microphone", "Loopback"}, {"interface", "BlackHole"}, {"calibrator", "Not used"},
+             {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}}}));
+        for (int i = 0; i < 4; ++i)
+            QVERIFY(workspace.prepareSession(jobId, QString("Measurement %1").arg(i), "GUI test"));
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
+        engine.rootContext()->setContextProperty("measurementWorker", &worker);
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", true}});
+        engine.rootContext()->setContextProperty("sourceList", QVariant());
+        engine.load(QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1200, 1000);
+        window->show();
+        QTest::qWait(250);
+        auto *scroll = window->findChild<QObject *>("measurementJobScroll");
+        QVERIFY(scroll);
+        auto *flickable = qvariant_cast<QObject *>(scroll->property("contentItem"));
+        QVERIFY(flickable);
+        auto *action = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "sessionRecording"));
+        QVERIFY(action);
+        const auto bottom = action->mapToItem(qobject_cast<QQuickItem *>(flickable), QPointF(0, action->height())).y();
+        QVERIFY2(bottom <= flickable->property("contentHeight").toDouble(),
+            qPrintable(QString("First recording action bottom %1 exceeds scrollable height %2")
+                .arg(bottom).arg(flickable->property("contentHeight").toDouble())));
+    }
+
+    void displayingRecordedLevels()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine,
+            QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("LiveLevels.qml")));
+        QVariantMap point{{"leqADb", 93.24}, {"droppedFrames", "0"}, {"invalidSamples", "0"},
+            {"clippedSamples", "0"}, {"finished", false}, {"inputComplete", false}};
+        std::unique_ptr<QObject> panel(component.createWithInitialProperties(
+            {{"point", point}, {"pointName", "BlackHole"}, {"width", 1000}}));
+        QVERIFY2(panel, qPrintable(component.errorString()));
+        auto *item = qobject_cast<QQuickItem *>(panel.get());
+        QVERIFY(item);
+        auto *value = findVisual(item, "liveMetricValue");
+        QVERIFY(value);
+        QCOMPARE(value->property("text").toString(), "93.2");
+        QVERIFY(!panel->property("inputProblem").toBool());
+        QVERIFY(!panel->property("current").toBool());
+        point["leqADb"] = "-inf";
+        QVERIFY(panel->setProperty("point", point));
+        QCOMPARE(value->property("text").toString(), "-inf");
+        point["leqADb"] = QVariant();
+        QVERIFY(panel->setProperty("point", point));
+        QCOMPARE(value->property("text").toString(), "--");
+        point["finished"] = true;
+        QVERIFY(panel->setProperty("point", point));
+        QVERIFY(panel->property("inputProblem").toBool());
+        point["inputComplete"] = true;
+        QVERIFY(panel->setProperty("point", point));
+        QVERIFY(!panel->property("inputProblem").toBool());
+        point["droppedFrames"] = "1";
+        QVERIFY(panel->setProperty("point", point));
+        QVERIFY(panel->property("inputProblem").toBool());
+    }
+
     void sharedCompanionControls_data()
     {
         QTest::addColumn<QString>("theme");
@@ -430,23 +503,29 @@ private slots:
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        const auto componentUrl = QUrl::fromLocalFile(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).toString();
-        const auto qml = QString(
-            "import QtQuick\n"
-            "import QtQuick.Controls\n"
-            "import QtQuick.Controls.Material\n"
-            "import \"%1\" as SoundLevel\n"
-            "ApplicationWindow { width: 760; height: 540; visible: true; Material.theme: Material.%2\n"
-            "  ScrollView { anchors.fill: parent\n"
-            "    SoundLevel.Sessions { width: parent.width; job: measurementWorkspace.jobs[0]; worker: measurementWorker }\n"
-            "  }\n"
-            "}\n").arg(componentUrl, theme);
-        engine.loadData(qml.toUtf8(), QUrl::fromLocalFile(directory.filePath("harness.qml")));
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", theme == "Dark"}});
+        engine.rootContext()->setContextProperty("sourceList", QVariant());
+        if (fontPixelSize > 0) {
+            const auto componentUrl = QUrl::fromLocalFile(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).toString();
+            engine.loadData(QString(
+                "import QtQuick\nimport QtQuick.Controls\nimport QtQuick.Controls.Material\n"
+                "import \"%1\" as SoundLevel\n"
+                "ApplicationWindow { width: 760; height: 540; visible: true; Material.theme: Material.%2\n"
+                " ScrollView { anchors.fill: parent\n"
+                "  SoundLevel.Sessions { width: parent.width; job: measurementWorkspace.jobs[0]; worker: measurementWorker }\n"
+                " }\n}\n").arg(componentUrl, theme).toUtf8(),
+                QUrl::fromLocalFile(directory.filePath("harness.qml")));
+        } else {
+            engine.load(QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        }
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *root = engine.rootObjects().first();
         auto *window = qobject_cast<QQuickWindow *>(root);
         QVERIFY(window);
+        QVERIFY(root->setProperty("minimumWidth", 300));
         window->setWidth(windowWidth);
+        window->setHeight(540);
+        window->show();
         if (fontPixelSize > 0) {
             auto font = root->property("font").value<QFont>();
             font.setPixelSize(fontPixelSize);
@@ -469,6 +548,23 @@ private slots:
         QTRY_COMPARE(workspace.sessions().size(), 1);
         QTRY_VERIFY(!find("prepareDialog")->property("visible").toBool());
         QTRY_VERIFY(find("externalPreCheck"));
+        if (fontPixelSize == 0) {
+            auto *jobScroll = find("measurementJobScroll");
+            QVERIFY(jobScroll);
+            auto *jobFlickable = qvariant_cast<QObject *>(jobScroll->property("contentItem"));
+            QVERIFY(jobFlickable);
+            QVERIFY(jobFlickable->setProperty("contentY",
+                jobFlickable->property("contentHeight").toDouble() - jobFlickable->property("height").toDouble()));
+            QTest::qWait(100);
+            auto *recordingAction = qobject_cast<QQuickItem *>(find("sessionRecording"));
+            QVERIFY(recordingAction);
+            const auto recordingActionOrigin = recordingAction->mapToScene(QPointF());
+            QVERIFY2(recordingActionOrigin.y() + recordingAction->height() <= window->height(),
+                qPrintable(QString("Recording action bottom %1, window %2, content %3, scroll %4")
+                    .arg(recordingActionOrigin.y() + recordingAction->height()).arg(window->height())
+                    .arg(jobFlickable->property("contentHeight").toDouble())
+                    .arg(jobFlickable->property("contentY").toDouble())));
+        }
         QVERIFY(QMetaObject::invokeMethod(find("externalPreCheck"), "clicked"));
         QTRY_VERIFY(find("checkDialog")->property("visible").toBool());
         QVERIFY(find("checkOperator")->setProperty("text", "Operator"));
@@ -665,16 +761,35 @@ private slots:
         QVERIFY(recordingFlickable);
         auto *startRecording = qobject_cast<QQuickItem *>(find("startSessionRecording"));
         QVERIFY(startRecording);
-        const auto targetY = startRecording->mapToItem(qobject_cast<QQuickItem *>(recordingFlickable), QPointF()).y() +
-                             recordingFlickable->property("contentY").toDouble();
-        QVERIFY(recordingFlickable->setProperty("contentY", qMax(0.0, targetY - 20)));
+        QVERIFY(recordingFlickable->setProperty("contentY", 100));
         QTest::qWait(100);
         const auto startOrigin = startRecording->mapToScene(QPointF());
         QVERIFY(startOrigin.x() >= 0);
+        QVERIFY(startOrigin.y() >= 0);
         QVERIFY(startOrigin.x() + startRecording->width() <= window->width());
+        QVERIFY(startOrigin.y() + startRecording->height() <= window->height());
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           startRecording->mapToScene(QPointF(startRecording->width()/2, startRecording->height()/2)).toPoint());
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+        QTRY_VERIFY(find("recordingDialog")->property("monitoring").toBool());
+        QVERIFY(!find("recordingDialog")->property("modal").toBool());
+        QCOMPARE(find("recordingDialog")->property("width").toInt(), window->width());
+        QTRY_COMPARE(find("sessionRecordingStatus")->property("text").toString(), QString("Recording"));
+        QTRY_VERIFY(find("liveMetricValue"));
+        QVERIFY(!find("recordingDiagnostics")->property("checked").toBool());
+        auto *stopRecording = qobject_cast<QQuickItem *>(find("stopSessionRecording"));
+        QVERIFY(stopRecording);
+        const auto stopOrigin = stopRecording->mapToScene(QPointF());
+        QVERIFY(stopOrigin.x() >= 0);
+        QVERIFY(stopOrigin.y() >= 0);
+        QVERIFY(stopOrigin.x() + stopRecording->width() <= window->width());
+        QVERIFY(stopOrigin.y() + stopRecording->height() <= window->height());
+        QVERIFY(QMetaObject::invokeMethod(find("closeRecordingView"), "clicked"));
+        QTRY_VERIFY(!find("recordingDialog")->property("visible").toBool());
+        QVERIFY(worker.recordingMayBeActive());
+        QVERIFY(QMetaObject::invokeMethod(find("sessionRecording"), "clicked"));
+        QTRY_VERIFY(find("recordingDialog")->property("visible").toBool());
+        QTRY_COMPARE(find("sessionRecordingStatus")->property("text").toString(), QString("Recording"));
         QCOMPARE(workspace.recordingRequest(workspace.sessions().first().toMap().value("id").toString())
                      .value("shortLeqWindowMinutes").toInt(), 1);
         QVERIFY(!find("importRecordedSession")->property("enabled").toBool());
@@ -694,13 +809,11 @@ private slots:
         QVERIFY(std::abs(levels.value("leqZDb").toDouble() - 20 * std::log10(1.0 / 20e-6)) < 1e-10);
         QCOMPARE(levels.value("invalidSamples").toString(), "0");
         if (!screenshotDirectory.isEmpty()) {
-            auto *status = qobject_cast<QQuickItem *>(find("sessionRecordingStatus"));
-            const auto statusY = status->mapToItem(qobject_cast<QQuickItem *>(recordingFlickable), QPointF()).y() +
-                                 recordingFlickable->property("contentY").toDouble();
-            QVERIFY(recordingFlickable->setProperty("contentY", qMax(0.0, statusY - 20)));
+            QVERIFY(recordingFlickable->setProperty("contentY", 0));
             QTest::qWait(250);
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("recording-status-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+            QVERIFY(find("recordingDiagnostics")->setProperty("checked", true));
             auto *pointLevels = qobject_cast<QQuickItem *>(find("recordingPointLevels"));
             QVERIFY(pointLevels);
             const auto pointY = pointLevels->mapToItem(qobject_cast<QQuickItem *>(recordingFlickable), QPointF()).y() +
