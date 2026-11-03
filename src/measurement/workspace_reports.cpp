@@ -1,5 +1,6 @@
 #include "workspace.h"
 #include "report/preparationreport.h"
+#include "storage/timeseriesarchive.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -78,6 +79,36 @@ bool Workspace::preparationReportSnapshot(const QString &sessionId, const QStrin
                                              {"qtVersion", qVersion()}}},
                     {"job", QJsonObject{{"id", session.value("jobId")}, {"name", jobName}}},
                     {"session", session}, {"journal", journal}};
+        if (recorded) {
+            QJsonArray timelines;
+            const auto evidence = session.value("recordingEvidence").toObject();
+            for (const auto &value : evidence.value("points").toArray()) {
+                const auto point = value.toObject();
+                const auto id = point.value("id").toString();
+                const auto path = QDir(evidence.value("directory").toString()).filePath(id);
+                if (!QFileInfo::exists(path)) {
+                    timelines.append(QJsonObject{{"id", id}, {"available", false},
+                        {"reason", "Original archive unavailable; frozen summary results are retained."}});
+                    continue;
+                }
+                TimeSeriesArchive archive(path, {QUuid(sessionId), QUuid(id),
+                    quint32(point.value("sampleRate").toInt()), point.value("pascalsPerFullScale").toDouble()});
+                if (!archive.open())
+                    return fail(tr("Cannot verify the report timeline archive: %1").arg(archive.lastError()));
+                const auto recovery = archive.recovery();
+                if (!archive.closure() || QString::fromLatin1(recovery.lastDigest.toHex()) != point.value("lastDigest").toString() ||
+                    QString::number(recovery.chunkCount) != point.value("chunkCount").toString())
+                    return fail(tr("The report timeline archive differs from the frozen recording evidence."));
+                QJsonObject timeline;
+                QString error;
+                if (!archive.reportTimeline(timeline, error))
+                    return fail(tr("Cannot calculate the report timeline: %1").arg(error));
+                timeline["id"] = id;
+                timeline["available"] = true;
+                timelines.append(timeline);
+            }
+            snapshot["reportTimelines"] = timelines;
+        }
         return true;
     });
 }

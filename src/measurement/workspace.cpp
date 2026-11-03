@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
@@ -229,15 +230,9 @@ bool Workspace::appendEvent(const QString &jobId, const QString &kind, const QJs
     return true;
 }
 
-bool Workspace::createJob(const QString &name, const QString &profileId,
-                          const QVariantList &assessmentRules, const QString &rationale)
+bool Workspace::selectProfile(const QString &profileId, const QVariantList &assessmentRules,
+                              const QString &rationale, QVariantMap &selectedProfile)
 {
-    clearError();
-    if (!m_ready)
-        return fail(tr("Initialize the workspace before creating a job."));
-    if (name.trimmed().isEmpty())
-        return fail(tr("A job name is required."));
-    QVariantMap selectedProfile;
     for (const auto &entry : profiles()) {
         const auto profile = entry.toMap();
         if (profile.value("id").toString() == profileId)
@@ -256,6 +251,20 @@ bool Workspace::createJob(const QString &name, const QString &profileId,
     } else if (!rationale.trimmed().isEmpty()) {
         return fail(tr("A custom assessment rationale needs at least one threshold."));
     }
+    return true;
+}
+
+bool Workspace::createJob(const QString &name, const QString &profileId,
+                          const QVariantList &assessmentRules, const QString &rationale)
+{
+    clearError();
+    if (!m_ready)
+        return fail(tr("Initialize the workspace before creating a job."));
+    if (name.trimmed().isEmpty())
+        return fail(tr("A job name is required."));
+    QVariantMap selectedProfile;
+    if (!selectProfile(profileId, assessmentRules, rationale, selectedProfile))
+        return false;
     const auto id = newId();
     if (!transact([&]() {
         QSqlQuery query(m_database);
@@ -267,6 +276,28 @@ bool Workspace::createJob(const QString &name, const QString &profileId,
         if (!query.exec())
             return fail(tr("Cannot create measurement job: %1").arg(query.lastError().text()));
         return appendEvent(id, "job-created", {{"profileId", profileId}});
+    }))
+        return false;
+    return reload();
+}
+
+bool Workspace::updateJobProfile(const QString &jobId, const QString &profileId,
+                                 const QVariantList &rules, const QString &rationale)
+{
+    clearError();
+    QVariantMap profile;
+    if (!requireDraft(jobId) || !selectProfile(profileId, rules, rationale, profile))
+        return false;
+    if (!transact([&]() {
+        if (!requireDraft(jobId))
+            return false;
+        QSqlQuery query(m_database);
+        query.prepare("UPDATE jobs SET profile=? WHERE id=? AND state='draft'");
+        query.addBindValue(json(QJsonObject::fromVariantMap(profile)));
+        query.addBindValue(jobId);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(tr("Cannot update measurement profile: %1").arg(query.lastError().text()));
+        return appendEvent(jobId, "job-profile-updated", {{"profile", QJsonObject::fromVariantMap(profile)}});
     }))
         return false;
     return reload();
@@ -299,6 +330,12 @@ bool Workspace::addPoint(const QString &jobId, const QString &name,
     for (const auto &key : {"microphone", "interface", "calibrator"}) {
         if (chain.value(key).toString().trimmed().isEmpty())
             return fail(tr("Document the microphone, audio interface and calibrator before adding a point."));
+    }
+    if (chain.contains("audienceLocation")) {
+        const auto problem = Assessment::validateAudienceLocation(
+            QJsonObject::fromVariantMap(chain.value("audienceLocation").toMap()));
+        if (!problem.isEmpty())
+            return fail(problem);
     }
     const auto id = newId();
     if (!transact([&]() {
@@ -341,6 +378,43 @@ bool Workspace::archiveDraft(const QString &jobId)
         if (!query.exec() || query.numRowsAffected() != 1)
             return fail(tr("Cannot archive draft: %1").arg(query.lastError().text()));
         return appendEvent(jobId, "draft-archived", {});
+    }))
+        return false;
+    return reload();
+}
+
+bool Workspace::updateAudienceLocation(const QString &jobId, const QString &pointId, const QVariantMap &location)
+{
+    clearError();
+    const auto jsonLocation = QJsonObject::fromVariantMap(location);
+    const auto problem = Assessment::validateAudienceLocation(jsonLocation);
+    if (!problem.isEmpty())
+        return fail(problem);
+    if (!requireDraft(jobId))
+        return false;
+    if (!transact([&]() {
+        if (!requireDraft(jobId))
+            return false;
+        QSqlQuery query(m_database);
+        query.prepare("SELECT chain FROM points WHERE id=? AND job_id=?");
+        query.addBindValue(pointId);
+        query.addBindValue(jobId);
+        if (!query.exec() || !query.next())
+            return fail(tr("Select an existing measurement point."));
+        QJsonParseError error;
+        const auto document = QJsonDocument::fromJson(query.value(0).toString().toUtf8(), &error);
+        if (error.error != QJsonParseError::NoError || !document.isObject())
+            return fail(tr("The measurement point's chain is damaged."));
+        auto chain = document.object();
+        chain["audienceLocation"] = jsonLocation;
+        query.finish();
+        query.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
+        query.addBindValue(json(chain));
+        query.addBindValue(pointId);
+        query.addBindValue(jobId);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(tr("Cannot update the audience measurement locations: %1").arg(query.lastError().text()));
+        return appendEvent(jobId, "point-location-updated", {{"pointId", pointId}, {"audienceLocation", jsonLocation}});
     }))
         return false;
     return reload();

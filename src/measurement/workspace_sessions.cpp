@@ -191,6 +191,9 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
     if (!job.exec() || !job.next())
         return fail(tr("Cannot snapshot the job profile: %1").arg(job.lastError().text()));
     const auto profile = job.value(0);
+    QJsonObject selectedProfile;
+    if (!readObject(profile, selectedProfile))
+        return fail(tr("The job measurement profile is damaged."));
     job.finish();
 
     QSqlQuery points(m_database);
@@ -203,6 +206,11 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
         QJsonObject chain;
         if (!readObject(points.value(3), chain))
             return fail(tr("Cannot snapshot a damaged measurement chain."));
+        if (selectedProfile.value("kind") == "audience") {
+            const auto problem = Assessment::validateAudienceLocation(chain.value("audienceLocation").toObject());
+            if (!problem.isEmpty())
+                return fail(problem);
+        }
         snapshots.append(QVariantMap{{"pointId", points.value(0)}, {"name", points.value(1)},
                                       {"sourceId", points.value(2)}, {"chain", chain.toVariantMap()}});
     }

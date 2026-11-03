@@ -3,6 +3,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test)
 add_executable(tst_assessment
     tst_assessment.cpp
     ../src/measurement/assessment.cpp
+    ../src/measurement/profiles/catalog.qrc
 )
 target_include_directories(tst_assessment PRIVATE ../src)
 target_link_libraries(tst_assessment PRIVATE Qt6::Core Qt6::Test)
@@ -63,6 +64,7 @@ target_link_libraries(tst_fieldcheckaccumulator PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_soundlevelworkspace
     ../src/measurement/assessment.cpp
+    ../src/measurement/profiles/catalog.qrc
     tst_soundlevelworkspace.cpp
     ../src/measurement/report/templates.qrc
     ../src/measurement/workspace.cpp
@@ -99,6 +101,7 @@ set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
 
 add_executable(tst_sessionui
     ../src/measurement/assessment.cpp
+    ../src/measurement/profiles/catalog.qrc
     tst_sessionui.cpp
     ../src/measurement/report/templates.qrc
     ../src/measurement/workspace.cpp
@@ -125,6 +128,7 @@ target_link_libraries(tst_sessionui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::
 
 add_executable(tst_preparationreport
     ../src/measurement/assessment.cpp
+    ../src/measurement/profiles/catalog.qrc
     tst_preparationreport.cpp
     ../src/measurement/workspace.cpp
     ../src/measurement/workspace_sessions.cpp

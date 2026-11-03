@@ -1,0 +1,81 @@
+[
+    {
+        "id": "din15905-5-2022",
+        "name": "Germany - audience / DIN 15905-5:2022-07",
+        "revision": 3,
+        "kind": "audience",
+        "scope": "Audience sound-level monitoring: clock-aligned 30-minute LAeq and C-weighted peak.",
+        "source": "https://download.levelcheck.de/LCPro-Anleitung.pdf",
+        "sources": [
+            "https://www.dinmedia.de/de/norm/din-15905-5/352773526",
+            "https://download.levelcheck.de/LCPro-Anleitung.pdf"
+        ],
+        "basis": "DIN 15905-5:2022-07; practical measurement procedure described in the LevelCheck 2026 manual.",
+        "legalStatus": "Technical standard; not an automatic event approval or equipment certification.",
+        "instructions": [
+            "Measure at the loudest audience locations for A and C, or document separate transfer corrections from the measurement location.",
+            "Use a suitable calibrated measurement chain. For mobile use, document calibrator function checks before and after the measurement.",
+            "Inform the audience when levels above 85 dB(A) are expected; recommend hearing protection above 95 dB(A).",
+            "The 99 dB(A) reference assumes typical exposure of about two hours; consider longer event durations separately."
+        ],
+        "assessmentRules": [
+            {
+                "id": "din-laeq30",
+                "metric": "clock30mA",
+                "label": "LAeq 30 min",
+                "unit": "dB(A)",
+                "limitDb": 99,
+                "warningDb": 95,
+                "comparison": "less-or-equal",
+                "correction": "A"
+            },
+            {
+                "id": "din-lcpeak",
+                "metric": "lcpeakInterpolatedEstimateDb",
+                "label": "LC peak estimate",
+                "unit": "dB(C)",
+                "limitDb": 135,
+                "comparison": "less-or-equal",
+                "correction": "C"
+            }
+        ]
+    },
+    {
+        "id": "audience-at-vienna-2020",
+        "name": "Austria - Vienna / Wiener Veranstaltungsgesetz",
+        "revision": 3,
+        "kind": "audience",
+        "scope": "Vienna audience sound levels: A- and C-weighted equivalent levels in half-hour intervals.",
+        "source": "https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=LrW&Gesetzesnummer=20000607",
+        "basis": "Wiener Veranstaltungsgesetz 2020, section 23; consolidated text retrieved 2026-11-03.",
+        "legalStatus": "Vienna state law; not an Austria-wide limit. Individual permit conditions can require lower limits.",
+        "instructions": [
+            "Monitor the audience area; document the microphone location and independent A/C transfer corrections where necessary.",
+            "Above 93 dB(A) or 111 dB(C), provide free suitable hearing protection with at least 15 dB attenuation before the event; warn visitors before and during the event.",
+            "For events primarily for children under 12, the authority may impose lower limits; use the actual permit conditions.",
+            "Keep a sound-level record for the authority. This profile uses continuous clock-aligned half-hour blocks."
+        ],
+        "assessmentRules": [
+            {
+                "id": "vienna-laeq30",
+                "metric": "clock30mA",
+                "label": "LAeq 30 min",
+                "unit": "dB(A)",
+                "limitDb": 100,
+                "warningDb": 93,
+                "comparison": "less-or-equal",
+                "correction": "A"
+            },
+            {
+                "id": "vienna-lceq30",
+                "metric": "clock30mC",
+                "label": "LCeq 30 min",
+                "unit": "dB(C)",
+                "limitDb": 118,
+                "warningDb": 111,
+                "comparison": "less-or-equal",
+                "correction": "C"
+            }
+        ]
+    }
+]

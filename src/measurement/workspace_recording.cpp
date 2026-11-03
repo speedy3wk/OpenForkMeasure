@@ -18,6 +18,38 @@
 
 namespace soundlevel {
 
+QVariantMap Workspace::assessRecording(const QString &sessionId, const QVariantList &points, bool live)
+{
+    for (const auto &sessionValue : m_sessions) {
+        const auto session = sessionValue.toMap();
+        if (session.value("id").toString() != sessionId)
+            continue;
+        const auto profile = QJsonObject::fromVariantMap(session.value("profile").toMap());
+        QJsonArray observations;
+        for (const auto &value : points) {
+            auto point = QJsonObject::fromVariantMap(value.toMap());
+            const auto rate = point.value("sampleRate").toInt();
+            bool countOk = false;
+            const auto frames = point.value("committedFrames").toString().toULongLong(&countOk);
+            point["durationSeconds"] = countOk && rate > 0 ? QJsonValue(double(frames) / rate) :
+                QJsonValue(QJsonValue::Null);
+            point["missingSamples"] = point.value("droppedFrames");
+            if (live && !point.value("finished").toBool())
+                point["inputComplete"] = point.value("levelsValid").toBool();
+            for (const auto &snapshotValue : session.value("points").toList()) {
+                const auto snapshotPoint = snapshotValue.toMap();
+                if (snapshotPoint.value("id").toString() == point.value("id").toString())
+                    point["audienceLocation"] = QJsonObject::fromVariantMap(snapshotPoint.value("snapshot").toMap())
+                        .value("chain").toObject().value("audienceLocation");
+            }
+            observations.append(point);
+        }
+        return Assessment::evaluate(profile, observations).toVariantMap();
+    }
+    fail(tr("Select an existing measurement before evaluating its levels."));
+    return {};
+}
+
 void Workspace::setRecordingSourceResolver(const RecordingSourceResolver &resolver)
 {
     m_recordingSourceResolver = resolver;
@@ -273,6 +305,16 @@ bool Workspace::importRecordedSession(const QString &sessionId, const QString &d
             const auto metrics = archive.levelMetrics(true);
             for (auto it = metrics.begin(); it != metrics.end(); ++it)
                 recordedPoint[it.key()] = it.value();
+            QJsonObject profileLevels;
+            if (!archive.profileLevels(measurementTimeZone, profileLevels, archiveError, timeZoneCaptured))
+                return fail(tr("Cannot calculate measurement profile windows: %1").arg(archiveError));
+            recordedPoint["profileLevels"] = profileLevels;
+            for (const auto &preparedValue : request.value("preparation").toObject().value("points").toArray()) {
+                const auto prepared = preparedValue.toObject();
+                if (prepared.value("id") == pointId)
+                    recordedPoint["audienceLocation"] = prepared.value("snapshot").toObject()
+                        .value("chain").toObject().value("audienceLocation");
+            }
             QJsonArray halfHourWindows;
             if (!archive.halfHourLeqA(measurementTimeZone, halfHourWindows, archiveError, timeZoneCaptured))
                 return fail(tr("Cannot calculate synchronized 30-minute LAeq(A) values: %1").arg(archiveError));

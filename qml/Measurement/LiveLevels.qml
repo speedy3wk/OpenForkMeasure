@@ -15,6 +15,10 @@ Frame {
     required property string pointName
     readonly property color surface: Material.theme === Material.Dark ? "#22242A" : "#F4F6FA"
     property int windowMinutes: 1
+    property var profileRules: []
+    readonly property bool profileShowsPeak: profileRules.some(function (rule) {
+        return rule.metric === "lcpeakInterpolatedEstimateDb";
+    })
 
     function reading(value) {
         if (value === "-inf")
@@ -39,6 +43,75 @@ Frame {
             font.bold: true
             font.pixelSize: 20
             text: panel.pointName
+            wrapMode: Text.WordWrap
+        }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: panel.availableWidth >= 500 ? 2 : 1
+            uniformCellWidths: true
+            visible: panel.profileRules.length > 0
+            Repeater {
+                model: panel.profileRules
+                delegate: Frame {
+                    id: profileTile
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    padding: 14
+                    background: Rectangle {
+                        radius: 8
+                        color: panel.surface
+                        border.width: 2
+                        border.color: profileTile.modelData.status === "over-limit" ? Material.color(Material.Red) : profileTile.modelData.status === "warning" ? Material.color(Material.Amber) : panel.outline
+                    }
+                    ColumnLayout {
+                        width: parent.width
+                        Label {
+                            Layout.fillWidth: true
+                            font.bold: true
+                            text: profileTile.modelData.label
+                            wrapMode: Text.WordWrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            font.pixelSize: 44
+                            minimumPixelSize: 22
+                            fontSizeMode: Text.Fit
+                            objectName: "profileMetricValue"
+                            text: panel.reading(profileTile.modelData.currentDb)
+                            opacity: panel.current ? 1 : 0.55
+                            color: profileTile.modelData.status === "over-limit" ? Material.color(Material.Red) : profileTile.modelData.status === "warning" ? Material.color(Material.Amber) : panel.Material.foreground
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: qsTr("Limit %1 %2 | maximum %3 | correction %4 dB").arg(profileTile.modelData.limitDb).arg(profileTile.modelData.unit).arg(panel.reading(profileTile.modelData.observedDb)).arg(profileTile.modelData.correctionDb)
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            visible: !!profileTile.modelData.reason
+                            text: profileTile.modelData.reason || ""
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            visible: !!profileTile.modelData.window
+                            text: {
+                                const window = profileTile.modelData.window || {};
+                                const start = window.currentStartUtc ? new Date(window.currentStartUtc).toLocaleTimeString(Qt.locale(), "hh:mm") : "";
+                                const end = window.currentEndUtc ? new Date(window.currentEndUtc).toLocaleTimeString(Qt.locale(), "hh:mm") : "";
+                                return (start && end ? start + " - " + end + " | " : "") + qsTr("%1 s observed; missing event time is not included.").arg(Number(window.currentObservedSeconds || window.observedSeconds || 0).toFixed(1));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("Levels at the microphone (before audience-location corrections)")
+            visible: panel.profileRules.length > 0
             wrapMode: Text.WordWrap
         }
         Label {
@@ -82,14 +155,17 @@ Frame {
                 value: panel.point.slowADb
             }
             Metric {
+                objectName: "microphonePeakMetric"
                 caption: qsTr("LC peak estimate")
                 note: qsTr("interpolated, since start")
                 unit: "dB(C)"
                 value: panel.point.lcpeakInterpolatedEstimateDb
+                visible: !panel.profileShowsPeak
             }
             Metric {
-                caption: "LCF"
-                note: qsTr("Fast")
+                objectName: "currentCFastMetric"
+                caption: qsTr("LC Fast")
+                note: qsTr("current level")
                 unit: "dB(C)"
                 value: panel.point.fastCDb
             }
@@ -110,7 +186,7 @@ Frame {
             Layout.fillWidth: true
             color: Material.color(Material.Amber)
             text: qsTr("C-weighted peak estimate has reached the 135 dB reference threshold.")
-            visible: panel.point.lcpeakThresholdExceeded === true
+            visible: panel.profileRules.length === 0 && panel.point.lcpeakThresholdExceeded === true
             wrapMode: Text.WordWrap
         }
         Label {
@@ -148,6 +224,7 @@ Frame {
             Label {
                 Layout.fillWidth: true
                 font.bold: true
+                objectName: "liveMetricCaption"
                 text: tile.caption
                 wrapMode: Text.WordWrap
             }

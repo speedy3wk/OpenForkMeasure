@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <AudioToolbox/AudioToolbox.h>
 #include <QtCore>
+#include <memory>
 
 template <typename T> struct malloc_guard {
     malloc_guard()
@@ -55,6 +56,12 @@ namespace audio {
 bool checkStatus(OSStatus status, QString message = "", std::list<OSStatus> goodStatuses = {noErr});
 
 namespace {
+
+struct CoreAudioInputContext
+{
+    QIODevice *endpoint;
+    CoreAudioUtcClock clock;
+};
 
 QString deviceUid(AudioObjectID device)
 {
@@ -280,6 +287,8 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
 
     AudioQueueRef queue;
     AudioQueueBufferRef buffers[3];
+    auto inputContext = std::make_shared<CoreAudioInputContext>();
+    inputContext->endpoint = endpoint;
 
     auto outputCallback = [](void *inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer) -> void {
         auto endpoint = reinterpret_cast<QIODevice *>(inUserData);
@@ -293,12 +302,14 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
     auto inputCallback = [](void *inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer,
     const AudioTimeStamp *timestamp, UInt32, const AudioStreamPacketDescription *) -> void {
 
-        auto endpoint = reinterpret_cast<QIODevice *>(inUserData);
+        auto *context = static_cast<CoreAudioInputContext *>(inUserData);
+        auto *endpoint = context->endpoint;
         if (endpoint && endpoint->isWritable())
         {
             const auto *bytes = reinterpret_cast<const char *>(inBuffer->mAudioData);
             if (auto *input = qobject_cast<InputDevice *>(endpoint))
-                input->writePacket(bytes, inBuffer->mAudioDataByteSize, coreAudioInputTiming(timestamp));
+                input->writePacket(bytes, inBuffer->mAudioDataByteSize,
+                    context->clock.map(timestamp, CoreAudioUtcClock::observe()));
             else
                 endpoint->write(bytes, inBuffer->mAudioDataByteSize);
             checkStatus(AudioQueueEnqueueBuffer(queue, inBuffer, 0, NULL), "AudioQueueEnqueueBuffer", {noErr, kAudioQueueErr_EnqueueDuringReset});
@@ -319,7 +330,7 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
         if (endpoint->openMode() == QIODevice::NotOpen) {
             endpoint->open(QIODevice::WriteOnly);
         }
-        checkCall(AudioQueueNewInput(&streamFormat, inputCallback, endpoint, NULL, NULL, 0, &queue),
+        checkCall(AudioQueueNewInput(&streamFormat, inputCallback, inputContext.get(), NULL, NULL, 0, &queue),
                   nullptr,
                   "AudioQueueNewInput");
         break;
@@ -350,9 +361,10 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
     }
 
     for (int i = 0; i < 3; i++) {
-        checkCall(AudioQueueAllocateBuffer(queue, bufferSize, &buffers[i]),
-                  nullptr,
-                  "AudioQueueAllocateBuffer");
+        if (!checkStatus(AudioQueueAllocateBuffer(queue, bufferSize, &buffers[i]), "AudioQueueAllocateBuffer")) {
+            AudioQueueDispose(queue, true);
+            return nullptr;
+        }
         buffers[i]->mAudioDataByteSize = bufferSize;
         switch (mode) {
 
@@ -376,7 +388,7 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
 
     auto stream = new Stream(format);
     stream->setDepth(std::size(buffers));
-    connect(stream, &Stream::closeMe, this, [queue, stream, endpoint]() {
+    connect(stream, &Stream::closeMe, this, [queue, stream, endpoint, inputContext]() {
         if (endpoint) {
             endpoint->close();
         }

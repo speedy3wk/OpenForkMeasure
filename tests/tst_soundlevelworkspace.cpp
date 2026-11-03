@@ -76,6 +76,39 @@ class SoundLevelWorkspaceTest : public QObject
     Q_OBJECT
 
 private slots:
+    void changingProfilesAndLocationsPreservesExistingPreparations()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        QVERIFY(!addPreparedSession(workspace).isEmpty());
+        const auto original = workspace.sessions().first().toMap();
+        const auto job = workspace.jobs().first().toMap();
+        const auto jobId = job.value("id").toString();
+        const auto pointId = job.value("points").toList().first().toMap().value("id").toString();
+        QVERIFY(!workspace.updateJobProfile(jobId, "audience-de"));
+        QVERIFY(workspace.updateJobProfile(jobId, "din15905-5-2022"));
+        QVERIFY(!workspace.prepareSession(jobId, "Missing locations", "Operator"));
+        QVariantMap location{
+            {"measurementLocation", "Front row"}, {"referenceLocationA", "Front row"},
+            {"referenceLocationC", "Front row"}, {"method", "direct"},
+            {"correctionADb", 0.0}, {"correctionCDb", 0.0}};
+        QVERIFY(workspace.updateAudienceLocation(jobId, pointId, location));
+        QVERIFY(workspace.prepareSession(jobId, "Audience measurement", "Operator"));
+        QCOMPARE(workspace.sessions().first().toMap().value("profile"), original.value("profile"));
+        QCOMPARE(workspace.sessions().first().toMap().value("points"), original.value("points"));
+        auto current = workspace.sessions().last().toMap();
+        QCOMPARE(current.value("profile").toMap().value("id").toString(), "din15905-5-2022");
+        const auto frozenPoints = current.value("points");
+        location["method"] = "transfer";
+        location["referenceLocationA"] = "At main PA";
+        location["correctionADb"] = 2.0;
+        QVERIFY(!workspace.updateAudienceLocation(jobId, pointId, location));
+        location["evidence"] = "Comparison measurement";
+        QVERIFY(workspace.updateAudienceLocation(jobId, pointId, location));
+        QCOMPARE(workspace.sessions().last().toMap().value("points"), frozenPoints);
+    }
+
     void customAssessmentIsValidatedAndFrozen()
     {
         QTemporaryDir directory;
@@ -462,14 +495,16 @@ private slots:
         QCOMPARE(retained, record);
     }
 
-    void profilesAreExplicitlyUnvalidated()
+    void onlyImplementedProfilesAreSelectable()
     {
         soundlevel::Workspace workspace("unused.sqlite");
-        QCOMPARE(workspace.profiles().size(), 4);
+        QVERIFY(workspace.profiles().size() >= 2);
         for (const auto &entry : workspace.profiles()) {
             const auto profile = entry.toMap();
-            QCOMPARE(profile.value("validation").toString(), "reference-only");
-            QCOMPARE(profile.value("revision").toInt(), 2);
+            QVERIFY(profile.value("id") != "audience-de");
+            QVERIFY(profile.value("id") != "immission-de");
+            QVERIFY(profile.value("id") != "occupational-eu");
+            QVERIFY(profile.value("revision").toInt() == 3 || profile.value("id") == "custom");
             QVERIFY(!profile.contains("limit"));
         }
     }
@@ -486,7 +521,7 @@ private slots:
             QVERIFY(workspace.initialize());
             QVERIFY(workspace.ready());
             QVERIFY(workspace.jobs().isEmpty());
-            QVERIFY(workspace.createJob("  Festival  ", "audience-de"));
+            QVERIFY(workspace.createJob("  Festival  ", "din15905-5-2022"));
             const auto job = workspace.jobs().first().toMap();
             QCOMPARE(job.value("name").toString(), "Festival");
             jobId = job.value("id").toString();
@@ -501,8 +536,8 @@ private slots:
             QVERIFY(workspace.initialize());
             const auto job = workspace.jobs().first().toMap();
             QCOMPARE(job.value("id").toString(), jobId);
-            QCOMPARE(job.value("profile").toMap().value("id").toString(), "audience-de");
-            QCOMPARE(job.value("profile").toMap().value("validation").toString(), "reference-only");
+            QCOMPARE(job.value("profile").toMap().value("id").toString(), "din15905-5-2022");
+            QCOMPARE(job.value("profile").toMap().value("revision").toInt(), 3);
             const auto point = job.value("points").toList().first().toMap();
             QCOMPARE(point.value("name").toString(), "Front of house");
             QCOMPARE(QUuid(point.value("sourceId").toString()), QUuid(sourceId));

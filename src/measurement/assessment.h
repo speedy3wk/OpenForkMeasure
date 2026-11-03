@@ -8,7 +8,7 @@
 namespace soundlevel::Assessment {
 
 // Inline so profile discovery does not require the evaluation engine to be linked.
-inline QJsonArray profileCatalog()
+inline QJsonArray legacyProfileCatalog()
 {
     const QString euSource = QStringLiteral("https://eur-lex.europa.eu/eli/dir/2003/10/oj");
     const auto profile = [](const QString &id, const QString &name, const QString &scope,
@@ -51,8 +51,11 @@ inline QJsonArray profileCatalog()
     };
 }
 
+QJsonArray profileCatalog();
+
 // Empty means the supported profile schema and saved rules are valid.
 QString validateProfile(const QJsonObject &profile);
+QString validateAudienceLocation(const QJsonObject &location);
 QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points);
 
 } // namespace soundlevel::Assessment

@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/measurement/profiles">
+        <file alias="catalog.json">catalog.json</file>
+    </qresource>
+</RCC>

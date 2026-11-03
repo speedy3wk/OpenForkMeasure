@@ -1,10 +1,15 @@
 #include "assessment.h"
 
 #include <QSet>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonParseError>
 #include <limits>
 
 namespace soundlevel::Assessment {
 namespace {
+
+QJsonArray embeddedProfiles();
 
 const QSet<QString> metrics{
     "leqADb", "leqCDb", "leqZDb", "sampledPeakCDb", "fastMaximumADb",
@@ -68,10 +73,19 @@ QJsonObject measuredMetrics(const QJsonObject &point, bool usable)
 QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rules)
 {
     custom = profile.value("id").toString() == "custom";
+    if (profile.value("revision").toDouble() >= 3) {
+        for (const auto &entry : embeddedProfiles()) {
+            if (entry.toObject() == profile) {
+                rules = profile.value("assessmentRules").toArray();
+                return {};
+            }
+        }
+        return "The selected measurement procedure does not match a supported profile revision.";
+    }
     if (!profile.value("revision").isDouble() || profile.value("revision").toDouble() != 2.0)
         return "Unknown or missing profile revision.";
     QJsonObject known;
-    for (const auto &entry : profileCatalog()) {
+    for (const auto &entry : legacyProfileCatalog()) {
         if (entry.toObject().value("id") == profile.value("id")) {
             known = entry.toObject();
             break;
@@ -110,7 +124,168 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
     return {};
 }
 
+QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &points)
+{
+    QJsonArray results;
+    bool unknown = points.isEmpty();
+    bool over = false;
+    bool warning = false;
+    for (const auto &entry : points) {
+        const auto point = entry.toObject();
+        const auto problem = evidenceProblem(point);
+        const auto corrections = point.value("audienceLocation").toObject();
+        QJsonArray comparisons;
+        bool pointUnknown = !problem.isEmpty();
+        bool pointOver = false;
+        bool pointWarning = false;
+        for (const auto &ruleValue : profile.value("assessmentRules").toArray()) {
+            auto rule = ruleValue.toObject();
+            const auto metric = rule.value("metric").toString();
+            const auto window = point.value("profileLevels").toObject().value(metric).toObject();
+            const bool windowMetric = !window.isEmpty();
+            const auto observed = windowMetric ? window.value("maximumDb") : point.value(metric);
+            const auto current = windowMetric ? window.value("currentDb") : observed;
+            const auto curve = rule.value("correction").toString();
+            const auto correctionValue = corrections.value("correction" + curve + "Db");
+            const auto locationProblem = validateAudienceLocation(corrections);
+            QString reason = problem;
+            double value = 0;
+            if (reason.isEmpty())
+                reason = locationProblem;
+            if (reason.isEmpty() && (windowMetric && !window.value("valid").toBool()))
+                reason = "The measurement window has incomplete or uncertain input.";
+            if (reason.isEmpty() && !level(observed, value))
+                reason = "Waiting for valid measured levels.";
+            rule["observedDb"] = QJsonValue::Null;
+            rule["currentDb"] = QJsonValue::Null;
+            rule["correctionDb"] = correctionValue;
+            rule["status"] = "not-assessable";
+            rule["profileRevision"] = profile.value("revision");
+            rule["profileSource"] = profile.value("source");
+            if (reason.isEmpty()) {
+                value += correctionValue.toDouble();
+                rule["observedDb"] = jsonLevel(value);
+                double currentDb;
+                if (level(current, currentDb))
+                    rule["currentDb"] = jsonLevel(currentDb + correctionValue.toDouble());
+                const bool exceeded = value > rule.value("limitDb").toDouble();
+                const bool nearLimit = rule.value("warningDb").isDouble() &&
+                    value >= rule.value("warningDb").toDouble();
+                rule["status"] = exceeded ? "over-limit" : nearLimit ? "warning" : "under-limit";
+                pointOver |= exceeded;
+                pointWarning |= nearLimit;
+            } else {
+                rule["reason"] = reason;
+                pointUnknown = true;
+                double completedDb;
+                if (windowMetric && locationProblem.isEmpty() &&
+                    level(window.value("maximumCompleteDb"), completedDb) &&
+                    completedDb + correctionValue.toDouble() > rule.value("limitDb").toDouble()) {
+                    rule["observedDb"] = jsonLevel(completedDb + correctionValue.toDouble());
+                    rule["status"] = "over-limit";
+                    rule["reason"] = "An earlier complete interval exceeded the limit. " + reason;
+                    pointOver = true;
+                }
+            }
+            if (windowMetric) {
+                rule["window"] = window;
+                rule["coverageNote"] = "Start/end partial windows use observed samples only; no unrecorded exposure is inferred.";
+            }
+            comparisons.append(rule);
+        }
+        results.append(QJsonObject{
+            {"id", point.value("id")},
+            {"status", pointOver ? "over-limit" : pointUnknown ? "not-assessable" :
+                       pointWarning ? "warning" : "under-limit"},
+            {"rules", comparisons}, {"metrics", measuredMetrics(point, problem.isEmpty())},
+            {"audienceLocation", corrections},
+            {"reason", problem}});
+        unknown |= pointUnknown;
+        over |= pointOver;
+        warning |= pointWarning;
+    }
+    return {{"profile", profile}, {"points", results},
+        {"status", over ? "over-limit" : unknown ? "not-assessable" : warning ? "warning" : "under-limit"},
+        {"incompleteEvidence", unknown},
+        {"scope", "Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately."},
+        {"durationBasis", "Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage."}};
+}
+
 } // namespace
+
+namespace {
+
+QJsonArray embeddedProfiles()
+{
+    static const QJsonArray catalog = [] {
+        QFile file(QStringLiteral(":/measurement/profiles/catalog.json"));
+        if (!file.open(QIODevice::ReadOnly))
+            qFatal("Cannot open the measurement profile catalog.");
+        QJsonParseError error;
+        const auto document = QJsonDocument::fromJson(file.readAll(), &error);
+        if (error.error != QJsonParseError::NoError || !document.isArray())
+            qFatal("The measurement profile catalog is invalid JSON.");
+        auto result = document.array();
+        QSet<QString> ids;
+        for (const auto &entry : result) {
+            const auto p = entry.toObject();
+            const auto id = p.value("id").toString();
+            const auto revision = p.value("revision").toDouble();
+            const auto key = id + "/" + QString::number(revision);
+            if (id.isEmpty() || ids.contains(key) || !p.value("revision").isDouble() ||
+                revision < 3 || revision > 100000 || std::floor(revision) != revision ||
+                p.value("kind") != "audience" || p.value("name").toString().isEmpty() ||
+                p.value("source").toString().isEmpty() || p.value("assessmentRules").toArray().isEmpty())
+                qFatal("The measurement profile catalog contains an invalid procedure.");
+            ids.insert(key);
+            QSet<QString> ruleIds;
+            const QSet<QString> supported{"clock30mA", "clock30mC", "lcpeakInterpolatedEstimateDb"};
+            for (const auto &value : p.value("assessmentRules").toArray()) {
+                const auto rule = value.toObject();
+                const auto ruleId = rule.value("id").toString();
+                const auto curve = rule.value("correction").toString();
+                if (ruleId.isEmpty() || ruleIds.contains(ruleId) ||
+                    !supported.contains(rule.value("metric").toString()) ||
+                    !rule.value("limitDb").isDouble() || !std::isfinite(rule.value("limitDb").toDouble()) ||
+                    rule.value("comparison") != "less-or-equal" || (curve != "A" && curve != "C") ||
+                    (rule.value("metric") == "clock30mA" ? curve != "A" : curve != "C") ||
+                    (rule.contains("warningDb") && (!rule.value("warningDb").isDouble() ||
+                        !std::isfinite(rule.value("warningDb").toDouble()) ||
+                        rule.value("warningDb").toDouble() > rule.value("limitDb").toDouble())) ||
+                    rule.value("label").toString().isEmpty() || rule.value("unit").toString().isEmpty())
+                    qFatal("The measurement profile catalog contains an invalid rule.");
+                ruleIds.insert(ruleId);
+            }
+        }
+        for (const auto &entry : legacyProfileCatalog())
+            if (entry.toObject().value("id") == "custom")
+                result.append(entry);
+        return result;
+    }();
+    return catalog;
+}
+
+} // namespace
+
+QJsonArray profileCatalog()
+{
+    QJsonArray result;
+    for (const auto &entry : embeddedProfiles()) {
+        const auto candidate = entry.toObject();
+        qsizetype existing = -1;
+        for (qsizetype i = 0; i < result.size(); ++i)
+            if (result.at(i).toObject().value("id") == candidate.value("id")) {
+                existing = i;
+                break;
+            }
+        if (existing < 0)
+            result.append(candidate);
+        else if (result.at(existing).toObject().value("revision").toDouble() <
+                 candidate.value("revision").toDouble())
+            result[existing] = candidate;
+    }
+    return result;
+}
 
 QString validateProfile(const QJsonObject &profile)
 {
@@ -119,11 +294,36 @@ QString validateProfile(const QJsonObject &profile)
     return profileProblem(profile, custom, rules);
 }
 
+QString validateAudienceLocation(const QJsonObject &location)
+{
+    for (const auto *key : {"measurementLocation", "referenceLocationA", "referenceLocationC", "method"})
+        if (location.value(key).toString().trimmed().isEmpty())
+            return "Document the microphone location, audience reference locations and correction method.";
+    for (const auto *key : {"correctionADb", "correctionCDb"}) {
+        const auto value = location.value(key);
+        if (!value.isDouble() || !std::isfinite(value.toDouble()) || std::abs(value.toDouble()) > 60)
+            return "Audience transfer corrections must be finite numbers between -60 and +60 dB.";
+    }
+    if (location.value("method") != "direct" && location.value("method") != "transfer")
+        return "Select a direct measurement or a documented transfer correction.";
+    if (location.value("method") == "direct") {
+        if (location.value("correctionADb").toDouble() != 0 || location.value("correctionCDb").toDouble() != 0 ||
+            location.value("referenceLocationA") != location.value("measurementLocation") ||
+            location.value("referenceLocationC") != location.value("measurementLocation"))
+            return "Direct measurements require coincident microphone and audience locations with zero correction.";
+    } else if (location.value("evidence").toString().trimmed().isEmpty()) {
+        return "Describe how the A/C transfer corrections were determined.";
+    }
+    return {};
+}
+
 QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
 {
     bool custom = false;
     QJsonArray rules;
     const auto problem = profileProblem(profile, custom, rules);
+    if (problem.isEmpty() && profile.value("revision").toDouble() >= 3)
+        return evaluateAudience(profile, points);
     QJsonArray results;
     bool anyUnknown = points.isEmpty() || !problem.isEmpty();
     bool anyOver = false;

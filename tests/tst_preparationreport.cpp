@@ -81,6 +81,93 @@ class PreparationReportTest : public QObject
     Q_OBJECT
 
 private slots:
+    void recordedReportOverviewAndTimeline_data()
+    {
+        QTest::addColumn<QString>("language");
+        QTest::newRow("english") << QString("en");
+        QTest::newRow("german") << QString("de");
+    }
+
+    void recordedReportOverviewAndTimeline()
+    {
+        QFETCH(QString, language);
+        QJsonArray rows;
+        for (int i = 0; i < 12; ++i)
+            rows.append(QJsonObject{{"startSeconds", i * 10}, {"endSeconds", (i + 1) * 10},
+                {"inputClean", i != 5}, {"leqADb", i == 5 ? QJsonValue() : QJsonValue(90 + i % 4)},
+                {"leqCDb", 100.0}, {"lcpeakInterpolatedEstimateDb", 120.0}});
+        const QJsonObject data{{"id", "point-1"}, {"leqADb", 91.2}, {"leqCDb", 100.0}, {"leqZDb", 101.0},
+            {"durationSeconds", 120.0}, {"missingSamples", "0"}, {"clippedSamples", "0"},
+            {"invalidSamples", "0"}, {"uncertainIntervals", "0"},
+            {"lcpeakInterpolatedEstimateDb", 120.0}, {"sampleRate", 48000}, {"pascalsPerFullScale", 1.0},
+            {"halfHourLeqA", QJsonArray{
+                QJsonObject{{"startLocal", "13:00"}, {"endLocal", "13:30"}, {"recordedSamples", "5760000"},
+                    {"expectedSamples", "86400000"}, {"complete", false}, {"leqADb", QJsonValue()}},
+                QJsonObject{{"startLocal", "13:30"}, {"endLocal", "14:00"}, {"recordedSamples", "86400000"},
+                    {"expectedSamples", "86400000"}, {"complete", true}, {"leqADb", "-inf"}}}}};
+        const QJsonObject profile{{"name", "Audience test"}, {"kind", "audience"}, {"revision", 3},
+            {"source", "Fixture source"}, {"scope", "Audience test scope"}};
+        const QJsonObject location{{"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"},
+            {"referenceLocationC", "At subwoofer"}, {"correctionADb", 3.5}, {"correctionCDb", -2.0},
+            {"method", "transfer"}, {"evidence", "Comparison measurement"}};
+        const QJsonObject point{{"id", "point-1"}, {"snapshot", QJsonObject{{"name", "FOH <literal>"},
+            {"chain", QJsonObject{{"microphone", "Test mic"}, {"interface", "Test interface"},
+                {"calibrator", "Test calibrator"}, {"audienceLocation", location},
+                {"sourceSnapshot", QJsonObject{{"secretTestKey", "Not for PDF"}}}}}}}};
+        const QJsonObject assessment{{"status", "over-limit"}, {"points", QJsonArray{QJsonObject{
+            {"id", "point-1"}, {"rules", QJsonArray{QJsonObject{{"metric", "clock30mA"},
+                {"observedDb", 100.2}, {"limitDb", 99}, {"unit", "dB(A)"}, {"status", "over-limit"}}}}}}}};
+        const QJsonObject snapshot{{"language", language}, {"reportId", "report-test"},
+            {"createdUtc", "2026-11-03T12:00:00.000Z"}, {"measurementDataAvailable", true},
+            {"job", QJsonObject{{"name", "Event summary"}}},
+            {"session", QJsonObject{{"id", "session-test"}, {"name", "Evening show"}, {"operatorName", "Operator"},
+                {"profile", profile}, {"points", QJsonArray{point}}, {"profileAssessment", assessment},
+                {"recordingEvidence", QJsonObject{{"startedUtc", "2026-11-03T10:00:00.000Z"},
+                    {"endedUtc", "2026-11-03T10:02:00.000Z"}, {"points", QJsonArray{data}}}}}},
+            {"reportTimelines", QJsonArray{QJsonObject{{"id", "point-1"}, {"available", true},
+                {"bucketSeconds", 10}, {"rows", rows}}}},
+            {"journal", QJsonArray{QJsonObject{{"payload", QJsonObject{{"rawPayload", "Not for PDF"}}}}}}};
+        QString html, error;
+        QVERIFY2(soundlevel::preparationReportHtml(snapshot, "fixture-sha256", html, error), qPrintable(error));
+        QVERIFY(html.contains(language == "de" ? "GRENZWERT UEBERSCHRITTEN" : "LIMIT EXCEEDED"));
+        QVERIFY(html.indexOf("Event summary") < html.indexOf("FOH &lt;literal&gt;"));
+        QVERIFY(html.indexOf(language == "de" ? "Messuebersicht" : "Measurement overview") <
+                html.indexOf(language == "de" ? "Kalibrator-Funktionspruefungen" : "Calibrator checks"));
+        QVERIFY(html.contains("data:image/png;base64,"));
+        QVERIFY(html.contains(language == "de" ? "Luecken" : "Gaps"));
+        QVERIFY(html.contains(language == "de" ? "118,0" : "118.0"));
+        QVERIFY(html.contains(language == "de" ? "120,0 / 1.800,0 s" : "120.0 / 1,800.0 s"));
+        QVERIFY(html.contains(language == "de" ? "Teilintervall oder unsichere Daten" : "Partial or uncertain interval"));
+        QVERIFY(html.contains(language == "de" ? "<td>Vollstaendig</td>" : "<td>Complete</td>"));
+        QVERIFY(!html.contains("secretTestKey"));
+        QVERIFY(!html.contains("rawPayload"));
+        QVERIFY(html.contains("fixture-sha256"));
+        QByteArray pdf;
+        QBuffer buffer(&pdf);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        int pages = 0;
+        QVERIFY2(soundlevel::writePreparationPdf(buffer, snapshot, "fixture-sha256", pages, error), qPrintable(error));
+        QVERIFY(pages >= 3);
+        QVERIFY(pages <= 6);
+        QVERIFY(pdf.startsWith("%PDF-"));
+        const auto output = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");
+        if (!output.isEmpty()) {
+            QFile file(QDir(output).filePath("recorded-report-" + language + ".pdf"));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(pdf), pdf.size());
+        }
+        auto silent = snapshot;
+        auto timeline = silent.value("reportTimelines").toArray().first().toObject();
+        timeline.insert("rows", QJsonArray{QJsonObject{{"startSeconds", 0}, {"endSeconds", 10},
+            {"inputClean", true}, {"leqADb", "-inf"}, {"leqCDb", "-inf"},
+            {"lcpeakInterpolatedEstimateDb", "-inf"}}});
+        silent.insert("reportTimelines", QJsonArray{timeline});
+        QVERIFY2(soundlevel::preparationReportHtml(silent, {}, html, error), qPrintable(error));
+        QVERIFY(!html.contains("data:image/png;base64,"));
+        QVERIFY(html.contains(language == "de" ? "Keine endlichen Pegel" : "No finite levels to plot"));
+        QVERIFY(html.contains("<td>-inf</td>"));
+    }
+
     void missingTemplatesFailExplicitly()
     {
         setTemplatesEnabled(false);
@@ -266,10 +353,11 @@ private slots:
         QTextDocument document;
         document.setHtml(html);
         const auto plain = document.toPlainText();
-        QVERIFY(plain.contains("Reading (dB): unavailable"));
-        QVERIFY(plain.contains("Stability range (dB): unavailable"));
+        QVERIFY(plain.contains("Reading dB"));
+        QVERIFY(plain.contains("Range dB"));
+        QVERIFY(plain.count("unavailable") >= 2);
         QVERIFY(plain.contains("Clipped samples: 1"));
-        QVERIFY(plain.contains("Captured Z observation"));
+        QVERIFY(plain.contains("Automatic capture"));
         QVERIFY(plain.contains(preview.value("digest").toString()));
     }
 
@@ -287,8 +375,10 @@ private slots:
         QString html, error;
         QVERIFY(soundlevel::preparationReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), html, error));
         QVERIFY(html.contains("Pre-check: missing"));
-        QVERIFY(html.contains("Cancelled / not recording"));
+        QVERIFY(html.contains("Cancelled / no recording"));
         QVERIFY(html.contains("Cancelled &lt;test&gt;"));
+        QVERIFY(snapshot.value("journal").toArray().size() > 0);
+        QVERIFY(!html.contains("Original event payload"));
     }
 
     void invalidExports_data()

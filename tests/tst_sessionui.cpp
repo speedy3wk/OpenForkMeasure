@@ -258,6 +258,106 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void editingProfilesAndAudienceLocations()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        QVERIFY(workspace.initialize());
+        const QVariantMap extraRule{{"id", "extra-slow"}, {"metric", "slowMaximumADb"},
+            {"limitDb", 110}, {"comparison", "less-or-equal"}};
+        QVERIFY(workspace.createJob("Profile editing", "custom", {extraRule}, "Operator policy"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
+            {{"microphone", "Test mic"}, {"interface", "Test interface"},
+             {"calibrator", "Test calibrator"}, {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
+        engine.rootContext()->setContextProperty("measurementWorker", &worker);
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        engine.rootContext()->setContextProperty("sourceList", QVariant());
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        engine.load(QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->show();
+        const auto find = [&](const char *name) { return window->findChild<QObject *>(name); };
+        auto *edit = find("editMeasurementProfile");
+        QVERIFY(edit);
+        QVERIFY(QMetaObject::invokeMethod(edit, "clicked"));
+        QTRY_VERIFY(find("newMeasurementJobDialog")->property("visible").toBool());
+        QVERIFY(find("customLeqAThreshold")->setProperty("text", "95"));
+        QVERIFY(QMetaObject::invokeMethod(find("createMeasurementJob"), "clicked"));
+        QTRY_VERIFY(!find("newMeasurementJobDialog")->property("visible").toBool());
+        auto savedProfile = workspace.jobs().first().toMap().value("profile").toMap();
+        QCOMPARE(savedProfile.value("assessmentRules").toList().size(), 2);
+        QCOMPARE(savedProfile.value("assessmentRules").toList().first().toMap(), extraRule);
+        QVERIFY(QMetaObject::invokeMethod(edit, "clicked"));
+        const auto profiles = workspace.profiles();
+        int dinIndex = -1;
+        for (int i = 0; i < profiles.size(); ++i)
+            if (profiles[i].toMap().value("id").toString() == "din15905-5-2022")
+                dinIndex = i;
+        QVERIFY(dinIndex >= 0);
+        QVERIFY(find("measurementJobProfile")->setProperty("currentIndex", dinIndex));
+        QVERIFY(QMetaObject::invokeMethod(find("createMeasurementJob"), "clicked"));
+        QTRY_VERIFY(!find("newMeasurementJobDialog")->property("visible").toBool());
+        QCOMPARE(workspace.jobs().first().toMap().value("profile").toMap().value("id").toString(),
+                 "din15905-5-2022");
+        QTRY_VERIFY(findVisual(window->contentItem(), "editAudienceLocations", true));
+        auto *locations = findVisual(window->contentItem(), "editAudienceLocations", true);
+        QVERIFY(QMetaObject::invokeMethod(locations, "clicked"));
+        QTRY_VERIFY(find("audiencePointDialog")->property("visible").toBool());
+        QVERIFY(!find("saveAudienceLocations")->property("enabled").toBool());
+        QVERIFY(find("audienceMicrophoneLocation")->setProperty("text", "Audience front"));
+        QTRY_VERIFY(find("saveAudienceLocations")->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("saveAudienceLocations"), "clicked"));
+        QTRY_VERIFY(!find("audiencePointDialog")->property("visible").toBool());
+        const auto location = [&] {
+            return workspace.jobs().first().toMap().value("points").toList().first().toMap()
+                .value("chain").toMap().value("audienceLocation").toMap();
+        };
+        QCOMPARE(location().value("referenceLocationA").toString(), "Audience front");
+        QCOMPARE(location().value("referenceLocationC").toString(), "Audience front");
+        QCOMPARE(location().value("correctionADb").toDouble(), 0.0);
+        locations = findVisual(window->contentItem(), "editAudienceLocations", true);
+        QVERIFY(locations);
+        QVERIFY(QMetaObject::invokeMethod(locations, "clicked"));
+        QTRY_VERIFY(find("audiencePointDialog")->property("visible").toBool());
+        QVERIFY(find("audienceCorrectionMethod")->setProperty("currentIndex", 1));
+        QVERIFY(find("audienceMicrophoneLocation")->setProperty("text", "FOH"));
+        QVERIFY(find("audienceReferenceA")->setProperty("text", "Front row"));
+        QVERIFY(find("audienceReferenceC")->setProperty("text", "At subwoofer"));
+        QVERIFY(find("audienceCorrectionA")->setProperty("text", "3.5"));
+        QVERIFY(find("audienceCorrectionC")->setProperty("text", "-2"));
+        QVERIFY(!find("saveAudienceLocations")->property("enabled").toBool());
+        QVERIFY(find("audienceCorrectionEvidence")->setProperty("text", "Transfer measurement"));
+        QTRY_VERIFY(find("saveAudienceLocations")->property("enabled").toBool());
+        auto *scroll = find("audiencePointScroll");
+        auto *flickable = qvariant_cast<QObject *>(scroll->property("contentItem"));
+        QVERIFY(flickable);
+        QTRY_VERIFY(scroll->property("contentHeight").toDouble() >
+                    scroll->property("availableHeight").toDouble());
+        QTest::qWait(350);
+        QVERIFY(flickable->setProperty("contentY", qMax(0.0, scroll->property("contentHeight").toDouble() -
+            scroll->property("availableHeight").toDouble())));
+        QTest::qWait(100);
+        auto *save = qobject_cast<QQuickItem *>(find("saveAudienceLocations"));
+        QVERIFY(save);
+        const auto bottom = save->mapToScene(QPointF(0, save->height())).y();
+        QVERIFY2(bottom <= window->height(), qPrintable(QString("Button bottom %1; window %2; content %3; available %4; position %5")
+            .arg(bottom).arg(window->height()).arg(scroll->property("contentHeight").toDouble())
+            .arg(scroll->property("availableHeight").toDouble()).arg(flickable->property("contentY").toDouble())));
+        QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+        QTRY_VERIFY(!find("audiencePointDialog")->property("visible").toBool());
+        QCOMPARE(location().value("correctionADb").toDouble(), 3.5);
+        QCOMPARE(location().value("correctionCDb").toDouble(), -2.0);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void displayingGainDoesNotRoundAcousticAdjustment()
     {
         QTemporaryDir directory;
@@ -350,6 +450,87 @@ private slots:
         QVERIFY(panel->property("inputProblem").toBool());
     }
 
+    void displayingProfileLevels_data()
+    {
+        QTest::addColumn<int>("width");
+        QTest::addColumn<bool>("dark");
+        for (int width : {300, 760})
+            for (bool dark : {false, true})
+                QTest::newRow(qPrintable(QString("%1-%2").arg(width).arg(dark))) << width << dark;
+    }
+
+    void displayingProfileLevels()
+    {
+        QFETCH(int, width);
+        QFETCH(bool, dark);
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("testDark", dark);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Window
+            import QtQuick.Controls.Material
+            import "." as Measurement
+            Window {
+                Material.theme: testDark ? Material.Dark : Material.Light
+                Measurement.LiveLevels {
+                    objectName: "profilePanel"
+                    width: parent.width
+                    pointName: "Audience"
+                    point: ({droppedFrames: "0", invalidSamples: "0", clippedSamples: "0", fastCDb: 91.23})
+                    profileRules: [{
+                        label: "LAeq 30 min", currentDb: 98.7, observedDb: 99.1,
+                        status: "over-limit", limitDb: 99, unit: 'dB(A)', correctionDb: 3.5,
+                        window: {currentObservedSeconds: 30,
+                            currentStartUtc: "2026-11-03T08:00:00Z",
+                            currentEndUtc: "2026-11-03T08:30:00Z"}
+                    }, {
+                        label: "LC peak estimate", metric: "lcpeakInterpolatedEstimateDb",
+                        currentDb: 120, observedDb: 120, status: "under-limit",
+                        limitDb: 135, unit: 'dB(C)', correctionDb: 0
+                    }]
+                }
+            }
+        )", QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("ProfileLevelsTest.qml")));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(object.get());
+        QVERIFY(window);
+        window->resize(width, 1200);
+        window->show();
+        QTest::qWait(100);
+        auto *panel = object->findChild<QQuickItem *>("profilePanel");
+        QVERIFY(panel);
+        auto *value = qobject_cast<QQuickItem *>(findVisual(panel, "profileMetricValue"));
+        QVERIFY(value);
+        QCOMPARE(value->property("text").toString(), "98.7");
+        QVERIFY(value->width() <= width);
+        QVERIFY(value->property("contentWidth").toDouble() <= value->width() + 1);
+        QVERIFY(value->property("opacity").toDouble() < 1);
+        auto *microphonePeak = qobject_cast<QQuickItem *>(findVisual(panel, "microphonePeakMetric"));
+        QVERIFY(microphonePeak);
+        QVERIFY(!microphonePeak->isVisible());
+        auto *cFast = qobject_cast<QQuickItem *>(findVisual(panel, "currentCFastMetric", true));
+        QVERIFY(cFast);
+        QCOMPARE(findVisual(cFast, "liveMetricCaption")->property("text").toString(), "LC Fast");
+        QCOMPARE(findVisual(cFast, "liveMetricValue")->property("text").toString(), "91.2");
+        auto updatedPoint = panel->property("point").toMap();
+        updatedPoint["fastCDb"] = 93.56;
+        QVERIFY(panel->setProperty("point", updatedPoint));
+        QCOMPARE(findVisual(cFast, "liveMetricValue")->property("text").toString(), "93.6");
+        QVERIFY(panel->setProperty("current", true));
+        QCOMPARE(value->property("opacity").toDouble(), 1.0);
+        const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (!screenshotDirectory.isEmpty())
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("profile-levels-%1-%2.png").arg(width).arg(dark))));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void sharedCompanionControls_data()
     {
         QTest::addColumn<QString>("theme");
@@ -430,11 +611,13 @@ private slots:
         QTest::addColumn<QString>("theme");
         QTest::addColumn<int>("windowWidth");
         QTest::addColumn<int>("fontPixelSize");
-        QTest::newRow("light") << QString("Light") << 760 << 0;
-        QTest::newRow("dark") << QString("Dark") << 760 << 0;
-        QTest::newRow("narrow") << QString("Light") << 400 << 0;
-        QTest::newRow("large-font") << QString("Light") << 400 << 28;
-        QTest::newRow("very-large-font") << QString("Light") << 400 << 48;
+        QTest::addColumn<bool>("audience");
+        QTest::newRow("light") << QString("Light") << 760 << 0 << false;
+        QTest::newRow("dark") << QString("Dark") << 760 << 0 << false;
+        QTest::newRow("narrow") << QString("Light") << 400 << 0 << false;
+        QTest::newRow("large-font") << QString("Light") << 400 << 28 << false;
+        QTest::newRow("very-large-font") << QString("Light") << 400 << 48 << false;
+        QTest::newRow("din-audience") << QString("Light") << 1100 << 0 << true;
     }
 
     void preparingAndDocumentingAnExternalCheck()
@@ -442,6 +625,7 @@ private slots:
         QFETCH(QString, theme);
         QFETCH(int, windowWidth);
         QFETCH(int, fontPixelSize);
+        QFETCH(bool, audience);
         QTemporaryDir directory;
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
         soundlevel::WorkerServer server(directory.filePath("worker"));
@@ -451,10 +635,11 @@ private slots:
             timer->setInterval(5);
             endpoint->open(QIODevice::WriteOnly);
             auto nextFrame = std::make_shared<quint64>(0);
-            auto clock = std::make_shared<QElapsedTimer>();
-            clock->start();
+            QElapsedTimer clock;
+            clock.start();
+            const auto monotonicStartNs = clock.nsecsElapsed();
             const auto utcStartMs = QDateTime::currentDateTimeUtc().toMSecsSinceEpoch();
-            QObject::connect(timer, &QTimer::timeout, stream, [endpoint, nextFrame, clock, utcStartMs]() {
+            QObject::connect(timer, &QTimer::timeout, stream, [endpoint, nextFrame, monotonicStartNs, utcStartMs]() {
                 float samples[480];
                 for (int i = 0; i < 480; i += 2) {
                     samples[i] = 0.25f;
@@ -462,7 +647,7 @@ private slots:
                 }
                 const audio::InputTiming timing{
                     *nextFrame,
-                    clock->nsecsElapsed(),
+                    monotonicStartNs + qint64(*nextFrame * 1000000000 / 48000),
                     utcStartMs + qint64(*nextFrame * 1000 / 48000),
                     audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
                         audio::InputTiming::UtcTimeValid};
@@ -496,6 +681,15 @@ private slots:
                                    {{"microphone", "Mic / 123"}, {"interface", "Interface / 456"},
                                     {"calibrator", "Calibrator / 789"},
                                     {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}}}));
+        if (audience) {
+            QVERIFY(workspace.updateJobProfile(jobId, "din15905-5-2022"));
+            const auto pointId = workspace.jobs().first().toMap().value("points").toList().first().toMap()
+                .value("id").toString();
+            QVERIFY(workspace.updateAudienceLocation(jobId, pointId,
+                {{"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"},
+                 {"referenceLocationC", "At subwoofer"}, {"method", "transfer"},
+                 {"correctionADb", 3.5}, {"correctionCDb", -2.0}, {"evidence", "Comparison measurement"}}));
+        }
 
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
@@ -621,6 +815,12 @@ private slots:
         }
         QVERIFY(QMetaObject::invokeMethod(find("capturedPreCheck"), "clicked"));
         QTRY_VERIFY(find("capturedCheckDialog")->property("visible").toBool());
+        QVERIFY(!find("importAcousticArchive")->property("checked").toBool());
+        QVERIFY(!find("capturedArchivePath")->property("visible").toBool());
+        QVERIFY(!find("capturedOperator")->property("visible").toBool());
+        QVERIFY(!find("saveCapturedCheck")->property("visible").toBool());
+        QVERIFY(find("importAcousticArchive")->setProperty("checked", true));
+        QVERIFY(find("capturedArchivePath")->property("visible").toBool());
         QVERIFY(!find("saveCapturedCheck")->property("enabled").toBool());
         QVERIFY(find("capturedArchivePath")->setProperty("text", archivePath));
         QVERIFY(QMetaObject::invokeMethod(find("inspectCapturedCheck"), "clicked"));
@@ -664,6 +864,7 @@ private slots:
         QCOMPARE(allChecks.size(), 2);
         QCOMPARE(allChecks.last().toMap().value("observation").toMap().value("kind").toString(), "captured-observation");
         QVERIFY(QMetaObject::invokeMethod(find("capturedPreCheck"), "clicked"));
+        QVERIFY(find("importAcousticArchive")->setProperty("checked", true));
         QVERIFY(find("capturedArchivePath")->setProperty("text", archivePath));
         QVERIFY(QMetaObject::invokeMethod(find("inspectCapturedCheck"), "clicked"));
         QVERIFY(find("capturedArchivePath")->setProperty("text", directory.filePath("different")));
@@ -672,6 +873,8 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("capturedCheckDialog"), "close"));
         QTRY_VERIFY(!find("capturedCheckDialog")->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("capturedPreCheck"), "clicked"));
+        QVERIFY(!find("importAcousticArchive")->property("checked").toBool());
+        QVERIFY(!find("capturedArchivePath")->property("visible").toBool());
         QVERIFY(find("acousticDuration")->setProperty("value", 3));
         QVERIFY(find("startAcousticCheck")->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("startAcousticCheck"), "clicked"));
@@ -681,6 +884,8 @@ private slots:
         QTRY_VERIFY2(find("capturedCheckDialog")->property("preview").toMap().contains("digest"),
                      qPrintable(workspace.lastError() + "\n" + find("capturedPreview")->property("text").toString()));
         const auto nativePreview = find("capturedCheckDialog")->property("preview").toMap();
+        QVERIFY(find("capturedOperator")->property("visible").toBool());
+        QVERIFY(find("saveCapturedCheck")->property("visible").toBool());
         QVERIFY(nativePreview.value("stabilityAvailable").toBool());
         QVERIFY(nativePreview.value("inputComplete").toBool());
         QVERIFY(std::abs(nativePreview.value("evidence").toMap().value("leqDb").toDouble() -
@@ -808,6 +1013,18 @@ private slots:
         QVERIFY(levels.value("levelsValid").toBool());
         QVERIFY(std::abs(levels.value("leqZDb").toDouble() - 20 * std::log10(1.0 / 20e-6)) < 1e-10);
         QCOMPARE(levels.value("invalidSamples").toString(), "0");
+        QVariantMap finalProfileAssessment;
+        if (audience) {
+            QTRY_VERIFY(find("profileMetricValue"));
+            finalProfileAssessment = workspace.assessRecording(
+                workspace.sessions().first().toMap().value("id").toString(),
+                worker.recording().value("points").toList(), false);
+            const auto rules = finalProfileAssessment.value("points").toList().first().toMap().value("rules").toList();
+            QCOMPARE(rules.size(), 2);
+            QCOMPARE(rules.first().toMap().value("correctionDb").toDouble(), 3.5);
+            QCOMPARE(rules.last().toMap().value("correctionDb").toDouble(), -2.0);
+            QVERIFY(rules.first().toMap().value("observedDb").isValid());
+        }
         if (!screenshotDirectory.isEmpty()) {
             QVERIFY(recordingFlickable->setProperty("contentY", 0));
             QTest::qWait(250);
@@ -869,7 +1086,18 @@ private slots:
             QCOMPARE(sealedPoint.value(key), levels.value(key));
         }
         const auto comparison = sealed.value("profileAssessment").toMap();
-        QCOMPARE(comparison.value("status").toString(), "under-limit");
+        QVERIFY2(comparison.value("status").toString() == "under-limit",
+                 qPrintable(QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(comparison)).toJson())));
+        if (audience) {
+            QCOMPARE(comparison.value("status"), finalProfileAssessment.value("status"));
+            QCOMPARE(comparison.value("points").toList().first().toMap().value("rules"),
+                     finalProfileAssessment.value("points").toList().first().toMap().value("rules"));
+            const auto summary = find("sessionAssessment")->property("text").toString();
+            QVERIFY(summary.contains("LAeq 30 min"));
+            QVERIFY(summary.contains("Below limits in the recorded data"));
+            QVERIFY(!summary.contains("clock30mA"));
+            QVERIFY(!summary.contains(sessionPointId));
+        }
         QCOMPARE(workspace.sessions().first().toMap().value("profileAssessment").toMap(), comparison);
         QVERIFY(!sealed.value("manifestSha256").toString().isEmpty());
         QVERIFY(workspace.importRecordedSession(sessionId, recordingDirectory));
@@ -881,10 +1109,10 @@ private slots:
         QString germanHtml, germanError;
         QVERIFY(soundlevel::preparationReportHtml(
             QJsonDocument::fromJson(missingPostSnapshot.readAll()).object(), {}, germanHtml, germanError));
-        QVERIFY(germanHtml.contains("Nachweis der Messaufzeichnung"));
+        QVERIFY(germanHtml.contains("Pegelprotokoll"));
         QVERIFY(germanHtml.contains("Nachpruefung: fehlt"));
-        QVERIFY(germanHtml.contains("Synchronisiertes Halb-Stunden-LAeq(A)"));
-        QVERIFY(germanHtml.contains("kein validierter LCpeak"));
+        QVERIFY(germanHtml.contains("Halb-Stunden-Raster LAeq(A)"));
+        QVERIFY(germanHtml.contains("True-Peak"));
         auto priorPost = QDateTime::fromString(sealed.value("startedUtc").toString(), Qt::ISODateWithMs);
         auto tooEarlyPost = QVariantMap{
             {"operatorName", "Too early"}, {"calibrator", "Calibrator / 789"},
@@ -957,20 +1185,66 @@ private slots:
         QVERIFY(recordedSnapshot.value("measurementDataAvailable").toBool());
         QCOMPARE(recordedSnapshot.value("session").toObject().value("recordingEvidence").toObject(),
                  QJsonObject::fromVariantMap(sealed));
+        const auto reportTimelines = recordedSnapshot.value("reportTimelines").toArray();
+        QCOMPARE(reportTimelines.size(), 1);
+        const auto reportTimeline = reportTimelines.first().toObject();
+        QVERIFY(reportTimeline.value("available").toBool());
+        QVERIFY(!reportTimeline.value("rows").toArray().isEmpty());
         QString html, renderError;
         QVERIFY(soundlevel::preparationReportHtml(recordedSnapshot, {}, html, renderError));
-        QVERIFY(html.contains("Recorded measurement evidence"));
-        QVERIFY(html.contains("Post-check / unassessed"));
+        QVERIFY(html.contains("Sound-level report"));
+        QVERIFY(html.contains("Post-check"));
         QVERIFY(html.contains("Leq dB(Z)"));
         QVERIFY(html.contains("Leq dB(A)"));
         QVERIFY(html.contains("Leq dB(C)"));
-        QVERIFY(html.contains("sampledPeakCDb"));
         QVERIFY(html.contains("C-weighted parabolic peak estimate"));
-        QVERIFY(html.contains("135 dB(C) interpolated-peak threshold"));
-        QVERIFY(html.contains("under-limit"));
-        QVERIFY(html.contains("Synthetic capture test policy"));
+        QVERIFY(!html.contains("135 dB(C) interpolated-peak threshold"));
+        QVERIFY(html.contains("Below limits in recorded data"));
+        if (audience) {
+            QVERIFY(html.contains("Applied location correction"));
+            QVERIFY(html.contains("3.5 dB(A)"));
+            QVERIFY(html.contains("-2.0 dB(C)"));
+            QVERIFY(html.contains("Measurement procedure"));
+            QVERIFY(!html.contains("Rule profile / unvalidated"));
+            QVERIFY(!html.contains("informational 99 dB threshold"));
+        } else {
+            QVERIFY(html.contains("Synthetic capture test policy"));
+        }
         QCOMPARE(recordedSnapshot.value("session").toObject().value("profileAssessment").toObject(),
                  QJsonObject::fromVariantMap(comparison));
+        if (audience) {
+            const auto offlinePath = recordingDirectory + "-offline";
+            QVERIFY(QDir().rename(recordingDirectory, offlinePath));
+            const auto offlineReport = workspace.exportRecordedReport(sessionId, QUrl::fromLocalFile(directory.path()), "en");
+            QVERIFY2(!offlineReport.isEmpty(), qPrintable(workspace.lastError()));
+            QFile offlineSnapshot(QDir(offlineReport.value("directory").toUrl().toLocalFile()).filePath("snapshot.json"));
+            QVERIFY(offlineSnapshot.open(QIODevice::ReadOnly));
+            const auto offline = QJsonDocument::fromJson(offlineSnapshot.readAll()).object();
+            QVERIFY(!offline.value("reportTimelines").toArray().first().toObject().value("available").toBool());
+            QString offlineHtml, offlineError;
+            QVERIFY(soundlevel::preparationReportHtml(offline, {}, offlineHtml, offlineError));
+            QVERIFY(offlineHtml.contains("Detailed time history unavailable"));
+            QCOMPARE(offline.value("session").toObject().value("profileAssessment"),
+                     recordedSnapshot.value("session").toObject().value("profileAssessment"));
+            QVERIFY(QDir().rename(offlinePath, recordingDirectory));
+            const auto chunkPath = QDir(recordingDirectory).filePath(
+                sessionPointId + "/00000000000000000000.ofmts");
+            QFile chunk(chunkPath);
+            QVERIFY(chunk.open(QIODevice::ReadOnly));
+            const auto original = chunk.readAll();
+            chunk.close();
+            auto damaged = original;
+            QVERIFY(damaged.size() > 100);
+            damaged[100] = char(damaged[100] ^ 1);
+            QVERIFY(chunk.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(chunk.write(damaged), damaged.size());
+            chunk.close();
+            QVERIFY(workspace.exportRecordedReport(sessionId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
+            QVERIFY(!workspace.lastError().isEmpty());
+            QVERIFY(chunk.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(chunk.write(original), original.size());
+            chunk.close();
+        }
         if (!screenshotDirectory.isEmpty()) {
             QTest::qWait(250);
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(

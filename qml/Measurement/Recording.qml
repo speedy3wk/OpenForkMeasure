@@ -43,6 +43,7 @@ Dialog {
     property var session: null
     readonly property var shortLeqChoices: [1, 5, 10, 15, 30, 60, 120]
     property var worker: null
+    readonly property var profileAssessment: monitoring && session && session.profile.kind === "audience" && recording ? measurementWorkspace.assessRecording(session.id, recording.points, current) : ({})
 
     signal reportRequested(string sessionId)
 
@@ -300,6 +301,22 @@ Dialog {
                 Label {
                     Layout.fillWidth: true
                     font.bold: true
+                    text: dialog.session ? dialog.session.profile.name : ""
+                    wrapMode: Text.WordWrap
+                }
+                Repeater {
+                    model: dialog.session ? dialog.session.profile.instructions || [] : []
+                    delegate: Label {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        text: modelData
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    font.bold: true
                     objectName: "recordingWarning"
                     text: qsTr("Technical measurement record - not a compliance assessment. Pre- and post-checks are documented separately and are not automatically accepted.")
                     wrapMode: Text.Wrap
@@ -416,6 +433,13 @@ Dialog {
                     objectName: "recordingLiveLevels"
                     point: dialog.recording && dialog.recording.points[index] ? dialog.recording.points[index] : ({})
                     pointName: dialog.pointName(point.id || "")
+                    profileRules: {
+                        const points = dialog.profileAssessment.points || [];
+                        const result = points.find(function (p) {
+                            return p.id === point.id;
+                        });
+                        return result ? result.rules : [];
+                    }
                     windowMinutes: dialog.frozenRequest.shortLeqWindowMinutes || 1
                 }
             }

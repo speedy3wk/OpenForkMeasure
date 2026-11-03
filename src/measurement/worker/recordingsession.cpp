@@ -372,11 +372,17 @@ QJsonObject RecordingSession::pointStatus() const
         const auto archivedLevels = point->archive->levelMetrics(status.finished);
         for (auto it = archivedLevels.begin(); it != archivedLevels.end(); ++it)
             observation[it.key()] = it.value();
+        const auto request = m_manifest.value("request").toObject();
+        const bool timeZoneCaptured = request.contains("measurementTimeZone");
+        const auto timeZone = QTimeZone(request.value("measurementTimeZone")
+            .toString(QString::fromUtf8(QTimeZone::systemTimeZoneId())).toUtf8());
+        QJsonObject profiles;
+        QString profileError;
+        if (point->archive->profileLevels(timeZone, profiles, profileError, timeZoneCaptured))
+            observation["profileLevels"] = profiles;
+        else
+            observation["profileLevelsError"] = profileError;
         if (status.finished) {
-            const auto request = m_manifest.value("request").toObject();
-            const bool timeZoneCaptured = request.contains("measurementTimeZone");
-            const auto timeZone = QTimeZone(request.value("measurementTimeZone")
-                .toString(QString::fromUtf8(QTimeZone::systemTimeZoneId())).toUtf8());
             QJsonArray windows;
             QString error;
             if (point->archive->halfHourLeqA(timeZone, windows, error, timeZoneCaptured)) {

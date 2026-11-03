@@ -33,8 +33,12 @@ public:
     Q_INVOKABLE bool reload();
     Q_INVOKABLE bool createJob(const QString &name, const QString &profileId,
                                const QVariantList &assessmentRules = {}, const QString &rationale = {});
+    Q_INVOKABLE bool updateJobProfile(const QString &jobId, const QString &profileId,
+                                     const QVariantList &assessmentRules = {}, const QString &rationale = {});
     Q_INVOKABLE bool addPoint(const QString &jobId, const QString &name,
                               const QString &sourceId, const QVariantMap &chain);
+    Q_INVOKABLE bool updateAudienceLocation(const QString &jobId, const QString &pointId,
+                                            const QVariantMap &location);
     Q_INVOKABLE bool archiveDraft(const QString &jobId);
     Q_INVOKABLE bool prepareSession(const QString &jobId, const QString &name,
                                     const QString &operatorName);
@@ -67,6 +71,7 @@ public:
                                              bool confirmedUnvalidated, int shortLeqWindowMinutes = 1);
     Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
     Q_INVOKABLE bool importRecordedSession(const QString &sessionId, const QString &directory);
+    Q_INVOKABLE QVariantMap assessRecording(const QString &sessionId, const QVariantList &points, bool live);
 
 signals:
     void readyChanged();
@@ -75,6 +80,8 @@ signals:
     void sessionsChanged();
 
 private:
+    bool selectProfile(const QString &profileId, const QVariantList &rules,
+                       const QString &rationale, QVariantMap &profile);
     bool fail(const QString &message);
     void clearError();
     bool transact(const std::function<bool()> &write);

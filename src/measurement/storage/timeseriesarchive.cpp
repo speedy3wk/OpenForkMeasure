@@ -14,13 +14,15 @@
 #include <QMap>
 #include <algorithm>
 #include <cmath>
+#include <array>
+#include <deque>
 #include <limits>
 #include <utility>
 
 namespace soundlevel {
 namespace {
 
-constexpr quint16 SchemaVersion = 5;
+constexpr quint16 SchemaVersion = 6;
 constexpr qsizetype HeaderSize = 98;
 constexpr qsizetype LegacyIntervalSize = 68;
 constexpr qsizetype TimeResponseIntervalSize = 104;
@@ -34,7 +36,9 @@ const QString ClosureName = QStringLiteral("source-closure.ofmsc");
 const QString StartName = QStringLiteral("source-start.ofmss");
 const QString FieldCheckName = QStringLiteral("field-check.ofmfc");
 constexpr quint32 KnownQuality = EnergyInterval::GapBefore | EnergyInterval::ClockUncertain |
-                                 EnergyInterval::DeviceDiscontinuity;
+                                 EnergyInterval::DeviceDiscontinuity | EnergyInterval::UtcFromHostClock;
+constexpr quint32 InvalidProfileQuality = EnergyInterval::GapBefore | EnergyInterval::ClockUncertain |
+                                          EnergyInterval::DeviceDiscontinuity;
 
 void configure(QDataStream &stream)
 {
@@ -625,6 +629,175 @@ bool decodeFieldCheck(const QJsonObject &object, FieldCheckResult &result, const
 
 } // namespace
 
+struct TimeSeriesArchive::ProfileState
+{
+    struct Rolling {
+        struct Entry {
+            quint64 first;
+            quint64 count;
+            double energy;
+            bool bad;
+        };
+        quint32 seconds;
+        bool c;
+        std::deque<Entry> history;
+        long double energy = 0;
+        long double compensation = 0;
+        quint64 samples = 0;
+        quint64 bad = 0;
+        double maximumObserved = std::numeric_limits<double>::quiet_NaN();
+        double maximumFull = std::numeric_limits<double>::quiet_NaN();
+        bool maximumFullExact = false;
+        bool full = false;
+        bool exact = true;
+
+        void addEnergy(long double value)
+        {
+            const auto sum = energy + value;
+            compensation += std::abs(energy) >= std::abs(value) ?
+                (energy - sum) + value : (value - sum) + energy;
+            energy = sum;
+        }
+    };
+    struct Clock {
+        qint64 start = 0;
+        long double energy = 0;
+        quint64 samples = 0;
+        bool valid = true;
+        bool continuous = true;
+        bool startsAtBoundary = false;
+    };
+    QByteArray zone;
+    bool captured = false;
+    std::optional<EnergyInterval> previousInterval;
+    std::array<Rolling, 5> rolling{{{900, false}, {900, true}, {1800, false},
+                                   {1800, true}, {3600, false}}};
+    std::array<Clock, 2> clocks;
+    std::array<double, 2> maximumClock{{std::numeric_limits<double>::quiet_NaN(),
+                                       std::numeric_limits<double>::quiet_NaN()}};
+    std::array<double, 2> maximumCompleteClock{{std::numeric_limits<double>::quiet_NaN(),
+                                               std::numeric_limits<double>::quiet_NaN()}};
+    std::array<bool, 2> maximumClockComplete{{false, false}};
+    double resolution = 0;
+    bool hostMappedUtc = false;
+
+    static void maximize(double &maximum, double value)
+    {
+        if (!std::isnan(value) && (std::isnan(maximum) || value > maximum))
+            maximum = value;
+    }
+
+    static double db(long double energy, quint64 samples, const TimeSeriesFormat &format)
+    {
+        return samples ? EnergyAccumulator::levelFromMeanSquare(
+            static_cast<double>(energy / samples), format.pascalsPerFullScale) :
+            std::numeric_limits<double>::quiet_NaN();
+    }
+
+    double clockDb(const Clock &clock, const TimeSeriesFormat &format) const
+    {
+        return clock.valid && captured && !zone.isEmpty() ?
+            db(clock.energy, clock.samples, format) : std::numeric_limits<double>::quiet_NaN();
+    }
+
+    bool clockComplete(const Clock &clock, const TimeSeriesFormat &format) const
+    {
+        return clock.startsAtBoundary && clock.continuous &&
+               clock.samples == quint64(format.sampleRate) * 1800;
+    }
+
+    void consume(const QVector<EnergyInterval> &intervals, const TimeSeriesFormat &format,
+                 const QTimeZone &timeZone)
+    {
+        for (const auto &interval : intervals) {
+            const long double durationMs = static_cast<long double>(interval.sampleCount) * 1000 /
+                                           format.sampleRate;
+            resolution = std::max(resolution, double(durationMs / 1000));
+            hostMappedUtc |= (interval.quality & EnergyInterval::UtcFromHostClock) != 0;
+            bool timingBad = interval.utcStartMs <= 0 || (interval.quality & InvalidProfileQuality) != 0;
+            if (previousInterval) {
+                const auto &previous = *previousInterval;
+                const auto previousDurationMs = static_cast<long double>(previous.sampleCount) * 1000 /
+                                                format.sampleRate;
+                // UTC is stored in integer milliseconds. Do not invent sub-ms
+                // clock precision; sample indices still determine exact coverage.
+                timingBad |= interval.firstSample != previous.firstSample + previous.sampleCount ||
+                    std::abs(interval.utcStartMs - static_cast<long double>(previous.utcStartMs) -
+                             previousDurationMs) > 1.0L;
+                // Native sample host timestamps follow the hardware clock,
+                // not an exact nominal-rate nanosecond schedule. Require
+                // coherent UTC/host deltas at the stored UTC's ms precision.
+                if (previous.monotonicStartNs && interval.monotonicStartNs)
+                    timingBad |= interval.monotonicStartNs <= previous.monotonicStartNs ||
+                        std::abs((static_cast<long double>(interval.monotonicStartNs) -
+                                  previous.monotonicStartNs) / 1000000 -
+                                 (static_cast<long double>(interval.utcStartMs) -
+                                  previous.utcStartMs)) > 1.0L;
+            }
+            const auto bad = [&](bool c) {
+                return timingBad || interval.invalidSampleCount || interval.clippedSampleCount ||
+                       !(c ? interval.c.available : interval.a.available);
+            };
+            const quint64 end = interval.firstSample + interval.sampleCount;
+            for (auto &window : rolling) {
+                const auto energy = window.c ? interval.c.sumSquaredFullScale : interval.a.sumSquaredFullScale;
+                window.history.push_back({interval.firstSample, interval.sampleCount, energy, bad(window.c)});
+                window.addEnergy(energy);
+                window.samples += interval.sampleCount;
+                window.bad += bad(window.c);
+                const quint64 length = quint64(format.sampleRate) * window.seconds;
+                const quint64 boundary = end > length ? end - length : 0;
+                while (!window.history.empty()) {
+                    const auto &front = window.history.front();
+                    if (front.first + front.count > boundary)
+                        break;
+                    window.addEnergy(-front.energy);
+                    window.samples -= front.count;
+                    window.bad -= front.bad;
+                    window.history.pop_front();
+                }
+                const auto first = window.history.front().first;
+                window.full = end - first >= length && window.samples == end - first;
+                window.exact = end - first <= length;
+                if (!window.bad) {
+                    const auto value = db(window.energy + window.compensation, window.samples, format);
+                    maximize(window.maximumObserved, value);
+                    if (window.full && (std::isnan(window.maximumFull) || value > window.maximumFull)) {
+                        window.maximumFull = value;
+                        window.maximumFullExact = window.exact;
+                    }
+                }
+            }
+
+            const qint64 start = timeZone.isValid() && interval.utcStartMs > 0 ?
+                math::Leq::halfHourStartUtcMs(interval.utcStartMs, timeZone) : 0;
+            for (size_t curve = 0; curve < clocks.size(); ++curve) {
+                auto &clock = clocks[curve];
+                if (!clock.samples || clock.start != start) {
+                    const auto previous = clockDb(clock, format);
+                    if (!std::isnan(previous) &&
+                        (std::isnan(maximumClock[curve]) || previous > maximumClock[curve])) {
+                        maximumClock[curve] = previous;
+                        maximumClockComplete[curve] = clockComplete(clock, format);
+                    }
+                    if (clockComplete(clock, format))
+                        maximize(maximumCompleteClock[curve], previous);
+                    clock = {};
+                    clock.start = start;
+                    clock.startsAtBoundary = interval.utcStartMs == start;
+                }
+                clock.samples += interval.sampleCount;
+                clock.energy += curve ? interval.c.sumSquaredFullScale : interval.a.sumSquaredFullScale;
+                clock.continuous &= !timingBad;
+                clock.valid &= !bad(curve != 0) && start > 0 &&
+                    interval.utcStartMs + durationMs <= start + 1800000.0L +
+                        1000.0L / format.sampleRate;
+            }
+            previousInterval = interval;
+        }
+    }
+};
+
 TimeSeriesArchive::TimeSeriesArchive(const QString &directory, const TimeSeriesFormat &format)
     : m_directory(directory), m_format(format)
 {
@@ -691,6 +864,7 @@ bool TimeSeriesArchive::open()
 bool TimeSeriesArchive::recover()
 {
     TimeSeriesRecovery state;
+    m_profile = std::make_unique<ProfileState>();
     const QDir directory(m_directory);
     const auto files = directory.entryInfoList({"*.ofmts"}, QDir::Files | QDir::Hidden, QDir::Name);
     for (const auto &file : files) {
@@ -706,6 +880,7 @@ bool TimeSeriesArchive::recover()
             return fail(QStringLiteral("Time-series chain, sequence or measurement configuration does not match."));
         if (!advance(chunk.intervals, state, error))
             return fail(error);
+        m_profile->consume(chunk.intervals, m_format, QTimeZone());
         state.lastDigest = chunk.digest;
         ++state.chunkCount;
     }
@@ -797,6 +972,7 @@ bool TimeSeriesArchive::append(const QVector<EnergyInterval> &intervals)
     next.lastDigest = digest;
     ++next.chunkCount;
     m_recovery = next;
+    m_profile->consume(intervals, m_format, QTimeZone(m_profile->zone));
     return true;
 }
 
@@ -888,6 +1064,84 @@ bool TimeSeriesArchive::recoverFieldCheck()
     return true;
 }
 
+bool TimeSeriesArchive::reportTimeline(QJsonObject &result, QString &error) const
+{
+    result = {};
+    error.clear();
+    if (!m_open || !m_closure) {
+        error = QStringLiteral("A finalized archive is required for a report timeline.");
+        return false;
+    }
+    const quint64 bucketSeconds = std::max<quint64>(10,
+        quint64(std::ceil(double(m_recovery.nextSample) / m_format.sampleRate / 720)));
+    const quint64 bucketSamples = bucketSeconds * m_format.sampleRate;
+    QJsonArray rows;
+    quint64 bucket = 0, first = 0, end = 0, count = 0;
+    double aEnergy = 0, cEnergy = 0, cPeak = 0;
+    bool aValid = true, cValid = true, peakValid = true, clean = true, utcValid = true;
+    qint64 utc = 0;
+    const auto db = [&](double squared) -> QJsonValue {
+        if (squared == 0)
+            return "-inf";
+        const auto value = 10 * std::log10(squared) +
+            20 * std::log10(m_format.pascalsPerFullScale / 20e-6);
+        return std::isfinite(value) ? QJsonValue(value) : QJsonValue(QJsonValue::Null);
+    };
+    const auto flush = [&] {
+        if (!count)
+            return;
+        rows.append(QJsonObject{
+            {"startSeconds", double(first) / m_format.sampleRate},
+            {"endSeconds", double(end) / m_format.sampleRate},
+            {"recordedSeconds", double(count) / m_format.sampleRate},
+            {"startUtc", utcValid && utc > 0 ?
+                QJsonValue(QDateTime::fromMSecsSinceEpoch(utc, QTimeZone::UTC).toString(Qt::ISODateWithMs)) :
+                QJsonValue(QJsonValue::Null)},
+            {"inputClean", clean}, {"clockKnown", utcValid},
+            {"leqADb", clean && aValid ? db(aEnergy / count) : QJsonValue(QJsonValue::Null)},
+            {"leqCDb", clean && cValid ? db(cEnergy / count) : QJsonValue(QJsonValue::Null)},
+            {"lcpeakInterpolatedEstimateDb", clean && peakValid ? db(cPeak * cPeak) :
+                QJsonValue(QJsonValue::Null)}});
+    };
+    for (quint64 sequence = 0; sequence < m_recovery.chunkCount; ++sequence) {
+        TimeSeriesChunk chunk;
+        if (!readChunk(QDir(m_directory).filePath(chunkName(sequence)), chunk, error))
+            return false;
+        for (const auto &interval : chunk.intervals) {
+            const auto nextBucket = interval.firstSample / bucketSamples;
+            if (count && nextBucket != bucket) {
+                flush();
+                count = 0;
+            }
+            if (!count) {
+                bucket = nextBucket;
+                first = interval.firstSample;
+                end = first;
+                utc = interval.utcStartMs;
+                aEnergy = cEnergy = cPeak = 0;
+                aValid = cValid = peakValid = clean = utcValid = true;
+            }
+            clean &= interval.invalidSampleCount == 0 && interval.clippedSampleCount == 0 &&
+                interval.firstSample == end &&
+                !(interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity));
+            utcValid &= interval.utcStartMs > 0 && !(interval.quality & EnergyInterval::ClockUncertain);
+            aValid &= interval.a.available;
+            cValid &= interval.c.available;
+            peakValid &= interval.c.available && interval.c.interpolatedPeakAvailable;
+            aEnergy += interval.a.sumSquaredFullScale;
+            cEnergy += interval.c.sumSquaredFullScale;
+            cPeak = std::max(cPeak, interval.c.interpolatedPeakFullScale);
+            count += interval.sampleCount;
+            end = interval.firstSample + interval.sampleCount;
+        }
+    }
+    flush();
+    result = {{"bucketSeconds", double(bucketSeconds)},
+              {"method", "Whole archived intervals grouped by sample position; energy-weighted Leq, maximum interpolated C peak. Not regulatory assessment windows."},
+              {"rows", rows}};
+    return true;
+}
+
 bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error)
 {
     error.clear();
@@ -945,6 +1199,10 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
         in >> interval.firstSample >> interval.sampleCount >> interval.invalidSampleCount
            >> interval.clippedSampleCount >> interval.sumSquaredFullScale >> interval.peakFullScale
            >> interval.utcStartMs >> interval.monotonicStartNs >> interval.quality;
+        if (version < 6 && (interval.quality & EnergyInterval::UtcFromHostClock)) {
+            error = QStringLiteral("Host-mapped UTC provenance requires time-series schema 6.");
+            return false;
+        }
         if (version >= 2) {
             quint32 flags = 0;
             in >> flags >> interval.zFastSquaredFullScale >> interval.zSlowSquaredFullScale
@@ -1050,6 +1308,91 @@ QJsonObject TimeSeriesArchive::levelMetrics(bool requireClosure) const
     return result;
 }
 
+bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &result, QString &error,
+                                     bool timeZoneCaptured) const
+{
+    result = {};
+    error.clear();
+    if (!m_open) {
+        error = QStringLiteral("An open archive is required for profile levels.");
+        return false;
+    }
+    // An unknown zone invalidates clock metrics, not sample-based rolling metrics.
+    const auto zone = timeZone.isValid() ? timeZone.id() : QByteArray();
+    if (!m_profile || m_profile->zone != zone || m_profile->captured != timeZoneCaptured) {
+        auto rebuilt = std::make_unique<ProfileState>();
+        rebuilt->zone = zone;
+        rebuilt->captured = timeZoneCaptured;
+        for (quint64 sequence = 0; sequence < m_recovery.chunkCount; ++sequence) {
+            TimeSeriesChunk chunk;
+            if (!readChunk(QDir(m_directory).filePath(chunkName(sequence)), chunk, error))
+                return false;
+            rebuilt->consume(chunk.intervals, m_format, timeZone);
+        }
+        m_profile = std::move(rebuilt);
+    }
+    auto &profile = *m_profile;
+    const bool terminalValid = !m_closure || inputComplete();
+    const auto utc = [](qint64 ms) -> QJsonValue {
+        return ms > 0 ? QJsonValue(QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::UTC)
+                                      .toString(Qt::ISODateWithMs)) : QJsonValue(QJsonValue::Null);
+    };
+    for (size_t curve = 0; curve < profile.clocks.size(); ++curve) {
+        const auto &clock = profile.clocks[curve];
+        const auto clockLevel = terminalValid ? profile.clockDb(clock, m_format) :
+            std::numeric_limits<double>::quiet_NaN();
+        const bool complete = profile.clockComplete(clock, m_format);
+        auto maximumClock = profile.maximumClock[curve];
+        auto maximumClockComplete = profile.maximumClockComplete[curve];
+        auto maximumComplete = profile.maximumCompleteClock[curve];
+        if (!std::isnan(clockLevel) && (std::isnan(maximumClock) || clockLevel > maximumClock)) {
+            maximumClock = clockLevel;
+            maximumClockComplete = complete;
+        }
+        if (complete)
+            ProfileState::maximize(maximumComplete, clockLevel);
+        result[curve ? "clock30mC" : "clock30mA"] = QJsonObject{
+            {"currentDb", levelValue(clockLevel)}, {"maximumDb", levelValue(maximumClock)},
+            {"maximumObservedDb", levelValue(maximumClock)},
+            {"maximumCompleteDb", levelValue(maximumComplete)},
+            {"currentStartUtc", utc(clock.start)},
+            {"currentEndUtc", utc(clock.start ? clock.start + 1800000 : 0)},
+            {"currentObservedSeconds", double(clock.samples) / m_format.sampleRate},
+            {"complete", complete},
+            {"valid", !std::isnan(clockLevel)},
+            {"currentBasis", std::isnan(clockLevel) ? "unavailable" :
+                 complete ? "full-clock-block" : "observed-only"},
+            {"maximumBasis", std::isnan(maximumClock) ? "unavailable" :
+                 maximumClockComplete ? "full-clock-block" : "observed-only"}};
+    }
+    for (const auto &window : profile.rolling) {
+        const bool valid = terminalValid && window.samples && !window.bad;
+        const auto current = valid ? ProfileState::db(window.energy + window.compensation, window.samples, m_format) :
+            std::numeric_limits<double>::quiet_NaN();
+        const bool startup = m_recovery.nextSample < quint64(m_format.sampleRate) * window.seconds;
+        const auto maximum = startup ? window.maximumObserved : window.maximumFull;
+        result[QStringLiteral("rolling%1m%2").arg(window.seconds / 60).arg(window.c ? "C" : "A")] =
+            QJsonObject{{"currentDb", levelValue(current)}, {"maximumDb", levelValue(maximum)},
+                {"maximumObservedDb", levelValue(window.maximumObserved)},
+                {"maximumFullDb", levelValue(window.maximumFull)},
+                {"observedSeconds", double(window.samples) / m_format.sampleRate},
+                {"fullWindow", window.full}, {"valid", valid},
+                {"exactWindow", window.exact},
+                {"currentBasis", !valid ? "unavailable" : !window.full ? "observed-only" :
+                     window.exact ? "full-window" : "enclosing-window"},
+                {"maximumBasis", std::isnan(maximum) ? "unavailable" : startup ? "observed-only" :
+                     window.maximumFullExact ? "full-window" : "enclosing-full-window"},
+                {"maximumFullWindowExact", std::isnan(window.maximumFull) ?
+                     QJsonValue(QJsonValue::Null) : QJsonValue(window.maximumFullExact)}};
+    }
+    result["timeResolutionSeconds"] = profile.resolution;
+    result["windowMethod"] = "conservative-enclosing-intervals";
+    result["maximumSampling"] = "committed-interval-ends";
+    result["timeZoneCaptured"] = timeZoneCaptured;
+    result["utcProvenance"] = profile.hostMappedUtc ? "host-clock-mapped-system-utc" : "input-utc";
+    return true;
+}
+
 bool TimeSeriesArchive::halfHourLeqA(const QTimeZone &timeZone, QJsonArray &windows, QString &error,
                                      bool timeZoneCaptured) const
 {
@@ -1069,10 +1412,9 @@ bool TimeSeriesArchive::halfHourLeqA(const QTimeZone &timeZone, QJsonArray &wind
     }
 
     QMap<qint64, Window> grouped;
-    const QDir directory(m_directory);
     for (quint64 sequence = 0; sequence < m_recovery.chunkCount; ++sequence) {
         TimeSeriesChunk chunk;
-        if (!readChunk(directory.filePath(chunkName(sequence)), chunk, error))
+        if (!readChunk(QDir(m_directory).filePath(chunkName(sequence)), chunk, error))
             return false;
         for (const auto &interval : chunk.intervals) {
             if (interval.utcStartMs <= 0)
@@ -1101,7 +1443,7 @@ bool TimeSeriesArchive::halfHourLeqA(const QTimeZone &timeZone, QJsonArray &wind
         const auto endLocal = endUtc.toTimeZone(timeZone);
         const auto &window = it.value();
         const bool complete = timeZoneCaptured && window.samples == expectedSamples && window.invalidSamples == 0 &&
-                              window.clippedSamples == 0 && window.quality == 0 &&
+                              window.clippedSamples == 0 && !(window.quality & InvalidProfileQuality) &&
                               window.weightedAvailable;
         QJsonValue leq = QJsonValue(QJsonValue::Null);
         QString status = QStringLiteral("not-assessable");

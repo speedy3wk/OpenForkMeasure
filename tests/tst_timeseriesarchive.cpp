@@ -38,6 +38,21 @@ EnergyInterval interval(quint64 firstSample = 0)
     return value;
 }
 
+EnergyInterval profileInterval(quint32 rate, quint64 first, quint64 count, qint64 epoch,
+                               double aMean = 0.01, double cMean = 0.04)
+{
+    EnergyInterval value;
+    value.firstSample = first;
+    value.sampleCount = count;
+    value.utcStartMs = epoch + qint64(first * 1000 / rate);
+    value.monotonicStartNs = 1000000000 + qint64(first * 1000000000 / rate);
+    value.sumSquaredFullScale = 0.25 * count;
+    value.peakFullScale = 0.5;
+    value.a = {true, aMean * count, std::sqrt(aMean), 0, 0, 0, 0};
+    value.c = {true, cMean * count, std::sqrt(cMean), 0, 0, 0, 0};
+    return value;
+}
+
 QString chunkPath(const QString &directory, quint64 index = 0)
 {
     return QDir(directory).filePath(QString("%1.ofmts").arg(index, 20, 10, QLatin1Char('0')));
@@ -98,6 +113,558 @@ class TimeSeriesArchiveTest : public QObject
     Q_OBJECT
 
 private slots:
+    void reportTimelineUsesEnergyAndPreservesMissingData()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        QJsonObject timeline;
+        QString error;
+        QVERIFY(!archive.reportTimeline(timeline, error));
+        QVector<EnergyInterval> values;
+        for (quint64 i = 0; i < 30; ++i) {
+            auto value = profileInterval(48000, i * 48000, 48000, 1735689600000,
+                                         i % 2 ? 0.09 : 0.01, 0.04);
+            value.c.interpolatedPeakAvailable = true;
+            value.c.interpolatedPeakFullScale = 0.3;
+            if (i == 15) {
+                value.clippedSampleCount = 1;
+                value.peakFullScale = 1;
+            }
+            if (i == 25) value.quality |= EnergyInterval::ClockUncertain;
+            values.append(value);
+        }
+        QVERIFY(archive.append(values));
+        SourceArchiveClosure closure;
+        closure.sourceId = QUuid::createUuid();
+        closure.sourceSnapshot = {{"name", "Report test"}};
+        closure.channelCount = 1;
+        closure.observedFrames = 30 * 48000;
+        QVERIFY(archive.finalize(closure));
+        QVERIFY(archive.reportTimeline(timeline, error));
+        const auto rows = timeline.value("rows").toArray();
+        QCOMPARE(rows.size(), 3);
+        QCOMPARE(timeline.value("bucketSeconds").toDouble(), 10.0);
+        const auto first = rows.first().toObject();
+        QCOMPARE(first.value("startSeconds").toDouble(), 0.0);
+        QCOMPARE(first.value("endSeconds").toDouble(), 10.0);
+        const double expected = 10 * std::log10(0.05) + 20 * std::log10(2.0 / 20e-6);
+        QVERIFY(std::abs(first.value("leqADb").toDouble() - expected) < 1e-10);
+        QVERIFY(first.value("inputClean").toBool());
+        QVERIFY(first.value("clockKnown").toBool());
+        const auto clipped = rows.at(1).toObject();
+        QVERIFY(!clipped.value("inputClean").toBool());
+        QVERIFY(clipped.value("leqADb").isNull());
+        QVERIFY(clipped.value("lcpeakInterpolatedEstimateDb").isNull());
+        const auto uncertain = rows.at(2).toObject();
+        QVERIFY(!uncertain.value("clockKnown").toBool());
+        QVERIFY(uncertain.value("startUtc").isNull());
+        QVERIFY(uncertain.value("leqADb").isDouble());
+    }
+
+    void profileHostClockIsCoherentWithoutNominalSampleNanosecondEquality()
+    {
+        QTemporaryDir directory;
+        QJsonObject expected;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            const qint64 epoch = 1735689600000;
+            QVector<EnergyInterval> values;
+            for (quint64 packet = 0; packet < 3; ++packet) {
+                auto value = profileInterval(48000, packet * 480, 480, epoch);
+                value.monotonicStartNs += packet * 50000;
+                value.quality = EnergyInterval::UtcFromHostClock;
+                values.append(value);
+            }
+            QVERIFY(archive.append(values));
+            QString error;
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, expected, error));
+            for (const auto key : {"clock30mA", "clock30mC"}) {
+                const auto clock = expected.value(key).toObject();
+                QVERIFY(clock.value("valid").toBool());
+                QCOMPARE(clock.value("currentObservedSeconds").toDouble(), 0.03);
+            }
+            QCOMPARE(expected.value("utcProvenance").toString(), "host-clock-mapped-system-utc");
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QJsonObject result;
+        QString error;
+        QVERIFY(recovered.profileLevels(QTimeZone::UTC, result, error));
+        QCOMPARE(result, expected);
+    }
+
+    void profileWindowsUseEnergyAndSampleRate_data()
+    {
+        QTest::addColumn<quint32>("rate");
+        for (quint32 rate : {2, 44100, 48000, 96000})
+            QTest::newRow(qPrintable(QString::number(rate))) << rate;
+    }
+
+    void profileWindowsUseEnergyAndSampleRate()
+    {
+        QFETCH(quint32, rate);
+        QTemporaryDir directory;
+        auto definition = format();
+        definition.sampleRate = rate;
+        const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
+        QJsonObject expected;
+        {
+            TimeSeriesArchive archive(directory.path(), definition);
+            QVERIFY(archive.open());
+            QVERIFY(archive.append({profileInterval(rate, 0, rate, epoch, 0.25)}));
+            QJsonObject result;
+            QString error;
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+            auto window = result.value("rolling15mA").toObject();
+            QVERIFY(window.value("valid").toBool());
+            QVERIFY(!window.value("fullWindow").toBool());
+            QCOMPARE(window.value("observedSeconds").toDouble(), 1.0);
+            const auto startup = EnergyAccumulator::levelFromMeanSquare(0.25, 2);
+            QCOMPARE(window.value("currentDb").toDouble(), startup);
+            QCOMPARE(window.value("maximumDb").toDouble(), startup);
+            QCOMPARE(window.value("maximumBasis").toString(), "observed-only");
+            QVector<EnergyInterval> values;
+            for (quint64 second = 1; second < 4000; ++second)
+                values.append(profileInterval(rate, second * rate, rate, epoch));
+            QVERIFY2(archive.append(values), qPrintable(archive.lastError()));
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+            for (const auto seconds : {900, 1800, 3600}) {
+                window = result.value(QString("rolling%1mA").arg(seconds / 60)).toObject();
+                QVERIFY(window.value("valid").toBool());
+                QVERIFY(window.value("fullWindow").toBool());
+                QVERIFY(window.value("exactWindow").toBool());
+                QCOMPARE(window.value("maximumBasis").toString(), "full-window");
+                QCOMPARE(window.value("observedSeconds").toDouble(), double(seconds));
+                QVERIFY(std::abs(window.value("currentDb").toDouble() -
+                    EnergyAccumulator::levelFromMeanSquare(0.01, 2)) < 1e-10);
+                const auto maximum = EnergyAccumulator::levelFromMeanSquare(
+                    (0.25 + (seconds - 1) * 0.01) / seconds, 2);
+                QVERIFY(std::abs(window.value("maximumDb").toDouble() - maximum) < 1e-10);
+                QCOMPARE(window.value("maximumObservedDb").toDouble(), startup);
+            }
+            for (const auto key : {"rolling15mC", "rolling30mC"}) {
+                window = result.value(key).toObject();
+                QVERIFY(window.value("valid").toBool());
+                QVERIFY(std::abs(window.value("currentDb").toDouble() -
+                    EnergyAccumulator::levelFromMeanSquare(0.04, 2)) < 1e-10);
+            }
+            QCOMPARE(result.value("timeResolutionSeconds").toDouble(), 1.0);
+            expected = result;
+            // Repeated profiles use bounded incremental state, not chunk reads.
+            QVERIFY(QFile::rename(chunkPath(directory.path()), chunkPath(directory.path()) + ".held"));
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+            QCOMPARE(result, expected);
+            QVERIFY(QFile::rename(chunkPath(directory.path()) + ".held", chunkPath(directory.path())));
+            QJsonArray clockWindows;
+            QVERIFY(archive.halfHourLeqA(QTimeZone::UTC, clockWindows, error));
+            QCOMPARE(clockWindows.size(), 3);
+        }
+        TimeSeriesArchive recovered(directory.path(), definition);
+        QVERIFY2(recovered.open(), qPrintable(recovered.lastError()));
+        QJsonObject result;
+        QString error;
+        QVERIFY(recovered.profileLevels(QTimeZone::UTC, result, error));
+        QCOMPARE(result, expected);
+        QVERIFY(recovered.append({profileInterval(rate, 4000ULL * rate, rate, epoch)}));
+        QVERIFY(recovered.profileLevels(QTimeZone::UTC, result, error));
+        QCOMPARE(result.value("rolling60mA").toObject().value("observedSeconds").toDouble(), 3600.0);
+    }
+
+    void profileSilenceEmptyAndErrors()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QJsonObject result{{"stale", true}};
+        QString error;
+        QVERIFY(!archive.profileLevels(QTimeZone::UTC, result, error));
+        QVERIFY(result.isEmpty());
+        QVERIFY(!error.isEmpty());
+        QVERIFY(archive.open());
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+        QVERIFY(error.isEmpty());
+        QVERIFY(result.value("clock30mA").toObject().value("currentDb").isNull());
+        QVERIFY(!result.value("rolling15mA").toObject().value("valid").toBool());
+        const qint64 epoch = 1735689600000;
+        QVERIFY(archive.append({profileInterval(48000, 0, 24000, epoch, 0, 0)}));
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+        for (const auto key : {"clock30mA", "clock30mC", "rolling15mA", "rolling15mC", "rolling30mA",
+                               "rolling30mC", "rolling60mA"}) {
+            const auto window = result.value(key).toObject();
+            QVERIFY(window.value("valid").toBool());
+            QCOMPARE(window.value("currentDb").toString(), "-inf");
+            QCOMPARE(window.value("maximumDb").toString(), "-inf");
+        }
+        QCOMPARE(result.value("rolling15mA").toObject().value("observedSeconds").toDouble(), 0.5);
+        QCOMPARE(result.value("timeResolutionSeconds").toDouble(), 0.5);
+        QVERIFY(archive.profileLevels(QTimeZone(), result, error));
+        QVERIFY(!result.value("clock30mA").toObject().value("valid").toBool());
+        QVERIFY(result.value("rolling15mA").toObject().value("valid").toBool());
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error, false));
+        QVERIFY(result.value("clock30mA").toObject().value("currentDb").isNull());
+        QVERIFY(result.value("rolling15mA").toObject().value("valid").toBool());
+    }
+
+    void profileFractionalBoundaryEnclosesWithoutInventingEnergy()
+    {
+        QTemporaryDir directory;
+        auto definition = format();
+        definition.sampleRate = 3;
+        TimeSeriesArchive archive(directory.path(), definition);
+        QVERIFY(archive.open());
+        const qint64 epoch = 1735689600000;
+        QVERIFY(archive.append({profileInterval(3, 0, 7, epoch, 0.25),
+                                profileInterval(3, 7, 2696, epoch, 0.01)}));
+        QJsonObject result;
+        QString error;
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+        const auto window = result.value("rolling15mA").toObject();
+        QVERIFY(window.value("valid").toBool());
+        QVERIFY(window.value("fullWindow").toBool());
+        QVERIFY(!window.value("exactWindow").toBool());
+        QVERIFY(!window.value("maximumFullWindowExact").toBool());
+        QCOMPARE(window.value("observedSeconds").toDouble(), 901.0);
+        const auto enclosing = EnergyAccumulator::levelFromMeanSquare((7 * 0.25 + 2696 * 0.01) / 2703, 2);
+        QVERIFY(std::abs(window.value("currentDb").toDouble() - enclosing) < 1e-12);
+        QCOMPARE(window.value("maximumDb"), window.value("currentDb"));
+        QCOMPARE(window.value("maximumBasis").toString(), "enclosing-full-window");
+        QCOMPARE(result.value("windowMethod").toString(), "conservative-enclosing-intervals");
+        QCOMPARE(result.value("maximumSampling").toString(), "committed-interval-ends");
+        QVERIFY(std::abs(result.value("timeResolutionSeconds").toDouble() - 2696.0 / 3) < 1e-12);
+    }
+
+    void profileClockPartialBlocksAndFrozenZones()
+    {
+        QTemporaryDir directory;
+        auto definition = format();
+        definition.sampleRate = 2;
+        TimeSeriesArchive archive(directory.path(), definition);
+        QVERIFY(archive.open());
+        const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 25), QTimeZone::UTC).toMSecsSinceEpoch();
+        QVERIFY(archive.append({profileInterval(2, 0, 600, epoch, 0.25),
+                                profileInterval(2, 600, 3600, epoch)}));
+        QJsonObject result;
+        QString error;
+        const QTimeZone kathmandu(QByteArrayLiteral("Asia/Kathmandu"));
+        QVERIFY(kathmandu.isValid());
+        QVERIFY(archive.profileLevels(kathmandu, result, error));
+        auto clock = result.value("clock30mA").toObject();
+        QCOMPARE(clock.value("currentStartUtc").toString(), "2025-01-01T00:15:00.000Z");
+        // Existing UTC-aligned intervals cross the new local half-hour: reject,
+        // rather than redistribute their energy into the changed time zone.
+        QVERIFY(!clock.value("valid").toBool());
+        QVERIFY(archive.append({profileInterval(2, 4200, 600, epoch, 0.04)}));
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+        clock = result.value("clock30mA").toObject();
+        QVERIFY(clock.value("valid").toBool());
+        QVERIFY(!clock.value("complete").toBool());
+        QCOMPARE(clock.value("currentObservedSeconds").toDouble(), 300.0);
+        QCOMPARE(clock.value("currentStartUtc").toString(), "2025-01-01T01:00:00.000Z");
+        QCOMPARE(clock.value("currentEndUtc").toString(), "2025-01-01T01:30:00.000Z");
+        QCOMPARE(clock.value("maximumDb").toDouble(), EnergyAccumulator::levelFromMeanSquare(0.25, 2));
+        QCOMPARE(clock.value("maximumBasis").toString(), "observed-only");
+    }
+
+    void profileClockDst_data()
+    {
+        QTest::addColumn<QDate>("date");
+        QTest::newRow("spring-forward") << QDate(2025, 3, 30);
+        QTest::newRow("fall-back") << QDate(2025, 10, 26);
+    }
+
+    void profileClockDst()
+    {
+        QFETCH(QDate, date);
+        QTemporaryDir directory;
+        auto definition = format();
+        definition.sampleRate = 2;
+        TimeSeriesArchive archive(directory.path(), definition);
+        QVERIFY(archive.open());
+        const auto epoch = QDateTime(date, QTime(0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
+        const QTimeZone berlin(QByteArrayLiteral("Europe/Berlin"));
+        QJsonObject result;
+        QString error;
+        for (quint64 block = 0; block < 6; ++block) {
+            QVERIFY(archive.append({profileInterval(2, block * 3600, 3600, epoch)}));
+            QVERIFY(archive.profileLevels(berlin, result, error));
+            const auto clock = result.value("clock30mA").toObject();
+            QVERIFY(clock.value("valid").toBool());
+            QVERIFY(clock.value("complete").toBool());
+            QCOMPARE(clock.value("currentObservedSeconds").toDouble(), 1800.0);
+            QCOMPARE(clock.value("currentStartUtc").toString(),
+                     QDateTime::fromMSecsSinceEpoch(epoch + block * 1800000, QTimeZone::UTC)
+                         .toString(Qt::ISODateWithMs));
+        }
+    }
+
+    void profileRejectsBadEvidence_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        for (const auto name : {"missing-a", "missing-c", "invalid", "clipped", "gap", "uncertain",
+                                "discontinuity", "no-utc", "utc-jump", "monotonic-jump"})
+            QTest::newRow(name) << QString(name);
+    }
+
+    void profileRejectsBadEvidence()
+    {
+        QFETCH(QString, scenario);
+        QTemporaryDir directory;
+        const qint64 epoch = 1735689600000;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        QVERIFY(archive.append({profileInterval(48000, 0, 48000, epoch)}));
+        auto value = profileInterval(48000, 48000, 48000, epoch);
+        if (scenario == "missing-a")
+            value.a = {};
+        if (scenario == "missing-c")
+            value.c = {};
+        if (scenario == "invalid") {
+            value.invalidSampleCount = 1;
+            value.a = {};
+            value.c = {};
+            value.sumSquaredFullScale = 0.25 * (value.sampleCount - 1);
+        }
+        if (scenario == "clipped") {
+            value.clippedSampleCount = 1;
+            value.peakFullScale = 1;
+        }
+        if (scenario == "gap") {
+            value.firstSample += 48000;
+            value.quality = EnergyInterval::GapBefore;
+            value.a = {};
+            value.c = {};
+        }
+        if (scenario == "uncertain")
+            value.quality = EnergyInterval::ClockUncertain;
+        if (scenario == "discontinuity") {
+            value.quality = EnergyInterval::DeviceDiscontinuity;
+            value.a = {};
+            value.c = {};
+        }
+        if (scenario == "no-utc")
+            value.utcStartMs = 0;
+        if (scenario == "utc-jump")
+            value.utcStartMs += 2000;
+        if (scenario == "monotonic-jump")
+            value.monotonicStartNs += 1000000000;
+        QVERIFY2(archive.append({value}), qPrintable(archive.lastError()));
+        QJsonObject result;
+        QString error;
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+        for (const auto key : {"rolling15mA", "rolling15mC", "clock30mA", "clock30mC"}) {
+            const bool c = QString(key).endsWith("C");
+            const bool valid = (scenario == "missing-a" && c) || (scenario == "missing-c" && !c);
+            const auto window = result.value(key).toObject();
+            QCOMPARE(window.value("valid").toBool(), valid);
+            QCOMPARE(window.value("currentDb").isNull(), !valid);
+        }
+    }
+
+    void profileWeightedAvailabilityCanRecoverAfterWindowAgesOut()
+    {
+        QTemporaryDir directory;
+        auto definition = format();
+        definition.sampleRate = 2;
+        TimeSeriesArchive archive(directory.path(), definition);
+        QVERIFY(archive.open());
+        const qint64 epoch = 1735689600000;
+        auto missing = profileInterval(2, 0, 2, epoch);
+        missing.a = {};
+        QVERIFY(archive.append({missing}));
+        QVector<EnergyInterval> values;
+        for (quint64 second = 1; second <= 900; ++second)
+            values.append(profileInterval(2, second * 2, 2, epoch));
+        QVERIFY(archive.append(values));
+        QJsonObject result;
+        QString error;
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+        const auto rolling = result.value("rolling15mA").toObject();
+        QVERIFY(rolling.value("valid").toBool());
+        QVERIFY(rolling.value("fullWindow").toBool());
+        QVERIFY(rolling.value("maximumDb").isDouble());
+        QVERIFY(!result.value("rolling30mA").toObject().value("valid").toBool());
+        QVERIFY(!result.value("clock30mA").toObject().value("valid").toBool());
+    }
+
+    void profileFinalShortRecording_data()
+    {
+        QTest::addColumn<bool>("trailingDrop");
+        QTest::newRow("complete") << false;
+        QTest::newRow("trailing-drop") << true;
+    }
+
+    void profileFinalShortRecording()
+    {
+        QFETCH(bool, trailingDrop);
+        QTemporaryDir directory;
+        QJsonObject expected;
+        {
+            TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            const qint64 epoch = 1735689600000;
+            QVERIFY(archive.append({profileInterval(48000, 0, 48000, epoch, 0.25),
+                                    profileInterval(48000, 48000, 48000, epoch, 0.01)}));
+            QJsonObject before;
+            QString error;
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, before, error));
+            SourceArchiveClosure closure;
+            closure.sourceId = QUuid::createUuid();
+            closure.sourceSnapshot = {{"name", "Profile test"}};
+            closure.channelCount = 1;
+            closure.observedFrames = trailingDrop ? 144000 : 96000;
+            closure.droppedFrames = trailingDrop ? 48000 : 0;
+            closure.rejectedBlocks = trailingDrop ? 1 : 0;
+            QVERIFY(archive.finalize(closure));
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, expected, error));
+            if (!trailingDrop)
+                QCOMPARE(expected, before);
+            for (const auto key : {"clock30mA", "clock30mC", "rolling15mA", "rolling15mC", "rolling30mA",
+                                   "rolling30mC", "rolling60mA"}) {
+                const auto window = expected.value(key).toObject();
+                QCOMPARE(window.value("valid").toBool(), !trailingDrop);
+                QCOMPARE(window.value("currentDb").isNull(), trailingDrop);
+                if (!trailingDrop) {
+                    QVERIFY(!window.value("maximumDb").isNull());
+                    QCOMPARE(window.value("maximumBasis").toString(), "observed-only");
+                }
+            }
+        }
+        TimeSeriesArchive recovered(directory.path(), format());
+        QVERIFY(recovered.open());
+        QJsonObject result;
+        QString error;
+        QVERIFY(recovered.profileLevels(QTimeZone::UTC, result, error));
+        QCOMPARE(result, expected);
+    }
+
+    void profileClockCurrentPrefixesAreNotStickyMaxima()
+    {
+        QTemporaryDir directory;
+        auto definition = format();
+        definition.sampleRate = 2;
+        const qint64 epoch = 1735689600000;
+        const auto level = [](double energy) {
+            return EnergyAccumulator::levelFromMeanSquare(energy, 2);
+        };
+        QJsonObject expected;
+        for (int phase = 0; phase < 4; ++phase) {
+            TimeSeriesArchive archive(directory.path(), definition);
+            QVERIFY2(archive.open(), qPrintable(archive.lastError()));
+            QJsonObject result;
+            QString error;
+            if (phase) {
+                QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+                QCOMPARE(result, expected);
+            }
+            if (phase == 0)
+                QVERIFY(archive.append({profileInterval(2, 0, 2, epoch, 0.81, 0.64)}));
+            else if (phase == 1)
+                QVERIFY(archive.append({profileInterval(2, 2, 3598, epoch, 0.0001, 0.0004)}));
+            else if (phase == 2)
+                QVERIFY(archive.append({profileInterval(2, 3600, 3600, epoch, 0.04, 0.09)}));
+            else
+                QVERIFY(archive.append({profileInterval(2, 7200, 2, epoch, 0.01, 0.01)}));
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+            for (const auto key : {"clock30mA", "clock30mC"}) {
+                const bool c = QString(key).endsWith("C");
+                const auto clock = result.value(key).toObject();
+                double mean = 0;
+                if (phase == 0)
+                    mean = c ? 0.64 : 0.81;
+                else if (phase == 1)
+                    mean = c ? (0.64 + 1799 * 0.0004) / 1800 :
+                               (0.81 + 1799 * 0.0001) / 1800;
+                else
+                    mean = c ? 0.09 : 0.04;
+                QVERIFY(std::abs(clock.value("maximumDb").toDouble() - level(mean)) < 1e-10);
+                QCOMPARE(clock.value("maximumObservedDb"), clock.value("maximumDb"));
+                if (phase < 3)
+                    QCOMPARE(clock.value("currentDb"), clock.value("maximumDb"));
+                if (phase == 1) {
+                    QVERIFY(clock.value("maximumDb").toDouble() <
+                        expected.value(key).toObject().value("maximumDb").toDouble());
+                    QCOMPARE(clock.value("maximumCompleteDb"), clock.value("currentDb"));
+                }
+                if (phase >= 2)
+                    QVERIFY(std::abs(clock.value("maximumCompleteDb").toDouble() - level(mean)) < 1e-10);
+                if (phase == 3)
+                    QVERIFY(clock.value("currentDb").toDouble() < clock.value("maximumCompleteDb").toDouble());
+            }
+            expected = result;
+        }
+        TimeSeriesArchive recovered(directory.path(), definition);
+        QVERIFY(recovered.open());
+        QJsonObject result;
+        QString error;
+        QVERIFY(recovered.profileLevels(QTimeZone::UTC, result, error));
+        QCOMPARE(result, expected);
+    }
+
+    void profileClockIndependentCurvesAndHistoricalCompleteMaxima()
+    {
+        QTemporaryDir directory;
+        auto definition = format();
+        definition.sampleRate = 2;
+        const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 25), QTimeZone::UTC).toMSecsSinceEpoch();
+        QJsonObject expected;
+        const auto level = [](double energy) {
+            return EnergyAccumulator::levelFromMeanSquare(energy, 2);
+        };
+        {
+            TimeSeriesArchive archive(directory.path(), definition);
+            QVERIFY(archive.open());
+            QString error;
+            QJsonObject result;
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+            // Loud partial startup must not enter maximumCompleteDb.
+            QVERIFY(archive.append({profileInterval(2, 0, 600, epoch, 0.81, 0.01)}));
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+            for (const auto key : {"clock30mA", "clock30mC"}) {
+                const auto clock = result.value(key).toObject();
+                QVERIFY(clock.value("maximumCompleteDb").isNull());
+                QCOMPARE(clock.value("maximumBasis").toString(), "observed-only");
+            }
+            // A/C maxima occur in different full blocks.
+            QVERIFY(archive.append({profileInterval(2, 600, 3600, epoch, 0.04, 0.49)}));
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+            auto a = result.value("clock30mA").toObject();
+            auto c = result.value("clock30mC").toObject();
+            QCOMPARE(a.value("maximumCompleteDb").toDouble(), level(0.04));
+            QCOMPARE(c.value("maximumCompleteDb").toDouble(), level(0.49));
+            QCOMPARE(a.value("maximumObservedDb").toDouble(), level(0.81));
+            QVERIFY(a.value("complete").toBool());
+            QVERIFY(c.value("complete").toBool());
+            QVERIFY(archive.append({profileInterval(2, 4200, 3600, epoch, 0.16, 0.09)}));
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+            a = result.value("clock30mA").toObject();
+            c = result.value("clock30mC").toObject();
+            QCOMPARE(a.value("maximumCompleteDb").toDouble(), level(0.16));
+            QCOMPARE(c.value("maximumCompleteDb").toDouble(), level(0.49));
+            QVERIFY(archive.append({profileInterval(2, 7800, 60, epoch, 0.01, 0.04)}));
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+            a = result.value("clock30mA").toObject();
+            c = result.value("clock30mC").toObject();
+            QVERIFY(!a.value("complete").toBool());
+            QVERIFY(!c.value("complete").toBool());
+            QCOMPARE(a.value("maximumCompleteDb").toDouble(), level(0.16));
+            QCOMPARE(c.value("maximumCompleteDb").toDouble(), level(0.49));
+            QCOMPARE(a.value("maximumDb").toDouble(), level(0.81));
+            QCOMPARE(c.value("maximumDb").toDouble(), level(0.49));
+            expected = result;
+        }
+        TimeSeriesArchive recovered(directory.path(), definition);
+        QVERIFY2(recovered.open(), qPrintable(recovered.lastError()));
+        QJsonObject result;
+        QString error;
+        QVERIFY(recovered.profileLevels(QTimeZone::UTC, result, error));
+        QCOMPARE(result, expected);
+        QVERIFY(recovered.append({profileInterval(2, 7860, 60, epoch, 0.01, 0.04)}));
+        QVERIFY(recovered.profileLevels(QTimeZone::UTC, result, error));
+        QCOMPARE(result.value("clock30mA").toObject().value("maximumCompleteDb").toDouble(), level(0.16));
+        QCOMPARE(result.value("clock30mC").toObject().value("maximumCompleteDb").toDouble(), level(0.49));
+    }
+
     void schemaTwoDoesNotInventWeightedEvidence()
     {
         QTemporaryDir directory;
@@ -147,7 +714,7 @@ private slots:
             TimeSeriesChunk read;
             QString error;
             QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
-            QCOMPARE(read.schemaVersion, quint16(5));
+            QCOMPARE(read.schemaVersion, quint16(6));
             QCOMPARE(read.intervals.first().a.sumSquaredFullScale, first.a.sumSquaredFullScale);
             QCOMPARE(read.intervals.first().c.fastMaximumSquaredFullScale, first.c.fastMaximumSquaredFullScale);
             QCOMPARE(read.intervals.first().c.interpolatedPeakFullScale, 0.55);
@@ -812,7 +1379,7 @@ private slots:
             const auto previous = archive.recovery().lastDigest;
             QVERIFY(archive.append({interval(96000)}));
             QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path(), 1), read, error));
-            QCOMPARE(read.schemaVersion, quint16(5));
+            QCOMPARE(read.schemaVersion, quint16(6));
             QCOMPARE(read.previousDigest, previous);
         }
         TimeSeriesArchive recovered(directory.path(), format());
@@ -989,11 +1556,11 @@ private slots:
         QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), 98 + 240 + 32);
         QFile bytes(chunkPath(directory.path()));
         QVERIFY(bytes.open(QIODevice::ReadOnly));
-        QCOMPARE(bytes.read(10).toHex(), QByteArray("4f464d534c5453000500"));
+        QCOMPARE(bytes.read(10).toHex(), QByteArray("4f464d534c5453000600"));
         TimeSeriesChunk read;
         QString error;
         QVERIFY2(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error), qPrintable(error));
-        QCOMPARE(read.schemaVersion, quint16(5));
+        QCOMPARE(read.schemaVersion, quint16(6));
         QCOMPARE(read.sequence, 0);
         QCOMPARE(read.previousDigest, QByteArray(32, '\0'));
         QCOMPARE(read.format.sessionId, format().sessionId);

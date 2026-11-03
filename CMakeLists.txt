@@ -112,6 +112,7 @@ set(OPENFORKMEASURE_TARGET_SOURCES
     images.qrc
     shaders/shaders.qrc
     src/measurement/report/templates.qrc
+    src/measurement/profiles/catalog.qrc
 )
 
 qt_add_executable(OpenForkMeasure MACOSX_BUNDLE ${OPENFORKMEASURE_TARGET_SOURCES})

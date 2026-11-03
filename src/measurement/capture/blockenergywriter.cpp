@@ -11,7 +11,8 @@ namespace {
 
 constexpr quint32 KnownTiming = SampleTiming::DevicePositionValid | SampleTiming::MonotonicTimeValid |
                                SampleTiming::UtcTimeValid | SampleTiming::DeviceDiscontinuity |
-                               SampleTiming::TimestampError | SampleTiming::InputRejectedBefore;
+                               SampleTiming::TimestampError | SampleTiming::InputRejectedBefore |
+                               SampleTiming::UtcFromHostClock;
 
 quint64 framesUntilHalfHourBoundary(qint64 utcStartMs, quint32 sampleRate, const QTimeZone &timeZone,
                                     qint64 &millisecondsUntilBoundary)
@@ -83,6 +84,8 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
     for (std::size_t frame = 0; frame < block.frameCount; ++frame)
         m_channelSamples[frame] = block.interleaved[frame * block.channelCount + m_channel];
     quint32 quality = 0;
+    if (block.timing.flags & SampleTiming::UtcFromHostClock)
+        quality |= EnergyInterval::UtcFromHostClock;
     if (block.firstFrame > m_nextFrame)
         quality |= EnergyInterval::GapBefore;
     if (!(block.timing.flags & SampleTiming::UtcTimeValid) ||
@@ -138,7 +141,8 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
         interval.monotonicStartNs = block.timing.flags & SampleTiming::MonotonicTimeValid ?
             block.timing.monotonicStartNs + qint64(quint64(offset) * 1000000000ULL /
                                                    m_archive.format().sampleRate) : 0;
-        interval.quality = offset == 0 ? quality : (quality & EnergyInterval::ClockUncertain);
+        interval.quality = offset == 0 ? quality :
+            (quality & (EnergyInterval::ClockUncertain | EnergyInterval::UtcFromHostClock));
         m_levels.addSamples(samples, segmentFrames);
         const auto levels = m_levels.result();
         if (levels.valid) {

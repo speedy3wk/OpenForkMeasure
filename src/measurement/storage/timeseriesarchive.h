@@ -42,7 +42,9 @@ struct EnergyInterval
     enum Quality : quint32 {
         GapBefore = 1,
         ClockUncertain = 2,
-        DeviceDiscontinuity = 4
+        DeviceDiscontinuity = 4,
+        // Informational provenance; not a quality failure.
+        UtcFromHostClock = 8
     };
 
     quint64 firstSample = 0;
@@ -168,6 +170,23 @@ public:
     QJsonObject levelMetrics(bool requireClosure = false) const;
     bool halfHourLeqA(const QTimeZone &timeZone, QJsonArray &windows, QString &error,
                       bool timeZoneCaptured = true) const;
+    // Archive-interval-end metrics, not per-sample rolling maxima. A fractional
+    // trailing boundary includes the whole overlapping interval without scaling
+    // its energy; observedSeconds and exactWindow disclose that enclosure.
+    // maximumDb switches from startup observed maxima to full (possibly
+    // enclosing) window maxima once the recording reaches the requested length.
+    // maximumObservedDb retains all observed endpoint maxima separately.
+    // currentBasis/maximumBasis label observed-only, full or enclosing values.
+    // Invalid current windows have null levels; earlier valid maxima survive.
+    // timeResolutionSeconds is the largest committed interval duration.
+    // Both clock30mA/C expose maximumCompleteDb for clean full blocks and
+    // maximumObservedDb (also maximumDb) for completed/partial observed blocks.
+    // Clock maxima compare finalized block means and the replaceable current
+    // mean, never successive prefixes of the same block.
+    // A missing/unfrozen zone invalidates clock metrics, not rolling metrics.
+    bool profileLevels(const QTimeZone &timeZone, QJsonObject &result, QString &error,
+                       bool timeZoneCaptured = true) const;
+    bool reportTimeline(QJsonObject &result, QString &error) const;
 
     static bool readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error);
 
@@ -177,11 +196,13 @@ private:
     bool recoverClosure();
     bool recoverSourceStart();
     bool recoverFieldCheck();
+    struct ProfileState;
 
     QString m_directory;
     TimeSeriesFormat m_format;
     std::unique_ptr<QLockFile> m_lock;
     TimeSeriesRecovery m_recovery;
+    mutable std::unique_ptr<ProfileState> m_profile;
     QString m_lastError;
     bool m_open = false;
     std::optional<SourceArchiveClosure> m_closure;

@@ -956,6 +956,164 @@ private slots:
     }
 
 #ifdef Q_OS_MACOS
+    void coreAudioUtcMappingUsesSampleHostTimeNotCallbackArrival()
+    {
+        audio::CoreAudioUtcClock clock;
+        const qint64 utc = 1735689605000000000;
+        AudioTimeStamp timestamp{};
+        timestamp.mFlags = kAudioTimeStampSampleTimeValid | kAudioTimeStampHostTimeValid;
+        timestamp.mSampleTime = 48000;
+        timestamp.mHostTime = AudioConvertNanosToHostTime(9000000000);
+        const audio::CoreAudioUtcClock::Observation observation{9999999900, utc, 10000000100};
+        const auto timing = clock.map(&timestamp, observation);
+        const auto nativeHost = qint64(AudioConvertHostTimeToNanos(timestamp.mHostTime));
+        QCOMPARE(timing.monotonicStartNs, nativeHost);
+        QCOMPARE(timing.utcStartMs, (utc + nativeHost - 10000000000) / 1000000);
+        QCOMPARE(timing.devicePosition, quint64(48000));
+        QCOMPARE(timing.flags, quint32(audio::InputTiming::DevicePositionValid |
+            audio::InputTiming::MonotonicTimeValid | audio::InputTiming::UtcTimeValid |
+            audio::InputTiming::UtcFromHostClock));
+        // Callback scheduling changes; the native sample time remains authoritative.
+        timestamp.mHostTime = AudioConvertNanosToHostTime(9005000000);
+        const auto second = clock.map(&timestamp, {10010000000, utc + 10000000, 10010000000});
+        QCOMPARE(second.monotonicStartNs, qint64(AudioConvertHostTimeToNanos(timestamp.mHostTime)));
+        QCOMPARE(second.utcStartMs - timing.utcStartMs, qint64(5));
+        QVERIFY(!(second.flags & audio::InputTiming::TimestampError));
+    }
+
+    void coreAudioUtcMappingMissingNativeTimestamps()
+    {
+        const audio::CoreAudioUtcClock::Observation observation{
+            10000000000, 1735689605000000000, 10000000000};
+        AudioTimeStamp timestamp{};
+        timestamp.mSampleTime = 0;
+        timestamp.mHostTime = AudioConvertNanosToHostTime(9000000000);
+        audio::CoreAudioUtcClock withoutHost;
+        timestamp.mFlags = kAudioTimeStampSampleTimeValid;
+        auto timing = withoutHost.map(&timestamp, observation);
+        QVERIFY(timing.flags & audio::InputTiming::DevicePositionValid);
+        QVERIFY(timing.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(timing.flags & audio::InputTiming::UtcTimeValid));
+        QCOMPARE(timing.utcStartMs, qint64(0));
+        audio::CoreAudioUtcClock withoutDevice;
+        timestamp.mFlags = kAudioTimeStampHostTimeValid;
+        timing = withoutDevice.map(&timestamp, observation);
+        QVERIFY(!(timing.flags & audio::InputTiming::DevicePositionValid));
+        QVERIFY(timing.flags & audio::InputTiming::UtcTimeValid);
+        QCOMPARE(timing.utcStartMs, qint64(1735689604000));
+        audio::CoreAudioUtcClock absent;
+        timing = absent.map(nullptr, observation);
+        QVERIFY(timing.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(timing.flags & audio::InputTiming::UtcTimeValid));
+    }
+
+    void coreAudioUtcMappingLatchesClockDiscontinuities_data()
+    {
+        QTest::addColumn<qint64>("step");
+        QTest::newRow("forward") << qint64(1000000000);
+        QTest::newRow("backward") << qint64(-1000000000);
+    }
+
+    void coreAudioUtcMappingLatchesClockDiscontinuities()
+    {
+        QFETCH(qint64, step);
+        audio::CoreAudioUtcClock clock;
+        const qint64 utc = 1735689605000000000;
+        AudioTimeStamp timestamp{};
+        timestamp.mFlags = kAudioTimeStampHostTimeValid | kAudioTimeStampSampleTimeValid;
+        timestamp.mHostTime = AudioConvertNanosToHostTime(9000000000);
+        QVERIFY(clock.map(&timestamp, {10000000000, utc, 10000000000}).flags &
+                audio::InputTiming::UtcTimeValid);
+        timestamp.mHostTime = AudioConvertNanosToHostTime(10000000000);
+        const auto jumped = clock.map(&timestamp, {11000000000, utc + 1000000000 + step, 11000000000});
+        QVERIFY(jumped.flags & audio::InputTiming::TimestampError);
+        QVERIFY(jumped.flags & audio::InputTiming::MonotonicTimeValid);
+        QVERIFY(jumped.flags & audio::InputTiming::UtcFromHostClock);
+        QVERIFY(!(jumped.flags & audio::InputTiming::UtcTimeValid));
+        QCOMPARE(jumped.utcStartMs, qint64(0));
+        // Even a later restored wall clock must not hide the discontinuity.
+        timestamp.mHostTime = AudioConvertNanosToHostTime(11000000000);
+        const auto restored = clock.map(&timestamp, {12000000000, utc + 2000000000, 12000000000});
+        QVERIFY(restored.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(restored.flags & audio::InputTiming::UtcTimeValid));
+    }
+
+    void coreAudioUtcMappingRejectsUnboundedCorrelationAndHostRegression()
+    {
+        audio::CoreAudioUtcClock clock;
+        const qint64 utc = 1735689605000000000;
+        AudioTimeStamp timestamp{};
+        timestamp.mFlags = kAudioTimeStampHostTimeValid | kAudioTimeStampSampleTimeValid;
+        timestamp.mHostTime = AudioConvertNanosToHostTime(9000000000);
+        auto timing = clock.map(&timestamp, {10000000000, utc, 10002000000});
+        QVERIFY(timing.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(timing.flags & audio::InputTiming::UtcTimeValid));
+        timing = clock.map(&timestamp, {10000000000, utc, 10000000000});
+        QVERIFY(timing.flags & audio::InputTiming::UtcTimeValid);
+        timing = clock.map(&timestamp, {9999000000, utc - 1000000, 9999000000});
+        QVERIFY(timing.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(timing.flags & audio::InputTiming::UtcTimeValid));
+    }
+
+    void coreAudioMappedTimingReachesArchiveWithProvenanceAndRejectsWallJump()
+    {
+        QTemporaryDir directory;
+        const TimeSeriesFormat configuration{QUuid::createUuid(), QUuid::createUuid(), 48000, 1};
+        TimeSeriesArchive archive(directory.path(), configuration);
+        QVERIFY(archive.open());
+        BlockEnergyWriter writer(archive, 0, 2, 128, std::nullopt, 0, true, QTimeZone::UTC);
+        audio::CoreAudioUtcClock clock;
+        const qint64 utc = 1735689605000000000;
+        for (quint64 packet = 0; packet < 3; ++packet) {
+            AudioTimeStamp native{};
+            native.mFlags = kAudioTimeStampHostTimeValid | kAudioTimeStampSampleTimeValid;
+            native.mHostTime = AudioConvertNanosToHostTime(9000000000 + packet * 5000000);
+            native.mSampleTime = packet * 240;
+            SampleBlock block;
+            block.firstFrame = packet * 240;
+            block.frameCount = 240;
+            block.channelCount = 2;
+            block.timing = clock.map(&native, {qint64(10000000000 + packet * 5000000),
+                qint64(utc + packet * 5000000), qint64(10000000000 + packet * 5000000)});
+            block.interleaved.resize(480);
+            for (size_t sample = 0; sample < block.interleaved.size(); ++sample)
+                block.interleaved[sample] = 0.1f * std::sin(sample * 0.13);
+            QVERIFY2(writer.bufferBlock(block), qPrintable(writer.lastError()));
+        }
+        QVERIFY(writer.flush());
+        QJsonObject profiles;
+        QString error;
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, profiles, error));
+        for (const auto key : {"clock30mA", "clock30mC"}) {
+            const auto clockLevel = profiles.value(key).toObject();
+            QVERIFY(clockLevel.value("valid").toBool());
+            QVERIFY(clockLevel.value("currentDb").isDouble());
+            QCOMPARE(clockLevel.value("currentObservedSeconds").toDouble(), 0.015);
+        }
+        QCOMPARE(profiles.value("utcProvenance").toString(), "host-clock-mapped-system-utc");
+        TimeSeriesChunk chunk;
+        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), chunk, error));
+        QCOMPARE(chunk.schemaVersion, quint16(6));
+        for (const auto &interval : chunk.intervals)
+            QCOMPARE(interval.quality, quint32(EnergyInterval::UtcFromHostClock));
+        AudioTimeStamp native{};
+        native.mFlags = kAudioTimeStampHostTimeValid | kAudioTimeStampSampleTimeValid;
+        native.mHostTime = AudioConvertNanosToHostTime(9015000000);
+        native.mSampleTime = 720;
+        SampleBlock jumped;
+        jumped.firstFrame = 720;
+        jumped.frameCount = 240;
+        jumped.channelCount = 2;
+        jumped.interleaved.resize(480, 0.1f);
+        jumped.timing = clock.map(&native, {10015000000, utc + 1015000000, 10015000000});
+        QVERIFY(writer.bufferBlock(jumped));
+        QVERIFY(writer.flush());
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, profiles, error));
+        QVERIFY(!profiles.value("clock30mA").toObject().value("valid").toBool());
+        QVERIFY(!profiles.value("clock30mC").toObject().value("valid").toBool());
+        QVERIFY(archive.recovery().uncertainIntervals > 0);
+    }
+
     void coreAudioAdapterHonorsNativeValidityFlagsAndMonotonicDomain()
     {
         AudioTimeStamp timestamp{};

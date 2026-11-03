@@ -16,20 +16,47 @@ Item {
     })
     implicitHeight: content.implicitHeight
     implicitWidth: content.implicitWidth
-    function assessmentText(result) {
-        let text = qsTr("Profile comparison: %1\n%2").arg(result.status).arg(result.reason || "") +
+    function assessmentStatus(status) {
+        switch (status) {
+        case "under-limit":
+            return qsTr("Below limits in the recorded data");
+        case "warning":
+            return qsTr("Warning level reached");
+        case "over-limit":
+            return qsTr("Limit exceeded in the recorded data");
+        case "not-assessable":
+            return qsTr("Assessment unavailable");
+        default:
+            return status;
+        }
+    }
+    function levelText(value) {
+        if (value === "-inf")
+            return "-inf";
+        return typeof value === "number" && Number.isFinite(value) ? value.toFixed(1) : qsTr("unavailable");
+    }
+    function assessmentText(result, session) {
+        const audience = result.profile.kind === "audience";
+        let text = qsTr("Profile comparison: %1\n%2").arg(assessmentStatus(result.status)).arg(result.reason || "") +
             "\n" + (result.scope || "") + "\n" + (result.lex8hScope || "") +
             "\n" + qsTr("Profile revision: %1\nSource: %2").arg(result.profile.revision).arg(result.profile.source);
         for (const point of result.points || []) {
-            text += "\n" + qsTr("Point %1: %2").arg(point.id).arg(point.status);
-            text += "\nLAE: " + (point.metrics.laeDb === null ? qsTr("unavailable") : point.metrics.laeDb) +
-                " dB(A)\nLEX,8h: " + (point.metrics.lex8hDb === null ? qsTr("unavailable") : point.metrics.lex8hDb) + " dB(A)";
-            for (const rule of point.rules || [])
-                text += "\n" + rule.metric + ": " + (rule.observedDb === null ? qsTr("unavailable") : rule.observedDb) +
-                    " / " + rule.limitDb + " dB: " + (rule.referenceStatus || rule.status);
+            const prepared = session.points.find(function (p) { return p.id === point.id; });
+            text += "\n\n" + (prepared ? prepared.snapshot.name : point.id) + ": " + assessmentStatus(point.status);
+            if (!audience)
+               text += "\nLAE: " + levelText(point.metrics.laeDb) +
+                   " dB(A)\nLEX,8h: " + levelText(point.metrics.lex8hDb) + " dB(A)";
+            for (const rule of point.rules || []) {
+               text += "\n" + (rule.label || rule.metric) + ": " + levelText(rule.observedDb) +
+                   " / " + rule.limitDb + " " + (rule.unit || "dB") + ": " + assessmentStatus(rule.referenceStatus || rule.status);
+               if (rule.reason)
+                   text += "\n" + rule.reason;
+            }
             if (point.reason)
-                text += "\n" + point.reason;
+               text += "\n" + point.reason;
         }
+        if (audience)
+            text += "\n\n" + (result.durationBasis || "");
         return text;
     }
     function sessionStateText(state) {
@@ -115,10 +142,11 @@ Item {
                         opacity: 0.76
                     }
                     Label {
+                        objectName: "sessionAssessment"
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         visible: sessionFrame.modelData.state === "recorded"
-                        text: pane.assessmentText(sessionFrame.modelData.profileAssessment)
+                        text: pane.assessmentText(sessionFrame.modelData.profileAssessment, sessionFrame.modelData)
                     }
                     Repeater {
                         model: sessionFrame.modelData.points
@@ -155,7 +183,7 @@ Item {
                                     objectName: "capturedPreCheck"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    text: qsTr("Capture or import pre-check")
+                                    text: qsTr("Guided calibration / pre-check")
                                     contentItem: Label {
                                         text: capturedPreAction.text
                                         font: capturedPreAction.font
@@ -170,7 +198,7 @@ Item {
                                     objectName: "capturedPostCheck"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    text: qsTr("Capture or import post-check")
+                                    text: qsTr("Guided post-check")
                                     contentItem: Label {
                                         text: capturedPostAction.text
                                         font: capturedPostAction.font
@@ -180,8 +208,21 @@ Item {
                                     enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "recorded"
                                     onClicked: capturedDialog.openFor(sessionPoint.modelData, "post")
                                 }
+                                CheckBox {
+                                    id: externalChecks
+                                    objectName: "showExternalChecks"
+                                    text: qsTr("Document a check from an external instrument instead")
+                                    Layout.fillWidth: true
+                                    contentItem: Label {
+                                        text: externalChecks.text
+                                        wrapMode: Text.WordWrap
+                                        leftPadding: externalChecks.indicator.width + externalChecks.spacing
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
                                 Button {
                                     objectName: "externalPreCheck"
+                                    visible: externalChecks.checked
                                     text: qsTr("Document external pre-check")
                                     enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
                                     onClicked: checkDialog.openFor(sessionPoint.modelData, null)
@@ -189,6 +230,7 @@ Item {
                                 Button {
                                     id: postCheckAction
                                     objectName: "externalPostCheck"
+                                    visible: externalChecks.checked
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     text: qsTr("Document external post-check")

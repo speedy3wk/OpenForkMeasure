@@ -14,6 +14,9 @@ QJsonObject profile(const QString &id)
         if (entry.toObject().value("id") == id)
             return entry.toObject();
     }
+    for (const auto &entry : Assessment::legacyProfileCatalog())
+        if (entry.toObject().value("id") == id)
+            return entry.toObject();
     return {};
 }
 
@@ -65,11 +68,21 @@ private slots:
     void missingAndUnknownMetrics();
     void independentPointsAndUnknownDominates();
     void immutableSnapshot();
+    void audienceLimitsAndCorrections();
+    void audienceMissingDataAndHistory();
 };
 
 void TestAssessment::catalog()
 {
-    QCOMPARE(Assessment::profileCatalog().size(), 4);
+    QVERIFY(Assessment::profileCatalog().size() >= 2);
+    for (const auto &entry : Assessment::profileCatalog()) {
+        const auto p = entry.toObject();
+        QVERIFY(p.value("id") != "audience-de");
+        QVERIFY(p.value("id") != "immission-de");
+        QVERIFY(p.value("id") != "occupational-eu");
+        if (p.value("kind") == "audience")
+            QVERIFY(Assessment::validateProfile(p).isEmpty());
+    }
     for (const auto &id : {"audience-de", "immission-de", "occupational-eu", "custom"}) {
         const auto p = profile(id);
         QCOMPARE(p.value("revision").toInt(), 2);
@@ -80,6 +93,79 @@ void TestAssessment::catalog()
         QCOMPARE(result.value("status"), QJsonValue("not-assessable"));
         QVERIFY(!result.value("reason").toString().isEmpty());
     }
+}
+
+void TestAssessment::audienceLimitsAndCorrections()
+{
+    const auto procedure = profile("din15905-5-2022");
+    QCOMPARE(procedure.value("revision"), QJsonValue(3));
+    auto p = point();
+    p["audienceLocation"] = QJsonObject{
+        {"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"},
+        {"referenceLocationC", "At subwoofer"}, {"correctionADb", 3.0}, {"correctionCDb", -2.0},
+        {"method", "transfer"}, {"evidence", "Comparison measurement 2026-11-03"}};
+    p["profileLevels"] = QJsonObject{{"clock30mA", QJsonObject{
+        {"currentDb", 96.0}, {"maximumDb", 96.0}, {"valid", true}, {"complete", false},
+        {"currentObservedSeconds", 60.0}}}};
+    p["lcpeakInterpolatedEstimateDb"] = 137.0;
+    const auto result = Assessment::evaluate(procedure, {p});
+    QCOMPARE(result.value("status"), QJsonValue("warning"));
+    QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(99.0));
+    QCOMPARE(ruleResult(result, 1).value("observedDb"), QJsonValue(135.0));
+    p["lcpeakInterpolatedEstimateDb"] = 137.001;
+    QCOMPARE(Assessment::evaluate(procedure, {p}).value("status"), QJsonValue("over-limit"));
+    p["lcpeakInterpolatedEstimateDb"] = "-inf";
+    auto windows = p.value("profileLevels").toObject();
+    auto block = windows.value("clock30mA").toObject();
+    block["currentDb"] = "-inf";
+    block["maximumDb"] = "-inf";
+    windows["clock30mA"] = block;
+    p["profileLevels"] = windows;
+    QCOMPARE(Assessment::evaluate(procedure, {p}).value("status"), QJsonValue("under-limit"));
+    auto tampered = procedure;
+    tampered["source"] = "Invented";
+    QVERIFY(!Assessment::validateProfile(tampered).isEmpty());
+}
+
+void TestAssessment::audienceMissingDataAndHistory()
+{
+    auto p = point();
+    p["audienceLocation"] = QJsonObject{
+        {"measurementLocation", "Audience"}, {"referenceLocationA", "Audience"},
+        {"referenceLocationC", "Audience"}, {"correctionADb", 0}, {"correctionCDb", 0},
+        {"method", "direct"}};
+    p["lcpeakInterpolatedEstimateDb"] = 136;
+    const auto result = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    QCOMPARE(result.value("status"), QJsonValue("over-limit"));
+    QVERIFY(result.value("incompleteEvidence").toBool());
+    QCOMPARE(ruleResult(result).value("status"), QJsonValue("not-assessable"));
+    QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("over-limit"));
+    auto invalidLocation = p.value("audienceLocation").toObject();
+    invalidLocation["correctionADb"] = 2;
+    QVERIFY(!Assessment::validateAudienceLocation(invalidLocation).isEmpty());
+    p["clippedSamples"] = "1";
+    QCOMPARE(Assessment::evaluate(profile("din15905-5-2022"), {p}).value("status"),
+             QJsonValue("not-assessable"));
+    p["profileLevels"] = QJsonObject{{"clock30mA", QJsonObject{
+        {"valid", false}, {"maximumCompleteDb", 100.0}, {"maximumDb", 100.0}}}};
+    const auto history = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    QCOMPARE(history.value("status"), QJsonValue("over-limit"));
+    QVERIFY(history.value("incompleteEvidence").toBool());
+    QCOMPARE(ruleResult(history).value("observedDb"), QJsonValue(100.0));
+    QVERIFY(ruleResult(history).value("currentDb").isNull());
+
+    p["clippedSamples"] = "0";
+    p["profileLevels"] = QJsonObject{
+        {"clock30mA", QJsonObject{{"valid", true}, {"currentDb", 92.0}, {"maximumDb", 92.0}}},
+        {"clock30mC", QJsonObject{{"valid", true}, {"currentDb", 110.0}, {"maximumDb", 118.0}}}};
+    const auto vienna = Assessment::evaluate(profile("audience-at-vienna-2020"), {p});
+    QCOMPARE(vienna.value("status"), QJsonValue("warning"));
+    QCOMPARE(ruleResult(vienna, 1).value("observedDb"), QJsonValue(118.0));
+    p["profileLevels"] = QJsonObject{
+        {"clock30mA", QJsonObject{{"valid", true}, {"currentDb", 100.1}, {"maximumDb", 100.1}}}};
+    const auto viennaIncomplete = Assessment::evaluate(profile("audience-at-vienna-2020"), {p});
+    QCOMPARE(viennaIncomplete.value("status"), QJsonValue("over-limit"));
+    QVERIFY(viennaIncomplete.value("incompleteEvidence").toBool());
 }
 
 void TestAssessment::customBoundaries()

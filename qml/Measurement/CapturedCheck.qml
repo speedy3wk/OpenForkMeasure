@@ -42,6 +42,7 @@ Dialog {
         protocol.clear();
         observedUtc.text = new Date().toISOString();
         confirmation.checked = false;
+        importArchive.checked = false;
         scroll.contentItem.contentY = 0;
         open();
     }
@@ -102,7 +103,9 @@ Dialog {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 visible: !dialog.preview && !dialog.captureActive
-                text: qsTr("Use the documented calibrator and enter its reference level and nominal frequency. This saves an observation, not a pass/fail result. Gain is never changed automatically; post-checks cannot change it.")
+                text: dialog.phase === "pre" ?
+                    qsTr("1. Fit the documented calibrator to the microphone and switch it on.\n2. Check its reference level and frequency below, then start the automatic capture.\n3. Review the measured level and stability, then save. If adjustment is needed, use Apply gain and repeat pre-check in the measurement history.") :
+                    qsTr("1. After recording, fit the same calibrator to the microphone and switch it on.\n2. Keep the measurement gain unchanged and start the automatic capture.\n3. Review and save the result to document the final check. A post-check never changes gain.")
             }
             ActionButton {
                 text: qsTr("Connect audio capture")
@@ -162,7 +165,7 @@ Dialog {
             }
             ActionButton {
                 objectName: "startAcousticCheck"
-                text: qsTr("Capture acoustic check")
+                text: qsTr("Start automatic %1-second check").arg(duration.value)
                 visible: !dialog.captureActive && !dialog.preview
                 enabled: dialog.worker && dialog.worker.connectionState === "ready" && !dialog.captureActive
                 onClicked: {
@@ -222,6 +225,19 @@ Dialog {
                 enabled: dialog.worker && dialog.worker.connectionState === "ready"
                 onClicked: dialog.worker.stopRecording(dialog.operationId)
             }
+            CheckBox {
+                id: importArchive
+                objectName: "importAcousticArchive"
+                Layout.fillWidth: true
+                visible: !dialog.captureActive && !dialog.preview
+                text: qsTr("Import an existing check archive instead")
+                contentItem: Label {
+                    text: importArchive.text
+                    wrapMode: Text.WordWrap
+                    leftPadding: importArchive.indicator.width + importArchive.spacing
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
             TextField {
                 id: archivePath
                 objectName: "capturedArchivePath"
@@ -229,6 +245,7 @@ Dialog {
                 placeholderText: qsTr("Capture archive folder")
                 Accessible.name: placeholderText
                 enabled: !dialog.captureActive
+                visible: importArchive.checked && !dialog.captureActive && !dialog.preview
                 onTextChanged: {
                     dialog.preview = null;
                     confirmation.checked = false;
@@ -236,12 +253,14 @@ Dialog {
             }
             ActionButton {
                 objectName: "inspectCapturedCheck"
+                visible: importArchive.checked && !dialog.captureActive && !dialog.preview
                 text: qsTr("Inspect archive")
                 enabled: !dialog.captureActive && archivePath.text.trim().length > 0
                 onClicked: dialog.inspect()
             }
             Label {
                 id: resultPreview
+                visible: !!dialog.preview
                 objectName: "capturedPreview"
                 Layout.fillWidth: true
                 padding: 12
@@ -267,6 +286,7 @@ Dialog {
             }
             TextField {
                 id: operatorName
+                visible: !!dialog.preview
                 objectName: "capturedOperator"
                 Layout.fillWidth: true
                 placeholderText: qsTr("Operator identification")
@@ -275,6 +295,7 @@ Dialog {
             }
             TextField {
                 id: observedUtc
+                visible: !!dialog.preview
                 objectName: "capturedObservedUtc"
                 Layout.fillWidth: true
                 placeholderText: qsTr("Actual observation start (ISO 8601 with UTC offset)")
@@ -284,10 +305,12 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
+                visible: !!dialog.preview
                 text: qsTr("The start time is your declaration, not a verified native clock timestamp. The full check interval must be after preparation and already elapsed.")
             }
             TextField {
                 id: protocol
+                visible: !!dialog.preview
                 objectName: "capturedProtocol"
                 Layout.fillWidth: true
                 placeholderText: qsTr("Calibrator certificate / protocol reference")
@@ -296,6 +319,7 @@ Dialog {
             }
             CheckBox {
                 id: confirmation
+                visible: !!dialog.preview
                 objectName: "confirmCapturedMeasurement"
                 Layout.fillWidth: true
                 text: qsTr("I performed this acoustic check for this measurement using the documented chain and calibrator.")
@@ -334,6 +358,7 @@ Dialog {
                 }
                 Button {
                     id: saveAction
+                    visible: !!dialog.preview
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     objectName: "saveCapturedCheck"

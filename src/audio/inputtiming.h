@@ -15,7 +15,10 @@ struct InputTiming
         UtcTimeValid = 4,
         DeviceDiscontinuity = 8,
         TimestampError = 16,
-        InputRejectedBefore = 32
+        InputRejectedBefore = 32,
+        // UTC derived from a frozen native host-clock/system-wall-clock
+        // correlation, not an independently synchronized UTC sample clock.
+        UtcFromHostClock = 64
     };
 
     std::uint64_t devicePosition = 0;

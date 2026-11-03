@@ -8,6 +8,96 @@ This directory contains technical documentation maintained for the fork. It is n
 
 Future standards, logging, automation, OSC, and release documentation belongs here as those features are implemented.
 
+## Measurement profiles
+
+The selectable procedures are defined in
+[`src/measurement/profiles/catalog.json`](../src/measurement/profiles/catalog.json)
+and embedded in the application, not read from the build directory or external
+XML files. The catalog currently offers:
+
+- Germany: DIN 15905-5:2022-07 audience monitoring, 99 dB(A) in clock-aligned
+  half-hour blocks and a 135 dB(C) peak reference.
+- Austria, **Vienna only**: Wiener Veranstaltungsgesetz section 23,
+  100 dB(A) / 118 dB(C) equivalent levels in half-hour intervals. This profile
+  uses clock-aligned blocks; the law itself specifies half-hour intervals.
+- Custom: editable operator-defined thresholds, or recording without thresholds.
+
+Each built-in includes its source, scope, operator instructions and limits.
+It is a usable numerical monitoring procedure, not equipment certification or
+automatic confirmation that all event duties have been fulfilled. The C peak
+is the existing interpolated estimate. Unsuitable or missing input is not a
+successful assessment. Partial start/end blocks use observed samples only:
+their comparisons do not establish coverage of unrecorded event time.
+
+**Change profile** updates the job for future preparations. Existing sessions
+retain their original profile and point snapshots. Custom thresholds can be
+edited in that dialog; additional saved rules not represented by the two form
+fields are preserved. Built-in procedures are versioned definitions: add a new
+revision rather than editing a released revision, retaining older definitions
+so saved measurements remain evaluable.
+
+Audience procedures require microphone and audience reference locations.
+Direct measurement uses the same location and zero correction. Otherwise,
+document separate A/C reference locations, signed corrections
+(`audience level - microphone level`) and their measurement reference.
+Corrections affect profile comparisons exactly once; archived microphone
+samples and raw level tiles are unchanged. Changes to locations affect future
+preparations only.
+
+Live and imported profile comparisons use the existing shared recording/archive
+pipeline, including the same local-clock half-hour energy calculations. Missing
+pre/post function checks remain explicitly missing in the protocol.
+
+On CoreAudio, native sample host timestamps are correlated with system UTC once
+per input stream. Archives label this as `host-clock-mapped-system-utc`, not an
+independently verified clock. Missing host timestamps or detected wall-clock
+discontinuities invalidate clock-based evidence; restarting the stream establishes
+a new correlation. Archive schema 6 records this provenance and still reads older
+schemas without inventing UTC for historical recordings.
+
+### Guided calibrator checks
+
+Use **Guided calibration / pre-check** before recording and **Guided post-check**
+after archive review. Fit and switch on the documented calibrator, enter its
+reference level/frequency and start the timed capture. The existing capture
+pipeline measures level and stability, stops automatically and opens the result
+for documentation. Archive import is an explicit alternative; manual external
+instrument declarations are collapsed separately in the measurement history.
+
+A saved pre-check can propose an adjustment of the existing Measurement source
+gain through **Apply gain and repeat pre-check**. This requires confirmation and
+a fresh preparation/control check; prior observations are retained. Post-checks
+do not change gain. Captured observations are not automatically accepted as a
+calibration pass or an equipment certification.
+
+## PDF measurement protocols
+
+The PDF starts with event, operator, procedure, recording times, per-point
+results/limits and missing checks. The first available point's level chart is
+included in this overview. Subsequent pages document equipment, independent
+A/C audience corrections, pre/post calibrator readings and comparable
+post-minus-pre deviation (without automatic drift acceptance), input quality,
+and readable time-history tables. German and English use localized numbers.
+
+Charts and tables are derived from the existing finalized energy archives:
+energy-weighted Leq and maximum interpolated C peak, grouped into at least
+10-second overview bins (at most about 720 bins per point). Whole archived
+intervals are retained rather than inventing sample-level precision.
+These overview bins are not normative profile windows. Invalid bins and gaps
+are not connected in charts. Audience-profile charts apply the declared A/C
+corrections once; raw microphone results remain explicitly separate.
+
+Export re-verifies the archive digest chain against the frozen recording before
+including a timeline in the JSON snapshot. A damaged or changed available archive
+fails export explicitly. If the original archive is no longer available, the
+PDF explicitly omits the detailed history while retaining the frozen results;
+it never fabricates a plot from aggregate values.
+
+Complete source configuration, numerical evidence, check history and event
+payloads remain in `snapshot.json`, not as raw JSON pages in the PDF.
+`manifest.json` binds the PDF and snapshot bytes with SHA-256. Original audio and
+archives are not part of this bundle, and hashes are not digital signatures.
+
 ## Live sound-level metering
 
 Sound level & protocol switches from recording setup to a full-window,
@@ -17,6 +107,9 @@ short-term LAeq, Fast/Slow levels, maxima and the C-weighted peak estimate from
 the same recording pipeline. These values reflect committed recording blocks,
 not a second input or independently calibrated live meter. The displayed duration
 is the shortest committed sample duration across the recording's points.
+**LC Fast** explicitly shows the current C-weighted Fast level. When the audience
+profile already displays the C peak estimate, the raw-microphone peak is not
+repeated as a second standard tile; it remains available in the technical details.
 Missing values are shown as `--`; connection loss or delayed updates must not
 be presented as live levels or as confirmation that recording stopped.
 

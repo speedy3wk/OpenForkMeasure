@@ -1,8 +1,5 @@
 <RCC>
     <qresource prefix="/measurement/report">
         <file alias="preparation.html">templates/preparation.html</file>
-        <file alias="point.html">templates/point.html</file>
-        <file alias="check.html">templates/check.html</file>
-        <file alias="field.html">templates/field.html</file>
     </qresource>
 </RCC>
