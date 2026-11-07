@@ -131,6 +131,8 @@ Drag the Measurements sidebar divider to resize it; the main-window width is
 remembered. The sidebar lists all measurements. Job selection belongs to
 Preparation and defines sources and the profile for future preparations, not a
 filter or a change to existing measurements.
+When no measurements are listed, navigation stays grouped at the top while
+input status and methods remain at the bottom.
 
 **Delete** permanently removes a measurement and its level-data archives,
 including associated guided-check archives in the managed worker directory.
@@ -162,6 +164,9 @@ enclose its peak, as identified in the returned metadata. The PDF's existing
 whole-interval overview aggregation remains unchanged.
 
 ### Shared design components
+
+Analysis grids render behind measurement traces. Axis labels and cursor guides
+remain in the foreground, including after palette changes.
 
 [`qml/Design/Theme.qml`](../qml/Design/Theme.qml) is the central source of semantic
 light/dark colors. Shared Basic-based controls consume these tokens while the

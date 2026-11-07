@@ -8,6 +8,9 @@
 #include <QQmlEngine>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QPainter>
+#include <QQuickPaintedItem>
+#include "chart/seriesesitem.h"
 #include "chart/meterplot.h"
 #include "chart/variablechart.h"
 #include "chart/phaseplot.h"
@@ -70,6 +73,63 @@ class MeterPlotTest : public QObject
     std::shared_ptr<Generator> m_navigationGenerator;
 
 private slots:
+    void plotGridRemainsBehindTraces_data()
+    {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<bool>("dark");
+        for (const auto &type : {QString("Spectrum"), QString("Phase")}) {
+            QTest::newRow(qPrintable(type + "-light")) << type << false;
+            QTest::newRow(qPrintable(type + "-dark")) << type << true;
+        }
+    }
+
+    void plotGridRemainsBehindTraces()
+    {
+        QFETCH(QString, type);
+        QFETCH(bool, dark);
+        QQuickWindow window;
+        window.resize(600, 360);
+        Chart::VariableChart chart;
+        chart.setParentItem(window.contentItem());
+        chart.setSize(QSizeF(600, 360));
+        chart.setTypeByString(type);
+        auto *plot = qobject_cast<Chart::XYPlot *>(chart.plot());
+        QVERIFY(plot);
+        plot->setPaletteColors(dark ? Qt::black : Qt::white, Qt::white, Qt::blue, Qt::blue, Qt::green);
+        auto *series = plot->findChild<Chart::SeriesesItem *>();
+        QVERIFY(series);
+        const int gridX = static_cast<int>(plot->xAxis()->valueToCoord(1000));
+        const int traceY = qRound(plot->yAxis()->valueToCoord(
+            (plot->yAxis()->min() + plot->yAxis()->max()) * plot->yAxis()->scale() / 2));
+        class Trace : public QQuickPaintedItem {
+        public:
+            Trace(QQuickItem *parent, int y) : QQuickPaintedItem(parent), m_y(y) {}
+            void paint(QPainter *painter) override
+            {
+                painter->fillRect(QRectF(50, m_y - 3, width() - 60, 7), Qt::red);
+            }
+        private:
+            int m_y;
+        } trace(series, traceY);
+        trace.setSize(plot->size());
+        trace.setVisible(false);
+        window.show();
+        QTRY_VERIFY(!window.grabWindow().isNull());
+        QTRY_VERIFY(window.grabWindow().pixelColor(gridX, traceY).blue() > 40);
+        trace.setVisible(true);
+        QTRY_COMPARE(window.grabWindow().pixelColor(gridX, traceY), QColor(Qt::red));
+        // Cursor feedback remains above the trace even though the grid is behind it.
+        plot->xAxis()->setHelperValue(1000);
+        QTRY_VERIFY(window.grabWindow().pixelColor(gridX, traceY).green() > 40);
+        plot->xAxis()->setHelperValue(NAN);
+        QTRY_COMPARE(window.grabWindow().pixelColor(gridX, traceY), QColor(Qt::red));
+        trace.setVisible(false);
+        QTRY_VERIFY(window.grabWindow().pixelColor(gridX, traceY).blue() > 40);
+        plot->setPaletteColors(dark ? Qt::black : Qt::white, Qt::white, Qt::cyan, Qt::cyan, Qt::green);
+        QTRY_VERIFY(window.grabWindow().pixelColor(gridX, traceY).green() > 40 &&
+                    window.grabWindow().pixelColor(gridX, traceY).blue() > 40);
+    }
+
     void measurementStateNotificationsAllowLevelReads_data()
     {
         QTest::addColumn<bool>("error");
@@ -313,6 +373,22 @@ private slots:
         QVERIFY(pane->setProperty("sidebarWidth", 330));
         QTRY_COMPARE(settings.value("layout/measurements/sidebarWidth").toInt(), 330);
         QTest::qWait(250);
+        auto *sidebar = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementSidebar"));
+        auto *title = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementSidebarTitle"));
+        auto *overview = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementOverview"));
+        auto *newMeasurement = qobject_cast<QQuickItem *>(window->findChild<QObject *>("newLocalMeasurement"));
+        QVERIFY(sidebar && title && overview && newMeasurement);
+        for (const int height : {540, 760}) {
+            window->resize(1100, height);
+            QTest::qWait(100);
+            QVERIFY(title->mapToItem(sidebar, QPointF()).y() < 30);
+            const auto overviewGap = overview->mapToItem(sidebar, QPointF()).y() -
+                                     title->mapToItem(sidebar, QPointF()).y() - title->height();
+            const auto actionGap = newMeasurement->mapToItem(sidebar, QPointF()).y() -
+                                   overview->mapToItem(sidebar, QPointF()).y() - overview->height();
+            QVERIFY(overviewGap >= 0 && overviewGap <= 16);
+            QVERIFY(actionGap >= 0 && actionGap <= 16);
+        }
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshots.isEmpty())
             QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(QString("main-measurements-%1.png").arg(dark ? "dark" : "light"))));

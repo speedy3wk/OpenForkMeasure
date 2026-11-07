@@ -271,6 +271,7 @@ Design.Pane {
                 anchors.fill: parent
                 spacing: 12
                 Design.Label {
+                    objectName: "measurementSidebarTitle"
                     text: qsTr("Measurements")
                     font.pixelSize: 18
                     font.bold: true
@@ -292,6 +293,7 @@ Design.Pane {
                     onClicked: workspace.page = "overview"
                 }
                 Design.Button {
+                    objectName: "newLocalMeasurement"
                     Layout.fillWidth: true
                     text: qsTr("New measurement")
                     visible: !workspace.remoteSessionId
@@ -374,6 +376,10 @@ Design.Pane {
                         }
                         onClicked: workspace.selectRemoteSession(modelData.host, modelData.session.id)
                     }
+                }
+                Item {
+                    Layout.fillHeight: true
+                    visible: !sessionList.visible && !remoteSessionList.visible
                 }
                 Design.Label {
                     Layout.fillWidth: true

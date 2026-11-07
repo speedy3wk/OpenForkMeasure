@@ -22,6 +22,18 @@
 #include <QtMath>
 #include "axis.h"
 
+namespace Chart {
+class AxisGrid : public QQuickPaintedItem
+{
+public:
+    AxisGrid(Axis &axis, QQuickItem *parent) : QQuickPaintedItem(parent), m_axis(axis) {}
+    void paint(QPainter *painter) override { m_axis.paintLayer(painter, true); }
+
+private:
+    Axis &m_axis;
+};
+}
+
 using namespace std;
 using namespace Chart;
 
@@ -30,6 +42,7 @@ vector<float> Axis::ISO_LABELS = {
 };
 Axis::Axis(AxisDirection d, const Palette &palette, QQuickItem *parent)
     : PaintedItem(parent),
+      m_gridItem(new AxisGrid(*this, parent)),
       m_direction(d),
       m_palette(palette),
       m_labels(),
@@ -41,10 +54,15 @@ Axis::Axis(AxisDirection d, const Palette &palette, QQuickItem *parent)
 {
     connect(parent, SIGNAL(widthChanged()), this, SLOT(parentWidthChanged()));
     connect(parent, SIGNAL(heightChanged()), this, SLOT(parentHeightChanged()));
-    connect(&m_palette, SIGNAL(changed()), this, SLOT(update()));
+    connect(&m_palette, &Palette::changed, this, &Axis::needUpdate);
     setWidth(parent->width());
     setHeight(parent->height());
     setZ(2);
+    m_gridItem->setParent(this);
+    m_gridItem->setWidth(width());
+    m_gridItem->setHeight(height());
+    connect(this, &QQuickItem::widthChanged, m_gridItem, [this]() { m_gridItem->setWidth(width()); });
+    connect(this, &QQuickItem::heightChanged, m_gridItem, [this]() { m_gridItem->setHeight(height()); });
 }
 void Axis::parentWidthChanged()
 {
@@ -109,7 +127,7 @@ float Axis::helperValue() const
 void Axis::setHelperValue(float helperValue)
 {
     m_helperValue = helperValue;
-    needUpdate();
+    update();
 }
 
 void Axis::reset()
@@ -173,6 +191,11 @@ float Axis::highLimit() const noexcept
 
 void Axis::paint(QPainter *painter) noexcept
 {
+    paintLayer(painter, false);
+}
+
+void Axis::paintLayer(QPainter *painter, bool grid) noexcept
+{
     QPen linePen(m_palette.lineColor(), 1);
     QPen centerLinePen(m_palette.centerLineColor(), 1);
     QPen textPen(m_palette.textColor(), 2);
@@ -231,12 +254,11 @@ void Axis::paint(QPainter *painter) noexcept
         if (!limit.contains(p1) || !limit.contains(p2) )
             return;
 
-        if (qFuzzyCompare(m_centralLabel, l)) {
-            painter->setPen(centerLinePen);
-        } else {
-            painter->setPen(linePen);
+        if (grid) {
+            painter->setPen(qFuzzyCompare(m_centralLabel, l) ? centerLinePen : linePen);
+            painter->drawLine(p1, p2);
+            return;
         }
-        painter->drawLine(p1, p2);
 
         painter->setPen(textPen);
         textRect.moveTo(
@@ -251,7 +273,7 @@ void Axis::paint(QPainter *painter) noexcept
         }
     });
 
-    if (!std::isnan(m_helperValue)) {
+    if (!grid && !std::isnan(m_helperValue)) {
         QPen cursorPen(m_palette.cursorLineColor(), 1);
         painter->setPen(cursorPen);
         setPoints(m_helperValue / m_scale);
@@ -355,6 +377,7 @@ float Axis::offset() const noexcept
 void Axis::needUpdate()
 {
     update();
+    m_gridItem->update();
 }
 void Axis::setMin(float v)
 {

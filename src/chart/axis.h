@@ -98,8 +98,11 @@ signals:
     void unitChanged(QString);
 
 private:
+    friend class AxisGrid;
+    void paintLayer(QPainter *painter, bool grid) noexcept;
     float fromPeriodicValue(const float &value) const noexcept;
 
+    QQuickPaintedItem *m_gridItem;
     AxisType m_type = Linear;
     AxisDirection m_direction;
     const Palette &m_palette;
