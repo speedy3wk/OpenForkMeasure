@@ -11,6 +11,8 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
+#include <cmath>
+#include <limits>
 
 namespace soundlevel {
 namespace {
@@ -28,6 +30,26 @@ QString utcNow()
 QString json(const QJsonObject &object)
 {
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
+}
+
+QString savedProfileProblem(const QJsonObject &profile)
+{
+    const auto name = profile.value("name").toString().trimmed();
+    const auto revision = profile.value("templateRevision").toDouble();
+    if (name.isEmpty() || name.size() > 200 || !std::isfinite(revision) ||
+        revision < 1 || revision > std::numeric_limits<int>::max() || std::floor(revision) != revision)
+        return "Invalid saved profile name or template revision.";
+    auto definition = profile;
+    definition.remove("templateRevision");
+    for (const auto &entry : Assessment::profileCatalog()) {
+        const auto original = entry.toObject();
+        if (original.value("id") == "custom") {
+            definition["name"] = original.value("name");
+            if (definition == original)
+                return {};
+        }
+    }
+    return Assessment::validateProfile(definition);
 }
 
 } // namespace
@@ -54,7 +76,9 @@ QVariantList Workspace::sessions() const { return m_sessions; }
 
 QVariantList Workspace::profiles() const
 {
-    return Assessment::profileCatalog().toVariantList();
+    auto catalog = Assessment::profileCatalog().toVariantList();
+    catalog.append(m_savedProfiles);
+    return catalog;
 }
 
 bool Workspace::fail(const QString &message)
@@ -97,7 +121,7 @@ bool Workspace::initialize()
         return fail(tr("Cannot read the workspace schema: %1").arg(query.lastError().text()));
     const auto version = query.value(0).toInt();
     query.finish();
-    if (version < 0 || version > 2)
+    if (version < 0 || version > 3)
         return fail(tr("Unsupported workspace schema version: %1. The database was not changed.").arg(version));
     if (!query.exec("PRAGMA journal_mode=WAL") || !query.next())
         return fail(tr("Cannot configure durable workspace storage: %1").arg(query.lastError().text()));
@@ -132,6 +156,17 @@ bool Workspace::initialize()
     }
     if (version < 2 && !migrateSessions())
         return false;
+    if (version < 3 && !transact([&]() {
+        for (const auto &statement : {
+                 "ALTER TABLE jobs ADD COLUMN deleted_utc TEXT",
+                 "CREATE TABLE saved_profiles (id TEXT PRIMARY KEY, definition TEXT NOT NULL)",
+                 "PRAGMA user_version=3"}) {
+            if (!query.exec(statement))
+                return fail(tr("Cannot upgrade measurement planning storage: %1").arg(query.lastError().text()));
+        }
+        return true;
+    }))
+        return false;
     m_schemaAccepted = true;
     return reload();
 }
@@ -157,7 +192,7 @@ bool Workspace::reload()
     }
     QVariantList loaded;
     QSqlQuery jobsQuery(m_database);
-    if (!jobsQuery.exec("SELECT id,name,profile,created_utc,state FROM jobs ORDER BY created_utc,rowid"))
+    if (!jobsQuery.exec("SELECT id,name,profile,created_utc,state FROM jobs WHERE deleted_utc IS NULL ORDER BY created_utc,rowid"))
         return fail(tr("Cannot read measurement jobs: %1").arg(jobsQuery.lastError().text()));
     while (jobsQuery.next()) {
         QJsonParseError parseError;
@@ -188,14 +223,34 @@ bool Workspace::reload()
     QVariantList sessions;
     if (!loadSessions(sessions))
         return false;
+    QVariantList savedProfiles;
+    QSqlQuery profilesQuery(m_database);
+    if (!profilesQuery.exec("SELECT id,definition FROM saved_profiles ORDER BY rowid"))
+        return fail(tr("Cannot read saved profiles: %1").arg(profilesQuery.lastError().text()));
+    while (profilesQuery.next()) {
+        QJsonParseError error;
+        const auto document = QJsonDocument::fromJson(profilesQuery.value(1).toString().toUtf8(), &error);
+        const auto problem = savedProfileProblem(document.object());
+        if (error.error != QJsonParseError::NoError || !document.isObject() || !problem.isEmpty() ||
+            document.object().value("id") != "custom" || QUuid(profilesQuery.value(0).toString()).isNull())
+            return fail(tr("A saved profile is damaged: %1").arg(problem));
+        auto profile = document.object().toVariantMap();
+        profile["id"] = profilesQuery.value(0);
+        profile["saved"] = true;
+        savedProfiles.append(profile);
+    }
+    if (profilesQuery.lastError().isValid())
+        return fail(tr("Cannot finish reading saved profiles: %1").arg(profilesQuery.lastError().text()));
     m_jobs = loaded;
     m_sessions = sessions;
+    m_savedProfiles = savedProfiles;
     if (!m_ready) {
         m_ready = true;
         emit readyChanged();
     }
     emit jobsChanged();
     emit sessionsChanged();
+    emit profilesChanged();
     return true;
 }
 
@@ -240,8 +295,12 @@ bool Workspace::selectProfile(const QString &profileId, const QVariantList &asse
     }
     if (selectedProfile.isEmpty())
         return fail(tr("Select an available rule profile."));
+    if (selectedProfile.take("saved").toBool()) {
+        selectedProfile["templateId"] = profileId;
+        selectedProfile["id"] = "custom";
+    }
     if (!assessmentRules.isEmpty()) {
-        if (profileId != "custom" || rationale.trimmed().isEmpty())
+        if (selectedProfile.value("id") != "custom" || rationale.trimmed().isEmpty())
             return fail(tr("Custom thresholds require the custom profile and a documented rationale."));
         selectedProfile["assessmentRules"] = assessmentRules;
         selectedProfile["source"] = rationale.trimmed();
@@ -252,6 +311,74 @@ bool Workspace::selectProfile(const QString &profileId, const QVariantList &asse
         return fail(tr("A custom assessment rationale needs at least one threshold."));
     }
     return true;
+}
+
+bool Workspace::saveProfile(const QString &name, const QVariantList &rules,
+                            const QString &rationale, const QString &profileId)
+{
+    clearError();
+    if (!m_ready)
+        return fail(tr("The workspace is not ready."));
+    if (name.trimmed().isEmpty() || name.trimmed().size() > 200)
+        return fail(tr("Enter a profile name containing 1-200 characters."));
+    QVariantMap profile;
+    if (!selectProfile("custom", rules, rationale, profile))
+        return false;
+    const auto id = profileId.isEmpty() ? newId() : profileId;
+    if (QUuid(id).isNull())
+        return fail(tr("Built-in profiles cannot be changed."));
+    if (!transact([&]() {
+        QSqlQuery query(m_database);
+        int revision = 1;
+        if (!profileId.isEmpty()) {
+            query.prepare("SELECT definition FROM saved_profiles WHERE id=?");
+            query.addBindValue(id);
+            if (!query.exec() || !query.next())
+                return fail(tr("Select an existing saved profile."));
+            const auto original = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
+            bool valid = false;
+            const auto storedRevision = original.value("templateRevision").toDouble();
+            valid = std::isfinite(storedRevision) && std::floor(storedRevision) == storedRevision &&
+                    storedRevision >= 1 && storedRevision <= std::numeric_limits<int>::max();
+            const int previous = valid ? static_cast<int>(storedRevision) : 0;
+            if (!valid || previous < 1 || previous == std::numeric_limits<int>::max())
+                return fail(tr("The saved profile revision is invalid."));
+            revision = previous + 1;
+            query.finish();
+        }
+        profile["name"] = name.trimmed();
+        profile["templateRevision"] = revision;
+        const auto problem = savedProfileProblem(QJsonObject::fromVariantMap(profile));
+        if (!problem.isEmpty())
+            return fail(tr("Invalid saved profile: %1").arg(problem));
+        query.prepare(profileId.isEmpty() ?
+            "INSERT INTO saved_profiles(definition,id) VALUES(?,?)" :
+            "UPDATE saved_profiles SET definition=? WHERE id=?");
+        query.addBindValue(json(QJsonObject::fromVariantMap(profile)));
+        query.addBindValue(id);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(tr("Cannot save the profile: %1").arg(query.lastError().text()));
+        return true;
+    }))
+        return false;
+    return reload();
+}
+
+bool Workspace::deleteProfile(const QString &profileId)
+{
+    clearError();
+    if (!m_ready || QUuid(profileId).isNull())
+        return fail(tr("Only saved custom profiles can be deleted in a ready workspace."));
+    if (!transact([&]() {
+        QSqlQuery query(m_database);
+        query.prepare("DELETE FROM saved_profiles WHERE id=?");
+        query.addBindValue(profileId);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(tr("Cannot delete the saved profile: %1").arg(query.lastError().text()));
+        return true;
+    }))
+        return false;
+    return reload();
 }
 
 bool Workspace::createJob(const QString &name, const QString &profileId,
@@ -308,7 +435,7 @@ bool Workspace::requireDraft(const QString &jobId)
     if (!m_ready)
         return fail(tr("The workspace is not ready."));
     QSqlQuery query(m_database);
-    query.prepare("SELECT state FROM jobs WHERE id=?");
+    query.prepare("SELECT state FROM jobs WHERE id=? AND deleted_utc IS NULL");
     query.addBindValue(jobId);
     if (!query.exec())
         return fail(tr("Cannot read job state: %1").arg(query.lastError().text()));

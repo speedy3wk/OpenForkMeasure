@@ -17,7 +17,7 @@ class Workspace : public QObject
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
-    Q_PROPERTY(QVariantList profiles READ profiles CONSTANT)
+    Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged)
 
 public:
@@ -36,6 +36,9 @@ public:
                                const QVariantList &assessmentRules = {}, const QString &rationale = {});
     Q_INVOKABLE bool updateJobProfile(const QString &jobId, const QString &profileId,
                                      const QVariantList &assessmentRules = {}, const QString &rationale = {});
+    Q_INVOKABLE bool saveProfile(const QString &name, const QVariantList &assessmentRules,
+                                const QString &rationale, const QString &profileId = {});
+    Q_INVOKABLE bool deleteProfile(const QString &profileId);
     Q_INVOKABLE bool addPoint(const QString &jobId, const QString &name,
                               const QString &sourceId, const QVariantMap &chain);
     Q_INVOKABLE bool updateAudienceLocation(const QString &jobId, const QString &pointId,
@@ -47,6 +50,7 @@ public:
     using SessionDeletionGuard = std::function<bool(const QStringList &, QString &)>;
     void setSessionDeletionGuard(const SessionDeletionGuard &guard);
     Q_INVOKABLE bool deleteSession(const QString &sessionId);
+    Q_INVOKABLE bool deleteJob(const QString &jobId);
     Q_INVOKABLE QVariantMap recordingScaleSuggestion(const QString &sessionPointId);
     Q_INVOKABLE bool cancelPreparation(const QString &sessionId, const QString &reason);
     Q_INVOKABLE bool recordExternalPreCheck(const QString &sessionPointId,
@@ -87,6 +91,7 @@ signals:
     void lastErrorChanged();
     void jobsChanged();
     void sessionsChanged();
+    void profilesChanged();
 
 private:
     bool selectProfile(const QString &profileId, const QVariantList &rules,
@@ -111,6 +116,7 @@ private:
     bool readRecordingRequest(const QString &sessionId, QJsonObject &request);
     bool readSessionEvent(const QString &sessionId, const QString &kind, QJsonObject &payload);
     bool requireUnrecordedPreparation(const QString &sessionId);
+    bool deleteSessions(const QVariantList &sessions, const QString &deletedJobId = {});
 
     QString m_databasePath;
     QSqlDatabase m_database;
@@ -119,6 +125,7 @@ private:
     QString m_lastError;
     QVariantList m_jobs;
     QVariantList m_sessions;
+    QVariantList m_savedProfiles;
     RecordingSourceResolver m_recordingSourceResolver;
     AcousticGainAdjuster m_acousticGainAdjuster;
     SessionDeletionGuard m_sessionDeletionGuard;

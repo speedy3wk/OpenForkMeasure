@@ -220,46 +220,92 @@ bool Workspace::deleteSession(const QString &sessionId)
         return false;
     if (sessions.isEmpty())
         return fail(tr("The measurement no longer exists."));
-    const auto session = sessions.first().toMap();
-    const auto evidence = session.value("recordingEvidence").toMap();
-    QStringList operationIds{sessionId};
-    QStringList roots;
-    if (!evidence.value("directory").toString().isEmpty())
-        roots.append(evidence.value("directory").toString());
-    QSqlQuery captures(m_database);
-    captures.prepare("SELECT payload FROM events WHERE job_id=? AND kind='acoustic-check-requested'");
-    captures.addBindValue(session.value("jobId"));
-    if (!captures.exec())
-        return fail(tr("Cannot read the measurement's capture requests: %1").arg(captures.lastError().text()));
-    while (captures.next()) {
-        QJsonObject payload;
-        if (!readObject(captures.value(0), payload))
-            return fail(tr("An acoustic capture request is damaged."));
-        if (payload.value("sessionId").toString() == sessionId) {
-            const auto id = payload.value("request").toObject().value("sessionId").toString();
-            if (QUuid(id).isNull())
-                return fail(tr("An acoustic capture identifier is damaged."));
-            operationIds.append(id);
-            roots.append(QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + id));
+    return deleteSessions(sessions);
+}
+
+bool Workspace::deleteJob(const QString &jobId)
+{
+    clearError();
+    if (!m_ready || QUuid(jobId).isNull())
+        return fail(tr("Select an existing job in a ready workspace."));
+    QSqlQuery job(m_database);
+    job.prepare("SELECT id FROM jobs WHERE id=? AND deleted_utc IS NULL");
+    job.addBindValue(jobId);
+    if (!job.exec() || !job.next())
+        return fail(tr("The job no longer exists."));
+    job.finish();
+    QVariantList allSessions, sessions;
+    if (!loadSessions(allSessions))
+        return false;
+    for (const auto &value : allSessions)
+        if (value.toMap().value("jobId").toString() == jobId)
+            sessions.append(value);
+    return deleteSessions(sessions, jobId);
+}
+
+bool Workspace::deleteSessions(const QVariantList &sessions, const QString &deletedJobId)
+{
+    QStringList operationIds, roots, sessionIds;
+    QHash<QString, QVariantMap> rootSessions;
+    QHash<QString, QString> operationOwners;
+    for (const auto &value : sessions) {
+        const auto session = value.toMap();
+        const auto sessionId = session.value("id").toString();
+        sessionIds.append(sessionId);
+        const auto evidence = session.value("recordingEvidence").toMap();
+        QStringList sessionOperations{sessionId}, sessionRoots;
+        if (!evidence.value("directory").toString().isEmpty())
+            sessionRoots.append(evidence.value("directory").toString());
+        QSqlQuery captures(m_database);
+        captures.prepare("SELECT payload FROM events WHERE job_id=? AND kind='acoustic-check-requested'");
+        captures.addBindValue(session.value("jobId"));
+        if (!captures.exec())
+            return fail(tr("Cannot read the measurement's capture requests: %1").arg(captures.lastError().text()));
+        while (captures.next()) {
+            QJsonObject payload;
+            if (!readObject(captures.value(0), payload))
+                return fail(tr("An acoustic capture request is damaged."));
+            if (payload.value("sessionId").toString() == sessionId) {
+                const auto id = payload.value("request").toObject().value("sessionId").toString();
+                if (QUuid(id).isNull())
+                    return fail(tr("An acoustic capture identifier is damaged."));
+                sessionOperations.append(id);
+                sessionRoots.append(QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + id));
+            }
         }
+        if (captures.lastError().isValid())
+            return fail(tr("Cannot finish reading capture requests: %1").arg(captures.lastError().text()));
+        captures.finish();
+        if (!m_sessionDeletionGuard &&
+            (session.value("state").toString() == "recording-requested" || sessionOperations.size() > 1))
+            return fail(tr("Active or unconfirmed recordings cannot be deleted."));
+        if (session.value("state").toString() == "recording-requested") {
+            sessionRoots.append(QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + sessionId));
+        }
+        for (const auto &id : sessionOperations) {
+            if (operationOwners.contains(id) && operationOwners.value(id) != sessionId)
+                return fail(tr("Two measurements share a capture identifier. No files were deleted."));
+            operationOwners.insert(id, sessionId);
+        }
+        for (const auto &root : sessionRoots) {
+            if (rootSessions.contains(root) && rootSessions.value(root).value("id").toString() != sessionId)
+                return fail(tr("Two measurements share an archive directory. No files were deleted."));
+            rootSessions.insert(root, session);
+        }
+        operationIds.append(sessionOperations);
+        roots.append(sessionRoots);
     }
-    if (captures.lastError().isValid())
-        return fail(tr("Cannot finish reading capture requests: %1").arg(captures.lastError().text()));
-    captures.finish();
-    if (!m_sessionDeletionGuard &&
-        (session.value("state").toString() == "recording-requested" || operationIds.size() > 1))
-        return fail(tr("Active or unconfirmed recordings cannot be deleted."));
-    if (session.value("state").toString() == "recording-requested") {
-        roots.append(QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + sessionId));
-    }
+    operationIds.removeDuplicates();
     QString error;
-    if (m_sessionDeletionGuard && !m_sessionDeletionGuard(operationIds, error))
+    if (!operationIds.isEmpty() && m_sessionDeletionGuard && !m_sessionDeletionGuard(operationIds, error))
         return fail(error.isEmpty() ? tr("The capture state could not be verified before deletion.") : error);
     roots.removeDuplicates();
     QStringList files;
     QStringList managedRoots;
     std::vector<std::unique_ptr<QLockFile>> locks;
     for (const auto &rootPath : roots) {
+        const auto session = rootSessions.value(rootPath);
+        const auto sessionId = session.value("id").toString();
         const QFileInfo root(rootPath);
         if (root.isSymLink() || !root.isAbsolute())
             return fail(tr("Refusing to delete raw archives through a symbolic or relative path."));
@@ -323,7 +369,7 @@ bool Workspace::deleteSession(const QString &sessionId)
                 return fail(tr("Cannot read the recording manifest before deletion."));
             const auto document = QJsonDocument::fromJson(file.readAll());
             const auto id = document.object().value("request").toObject().value("sessionId").toString();
-            if (!document.isObject() || !operationIds.contains(id))
+            if (!document.isObject() || operationOwners.value(id) != sessionId)
                 return fail(tr("The recording manifest belongs to another measurement. No files were deleted."));
             files.append(manifest.absoluteFilePath());
         }
@@ -365,16 +411,54 @@ bool Workspace::deleteSession(const QString &sessionId)
     }
     if (!transact([&]() {
         QSqlQuery query(m_database);
-        for (const auto &statement : {
+        if (!deletedJobId.isEmpty()) {
+            query.prepare("SELECT id FROM sessions WHERE job_id=? ORDER BY id");
+            query.addBindValue(deletedJobId);
+            if (!query.exec())
+                return fail(tr("Cannot verify the job's measurements: %1").arg(query.lastError().text()));
+            QStringList current;
+            while (query.next())
+                current.append(query.value(0).toString());
+            if (query.lastError().isValid())
+                return fail(tr("Cannot finish verifying the job's measurements: %1").arg(query.lastError().text()));
+            auto expected = sessionIds;
+            expected.sort();
+            if (current != expected)
+                return fail(tr("The job changed during deletion. Refresh before retrying."));
+            query.finish();
+        }
+        if (!operationIds.isEmpty() && m_sessionDeletionGuard && !m_sessionDeletionGuard(operationIds, error))
+            return fail(error.isEmpty() ? tr("The capture state changed during deletion.") : error);
+        for (const auto &value : sessions) {
+            const auto session = value.toMap();
+            const auto sessionId = session.value("id").toString();
+            for (const auto &statement : {
                  "DELETE FROM field_checks WHERE session_point_id IN (SELECT id FROM session_points WHERE session_id=?)",
                  "DELETE FROM session_points WHERE session_id=?",
                  "DELETE FROM sessions WHERE id=?"}) {
-            query.prepare(statement);
-            query.addBindValue(sessionId);
-            if (!query.exec())
-                return fail(tr("Cannot delete the measurement: %1").arg(query.lastError().text()));
+                query.prepare(statement);
+                query.addBindValue(sessionId);
+                if (!query.exec())
+                    return fail(tr("Cannot delete the measurement: %1").arg(query.lastError().text()));
+            }
+            if (!appendEvent(session.value("jobId").toString(), "session-deleted", {{"sessionId", sessionId}}))
+                return false;
         }
-        return appendEvent(session.value("jobId").toString(), "session-deleted", {{"sessionId", sessionId}});
+        if (!deletedJobId.isEmpty()) {
+            query.prepare("DELETE FROM points WHERE job_id=?");
+            query.addBindValue(deletedJobId);
+            if (!query.exec())
+                return fail(tr("Cannot delete the job's points: %1").arg(query.lastError().text()));
+            // Keep the job identity for its retained journal, but remove it from planning.
+            query.prepare("UPDATE jobs SET state='archived',deleted_utc=? WHERE id=? AND deleted_utc IS NULL");
+            query.addBindValue(utcNow());
+            query.addBindValue(deletedJobId);
+            if (!query.exec() || query.numRowsAffected() != 1)
+                return fail(tr("Cannot delete the job: %1").arg(query.lastError().text()));
+            if (!appendEvent(deletedJobId, "job-deleted", {{"measurementCount", static_cast<qint64>(sessions.size())}}))
+                return false;
+        }
+        return true;
     })) {
         restore();
         return false;
@@ -386,7 +470,9 @@ bool Workspace::deleteSession(const QString &sessionId)
     if (!reload())
         return false;
     if (!remaining.isEmpty())
-        return fail(tr("The measurement was removed, but raw file cleanup failed: %1").arg(remaining.join(", ")));
+        return fail((deletedJobId.isEmpty() ?
+            tr("The measurement was removed, but raw file cleanup failed: %1") :
+            tr("The job and its measurements were removed, but raw file cleanup failed: %1")).arg(remaining.join(", ")));
     return true;
 }
 

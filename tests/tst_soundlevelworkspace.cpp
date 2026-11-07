@@ -11,6 +11,7 @@
 #include <cmath>
 #include <limits>
 #include <vector>
+#include <algorithm>
 
 #include "measurement/workspace.h"
 #include "measurement/storage/timeseriesarchive.h"
@@ -78,6 +79,138 @@ class SoundLevelWorkspaceTest : public QObject
     Q_OBJECT
 
 private slots:
+    void savedProfilesRemainIndependentOfMeasurements()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        QString savedId;
+        QVariantMap original;
+        {
+            soundlevel::Workspace workspace(path);
+            QVERIFY(workspace.initialize());
+            const QVariantList rules{QVariantMap{{"id", "leq"}, {"metric", "leqADb"},
+                {"comparison", "less-or-equal"}, {"limitDb", 95.0}}};
+            QVERIFY(workspace.saveProfile("Festival", rules, "Operator policy"));
+            savedId = workspace.profiles().last().toMap().value("id").toString();
+            QVERIFY(workspace.createJob("Stage", savedId));
+            const auto jobId = workspace.jobs().last().toMap().value("id").toString();
+            QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(), chain()));
+            QVERIFY(workspace.prepareSession(jobId, "Show", "Operator"));
+            original = workspace.sessions().first().toMap().value("profile").toMap();
+            QVERIFY(workspace.saveProfile("Festival revised", {}, "", savedId));
+            QCOMPARE(workspace.sessions().first().toMap().value("profile").toMap(), original);
+            QCOMPARE(workspace.jobs().first().toMap().value("profile").toMap(), original);
+            QVERIFY(workspace.updateJobProfile(jobId, savedId));
+            QVERIFY(workspace.prepareSession(jobId, "Next show", "Operator"));
+            QCOMPARE(workspace.sessions().last().toMap().value("profile").toMap().value("name").toString(),
+                     QString("Festival revised"));
+            QVERIFY(!workspace.saveProfile("Bad", rules, "", savedId));
+            QVERIFY(!workspace.deleteProfile("custom"));
+        }
+        soundlevel::Workspace reopened(path);
+        QVERIFY(reopened.initialize());
+        QCOMPARE(reopened.profiles().last().toMap().value("name").toString(), QString("Festival revised"));
+        QCOMPARE(reopened.sessions().first().toMap().value("profile").toMap(), original);
+        QVERIFY(reopened.deleteProfile(savedId));
+        QCOMPARE(reopened.sessions().first().toMap().value("profile").toMap(), original);
+        QVERIFY(!reopened.createJob("Missing template", savedId));
+    }
+
+    void deletingJobsIsAtomic_data()
+    {
+        QTest::addColumn<QString>("failure");
+        QTest::newRow("multiple-measurements") << QString();
+        QTest::newRow("rollback-after-first-session") << QString("database");
+        QTest::newRow("capture-guard") << QString("active");
+    }
+
+    void deletingJobsIsAtomic()
+    {
+        QFETCH(QString, failure);
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        soundlevel::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        const auto first = addPreparedSession(workspace);
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        QVERIFY(workspace.prepareSession(jobId, "Second", "Operator"));
+        const auto second = workspace.sessions().last().toMap().value("id").toString();
+        const auto other = addPreparedSession(workspace);
+        QStringList rawFiles, exports;
+        const auto prepared = workspace.sessions();
+        for (const auto &id : {first, second}) {
+            const auto session = *std::find_if(prepared.cbegin(), prepared.cend(),
+                [&](const QVariant &entry) { return entry.toMap().value("id").toString() == id; });
+            const auto point = session.toMap().value("points").toList().first().toMap().value("id").toString();
+            const auto root = directory.filePath("worker/recordings/" + id);
+            const auto pointPath = QDir(root).filePath(point);
+            QVERIFY(QDir().mkpath(pointPath));
+            const auto raw = QDir(pointPath).filePath("00000000000000000000.ofmts");
+            {
+                soundlevel::TimeSeriesArchive archive(pointPath, {QUuid(id), QUuid(point), 48000, 2.0});
+                QVERIFY(archive.open());
+                soundlevel::EnergyInterval interval;
+                interval.sampleCount = 480;
+                interval.sumSquaredFullScale = 4.8;
+                interval.peakFullScale = 0.1;
+                QVERIFY(archive.append({interval}));
+            }
+            rawFiles.append(raw);
+            QFile report(QDir(pointPath).filePath("report.pdf"));
+            QVERIFY(report.open(QIODevice::WriteOnly));
+            report.write("retained export");
+            exports.append(report.fileName());
+            withDatabase(path, [&](QSqlDatabase &database) {
+                QSqlQuery query(database);
+                query.prepare("INSERT INTO events(job_id,kind,utc,payload) VALUES(?,'session-recording-imported',?,?)");
+                query.addBindValue(jobId);
+                query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+                query.addBindValue(QString::fromUtf8(QJsonDocument(QJsonObject{
+                    {"sessionId", id}, {"directory", QFileInfo(root).canonicalFilePath()},
+                    {"points", QJsonArray{}}}).toJson()));
+                QVERIFY(query.exec());
+            });
+        }
+        if (failure == "database") {
+            withDatabase(path, [&](QSqlDatabase &database) {
+                QSqlQuery query(database);
+                QVERIFY(query.exec("CREATE TRIGGER fail_second BEFORE DELETE ON sessions WHEN OLD.id='" +
+                                   second + "' BEGIN SELECT RAISE(ABORT,'test'); END"));
+            });
+        }
+        workspace.setSessionDeletionGuard([&](const QStringList &ids, QString &error) {
+            if (!ids.contains(first) || !ids.contains(second) || ids.contains(other)) {
+                error = "Incorrect capture guard scope";
+                return false;
+            }
+            if (failure == "active") {
+                error = "Capture active";
+                return false;
+            }
+            return true;
+        });
+        QVERIFY(workspace.reload());
+        QCOMPARE(workspace.deleteJob(jobId), failure.isEmpty());
+        if (failure == "database")
+            QVERIFY(workspace.lastError().contains("test"));
+        QCOMPARE(workspace.sessions().size(), failure.isEmpty() ? 1 : 3);
+        QCOMPARE(workspace.jobs().size(), failure.isEmpty() ? 1 : 2);
+        for (const auto &raw : rawFiles)
+            QCOMPARE(QFileInfo::exists(raw), !failure.isEmpty());
+        for (const auto &report : exports)
+            QVERIFY(QFileInfo::exists(report));
+        QVERIFY(workspace.reload());
+        if (failure.isEmpty()) {
+            QVERIFY(!workspace.prepareSession(jobId, "Deleted", "Operator"));
+            QCOMPARE(countRows(path, "jobs"), 2); // Retained journal identities.
+            const auto emptyJob = workspace.jobs().first().toMap().value("id").toString();
+            workspace.setSessionDeletionGuard({});
+            QVERIFY(workspace.deleteSession(other));
+            QVERIFY(workspace.deleteJob(emptyJob));
+            QVERIFY(workspace.jobs().isEmpty());
+        }
+    }
+
     void deletingMeasurementsAndRawArchives_data()
     {
         QTest::addColumn<QString>("failure");
@@ -1104,32 +1237,49 @@ private slots:
         QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "preparing");
     }
 
+    void migratesVersionOneWithoutDiscardingDrafts_data()
+    {
+        QTest::addColumn<int>("legacyVersion");
+        QTest::newRow("version-one") << 1;
+        QTest::newRow("version-two") << 2;
+    }
+
     void migratesVersionOneWithoutDiscardingDrafts()
     {
+        QFETCH(int, legacyVersion);
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
         {
             soundlevel::Workspace workspace(path);
             QVERIFY(workspace.initialize());
             QVERIFY(workspace.createJob("Existing draft", "custom"));
+            if (legacyVersion == 2) {
+                const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+                QVERIFY(workspace.addPoint(jobId, "Existing point", QUuid::createUuid().toString(), chain()));
+                QVERIFY(workspace.prepareSession(jobId, "Existing preparation", "Operator"));
+            }
         }
-        withDatabase(path, [](QSqlDatabase &database) {
+        withDatabase(path, [&](QSqlDatabase &database) {
             QSqlQuery query(database);
-            QVERIFY(query.exec("DROP TABLE field_checks"));
-            QVERIFY(query.exec("DROP TABLE session_points"));
-            QVERIFY(query.exec("DROP TABLE sessions"));
-            QVERIFY(query.exec("PRAGMA user_version=1"));
+            if (legacyVersion == 1) {
+                QVERIFY(query.exec("DROP TABLE field_checks"));
+                QVERIFY(query.exec("DROP TABLE session_points"));
+                QVERIFY(query.exec("DROP TABLE sessions"));
+            }
+            QVERIFY(query.exec("ALTER TABLE jobs DROP COLUMN deleted_utc"));
+            QVERIFY(query.exec("DROP TABLE saved_profiles"));
+            QVERIFY(query.exec("PRAGMA user_version=" + QString::number(legacyVersion)));
         });
         soundlevel::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         QCOMPARE(workspace.jobs().first().toMap().value("name").toString(), "Existing draft");
-        QCOMPARE(countRows(path, "sessions"), 0);
-        QCOMPARE(countRows(path, "events"), 1);
+        QCOMPARE(countRows(path, "sessions"), legacyVersion == 1 ? 0 : 1);
+        QCOMPARE(countRows(path, "events"), legacyVersion == 1 ? 1 : 3);
         withDatabase(path, [](QSqlDatabase &database) {
             QSqlQuery query(database);
             QVERIFY(query.exec("PRAGMA user_version"));
             QVERIFY(query.next());
-            QCOMPARE(query.value(0).toInt(), 2);
+            QCOMPARE(query.value(0).toInt(), 3);
         });
     }
 };
