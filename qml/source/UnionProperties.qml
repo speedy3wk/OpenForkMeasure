@@ -24,6 +24,7 @@ import QtQuick.Controls.Material 2.13
 import SourceModel 1.0
 import OpenForkMeasure 1.0
 import "qrc:/elements"
+import "../Design" as Design
 
 Item {
     id: unionProperties
@@ -79,7 +80,7 @@ Item {
                 ToolTip.text: qsTr("count")
             }
 
-            Label {
+            Design.Label {
                 text: qsTr("Sources must have the same transform mode")
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
@@ -111,7 +112,7 @@ Item {
                 onTextEdited: dataObjectData.autoName = false;
             }
 
-            Button {
+            Design.Button {
                 text: qsTr("Store");
                 onClicked: {
                     var stored = dataObjectData.store();

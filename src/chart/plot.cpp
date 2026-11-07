@@ -182,6 +182,11 @@ void Plot::setDarkMode(bool darkMode) noexcept
 {
     return m_palette.setDarkMode(darkMode);
 }
+void Plot::setPaletteColors(const QColor &background, const QColor &text, const QColor &line,
+                           const QColor &centerLine, const QColor &cursorLine) noexcept
+{
+    m_palette.setColors(background, text, line, centerLine, cursorLine);
+}
 void Plot::update()
 {
     QQuickItem::update();

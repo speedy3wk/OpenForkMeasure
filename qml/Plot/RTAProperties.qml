@@ -24,6 +24,7 @@ import "../" as Root
 import "../elements"
 import SourceModel 1.0
 import OpenForkMeasure 1.0
+import "../Design" as Design
 
 Item {
     id: chartProperties
@@ -143,7 +144,7 @@ Item {
                 }
             }
 
-            Button {
+            Design.Button {
                 font.family: "Osm"
                 text: "\ue804"
                 implicitWidth: 60
@@ -203,7 +204,7 @@ Item {
                 }
             }
 
-            CheckBox {
+            Design.CheckBox {
                 id: peaks
                 text: qsTr("hold peaks")
                 Layout.fillWidth: true

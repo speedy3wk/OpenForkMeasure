@@ -18,6 +18,7 @@
 import QtQuick 2.7
 import QtQuick.Controls 2.12
 import QtQuick.Controls.Material 2.12
+import "Design" as Design
 
 Item {
     property alias stack: propertiesStack
@@ -26,7 +27,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: applicationAppearance.darkMode ? "#1B1C20" : "#F5F6F8"
+        color: Design.Theme.surface
     }
 
     StackView {
@@ -56,10 +57,10 @@ Item {
     Component {
         id: topView
 
-        Label {
+        Design.Label {
             horizontalAlignment: Label.AlignHCenter
             verticalAlignment: Label.AlignVCenter
-            color: Material.hintTextColor
+            color: Design.Theme.secondary
             wrapMode: Text.Wrap
             font.pixelSize: 13
             font.weight: Font.Light

@@ -20,6 +20,7 @@ import QtQuick.Controls 2.1
 import QtQuick.Layouts 1.3
 import QtQuick.Controls.Material 2.2
 import "qrc:/"
+import "../Design" as Design
 
 Item {
     id: item
@@ -51,7 +52,7 @@ Item {
         ColumnLayout {
             Layout.fillWidth: true
 
-            Label {
+            Design.Label {
                 Layout.fillWidth: true
                 font.bold: highlight
                 text:  (dataModel && dataModelData ? dataModelData.name : "")
@@ -84,7 +85,7 @@ Item {
                     }
                 }
 
-                Label {
+                Design.Label {
                     Layout.fillWidth: true
                     font.bold: highlight
                     font.pixelSize: 10
@@ -104,7 +105,7 @@ Item {
         }
     }
 
-    Button {
+    Design.Button {
         anchors.right: parent.right
         anchors.top: parent.top
 

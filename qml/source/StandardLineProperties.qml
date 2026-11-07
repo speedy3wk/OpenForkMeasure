@@ -24,6 +24,7 @@ import QtQuick.Controls.Material 2.13
 import StandardLine 1.0
 import SourceModel 1.0
 import "qrc:/elements"
+import "../Design" as Design
 
 Item {
     property var dataObject
@@ -55,7 +56,7 @@ Item {
                 visible: dataObjectData.mode === StandardLine.ELC
             }
 
-            Label {
+            Design.Label {
                 text: qsTr("phon")
                 visible: dataObjectData.mode === StandardLine.ELC
 

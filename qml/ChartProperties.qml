@@ -21,6 +21,7 @@ import QtQuick.Layouts 1.3
 import QtQuick.Dialogs
 import OpenForkMeasure 1.0
 import "elements"
+import "Design" as Design
 
 Item {
     id: chartProperties
@@ -44,7 +45,7 @@ Item {
             }
         }
 
-        Button {
+        Design.Button {
             font.family: "Osm"
             text: "\ue804"
             implicitWidth: 60

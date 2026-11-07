@@ -31,6 +31,8 @@ public:
     Palette(QObject *parent);
     const bool &darkMode()const noexcept;
     void setDarkMode(bool darkMode) noexcept;
+    void setColors(const QColor &background, const QColor &text, const QColor &line,
+                   const QColor &centerLine, const QColor &cursorLine) noexcept;
 
     const QColor &lineColor() const noexcept;
     const QColor &centerLineColor() const noexcept;

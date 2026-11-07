@@ -25,6 +25,7 @@ import OpenForkMeasure 1.0
 import Measurement 1.0
 import Audio 1.0
 import "qrc:/elements"
+import "../Design" as Design
 
 Item {
     id: measurementProperties
@@ -107,7 +108,7 @@ Item {
                 visible: dataObjectData.averageType === Measurement.OFF;
             }
 
-            Button {
+            Design.Button {
                 text: "Ø"
                 checkable: true
                 checked: dataObjectData.polarity
@@ -130,7 +131,7 @@ Item {
                 ToolTip.text: qsTr("inverse polarity at measurement chanel")
             }
 
-            Button {
+            Design.Button {
                 font.family: "Osm"
                 text: "\ue808"
                 onClicked: dataObjectData.resetAverage()
@@ -155,7 +156,7 @@ Item {
                 width: 140
                 height: controlHeight
 
-                CheckBox {
+                Design.CheckBox {
                     id: calibrateOn
                     enabled: isLocal
                     text: qsTr("calibrate")
@@ -189,7 +190,7 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                     }
                 }
-                Button {
+                Design.Button {
                     id: calibrationFileButton
                     enabled: isLocal
                     width: 32
@@ -275,7 +276,7 @@ Item {
                 height: controlHeight
             }
 
-            Button {
+            Design.Button {
                 text: qsTr("94 dB");
                 width: 86
                 height: controlHeight
@@ -316,7 +317,7 @@ Item {
                     .arg(Number(1000 * dataObjectData.estimatedDelta / dataObjectData.sampleRate).toLocaleString(locale, 'f', 2));
             }
 
-            Button {
+            Design.Button {
                 text: qsTr("%L1 ms")
                     .arg(Number(1000 * dataObjectData.estimated / dataObjectData.sampleRate).toLocaleString(locale, 'f', 2));
                 onClicked: {
@@ -442,7 +443,7 @@ Item {
                 }
             }
 
-            Button {
+            Design.Button {
                 text: qsTr("Store");
                 width: 86
                 height: controlHeight

@@ -21,6 +21,7 @@ import QtQuick.Controls 2.2
 import QtQuick.Layouts 1.12
 import QtQuick.Controls.Material 2.2
 import "elements"
+import "Design" as Design
 
 Item {
     property bool remoteControlled : remoteClient.controlledGenerator && remoteClient.controlledGenerator.data
@@ -38,7 +39,7 @@ Item {
             spacing: 0
             Layout.preferredHeight: 40
 
-            Switch {
+            Design.Switch {
                 id: onoff
                 Layout.alignment: Qt.AlignCenter
 
@@ -46,7 +47,7 @@ Item {
                 onCheckedChanged: currentGenerator.enabled = checked
             }
 
-            Label {
+            Design.Label {
                 id: label
                 Layout.alignment: Qt.AlignCenter
                 text:  qsTr("Generator")
@@ -135,7 +136,7 @@ Item {
                 }
             }
 
-            Label {
+            Design.Label {
                 Layout.fillWidth: true
                 font.pixelSize: 10
                 text:  (remoteControlled && currentGenerator ? "@" + currentGenerator.host : "")

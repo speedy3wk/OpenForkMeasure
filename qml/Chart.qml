@@ -22,6 +22,7 @@ import QtQuick.Effects
 import OpenForkMeasure 1.0
 import "elements"
 import "SPL" as SPL;
+import "Design" as Design
 
 Item {
     id: chartview
@@ -33,9 +34,19 @@ Item {
         anchors.fill: parent
         sources: sourceList
         darkMode: applicationAppearance.darkMode
+        function applyTheme() {
+            chart.plot.setPaletteColors(Design.Theme.background, Design.Theme.foreground, Design.Theme.border,
+                                        Design.Theme.secondary, Design.Theme.accent);
+        }
+        onDarkModeChanged: Qt.callLater(applyTheme)
+        Connections {
+            target: Design.Theme
+            function onPaletteChanged() { Qt.callLater(chart.applyTheme); }
+        }
 
         Component.onCompleted: {
             initOpener();
+            applyTheme();
         }
         Connections {
             target: chart.plot
@@ -68,6 +79,7 @@ Item {
         onTypeChanged: function() {
             initOpener();
             updateHelper();
+            applyTheme();
         }
 
         function updateHelper() {

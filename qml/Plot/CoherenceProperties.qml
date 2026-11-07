@@ -23,6 +23,7 @@ import QtQuick.Dialogs
 import "../elements"
 import SourceModel 1.0
 import OpenForkMeasure 1.0
+import "../Design" as Design
 
 Item {
     id: chartProperties
@@ -113,7 +114,7 @@ Item {
             }
         }
 
-        Button {
+        Design.Button {
             font.family: "Osm"
             text: "\ue804"
             implicitWidth: 60
@@ -154,7 +155,7 @@ Item {
             onCurrentIndexChanged: dataObject.type = currentIndex;
         }
 
-        CheckBox {
+        Design.CheckBox {
             Layout.margins: 5
             Layout.leftMargin: 25
             Layout.bottomMargin: 10

@@ -22,6 +22,7 @@ import QtQuick.Controls.Material 2.1
 import OpenForkMeasureModule 1.0
 import Audio 1.0
 import "elements"
+import "Design" as Design
 
 Item {
     id: control
@@ -162,7 +163,7 @@ Item {
                 ToolTip.text: qsTr("End frequency")
             }
 
-            Button {
+            Design.Button {
                 id: octaveDown
                 width: 128
                 height: controlHeight
@@ -172,7 +173,7 @@ Item {
                 onClicked: frequencySpinBox.value /= 2
             }
 
-            Button {
+            Design.Button {
                 id:octaveUp
                 width: 128
                 height: controlHeight
@@ -236,7 +237,7 @@ Item {
                 }
             }
 
-            Button {
+            Design.Button {
                 text: "even inv"
                 width: 96
                 height: controlHeight

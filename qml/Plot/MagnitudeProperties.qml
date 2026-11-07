@@ -23,6 +23,7 @@ import QtQuick.Dialogs
 import "../elements"
 import SourceModel 1.0
 import OpenForkMeasure 1.0
+import "../Design" as Design
 
 Item {
     id: chartProperties
@@ -115,7 +116,7 @@ Item {
                 }
             }
 
-            CheckBox {
+            Design.CheckBox {
                 id: inverse
                 text: qsTr("invert")
                 checked: dataObject.invert
@@ -125,7 +126,7 @@ Item {
                 ToolTip.text: qsTr("invert Y axis")
             }
 
-            Button {
+            Design.Button {
                 font.family: "Osm"
                 text: "\ue804"
                 implicitWidth: 60
@@ -168,7 +169,7 @@ Item {
                 }
             }
 
-            CheckBox {
+            Design.CheckBox {
                 id: coherence
                 text: qsTr("use coherence")
                 checked: dataObject.coherence

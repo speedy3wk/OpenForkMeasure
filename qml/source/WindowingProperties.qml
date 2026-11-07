@@ -24,6 +24,7 @@ import QtQuick.Controls.Material 2.12
 import OpenForkMeasure 1.0
 import SourceModel 1.0
 import "qrc:/elements"
+import "../Design" as Design
 
 Item {
     property var dataObject
@@ -210,7 +211,7 @@ Item {
                 Layout.fillWidth: true
             }
 
-            Button {
+            Design.Button {
                 text: qsTr("Store");
                 onClicked: {
                     var stored = dataObjectData.store();

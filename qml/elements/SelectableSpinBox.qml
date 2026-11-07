@@ -17,8 +17,14 @@
  */
 import QtQuick 2.0
 import QtQuick.Controls 2.2
+import "../Design" as Design
 
 SpinBox {
+    palette.text: Design.Theme.foreground
+    palette.buttonText: Design.Theme.foreground
+    palette.base: Design.Theme.background
+    palette.button: Design.Theme.raised
+    palette.highlight: Design.Theme.accent
     leftPadding: mirrored ? (up.indicator.visible ? up.indicator.width : 0)
                           : (down.indicator.visible ? down.indicator.width : 0)
     rightPadding: mirrored ? (down.indicator.visible ? down.indicator.width : 0)

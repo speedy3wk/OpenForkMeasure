@@ -43,7 +43,7 @@ Drawer {
     ListModel {
         id: actions
         ListElement {
-            name: qsTr("Sound level & protocol")
+            name: qsTr("Measurements")
             onclick: function() { applicationWindow.openSoundLevelWorkspace(); }
             separator: true
         }

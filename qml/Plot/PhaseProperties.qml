@@ -23,6 +23,7 @@ import QtQuick.Dialogs
 import "../elements"
 import SourceModel 1.0
 import OpenForkMeasure 1.0
+import "../Design" as Design
 
 Item {
     id: chartProperties
@@ -135,7 +136,7 @@ Item {
                 }
             }
 
-            Button {
+            Design.Button {
                 font.family: "Osm"
                 text: "\ue804"
                 implicitWidth: 60
@@ -160,7 +161,7 @@ Item {
                 }
             }
 
-            ComboBox {
+            Design.ComboBox {
                 id: positivePeriod
                 model: ["±180º", "0..360º"]
                 Layout.fillWidth: true
@@ -170,7 +171,7 @@ Item {
                 currentIndex: dataObject.positivePeriod
             }
 
-            CheckBox {
+            Design.CheckBox {
                 id: coherence
                 text: qsTr("use coherence")
                 checked: dataObject.coherence

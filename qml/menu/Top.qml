@@ -170,7 +170,7 @@ MenuBar {
     Menu {
         title: qsTr("&View")
         Compat.MenuItem {
-            text: qsTr("Sound level && protocol")
+            text: qsTr("Measurements")
             onTriggered: applicationWindow.openSoundLevelWorkspace()
         }
         Compat.MenuItem {

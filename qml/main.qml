@@ -28,6 +28,7 @@ import OpenForkMeasure 1.0
 import "menu" as Menu
 import "elements" as Elements
 import "Measurement" as SoundLevel
+import "Design" as Design
 
 ApplicationWindow {
     id:applicationWindow
@@ -38,13 +39,22 @@ ApplicationWindow {
     property alias message : message
     property alias dialog : dialog
     property alias sideMenu: sideMenu
-    property string backgroundColor: Material.backgroundColor
-    property string accentColor: Material.accent
-    property string foregroundColor: Material.foreground
+    property string backgroundColor: Design.Theme.background
+    property string accentColor: Design.Theme.accent
+    property string foregroundColor: Design.Theme.foreground
     readonly property bool narrowWindow: width < 1024
     readonly property url homeFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
     property bool layoutPersistenceReady: false
     property var soundLevelWindows: []
+    property bool measurementMode: false
+    readonly property int activeRecordingCount: measurementWorkspace.sessions.filter(function(session) {
+        const recording = measurementWorker.recordings[session.id];
+        return recording && (recording.state === "recording" || recording.state === "starting" || recording.state === "persistence-error");
+    }).length
+    readonly property bool unconfirmedRecording: measurementWorkspace.sessions.some(function(session) {
+        const recording = measurementWorker.recordings[session.id];
+        return session.state === "recording-requested" && (!recording || recording.fresh !== true);
+    })
 
     visible: true
     flags: Qt.Window
@@ -75,12 +85,24 @@ ApplicationWindow {
     minimumWidth: 768
     minimumHeight: 540
     visibility: applicationAppearance.visibility
-    color: applicationAppearance.darkMode ? Material.backgroundColor : "#FFFFFF"
+    color: Design.Theme.background
+    font.family: Qt.application.font.family
     Material.theme: applicationAppearance.darkMode ? Material.Dark : Material.Light
-    Material.accent: Material.Indigo
+    Material.background: Design.Theme.background
+    Material.foreground: Design.Theme.foreground
+    Material.primary: Design.Theme.surface
+    Material.accent: Design.Theme.accent
+    palette.windowText: Design.Theme.foreground
+    palette.text: Design.Theme.foreground
+    palette.buttonText: Design.Theme.foreground
+    palette.window: Design.Theme.surface
+    palette.button: Design.Theme.surface
+    palette.base: Design.Theme.background
+    palette.mid: Design.Theme.border
+    palette.highlight: Design.Theme.accent
 
     Rectangle {
-        color: applicationAppearance.darkMode ? Material.backgroundColor : "#ECECEC"
+        color: Design.Theme.background
         height: applicationWindow.height
         anchors.fill: parent
         z: -1
@@ -129,8 +151,8 @@ ApplicationWindow {
         id: soundLevelWindow
         SoundLevel.Workspace {
             id: soundLevelView
-            onNewWindowRequested: function(jobId) {
-                applicationWindow.openSoundLevelWorkspace(jobId);
+            onNewWindowRequested: function(jobId, sessionId) {
+                applicationWindow.openMeasurementWindow(jobId, sessionId);
             }
             onWindowClosing: {
                 applicationWindow.soundLevelWindows = applicationWindow.soundLevelWindows.filter(
@@ -140,14 +162,21 @@ ApplicationWindow {
     }
 
     function openSoundLevelWorkspace(jobId) {
+        measurementMode = true;
+        if (jobId)
+            measurementPane.selectedJobId = jobId;
+    }
+
+    function openMeasurementWindow(jobId, sessionId) {
         const window = soundLevelWindow.createObject(applicationWindow, {
-            selectedJobId: jobId || ""
+            selectedJobId: jobId || "",
+            selectedSessionId: sessionId || ""
         });
         if (!window) {
             console.error("Could not create the sound-level workspace window");
             return;
         }
-        soundLevelWindows.push(window);
+        soundLevelWindows = soundLevelWindows.concat([window]);
         window.show();
         window.raise();
         window.requestActivate();
@@ -155,7 +184,44 @@ ApplicationWindow {
 
     menuBar: (applicationAppearance.showMenuBar ? topMenu : null)
 
+    header: Design.Pane {
+        padding: 8
+        implicitHeight: 52
+        background: Rectangle { color: Design.Theme.surface; border.color: Design.Theme.border }
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 8
+            Design.Label { text: "OpenForkMeasure"; font.bold: true; color: Design.Theme.secondary }
+            Item { Layout.fillWidth: true }
+            Design.ToolButton {
+                objectName: "analysisMode"
+                text: qsTr("Analysis")
+                checkable: true
+                checked: !applicationWindow.measurementMode
+                onClicked: applicationWindow.measurementMode = false
+            }
+            Design.ToolButton {
+                objectName: "measurementsMode"
+                text: qsTr("Measurements")
+                checkable: true
+                checked: applicationWindow.measurementMode
+                onClicked: applicationWindow.measurementMode = true
+            }
+            Item { Layout.fillWidth: true }
+            Design.ToolButton {
+                objectName: "activeRecordings"
+                text: applicationWindow.unconfirmedRecording || measurementWorker.connectionState !== "ready" && measurementWorker.recordingMayBeActive ?
+                          qsTr("Recording state unknown") : qsTr("%1 active recordings").arg(applicationWindow.activeRecordingCount)
+                onClicked: {
+                    applicationWindow.measurementMode = true;
+                    measurementPane.page = "overview";
+                }
+            }
+        }
+    }
+
     SplitView {
+        visible: !applicationWindow.measurementMode
         anchors.fill: parent
         orientation: Qt.Horizontal
         handle: Elements.ResizeHandle {
@@ -190,6 +256,15 @@ ApplicationWindow {
             SplitView.preferredWidth: 280
             SplitView.maximumWidth: Math.min(440, applicationWindow.width * 0.45)
             onWidthChanged: if (layoutPersistenceReady) sidebarSaveTimer.restart()
+        }
+    }
+
+    SoundLevel.WorkspacePane {
+        id: measurementPane
+        anchors.fill: parent
+        visible: applicationWindow.measurementMode
+        onNewWindowRequested: function(jobId, sessionId) {
+            applicationWindow.openMeasurementWindow(jobId, sessionId);
         }
     }
 
@@ -244,7 +319,7 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Closing a window does not stop the measurement worker. Stop sessions explicitly in Sound level & protocol before quitting, or keep the application minimized. A lost connection is not confirmation that recording stopped.")
+                text: qsTr("Stop recordings explicitly in Measurements before quitting, or keep the application minimized. A lost connection does not confirm that recording stopped.")
             }
             Button {
                 text: qsTr("Keep application minimized")
@@ -253,7 +328,14 @@ ApplicationWindow {
                     applicationWindow.showMinimized();
                 }
             }
-            Button { text: qsTr("Return and stop measurements"); onClicked: recordingExitDialog.close() }
+            Design.Button {
+                text: qsTr("Return to measurements")
+                onClicked: {
+                    applicationWindow.measurementMode = true;
+                    measurementPane.page = "overview";
+                    recordingExitDialog.close();
+                }
+            }
         }
     }
 

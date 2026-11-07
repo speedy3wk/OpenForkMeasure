@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Dialogs as NativeDialogs
+import "../Design" as Design
 
 Dialog {
     id: dialog
@@ -21,7 +22,7 @@ Dialog {
     height: Math.min(parent.height - 48, 540)
     title: recorded ? qsTr("Export recording evidence") : qsTr("Export preparation evidence")
     background: Rectangle {
-        color: dialog.Material.background
+        color: Design.Theme.background
         radius: 12
     }
 
@@ -30,7 +31,6 @@ Dialog {
         recorded = recordedSession === true;
         exportResult = null;
         destination = "";
-        acknowledged.checked = false;
         openError.visible = false;
         open();
         scroll.contentItem.contentY = 0;
@@ -65,32 +65,18 @@ Dialog {
             }
             Label {
                 Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: dialog.recorded ?
-                    qsTr("This report documents measurements; it is not a compliance certificate. Checks and missing information are reported as recorded.") :
-                    qsTr("This is a preparation report, not a completed measurement or compliance certificate.")
-                font.bold: true
-                padding: 12
-                background: Rectangle {
-                    color: dialog.Material.theme === Material.Dark ? "#22242A" : "#F4F6FA"
-                    radius: 8
-                    border.color: dialog.Material.theme === Material.Dark ? "#373A43" : "#E0E4EB"
-                }
-            }
-            Label {
-                Layout.fillWidth: true
                 text: qsTr("Export options")
                 font.bold: true
                 font.pixelSize: 16
             }
-            ComboBox {
+            Design.ComboBox {
                 id: language
                 objectName: "preparationReportLanguage"
                 Layout.fillWidth: true
                 model: ["Deutsch", "English"]
                 Accessible.name: qsTr("Report language")
             }
-            Button {
+            Design.Button {
                 id: chooseDirectoryAction
                 Layout.maximumWidth: scroll.availableWidth
                 text: qsTr("Choose export directory")
@@ -108,26 +94,11 @@ Dialog {
                 wrapMode: Text.WrapAnywhere
                 text: dialog.destination.toString() || qsTr("No directory selected.")
             }
-            CheckBox {
-                id: acknowledged
-                objectName: "confirmPreparationReport"
-                Layout.fillWidth: true
-                text: dialog.recorded ?
-                    qsTr("I understand this report is not a compliance certificate.") :
-                    qsTr("I understand this report covers preparation only, not a completed measurement.")
-                contentItem: Label {
-                    text: acknowledged.text
-                    font: acknowledged.font
-                    wrapMode: Text.WordWrap
-                    leftPadding: acknowledged.indicator.width + acknowledged.spacing
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
             Label {
                 Layout.fillWidth: true
                 visible: !dialog.exportResult && measurementWorkspace.lastError.length > 0
                 text: measurementWorkspace.lastError
-                color: Material.color(Material.Red)
+                color: Design.Theme.danger
                 wrapMode: Text.WordWrap
             }
             Label {
@@ -139,7 +110,7 @@ Dialog {
                     .arg(dialog.exportResult.pages).arg(dialog.exportResult.reportId)
                     .arg(dialog.exportResult.directory).arg(dialog.exportResult.snapshotSha256) : ""
             }
-            Button {
+            Design.Button {
                 objectName: "openPreparationPdf"
                 Layout.maximumWidth: scroll.availableWidth
                 visible: !!dialog.exportResult
@@ -155,9 +126,9 @@ Dialog {
                 visible: false
                 text: qsTr("The PDF viewer could not be opened. Open report.pdf in the exported directory.")
                 wrapMode: Text.WordWrap
-                color: Material.color(Material.Red)
+                color: Design.Theme.danger
             }
-            Button {
+            Design.Button {
                 id: exportAction
                 objectName: "exportPreparationReport"
                 Layout.fillWidth: true
@@ -171,7 +142,7 @@ Dialog {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                enabled: !dialog.exportResult && acknowledged.checked && dialog.destination.toString().length > 0
+                enabled: !dialog.exportResult && dialog.destination.toString().length > 0
                 onClicked: {
                     const exported = dialog.recorded ?
                         measurementWorkspace.exportRecordedReport(dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en") :
@@ -179,7 +150,7 @@ Dialog {
                     dialog.exportResult = exported.reportId ? exported : null;
                 }
             }
-            Button {
+            Design.Button {
                 text: qsTr("Close")
                 onClicked: dialog.close()
             }

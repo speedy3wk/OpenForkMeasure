@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "../Design" as Design
 
 Dialog {
     id: dialog
@@ -11,9 +12,9 @@ Dialog {
     readonly property string captureState: {
         if (!connected)
             return qsTr("Connection lost - recording state unknown");
-        if (secondsSinceUpdate >= 5 && recording && recording.state === "recording")
+        if (!fresh && recording && recording.state === "recording")
             return qsTr("Waiting for updated levels - last values shown");
-        if (!recording)
+        if (!recording || !recording.state)
             return qsTr("Waiting for capture confirmation");
         switch (recording.state) {
         case "starting":
@@ -28,24 +29,76 @@ Dialog {
             return qsTr("Recording failed");
         case "interrupted":
             return qsTr("Recording interrupted");
+        case "persistence-error":
+            return qsTr("Recording archive error - stop and review required");
         default:
             return qsTr("Unknown recording state");
         }
     }
     readonly property bool connected: !!worker && worker.connectionState === "ready"
-    readonly property bool current: connected && !!recording && recording.state === "recording" && secondsSinceUpdate < 5
+    readonly property bool fresh: connected && !!recording && recording.fresh === true && secondsSinceUpdate < 5
+    readonly property bool current: fresh && recording.state === "recording"
     readonly property bool finished: !!recording && (recording.state === "stopped" || recording.state === "incomplete" || recording.state === "failed" || recording.state === "interrupted")
     property var frozenRequest: ({})
     readonly property bool monitoring: !!session && session.state !== "preparing"
-    readonly property var recording: worker && session && worker.recording.sessionId === session.id ? worker.recording : null
+    readonly property var recording: {
+        const snapshots = worker ? worker.recordings : {};
+        return session && snapshots[session.id] ? worker.recordingFor(session.id) : null;
+    }
+    readonly property string observerId: "recording-dialog-" + Date.now() + "-" + Math.random()
+    property string observedSessionId: ""
+    property var observedWorker: null
+    property bool archiveInspected: false
+    property string archiveError: ""
+    property string lastSessionUpdate: ""
     property var scales: ({})
+    property var scaleSuggestions: ({})
     property int secondsSinceUpdate: 0
     property var session: null
     readonly property var shortLeqChoices: [1, 5, 10, 15, 30, 60, 120]
     property var worker: null
-    readonly property var profileAssessment: monitoring && session && session.profile.kind === "audience" && recording ? measurementWorkspace.assessRecording(session.id, recording.points, current) : ({})
+    readonly property var profileAssessment: monitoring && session && session.profile.kind === "audience" && recording && recording.points ? measurementWorkspace.assessRecording(session.id, recording.points, current) : ({})
 
     signal reportRequested(string sessionId)
+    signal recordingStarted(string sessionId)
+
+    function syncObservation() {
+        const id = visible && monitoring && session ? session.id : "";
+        if (observedWorker && (observedWorker !== worker || observedSessionId !== id)) {
+            observedWorker.releaseRecording(observedSessionId, observerId);
+            observedSessionId = "";
+            observedWorker = null;
+        }
+        if (worker && id && !observedSessionId) {
+            observedSessionId = id;
+            observedWorker = worker;
+            worker.observeRecording(id, observerId);
+        }
+    }
+    function reviewArchive() {
+        if (!fresh || !recording || !session ||
+            (recording.state !== "stopped" && recording.state !== "incomplete") || session.state === "recorded")
+            return;
+        archiveInspected = true;
+        if (measurementWorkspace.importRecordedSession(session.id, recording.directory)) {
+            archiveError = "";
+            session = Object.assign({}, session, { state: "recorded" });
+        } else {
+            archiveError = measurementWorkspace.lastError || qsTr("Archive verification failed. Retry reviewing this recording.");
+        }
+    }
+    function updateRecording() {
+        if (!recording)
+            return;
+        const stamp = recording.lastUpdateUtc || "";
+        if (stamp !== lastSessionUpdate) {
+            lastSessionUpdate = stamp;
+            const age = stamp ? (Date.now() - Date.parse(stamp)) / 1000 : 5;
+            secondsSinceUpdate = Number.isFinite(age) ? Math.max(0, Math.floor(age)) : 5;
+        }
+        if (visible && !archiveInspected)
+            reviewArchive();
+    }
 
     function db(value, curve = "Z") {
         if (value === null || value === undefined)
@@ -71,7 +124,9 @@ Dialog {
             return p.id === id;
         }) : null;
         const calibration = prepared ? prepared.snapshot.chain.acousticCalibration : null;
-        return point ? String(point.pascalsPerFullScale) : calibration ? String(calibration.pascalsPerFullScale) : "";
+        const suggestion = scaleSuggestions[id];
+        return point ? String(point.pascalsPerFullScale) : calibration ? String(calibration.pascalsPerFullScale) :
+            suggestion && suggestion.pascalsPerFullScale ? String(suggestion.pascalsPerFullScale) : "";
     }
     function halfHourSummary(point) {
         const windows = point.halfHourLeqA || [];
@@ -85,18 +140,33 @@ Dialog {
     }
     function openFor(session) {
         dialog.session = session;
-        scales = {};
         frozenRequest = session.state === "recording-requested" || session.state === "recorded" ? measurementWorkspace.recordingRequest(session.id) : {};
+        const suggestions = {};
+        if (session.state === "preparing") {
+            session.points.forEach(function(point) {
+                suggestions[point.id] = measurementWorkspace.recordingScaleSuggestion(point.id);
+            });
+        }
+        scaleSuggestions = suggestions;
+        const initialScales = {};
+        session.points.forEach(function(point) {
+            const value = Number(dialog.frozenScale(point.id));
+            initialScales[point.id] = Number.isFinite(value) && value > 0 ? value : 0;
+        });
+        scales = initialScales;
         confirmation.checked = false;
         diagnostics.checked = false;
-        secondsSinceUpdate = 0;
+        secondsSinceUpdate = 5;
+        lastSessionUpdate = "";
+        archiveInspected = false;
+        archiveError = "";
         const selectedWindow = Number(frozenRequest.shortLeqWindowMinutes || 1);
         const selectedIndex = shortLeqChoices.indexOf(selectedWindow);
         shortLeqWindow.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
         open();
         scroll.contentItem.contentY = 0;
-        if (worker && worker.connectionState === "ready" && (session.state === "recording-requested" || session.state === "recorded"))
-            worker.watchRecording(session.id);
+        syncObservation();
+        updateRecording();
     }
     function pointName(id) {
         const point = session ? session.points.find(function (p) {
@@ -121,14 +191,14 @@ Dialog {
     width: monitoring ? parent.width : Math.min(parent.width - 48, 620)
 
     background: Rectangle {
-        color: dialog.Material.backgroundColor
+        color: Design.Theme.background
         radius: dialog.monitoring ? 0 : 12
     }
     footer: Pane {
         padding: 12
 
         background: Rectangle {
-            color: dialog.Material.theme === Material.Dark ? "#22242A" : "#F4F6FA"
+            color: Design.Theme.surface
         }
 
         ColumnLayout {
@@ -138,8 +208,8 @@ Dialog {
             Label {
                 Accessible.role: Accessible.AlertMessage
                 Layout.fillWidth: true
-                color: Material.color(Material.Red)
-                text: measurementWorkspace.lastError || (dialog.worker ? dialog.worker.lastError : "") || (dialog.recording ? dialog.recording.error || "" : "")
+                color: Design.Theme.danger
+                text: dialog.archiveError || measurementWorkspace.lastError || (dialog.recording ? dialog.recording.lastError || dialog.recording.error || "" : dialog.worker ? dialog.worker.lastError : "")
                 visible: text.length > 0
                 wrapMode: Text.WordWrap
             }
@@ -174,13 +244,14 @@ Dialog {
                             dialog.session = Object.assign({}, dialog.session, {
                                 state: "recording-requested"
                             });
-                            dialog.worker.startRecording(request);
+                            if (dialog.worker.startRecording(request))
+                                dialog.recordingStarted(request.sessionId);
                         }
                     }
                 }
                 ActionButton {
                     Layout.fillWidth: true
-                    enabled: dialog.connected && !!dialog.recording && dialog.recording.state === "recording"
+                    enabled: dialog.fresh && !!dialog.recording && (dialog.recording.state === "starting" || dialog.recording.state === "recording" || dialog.recording.state === "persistence-error")
                     highlighted: true
                     objectName: "stopSessionRecording"
                     text: qsTr("Stop recording")
@@ -190,20 +261,17 @@ Dialog {
                 }
                 ActionButton {
                     Layout.fillWidth: true
-                    enabled: dialog.connected && !!dialog.recording && (dialog.recording.state === "stopped" || dialog.recording.state === "incomplete")
+                    enabled: dialog.fresh && !!dialog.recording && (dialog.recording.state === "stopped" || dialog.recording.state === "incomplete")
                     highlighted: true
                     objectName: "importRecordedSession"
-                    text: dialog.session && dialog.session.state === "recorded" ? qsTr("Checks & protocol") : qsTr("Review recording")
+                    text: dialog.session && dialog.session.state === "recorded" ? qsTr("Checks & protocol") : dialog.archiveError ? qsTr("Retry archive verification") : qsTr("Review recording")
                     visible: dialog.finished
 
                     onClicked: {
                         if (dialog.session.state === "recorded") {
                             dialog.close();
-                        } else if (measurementWorkspace.importRecordedSession(dialog.session.id, dialog.recording.directory)) {
-                            dialog.session = Object.assign({}, dialog.session, {
-                                state: "recorded"
-                            });
-                        }
+                        } else
+                            dialog.reviewArchive();
                     }
                 }
                 ActionButton {
@@ -228,7 +296,7 @@ Dialog {
         padding: 16
 
         background: Rectangle {
-            color: dialog.Material.theme === Material.Dark ? "#22242A" : "#F4F6FA"
+            color: Design.Theme.surface
         }
 
         ColumnLayout {
@@ -245,7 +313,7 @@ Dialog {
             Label {
                 Accessible.role: Accessible.AlertMessage
                 Layout.fillWidth: true
-                color: dialog.current ? dialog.Material.accentColor : dialog.Material.foreground
+                color: dialog.current ? Design.Theme.accent : Design.Theme.foreground
                 font.bold: true
                 objectName: "sessionRecordingStatus"
                 text: dialog.captureState
@@ -264,7 +332,19 @@ Dialog {
 
     onMonitoringChanged: Qt.callLater(function () {
         scroll.contentItem.contentY = 0;
+        dialog.syncObservation();
+        dialog.updateRecording();
     })
+    onVisibleChanged: {
+        syncObservation();
+        updateRecording();
+    }
+    onSessionChanged: syncObservation()
+    onWorkerChanged: syncObservation()
+    Component.onDestruction: {
+        if (observedWorker && observedSessionId)
+            observedWorker.releaseRecording(observedSessionId, observerId);
+    }
 
     Timer {
         interval: 1000
@@ -274,8 +354,8 @@ Dialog {
         onTriggered: dialog.secondsSinceUpdate += 1
     }
     Connections {
-        function onRecordingChanged() {
-            dialog.secondsSinceUpdate = 0;
+        function onRecordingsChanged() {
+            dialog.updateRecording();
         }
 
         target: dialog.worker
@@ -316,13 +396,6 @@ Dialog {
 
                 Label {
                     Layout.fillWidth: true
-                    font.bold: true
-                    objectName: "recordingWarning"
-                    text: qsTr("Technical measurement record - not a compliance assessment. Pre- and post-checks are documented separately and are not automatically accepted.")
-                    wrapMode: Text.Wrap
-                }
-                Label {
-                    Layout.fillWidth: true
                     opacity: 0.78
                     text: qsTr("Shows live A/C/Z levels, equivalent levels and C-weighted peak estimates. The recording stores level data, not audio.")
                     wrapMode: Text.Wrap
@@ -330,7 +403,7 @@ Dialog {
                 Label {
                     Layout.fillWidth: true
                     opacity: 0.78
-                    text: qsTr("Use exponential Fast/Slow in the Measurement source settings. Enter the microphone chain's pressure sensitivity below; a calibrator's reference level is not a sensitivity value.")
+                    text: qsTr("Use exponential Fast/Slow in the Measurement source settings. The pressure factor is taken from the retained acoustic calibration or derived from the prepared source gain. Verify its provenance below; a calibrator's reference level is not a sensitivity value.")
                     wrapMode: Text.Wrap
                 }
                 Label {
@@ -353,6 +426,8 @@ Dialog {
                         id: point
 
                         required property var modelData
+                        readonly property var calibration: modelData.snapshot.chain.acousticCalibration || null
+                        readonly property var suggestion: dialog.scaleSuggestions[modelData.id] || ({})
 
                         Layout.fillWidth: true
 
@@ -362,10 +437,40 @@ Dialog {
                             text: point.modelData.snapshot.name + "\n" + qsTr("Pre-check: %1 | Post-check: %2").arg(point.modelData.preCheckStatus).arg(point.modelData.postCheckStatus)
                             wrapMode: Text.WrapAnywhere
                         }
-                        TextField {
+                        Design.Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WrapAnywhere
+                            text: qsTr("Source: %1 / input channel: %2 / prepared gain: %3 dB")
+                                .arg(point.modelData.snapshot.sourceId || qsTr("not documented"))
+                                .arg(point.modelData.snapshot.chain.sourceSnapshot.dataChanel === undefined ? qsTr("not documented") : point.modelData.snapshot.chain.sourceSnapshot.dataChanel)
+                                .arg(point.modelData.snapshot.chain.sourceSnapshot.gain === undefined ? qsTr("not documented") : point.modelData.snapshot.chain.sourceSnapshot.gain)
+                        }
+                        Design.Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: point.calibration ?
+                                qsTr("Retained acoustic factor from check %1. After applying gain, a new preparation and a repeated captured pre-check are mandatory; this factor must not be corrected again.").arg(point.calibration.checkId || qsTr("not documented")) :
+                                point.suggestion.provenance === "source-gain" ?
+                                    qsTr("Factor derived from the prepared source gain (%1 dB). Verify the microphone-chain sensitivity; use the manual fallback only if a different verified factor is required.").arg(point.suggestion.gainDb) :
+                                    qsTr("No pressure factor is available. Use the manual fallback to enter a verified microphone-chain sensitivity in Pa/full scale; no factor is assumed.")
+                        }
+                        Design.CheckBox {
+                            id: manualFactor
+                            Layout.fillWidth: true
+                            visible: !point.calibration
+                            enabled: dialog.session && dialog.session.state === "preparing"
+                            text: qsTr("Enter a verified factor manually")
+                            contentItem: Design.Label {
+                                text: manualFactor.text
+                                wrapMode: Text.Wrap
+                                leftPadding: manualFactor.indicator.width + manualFactor.spacing
+                            }
+                        }
+                        Design.TextField {
                             Accessible.name: placeholderText
                             Layout.fillWidth: true
                             enabled: dialog.session.state === "preparing"
+                            readOnly: !!point.calibration || !manualFactor.checked
                             objectName: "recordingPressureScale"
                             placeholderText: qsTr("Pa / full scale (decimal point)")
                             text: dialog.frozenScale(point.modelData.id)
@@ -392,7 +497,7 @@ Dialog {
                         Layout.fillWidth: true
                         text: qsTr("Short-term LAeq(A)")
                     }
-                    ComboBox {
+                    Design.ComboBox {
                         id: shortLeqWindow
 
                         Accessible.name: qsTr("Short-term LAeq(A) window")
@@ -400,12 +505,12 @@ Dialog {
                         objectName: "shortLeqWindow"
                     }
                 }
-                CheckBox {
+                Design.CheckBox {
                     id: confirmation
 
                     Layout.fillWidth: true
                     objectName: "confirmRecording"
-                    text: qsTr("I have checked the pressure sensitivity. Starting will lock this preparation and its pre-check history.")
+                    text: qsTr("I have checked the source, Fast/Slow setting and pressure factor. Starting will lock this preparation and its pre-check history.")
                     visible: dialog.session && dialog.session.state === "preparing"
 
                     contentItem: Label {
@@ -423,7 +528,7 @@ Dialog {
                 wrapMode: Text.WordWrap
             }
             Repeater {
-                model: dialog.monitoring && dialog.recording ? dialog.recording.points.length : 0
+                model: dialog.monitoring && dialog.recording && dialog.recording.points ? dialog.recording.points.length : 0
 
                 delegate: LiveLevels {
                     required property int index
@@ -445,11 +550,11 @@ Dialog {
             }
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Archive reviewed. Missing pre- or post-checks remain missing; the report is not a compliance certificate.")
+                text: qsTr("Archive verified. Next: switch on the documented calibrator, record and save the post-check in the measurement history, then export the protocol. Missing checks remain visible.")
                 visible: dialog.monitoring && dialog.session && dialog.session.state === "recorded"
                 wrapMode: Text.WordWrap
             }
-            Switch {
+            Design.Switch {
                 id: diagnostics
 
                 objectName: "recordingDiagnostics"
@@ -467,18 +572,21 @@ Dialog {
                     text: qsTr("Refresh recording state")
                     visible: dialog.session && (dialog.session.state === "recording-requested" || dialog.session.state === "recorded")
 
-                    onClicked: dialog.worker.watchRecording(dialog.session.id)
+                    onClicked: {
+                        dialog.worker.observeRecording(dialog.session.id, dialog.observerId);
+                    }
                 }
                 ActionButton {
                     enabled: dialog.worker && dialog.worker.connectionState === "ready"
                     objectName: "retrySessionRecording"
                     text: qsTr("Send frozen start request again")
-                    visible: dialog.session && dialog.session.state === "recording-requested" && !dialog.recording
+                    visible: dialog.session && dialog.session.state === "recording-requested" &&
+                        (!dialog.recording || !dialog.recording.state && !dialog.recording.pendingCommand)
 
                     onClicked: {
                         const request = measurementWorkspace.recordingRequest(dialog.session.id);
-                        if (request.sessionId)
-                            dialog.worker.startRecording(request);
+                        if (request.sessionId && dialog.worker.startRecording(request))
+                            dialog.recordingStarted(request.sessionId);
                     }
                 }
                 Label {
@@ -487,7 +595,7 @@ Dialog {
                     wrapMode: Text.WrapAnywhere
                 }
                 Repeater {
-                    model: dialog.recording ? dialog.recording.points : []
+                    model: dialog.recording && dialog.recording.points ? dialog.recording.points : []
 
                     delegate: Label {
                         required property var modelData
@@ -536,7 +644,7 @@ Dialog {
         }
     }
 
-    component ActionButton: Button {
+    component ActionButton: Design.Button {
         id: action
 
         Layout.fillWidth: true

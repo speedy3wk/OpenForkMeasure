@@ -19,6 +19,7 @@ import QtQuick 2.7
 import QtQuick.Controls 2.1
 import QtQuick.Layouts 1.3
 import "qrc:/"
+import "../Design" as Design
 
 Item {
     id: measurement
@@ -52,7 +53,7 @@ Item {
         ColumnLayout {
             Layout.fillWidth: true
 
-            Label {
+            Design.Label {
                 Layout.fillWidth: true
                 rightPadding: 76
                 elide: Text.ElideRight

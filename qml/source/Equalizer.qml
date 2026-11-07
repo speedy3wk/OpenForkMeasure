@@ -19,6 +19,7 @@ import QtQuick 2.7
 import QtQuick.Controls 2.1
 import QtQuick.Layouts 1.3
 import "qrc:/"
+import "../Design" as Design
 
 Item {
     id: group
@@ -66,7 +67,7 @@ Item {
 
             RowLayout {
 
-                Label {
+                Design.Label {
                     Layout.fillWidth: true
                     font.bold: highlight
                     text:  (sharedEqualizer ? sharedEqualizer.name : "")

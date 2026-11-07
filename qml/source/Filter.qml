@@ -19,6 +19,7 @@ import QtQuick 2.7
 import QtQuick.Controls 2.1
 import QtQuick.Layouts 1.3
 import "qrc:/"
+import "../Design" as Design
 
 Source {
     property var dataModel : { data: null};
@@ -49,7 +50,7 @@ Source {
         ColumnLayout {
             Layout.fillWidth: true
 
-            Label {
+            Design.Label {
                 Layout.fillWidth: true
                 font.bold: highlight
                 text:  (dataModelData ? dataModelData.name : "")

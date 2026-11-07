@@ -19,8 +19,9 @@ import QtQml 2.15
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Controls.Material 2.15
+import "../Design" as Design
 
-ComboBox {
+Design.ComboBox {
     id: control
     implicitWidth: 140
     implicitHeight: 44

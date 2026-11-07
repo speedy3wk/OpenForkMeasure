@@ -27,6 +27,7 @@ import SourceModel 1.0
 import OpenForkMeasure 1.0
 import "elements"
 import "source"
+import "Design" as Design
 
 ListView {
     id: sideList
@@ -247,7 +248,7 @@ ListView {
                     }
                 }
 
-                Button {
+                Design.Button {
                     id: cloneButton
                     font.family: "Osm"
                     text: "\uf24d"
@@ -285,7 +286,7 @@ ListView {
                     color: "transparent"
                 }
 
-                Button {
+                Design.Button {
                     id: deleteButton
                     font.family: "Osm"
                     text: "\ue801"

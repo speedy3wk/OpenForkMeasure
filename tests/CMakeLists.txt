@@ -243,7 +243,7 @@ if(APPLE AND NOT IOS)
     target_link_libraries(tst_workerinput PRIVATE "-framework CoreAudio" "-framework AudioToolbox")
 endif()
 
-set(OPENFORKMEASURE_METER_TEST_SOURCES ${OPENFORKMEASURE_SOURCES})
+set(OPENFORKMEASURE_METER_TEST_SOURCES ${OPENFORKMEASURE_TARGET_SOURCES})
 list(FILTER OPENFORKMEASURE_METER_TEST_SOURCES EXCLUDE REGEX "/main\\.cpp$")
 foreach(source IN LISTS OPENFORKMEASURE_METER_TEST_SOURCES)
     get_filename_component(absolute_source "${source}" ABSOLUTE BASE_DIR "${PROJECT_SOURCE_DIR}")
@@ -252,8 +252,6 @@ endforeach()
 add_executable(tst_meterplot
     tst_meterplot.cpp
     ${OPENFORKMEASURE_METER_TEST_ABSOLUTE_SOURCES}
-    ../src/math/bessellpf.h
-    ../qml.qrc
 )
 get_target_property(OPENFORKMEASURE_APP_INCLUDE_DIRECTORIES OpenForkMeasure INCLUDE_DIRECTORIES)
 get_target_property(OPENFORKMEASURE_APP_LIBRARIES OpenForkMeasure LINK_LIBRARIES)

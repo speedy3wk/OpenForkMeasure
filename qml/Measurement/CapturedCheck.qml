@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "../Design" as Design
 
 Dialog {
     id: dialog
@@ -14,10 +15,23 @@ Dialog {
     property string phase: "pre"
     property string operationId: ""
     property bool captureInspected: false
-    readonly property var capture: worker && operationId && worker.recording.sessionId === operationId ? worker.recording : null
-    readonly property var liveCheck: capture && capture.points.length ? capture.points[0].fieldCheck : null
+    property string inspectionError: ""
+    property double currentTimeMs: Date.now()
+    readonly property string observerId: "captured-check-" + Date.now() + "-" + Math.random()
+    property string observedSessionId: ""
+    property var observedWorker: null
+    readonly property var capture: {
+        const snapshots = worker ? worker.recordings : {};
+        return operationId && snapshots[operationId] ? worker.recordingFor(operationId) : null;
+    }
+    readonly property var liveCheck: capture && capture.points && capture.points.length ? capture.points[0].fieldCheck : null
+    readonly property bool captureRegistered: !!capture && !!capture.state && !!capture.lastUpdateUtc
+    readonly property bool captureFresh: !!worker && worker.connectionState === "ready" &&
+        !!capture && capture.fresh === true && !!capture.lastUpdateUtc &&
+        Number.isFinite(Date.parse(capture.lastUpdateUtc)) && currentTimeMs - Date.parse(capture.lastUpdateUtc) < 5000
     readonly property bool captureActive: operationId !== "" &&
-        (!capture ? worker && !worker.lastError : capture.state === "starting" || capture.state === "recording")
+        (!capture || !capture.state ? !(capture && capture.lastError) :
+            capture.state === "starting" || capture.state === "recording" || capture.state === "persistence-error")
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
@@ -27,7 +41,7 @@ Dialog {
     title: phase === "post" ? qsTr("Guided acoustic post-check") : qsTr("Guided acoustic pre-check")
     closePolicy: captureActive ? Popup.NoAutoClose : Popup.CloseOnEscape
     background: Rectangle {
-        color: dialog.Material.background
+        color: Design.Theme.background
         radius: 12
     }
 
@@ -36,6 +50,7 @@ Dialog {
         dialog.phase = phase;
         operationId = "";
         captureInspected = false;
+        inspectionError = "";
         preview = null;
         archivePath.clear();
         operatorName.clear();
@@ -47,19 +62,67 @@ Dialog {
         open();
     }
 
+    function syncObservation() {
+        const id = visible && captureRegistered ? operationId : "";
+        if (observedWorker && (observedWorker !== worker || observedSessionId !== id)) {
+            observedWorker.releaseRecording(observedSessionId, observerId);
+            observedSessionId = "";
+            observedWorker = null;
+        }
+        if (worker && id && !observedSessionId) {
+            observedSessionId = id;
+            observedWorker = worker;
+            worker.observeRecording(id, observerId);
+        }
+    }
+    function startPreparedCapture(request) {
+        if (!request.sessionId || !worker.startRecording(request))
+            return;
+        captureInspected = false;
+        inspectionError = "";
+        preview = null;
+        confirmation.checked = false;
+        // Queue the start first; subscribe only after the worker confirms this session exists.
+        operationId = request.sessionId;
+    }
+    function inspectFinishedCapture() {
+        if (!visible || !captureFresh || captureInspected ||
+            (capture.state !== "stopped" && capture.state !== "incomplete"))
+            return;
+        captureInspected = true;
+        archivePath.text = capture.directory + "/" + point.id;
+        observedUtc.text = capture.startedUtc;
+        inspect();
+    }
+    onOperationIdChanged: {
+        Qt.callLater(dialog.syncObservation);
+        inspectFinishedCapture();
+    }
+    onWorkerChanged: Qt.callLater(dialog.syncObservation)
+    onCaptureRegisteredChanged: Qt.callLater(dialog.syncObservation)
+    onVisibleChanged: {
+        currentTimeMs = Date.now();
+        Qt.callLater(dialog.syncObservation);
+        inspectFinishedCapture();
+    }
+    Component.onDestruction: {
+        if (observedWorker && observedSessionId)
+            observedWorker.releaseRecording(observedSessionId, observerId);
+    }
+
     Connections {
         target: dialog.worker
-        function onRecordingChanged() {
-            const updated = dialog.worker.recording;
-            if (!dialog.operationId || updated.sessionId !== dialog.operationId)
-                return;
-            if (!dialog.captureInspected && (updated.state === "stopped" || updated.state === "incomplete")) {
-                dialog.captureInspected = true;
-                archivePath.text = updated.directory + "/" + dialog.point.id;
-                observedUtc.text = updated.startedUtc;
-                dialog.inspect();
-            }
+        function onRecordingsChanged() {
+            dialog.currentTimeMs = Date.now();
+            Qt.callLater(dialog.syncObservation);
+            dialog.inspectFinishedCapture();
         }
+    }
+    Timer {
+        interval: 1000
+        repeat: true
+        running: dialog.visible && dialog.operationId !== ""
+        onTriggered: dialog.currentTimeMs = Date.now()
     }
 
     function inspect() {
@@ -67,6 +130,7 @@ Dialog {
             ? measurementWorkspace.inspectCapturedPostCheck(point.id, archivePath.text)
             : measurementWorkspace.inspectCapturedPreCheck(point.id, archivePath.text);
         preview = result.digest ? result : null;
+        inspectionError = preview ? "" : measurementWorkspace.lastError || qsTr("Archive verification failed. Retry inspecting the saved capture.");
         confirmation.checked = false;
         if (preview) {
             Qt.callLater(function() {
@@ -76,7 +140,7 @@ Dialog {
         }
     }
 
-    component ActionButton: Button {
+    component ActionButton: Design.Button {
         id: action
         Layout.fillWidth: true
         Layout.minimumWidth: 0
@@ -99,7 +163,7 @@ Dialog {
         ColumnLayout {
             width: scroll.availableWidth
             spacing: 12
-            Label {
+            Design.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 visible: !dialog.preview && !dialog.captureActive
@@ -121,7 +185,7 @@ Dialog {
                 font.pixelSize: 16
                 visible: !dialog.captureActive && !dialog.preview
             }
-            TextField {
+            Design.TextField {
                 id: referenceDb
                 objectName: "acousticReferenceDb"
                 Layout.fillWidth: true
@@ -137,7 +201,7 @@ Dialog {
                 text: qsTr("Nominal calibrator frequency (Hz, not measured here)")
                 visible: !dialog.captureActive && !dialog.preview
             }
-            TextField {
+            Design.TextField {
                 id: frequencyHz
                 objectName: "acousticFrequencyHz"
                 Layout.fillWidth: true
@@ -171,12 +235,7 @@ Dialog {
                 onClicked: {
                     const request = measurementWorkspace.prepareAcousticCheck(dialog.point.id, dialog.phase,
                         Number(referenceDb.text), Number(frequencyHz.text), duration.value);
-                    if (request.sessionId && dialog.worker.startRecording(request)) {
-                        dialog.captureInspected = false;
-                        dialog.operationId = request.sessionId;
-                        dialog.preview = null;
-                        confirmation.checked = false;
-                    }
+                    dialog.startPreparedCapture(request);
                 }
             }
             Label {
@@ -187,7 +246,10 @@ Dialog {
                     if (!dialog.capture)
                         return "";
                     let status = qsTr("Capture: %1\nStarted: %2\n%3")
-                        .arg(dialog.capture.state).arg(dialog.capture.startedUtc).arg(dialog.capture.error || "");
+                        .arg(dialog.capture.state || qsTr("waiting for confirmation")).arg(dialog.capture.startedUtc || "")
+                        .arg(dialog.capture.lastError || dialog.capture.error || "");
+                    if (!dialog.captureFresh)
+                        status += qsTr("\nCapture state is not current. Reconnect and wait for confirmation; a lost connection does not confirm that capture stopped.");
                     if (dialog.liveCheck)
                         status += qsTr("\nCaptured: %1 s\nZ level: %2 dB / stability range: %3 dB")
                             .arg(Number(dialog.liveCheck.durationSeconds).toFixed(1))
@@ -204,11 +266,20 @@ Dialog {
                 visible: !dialog.captureActive
             }
             ActionButton {
+                objectName: "retryCapturedInspection"
+                text: qsTr("Retry archive verification")
+                visible: !!dialog.inspectionError && !dialog.captureActive && !dialog.preview
+                enabled: archivePath.text.trim().length > 0
+                onClicked: dialog.inspect()
+            }
+            ActionButton {
                 text: qsTr("New capture / change reference")
                 visible: !!dialog.preview && !dialog.captureActive
                 onClicked: {
                     dialog.preview = null;
                     dialog.operationId = "";
+                    dialog.captureInspected = false;
+                    dialog.inspectionError = "";
                     confirmation.checked = false;
                 }
             }
@@ -216,16 +287,16 @@ Dialog {
                 text: qsTr("Reconnect / check capture state")
                 visible: dialog.operationId !== ""
                 enabled: dialog.worker && dialog.worker.connectionState === "ready"
-                onClicked: dialog.worker.watchRecording(dialog.operationId)
+                onClicked: dialog.syncObservation()
             }
             ActionButton {
                 objectName: "stopAcousticCheck"
                 text: qsTr("Stop capture")
                 visible: dialog.captureActive
-                enabled: dialog.worker && dialog.worker.connectionState === "ready"
-                onClicked: dialog.worker.stopRecording(dialog.operationId)
+                enabled: dialog.captureFresh
+                onClicked: stopConfirmation.open()
             }
-            CheckBox {
+            Design.CheckBox {
                 id: importArchive
                 objectName: "importAcousticArchive"
                 Layout.fillWidth: true
@@ -238,7 +309,7 @@ Dialog {
                     verticalAlignment: Text.AlignVCenter
                 }
             }
-            TextField {
+            Design.TextField {
                 id: archivePath
                 objectName: "capturedArchivePath"
                 Layout.fillWidth: true
@@ -248,6 +319,7 @@ Dialog {
                 visible: importArchive.checked && !dialog.captureActive && !dialog.preview
                 onTextChanged: {
                     dialog.preview = null;
+                    dialog.inspectionError = "";
                     confirmation.checked = false;
                 }
             }
@@ -266,9 +338,9 @@ Dialog {
                 padding: 12
                 wrapMode: Text.WrapAnywhere
                 background: Rectangle {
-                    color: dialog.Material.theme === Material.Dark ? "#22242A" : "#F4F6FA"
+                    color: Design.Theme.surface
                     radius: 8
-                    border.color: dialog.Material.theme === Material.Dark ? "#373A43" : "#E0E4EB"
+                    border.color: Design.Theme.border
                 }
                 text: dialog.preview ? qsTr("Captured Z level - not assessed\nReference: %1 dB / reading: %2 dB\nDeviation: %3 dB / stability: %4 dB\nDuration: %5 s / samples: %6\nInput coverage: %7\nDigest: %8")
                     .arg(dialog.preview.evidence.referenceDb)
@@ -282,9 +354,17 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
+                visible: !!dialog.preview
+                text: dialog.phase === "pre" ?
+                    qsTr("Next: document and save this check. If gain needs adjustment, use Apply gain and repeat pre-check in the measurement history, create a new preparation and perform a new captured pre-check before recording. Saving alone does not apply gain or confirm acceptance.") :
+                    qsTr("Next: document and save the post-check, then export the measurement protocol. Keep the recording gain unchanged.")
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
                 text: dialog.point ? qsTr("Documented calibrator: %1").arg(dialog.point.snapshot.chain.calibrator) : ""
             }
-            TextField {
+            Design.TextField {
                 id: operatorName
                 visible: !!dialog.preview
                 objectName: "capturedOperator"
@@ -293,7 +373,7 @@ Dialog {
                 Accessible.name: placeholderText
                 maximumLength: 200
             }
-            TextField {
+            Design.TextField {
                 id: observedUtc
                 visible: !!dialog.preview
                 objectName: "capturedObservedUtc"
@@ -308,7 +388,7 @@ Dialog {
                 visible: !!dialog.preview
                 text: qsTr("The start time is your declaration, not a verified native clock timestamp. The full check interval must be after preparation and already elapsed.")
             }
-            TextField {
+            Design.TextField {
                 id: protocol
                 visible: !!dialog.preview
                 objectName: "capturedProtocol"
@@ -317,7 +397,7 @@ Dialog {
                 Accessible.name: placeholderText
                 maximumLength: 1000
             }
-            CheckBox {
+            Design.CheckBox {
                 id: confirmation
                 visible: !!dialog.preview
                 objectName: "confirmCapturedMeasurement"
@@ -332,8 +412,9 @@ Dialog {
             }
             Label {
                 Layout.fillWidth: true
-                text: measurementWorkspace.lastError + (dialog.worker && dialog.worker.lastError ? "\n" + dialog.worker.lastError : "")
-                color: Material.color(Material.Red)
+                text: dialog.inspectionError || measurementWorkspace.lastError ||
+                    (dialog.capture ? dialog.capture.lastError || dialog.capture.error || "" : dialog.worker ? dialog.worker.lastError : "")
+                color: Design.Theme.danger
                 wrapMode: Text.WordWrap
             }
             GridLayout {
@@ -341,7 +422,7 @@ Dialog {
                 Layout.minimumWidth: 0
                 Layout.maximumWidth: scroll.availableWidth
                 columns: dialog.width < 480 ? 1 : 2
-                Button {
+                Design.Button {
                     id: cancelAction
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -356,7 +437,7 @@ Dialog {
                     }
                     onClicked: dialog.close()
                 }
-                Button {
+                Design.Button {
                     id: saveAction
                     visible: !!dialog.preview
                     Layout.fillWidth: true
@@ -386,6 +467,29 @@ Dialog {
                             dialog.close();
                     }
                 }
+            }
+        }
+    }
+    Dialog {
+        id: stopConfirmation
+        objectName: "capturedStopConfirmation"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.max(0, Math.min(parent ? parent.width - 48 : 480, 480))
+        height: Math.max(0, Math.min(parent ? parent.height - 48 : 320, 320))
+        title: qsTr("Stop this acoustic check?")
+        standardButtons: Dialog.Cancel | Dialog.Ok
+        onAccepted: dialog.worker.stopRecording(dialog.operationId)
+        contentItem: ScrollView {
+            id: stopScroll
+            clip: true
+            contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            Design.Label {
+                width: stopScroll.availableWidth
+                wrapMode: Text.Wrap
+                text: qsTr("The remaining check data will be saved. The saved capture will be verified, but a shorter or incomplete check may require a new capture.")
             }
         }
     }

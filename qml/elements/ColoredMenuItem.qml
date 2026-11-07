@@ -19,6 +19,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.12
 import QtQuick.Controls.Material 2.12
+import "../Design" as Design
 
 MenuItem {
     id: control
@@ -35,7 +36,7 @@ MenuItem {
         opacity: control.checked ? 1 : 0
         color: control.checkedColor
 
-        Label {
+        Design.Label {
             x: 2
             y: 2
             width: 14

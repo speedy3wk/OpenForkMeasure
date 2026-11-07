@@ -69,6 +69,8 @@ public:
     const Palette &palette() const noexcept;
     bool darkMode() const noexcept;
     void setDarkMode(bool darkMode) noexcept;
+    Q_INVOKABLE void setPaletteColors(const QColor &background, const QColor &text, const QColor &line,
+                                     const QColor &centerLine, const QColor &cursorLine) noexcept;
 
     QString rendererError() const;
     void setRendererError(QString error);

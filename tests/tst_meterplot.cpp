@@ -6,6 +6,8 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
 #include "chart/meterplot.h"
 #include "chart/variablechart.h"
 #include "chart/phaseplot.h"
@@ -17,6 +19,24 @@
 #include "source/measurement.h"
 #include "audio/client.h"
 #include "generator/generatorthread.h"
+#include "generator/generator.h"
+#include "common/appearance.h"
+#include "common/autosaver.h"
+#include "common/notifier.h"
+#include "targettrace.h"
+#include "audio/devicemodel.h"
+#include "source/union.h"
+#include "source/standardline.h"
+#include "source/group.h"
+#include "remote/server.h"
+#include "remote/remoteclient.h"
+#include "measurement/workspace.h"
+#include "measurement/worker/workerclient.h"
+#include "common/recentfilesmodel.h"
+#include "generator/channelmodel.h"
+#include "model/metertablemodel.h"
+#include "source/filtersource.h"
+#include "source/sourcewindowing.h"
 
 class MeterSource : public Abstract::Source
 {
@@ -47,6 +67,7 @@ class MeterPlotTest : public QObject
 {
     Q_OBJECT
     std::unique_ptr<GeneratorThread> m_generator;
+    std::shared_ptr<Generator> m_navigationGenerator;
 
 private slots:
     void measurementStateNotificationsAllowLevelReads_data()
@@ -99,6 +120,23 @@ private slots:
         qmlRegisterType<SourceModel>("SourceModel", 1, 0, "SourceModel");
         qmlRegisterUncreatableType<SourceList>("SourceModel", 1, 0, "SourceList", "Fixture only");
         qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");
+        qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
+        qmlRegisterType<Measurement>("Measurement", 1, 0, "Measurement");
+        qmlRegisterUncreatableMetaObject(Filter::staticMetaObject, "Measurement", 1, 0, "FilterFrequency", "Enums only");
+        qmlRegisterType<Union>("OpenForkMeasure", 1, 0, "UnionSource");
+        qmlRegisterType<Stored>("Stored", 1, 0, "Stored");
+        qmlRegisterType<StandardLine>("StandardLine", 1, 0, "StandardLine");
+        qmlRegisterUncreatableType<Shared::Source>("OpenForkMeasure", 1, 0, "sourceShared", "Fixture only");
+        qmlRegisterType<Settings>("Settings", 1, 0, "Settings");
+        qmlRegisterType<Appearance>("OpenForkMeasure", 1, 0, "Appearance");
+        qmlRegisterType<Notifier>("OpenForkMeasure", 1, 0, "Notifier");
+        qmlRegisterType<Chart::MeterPlot>("OpenForkMeasure", 1, 0, "MeterPlot");
+        qmlRegisterType<Source::Group>("OpenForkMeasure", 1, 0, "SourceGroup");
+        qmlRegisterType<RecentFilesModel>("OpenForkMeasureModule", 1, 0, "RecentFilesModel");
+        qmlRegisterType<GeneratorChannelModel>("OpenForkMeasureModule", 1, 0, "GeneratorChannelModel");
+        qmlRegisterType<MeterTableModel>("OpenForkMeasureModule", 1, 0, "MeterTableModel");
+        qmlRegisterType<FilterSource>("OpenForkMeasureModule", 1, 0, "FilterSource");
+        qmlRegisterType<Windowing>("OpenForkMeasureModule", 1, 0, "Windowing");
     }
 
     void chartSettingsRoundTrip_data()
@@ -184,6 +222,7 @@ private slots:
         SourceList list(nullptr, false);
         QQmlEngine engine;
         engine.rootContext()->setContextProperty("sourceList", &list);
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
         engine.rootContext()->setContextProperty("applicationWindow",
             QVariantMap{{"homeFolder", QUrl::fromLocalFile(QDir::tempPath())}});
         Chart::VariableChart chart;
@@ -207,6 +246,95 @@ private slots:
                 }
             }
         QVERIFY2(warnings.isEmpty(), "Level property panel emitted QML warnings");
+    }
+
+    void mainNavigationPreservesAnalysis_data()
+    {
+        QTest::addColumn<bool>("dark");
+        QTest::newRow("light") << false;
+        QTest::newRow("dark") << true;
+    }
+
+    void mainNavigationPreservesAnalysis()
+    {
+        QFETCH(bool, dark);
+        QTemporaryDir directory;
+        Settings settings("navigation");
+        Appearance appearance(&settings);
+        appearance.setDarkMode(dark);
+        auto list = std::make_shared<SourceList>(nullptr, false);
+        if (!m_navigationGenerator)
+            m_navigationGenerator = std::make_shared<Generator>(nullptr);
+        auto generator = m_navigationGenerator;
+        AutoSaver autoSaver(settings.getGroup("autosaver"), list);
+        autoSaver.stop();
+        auto *target = TargetTrace::getInstance();
+        remote::Client remoteClient(settings.getGroup("apiClient"));
+        remoteClient.setSourceList(list);
+        remote::Server remoteServer(generator);
+        remoteServer.setSourceList(list);
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        QQmlApplicationEngine engine;
+        auto *context = engine.rootContext();
+        context->setContextProperty("appVersion", "Test");
+        context->setContextProperty("applicationSettings", &settings);
+        context->setContextProperty("applicationAppearance", &appearance);
+        context->setContextProperty("sourceList", list.get());
+        context->setContextProperty("generatorModel", generator.get());
+        context->setContextProperty("targetTraceModel", target);
+        context->setContextProperty("notifier", Notifier::getInstance());
+        context->setContextProperty("measurementWorkspace", &workspace);
+        context->setContextProperty("measurementWorker", &worker);
+        context->setContextProperty("autoSaver", &autoSaver);
+        context->setContextProperty("remoteServer", &remoteServer);
+        context->setContextProperty("remoteClient", &remoteClient);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        engine.load(QUrl("qrc:/main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1100, 760);
+        window->show();
+        auto *charts = window->property("charts").value<QObject *>();
+        QVERIFY(charts);
+        const auto count = charts->property("count");
+        auto *measurements = window->findChild<QObject *>("measurementsMode");
+        auto *analysis = window->findChild<QObject *>("analysisMode");
+        auto *pane = window->findChild<QObject *>("measurementWorkspacePane");
+        QVERIFY(measurements && analysis && pane);
+        QVERIFY(charts->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(measurements, "clicked"));
+        QTRY_VERIFY(pane->property("visible").toBool());
+        QVERIFY(!charts->property("visible").toBool());
+        QTest::qWait(250);
+        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (!screenshots.isEmpty())
+            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(QString("main-measurements-%1.png").arg(dark ? "dark" : "light"))));
+        QVERIFY(QMetaObject::invokeMethod(analysis, "clicked"));
+        QTRY_VERIFY(charts->property("visible").toBool());
+        QVERIFY(!pane->property("visible").toBool());
+        QCOMPARE(window->property("charts").value<QObject *>(), charts);
+        QCOMPARE(charts->property("count"), count);
+        QCOMPARE(list->count(), 0);
+        QVERIFY(worker.recordings().isEmpty());
+        QTest::qWait(250);
+        auto *variableChart = window->findChild<Chart::VariableChart *>();
+        QVERIFY(variableChart);
+        QTRY_COMPARE(variableChart->plot()->palette().backgroundColor(), window->color());
+        appearance.setDarkMode(!dark);
+        QTRY_COMPARE(variableChart->plot()->palette().backgroundColor(), window->color());
+        const auto originalType = variableChart->typeString();
+        variableChart->setTypeByString("Level");
+        QTRY_COMPARE(variableChart->plot()->palette().backgroundColor(), window->color());
+        variableChart->setTypeByString(originalType);
+        appearance.setDarkMode(dark);
+        QTRY_COMPARE(variableChart->plot()->palette().backgroundColor(), window->color());
+        QTest::qWait(100);
+        if (!screenshots.isEmpty())
+            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(QString("main-analysis-%1.png").arg(dark ? "dark" : "light"))));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
     void cleanupTestCase()

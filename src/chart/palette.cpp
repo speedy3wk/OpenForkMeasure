@@ -54,6 +54,19 @@ void Palette::setDarkMode(bool darkMode) noexcept
         emit changed();
     }
 }
+void Palette::setColors(const QColor &background, const QColor &text, const QColor &line,
+                        const QColor &centerLine, const QColor &cursorLine) noexcept
+{
+    if (m_backgroundColor == background && m_textColor == text && m_lineColor == line &&
+        m_centerLineColor == centerLine && m_cursorLineColor == cursorLine)
+        return;
+    m_backgroundColor = background;
+    m_textColor = text;
+    m_lineColor = line;
+    m_centerLineColor = centerLine;
+    m_cursorLineColor = cursorLine;
+    emit changed();
+}
 
 const QColor &Palette::lineColor() const noexcept
 {

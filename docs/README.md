@@ -100,25 +100,58 @@ archives are not part of this bundle, and hashes are not digital signatures.
 
 ## Live sound-level metering
 
-Sound level & protocol switches from recording setup to a full-window,
-non-modal live measurement view after a start request. Capture status confirms
-whether acquisition has actually begun. Each point displays recorded LAeq,
-short-term LAeq, Fast/Slow levels, maxima and the C-weighted peak estimate from
-the same recording pipeline. These values reflect committed recording blocks,
-not a second input or independently calibrated live meter. The displayed duration
-is the shortest committed sample duration across the recording's points.
-**LC Fast** explicitly shows the current C-weighted Fast level. When the audience
-profile already displays the C peak estimate, the raw-microphone peak is not
-repeated as a second standard tile; it remains available in the technical details.
-Missing values are shown as `--`; connection loss or delayed updates must not
-be presented as live levels or as confirmation that recording stopped.
+The main window switches between **Analysis** and **Measurements** without
+stopping or resetting acquisition. Measurements provides an overview and
+**Live / Preparation / History** for the selected measurement. The existing
+analysis charts, source sidebar and properties layout are retained. Both areas
+share the same semantic palette and restrained controls.
 
-The status and stop controls remain outside the scrolling content. Returning to
-the job keeps an active recording running; **Open live measurement** returns to
-its controls. Once stopped, **Review recording** verifies and imports the
-archives, enabling post-check documentation and protocol export. Technical
-counters and full A/C/Z details are available on demand. The analysis main window
-remains available and its existing layout is not changed.
+The default dashboard prioritizes at most three profile or microphone values.
+Additional Fast/Slow values, maxima and profile details are available on demand.
+Recorded values and live timelines use committed blocks from the existing
+recording pipeline, not another input or independently calibrated live engine.
+Status and targeted Stop remain outside the scrolling content. Missing values
+are `--`; stale or disconnected data is not presented as live.
+
+**Observe without recording** reads an existing active Measurement's exponential
+Fast/Slow and sample-energy Leq. Its bounded A/C display history is retained in
+memory only, with no recording request, archive or additional input. It is not
+substituted for archived evidence or a validated recording peak detector.
+
+**Open in own window** adds an independent view of the selected measurement.
+Multiple views share session-specific snapshots, errors and freshness. Closing
+a view releases only its observation subscription; it does not stop recording.
+Stop addresses the explicitly selected session. App exit retains the existing
+active/unconfirmed-recording protection.
+**Focus** hides navigation and enlarges the primary values in the same view;
+Stop remains reachable and **Leave focus** restores navigation.
+
+After a confirmed stop, the archive is verified and imported automatically.
+Failed verification remains visible with an explicit retry. Post-checks and
+report export follow; the export dialog requires only language and destination,
+not a repeated liability acknowledgement. General limitations live under
+**Measurement methods & limits**, while missing checks and input problems remain
+visible where relevant.
+
+Measurement display names can be changed independently of original preparation
+names, source snapshots and frozen requests. Display-name changes are journaled;
+already exported evidence is never rewritten.
+
+Interactive history queries are bounded to at most 720 energy-weighted buckets;
+the UI requests 360. They retain gap/quality flags and are bound to the verified
+recording digest. A/C interval Leq is distinct from rolling and raster metrics.
+Range edges may apportion energy within an archived interval and conservatively
+enclose its peak, as identified in the returned metadata. The PDF's existing
+whole-interval overview aggregation remains unchanged.
+
+### Shared design components
+
+[`qml/Design/Theme.qml`](../qml/Design/Theme.qml) is the central source of semantic
+light/dark colors. Shared Basic-based controls consume these tokens while the
+application's global Qt style remains unchanged. New themes can be added at this
+palette boundary rather than copying controls or hardcoding colors across pages.
+There is no additional theme selection setting yet; the existing Appearance
+dark-mode preference controls both Analysis and Measurements.
 
 The Measurement level option changes **Fast/Slow time weighting**, not FFT
 windowing or FFT averaging. **Moving average** weights all samples within the last

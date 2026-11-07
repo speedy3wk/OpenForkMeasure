@@ -19,6 +19,7 @@ import QtQuick 2.13
 import QtQuick.Controls 2.13
 import QtQuick.Controls.Material 2.13
 import QtQuick.Layouts 1.12
+import "../Design" as Design
 
 Item {
     property var dataObject
@@ -29,20 +30,20 @@ Item {
 
         RowLayout {
 
-            Button {
+            Design.Button {
                 text: qsTr("Refresh")
                 onClicked: dataObject.data.refresh();
             }
 
-            Label {
+            Design.Label {
                 text: dataObject.data ? dataObject.data.name : ""
             }
 
-            Label {
+            Design.Label {
                 text: "@"
             }
 
-            Label {
+            Design.Label {
                 text: dataObject.data ? dataObject.data.host : ""
             }
         }

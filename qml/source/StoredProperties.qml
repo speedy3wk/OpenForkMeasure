@@ -23,6 +23,7 @@ import QtQuick.Controls.Material 2.12
 
 import OpenForkMeasure 1.0
 import "qrc:/elements"
+import "../Design" as Design
 
 Item {
     id: storedProperties
@@ -96,7 +97,7 @@ Item {
                 Layout.preferredHeight: childrenRect.height
                 spacing: 8
 
-                Button {
+                Design.Button {
                     text: "flip"
                     width: 72
                     height: controlHeight
@@ -110,7 +111,7 @@ Item {
                     ToolTip.text: qsTr("inverse magnitude data")
                 }
 
-                Button {
+                Design.Button {
                     text: "Ø"
                     width: 56
                     height: controlHeight
@@ -124,7 +125,7 @@ Item {
                     ToolTip.text: qsTr("inverse polarity")
                 }
 
-                Button {
+                Design.Button {
                     text: "100%"
                     width: 88
                     height: controlHeight

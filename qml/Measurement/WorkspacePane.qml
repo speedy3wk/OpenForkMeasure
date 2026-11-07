@@ -1,0 +1,467 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import "../Design" as Design
+
+Design.Pane {
+    id: workspace
+    objectName: "measurementWorkspacePane"
+    padding: 0
+    property string selectedJobId: ""
+    property string selectedSessionId: ""
+    property string page: "overview"
+    property bool focusMode: false
+    property int nowSeconds: Math.floor(Date.now() / 1000)
+    readonly property string observerId: "workspace-" + Date.now() + "-" + Math.random()
+    property var observedIds: []
+    property var verificationAttempts: ({})
+    property var verificationErrors: ({})
+    readonly property string visibleError: verificationErrors[selectedSessionId] || (
+        Object.keys(verificationErrors).some(function(id) { return verificationErrors[id] === measurementWorkspace.lastError; }) ? "" : measurementWorkspace.lastError)
+    readonly property var selectedJob: measurementWorkspace.jobs.find(function(job) { return job.id === selectedJobId; }) || null
+    readonly property var selectedSession: measurementWorkspace.sessions.find(function(session) { return session.id === selectedSessionId; }) || null
+    signal newWindowRequested(string jobId, string sessionId)
+    Timer {
+        interval: 1000
+        repeat: true
+        running: workspace.visible
+        onTriggered: workspace.nowSeconds = Math.floor(Date.now() / 1000)
+    }
+    onPageChanged: if (page !== "live") focusMode = false
+    function recordingFresh(recording) {
+        if (!recording || recording.fresh !== true || !recording.lastUpdateUtc)
+            return false;
+        return nowSeconds - Math.floor(new Date(recording.lastUpdateUtc).getTime() / 1000) < 5;
+    }
+
+    function selectFirstJob() {
+        if (!selectedJobId && measurementWorkspace.jobs.length)
+            selectedJobId = measurementWorkspace.jobs[0].id;
+    }
+    function selectSession(id) {
+        selectedSessionId = id;
+        const session = measurementWorkspace.sessions.find(function(s) { return s.id === id; });
+        if (session) {
+            selectedJobId = session.jobId;
+            page = session.state === "preparing" ? "preparation" : session.state === "recorded" ? "history" : "live";
+        }
+    }
+    function updateSubscriptions() {
+        const ids = measurementWorkspace.sessions.filter(function(s) { return s.state === "recording-requested"; }).map(function(s) { return s.id; });
+        for (const id of observedIds)
+            if (ids.indexOf(id) < 0)
+                measurementWorker.releaseRecording(id, observerId);
+        for (const id of ids)
+            if (observedIds.indexOf(id) < 0)
+                measurementWorker.observeRecording(id, observerId);
+        observedIds = ids;
+    }
+    function verifyCompleted() {
+        if (measurementWorker.connectionState !== "ready")
+            return;
+        for (const session of measurementWorkspace.sessions) {
+            if (session.state !== "recording-requested")
+                continue;
+            const recording = measurementWorker.recordings[session.id];
+            if (!recording || recording.fresh !== true || (recording.state !== "stopped" && recording.state !== "incomplete") || !recording.directory)
+                continue;
+            if (verificationAttempts[session.id] === recording.directory)
+                continue;
+            const attempts = Object.assign({}, verificationAttempts);
+            attempts[session.id] = recording.directory;
+            verificationAttempts = attempts;
+            const imported = measurementWorkspace.importRecordedSession(session.id, recording.directory);
+            const errors = Object.assign({}, verificationErrors);
+            if (imported) {
+                delete errors[session.id];
+                if (workspace.selectedSessionId === session.id && workspace.page === "live")
+                    workspace.page = "history";
+            } else {
+                errors[session.id] = measurementWorkspace.lastError;
+            }
+            verificationErrors = errors;
+        }
+    }
+    function retryVerification(id) {
+        const attempts = Object.assign({}, verificationAttempts);
+        delete attempts[id];
+        verificationAttempts = attempts;
+        verifyCompleted();
+    }
+    function beginPreparation() {
+        page = "preparation";
+        selectedSessionId = "";
+        selectFirstJob();
+        if (!measurementWorkspace.jobs.length)
+            preparation.createJob();
+        else if (selectedJob && !selectedJob.points.length)
+            preparation.addPoint();
+        else
+            preparation.prepareNew();
+    }
+    Component.onCompleted: {
+        measurementWorkspace.initialize();
+        selectFirstJob();
+        updateSubscriptions();
+        if (selectedSessionId)
+            selectSession(selectedSessionId);
+    }
+    Component.onDestruction: {
+        for (const id of observedIds)
+            measurementWorker.releaseRecording(id, observerId);
+    }
+    Connections {
+        target: measurementWorkspace
+        function onJobsChanged() { workspace.selectFirstJob(); }
+        function onSessionsChanged() {
+            Qt.callLater(workspace.updateSubscriptions);
+            if (workspace.page === "live" && workspace.selectedSession && workspace.selectedSession.state === "recorded")
+                workspace.page = "history";
+            Qt.callLater(workspace.verifyCompleted);
+        }
+    }
+    Connections {
+        target: measurementWorker
+        function onRecordingsChanged() { Qt.callLater(workspace.verifyCompleted); }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        spacing: 0
+        Design.Pane {
+            visible: workspace.width >= 700 && !workspace.focusMode
+            Layout.preferredWidth: workspace.width < 800 ? 180 : 230
+            Layout.fillHeight: true
+            padding: 12
+            background: Rectangle {
+                color: Design.Theme.surface
+                border.color: Design.Theme.border
+            }
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 12
+                Design.Label {
+                    text: qsTr("Measurements")
+                    font.pixelSize: 18
+                    font.bold: true
+                }
+                Design.Button {
+                    Layout.fillWidth: true
+                    text: qsTr("Overview")
+                    objectName: "measurementOverview"
+                    highlighted: workspace.page === "overview"
+                    onClicked: workspace.page = "overview"
+                }
+                Design.Button {
+                    Layout.fillWidth: true
+                    text: qsTr("New measurement")
+                    enabled: measurementWorkspace.ready
+                    onClicked: workspace.beginPreparation()
+                }
+                Design.ComboBox {
+                    Layout.fillWidth: true
+                    model: measurementWorkspace.jobs
+                    textRole: "name"
+                    visible: measurementWorkspace.jobs.length > 1
+                    currentIndex: measurementWorkspace.jobs.findIndex(function(job) { return job.id === workspace.selectedJobId; })
+                    Accessible.name: qsTr("Measurement job")
+                    onActivated: function(index) { workspace.selectedJobId = measurementWorkspace.jobs[index].id; }
+                }
+                ListView {
+                    id: sessionList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    model: measurementWorkspace.sessions
+                    spacing: 4
+                    clip: true
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: ItemDelegate {
+                        id: entry
+                        required property var modelData
+                        width: sessionList.width
+                        highlighted: modelData.id === workspace.selectedSessionId && workspace.page !== "overview"
+                        background: Rectangle {
+                            radius: Design.Theme.radius
+                            color: entry.highlighted ? Design.Theme.selection : entry.hovered ? Design.Theme.raised : "transparent"
+                            border.color: entry.activeFocus ? Design.Theme.accent : "transparent"
+                        }
+                        contentItem: ColumnLayout {
+                            Design.Label {
+                                Layout.fillWidth: true
+                                text: entry.modelData.displayName || entry.modelData.name
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Design.Label {
+                                Layout.fillWidth: true
+                                font.pixelSize: 11
+                                color: Design.Theme.secondary
+                                text: workspace.sessionState(entry.modelData)
+                                elide: Text.ElideRight
+                            }
+                        }
+                        onClicked: workspace.selectSession(modelData.id)
+                    }
+                }
+                Design.Label {
+                    Layout.fillWidth: true
+                    text: measurementWorker.connectionState === "ready" ? qsTr("Input connected") : measurementWorker.connectionState === "disconnected" ? qsTr("Input not connected") : qsTr("Input: %1").arg(measurementWorker.connectionState)
+                    color: Design.Theme.secondary
+                    wrapMode: Text.WordWrap
+                }
+                Design.ToolButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Measurement methods & limits")
+                    onClicked: limits.open()
+                }
+            }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.fillHeight: true
+            spacing: 0
+            Design.Pane {
+                Layout.fillWidth: true
+                padding: 16
+                RowLayout {
+                    anchors.fill: parent
+                    Design.ToolButton {
+                        text: qsTr("Overview")
+                        font.pixelSize: 14
+                        visible: workspace.width < 700 && !workspace.focusMode
+                        onClicked: workspace.page = "overview"
+                    }
+                    Design.Label {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: workspace.page === "overview" ? qsTr("Overview") : workspace.selectedSession ? workspace.selectedSession.displayName || workspace.selectedSession.name : qsTr("Preparation")
+                        font.pixelSize: 23
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+                    Design.ToolButton {
+                        objectName: "measurementFocus"
+                        font.pixelSize: 14
+                        text: workspace.focusMode ? qsTr("Leave focus") : qsTr("Focus")
+                        visible: workspace.page === "live"
+                        checked: workspace.focusMode
+                        onClicked: workspace.focusMode = !workspace.focusMode
+                    }
+                    Design.ToolButton {
+                        text: qsTr("Rename")
+                        font.pixelSize: 14
+                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode
+                        onClicked: {
+                            nameField.text = workspace.selectedSession.displayName || workspace.selectedSession.name;
+                            rename.open();
+                        }
+                    }
+                    Design.ToolButton {
+                        text: workspace.width < 800 ? qsTr("Window") : qsTr("Open in own window")
+                        font.pixelSize: 14
+                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode
+                        onClicked: workspace.newWindowRequested(workspace.selectedJobId, workspace.selectedSessionId)
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                visible: workspace.page !== "overview" && !workspace.focusMode
+                Repeater {
+                    model: [qsTr("Live"), qsTr("Preparation"), qsTr("History")]
+                    delegate: Design.ToolButton {
+                        font.pixelSize: 14
+                        required property string modelData
+                        required property int index
+                        readonly property string targetPage: ["live", "preparation", "history"][index]
+                        text: modelData
+                        checkable: true
+                        checked: workspace.page === targetPage
+                        onClicked: workspace.page = targetPage
+                    }
+                }
+                Item { Layout.fillWidth: true }
+            }
+            Design.Label {
+                Layout.fillWidth: true
+                Layout.margins: 12
+                visible: workspace.visibleError.length > 0
+                text: workspace.visibleError
+                color: Design.Theme.danger
+                wrapMode: Text.WordWrap
+                Accessible.role: Accessible.AlertMessage
+            }
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.fillHeight: true
+                currentIndex: workspace.page === "overview" ? 0 : workspace.page === "preparation" ? 1 : 2
+                ScrollView {
+                    id: overview
+                    clip: true
+                    contentWidth: availableWidth
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    ColumnLayout {
+                        width: overview.availableWidth
+                        spacing: 12
+                        Design.Button {
+                            Layout.margins: 16
+                            text: qsTr("New measurement")
+                            visible: workspace.width < 700
+                            enabled: measurementWorkspace.ready
+                            onClicked: workspace.beginPreparation()
+                        }
+                        Repeater {
+                            model: measurementWorkspace.sessions
+                            delegate: Design.Frame {
+                                id: card
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.margins: 12
+                                ColumnLayout {
+                                    width: parent.width
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Design.Label {
+                                            Layout.fillWidth: true
+                                            text: card.modelData.displayName || card.modelData.name
+                                            font.pixelSize: 18
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                        }
+                                        Design.Button {
+                                            text: qsTr("Open")
+                                            onClicked: workspace.selectSession(card.modelData.id)
+                                        }
+                                    }
+                                    Design.Label {
+                                        Layout.fillWidth: true
+                                        text: workspace.sessionState(card.modelData)
+                                        color: Design.Theme.secondary
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Design.Label {
+                                        Layout.fillWidth: true
+                                        visible: !!workspace.verificationErrors[card.modelData.id]
+                                        text: workspace.verificationErrors[card.modelData.id] || ""
+                                        color: Design.Theme.danger
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    LiveLevels {
+                                        Layout.fillWidth: true
+                                        compact: true
+                                        visible: Object.keys(point).length > 0
+                                        pointName: ""
+                                        point: {
+                                            const data = measurementWorker.recordings[card.modelData.id];
+                                            const points = data ? data.points || [] : card.modelData.recordingEvidence.points || [];
+                                            return points[0] || {};
+                                        }
+                                        profileRules: {
+                                            const data = measurementWorker.recordings[card.modelData.id];
+                                            const result = card.modelData.state === "recorded" ? card.modelData.profileAssessment :
+                                                data && data.points ? measurementWorkspace.assessRecording(card.modelData.id, data.points, current) : {};
+                                            const assessmentPoint = (result.points || []).find(function(p) { return p.id === point.id; });
+                                            return assessmentPoint ? assessmentPoint.rules || [] : [];
+                                        }
+                                        current: {
+                                            const data = measurementWorker.recordings[card.modelData.id];
+                                            return card.modelData.state === "recorded" || workspace.recordingFresh(data) && data.state === "recording" && measurementWorker.connectionState === "ready";
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Design.Label {
+                            Layout.fillWidth: true
+                            Layout.margins: 24
+                            visible: !measurementWorkspace.sessions.length
+                            text: qsTr("Prepare a measurement, or observe an existing source in Live without recording.")
+                            wrapMode: Text.WordWrap
+                        }
+                        Design.Button {
+                            Layout.margins: 16
+                            text: qsTr("Observe without recording")
+                            onClicked: {
+                                workspace.selectedSessionId = "";
+                                workspace.page = "live";
+                            }
+                        }
+                    }
+                }
+                PreparationPane {
+                    id: preparation
+                    selectedJobId: workspace.selectedJobId
+                    selectedSessionId: workspace.selectedSessionId
+                    onSelectedJobIdChanged: workspace.selectedJobId = selectedJobId
+                    onMeasurementSelected: function(id) { workspace.selectSession(id); }
+                    onLiveRequested: function(id) {
+                        workspace.selectSession(id);
+                        workspace.page = "live";
+                    }
+                }
+                Dashboard {
+                    session: workspace.selectedSession
+                    history: workspace.page === "history"
+                    focusMode: workspace.focusMode
+                    onPreparationRequested: workspace.page = "preparation"
+                    onVerificationRequested: workspace.retryVerification(workspace.selectedSessionId)
+                }
+            }
+        }
+    }
+    function sessionState(session) {
+        const recording = measurementWorker.recordings[session.id];
+        if (session.state === "recorded")
+            return qsTr("Archive verified");
+        if (session.state === "preparing")
+            return qsTr("Preparation · not recording");
+        if (session.state === "cancelled")
+            return qsTr("Cancelled");
+        if (measurementWorker.connectionState !== "ready")
+            return qsTr("Recording state unknown");
+        if (!recording)
+            return qsTr("Awaiting capture confirmation");
+        switch (recording.state) {
+        case "recording": return workspace.recordingFresh(recording) ? qsTr("Recording") : qsTr("Recording · outdated data");
+        case "starting": return qsTr("Starting");
+        case "stopped": return qsTr("Stopped · verifying archive");
+        case "incomplete": return qsTr("Incomplete · verifying archive");
+        case "failed": return qsTr("Recording failed");
+        default: return recording.state || qsTr("Awaiting capture confirmation");
+        }
+    }
+    Dialog {
+        id: rename
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Rename measurement")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        Design.TextField {
+            id: nameField
+            width: 300
+            maximumLength: 200
+            Accessible.name: qsTr("Measurement name")
+        }
+        onAccepted: measurementWorkspace.renameSession(workspace.selectedSessionId, nameField.text)
+    }
+    Dialog {
+        id: limits
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(workspace.width - 32, 560)
+        height: Math.min(parent.height - 32, 300)
+        modal: true
+        title: qsTr("Measurement methods & limits")
+        standardButtons: Dialog.Close
+        Design.Label {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: qsTr("OpenForkMeasure documents measured levels, checks and data quality; it does not certify instruments or regulatory compliance. Checks are documented observations, not automatic pass/fail results. LC peak is an interpolated estimate. Missing data and incomplete intervals remain unknown. Profile comparisons, input quality and recording state are separate. Recordings store level data, not audio.")
+        }
+    }
+}

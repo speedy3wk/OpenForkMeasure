@@ -26,6 +26,7 @@ import SourceModel 1.0
 import OpenForkMeasure 1.0
 import "elements"
 import "source"
+import "Design" as Design
 
 /**
  * SideBar
@@ -41,7 +42,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: applicationAppearance.darkMode ? "#1B1C20" : "#F5F6F8"
+        color: Design.Theme.surface
     }
 
     ColumnLayout {
@@ -79,7 +80,7 @@ Item {
                     }
                 }
             }
-            Button {
+            Design.Button {
                 font.family: "Osm"
                 font.pixelSize: 30
                 text: "\uf0C9"
@@ -127,14 +128,14 @@ Item {
                         height: 50
                         width: parent.width
 
-                        Label {
+                        Design.Label {
                             Layout.preferredWidth: 28+16
                             font.family: "Osm"
                             text: "\ue80A"
                             horizontalAlignment: Qt.AlignHCenter
                         }
 
-                        Label {
+                        Design.Label {
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignVCenter
                             text: group && group.data ? group.data.name : ""
@@ -259,7 +260,7 @@ Item {
                         }
                     }
 
-                    Label {
+                    Design.Label {
                         id:aboutButton
                         text: "ABOUT"
                         verticalAlignment: Text.AlignVCenter
@@ -278,7 +279,7 @@ Item {
                 }
             }
 
-            Button {
+            Design.Button {
                 font.family: "Osm"
                 text: "\ue807"
                 flat: true

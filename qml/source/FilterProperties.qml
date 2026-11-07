@@ -24,6 +24,7 @@ import QtQuick.Controls.Material 2.12
 import OpenForkMeasure 1.0
 import Measurement 1.0
 import "qrc:/elements"
+import "../Design" as Design
 
 Item {
     property var dataObject
@@ -61,7 +62,7 @@ Item {
                 Layout.preferredWidth: elementWidth
             }
 
-            Button {
+            Design.Button {
                 text: "On"
                 checkable: true
                 checked: dataObjectData.active
@@ -73,7 +74,7 @@ Item {
                 ToolTip.text: qsTr("active")
             }
 
-            Button {
+            Design.Button {
                 text: "+/–"
                 checkable: true
                 checked: dataObjectData.polarity
@@ -228,7 +229,7 @@ Item {
                 Layout.fillWidth: true
             }
 
-            Button {
+            Design.Button {
                 text: qsTr("Store");
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("store current measurement")

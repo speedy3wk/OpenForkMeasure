@@ -19,6 +19,7 @@ import QtQuick 2.7
 import QtQuick.Controls 2.1
 import QtQuick.Layouts 1.3
 import "qrc:/"
+import "../Design" as Design
 
 Item {
     id: group
@@ -65,12 +66,12 @@ Item {
             Layout.fillWidth: true
 
             RowLayout {
-                Label {
+                Design.Label {
                     font.family: "Osm"
                     text: "\uf114"
                 }
 
-                Label {
+                Design.Label {
                     Layout.fillWidth: true
                     font.bold: highlight
                     text:  (sharedGroup ? sharedGroup.name : "")
