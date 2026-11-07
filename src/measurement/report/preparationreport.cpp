@@ -335,7 +335,7 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         }
         if (chain.contains("acousticCalibration")) {
             const auto calibration = chain.value("acousticCalibration").toObject();
-            detail += field(text("Explicit OSM acoustic gain adjustment", "Expliziter akustischer OSM-Gain-Abgleich"),
+            detail += field(text("Explicit acoustic gain adjustment", "Expliziter akustischer Gain-Abgleich"),
                 number(chain.value("sourceSnapshot").toObject().value("gain"), 3) + " dB");
             detail += field("Pa / full scale", number(calibration.value("pascalsPerFullScale"), 6));
             detail += field(text("Original check", "Urspruengliche Pruefung"), calibration.value("checkId").toString());

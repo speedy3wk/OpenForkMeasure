@@ -183,6 +183,36 @@ int main(int argc, char *argv[])
         QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
             .filePath("soundlevel/worker"),
         QCoreApplication::applicationFilePath(), {"--soundlevel-worker"});
+    measurementWorkspace.setSessionDeletionGuard([&measurementWorker, &measurementWorkspace](
+        const QStringList &ids, QString &error) {
+        const auto sessions = measurementWorkspace.sessions();
+        for (const auto &id : ids) {
+            const auto snapshot = measurementWorker.recordingFor(id);
+            const auto state = snapshot.value("state").toString();
+            bool requested = false;
+            for (const auto &value : sessions)
+                requested |= value.toMap().value("id").toString() == id &&
+                    value.toMap().value("state").toString() == "recording-requested";
+            const bool associatedCheck = id != ids.first();
+            if (associatedCheck && measurementWorker.recordingMayBeActive() &&
+                (snapshot.isEmpty() || !snapshot.value("fresh").toBool())) {
+                measurementWorker.observeRecording(id, "session-deletion");
+                error = QObject::tr("The associated check's capture status is being verified. Try deleting again once its stop is confirmed.");
+                return false;
+            }
+            measurementWorker.releaseRecording(id, "session-deletion");
+            if (state == "recording" || state == "starting" || state == "persistence-error" ||
+                !snapshot.value("pendingCommand").toString().isEmpty() ||
+                (associatedCheck && measurementWorker.connectionState() != "ready") ||
+                (requested && (snapshot.isEmpty() || !snapshot.value("fresh").toBool() ||
+                    (state != "stopped" && state != "incomplete" && state != "failed"))) ||
+                (measurementWorker.connectionState() != "ready" && measurementWorker.recordingMayBeActive())) {
+                error = QObject::tr("Active or unconfirmed recordings cannot be deleted. Reconnect and confirm that this capture stopped.");
+                return false;
+            }
+        }
+        return true;
+    });
 #ifndef Q_OS_IOS
     if (QFileInfo::exists(soundlevel::WorkerServer::keyPath(workerDirectory)))
         measurementWorker.connectToWorker(false);

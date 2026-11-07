@@ -115,6 +115,102 @@ class SessionUiTest : public QObject
     Q_OBJECT
 
 private slots:
+    void resizingSidebarAndDeletingMeasurement()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        MeasurementViewWorker worker;
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("First job", "custom"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(),
+            {{"microphone", "Microphone"}, {"interface", "Interface"}, {"calibrator", "Calibrator"},
+             {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+        QVERIFY(workspace.prepareSession(jobId, "First measurement", "Operator"));
+        const auto firstId = workspace.sessions().first().toMap().value("id").toString();
+        QVERIFY(workspace.prepareSession(jobId, "Second measurement", "Operator"));
+        const auto secondId = workspace.sessions().last().toMap().value("id").toString();
+        QVERIFY(workspace.createJob("Second job", "custom"));
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
+        engine.rootContext()->setContextProperty("measurementWorker", &worker);
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        engine.rootContext()->setContextProperty("sourceList", QVariant());
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine, QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        std::unique_ptr<QObject> first(component.createWithInitialProperties({{"selectedSessionId", firstId}}));
+        std::unique_ptr<QObject> second(component.createWithInitialProperties({{"selectedSessionId", secondId}}));
+        std::unique_ptr<QObject> linked(component.createWithInitialProperties({{"selectedSessionId", firstId}}));
+        QVERIFY2(first && second && linked, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(first.get());
+        QVERIFY(window);
+        window->show();
+        QTest::qWait(150);
+        auto *sidebar = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "measurementSidebar", true));
+        QVERIFY(sidebar);
+        const auto oldWidth = sidebar->width();
+        const auto divider = sidebar->mapToScene(QPointF(sidebar->width() + 3, sidebar->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, divider);
+        QTest::mouseMove(window, divider + QPoint(90, 0));
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, divider + QPoint(90, 0));
+        QTRY_VERIFY(sidebar->width() > oldWidth + 50);
+        QCOMPARE(first->property("selectedSessionId").toString(), firstId);
+        QCOMPARE(second->property("sidebarWidth").toInt(), 230);
+        auto *jobSelector = findVisual(window->contentItem(), "preparationJobSelector", true);
+        QVERIFY(!jobSelector);
+        QVERIFY(first->setProperty("selectedSessionId", ""));
+        QVERIFY(first->setProperty("page", "preparation"));
+        QTRY_VERIFY(findVisual(window->contentItem(), "preparationJobSelector", true));
+        jobSelector = findVisual(window->contentItem(), "preparationJobSelector", true);
+        QVERIFY(jobSelector->setProperty("currentIndex", 1));
+        QVERIFY(QMetaObject::invokeMethod(jobSelector, "activated", Q_ARG(int, 1)));
+        QCOMPARE(first->property("selectedJobId").toString(),
+                 workspace.jobs().last().toMap().value("id").toString());
+        QVERIFY(first->setProperty("selectedJobId", jobId));
+        QTRY_COMPARE(jobSelector->property("currentIndex").toInt(), 0);
+        QVERIFY(first->setProperty("selectedSessionId", firstId));
+        auto *button = findVisual(window->contentItem(), "deleteMeasurement", true);
+        QVERIFY(button && button->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        auto *confirmation = first->findChild<QObject *>("deleteMeasurementConfirmation");
+        QVERIFY(confirmation);
+        auto *cancelButton = confirmation->findChild<QObject *>("cancelMeasurementDeletion");
+        QVERIFY(cancelButton);
+        QVERIFY(QMetaObject::invokeMethod(cancelButton, "clicked"));
+        QCOMPARE(workspace.sessions().size(), 2);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (!screenshots.isEmpty()) {
+            QTest::qWait(200);
+            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath("measurement-delete-light.png")));
+        }
+        auto *confirmButton = confirmation->findChild<QObject *>("confirmMeasurementDeletion");
+        QVERIFY(confirmButton);
+        QVERIFY(QMetaObject::invokeMethod(confirmButton, "clicked"));
+        QTRY_COMPARE(workspace.sessions().size(), 1);
+        QTRY_COMPARE(first->property("page").toString(), QString("overview"));
+        QTRY_COMPARE(linked->property("selectedSessionId").toString(), QString());
+        QTRY_COMPARE(linked->property("page").toString(), QString("overview"));
+        QCOMPARE(second->property("selectedSessionId").toString(), secondId);
+        QVERIFY(workspace.lastError().isEmpty());
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
+            return true;
+        });
+        const auto pointId = workspace.sessions().first().toMap().value("points").toList().first().toMap().value("id").toString();
+        QVERIFY(!workspace.prepareRecording(secondId, {{pointId, 2.0}}, true).isEmpty());
+        auto *secondWindow = qobject_cast<QQuickWindow *>(second.get());
+        QVERIFY(secondWindow);
+        secondWindow->show();
+        auto *secondButton = findVisual(secondWindow->contentItem(), "deleteMeasurement", true);
+        QVERIFY(secondButton);
+        QTRY_VERIFY(!secondButton->property("enabled").toBool());
+        worker.update(secondId, {{"state", "recording"}, {"fresh", true}});
+        QTRY_VERIFY(!secondButton->property("enabled").toBool());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void linkedViewsKeepIndependentSelection_data()
     {
         QTest::addColumn<bool>("dark");

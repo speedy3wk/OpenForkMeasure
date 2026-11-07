@@ -1,9 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "../Design" as Design
+import "../elements" as Elements
 
 Design.Pane {
     id: workspace
@@ -13,6 +15,9 @@ Design.Pane {
     property string selectedSessionId: ""
     property string page: "overview"
     property bool focusMode: false
+    property int sidebarWidth: 230
+    property string deletionId: ""
+    property string deletionName: ""
     property int nowSeconds: Math.floor(Date.now() / 1000)
     readonly property string observerId: "workspace-" + Date.now() + "-" + Math.random()
     property var observedIds: []
@@ -22,6 +27,15 @@ Design.Pane {
         Object.keys(verificationErrors).some(function(id) { return verificationErrors[id] === measurementWorkspace.lastError; }) ? "" : measurementWorkspace.lastError)
     readonly property var selectedJob: measurementWorkspace.jobs.find(function(job) { return job.id === selectedJobId; }) || null
     readonly property var selectedSession: measurementWorkspace.sessions.find(function(session) { return session.id === selectedSessionId; }) || null
+    readonly property bool deletable: {
+        if (!selectedSession)
+            return false;
+        if (selectedSession.state !== "recording-requested")
+            return true;
+        const data = measurementWorker.recordings[selectedSessionId];
+        return measurementWorker.connectionState === "ready" && !!data && data.fresh === true &&
+            (data.state === "stopped" || data.state === "incomplete" || data.state === "failed");
+    }
     signal newWindowRequested(string jobId, string sessionId)
     Timer {
         interval: 1000
@@ -116,6 +130,10 @@ Design.Pane {
         target: measurementWorkspace
         function onJobsChanged() { workspace.selectFirstJob(); }
         function onSessionsChanged() {
+            if (workspace.selectedSessionId && !workspace.selectedSession) {
+                workspace.selectedSessionId = "";
+                workspace.page = "overview";
+            }
             Qt.callLater(workspace.updateSubscriptions);
             if (workspace.page === "live" && workspace.selectedSession && workspace.selectedSession.state === "recorded")
                 workspace.page = "history";
@@ -127,13 +145,18 @@ Design.Pane {
         function onRecordingsChanged() { Qt.callLater(workspace.verifyCompleted); }
     }
 
-    RowLayout {
+    SplitView {
         anchors.fill: parent
-        spacing: 0
+        orientation: Qt.Horizontal
+        handle: Elements.ResizeHandle { vertical: true }
         Design.Pane {
+            id: sidebar
+            objectName: "measurementSidebar"
             visible: workspace.width >= 700 && !workspace.focusMode
-            Layout.preferredWidth: workspace.width < 800 ? 180 : 230
-            Layout.fillHeight: true
+            SplitView.preferredWidth: workspace.sidebarWidth
+            SplitView.minimumWidth: 170
+            SplitView.maximumWidth: Math.min(440, Math.max(170, workspace.width - 360))
+            onWidthChanged: if (visible && width > 0) workspace.sidebarWidth = Math.round(width)
             padding: 12
             background: Rectangle {
                 color: Design.Theme.surface
@@ -159,15 +182,6 @@ Design.Pane {
                     text: qsTr("New measurement")
                     enabled: measurementWorkspace.ready
                     onClicked: workspace.beginPreparation()
-                }
-                Design.ComboBox {
-                    Layout.fillWidth: true
-                    model: measurementWorkspace.jobs
-                    textRole: "name"
-                    visible: measurementWorkspace.jobs.length > 1
-                    currentIndex: measurementWorkspace.jobs.findIndex(function(job) { return job.id === workspace.selectedJobId; })
-                    Accessible.name: qsTr("Measurement job")
-                    onActivated: function(index) { workspace.selectedJobId = measurementWorkspace.jobs[index].id; }
                 }
                 ListView {
                     id: sessionList
@@ -219,9 +233,8 @@ Design.Pane {
             }
         }
         ColumnLayout {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            Layout.fillHeight: true
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: 320
             spacing: 0
             Design.Pane {
                 Layout.fillWidth: true
@@ -253,7 +266,7 @@ Design.Pane {
                     Design.ToolButton {
                         text: qsTr("Rename")
                         font.pixelSize: 14
-                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode
+                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode && workspace.width >= 800
                         onClicked: {
                             nameField.text = workspace.selectedSession.displayName || workspace.selectedSession.name;
                             rename.open();
@@ -262,8 +275,43 @@ Design.Pane {
                     Design.ToolButton {
                         text: workspace.width < 800 ? qsTr("Window") : qsTr("Open in own window")
                         font.pixelSize: 14
-                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode
+                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode && workspace.width >= 800
                         onClicked: workspace.newWindowRequested(workspace.selectedJobId, workspace.selectedSessionId)
+                    }
+                    Design.ToolButton {
+                        objectName: "deleteMeasurement"
+                        text: qsTr("Delete")
+                        font.pixelSize: 14
+                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode && workspace.width >= 800
+                        enabled: workspace.deletable
+                        onClicked: workspace.confirmDeletion()
+                    }
+                    Design.ToolButton {
+                        id: actionsButton
+                        text: qsTr("Actions")
+                        font.pixelSize: 14
+                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode && workspace.width < 800
+                        onClicked: actions.open()
+                        Menu {
+                            id: actions
+                            y: actionsButton.height
+                            MenuItem {
+                                text: qsTr("Rename")
+                                onTriggered: {
+                                    nameField.text = workspace.selectedSession.displayName || workspace.selectedSession.name;
+                                    rename.open();
+                                }
+                            }
+                            MenuItem {
+                                text: qsTr("Open in own window")
+                                onTriggered: workspace.newWindowRequested(workspace.selectedJobId, workspace.selectedSessionId)
+                            }
+                            MenuItem {
+                                text: qsTr("Delete measurement")
+                                enabled: workspace.deletable
+                                onTriggered: workspace.confirmDeletion()
+                            }
+                        }
                     }
                 }
             }
@@ -395,7 +443,11 @@ Design.Pane {
                 }
                 PreparationPane {
                     id: preparation
-                    selectedJobId: workspace.selectedJobId
+                    Binding {
+                        target: preparation
+                        property: "selectedJobId"
+                        value: workspace.selectedJobId
+                    }
                     selectedSessionId: workspace.selectedSessionId
                     onSelectedJobIdChanged: workspace.selectedJobId = selectedJobId
                     onMeasurementSelected: function(id) { workspace.selectSession(id); }
@@ -434,6 +486,61 @@ Design.Pane {
         case "failed": return qsTr("Recording failed");
         default: return recording.state || qsTr("Awaiting capture confirmation");
         }
+    }
+    function confirmDeletion() {
+        deletionId = selectedSession.id;
+        deletionName = selectedSession.displayName || selectedSession.name;
+        deletion.open();
+    }
+    Basic.Dialog {
+        id: deletion
+        objectName: "deleteMeasurementConfirmation"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Permanently delete measurement?")
+        width: Math.min(parent.width - 32, 480)
+        height: Math.min(parent.height - 32, 250)
+        padding: 20
+        background: Rectangle {
+            color: Design.Theme.raised
+            radius: 14
+            border.color: Design.Theme.border
+        }
+        header: Design.Label {
+            text: deletion.title
+            padding: 20
+            font.pixelSize: 20
+            font.bold: true
+            wrapMode: Text.WordWrap
+        }
+        contentItem: Design.Label {
+            font.pixelSize: 14
+            wrapMode: Text.WordWrap
+            text: qsTr("Delete %1 and its raw recording archives? This cannot be undone. Exported reports and external protocols remain unchanged. Active or unconfirmed recordings cannot be deleted.").arg(workspace.deletionName)
+        }
+        footer: Item {
+            implicitHeight: 66
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                Design.Button {
+                    objectName: "cancelMeasurementDeletion"
+                    text: qsTr("Cancel")
+                    font.pixelSize: 14
+                    onClicked: deletion.reject()
+                }
+                Design.Button {
+                    objectName: "confirmMeasurementDeletion"
+                    text: qsTr("Delete")
+                    font.pixelSize: 14
+                    onClicked: deletion.accept()
+                }
+            }
+        }
+        onAccepted: measurementWorkspace.deleteSession(workspace.deletionId)
     }
     Dialog {
         id: rename

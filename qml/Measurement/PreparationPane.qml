@@ -176,6 +176,21 @@ Page {
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.margins: 8
+                        visible: !workspace.selectedSessionId && measurementWorkspace.jobs.length > 1
+                        Design.Label { text: qsTr("Preparation job"); font.pixelSize: 14 }
+                        Design.ComboBox {
+                            objectName: "preparationJobSelector"
+                            Layout.fillWidth: true
+                            model: measurementWorkspace.jobs
+                            textRole: "name"
+                            currentIndex: measurementWorkspace.jobs.findIndex(function(job) { return job.id === workspace.selectedJobId; })
+                            Accessible.name: qsTr("Job defining the sources and profile for new measurements")
+                            onActivated: function(index) { workspace.selectedJobId = measurementWorkspace.jobs[index].id; }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.margins: 8
                         Design.Label {
                             Layout.fillWidth: true
                             text: workspace.selectedJob ? workspace.selectedJob.name : qsTr("Select a job")

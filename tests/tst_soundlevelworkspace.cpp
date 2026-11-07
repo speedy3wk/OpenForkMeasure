@@ -1,5 +1,7 @@
 #include <QtTest>
 #include <QJsonDocument>
+#include <QJsonArray>
+#include <QLockFile>
 #include <QDir>
 #include <QFile>
 #include <QSqlError>
@@ -76,6 +78,155 @@ class SoundLevelWorkspaceTest : public QObject
     Q_OBJECT
 
 private slots:
+    void deletingMeasurementsAndRawArchives_data()
+    {
+        QTest::addColumn<QString>("failure");
+        QTest::newRow("delete") << QString();
+        QTest::newRow("symbolic-point") << QString("symlink");
+        QTest::newRow("database-rollback") << QString("database");
+        QTest::newRow("active-capture") << QString("active");
+        QTest::newRow("writer-lock") << QString("writer");
+        QTest::newRow("foreign-archive") << QString("foreign");
+        QTest::newRow("guided-check-archive") << QString("guided");
+        QTest::newRow("guided-database-rollback") << QString("guided-database");
+    }
+
+    void deletingMeasurementsAndRawArchives()
+    {
+        QFETCH(QString, failure);
+        QTemporaryDir directory;
+        const auto databasePath = directory.filePath("workspace.sqlite");
+        soundlevel::Workspace workspace(databasePath);
+        QVERIFY(workspace.initialize());
+        const auto id = addPreparedSession(workspace);
+        QVERIFY(!id.isEmpty());
+        const auto session = workspace.sessions().first().toMap();
+        const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
+        QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
+        const auto otherId = addPreparedSession(workspace);
+        const auto root = directory.filePath("recording");
+        const auto pointPath = QDir(root).filePath(pointId);
+        {
+            soundlevel::TimeSeriesArchive archive(pointPath,
+                {failure == "foreign" ? QUuid::createUuid() : QUuid(id), QUuid(pointId), 48000, 2.0});
+            QVERIFY(archive.open());
+            const auto sourceId = QUuid::createUuid();
+            const auto sourceSnapshot = QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap());
+            QVERIFY(archive.recordSourceStart({sourceId, sourceSnapshot, 1, 0, {}}));
+            soundlevel::EnergyInterval interval;
+            interval.sampleCount = 48000;
+            interval.sumSquaredFullScale = 480;
+            interval.peakFullScale = 0.1;
+            QVERIFY(archive.append({interval}));
+            soundlevel::SourceArchiveClosure closure;
+            closure.sourceId = sourceId;
+            closure.sourceSnapshot = sourceSnapshot;
+            closure.channelCount = 1;
+            closure.channel = 0;
+            closure.observedFrames = 48000;
+            QVERIFY(archive.finalize(closure));
+        }
+        QFile manifest(QDir(root).filePath("session.json"));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        manifest.write(QJsonDocument(QJsonObject{{"request", QJsonObject{{"sessionId", id}}}}).toJson());
+        manifest.close();
+        const auto reportPath = QDir(pointPath).filePath("exported-report.pdf");
+        QFile report(reportPath);
+        QVERIFY(report.open(QIODevice::WriteOnly));
+        report.write("existing exported report");
+        report.close();
+        const auto unrelatedPath = QDir(pointPath).filePath("abcdefghijklmnopqrst.ofmts");
+        QVERIFY(QFile::copy(reportPath, unrelatedPath));
+        const auto operationId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto checkRoot = directory.filePath("worker/recordings/" + operationId);
+        const auto checkPoint = QDir(checkRoot).filePath(pointId);
+        if (failure.startsWith("guided")) {
+            QVERIFY(QDir().mkpath(checkPoint));
+            QVERIFY(QFile::copy(QDir(pointPath).filePath("00000000000000000000.ofmts"),
+                               QDir(checkPoint).filePath("00000000000000000000.ofmts")));
+            workspace.setSessionDeletionGuard([](const QStringList &, QString &) { return true; });
+        }
+        withDatabase(databasePath, [&](QSqlDatabase &database) {
+            QSqlQuery query(database);
+            query.prepare("INSERT INTO events(job_id,kind,utc,payload) VALUES(?,'session-recording-imported',?,?)");
+            query.addBindValue(session.value("jobId"));
+            query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+            query.addBindValue(QString::fromUtf8(QJsonDocument(QJsonObject{
+                {"sessionId", id}, {"directory", QFileInfo(root).canonicalFilePath()}, {"points", QJsonArray{}}}).toJson()));
+            QVERIFY(query.exec());
+            if (failure.startsWith("guided")) {
+                query.prepare("INSERT INTO events(job_id,kind,utc,payload) VALUES(?,'acoustic-check-requested',?,?)");
+                query.addBindValue(session.value("jobId"));
+                query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+                query.addBindValue(QString::fromUtf8(QJsonDocument(QJsonObject{
+                    {"sessionId", id}, {"request", QJsonObject{{"sessionId", operationId}}}}).toJson()));
+                QVERIFY(query.exec());
+            }
+            if (failure == "database" || failure == "guided-database")
+                QVERIFY(query.exec("CREATE TRIGGER prevent_delete BEFORE DELETE ON sessions "
+                                   "BEGIN SELECT RAISE(ABORT,'test deletion failure'); END"));
+        });
+        QVERIFY(workspace.reload());
+        if (failure == "symlink") {
+            const auto external = directory.filePath("external-data");
+            QVERIFY(QDir().rename(pointPath, external));
+            QVERIFY(QFile::link(external, pointPath));
+        }
+        if (failure == "active")
+            workspace.setSessionDeletionGuard([](const QStringList &, QString &error) {
+                error = "Capture is active";
+                return false;
+            });
+        QLockFile writer(QDir(pointPath).filePath(".writer.lock"));
+        if (failure == "writer")
+            QVERIFY(writer.tryLock());
+        const bool succeeds = failure.isEmpty() || failure == "guided";
+        QCOMPARE(workspace.deleteSession(id), succeeds);
+        QVERIFY(QFileInfo::exists(reportPath));
+        QVERIFY(QFileInfo::exists(unrelatedPath));
+        QCOMPARE(workspace.sessions().last().toMap().value("id").toString(), otherId);
+        if (succeeds) {
+            QCOMPARE(workspace.sessions().size(), 1);
+            QCOMPARE(countRows(databasePath, "field_checks"), 0);
+            QVERIFY(!QFileInfo::exists(QDir(pointPath).filePath("00000000000000000000.ofmts")));
+            QVERIFY(!QFileInfo::exists(manifest.fileName()));
+            QVERIFY(!QFileInfo::exists(QDir(checkPoint).filePath("00000000000000000000.ofmts")));
+            if (failure == "guided") {
+                QFile marker(QDir(checkRoot).filePath("session-deleted.ofmd"));
+                QVERIFY(marker.open(QIODevice::ReadOnly));
+                QCOMPARE(marker.readAll(), operationId.toUtf8() + '\n');
+            }
+            QVERIFY(workspace.reload());
+            QCOMPARE(workspace.sessions().size(), 1);
+        } else {
+            QVERIFY(!workspace.lastError().isEmpty());
+            QCOMPARE(workspace.sessions().size(), 2);
+            QCOMPARE(countRows(databasePath, "field_checks"), 1);
+            QVERIFY(QFileInfo::exists(QDir(pointPath).filePath("00000000000000000000.ofmts")));
+            QVERIFY(QFileInfo::exists(manifest.fileName()));
+            if (failure == "guided-database") {
+                QVERIFY(QFileInfo::exists(QDir(checkPoint).filePath("00000000000000000000.ofmts")));
+                QVERIFY(!QFileInfo::exists(QDir(checkRoot).filePath("session-deleted.ofmd")));
+            }
+        }
+    }
+
+    void deletingUnconfirmedRecordingIsBlocked()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        const auto id = addPreparedSession(workspace);
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
+            return true;
+        });
+        const auto point = workspace.sessions().first().toMap().value("points").toList().first().toMap().value("id").toString();
+        QVERIFY(!workspace.prepareRecording(id, {{point, 2.0}}, true).isEmpty());
+        QVERIFY(!workspace.deleteSession(id));
+        QCOMPARE(workspace.sessions().size(), 1);
+    }
+
     void displayNamesPreserveFrozenPreparationAndRequests()
     {
         QTemporaryDir directory;

@@ -260,6 +260,7 @@ private slots:
         QFETCH(bool, dark);
         QTemporaryDir directory;
         Settings settings("navigation");
+        settings.setValue("layout/measurements/sidebarWidth", 280);
         Appearance appearance(&settings);
         appearance.setDarkMode(dark);
         auto list = std::make_shared<SourceList>(nullptr, false);
@@ -308,6 +309,9 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(measurements, "clicked"));
         QTRY_VERIFY(pane->property("visible").toBool());
         QVERIFY(!charts->property("visible").toBool());
+        QTRY_COMPARE(pane->property("sidebarWidth").toInt(), 280);
+        QVERIFY(pane->setProperty("sidebarWidth", 330));
+        QTRY_COMPARE(settings.value("layout/measurements/sidebarWidth").toInt(), 330);
         QTest::qWait(250);
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshots.isEmpty())

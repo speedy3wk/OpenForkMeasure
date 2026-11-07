@@ -104,7 +104,7 @@ Item {
             Layout.fillWidth: true
 
             DropDown {
-                model: ["osm"]
+                model: ["OpenForkMeasure"]
                 displayText: qsTr("Export to");
                 Layout.preferredWidth: elementWidth
 
@@ -112,7 +112,7 @@ Item {
                 ToolTip.text: qsTr("export data")
 
                 onActivated: function() {
-                    saveas = currentText;
+                    saveas = "osm";
                     fileDialog.open();
                 }
             }

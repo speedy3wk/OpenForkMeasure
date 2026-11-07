@@ -290,8 +290,8 @@ private slots:
         adjustedSnapshot["session"] = adjustedSession;
         QString adjustedHtml;
         QVERIFY(soundlevel::preparationReportHtml(adjustedSnapshot, {}, adjustedHtml, error));
-        QVERIFY(adjustedHtml.contains(language == "de" ? "Expliziter akustischer OSM-Gain-Abgleich" :
-                                                       "Explicit OSM acoustic gain adjustment"));
+        QVERIFY(adjustedHtml.contains(language == "de" ? "Expliziter akustischer Gain-Abgleich" :
+                                                       "Explicit acoustic gain adjustment"));
         QVERIFY(adjustedHtml.contains("Pa / full scale"));
         QVERIFY(adjustedHtml.contains("&lt;original-check&gt;"));
         QVERIFY(adjustedHtml.contains(QString(64, 'a')));

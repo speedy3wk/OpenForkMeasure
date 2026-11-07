@@ -1,14 +1,23 @@
 #include "workspace.h"
 #include "assessment.h"
 #include "math/calibration.h"
+#include "storage/timeseriesarchive.h"
 
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QFile>
+#include <QFileInfo>
+#include <QDir>
+#include <QLockFile>
+#include <QSaveFile>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
+#include <algorithm>
 #include <cmath>
+#include <memory>
+#include <vector>
 
 namespace soundlevel {
 namespace {
@@ -196,6 +205,191 @@ bool Workspace::prepareSession(const QString &jobId, const QString &name, const 
     return reload();
 }
 
+void Workspace::setSessionDeletionGuard(const SessionDeletionGuard &guard)
+{
+    m_sessionDeletionGuard = guard;
+}
+
+bool Workspace::deleteSession(const QString &sessionId)
+{
+    clearError();
+    if (!m_ready || QUuid(sessionId).isNull())
+        return fail(tr("Select an existing measurement in a ready workspace."));
+    QVariantList sessions;
+    if (!loadSessions(sessions, sessionId))
+        return false;
+    if (sessions.isEmpty())
+        return fail(tr("The measurement no longer exists."));
+    const auto session = sessions.first().toMap();
+    const auto evidence = session.value("recordingEvidence").toMap();
+    QStringList operationIds{sessionId};
+    QStringList roots;
+    if (!evidence.value("directory").toString().isEmpty())
+        roots.append(evidence.value("directory").toString());
+    QSqlQuery captures(m_database);
+    captures.prepare("SELECT payload FROM events WHERE job_id=? AND kind='acoustic-check-requested'");
+    captures.addBindValue(session.value("jobId"));
+    if (!captures.exec())
+        return fail(tr("Cannot read the measurement's capture requests: %1").arg(captures.lastError().text()));
+    while (captures.next()) {
+        QJsonObject payload;
+        if (!readObject(captures.value(0), payload))
+            return fail(tr("An acoustic capture request is damaged."));
+        if (payload.value("sessionId").toString() == sessionId) {
+            const auto id = payload.value("request").toObject().value("sessionId").toString();
+            if (QUuid(id).isNull())
+                return fail(tr("An acoustic capture identifier is damaged."));
+            operationIds.append(id);
+            roots.append(QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + id));
+        }
+    }
+    if (captures.lastError().isValid())
+        return fail(tr("Cannot finish reading capture requests: %1").arg(captures.lastError().text()));
+    captures.finish();
+    if (!m_sessionDeletionGuard &&
+        (session.value("state").toString() == "recording-requested" || operationIds.size() > 1))
+        return fail(tr("Active or unconfirmed recordings cannot be deleted."));
+    if (session.value("state").toString() == "recording-requested") {
+        roots.append(QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + sessionId));
+    }
+    QString error;
+    if (m_sessionDeletionGuard && !m_sessionDeletionGuard(operationIds, error))
+        return fail(error.isEmpty() ? tr("The capture state could not be verified before deletion.") : error);
+    roots.removeDuplicates();
+    QStringList files;
+    QStringList managedRoots;
+    std::vector<std::unique_ptr<QLockFile>> locks;
+    for (const auto &rootPath : roots) {
+        const QFileInfo root(rootPath);
+        if (root.isSymLink() || !root.isAbsolute())
+            return fail(tr("Refusing to delete raw archives through a symbolic or relative path."));
+        if (!root.exists())
+            continue;
+        if (!root.isDir() || root.canonicalFilePath() != root.absoluteFilePath())
+            return fail(tr("The recording directory changed. No files were deleted."));
+        const QDir directory(root.absoluteFilePath());
+        const auto managedPath = QDir(QFileInfo(m_databasePath).canonicalPath())
+            .filePath("worker/recordings/" + root.fileName());
+        if (operationIds.contains(root.fileName()) && root.absoluteFilePath() == managedPath) {
+            const QFileInfo marker(directory.filePath("session-deleted.ofmd"));
+            if (marker.exists() || marker.isSymLink())
+                return fail(tr("The recording already has a deletion marker. Restore its interrupted deletion before retrying."));
+            managedRoots.append(root.absoluteFilePath());
+        }
+        for (const auto &value : session.value("points").toList()) {
+            const auto pointId = value.toMap().value("id").toString();
+            if (QUuid(pointId).isNull())
+                return fail(tr("A measurement point identifier is damaged."));
+            const QFileInfo point(directory.filePath(pointId));
+            if (point.isSymLink())
+                return fail(tr("Refusing to delete a symbolic archive directory."));
+            if (!point.exists())
+                continue;
+            if (!point.isDir())
+                return fail(tr("The archive point is not a directory."));
+            auto lock = std::make_unique<QLockFile>(QDir(point.absoluteFilePath()).filePath(".writer.lock"));
+            lock->setStaleLockTime(0);
+            if (!lock->tryLock())
+                return fail(tr("The raw archive is in use. Stop its capture before deleting the measurement."));
+            locks.push_back(std::move(lock));
+            const QDir pointDirectory(point.absoluteFilePath());
+            const auto entries = pointDirectory.entryInfoList(
+                {"????????????????????.ofmts", "source-start.ofmss", "source-closure.ofmsc", "field-check.ofmfc"},
+                QDir::Files | QDir::Hidden | QDir::System, QDir::Name);
+            for (const auto &entry : entries) {
+                const auto basename = entry.completeBaseName();
+                if (entry.suffix() == "ofmts" &&
+                    !std::all_of(basename.cbegin(), basename.cend(),
+                                 [](const QChar character) { return character >= '0' && character <= '9'; }))
+                    continue;
+                if (entry.isSymLink() || !entry.isFile())
+                    return fail(tr("Refusing to delete a symbolic or non-file archive entry."));
+                files.append(entry.absoluteFilePath());
+            }
+            const auto firstPath = pointDirectory.filePath("00000000000000000000.ofmts");
+            if (QFileInfo::exists(firstPath)) {
+                TimeSeriesChunk first;
+                if (!TimeSeriesArchive::readChunk(firstPath, first, error) ||
+                    first.format.sessionId != QUuid(sessionId) || first.format.sessionPointId != QUuid(pointId))
+                    return fail(tr("The raw archive's identity cannot be verified. No files were deleted."));
+            }
+        }
+        const QFileInfo manifest(directory.filePath("session.json"));
+        if (manifest.isSymLink())
+            return fail(tr("Refusing to delete a symbolic recording manifest."));
+        if (manifest.exists()) {
+            QFile file(manifest.absoluteFilePath());
+            if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024)
+                return fail(tr("Cannot read the recording manifest before deletion."));
+            const auto document = QJsonDocument::fromJson(file.readAll());
+            const auto id = document.object().value("request").toObject().value("sessionId").toString();
+            if (!document.isObject() || !operationIds.contains(id))
+                return fail(tr("The recording manifest belongs to another measurement. No files were deleted."));
+            files.append(manifest.absoluteFilePath());
+        }
+    }
+    files.removeDuplicates();
+    const auto suffix = ".deleting-" + newId();
+    QStringList staged;
+    QStringList markers;
+    const auto restore = [&]() {
+        QStringList failed;
+        for (const auto &path : markers)
+            if (!QFile::remove(path))
+                failed.append(path);
+        for (const auto &path : staged)
+            if (!QFile::rename(path + suffix, path))
+                failed.append(path);
+        if (!failed.isEmpty())
+            fail(tr("Deletion failed and these raw files could not be restored: %1").arg(failed.join(", ")));
+    };
+    for (const auto &path : files) {
+        if (!QFile::rename(path, path + suffix)) {
+            fail(tr("Cannot prepare raw file deletion: %1").arg(path));
+            restore();
+            return false;
+        }
+        staged.append(path);
+    }
+    for (const auto &root : managedRoots) {
+        const auto marker = QDir(root).filePath("session-deleted.ofmd");
+        QSaveFile file(marker);
+        file.setDirectWriteFallback(false);
+        const auto bytes = QFileInfo(root).fileName().toUtf8() + '\n';
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+            fail(tr("Cannot mark the managed recording as deleted: %1").arg(file.errorString()));
+            restore();
+            return false;
+        }
+        markers.append(marker);
+    }
+    if (!transact([&]() {
+        QSqlQuery query(m_database);
+        for (const auto &statement : {
+                 "DELETE FROM field_checks WHERE session_point_id IN (SELECT id FROM session_points WHERE session_id=?)",
+                 "DELETE FROM session_points WHERE session_id=?",
+                 "DELETE FROM sessions WHERE id=?"}) {
+            query.prepare(statement);
+            query.addBindValue(sessionId);
+            if (!query.exec())
+                return fail(tr("Cannot delete the measurement: %1").arg(query.lastError().text()));
+        }
+        return appendEvent(session.value("jobId").toString(), "session-deleted", {{"sessionId", sessionId}});
+    })) {
+        restore();
+        return false;
+    }
+    QStringList remaining;
+    for (const auto &path : staged)
+        if (!QFile::remove(path + suffix))
+            remaining.append(path + suffix);
+    if (!reload())
+        return false;
+    if (!remaining.isEmpty())
+        return fail(tr("The measurement was removed, but raw file cleanup failed: %1").arg(remaining.join(", ")));
+    return true;
+}
+
 bool Workspace::renameSession(const QString &sessionId, const QString &displayName)
 {
     clearError();
@@ -246,7 +440,7 @@ QVariantMap Workspace::recordingScaleSuggestion(const QString &sessionPointId)
         scale = math::Calibration::pressureScaleFromGainDb(source.value("gain").toDouble());
         provenance = "source-gain";
     } else {
-        fail(tr("The prepared source has no pressure factor or finite OSM gain. Enter an external factor explicitly."));
+        fail(tr("The prepared source has no pressure factor or finite source gain. Enter an external factor explicitly."));
         return {};
     }
     if (!std::isfinite(scale) || scale <= 0) {

@@ -112,7 +112,7 @@ QVariantMap Workspace::prepareAcousticCheck(const QString &sessionPointId, const
 {
     clearError();
     if (!m_ready || !m_recordingSourceResolver) {
-        fail(tr("A ready workspace and the existing OSM input binding are required."));
+        fail(tr("A ready workspace and the existing Measurement input binding are required."));
         return {};
     }
     if ((phase != "pre" && phase != "post") || durationSeconds < 3 || durationSeconds > 300) {
@@ -147,11 +147,11 @@ QVariantMap Workspace::prepareAcousticCheck(const QString &sessionPointId, const
         const auto snapshot = document.object();
         const auto source = snapshot.value("chain").toObject().value("sourceSnapshot").toObject();
         if (!source.value("gain").isDouble() || !std::isfinite(source.value("gain").toDouble()))
-            return fail(tr("The prepared source needs its existing OSM measurement gain."));
+            return fail(tr("The prepared source needs its existing measurement gain."));
         QJsonObject binding;
         QString bindingError;
         if (!m_recordingSourceResolver(snapshot.value("sourceId").toString(), source, binding, bindingError))
-            return fail(tr("The prepared OSM source cannot be bound: %1").arg(bindingError));
+            return fail(tr("The prepared Measurement source cannot be bound: %1").arg(bindingError));
         const FieldCheckConfiguration configuration{
             phase == "post" ? FieldCheckConfiguration::Phase::Post : FieldCheckConfiguration::Phase::Pre,
             referenceDb, frequencyHz};
@@ -172,7 +172,7 @@ QVariantMap Workspace::prepareAcousticCheck(const QString &sessionPointId, const
                 return fail(tr("The post-check point has no frozen recording pressure factor."));
         }
         if (!configuration.isValid(binding.value("sampleRate").toInt()) || !std::isfinite(scale) || scale <= 0)
-            return fail(tr("A finite reference level, valid frequency and usable OSM gain are required."));
+            return fail(tr("A finite reference level, valid frequency and usable source gain are required."));
         binding["id"] = sessionPointId;
         binding["sourceId"] = snapshot.value("sourceId");
         binding["sourceSnapshot"] = source;
@@ -354,13 +354,13 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariant
 {
     clearError();
     if (!m_ready || !m_recordingSourceResolver || !confirmedUnvalidated) {
-        fail(tr("Initialize the workspace, connect existing OSM sources and explicitly confirm unvalidated recording."));
+        fail(tr("Initialize the workspace, connect existing Measurement sources and explicitly confirm unvalidated recording."));
         return {};
     }
     if (shortLeqWindowMinutes != 1 && shortLeqWindowMinutes != 5 && shortLeqWindowMinutes != 10 &&
         shortLeqWindowMinutes != 15 && shortLeqWindowMinutes != 30 &&
         shortLeqWindowMinutes != 60 && shortLeqWindowMinutes != 120) {
-        fail(tr("Select one of the existing OSM short Leq windows (1, 5, 10, 15, 30, 60 or 120 minutes)."));
+        fail(tr("Select one of the available short Leq windows (1, 5, 10, 15, 30, 60 or 120 minutes)."));
         return {};
     }
     QJsonObject request;
@@ -405,7 +405,7 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariant
             QString error;
             if (!m_recordingSourceResolver(snapshot.value("sourceId").toString(),
                     snapshot.value("chain").toObject().value("sourceSnapshot").toObject(), binding, error))
-                return fail(tr("The prepared OSM source cannot be bound: %1").arg(error));
+                return fail(tr("The prepared Measurement source cannot be bound: %1").arg(error));
             binding["id"] = id;
             binding["sourceId"] = snapshot.value("sourceId");
             binding["sourceSnapshot"] = snapshot.value("chain").toObject().value("sourceSnapshot");

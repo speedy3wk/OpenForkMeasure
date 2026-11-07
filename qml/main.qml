@@ -170,7 +170,8 @@ ApplicationWindow {
     function openMeasurementWindow(jobId, sessionId) {
         const window = soundLevelWindow.createObject(applicationWindow, {
             selectedJobId: jobId || "",
-            selectedSessionId: sessionId || ""
+            selectedSessionId: sessionId || "",
+            sidebarWidth: measurementPane.sidebarWidth
         });
         if (!window) {
             console.error("Could not create the sound-level workspace window");
@@ -261,11 +262,19 @@ ApplicationWindow {
 
     SoundLevel.WorkspacePane {
         id: measurementPane
+        sidebarWidth: applicationSettings.value("layout/measurements/sidebarWidth", 230)
+        onSidebarWidthChanged: measurementSidebarSaveTimer.restart()
         anchors.fill: parent
         visible: applicationWindow.measurementMode
         onNewWindowRequested: function(jobId, sessionId) {
             applicationWindow.openMeasurementWindow(jobId, sessionId);
         }
+    }
+
+    Timer {
+        id: measurementSidebarSaveTimer
+        interval: 200
+        onTriggered: applicationSettings.setValue("layout/measurements/sidebarWidth", measurementPane.sidebarWidth)
     }
 
     Timer {

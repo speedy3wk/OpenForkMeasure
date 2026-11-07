@@ -144,10 +144,14 @@ Item {
 
                     width: 170
                     height: controlHeight
-                    model: ["osm", "cal", "txt", "csv", "frd", "wav"]
+                    model: [{text: "OpenForkMeasure", format: "osm"}, {text: "cal", format: "cal"},
+                            {text: "txt", format: "txt"}, {text: "csv", format: "csv"},
+                            {text: "frd", format: "frd"}, {text: "wav", format: "wav"}]
+                    textRole: "text"
+                    valueRole: "format"
 
                     onActivated: function() {
-                        saveas = currentText;
+                        saveas = currentValue;
                         fileDialog.open();
                     }
 

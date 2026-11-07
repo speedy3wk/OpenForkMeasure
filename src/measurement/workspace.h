@@ -6,6 +6,7 @@
 #include <QSqlDatabase>
 #include <QVariantList>
 #include <QUrl>
+#include <QStringList>
 #include <functional>
 
 namespace soundlevel {
@@ -43,6 +44,9 @@ public:
     Q_INVOKABLE bool prepareSession(const QString &jobId, const QString &name,
                                     const QString &operatorName);
     Q_INVOKABLE bool renameSession(const QString &sessionId, const QString &displayName);
+    using SessionDeletionGuard = std::function<bool(const QStringList &, QString &)>;
+    void setSessionDeletionGuard(const SessionDeletionGuard &guard);
+    Q_INVOKABLE bool deleteSession(const QString &sessionId);
     Q_INVOKABLE QVariantMap recordingScaleSuggestion(const QString &sessionPointId);
     Q_INVOKABLE bool cancelPreparation(const QString &sessionId, const QString &reason);
     Q_INVOKABLE bool recordExternalPreCheck(const QString &sessionPointId,
@@ -116,6 +120,7 @@ private:
     QVariantList m_sessions;
     RecordingSourceResolver m_recordingSourceResolver;
     AcousticGainAdjuster m_acousticGainAdjuster;
+    SessionDeletionGuard m_sessionDeletionGuard;
 };
 
 } // namespace soundlevel

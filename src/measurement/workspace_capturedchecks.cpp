@@ -23,7 +23,7 @@ QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QS
 {
     clearError();
     if (!m_ready || !m_acousticGainAdjuster || !confirmed) {
-        fail(tr("Confirm an explicit adjustment of the existing OSM gain with a ready source binding."));
+        fail(tr("Confirm an explicit adjustment of the existing source gain with a ready source binding."));
         return {};
     }
     QJsonObject originalSource, adjustedSource;
@@ -68,7 +68,7 @@ QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QS
                            std::pow(10.0, -evidence.value("deviationDb").toDouble() / 20.0);
         const auto gain = math::Calibration::gainDbFromPressureScale(scale);
         if (!std::isfinite(scale) || scale <= 0 || !std::isfinite(gain) || gain < -90 || gain > 90)
-            return fail(tr("The observed acoustic adjustment is outside the existing OSM gain range (-90 to 90 dB)."));
+            return fail(tr("The observed acoustic adjustment is outside the source gain range (-90 to 90 dB)."));
         const auto jobId = query.value(1).toString();
         const auto name = query.value(2).toString();
         const auto operatorName = query.value(3).toString();
@@ -83,7 +83,7 @@ QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QS
         query.finish();
         QString error;
         if (!m_acousticGainAdjuster(sourceId, originalSource, gain, adjustedSource, error))
-            return fail(tr("Cannot adjust the existing OSM source: %1").arg(error));
+            return fail(tr("Cannot adjust the existing Measurement source: %1").arg(error));
         adjusted = true;
         auto expectedSource = originalSource;
         expectedSource["gain"] = adjustedSource.value("gain");

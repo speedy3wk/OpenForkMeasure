@@ -15,6 +15,7 @@
 #include "measurement/worker/remoteinput.h"
 #include "measurement/worker/workerserver.h"
 #include "measurement/worker/workerclient.h"
+#include "measurement/worker/recordingsession.h"
 #include "measurement/storage/timeseriesarchive.h"
 #ifdef Q_OS_MACOS
 #include "audio/client.h"
@@ -112,6 +113,36 @@ class WorkerInputTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void recoveringDeletedArchivesPreservesExports_data()
+    {
+        QTest::addColumn<bool>("damaged");
+        QTest::newRow("deleted") << false;
+        QTest::newRow("damaged-marker") << true;
+    }
+
+    void recoveringDeletedArchivesPreservesExports()
+    {
+        QFETCH(bool, damaged);
+        QTemporaryDir directory;
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto path = directory.filePath(id);
+        QVERIFY(QDir().mkpath(path));
+        QFile marker(QDir(path).filePath("session-deleted.ofmd"));
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        marker.write(damaged ? QByteArray("invalid\n") : id.toUtf8() + '\n');
+        marker.close();
+        QFile report(QDir(path).filePath("report.pdf"));
+        QVERIFY(report.open(QIODevice::WriteOnly));
+        report.write("preserved export");
+        report.close();
+        QJsonArray recovered;
+        QString error;
+        QCOMPARE(RecordingSession::recover(directory.path(), recovered, error), !damaged);
+        QVERIFY(recovered.isEmpty());
+        QCOMPARE(error.isEmpty(), !damaged);
+        QVERIFY(QFileInfo::exists(report.fileName()));
+    }
+
 #ifdef Q_OS_MACOS
     void nativeCoreAudioInput()
     {

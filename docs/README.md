@@ -105,6 +105,8 @@ stopping or resetting acquisition. Measurements provides an overview and
 **Live / Preparation / History** for the selected measurement. The existing
 analysis charts, source sidebar and properties layout are retained. Both areas
 share the same semantic palette and restrained controls.
+Ordinary product labels use OpenForkMeasure; About retains upstream attribution
+and the compatible `.osm` format remains supported.
 
 The default dashboard prioritizes at most three profile or microphone values.
 Additional Fast/Slow values, maxima and profile details are available on demand.
@@ -125,6 +127,21 @@ Stop addresses the explicitly selected session. App exit retains the existing
 active/unconfirmed-recording protection.
 **Focus** hides navigation and enlarges the primary values in the same view;
 Stop remains reachable and **Leave focus** restores navigation.
+Drag the Measurements sidebar divider to resize it; the main-window width is
+remembered. The sidebar lists all measurements. Job selection belongs to
+Preparation and defines sources and the profile for future preparations, not a
+filter or a change to existing measurements.
+
+**Delete** permanently removes a measurement and its level-data archives,
+including associated guided-check archives in the managed worker directory.
+It requires confirmation and rejects active or unconfirmed captures. Existing
+exports, external protocols and unrelated files are preserved. Raw files are
+staged before the database transaction and restored if the transaction fails;
+filesystem cleanup errors are reported explicitly. The job journal retains the
+deletion audit; this is not a secure-erasure operation.
+Managed archive directories retain a small UUID-only deletion marker so worker
+recovery can distinguish intentional deletion from damaged recording manifests,
+without moving or deleting exports retained in those directories.
 
 After a confirmed stop, the archive is verified and imported automatically.
 Failed verification remains visible with an explicit retry. Post-checks and

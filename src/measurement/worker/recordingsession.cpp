@@ -446,6 +446,17 @@ bool RecordingSession::recover(const QString &root, QJsonArray &sessions, QStrin
             continue;
         const auto path = directory.filePath(id);
         QFile file(QDir(path).filePath("session.json"));
+        const QFileInfo markerInfo(QDir(path).filePath("session-deleted.ofmd"));
+        if (markerInfo.exists() || markerInfo.isSymLink()) {
+            QFile marker(markerInfo.absoluteFilePath());
+            if (markerInfo.isSymLink() || !markerInfo.isFile() ||
+                QFileInfo::exists(file.fileName()) || !marker.open(QIODevice::ReadOnly) ||
+                marker.size() != id.toUtf8().size() + 1 || marker.readAll() != id.toUtf8() + '\n') {
+                error = QString("Invalid or conflicting recording deletion marker: %1").arg(id);
+                return false;
+            }
+            continue;
+        }
         QJsonParseError parseError;
         if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024) {
             error = QString("Cannot read recording state for %1: %2").arg(id, file.errorString());

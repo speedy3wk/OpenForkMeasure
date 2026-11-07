@@ -11,6 +11,7 @@ ApplicationWindow {
     property alias selectedJob: workspace.selectedJob
     property alias page: workspace.page
     property alias focusMode: workspace.focusMode
+    property alias sidebarWidth: workspace.sidebarWidth
     signal newWindowRequested(string jobId, string sessionId)
     signal windowClosing
     width: 1100
