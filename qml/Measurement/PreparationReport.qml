@@ -14,6 +14,9 @@ Dialog {
     property url destination: ""
     property var exportResult: null
     property bool recorded: false
+    property var remoteBackend: null
+    property string remoteRequestId: ""
+    property string remoteError: ""
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
@@ -26,14 +29,30 @@ Dialog {
         radius: 12
     }
 
-    function openFor(id, recordedSession) {
+    function openFor(id, recordedSession, backend) {
         sessionId = id;
         recorded = recordedSession === true;
+        remoteBackend = backend || null;
+        remoteRequestId = "";
+        remoteError = "";
         exportResult = null;
         destination = "";
         openError.visible = false;
         open();
         scroll.contentItem.contentY = 0;
+    }
+
+    Connections {
+        target: dialog.remoteBackend
+        ignoreUnknownSignals: true
+        function onReportExportFinished(id, directory, error) {
+            if (id !== dialog.remoteRequestId)
+                return;
+            dialog.remoteRequestId = "";
+            dialog.remoteError = error;
+            if (!error)
+                dialog.exportResult = {directory: directory, pdf: directory.toString() + "/report.pdf"};
+        }
     }
 
     NativeDialogs.FolderDialog {
@@ -96,8 +115,8 @@ Dialog {
             }
             Label {
                 Layout.fillWidth: true
-                visible: !dialog.exportResult && measurementWorkspace.lastError.length > 0
-                text: measurementWorkspace.lastError
+                visible: !dialog.exportResult && (dialog.remoteBackend ? dialog.remoteError.length > 0 : measurementWorkspace.lastError.length > 0)
+                text: dialog.remoteBackend ? dialog.remoteError : measurementWorkspace.lastError
                 color: Design.Theme.danger
                 wrapMode: Text.WordWrap
             }
@@ -106,7 +125,8 @@ Dialog {
                 Layout.fillWidth: true
                 visible: !!dialog.exportResult
                 wrapMode: Text.WrapAnywhere
-                text: dialog.exportResult ? qsTr("Exported %1 pages.\nReport: %2\nDirectory: %3\nSnapshot SHA-256: %4")
+                text: dialog.exportResult && dialog.remoteBackend ? qsTr("Original report saved to %1").arg(dialog.exportResult.directory) :
+                    dialog.exportResult ? qsTr("Exported %1 pages.\nReport: %2\nDirectory: %3\nSnapshot SHA-256: %4")
                     .arg(dialog.exportResult.pages).arg(dialog.exportResult.reportId)
                     .arg(dialog.exportResult.directory).arg(dialog.exportResult.snapshotSha256) : ""
             }
@@ -142,8 +162,16 @@ Dialog {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                enabled: !dialog.exportResult && dialog.destination.toString().length > 0
+                enabled: !dialog.exportResult && !dialog.remoteRequestId && dialog.destination.toString().length > 0
                 onClicked: {
+                    if (dialog.remoteBackend) {
+                        dialog.remoteError = "";
+                        dialog.remoteRequestId = dialog.remoteBackend.exportReport(dialog.sessionId, dialog.destination,
+                            language.currentIndex === 0 ? "de" : "en", dialog.recorded);
+                        if (!dialog.remoteRequestId)
+                            dialog.remoteError = qsTr("The remote report request could not be started.");
+                        return;
+                    }
                     const exported = dialog.recorded ?
                         measurementWorkspace.exportRecordedReport(dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en") :
                         measurementWorkspace.exportPreparationReport(dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en");

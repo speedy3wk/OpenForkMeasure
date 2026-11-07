@@ -23,7 +23,7 @@
 
 namespace remote {
 
-TCPReciever::TCPReciever(QTcpSocket *socket) : QObject(socket), p_size{0}, m_data(), m_timer(this)
+TCPReciever::TCPReciever(QTcpSocket *socket) : QObject(socket), m_data(), m_timer(this)
 {
     m_timer.setSingleShot(true);
     m_timer.setInterval(TIMEOUT);
@@ -50,34 +50,56 @@ const QByteArray &TCPReciever::data() const noexcept
 
 std::array<char, 4> TCPReciever::makeHeader(const QByteArray &data)
 {
-    qint32 size = qToLittleEndian<qint32>(data.size());
-    std::array<char, 4> a;
-    std::memmove(a.data(), &size, 4);
+    std::array<char, 4> a{};
+    if (data.size() > MAX_FRAME_SIZE) {
+        return a;
+    }
+    const quint32 size = qToLittleEndian<quint32>(static_cast<quint32>(data.size()));
+    std::memcpy(a.data(), &size, sizeof(size));
     return a;
 }
 
 void TCPReciever::socketReadyRead()
 {
-    if (!socket() || !socket()->isReadable()) {
+    auto *source = socket();
+    if (!source || !source->isReadable()) {
         return;
     }
-    if (!p_size.value) {
-        const auto sizeData = socket()->read(4);
-        p_size.byte[0] = sizeData[0];
-        p_size.byte[1] = sizeData[1];
-        p_size.byte[2] = sizeData[2];
-        p_size.byte[3] = sizeData[3];
-        p_size.value = qFromLittleEndian(p_size.value);
-        m_data.reserve(p_size.value);
-    }
 
-    if (p_size.value > m_data.size()) {
-        const auto data = socket()->read(p_size.value - m_data.size());
-        m_data.push_back(data);
-    }
+    while (source->bytesAvailable() > 0) {
+        if (m_headerSize < static_cast<qsizetype>(m_header.size())) {
+            const auto remaining = static_cast<qint64>(m_header.size()) - m_headerSize;
+            const auto read = source->read(m_header.data() + m_headerSize, remaining);
+            if (read <= 0) {
+                return;
+            }
+            m_headerSize += read;
+            if (m_headerSize < static_cast<qsizetype>(m_header.size())) {
+                return;
+            }
 
-    if (p_size.value <= m_data.size()) {
-        emit readyRead();
+            quint32 size = 0;
+            std::memcpy(&size, m_header.data(), sizeof(size));
+            size = qFromLittleEndian(size);
+            if (size == 0 || size > static_cast<quint32>(MAX_FRAME_SIZE)) {
+                emit frameError();
+                return;
+            }
+            m_expectedSize = static_cast<qint32>(size);
+            m_data.reserve(m_expectedSize);
+        }
+
+        const auto remaining = static_cast<qint64>(m_expectedSize) - m_data.size();
+        const auto chunk = source->read(remaining);
+        if (chunk.isEmpty()) {
+            return;
+        }
+        m_data.append(chunk);
+        if (m_data.size() == m_expectedSize) {
+            m_timer.stop();
+            emit readyRead();
+            return;
+        }
     }
 }
 

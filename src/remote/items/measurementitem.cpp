@@ -19,10 +19,45 @@
 
 namespace remote {
 
+namespace {
+double decodeLevel(const QJsonValue &value)
+{
+    if (value.isDouble())
+        return value.toDouble();
+    if (value.toString() == "-inf")
+        return -std::numeric_limits<double>::infinity();
+    return std::numeric_limits<double>::quiet_NaN();
+}
+}
+
 MeasurementItem::MeasurementItem(QObject *parent) : Item(parent), Meta::Measurement(),
     m_estimated(0), m_estimatedDelta(0)
 {
     setObjectName("RemoteMeasurement");
+    setSampleRate(0);
+}
+
+void MeasurementItem::setLiveLeq(const QJsonObject &values)
+{
+    m_liveLeq = values;
+}
+
+math::Leq::LiveValue MeasurementItem::liveLeq(Weighting::Curve curve, const QString &time) const
+{
+    const auto value = m_liveLeq.value(Weighting::curveName(curve)).toObject().value(time).toObject();
+    math::Leq::LiveValue result;
+    result.db = decodeLevel(value.value("db"));
+    result.seconds = value.value("seconds").toDouble();
+    result.complete = value.value("complete").toBool();
+    result.windowStartUtcMs = value.value("windowStartUtcMs").toInteger();
+    result.windowEndUtcMs = value.value("windowEndUtcMs").toInteger();
+    result.sampleUtcMs = value.value("sampleUtcMs").toInteger();
+    result.minimumEndDb = decodeLevel(value.value("minimumEndDb"));
+    result.projectedEndDb = decodeLevel(value.value("projectedEndDb"));
+    result.windowDb = decodeLevel(value.value("windowDb"));
+    result.windowSeconds = value.value("windowSeconds").toDouble();
+    result.windowCovered = value.value("windowCovered").toBool();
+    return result;
 }
 
 long MeasurementItem::estimated() const
@@ -43,6 +78,8 @@ long MeasurementItem::estimatedDelta() const
 void MeasurementItem::setEstimatedDelta(long estimatedDelta)
 {
     m_estimatedDelta = estimatedDelta;
+    m_hasEstimatedDelay = true;
+    emit estimatedChanged();
 }
 
 void MeasurementItem::resetAverage() noexcept

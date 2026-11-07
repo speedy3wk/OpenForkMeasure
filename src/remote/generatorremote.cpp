@@ -241,10 +241,10 @@ void GeneratorRemote::connectProperties()
     }
 }
 
-void GeneratorRemote::dataError(const uint hash, const bool deactivate)
+void GeneratorRemote::dataError(const QUuid &server, const QUuid &source, const bool deactivate)
 {
     Q_UNUSED(deactivate)
-    if (hash != qHash(serverId())) {
+    if (server != serverId() || source != sourceId()) {
         return;
     }
     setState(GeneratorRemote::ERROR_STATE);

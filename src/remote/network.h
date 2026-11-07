@@ -25,6 +25,8 @@
 
 namespace remote {
 
+inline constexpr int PROTOCOL_VERSION = 2;
+
 class TCPReciever;
 
 class Network : public QObject
@@ -44,12 +46,13 @@ public:
     typedef std::function < QByteArray (const QHostAddress &&, const QByteArray &&) > tcpCallback;
     typedef std::tuple<const std::shared_ptr<QObject>, responseCallback, errorCallback> responseErrorCallbacks;
 
-    constexpr quint16 port() const noexcept
-    {
-        return DEFAULT_PORT;
-    };
+    quint16 port() const noexcept;
     void setTcpCallback(tcpCallback callback) noexcept;
     void setTcpReciever(createTCPReciver reciverCreator) noexcept;
+    bool configureServer(const QSslCertificate &certificate, const QSslKey &key,
+                         const QByteArray &secret, quint16 port = DEFAULT_PORT);
+    void setPeerCredentials(const QByteArray &fingerprint, const QByteArray &secret);
+    QString lastError() const;
 
 public slots:
     bool startTCPServer();
@@ -73,8 +76,17 @@ protected slots:
 
 private:
     QUdpSocket *m_udpSocket;
-    QTcpServer *m_tcpServer;
+    QSslServer *m_tcpServer;
     tcpCallback m_tcpCallback;
+    QSslCertificate m_certificate;
+    QSslKey m_privateKey;
+    QByteArray m_serverSecret;
+    QByteArray m_peerFingerprint;
+    QByteArray m_peerSecret;
+    quint16 m_listenPort = DEFAULT_PORT;
+    QString m_error;
+    int m_inFlight = 0;
+    int m_handshakes = 0;
 };
 
 } // namespace remote

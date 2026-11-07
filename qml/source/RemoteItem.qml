@@ -128,10 +128,6 @@ Item {
     }
 
     Component.onCompleted: {
-        if (dataModelData.objectName === "RemoteMeasurement") {
-            propertiesQml = "qrc:/source/MeasurementProperties.qml";
-        } else if (dataModelData.objectName === "RemoteStored") {
-            propertiesQml = "qrc:/source/StoredProperties.qml";
-        }
+        propertiesQml = "qrc:/source/RemoteItemProperties.qml";
     }
 }

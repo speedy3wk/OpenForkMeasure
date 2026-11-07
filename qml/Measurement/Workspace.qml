@@ -12,7 +12,10 @@ ApplicationWindow {
     property alias page: workspace.page
     property alias focusMode: workspace.focusMode
     property alias sidebarWidth: workspace.sidebarWidth
+    property alias remoteHostContext: workspace.remoteHostContext
+    property alias remoteSessionId: workspace.remoteSessionId
     signal newWindowRequested(string jobId, string sessionId)
+    signal newRemoteWindowRequested(var host, string sessionId)
     signal windowClosing
     width: 1100
     height: 760
@@ -25,7 +28,8 @@ ApplicationWindow {
     Material.background: Design.Theme.background
     Material.foreground: Design.Theme.foreground
     Material.accent: Design.Theme.accent
-    title: workspace.selectedSession ? (workspace.selectedSession.displayName || workspace.selectedSession.name) + " · " + qsTr("Measurements") : qsTr("Measurements")
+    title: workspace.remoteSessionId && workspace.remoteHostContext ? workspace.remoteHostContext.peerHost + ":" + workspace.remoteHostContext.peerPort + " · " + qsTr("Measurements") :
+           workspace.selectedSession ? (workspace.selectedSession.displayName || workspace.selectedSession.name) + " · " + qsTr("Measurements") : qsTr("Measurements")
     function selectFirstJob() { workspace.selectFirstJob(); }
     function selectSession(id) { workspace.selectSession(id); }
     onClosing: {
@@ -36,5 +40,6 @@ ApplicationWindow {
         id: workspace
         anchors.fill: parent
         onNewWindowRequested: function(jobId, sessionId) { window.newWindowRequested(jobId, sessionId); }
+        onNewRemoteWindowRequested: function(host, sessionId) { window.newRemoteWindowRequested(host, sessionId); }
     }
 }

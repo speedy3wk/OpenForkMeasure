@@ -61,10 +61,15 @@ public:
 
     long estimatedDelta() const;
     void setEstimatedDelta(long estimatedDelta);
+    bool hasEstimatedDelay() const { return m_hasEstimatedDelay; }
 
     Q_INVOKABLE void resetAverage() noexcept override;
     Q_INVOKABLE Shared::Source store() override;
     Q_INVOKABLE void applyAutoGain(const float reference) override;
+    Q_INVOKABLE QVariantMap liveMeasurement() const { return m_liveMeasurement; }
+    void setLiveMeasurement(const QVariantMap &snapshot) { m_liveMeasurement = snapshot; }
+    math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
+    void setLiveLeq(const QJsonObject &values);
 
 signals:
     void polarityChanged(bool) override;
@@ -85,6 +90,9 @@ signals:
 
 private:
     long m_estimated, m_estimatedDelta;
+    bool m_hasEstimatedDelay = false;
+    QVariantMap m_liveMeasurement;
+    QJsonObject m_liveLeq;
 };
 
 } // namespace remote

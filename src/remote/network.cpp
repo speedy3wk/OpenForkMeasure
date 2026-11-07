@@ -1,34 +1,41 @@
-/**
- *  OSM
- *  Copyright (C) 2022  Pavel Smokotnin
-
- *  This program is free software: you can redistribute it and/or modify
- *  it under the terms of the GNU General Public License as published by
- *  the Free Software Foundation, either version 3 of the License, or
- *  (at your option) any later version.
-
- *  This program is distributed in the hope that it will be useful,
- *  but WITHOUT ANY WARRANTY; without even the implied warranty of
- *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *  GNU General Public License for more details.
-
- *  You should have received a copy of the GNU General Public License
- *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
- */
 #include "network.h"
-#include <qsysinfo.h>
-#include <QVector>
+#include "identity.h"
 #include "tcpreciever.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPointer>
+#include <QTimer>
+#include <QUuid>
+#include <openssl/crypto.h>
+#include <utility>
+
 namespace remote {
+namespace {
+constexpr int MAX_CONNECTIONS = 32;
+
+bool secretMatches(const QByteArray &left, const QByteArray &right)
+{
+    return left.size() == 32 && right.size() == 32 &&
+           CRYPTO_memcmp(left.constData(), right.constData(), 32) == 0;
+}
+
+QByteArray frame(const QJsonObject &object)
+{
+    const auto body = QJsonDocument(object).toJson(QJsonDocument::Compact);
+    if (body.isEmpty() || body.size() > TCPReciever::MAX_FRAME_SIZE)
+        return {};
+    const auto header = TCPReciever::makeHeader(body);
+    return QByteArray(header.data(), header.size()) + body;
+}
+}
 
 const QString Network::MULTICAST_IP = "239.255.42.42";
 const QHostAddress Network::MULTICAST_ADDRESS = QHostAddress{Network::MULTICAST_IP};
 
-Network::Network(QObject *parent) : QObject(parent), m_udpSocket(nullptr), m_tcpServer(nullptr), m_tcpCallback(nullptr)
+Network::Network(QObject *parent)
+    : QObject(parent), m_udpSocket(new QUdpSocket(this)), m_tcpServer(nullptr)
 {
-    m_udpSocket = new QUdpSocket(this);
-    m_udpSocket->setSocketOption(QAbstractSocket::MulticastTtlOption, 1);
     connect(m_udpSocket, &QUdpSocket::readyRead, this, &Network::readUDP);
     qRegisterMetaType<QHostAddress>("QHostAddress");
     qRegisterMetaType<remote::Network::responseErrorCallbacks>("remote::Network::responseErrorCallbacks");
@@ -40,174 +47,248 @@ Network::~Network()
     stopTCPServer();
 }
 
-void Network::setTcpCallback(Network::tcpCallback callback) noexcept
+void Network::setTcpCallback(tcpCallback callback) noexcept { m_tcpCallback = std::move(callback); }
+
+bool Network::configureServer(const QSslCertificate &certificate, const QSslKey &key,
+                              const QByteArray &secret, quint16 port)
 {
-    m_tcpCallback = callback;
+    if (certificate.isNull() || key.isNull() || secret.size() != 32 || !QSslSocket::supportsSsl()) {
+        m_error = tr("TLS identity or pairing secret is unavailable.");
+        return false;
+    }
+    m_certificate = certificate;
+    m_privateKey = key;
+    m_serverSecret = secret;
+    m_listenPort = port;
+    return true;
 }
+
+void Network::setPeerCredentials(const QByteArray &fingerprint, const QByteArray &secret)
+{
+    m_peerFingerprint = fingerprint;
+    m_peerSecret = secret;
+}
+
+QString Network::lastError() const { return m_error; }
+quint16 Network::port() const noexcept { return m_tcpServer && m_tcpServer->isListening() ? m_tcpServer->serverPort() : m_listenPort; }
 
 bool Network::startTCPServer()
 {
     stopTCPServer();
-    if (!m_tcpServer) {
-        m_tcpServer = new QTcpServer(this);
-        connect(m_tcpServer, &QTcpServer::newConnection, this, &Network::newTCPConnection);
+    if (m_certificate.isNull() || m_privateKey.isNull() || m_serverSecret.size() != 32 ||
+        !QSslSocket::supportsSsl()) {
+        m_error = tr("TLS is not configured.");
+        return false;
     }
-    return m_tcpServer->listen(QHostAddress::AnyIPv4, DEFAULT_PORT);
+    if (!m_tcpServer) {
+        m_tcpServer = new QSslServer(this);
+        m_tcpServer->setHandshakeTimeout(10000);
+        m_tcpServer->setMaxPendingConnections(MAX_CONNECTIONS);
+        connect(m_tcpServer, &QTcpServer::pendingConnectionAvailable, this, &Network::newTCPConnection);
+        connect(m_tcpServer, &QSslServer::startedEncryptionHandshake, this, [this](QSslSocket *socket) {
+            socket->setReadBufferSize(TCPReciever::MAX_FRAME_SIZE + 4);
+            if (m_handshakes + m_inFlight >= MAX_CONNECTIONS) {
+                socket->abort();
+                return;
+            }
+            ++m_handshakes;
+            auto counted = std::make_shared<bool>(true);
+            auto release = [this, counted]() {
+                if (std::exchange(*counted, false))
+                    --m_handshakes;
+            };
+            connect(socket, &QSslSocket::encrypted, this, release);
+            connect(socket, &QObject::destroyed, this, release);
+        });
+    }
+    auto configuration = QSslConfiguration::defaultConfiguration();
+    configuration.setProtocol(QSsl::TlsV1_2OrLater);
+    configuration.setLocalCertificate(m_certificate);
+    configuration.setPrivateKey(m_privateKey);
+    configuration.setPeerVerifyMode(QSslSocket::VerifyNone);
+    m_tcpServer->setSslConfiguration(configuration);
+    if (!m_tcpServer->listen(QHostAddress::AnyIPv4, m_listenPort)) {
+        m_error = m_tcpServer->errorString();
+        return false;
+    }
+    m_error.clear();
+    return true;
 }
 
 void Network::stopTCPServer()
 {
-    if (m_tcpServer) {
-        m_tcpServer->close();
-    }
+    if (!m_tcpServer)
+        return;
+    m_tcpServer->close();
+    const auto sockets = m_tcpServer->findChildren<QSslSocket *>();
+    for (auto *socket : sockets)
+        socket->abort();
 }
 
 bool Network::bindUDP()
 {
-    auto connected = m_udpSocket->bind(QHostAddress::AnyIPv4, DEFAULT_PORT);
-    if (!connected) {
-        qWarning() << "couldn't bind AnyIPv4 at port" << DEFAULT_PORT;
+    if (!m_udpSocket->bind(QHostAddress::AnyIPv4, DEFAULT_PORT,
+                           QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint)) {
+        m_error = m_udpSocket->errorString();
         return false;
     }
     joinMulticast();
     return true;
 }
 
-void Network::joinMulticast()
-{
-    m_udpSocket->joinMulticastGroup(Network::MULTICAST_ADDRESS);
-}
-
-void Network::unbindUDP()
-{
-    if (m_udpSocket) {
-        m_udpSocket->close();
-    }
-}
-
+void Network::joinMulticast() { m_udpSocket->joinMulticastGroup(MULTICAST_ADDRESS); }
+void Network::unbindUDP() { m_udpSocket->close(); }
 void Network::readUDP() noexcept
 {
     while (m_udpSocket->hasPendingDatagrams()) {
-        QNetworkDatagram datagram = m_udpSocket->receiveDatagram();
+        const auto datagram = m_udpSocket->receiveDatagram(4096);
         emit datagramRecieved(datagram.senderAddress(), datagram.senderPort(), datagram.data());
     }
 }
 
 bool Network::sendUDP(const QByteArray &data, const QString &host, quint16 port) const noexcept
 {
-    QHostAddress destination = (!host.isNull() ? QHostAddress(host) : QHostAddress(QHostAddress::Broadcast));
-
-    qint64 sent = m_udpSocket->writeDatagram(data, destination, port);
-    return (sent == data.size());
+    if (data.size() > 4096)
+        return false;
+    const QHostAddress destination = host.isEmpty() ? QHostAddress(QHostAddress::Broadcast) : QHostAddress(host);
+    return m_udpSocket->writeDatagram(data, destination, port) == data.size();
 }
 
 void Network::newTCPConnection()
 {
-    QTcpSocket *clientConnection = m_tcpServer->nextPendingConnection();
-    if (!clientConnection) {
-        return;
-    }
-
-    clientConnection->setSocketOption(QAbstractSocket::LowDelayOption, 1);
-    clientConnection->setSocketOption(QAbstractSocket::KeepAliveOption, 1);
-    auto reciever = new TCPReciever(clientConnection);
-
-    connect(reciever, &TCPReciever::readyRead, this, [ = ]() {
-        if (!clientConnection->isWritable()) {
-            return;
+    while (m_tcpServer && m_tcpServer->hasPendingConnections()) {
+        auto *socket = qobject_cast<QSslSocket *>(m_tcpServer->nextPendingConnection());
+        if (!socket)
+            continue;
+        if (m_inFlight >= MAX_CONNECTIONS) {
+            socket->abort();
+            socket->deleteLater();
+            continue;
         }
-        if (m_tcpCallback) {
-            auto answer = qCompress(m_tcpCallback(std::move(clientConnection->peerAddress()), std::move(reciever->data())));
-            auto header = TCPReciever::makeHeader(answer);
-            clientConnection->write(header.data(), header.size());
-
-            const auto *data_ptr = answer.constData();
-            qsizetype sent = 0;
-            while (sent < answer.size() && clientConnection->isWritable()) {
-                const auto len = std::min<qsizetype>(answer.size() - sent, 32767);
-                clientConnection->write(data_ptr + sent, len);
-                sent += len;
+        ++m_inFlight;
+        connect(socket, &QObject::destroyed, this, [this]() { --m_inFlight; });
+        connect(socket, &QSslSocket::disconnected, socket, &QObject::deleteLater);
+        auto *receiver = new TCPReciever(socket);
+        connect(receiver, &TCPReciever::timeOut, socket, &QSslSocket::abort);
+        connect(receiver, &TCPReciever::frameError, socket, &QSslSocket::abort);
+        connect(receiver, &TCPReciever::readyRead, socket, [this, socket, receiver]() {
+            QJsonParseError error;
+            const auto document = QJsonDocument::fromJson(receiver->data(), &error);
+            const auto envelope = document.object();
+            const auto secret = QByteArray::fromBase64(envelope.value("secret").toString().toLatin1(),
+                                                        QByteArray::Base64UrlEncoding);
+            const auto id = envelope.value("id").toString();
+            if (error.error != QJsonParseError::NoError || !document.isObject() ||
+                !secretMatches(secret, m_serverSecret) || id.size() > 64 || QUuid(id).isNull() ||
+                !envelope.value("request").isObject() || !m_tcpCallback) {
+                socket->abort();
+                return;
             }
-            clientConnection->flush();
-        }
-        clientConnection->disconnectFromHost();
-    });
-
-    connect(reciever, &TCPReciever::timeOut, this, [ = ]() {
-        if (clientConnection) {
-            clientConnection->close();
-        }
-    });
-
-    connect(clientConnection, &QTcpSocket::disconnected, this, [ = ]() {
-        reciever->deleteLater();
-        clientConnection->deleteLater();
-    });
+            const auto request = QJsonDocument(envelope.value("request").toObject()).toJson(QJsonDocument::Compact);
+            const auto response = m_tcpCallback(QHostAddress(socket->peerAddress()), QByteArray(request));
+            const auto parsed = QJsonDocument::fromJson(response, &error);
+            if (error.error != QJsonParseError::NoError || !parsed.isObject()) {
+                socket->abort();
+                return;
+            }
+            const auto output = frame({{"id", id}, {"response", parsed.object()}});
+            if (output.isEmpty()) {
+                socket->abort();
+                return;
+            }
+            socket->write(output);
+            socket->disconnectFromHost();
+        });
+        if (socket->bytesAvailable() > 0)
+            receiver->socketReadyRead();
+    }
 }
 
 void Network::sendTCP(const QByteArray &data, const QString host, quint16 port,
                       responseErrorCallbacks callbacks)
 {
-    auto context = std::get<0>(callbacks);
-    auto callback = std::get<1>(callbacks);
-    auto onError = std::get<2>(callbacks);
-
-    auto *socketThread = new QThread();
-    QTcpSocket *socket = new QTcpSocket();
-
-    socket->moveToThread(socketThread);
-    socket->setProxy(QNetworkProxy::NoProxy);
-    socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
-    socket->setSocketOption(QAbstractSocket::KeepAliveOption, 1);
-
-    connect(socketThread, &QThread::started, socketThread, [ = ]() {
-        auto reciever =  new TCPReciever(socket);
-
-        connect(reciever, &TCPReciever::readyRead, context.get(), [ = ]() {
-            callback(qUncompress(reciever->data()));
-            if (socket) {
-                socket->disconnectFromHost();
-            }
-        }, Qt::DirectConnection);
-
-        connect(reciever, &TCPReciever::timeOut, context.get(), [ = ]() {
-            qInfo() << "Can't connect to the device" << host << port << ". timeout expired.";
-            if (socket) {
-                socket->abort();
-            }
-            onError();
-        }, Qt::DirectConnection);
-
-        connect(socket, &QTcpSocket::disconnected, this, [ = ]() {
-            if (context) {
-                reciever->disconnect(context.get());
-            }
-            socketThread->exit();
-        });
-
-        socket->connectToHost(host, port);
-
-    }, Qt::DirectConnection);
-
-    auto header = TCPReciever::makeHeader(data);
-    connect(socket, &QTcpSocket::connected, socketThread, [ = ]() {
-        socket->write(header.data(), header.size());
-        socket->write(data);
-        socket->flush();
-    }, Qt::DirectConnection);
-
-    connect(socket, &QTcpSocket::errorOccurred, this, [ = ]([[maybe_unused]] auto socketError) {
-        qDebug() << socketError;
-        onError();
-        socket->close();
+    const auto context = std::get<0>(callbacks);
+    const auto success = std::get<1>(callbacks);
+    const auto failure = std::get<2>(callbacks);
+    const auto request = QJsonDocument::fromJson(data);
+    if (!context || !request.isObject() || m_peerFingerprint.size() != 32 ||
+        m_peerSecret.size() != 32 || m_inFlight >= MAX_CONNECTIONS || !QSslSocket::supportsSsl()) {
+        if (context && failure)
+            QMetaObject::invokeMethod(context.get(), failure, Qt::QueuedConnection);
+        return;
+    }
+    const auto pin = m_peerFingerprint;
+    const auto secret = m_peerSecret;
+    const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    auto *socket = new QSslSocket(this);
+    socket->setReadBufferSize(TCPReciever::MAX_FRAME_SIZE + 4);
+    ++m_inFlight;
+    auto completed = std::make_shared<bool>(false);
+    auto fail = [context, failure, completed]() {
+        if (!std::exchange(*completed, true) && context && failure)
+            QMetaObject::invokeMethod(context.get(), failure, Qt::QueuedConnection);
+    };
+    connect(socket, &QObject::destroyed, this, [this]() { --m_inFlight; });
+    connect(socket, &QSslSocket::disconnected, socket, [socket, fail]() {
+        fail();
+        socket->deleteLater();
     });
-
-    connect(socketThread, &QThread::finished, this, [ = ]() {
-        delete socket; //its QThread has finished
-        socketThread->deleteLater();
-    }, Qt::DirectConnection);
-
-    socketThread->start();
+    connect(socket, &QSslSocket::errorOccurred, socket, [socket, fail](auto) {
+        fail();
+        socket->abort();
+        socket->deleteLater();
+    });
+    auto *deadline = new QTimer(socket);
+    deadline->setSingleShot(true);
+    deadline->setInterval(10000);
+    connect(deadline, &QTimer::timeout, socket, [socket, fail]() {
+        fail();
+        socket->abort();
+        socket->deleteLater();
+    });
+    deadline->start();
+    auto *receiver = new TCPReciever(socket);
+    connect(receiver, &TCPReciever::frameError, socket, [socket, fail]() {
+        fail();
+        socket->abort();
+        socket->deleteLater();
+    });
+    connect(receiver, &TCPReciever::readyRead, socket, [socket, receiver, id, context, success, fail, completed]() {
+        QJsonParseError error;
+        const auto document = QJsonDocument::fromJson(receiver->data(), &error);
+        const auto envelope = document.object();
+        if (error.error != QJsonParseError::NoError || !document.isObject() ||
+            envelope.value("id").toString() != id || !envelope.value("response").isObject()) {
+            fail();
+        } else if (!std::exchange(*completed, true) && context && success) {
+            const auto response = QJsonDocument(envelope.value("response").toObject()).toJson(QJsonDocument::Compact);
+            QMetaObject::invokeMethod(context.get(), [success, response]() { success(response); }, Qt::QueuedConnection);
+        }
+        socket->disconnectFromHost();
+    });
+    connect(socket, &QSslSocket::encrypted, socket, [socket, request, secret, pin, id, fail]() {
+        if (!Identity::matchesFingerprint(socket->peerCertificate(), pin)) {
+            fail();
+            socket->abort();
+            socket->deleteLater();
+            return;
+        }
+        const auto output = frame({{"id", id}, {"secret", QString::fromLatin1(secret.toBase64(
+                                      QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals))},
+                                   {"request", request.object()}});
+        if (output.isEmpty()) {
+            fail();
+            socket->abort();
+            return;
+        }
+        socket->write(output);
+    });
+    auto configuration = QSslConfiguration::defaultConfiguration();
+    configuration.setProtocol(QSsl::TlsV1_2OrLater);
+    configuration.setPeerVerifyMode(QSslSocket::VerifyNone);
+    socket->setSslConfiguration(configuration);
+    socket->setProxy(QNetworkProxy::NoProxy);
+    socket->connectToHostEncrypted(host, port);
 }
 
-} // namespace remote
+}

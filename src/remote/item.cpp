@@ -167,13 +167,19 @@ void Item::applyData(const QJsonArray &data, const QJsonArray &timeData)
 
         for (int i = 0; i < data.count(); i++) {
             auto row = data[i].toArray();
-            if (row.count() > 0) m_ftdata[i].frequency    = static_cast<float>(row[0].toDouble());
-            if (row.count() > 1) m_ftdata[i].module       = static_cast<float>(row[1].toDouble());
-            if (row.count() > 2) m_ftdata[i].magnitude    = static_cast<float>(row[2].toDouble());
-            if (row.count() > 3) m_ftdata[i].phase.polar(   static_cast<float>(row[3].toDouble()));
-            if (row.count() > 4) m_ftdata[i].coherence    = static_cast<float>(row[4].toDouble());
-            if (row.count() > 5) m_ftdata[i].peakSquared  = static_cast<float>(row[5].toDouble());
-            if (row.count() > 6) m_ftdata[i].meanSquared  = static_cast<float>(row[6].toDouble());
+            const auto number = [&row](int index) {
+                return index < row.size() && row[index].isDouble() ?
+                    static_cast<float>(row[index].toDouble()) : std::numeric_limits<float>::quiet_NaN();
+            };
+            m_ftdata[i].frequency = number(0);
+            m_ftdata[i].module = number(1);
+            m_ftdata[i].magnitude = number(2);
+            m_ftdata[i].phase.polar(number(3));
+            m_ftdata[i].coherence = number(4);
+            m_ftdata[i].peakSquared = row.count() > 5 && row[5].isDouble() ?
+                static_cast<float>(row[5].toDouble()) : std::numeric_limits<float>::quiet_NaN();
+            m_ftdata[i].meanSquared = row.count() > 6 && row[6].isDouble() ?
+                static_cast<float>(row[6].toDouble()) : std::numeric_limits<float>::quiet_NaN();
         }
 
         if (timeDomainSize() != static_cast<unsigned int>(timeData.count())) {
@@ -182,8 +188,10 @@ void Item::applyData(const QJsonArray &data, const QJsonArray &timeData)
 
         for (int i = 0; i < timeData.count(); i++) {
             auto row = timeData[i].toArray();
-            if (row.count() > 0) m_impulseData[i].time   = static_cast<float>(row[0].toDouble());
-            if (row.count() > 1) m_impulseData[i].value  = static_cast<float>(row[1].toDouble());
+            m_impulseData[i].time = row.count() > 0 && row[0].isDouble() ?
+                static_cast<float>(row[0].toDouble()) : std::numeric_limits<float>::quiet_NaN();
+            m_impulseData[i].value = row.count() > 1 && row[1].isDouble() ?
+                static_cast<float>(row[1].toDouble()) : std::numeric_limits<float>::quiet_NaN();
 
         }
     }
@@ -259,9 +267,9 @@ void Item::refresh()
     emit updateData(this);
 }
 
-void Item::dataError(const uint hash, const bool deactivate)
+void Item::dataError(const QUuid &server, const QUuid &source, const bool deactivate)
 {
-    if (hash != qHash(sourceId())) {
+    if (server != serverId() || source != sourceId()) {
         return;
     }
     auto guard = std::lock_guard<std::mutex>(m_dataMutex);
@@ -272,9 +280,9 @@ void Item::dataError(const uint hash, const bool deactivate)
 
 }
 
-void Item::dataReceived(const uint hash, QJsonArray data, QJsonArray timeData)
+void Item::dataReceived(const QUuid &server, const QUuid &source, QJsonArray data, QJsonArray timeData)
 {
-    if (hash != qHash(sourceId())) {
+    if (server != serverId() || source != sourceId()) {
         return;
     }
 

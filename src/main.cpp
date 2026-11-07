@@ -222,6 +222,7 @@ int main(int argc, char *argv[])
     client.setSourceList(sourceList);
     auto server = remote::Server(generator);
     server.setSourceList(sourceList);
+    server.setMeasurementServices(&measurementWorkspace, &measurementWorker);
 
     qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
     qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");

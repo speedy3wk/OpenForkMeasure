@@ -37,6 +37,15 @@ class Client : public QObject
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(QStringList generatorsList READ generatorsList NOTIFY generatorsListChanged)
     Q_PROPERTY(SharedGeneratorRemote controlledGenerator READ controlledGenerator NOTIFY controlledGeneratorChanged)
+    Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY connectionStateChanged)
+    Q_PROPERTY(QString discoveredHosts READ discoveredHosts NOTIFY discoveredHostsChanged)
+    Q_PROPERTY(QVariantMap workspaceSnapshot READ workspaceSnapshot NOTIFY workspaceSnapshotChanged)
+    Q_PROPERTY(QString peerHost READ peerHost NOTIFY connectionStateChanged)
+    Q_PROPERTY(int peerPort READ peerPort NOTIFY connectionStateChanged)
+    Q_PROPERTY(QString serverId READ serverId NOTIFY connectionStateChanged)
+    Q_PROPERTY(QVariantList hosts READ hosts NOTIFY hostsChanged)
+    Q_PROPERTY(QObject *selectedHost READ selectedHost NOTIFY selectedHostChanged)
 
     const static int TIMER_INTERVAL = 250;
 
@@ -44,6 +53,7 @@ public:
     explicit Client(Settings *settings, QObject *parent = nullptr);
     ~Client();
     void setSourceList(const std::shared_ptr<SourceList> &list);
+    void setDiscoveryEnabled(bool enabled) { m_discoveryEnabled = enabled; }
 
     bool start();
     void stop();
@@ -52,6 +62,22 @@ public:
     void setActive(bool state);
 
     Q_INVOKABLE void reset();
+    Q_INVOKABLE void connectHost(const QString &host, int port, const QString &pairingCode);
+    Q_INVOKABLE void addHost(const QString &host, int port, const QString &pairingCode);
+    Q_INVOKABLE void selectHost(QObject *host);
+    Q_INVOKABLE void removeHost(QObject *host);
+    Q_INVOKABLE QString workspaceCommand(const QString &operation, const QVariantMap &arguments);
+    Q_INVOKABLE QString exportReport(const QString &sessionId, const QUrl &directory,
+                                     const QString &language, bool recorded);
+    QString connectionState() const { return m_connectionState; }
+    QString lastError() const { return m_lastError; }
+    QString discoveredHosts() const { return m_discoveredHosts; }
+    QVariantMap workspaceSnapshot() const { return m_workspaceSnapshot; }
+    QString peerHost() const { return m_peerAddress; }
+    int peerPort() const { return m_peerPort; }
+    QString serverId() const { return m_peerId.toString(QUuid::WithoutBraces); }
+    QVariantList hosts() const;
+    QObject *selectedHost() const { return m_selectedHost; }
 
     QStringList generatorsList() const;
     Q_INVOKABLE void selectGenerator(const QString &name);
@@ -64,12 +90,19 @@ public slots:
 
 signals:
     void activeChanged();
-    void dataError(const uint hash, const bool deactivate);
-    void dataReceived(const uint hash, QJsonArray data, QJsonArray timeData);
+    void dataError(const QUuid &server, const QUuid &source, const bool deactivate);
+    void dataReceived(const QUuid &server, const QUuid &source, QJsonArray data, QJsonArray timeData);
     void newRemoteItem(const QUuid &serverId, const QUuid &sourceId, const QString &objectName,
                        const QString &host, const QUuid groupId);
     void generatorsListChanged();
     void controlledGeneratorChanged();
+    void connectionStateChanged();
+    void discoveredHostsChanged();
+    void workspaceSnapshotChanged();
+    void hostsChanged();
+    void selectedHostChanged();
+    void workspaceCommandFinished(const QString &commandId, const QVariantMap &response);
+    void reportExportFinished(const QString &requestId, const QUrl &directory, const QString &error);
 
 private slots:
     void sendRequests();
@@ -93,13 +126,13 @@ private:
 
     Network m_network;
     Settings *m_settings;
-    QThread m_thread;
     QTimer m_timer;
     std::shared_ptr<SourceList> m_sourceList;
-    QMap<unsigned int, std::pair<QHostAddress, int>> m_servers;
-    QMap<unsigned int, std::shared_ptr<Item>> m_items;
+    using SourceKey = QPair<QUuid, QUuid>;
+    QMap<QUuid, std::pair<QHostAddress, int>> m_servers;
+    QMap<SourceKey, std::shared_ptr<Item>> m_items;
 
-    QMap<unsigned int, SharedGeneratorRemote> m_generators;
+    QMap<QUuid, SharedGeneratorRemote> m_generators;
     SharedGeneratorRemote             m_controlledGenerator;
 
     std::atomic<bool> m_onRequest;
@@ -107,7 +140,32 @@ private:
     const UpdateKey READY_FOR_UPDATE = std::numeric_limits<UpdateKey>::max();
     const UpdateKey ON_UPDATE = READY_FOR_UPDATE - 1;
     std::atomic<UpdateKey> m_updateCounter;
-    QMap<unsigned int, UpdateKey> m_needUpdate;
+    QMap<SourceKey, UpdateKey> m_needUpdate;
+    QString m_connectionState = "offline";
+    QString m_lastError;
+    QString m_discoveredHosts;
+    bool m_active = false;
+    bool m_discoveryEnabled = true;
+    QString m_peerAddress;
+    QString m_pairingCode;
+    int m_peerPort = 0;
+    QUuid m_peerId;
+    quint64 m_connectionGeneration = 0;
+    QTimer m_retryTimer;
+    QTimer m_workspaceTimer;
+    QTimer m_settingsTimer;
+    int m_settingsCursor = 0;
+    QVariantMap m_workspaceSnapshot;
+    bool m_workspaceRequest = false;
+    void requestWorkspace();
+    struct ReportDownload;
+    void requestReportChunk(const std::shared_ptr<ReportDownload> &download);
+    void finishReport(const std::shared_ptr<ReportDownload> &download, const QString &error = {});
+    bool m_processingAuthenticated = false;
+    QList<Client *> m_hosts;
+    Client *m_selectedHost = nullptr;
+    Client *m_hostOwner = nullptr;
+    void setConnectionState(const QString &state, const QString &error = {});
 };
 
 } // namespace remote

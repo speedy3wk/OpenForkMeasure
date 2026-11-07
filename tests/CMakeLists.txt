@@ -262,6 +262,16 @@ target_link_libraries(tst_meterplot PRIVATE ${OPENFORKMEASURE_APP_LIBRARIES} Qt6
 add_test(NAME meterplot COMMAND tst_meterplot)
 set_tests_properties(meterplot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
+add_executable(tst_remote
+    tst_remote.cpp
+    ${OPENFORKMEASURE_METER_TEST_ABSOLUTE_SOURCES}
+)
+target_include_directories(tst_remote PRIVATE ${OPENFORKMEASURE_APP_INCLUDE_DIRECTORIES})
+target_compile_definitions(tst_remote PRIVATE ${OPENFORKMEASURE_APP_DEFINITIONS})
+target_link_libraries(tst_remote PRIVATE ${OPENFORKMEASURE_APP_LIBRARIES} Qt6::Test)
+add_test(NAME remote COMMAND tst_remote)
+set_tests_properties(remote PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+
 if(APPLE AND NOT IOS)
     add_test(NAME macosdeployment COMMAND "${CMAKE_COMMAND}"
         "-DDEPLOY_SCRIPT=${PROJECT_SOURCE_DIR}/cmake/DeployMacOSBundle.cmake"
@@ -277,7 +287,7 @@ set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter
     tst_sourcecapture tst_inputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
-    tst_meterplot
+    tst_meterplot tst_remote
 )
 foreach(test_target tst_zleveldetector tst_blockenergywriter tst_sourcecapture
         tst_sessionui tst_measurementworker tst_workerclient tst_workerinput)

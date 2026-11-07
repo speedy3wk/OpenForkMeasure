@@ -19,12 +19,14 @@
 #define REMOTE_SERVER_H
 
 #include <QObject>
+#include <QJsonArray>
 #include "network.h"
 #include "shared/source_shared.h"
 #include "source/group.h"
 
 class SourceList;
 class Generator;
+namespace soundlevel { class Workspace; class WorkerClient; }
 
 namespace remote {
 
@@ -34,6 +36,9 @@ class Server : public QObject
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(QString lastConnected READ lastConnected NOTIFY lastConnectedChanged)
     Q_PROPERTY(bool generatorEnable READ generatorEnable WRITE setGeneratorEnable NOTIFY generatorEnableChanged)
+    Q_PROPERTY(bool controlEnabled READ controlEnabled WRITE setControlEnabled NOTIFY controlEnabledChanged)
+    Q_PROPERTY(QString pairingCode READ pairingCode NOTIFY pairingCodeChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
     const static int TIMER_INTERVAL = 1000;
 
 public:
@@ -41,6 +46,8 @@ public:
     ~Server();
 
     void setSourceList(const std::shared_ptr<SourceList> &list);
+    void setMeasurementServices(soundlevel::Workspace *workspace, soundlevel::WorkerClient *worker);
+    void setReportStorageDirectory(const QString &directory) { m_reportDirectory = directory; }
 
     bool start();
     void stop();
@@ -53,11 +60,18 @@ public:
 
     bool generatorEnable() const;
     void setGeneratorEnable(bool newGeneratorEnable);
+    bool controlEnabled() const { return m_controlEnabled; }
+    void setControlEnabled(bool enabled);
+    QString pairingCode() const { return m_pairingCode; }
+    QString lastError() const { return m_error; }
 
 signals:
     void activeChanged();
     void lastConnectedChanged();
     void generatorEnableChanged();
+    void controlEnabledChanged();
+    void pairingCodeChanged();
+    void lastErrorChanged();
 
 public slots:
     void sendSouceNotify();
@@ -72,15 +86,30 @@ private:
     void sendMulticast(const QByteArray &data);
     void setLastConnected(const QString &lastConnected);
     void connectSourceList(SourceList *list, const Shared::Source &group = {});
+    QByteArray workspaceCommand(const QJsonObject &message);
+    QByteArray reportRequest(const QJsonObject &message);
+    void clearExpiredReports(bool all = false);
 
     QUuid m_uuid;
     QTimer m_timer;
     QString m_lastConnected;
-    QThread m_networkThread;
     Network m_network;
     std::shared_ptr<SourceList> m_sourceList;
     std::shared_ptr<Generator> m_generator;
     bool m_generatorEnable;
+    bool m_controlEnabled = false;
+    bool m_active = false;
+    QString m_pairingCode;
+    QString m_error;
+    soundlevel::Workspace *m_workspace = nullptr;
+    soundlevel::WorkerClient *m_worker = nullptr;
+    QSet<QString> m_observedSessions;
+    QHash<QString, QVariantMap> m_acousticChecks;
+    QHash<QUuid, QPair<QByteArray, QByteArray>> m_commandResults;
+    QList<QUuid> m_commandOrder;
+    struct ReportTransfer { QString directory; QJsonArray files; qint64 expiresAt; };
+    QHash<QUuid, ReportTransfer> m_reportTransfers;
+    QString m_reportDirectory;
 };
 
 } // namespace remote

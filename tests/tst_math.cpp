@@ -16,6 +16,8 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QTcpServer>
+#include <QTcpSocket>
 
 struct CustomRemoteValue {
     int value;
@@ -101,6 +103,9 @@ private slots:
     void calibrationInterpolatesAndClamps();
     void acousticGainAndPressureScaleShareSplConvention();
     void remoteHeaderUsesLittleEndianSize();
+    void remoteReceiverHandlesFragmentedFrames();
+    void remoteReceiverRejectsOversizedFrames();
+    void meanSquaredReturnsUnavailableForMissingData();
     void remoteMetaTypesPreserveCustomFallback();
 };
 
@@ -900,6 +905,69 @@ void MathTest::remoteHeaderUsesLittleEndianSize()
     std::memcpy(&encodedSize, header.data(), header.size());
 
     QCOMPARE(qFromLittleEndian(encodedSize), payload.size());
+}
+
+void MathTest::remoteReceiverHandlesFragmentedFrames()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    QTcpSocket client;
+    client.connectToHost(QHostAddress::LocalHost, server.serverPort());
+    QVERIFY(client.waitForConnected());
+    QTRY_VERIFY(server.hasPendingConnections());
+
+    std::unique_ptr<QTcpSocket> peer(server.nextPendingConnection());
+    remote::TCPReciever receiver(peer.get());
+    QSignalSpy received(&receiver, &remote::TCPReciever::readyRead);
+    const QByteArray payload("fragmented modern frame");
+    const auto header = remote::TCPReciever::makeHeader(payload);
+
+    QCOMPARE(client.write(header.data(), 2), qint64(2));
+    QVERIFY(client.waitForBytesWritten());
+    QTest::qWait(10);
+    QCOMPARE(received.count(), 0);
+
+    QCOMPARE(client.write(header.data() + 2, 2), qint64(2));
+    QVERIFY(client.waitForBytesWritten());
+    QCOMPARE(client.write(payload.constData(), 5), qint64(5));
+    QVERIFY(client.waitForBytesWritten());
+    QCOMPARE(client.write(payload.constData() + 5, payload.size() - 5), qint64(payload.size() - 5));
+    QVERIFY(client.waitForBytesWritten());
+
+    QTRY_COMPARE(received.count(), 1);
+    QCOMPARE(receiver.data(), payload);
+}
+
+void MathTest::remoteReceiverRejectsOversizedFrames()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    QTcpSocket client;
+    client.connectToHost(QHostAddress::LocalHost, server.serverPort());
+    QVERIFY(client.waitForConnected());
+    QTRY_VERIFY(server.hasPendingConnections());
+
+    std::unique_ptr<QTcpSocket> peer(server.nextPendingConnection());
+    remote::TCPReciever receiver(peer.get());
+    QSignalSpy rejected(&receiver, &remote::TCPReciever::frameError);
+
+    const quint32 encodedSize = qToLittleEndian<quint32>(
+        static_cast<quint32>(remote::TCPReciever::MAX_FRAME_SIZE + 1));
+    QCOMPARE(client.write(reinterpret_cast<const char *>(&encodedSize), sizeof(encodedSize)),
+             qint64(sizeof(encodedSize)));
+    QVERIFY(client.waitForBytesWritten());
+    QTRY_COMPARE(rejected.count(), 1);
+}
+
+void MathTest::meanSquaredReturnsUnavailableForMissingData()
+{
+    Abstract::Data data;
+    std::vector<Abstract::Data::FTData> bins(1);
+    bins[0].meanSquared = 0.25f;
+    data.setFrequencyDomainData(std::move(bins));
+
+    QCOMPARE(data.meanSquared(0), 0.25f);
+    QVERIFY(std::isnan(data.meanSquared(1)));
 }
 
 void MathTest::remoteMetaTypesPreserveCustomFallback()

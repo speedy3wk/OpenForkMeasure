@@ -10,12 +10,30 @@ Covered behavior:
 - RMS, peak, and rolling-window metering
 - Weighting and meter name mappings
 - Calibration CSV/TSV parsing, sorting, clamping, and interpolation
-- Remote TCP frame headers
+- Remote TCP frame headers, fragmented input and bounded payload handling
 - Qt metatype normalization for standard and custom remote values
 - Shared dropdown selection visibility and text contrast in light/dark themes,
   with string and named-role models and real mouse selection after rendering
 
 These checks are regression baselines, not a statement of DIN or IEC certification.
+
+## Remote integration
+
+The `remote` suite uses temporary identities/workspaces and loopback endpoints.
+It checks private persistent identities, certificate pins and pairing secrets,
+observer/deletion denial, separate generator permission and pending results,
+unavailable/silent live Leq, remote sample-rate-based delay, recording continuity
+across network loss, and rejection of corrupt or oversized report chunks.
+It does not open physical audio inputs or modify normal application settings.
+
+```sh
+cmake --build build --target tst_remote
+ctest --test-dir build -R '^(remote|math|meterplot|sessionui)$' --output-on-failure
+```
+
+The full 19-suite regression and the remote suite linked against bootstrapped
+OpenSSL 3.5 LTS were validated locally for the backend milestone. This does not
+replace hosted cross-platform CI or a real multi-computer LAN test.
 
 Build and run through the main CMake project:
 

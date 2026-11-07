@@ -31,6 +31,8 @@ class TCPReciever : public QObject
     static const int TIMEOUT = 10000;
 
 public:
+    static constexpr qsizetype MAX_FRAME_SIZE = 32 * 1024 * 1024;
+
     //! To run reciever in the socket's thread use setSocket after moving socket to a new thread
     explicit TCPReciever(QTcpSocket *socket = nullptr);
 
@@ -45,12 +47,12 @@ public slots:
 signals:
     void readyRead();
     void timeOut();
+    void frameError();
 
 private:
-    union {
-        qint32 value;
-        char byte[4];
-    } p_size;
+    std::array<char, 4> m_header{};
+    qsizetype m_headerSize = 0;
+    qint32 m_expectedSize = -1;
     QByteArray m_data;
     QTcpSocket *socket() const noexcept;
     QTimer m_timer;

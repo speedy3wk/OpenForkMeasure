@@ -107,6 +107,31 @@ QVariantMap Workspace::recordingRequest(const QString &sessionId)
     return request.toVariantMap();
 }
 
+bool Workspace::validateRecordingRequest(const QString &sessionId, QVariantMap &request)
+{
+    request = recordingRequest(sessionId);
+    if (request.isEmpty())
+        return false;
+    if (!m_recordingSourceResolver)
+        return fail(tr("The existing Measurement input binding is unavailable."));
+    const auto points = request.value("points").toList();
+    if (points.isEmpty())
+        return fail(tr("The recording request has no measurement points."));
+    for (const auto &value : points) {
+        const auto point = QJsonObject::fromVariantMap(value.toMap());
+        QJsonObject binding;
+        QString error;
+        if (!m_recordingSourceResolver(point.value("sourceId").toString(),
+                                       point.value("sourceSnapshot").toObject(), binding, error))
+            return fail(tr("The prepared Measurement source cannot be bound: %1").arg(error));
+        for (const auto &key : {"device", "channel", "channels", "sampleRate"}) {
+            if (!binding.contains(key) || binding.value(key) != point.value(key))
+                return fail(tr("The prepared Measurement input changed. Create a new preparation."));
+        }
+    }
+    return true;
+}
+
 QVariantMap Workspace::prepareAcousticCheck(const QString &sessionPointId, const QString &phase,
                                            double referenceDb, double frequencyHz, int durationSeconds)
 {

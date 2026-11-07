@@ -18,6 +18,7 @@
 #include "meterplot.h"
 #include "sourcelist.h"
 #include "measurement.h"//TODO: meta::measurement
+#include "remote/items/measurementitem.h"
 #include <QMetaProperty>
 
 namespace Chart {
@@ -299,7 +300,14 @@ QString MeterPlot::delayValue() const
 {
     if (auto measurement = std::dynamic_pointer_cast<Measurement>(m_source)) {
         auto delay = measurement->estimatedDelta();
+        if (!measurement->sampleRate())
+            return QString("N/A");
         return QString("%1" ).arg(delay * 1000.f / measurement->sampleRate(), 0, 'f', 1);
+    }
+    if (auto measurement = std::dynamic_pointer_cast<remote::MeasurementItem>(m_source)) {
+        if (!measurement->hasEstimatedDelay() || !measurement->sampleRate())
+            return QString("N/A");
+        return QString("%1").arg(measurement->estimatedDelta() * 1000.0 / measurement->sampleRate(), 0, 'f', 1);
     }
     return QString("N/A");
 }

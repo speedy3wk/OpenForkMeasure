@@ -186,8 +186,8 @@ switch holds the highest displayed value until reset and adds `max` to the title
 Recorded Fast/Slow maxima and recording peak estimates retain their independent
 whole-recording scope.
 
-Remote level packets carry Fast/Slow peaks separately from RMS. With older senders
-that omit peaks, Numeric Peak/Crest is unavailable instead of substituting RMS.
+Remote level packets carry Fast/Slow peaks separately from RMS. If a packet
+omits peaks, Numeric Peak/Crest is unavailable instead of substituting RMS.
 Numeric THD+N below 1% uses permille units (0.1% = 1.0 permille); invalid input is
 unavailable, not a green clearance.
 
@@ -228,6 +228,41 @@ The Level chart and Numeric Leq use the same source live-energy result in
 exponential mode. Moving-average sources retain the existing Fast-level
 snapshot integration, normalized to the observed duration during startup.
 This snapshot estimate is not a sample-continuous Leq for varying signals.
+
+## Remote host workflow
+
+The measurement host owns its existing Workspace, WorkerClient, physical inputs,
+recordings and archives. Remote clients are additional views and, with an explicit
+host grant, controllers of those same services. Received network samples are not
+used to create a second recording or measurement engine.
+
+Only the current OpenForkMeasure protocol is accepted. UDP is discovery metadata
+only; source values, workspace snapshots, commands and reports use TLS with a
+pinned host certificate and a pairing secret. There is no plaintext or legacy
+Open Sound Meter protocol fallback.
+
+Start the server in Remote settings, enter its address/port on the client and
+paste its pairing code. The host separately grants Measurements and generator
+control; these grants apply to every paired peer. Read-only peers can observe and
+export reports but cannot start/stop recordings or change generator settings.
+Deleting measurements or archives is never available remotely, including for
+controllers.
+
+Select a connected host as the Measurements context. Additional windows retain
+their host context instead of following a different host selected in the main
+window. Connection loss or closing a remote view does not stop host recording.
+Commands expose pending/error/completion state rather than treating a queued
+request as a completed operation.
+
+Report export transfers the original host-generated bundle to a client-selected
+destination, using bounded chunks and verified file hashes. Server archive paths
+are not interpreted as client-local paths, and the client does not regenerate the
+measurement evidence.
+
+This backend milestone includes observation, guarded start/stop, report transfer
+and host-scoped views. Remote preparation/check forms, complete Analysis and
+generator controls, and persistent pairing with explicit revocation are still
+being completed; this is not yet the full remote workflow.
 
 Phase range is limited to 1-360 degrees. A normalized silent impulse remains zero
 in linear mode; logarithmic silence is drawn at the chart's lower display limit.

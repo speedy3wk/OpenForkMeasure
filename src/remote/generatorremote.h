@@ -88,7 +88,7 @@ public:
     void setEventSilence(bool eventSilence);
 
 public slots:
-    void dataError(const uint hash, const bool deactivate);
+    void dataError(const QUuid &server, const QUuid &source, const bool deactivate);
 
 signals:
     void enabledChanged();

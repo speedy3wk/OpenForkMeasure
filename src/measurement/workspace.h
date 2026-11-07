@@ -76,6 +76,7 @@ public:
     Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
                                              bool confirmedUnvalidated, int shortLeqWindowMinutes = 1);
     Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
+    bool validateRecordingRequest(const QString &sessionId, QVariantMap &request);
     Q_INVOKABLE bool importRecordedSession(const QString &sessionId, const QString &directory);
     Q_INVOKABLE QVariantMap recordingTimeline(const QString &sessionId, const QString &pointId,
                                                double fromSeconds, double toSeconds, int maxBuckets);

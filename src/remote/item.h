@@ -72,8 +72,8 @@ public:
 
 public slots:
     Q_INVOKABLE void refresh();
-    void dataError(const uint hash, const bool deactivate);
-    void dataReceived(const uint hash, QJsonArray data, QJsonArray timeData);
+    void dataError(const QUuid &server, const QUuid &source, const bool deactivate);
+    void dataReceived(const QUuid &server, const QUuid &source, QJsonArray data, QJsonArray timeData);
 
 signals:
     void stateChanged();

@@ -1,0 +1,27 @@
+#ifndef REMOTE_IDENTITY_H
+#define REMOTE_IDENTITY_H
+
+#include <QSslCertificate>
+#include <QSslKey>
+
+namespace remote {
+
+struct PairingCode {
+    QByteArray fingerprint;
+    QByteArray secret;
+};
+
+class Identity
+{
+public:
+    static bool loadOrCreate(const QString &directory, QSslCertificate &certificate,
+                             QSslKey &privateKey, QString &error);
+    static QString fingerprint(const QSslCertificate &certificate);
+    static bool matchesFingerprint(const QSslCertificate &certificate, const QByteArray &fingerprint);
+    static QString createPairingCode(const QSslCertificate &certificate);
+    static bool parsePairingCode(const QString &code, PairingCode &pairing);
+};
+
+}
+
+#endif

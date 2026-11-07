@@ -154,6 +154,9 @@ ApplicationWindow {
             onNewWindowRequested: function(jobId, sessionId) {
                 applicationWindow.openMeasurementWindow(jobId, sessionId);
             }
+            onNewRemoteWindowRequested: function(host, sessionId) {
+                applicationWindow.openRemoteMeasurementWindow(host, sessionId);
+            }
             onWindowClosing: {
                 applicationWindow.soundLevelWindows = applicationWindow.soundLevelWindows.filter(
                     function(window) { return window !== soundLevelView; });
@@ -177,6 +180,20 @@ ApplicationWindow {
             console.error("Could not create the sound-level workspace window");
             return;
         }
+        soundLevelWindows = soundLevelWindows.concat([window]);
+        window.show();
+        window.raise();
+        window.requestActivate();
+    }
+
+    function openRemoteMeasurementWindow(host, sessionId) {
+        const window = soundLevelWindow.createObject(applicationWindow, {
+            remoteHostContext: host,
+            remoteSessionId: sessionId,
+            sidebarWidth: measurementPane.sidebarWidth
+        });
+        if (!window)
+            return;
         soundLevelWindows = soundLevelWindows.concat([window]);
         window.show();
         window.raise();
@@ -268,6 +285,9 @@ ApplicationWindow {
         visible: applicationWindow.measurementMode
         onNewWindowRequested: function(jobId, sessionId) {
             applicationWindow.openMeasurementWindow(jobId, sessionId);
+        }
+        onNewRemoteWindowRequested: function(host, sessionId) {
+            applicationWindow.openRemoteMeasurementWindow(host, sessionId);
         }
     }
 
