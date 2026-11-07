@@ -12,6 +12,8 @@ Covered behavior:
 - Calibration CSV/TSV parsing, sorting, clamping, and interpolation
 - Remote TCP frame headers
 - Qt metatype normalization for standard and custom remote values
+- Shared dropdown selection visibility and text contrast in light/dark themes,
+  with string and named-role models and real mouse selection after rendering
 
 These checks are regression baselines, not a statement of DIN or IEC certification.
 

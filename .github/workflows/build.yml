@@ -35,6 +35,25 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgl1-mesa-dev ninja-build
 
+      - name: Install OpenSSL
+        if: runner.os != 'Windows'
+        run: |
+          cmake -DBUILD_DIRECTORY="$RUNNER_TEMP/openssl-build" -DINSTALL_PREFIX="$RUNNER_TEMP/openssl" -P cmake/BuildOpenSSL.cmake
+          echo "OPENSSL_ROOT_DIR=$RUNNER_TEMP/openssl" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "LD_LIBRARY_PATH=$RUNNER_TEMP/openssl/lib" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install Windows OpenSSL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openssl:x64-windows
+          if ($LASTEXITCODE -ne 0) { throw "OpenSSL installation failed" }
+          $prefix = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows"
+          "OPENSSL_ROOT_DIR=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "$prefix/bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
@@ -46,7 +65,7 @@ jobs:
           cache-key-prefix: qt-split-repository-v1
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
+        run: cmake -S . -B build -G Ninja -DOPENSSL_ROOT_DIR="${{ env.OPENSSL_ROOT_DIR }}" -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
 
       - name: Build tests
         run: cmake --build build --target OpenForkMeasureTests --parallel 4
@@ -64,6 +83,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Install OpenSSL
+        run: |
+          cmake -DBUILD_DIRECTORY="$RUNNER_TEMP/openssl-build" -DINSTALL_PREFIX="$RUNNER_TEMP/openssl" -P cmake/BuildOpenSSL.cmake
+          echo "OPENSSL_ROOT_DIR=$RUNNER_TEMP/openssl" >> "$GITHUB_ENV"
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
@@ -78,7 +102,7 @@ jobs:
           xcrun --find metallib
 
       - name: Configure
-        run: cmake -S . -B build-metal -G Ninja -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
+        run: cmake -S . -B build-metal -G Ninja -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
 
       - name: Build
         run: cmake --build build-metal --parallel 4
@@ -96,6 +120,12 @@ jobs:
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgl1-mesa-dev ninja-build
 
+      - name: Install OpenSSL
+        run: |
+          cmake -DBUILD_DIRECTORY="$RUNNER_TEMP/openssl-build" -DINSTALL_PREFIX="$RUNNER_TEMP/openssl" -P cmake/BuildOpenSSL.cmake
+          echo "OPENSSL_ROOT_DIR=$RUNNER_TEMP/openssl" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/openssl/lib" >> "$GITHUB_ENV"
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
@@ -103,7 +133,7 @@ jobs:
           cache: true
 
       - name: Configure
-        run: cmake -S . -B build-sanitized -G Ninja -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_ENABLE_SANITIZERS=ON
+        run: cmake -S . -B build-sanitized -G Ninja -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_ENABLE_SANITIZERS=ON
 
       - name: Build tests
         run: cmake --build build-sanitized --target OpenForkMeasureTests --parallel 4
@@ -117,6 +147,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
+
+      - name: Install iOS OpenSSL
+        run: |
+          cmake -DBUILD_DIRECTORY="$RUNNER_TEMP/openssl-ios-build" -DINSTALL_PREFIX="$RUNNER_TEMP/openssl-ios" -DOPENSSL_TARGET=ios64-xcrun -DOPENSSL_STATIC=ON -P cmake/BuildOpenSSL.cmake
+          echo "OPENSSL_ROOT_DIR=$RUNNER_TEMP/openssl-ios" >> "$GITHUB_ENV"
 
       - name: Install Qt for iOS
         uses: jurplel/install-qt-action@v4
@@ -137,6 +172,10 @@ jobs:
         run: >-
           "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-ios -G Xcode
           -DOPENFORKMEASURE_BUILD_TESTS=OFF
+          -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"
+          -DOPENSSL_USE_STATIC_LIBS=ON
+          -DOPENSSL_INCLUDE_DIR="$OPENSSL_ROOT_DIR/include"
+          -DOPENSSL_CRYPTO_LIBRARY="$OPENSSL_ROOT_DIR/lib/libcrypto.a"
           -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
           -DCMAKE_OSX_DEPLOYMENT_TARGET=18.0
           -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO

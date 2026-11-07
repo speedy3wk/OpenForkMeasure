@@ -11,6 +11,20 @@
 
 CMake is the only supported build system. Qt 6.8 or newer is required for
 building and running the application. Qt 5 support has been removed.
+OpenSSL 3.5 or newer is required for in-process remote identity/certificate
+creation; the application does not invoke an external `openssl` executable.
+Use a currently maintained patch release. The OpenSSL license is included in
+application bundles and installed license data.
+
+Desktop Unix CI builds checksum-pinned OpenSSL 3.5 LTS sources with
+`cmake/BuildOpenSSL.cmake`; Windows installs the library through vcpkg and adds
+its runtime directory to the test environment. iOS builds a separate static
+`ios64-xcrun` library for iOS 18, passing its exact include/library paths to CMake
+so host macOS libraries cannot accidentally satisfy the cross-build.
+The bootstrap was validated locally for both macOS and iOS; the latter archive
+contains arm64 objects with `LC_BUILD_VERSION` platform IOS and minimum 18.0.
+Both the locally installed OpenSSL and the bootstrapped LTS installation resolve
+their own licenses rather than an unrelated license on the CMake search path.
 Cursor shadows use native `QtQuick.Effects.MultiEffect`; Qt5Compat is not needed.
 The Qt 6-only configuration was built and its regression suite passed with
 both Metal and OpenGL on macOS/Qt 6.12. The native cursor effect was visually

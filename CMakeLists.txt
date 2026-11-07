@@ -47,6 +47,18 @@ if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")
     list(APPEND OPENFORKMEASURE_QT_COMPONENTS OpenGL)
 endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS ${OPENFORKMEASURE_QT_COMPONENTS})
+find_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto)
+file(REAL_PATH "${OPENSSL_INCLUDE_DIR}/openssl" OPENFORKMEASURE_OPENSSL_HEADERS)
+get_filename_component(OPENFORKMEASURE_OPENSSL_PREFIX "${OPENFORKMEASURE_OPENSSL_HEADERS}" DIRECTORY)
+get_filename_component(OPENFORKMEASURE_OPENSSL_PREFIX "${OPENFORKMEASURE_OPENSSL_PREFIX}" DIRECTORY)
+unset(OPENFORKMEASURE_OPENSSL_LICENSE CACHE)
+find_file(OPENFORKMEASURE_OPENSSL_LICENSE
+    NAMES LICENSE.txt copyright LICENSE
+    HINTS "${OPENSSL_ROOT_DIR}" "${OPENFORKMEASURE_OPENSSL_PREFIX}"
+    PATH_SUFFIXES share/licenses/OpenSSL share/doc/openssl share/openssl
+    NO_DEFAULT_PATH
+    REQUIRED
+)
 qt_standard_project_setup(REQUIRES 6.8)
 
 file(GLOB_RECURSE OPENFORKMEASURE_SOURCES CONFIGURE_DEPENDS
@@ -158,6 +170,7 @@ target_link_libraries(OpenForkMeasure PRIVATE
     Qt6::QuickControls2
     Qt6::Widgets
     Qt6::Sql
+    OpenSSL::Crypto
 )
 
 if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")
@@ -170,6 +183,9 @@ if(APPLE)
         MACOSX_BUNDLE_ICON_FILE openforkmeasure.icns
     )
     target_sources(OpenForkMeasure PRIVATE icons/openforkmeasure.icns info.entitlements)
+    target_sources(OpenForkMeasure PRIVATE "${OPENFORKMEASURE_OPENSSL_LICENSE}")
+    set_source_files_properties("${OPENFORKMEASURE_OPENSSL_LICENSE}"
+        PROPERTIES MACOSX_PACKAGE_LOCATION Resources/licenses/OpenSSL)
     set_source_files_properties(icons/openforkmeasure.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 endif()
 
@@ -298,6 +314,8 @@ install(TARGETS OpenForkMeasure
     BUNDLE DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+install(FILES "${OPENFORKMEASURE_OPENSSL_LICENSE}"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/OpenForkMeasure/OpenSSL")
 
 if(UNIX AND NOT APPLE)
     install(FILES OpenForkMeasure.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

@@ -16,12 +16,21 @@ The macOS Apple Silicon OpenGL and Metal configurations are locally validated. W
 
 ## Build
 
-Requirements: CMake 3.24+, Ninja, a C++17 compiler, and Qt 6.8 or newer.
+Requirements: CMake 3.24+, Ninja, a C++17 compiler, Qt 6.8 or newer, and a
+maintained OpenSSL release (3.5 or newer) for automatic remote TLS identities.
 
 The Qt installation must include Qt Quick, Quick Controls, and Qt Quick Effects.
 With Homebrew on macOS, install the dependencies with
-`brew install cmake ninja qtbase qtdeclarative`.
+`brew install cmake ninja qtbase qtdeclarative openssl`.
 Qt 5 and the Qt5Compat module are not required or supported.
+Use `-DOPENSSL_ROOT_DIR=/path/to/openssl` for a non-system installation.
+Keep the upstream OpenSSL license with that installation; the bootstrap below
+installs it under `share/licenses/OpenSSL`. For a shared Windows installation,
+add its `bin` directory to `PATH`; for a custom Linux installation, make its
+`lib` directory available through `LD_LIBRARY_PATH` when running tests/the app.
+An iOS build requires an iOS-targeted static OpenSSL library, not the macOS
+Homebrew library. CI builds the verified OpenSSL 3.5 LTS sources using
+[`cmake/BuildOpenSSL.cmake`](cmake/BuildOpenSSL.cmake).
 
 The default macOS Metal build also requires full Xcode, not just Command Line
 Tools. Open Xcode once to complete setup, then select its developer directory
