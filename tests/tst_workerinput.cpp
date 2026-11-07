@@ -304,11 +304,15 @@ private slots:
             ids.append(spec.value("sessionId").toString());
             QVERIFY(worker.startRecording(spec));
             QTRY_COMPARE(worker.recording().value("sessionId").toString(), ids.last());
-            QCOMPARE(worker.recording().value("state").toString(), "recording");
+            QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
         }
         const auto overflow = recordingSpec("shared", points);
+        bool rejectedAtLimit = false;
+        connect(&worker, &WorkerClient::lastErrorChanged, &worker, [&] {
+            rejectedAtLimit |= worker.lastError().contains("At most four sessions and eight points");
+        });
         QVERIFY(worker.startRecording(overflow));
-        QTRY_VERIFY(worker.lastError().contains("At most four sessions and eight points"));
+        QTRY_VERIFY(rejectedAtLimit);
         QVERIFY(!QFileInfo::exists(fixture.directory.filePath("recordings/" + overflow.value("sessionId").toString())));
         for (const auto &id : ids) {
             QVERIFY(worker.stopRecording(id));
