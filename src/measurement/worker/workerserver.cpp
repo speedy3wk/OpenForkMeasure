@@ -17,6 +17,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <QSet>
+#include <algorithm>
 #include <cstring>
 #ifdef Q_OS_WIN
 #include <objbase.h>
@@ -224,7 +225,10 @@ bool WorkerServer::reply(QLocalSocket *socket, const QString &id, const QJsonObj
 {
     const auto bytes = QJsonDocument(QJsonObject{{"protocol", ProtocolVersion}, {"id", id},
                                                  {"result", result}}).toJson(QJsonDocument::Compact) + '\n';
-    if (socket->bytesToWrite() + bytes.size() > MaximumQueuedReplyBytes) {
+    // Preserve the small control-reply backpressure limit while allowing two
+    // bounded timeline snapshots. Small-reply floods cannot consume that headroom.
+    const auto queueLimit = std::max<qint64>(MaximumQueuedReplyBytes, 2 * bytes.size());
+    if (bytes.size() > MaximumReplyBytes || socket->bytesToWrite() + bytes.size() > queueLimit) {
         qWarning() << "Sound-level worker disconnected a client exceeding the reply queue limit.";
         socket->abort();
         return false;

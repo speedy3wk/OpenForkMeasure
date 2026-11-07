@@ -15,8 +15,44 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <algorithm>
 
 namespace soundlevel {
+
+QVariantMap Workspace::recordingTimeline(const QString &sessionId, const QString &pointId,
+                                        double fromSeconds, double toSeconds, int maxBuckets)
+{
+    clearError();
+    const auto session = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
+        return entry.toMap().value("id").toString() == sessionId;
+    });
+    if (!m_ready || session == m_sessions.cend() || session->toMap().value("state") != "recorded") {
+        fail(tr("Select a verified recording to view its archive."));
+        return {{"error", m_lastError}};
+    }
+    const auto evidence = session->toMap().value("recordingEvidence").toMap();
+    const auto points = evidence.value("points").toList();
+    const auto point = std::find_if(points.cbegin(), points.cend(), [&](const QVariant &entry) {
+        return entry.toMap().value("id").toString() == pointId;
+    });
+    if (point == points.cend()) {
+        fail(tr("Select a point from this verified recording."));
+        return {{"error", m_lastError}};
+    }
+    const auto digest = QByteArray::fromHex(point->toMap().value("lastDigest").toString().toLatin1());
+    if (digest.size() != 32) {
+        fail(tr("The frozen recording archive digest is invalid."));
+        return {{"error", m_lastError}};
+    }
+    QJsonArray intervals;
+    QString error;
+    if (!TimeSeriesArchive::timeline(QDir(evidence.value("directory").toString()).filePath(pointId),
+                                    fromSeconds, toSeconds, maxBuckets, intervals, error, digest)) {
+        fail(tr("Cannot read the verified timeline: %1").arg(error));
+        return {{"error", m_lastError}};
+    }
+    return {{"intervals", intervals.toVariantList()}, {"error", QString()}};
+}
 
 bool Workspace::preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,
                                           bool recorded)

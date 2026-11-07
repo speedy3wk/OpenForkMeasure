@@ -275,6 +275,62 @@ math::Leq::LiveValue Measurement::liveLeq(Weighting::Curve curve, const QString 
     return active() && levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end() ?
         it->second.livePreview(time) : math::Leq::LiveValue{};
 }
+
+QVariantMap Measurement::liveMeasurement() const
+{
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    const auto a = m_levelMeters.m_leq.find(Weighting::A);
+    const auto c = m_levelMeters.m_leq.find(Weighting::C);
+    if (!active() || m_error || levelResponse() != Meter::Exponential ||
+        a == m_levelMeters.m_leq.end() || c == m_levelMeters.m_leq.end())
+        return {{"available", false}, {"reason", tr("Observe an active Measurement with exponential Fast/Slow.")}};
+    const auto db = [](double value) -> QVariant {
+        if (value == -std::numeric_limits<double>::infinity())
+            return QString("-inf");
+        return std::isfinite(value) ? QVariant(value + math::Calibration::splOffsetDb) : QVariant();
+    };
+    const auto live = a->second.livePreview("  1 min");
+    const auto &aHistory = a->second.sampleTimeline();
+    const auto &cHistory = c->second.sampleTimeline();
+    QVariantList timeline;
+    const auto count = std::min(aHistory.size(), cHistory.size());
+    const auto beginA = aHistory.size() - count;
+    const auto beginC = cHistory.size() - count;
+    const auto stride = std::max<std::size_t>(1, (count + 359) / 360);
+    for (std::size_t begin = 0; begin < count;) {
+        auto end = begin;
+        double sumA = 0, sumC = 0;
+        bool valid = true;
+        while (end < count && end - begin < stride) {
+            const auto &av = aHistory[beginA + end];
+            const auto &cv = cHistory[beginC + end];
+            if (end > begin && av.startUtcMs != aHistory[beginA + end - 1].endUtcMs)
+                break;
+            valid &= av.valid && cv.valid && av.startUtcMs == cv.startUtcMs && av.endUtcMs == cv.endUtcMs;
+            sumA += av.meanSquare;
+            sumC += cv.meanSquare;
+            ++end;
+        }
+        const auto startMs = aHistory[beginA + begin].startUtcMs;
+        const auto endMs = aHistory[beginA + end - 1].endUtcMs;
+        const auto referenceMs = aHistory.empty() ? 0 : aHistory.front().startUtcMs;
+        timeline.append(QVariantMap{{"startSeconds", double(startMs - referenceMs) / 1000},
+            {"endSeconds", double(endMs - referenceMs) / 1000},
+            {"leqADb", valid ? db(10 * std::log10(sumA / double(end - begin))) : QVariant()},
+            {"leqCDb", valid ? db(10 * std::log10(sumC / double(end - begin))) : QVariant()},
+            {"valid", valid}, {"gapBefore", begin > 0 && startMs != aHistory[beginA + begin - 1].endUtcMs}});
+        if (timeline.size() > 360)
+            timeline.removeFirst();
+        begin = end;
+    }
+    return {{"available", true}, {"observation", true}, {"sourceId", uuid().toString(QUuid::WithoutBraces)},
+        {"sourceName", name()}, {"updatedUtc", live.sampleUtcMs > 0 ?
+            QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs) : QString()},
+        {"leqADb", db(a->second.sampleValue("  1 min"))}, {"shortLeqADb", db(a->second.sampleValue("  1 min"))},
+        {"fastADb", db(level(Weighting::A, Meter::Fast))}, {"slowADb", db(level(Weighting::A, Meter::Slow))},
+        {"fastCDb", db(level(Weighting::C, Meter::Fast))}, {"shortLeqWindowMinutes", 1},
+        {"sampleRate", sampleRate()}, {"timeline", timeline}};
+}
 float Measurement::measurementPeak() const
 {
     return m_levelMeters.m_meters.at({Weighting::Z, Meter::Slow}).peakdB();

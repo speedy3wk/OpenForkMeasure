@@ -80,7 +80,15 @@ bool RecordingSession::persist(const QString &state, const QString &error)
     manifest["state"] = state;
     manifest["updatedUtc"] = utcNow();
     manifest["error"] = error;
-    manifest["points"] = pointStatus().value("points");
+    auto points = pointStatus().value("points").toArray();
+    for (qsizetype index = 0; index < points.size(); ++index) {
+        auto point = points.at(index).toObject();
+        // The live preview is a derived cache, not durable evidence. Keep the
+        // manifest small; finalized ranges are read from committed archives.
+        point["timeline"] = QJsonArray{};
+        points[index] = point;
+    }
+    manifest["points"] = points;
     if (!writeManifest(m_directory, manifest, m_error)) {
         m_manifest["state"] = "persistence-error";
         m_manifest["error"] = m_error;
@@ -372,6 +380,7 @@ QJsonObject RecordingSession::pointStatus() const
         const auto archivedLevels = point->archive->levelMetrics(status.finished);
         for (auto it = archivedLevels.begin(); it != archivedLevels.end(); ++it)
             observation[it.key()] = it.value();
+        observation["timeline"] = point->archive->liveTimeline();
         const auto request = m_manifest.value("request").toObject();
         const bool timeZoneCaptured = request.contains("measurementTimeZone");
         const auto timeZone = QTimeZone(request.value("measurementTimeZone")

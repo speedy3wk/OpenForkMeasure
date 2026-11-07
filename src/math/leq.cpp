@@ -74,6 +74,13 @@ void Leq::addSample(float value)
         return;
 
     const auto energy = m_secondEnergy.result();
+    if (m_clockUtcMs && !m_timelinePartial) {
+        const auto end = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
+        m_timeline.push_back({end - 1000, end, energy.sumSquaredFullScale / m_sampleRate, energy.valid});
+        if (m_timeline.size() > 1800)
+            m_timeline.pop_front();
+    }
+    m_timelinePartial = false;
     if (m_clockUtcMs) {
         const auto corrected = energy.sumSquaredFullScale - m_secondBaseline - m_windowCompensation;
         const auto sum = m_windowSquaredSum + corrected;
@@ -104,6 +111,8 @@ void Leq::setSampleRate(unsigned int sampleRate)
 
 void Leq::reset()
 {
+    m_timeline.clear();
+    m_timelinePartial = false;
     m_integration.reset();
     m_secondEnergy.reset();
     m_secondSamples = 0;
@@ -160,6 +169,7 @@ void Leq::beginBlock(qint64 utcStartMs, const QTimeZone &zone)
         return;
     if (m_clockUtcMs)
         qWarning() << "Live Leq preview restarted after a clock or time-zone discontinuity.";
+    m_timelinePartial = m_secondSamples != 0;
     m_clockUtcMs = utcStartMs;
     m_clockSamples = 0;
     m_clockZone = zone;

@@ -76,6 +76,52 @@ class SoundLevelWorkspaceTest : public QObject
     Q_OBJECT
 
 private slots:
+    void displayNamesPreserveFrozenPreparationAndRequests()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        soundlevel::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        const auto id = addPreparedSession(workspace);
+        QVERIFY(!id.isEmpty());
+        const auto original = workspace.sessions().first().toMap();
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
+            return true;
+        });
+        const auto pointId = original.value("points").toList().first().toMap().value("id").toString();
+        const auto request = workspace.prepareRecording(id, {{pointId, 2.0}}, true);
+        QVERIFY(!request.isEmpty());
+        QVERIFY(workspace.renameSession(id, " New display name "));
+        QVERIFY(workspace.renameSession(id, "Final display name"));
+        const auto renamed = workspace.sessions().first().toMap();
+        QCOMPARE(renamed.value("name"), original.value("name"));
+        QCOMPARE(renamed.value("displayName").toString(), "Final display name");
+        QCOMPARE(renamed.value("points"), original.value("points"));
+        QCOMPARE(workspace.recordingRequest(id), request);
+        QVERIFY(!workspace.renameSession(id, "  "));
+        QVERIFY(!workspace.renameSession("unknown", "Other"));
+        QCOMPARE(workspace.sessions().first().toMap().value("displayName").toString(), "Final display name");
+        soundlevel::Workspace reopened(path);
+        QVERIFY(reopened.initialize());
+        QCOMPARE(reopened.sessions().first().toMap().value("displayName").toString(), "Final display name");
+        QCOMPARE(reopened.recordingRequest(id), request);
+    }
+
+    void recordingScaleUsesFrozenSourceGain()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        QVERIFY(!addPreparedSession(workspace).isEmpty());
+        const auto point = workspace.sessions().first().toMap().value("points").toList().first().toMap();
+        const auto suggestion = workspace.recordingScaleSuggestion(point.value("id").toString());
+        QCOMPARE(suggestion.value("provenance").toString(), "source-gain");
+        QCOMPARE(suggestion.value("pascalsPerFullScale").toDouble(), 200.0);
+        QCOMPARE(suggestion.value("gainDb").toDouble(), 0.0);
+        QVERIFY(workspace.recordingScaleSuggestion("unknown").isEmpty());
+    }
+
     void changingProfilesAndLocationsPreservesExistingPreparations()
     {
         QTemporaryDir directory;

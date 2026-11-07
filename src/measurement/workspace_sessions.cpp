@@ -1,5 +1,6 @@
 #include "workspace.h"
 #include "assessment.h"
+#include "math/calibration.h"
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -83,6 +84,19 @@ bool Workspace::migrateSessions()
 
 bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
 {
+    QMap<QString, QString> displayNames;
+    QSqlQuery names(m_database);
+    if (!names.exec("SELECT payload FROM events WHERE kind='session-display-name' ORDER BY sequence"))
+        return fail(tr("Cannot read measurement display names: %1").arg(names.lastError().text()));
+    while (names.next()) {
+        QJsonObject payload;
+        if (!readObject(names.value(0), payload) || payload.value("sessionId").toString().isEmpty() ||
+            payload.value("displayName").toString().trimmed().isEmpty())
+            return fail(tr("The measurement display-name journal is damaged."));
+        displayNames.insert(payload.value("sessionId").toString(), payload.value("displayName").toString());
+    }
+    if (names.lastError().isValid())
+        return fail(tr("Cannot finish reading measurement display names: %1").arg(names.lastError().text()));
     QSqlQuery sessionsQuery(m_database);
     sessionsQuery.prepare("SELECT id,job_id,name,operator,created_utc,profile,state FROM sessions " +
                           (sessionId.isEmpty() ? QString() : QString("WHERE id=? ")) +
@@ -153,6 +167,8 @@ bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
             return false;
         sessions.append(QVariantMap{{"id", sessionsQuery.value(0)}, {"jobId", sessionsQuery.value(1)},
                                     {"name", sessionsQuery.value(2)}, {"operatorName", sessionsQuery.value(3)},
+                                    {"displayName", displayNames.value(sessionsQuery.value(0).toString(),
+                                                                      sessionsQuery.value(2).toString())},
                                     {"createdUtc", sessionsQuery.value(4)}, {"profile", profile.toVariantMap()},
                                     {"state", !recorded.isEmpty() ? QVariant("recorded") :
                                         requested ? QVariant("recording-requested") : sessionsQuery.value(6)}, {"points", points},
@@ -178,6 +194,67 @@ bool Workspace::prepareSession(const QString &jobId, const QString &name, const 
     if (!transact([&]() { return insertPreparation(jobId, name, operatorName, id); }))
         return false;
     return reload();
+}
+
+bool Workspace::renameSession(const QString &sessionId, const QString &displayName)
+{
+    clearError();
+    if (!m_ready)
+        return fail(tr("The workspace is not ready."));
+    const auto name = displayName.trimmed();
+    if (name.isEmpty() || name.size() > 200)
+        return fail(tr("Enter a measurement name containing 1-200 characters."));
+    if (!transact([&]() {
+        QSqlQuery query(m_database);
+        query.prepare("SELECT job_id FROM sessions WHERE id=?");
+        query.addBindValue(sessionId);
+        if (!query.exec() || !query.next())
+            return fail(tr("Select an existing measurement to rename."));
+        const auto jobId = query.value(0).toString();
+        query.finish();
+        return appendEvent(jobId, "session-display-name",
+                           {{"sessionId", sessionId}, {"displayName", name}});
+    }))
+        return false;
+    return reload();
+}
+
+QVariantMap Workspace::recordingScaleSuggestion(const QString &sessionPointId)
+{
+    clearError();
+    if (!m_ready) {
+        fail(tr("The workspace is not ready."));
+        return {};
+    }
+    QSqlQuery query(m_database);
+    query.prepare("SELECT snapshot FROM session_points WHERE id=?");
+    query.addBindValue(sessionPointId);
+    QJsonObject snapshot;
+    if (!query.exec() || !query.next() || !readObject(query.value(0), snapshot)) {
+        fail(tr("Cannot read the prepared measurement chain."));
+        return {};
+    }
+    const auto chain = snapshot.value("chain").toObject();
+    const auto calibration = chain.value("acousticCalibration").toObject();
+    const auto source = chain.value("sourceSnapshot").toObject();
+    double scale = 0;
+    QString provenance;
+    if (calibration.value("pascalsPerFullScale").isDouble()) {
+        scale = calibration.value("pascalsPerFullScale").toDouble();
+        provenance = "captured-calibration";
+    } else if (source.value("gain").isDouble() && std::isfinite(source.value("gain").toDouble())) {
+        scale = math::Calibration::pressureScaleFromGainDb(source.value("gain").toDouble());
+        provenance = "source-gain";
+    } else {
+        fail(tr("The prepared source has no pressure factor or finite OSM gain. Enter an external factor explicitly."));
+        return {};
+    }
+    if (!std::isfinite(scale) || scale <= 0) {
+        fail(tr("The prepared pressure factor must be finite and positive."));
+        return {};
+    }
+    return {{"pascalsPerFullScale", scale}, {"provenance", provenance},
+            {"gainDb", math::Calibration::gainDbFromPressureScale(scale)}};
 }
 
 bool Workspace::insertPreparation(const QString &jobId, const QString &name, const QString &operatorName,

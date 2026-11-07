@@ -23,6 +23,7 @@
 #include <QDateTime>
 #include <QTimeZone>
 #include <limits>
+#include <deque>
 #include "math/integration_tree.h"
 #include "measurement/dsp/energyaccumulator.h"
 
@@ -47,6 +48,12 @@ public:
 
         Budget budget(double limitDb) const;
     };
+    struct TimelineInterval {
+        qint64 startUtcMs;
+        qint64 endUtcMs;
+        double meanSquare;
+        bool valid;
+    };
 
     Leq();
 
@@ -59,6 +66,7 @@ public:
     LiveValue liveValue(const QString &time) const;
     void beginBlock(qint64 utcStartMs, const QTimeZone &zone);
     LiveValue livePreview(const QString &time) const;
+    const std::deque<TimelineInterval> &sampleTimeline() const { return m_timeline; }
 
     static qint64 halfHourStartUtcMs(qint64 utcMs, const QTimeZone &zone)
     {
@@ -92,6 +100,8 @@ private:
     double m_secondBaseline = 0;
     bool m_windowCovered = false;
     bool m_windowValid = true;
+    std::deque<TimelineInterval> m_timeline;
+    bool m_timelinePartial = false;
 
     static const std::map<std::size_t, QString> m_timeMap;
 };

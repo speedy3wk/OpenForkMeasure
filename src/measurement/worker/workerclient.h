@@ -7,6 +7,9 @@
 #include <QLocalSocket>
 #include <QTimer>
 #include <QVariantMap>
+#include <QHash>
+#include <QSet>
+#include <QQueue>
 
 namespace soundlevel {
 
@@ -19,6 +22,7 @@ class WorkerClient : public QObject
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY statusChanged)
     Q_PROPERTY(bool launchSupported READ launchSupported CONSTANT)
     Q_PROPERTY(QVariantMap recording READ recording NOTIFY recordingChanged)
+    Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged)
     Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY statusChanged)
 
 public:
@@ -32,6 +36,10 @@ public:
     QString lastUpdateUtc() const;
     bool launchSupported() const;
     QVariantMap recording() const;
+    QVariantMap recordings() const;
+    Q_INVOKABLE QVariantMap recordingFor(QString sessionId) const;
+    Q_INVOKABLE bool observeRecording(QString sessionId, QString observerId);
+    Q_INVOKABLE void releaseRecording(QString sessionId, QString observerId);
     bool recordingMayBeActive() const;
     Q_INVOKABLE bool startRecording(const QVariantMap &session);
     Q_INVOKABLE bool stopRecording(const QString &sessionId);
@@ -47,6 +55,7 @@ signals:
     void statusChanged();
     void workerLaunched(qint64 processId);
     void recordingChanged();
+    void recordingsChanged();
 
 private:
     void attemptConnection();
@@ -59,6 +68,14 @@ private:
     void clearStatus();
     void fail(const QString &message);
     bool recordingCommand(const QString &method, const QJsonObject &arguments);
+    void dispatch();
+    void publishRecording(const QString &sessionId, QVariantMap snapshot);
+    void updateObservation(const QString &sessionId);
+    void focusRecording(const QString &sessionId);
+    void clearRequests();
+    QString requestSession(const QString &method, const QJsonObject &arguments) const;
+    QString pendingCommandFor(const QString &sessionId) const;
+    bool rejectRecording(const QString &sessionId, const QString &message);
 
     QString m_directory;
     QString m_executable;
@@ -76,15 +93,25 @@ private:
     QString m_instanceId;
     QString m_pendingId;
     QString m_pendingMethod;
+    QString m_pendingSession;
     quint64 m_nextRequest = 0;
     bool m_wanted = false;
     bool m_launchIfNeeded = false;
     bool m_launched = false;
     bool m_shutdownRequested = false;
     QVariantMap m_recording;
-    QString m_watchedSession;
-    QString m_queuedMethod;
-    QJsonObject m_queuedArguments;
+    QVariantMap m_recordings;
+    QHash<QString, QSet<QString>> m_observers;
+    QHash<QString, QElapsedTimer> m_recordingAges;
+    QSet<QString> m_startedSessions;
+    QSet<QString> m_startingSessions;
+    QString m_legacySession;
+    QString m_lastPolledSession;
+    struct Command { QString method; QJsonObject arguments; };
+    QQueue<Command> m_commands;
+    QElapsedTimer m_statusAge;
+    QElapsedTimer m_pollAge;
+    bool m_lastRequestWasPoll = false;
     bool m_recordingMayBeActive = false;
 };
 

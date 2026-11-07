@@ -187,6 +187,27 @@ public:
     bool profileLevels(const QTimeZone &timeZone, QJsonObject &result, QString &error,
                        bool timeZoneCaptured = true) const;
     bool reportTimeline(QJsonObject &result, QString &error) const;
+    // Read-only finalized-archive query. Requires finite 0 <= from < to and
+    // 1..720 buckets; no negative "latest" sentinel. Empty coverage succeeds.
+    // Boundaries are clipped to the requested range. Overlapping intervals'
+    // energy is apportioned by sample duration; their peaks are conservative
+    // enclosing estimates. boundaryEstimated/timeResolutionSeconds disclose
+    // this, not a claim of sub-interval precision. Quality flags and invalid/
+    // clipped sample counters describe whole overlapping source intervals.
+    // Missing coverage is never
+    // interpolated; gapBefore/hasGap and null levels disclose quality failures.
+    // On failure rows are empty and error is set. No writer lock is acquired.
+    // A nonempty expectedDigest must be a raw 32-byte SHA-256 final chunk
+    // digest matching the verified chain, binding the query to frozen evidence.
+    // Its chain includes chunk sequence/count. Integrity is verified per query;
+    // callers do not need a separate open()/recovery pass.
+    static bool timeline(const QString &directory, double fromSeconds, double toSeconds,
+                         int maxBuckets, QJsonArray &rows, QString &error,
+                         const QByteArray &expectedDigest = {});
+    // Committed-only incremental cache: <=360 five-second buckets, covering
+    // at most the latest 30 minutes (the oldest partial bucket may be omitted).
+    // Same row schema as timeline(); never rereads chunks on status queries.
+    QJsonArray liveTimeline() const;
 
     static bool readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error);
 
@@ -197,12 +218,14 @@ private:
     bool recoverSourceStart();
     bool recoverFieldCheck();
     struct ProfileState;
+    struct TimelineState;
 
     QString m_directory;
     TimeSeriesFormat m_format;
     std::unique_ptr<QLockFile> m_lock;
     TimeSeriesRecovery m_recovery;
     mutable std::unique_ptr<ProfileState> m_profile;
+    std::unique_ptr<TimelineState> m_timeline;
     QString m_lastError;
     bool m_open = false;
     std::optional<SourceArchiveClosure> m_closure;

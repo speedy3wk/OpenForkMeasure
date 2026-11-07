@@ -66,6 +66,7 @@ private slots:
     void leqPreservesConstantLevel();
     void leqUsesEnergeticMean();
     void liveLeqStartsWithPartialSampleEnergy();
+    void displayTimelineRetainsSampleEnergyAndGaps();
     void liveLeqBudgetUsesEnergyAndRecentLevel();
     void liveLeqHalfHourRolloverExcludesEarlierEnergy();
     void rollingAndRasterLeqRemainIndependent();
@@ -136,6 +137,31 @@ void MathTest::liveLeqStartsWithPartialSampleEnergy()
     leq.reset();
     leq.addSample(0);
     QCOMPARE(leq.liveValue("  1 min").db, -std::numeric_limits<double>::infinity());
+}
+
+void MathTest::displayTimelineRetainsSampleEnergyAndGaps()
+{
+    math::Leq leq;
+    leq.setSampleRate(2);
+    const auto start = QDateTime::fromString("2026-11-07T10:00:00Z", Qt::ISODate).toMSecsSinceEpoch();
+    leq.beginBlock(start, QTimeZone::UTC);
+    leq.addSample(1);
+    QVERIFY(leq.sampleTimeline().empty());
+    leq.addSample(3);
+    QCOMPARE(leq.sampleTimeline().size(), std::size_t(1));
+    QCOMPARE(leq.sampleTimeline().front().meanSquare, 5.0);
+    QCOMPARE(leq.sampleTimeline().front().startUtcMs, start);
+    QTest::ignoreMessage(QtWarningMsg, "Live Leq preview restarted after a clock or time-zone discontinuity.");
+    leq.beginBlock(start + 5000, QTimeZone::UTC);
+    leq.addSample(0);
+    leq.addSample(std::numeric_limits<float>::quiet_NaN());
+    QVERIFY(!leq.sampleTimeline().back().valid);
+    QCOMPARE(leq.sampleTimeline().back().startUtcMs, start + 5000);
+    for (int i = 0; i < 4000; ++i)
+        leq.addSample(0.5);
+    QCOMPARE(leq.sampleTimeline().size(), std::size_t(1800));
+    leq.reset();
+    QVERIFY(leq.sampleTimeline().empty());
 }
 
 void MathTest::liveLeqBudgetUsesEnergyAndRecentLevel()

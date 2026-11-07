@@ -24,6 +24,9 @@ public:
     enum class StartResult { Started, AlreadyRunning, Failed };
     static constexpr int ProtocolVersion = 1;
     static constexpr int MaximumRequestBytes = inputprotocol::MaximumControlBytes;
+    // Eight committed point timelines may exceed the small control-request
+    // limit. Responses remain explicitly bounded independently of requests.
+    static constexpr int MaximumReplyBytes = 4 * 1024 * 1024;
 
     explicit WorkerServer(const QString &stateDirectory, QObject *parent = nullptr);
     ~WorkerServer() override;

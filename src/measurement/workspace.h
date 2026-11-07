@@ -42,6 +42,8 @@ public:
     Q_INVOKABLE bool archiveDraft(const QString &jobId);
     Q_INVOKABLE bool prepareSession(const QString &jobId, const QString &name,
                                     const QString &operatorName);
+    Q_INVOKABLE bool renameSession(const QString &sessionId, const QString &displayName);
+    Q_INVOKABLE QVariantMap recordingScaleSuggestion(const QString &sessionPointId);
     Q_INVOKABLE bool cancelPreparation(const QString &sessionId, const QString &reason);
     Q_INVOKABLE bool recordExternalPreCheck(const QString &sessionPointId,
                                            const QVariantMap &observation);
@@ -71,6 +73,8 @@ public:
                                              bool confirmedUnvalidated, int shortLeqWindowMinutes = 1);
     Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
     Q_INVOKABLE bool importRecordedSession(const QString &sessionId, const QString &directory);
+    Q_INVOKABLE QVariantMap recordingTimeline(const QString &sessionId, const QString &pointId,
+                                               double fromSeconds, double toSeconds, int maxBuckets);
     Q_INVOKABLE QVariantMap assessRecording(const QString &sessionId, const QVariantList &points, bool live);
 
 signals:

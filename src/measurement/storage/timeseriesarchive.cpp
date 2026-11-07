@@ -627,7 +627,118 @@ bool decodeFieldCheck(const QJsonObject &object, FieldCheckResult &result, const
            object == fieldCheckObject(result, format, state, startDigest, closure);
 }
 
+struct TimelineBucket
+{
+    long double first = 0, end = 0, count = 0;
+    long double aEnergy = 0, cEnergy = 0;
+    double cPeak = 0, resolution = 0;
+    bool aValid = true, cValid = true, peakValid = true;
+    bool clean = true, utcValid = true, gapBefore = false, hasGap = false;
+    bool boundaryEstimated = false;
+    quint32 quality = 0;
+    quint64 invalid = 0, clipped = 0;
+    qint64 utc = 0;
+
+    void consume(const EnergyInterval &interval, const TimeSeriesFormat &format,
+                 long double start, long double finish, bool gap = false)
+    {
+        const auto samples = finish - start;
+        const bool partial = start != interval.firstSample ||
+            finish != static_cast<long double>(interval.firstSample) + interval.sampleCount;
+        if (!count) {
+            first = end = start;
+            const long double mappedUtc = interval.utcStartMs +
+                (start - interval.firstSample) * 1000 / format.sampleRate;
+            utcValid = mappedUtc > 0 &&
+                mappedUtc < static_cast<long double>(std::numeric_limits<qint64>::max());
+            utc = utcValid ? qint64(mappedUtc) : 0;
+            gapBefore = gap || (interval.quality & EnergyInterval::GapBefore);
+        }
+        const bool missing = gap || start != end || (interval.quality & EnergyInterval::GapBefore);
+        hasGap |= missing;
+        clean &= interval.invalidSampleCount == 0 && interval.clippedSampleCount == 0 &&
+            !missing && !(interval.quality & EnergyInterval::DeviceDiscontinuity);
+        utcValid &= interval.utcStartMs > 0 && !(interval.quality & EnergyInterval::ClockUncertain);
+        aValid &= interval.a.available;
+        cValid &= interval.c.available;
+        peakValid &= interval.c.available && interval.c.interpolatedPeakAvailable;
+        const auto fraction = samples / interval.sampleCount;
+        aEnergy += interval.a.sumSquaredFullScale * fraction;
+        cEnergy += interval.c.sumSquaredFullScale * fraction;
+        cPeak = std::max(cPeak, interval.c.interpolatedPeakFullScale);
+        resolution = std::max(resolution, double(interval.sampleCount) / format.sampleRate);
+        boundaryEstimated |= partial;
+        quality |= interval.quality;
+        invalid += interval.invalidSampleCount;
+        clipped += interval.clippedSampleCount;
+        count += samples;
+        end = finish;
+    }
+
+    QJsonObject row(const TimeSeriesFormat &format) const
+    {
+        const auto db = [&](long double squared) -> QJsonValue {
+            if (squared == 0)
+                return "-inf";
+            const auto value = 10 * std::log10(double(squared)) +
+                20 * std::log10(format.pascalsPerFullScale / 20e-6);
+            return std::isfinite(value) ? QJsonValue(value) : QJsonValue(QJsonValue::Null);
+        };
+        return {{"startSeconds", double(first / format.sampleRate)},
+            {"endSeconds", double(end / format.sampleRate)},
+            {"recordedSeconds", double(count / format.sampleRate)},
+            {"startUtc", utcValid && utc > 0 ?
+                QJsonValue(QDateTime::fromMSecsSinceEpoch(utc, QTimeZone::UTC).toString(Qt::ISODateWithMs)) :
+                QJsonValue(QJsonValue::Null)},
+            {"inputClean", clean}, {"clockKnown", utcValid},
+            {"gapBefore", gapBefore}, {"hasGap", hasGap}, {"quality", int(quality)},
+            {"invalidSamples", QString::number(invalid)}, {"clippedSamples", QString::number(clipped)},
+            {"aAvailable", aValid}, {"cAvailable", cValid},
+            {"interpolatedPeakAvailable", peakValid}, {"boundaryEstimated", boundaryEstimated},
+            {"timeResolutionSeconds", resolution},
+            {"leqADb", clean && aValid ? db(aEnergy / count) : QJsonValue(QJsonValue::Null)},
+            {"leqCDb", clean && cValid ? db(cEnergy / count) : QJsonValue(QJsonValue::Null)},
+            {"lcpeakInterpolatedEstimateDb", clean && peakValid ? db(cPeak * cPeak) :
+                QJsonValue(QJsonValue::Null)}};
+    }
+};
+
 } // namespace
+
+struct TimeSeriesArchive::TimelineState
+{
+    struct Entry {
+        quint64 index;
+        TimelineBucket bucket;
+    };
+    std::deque<Entry> buckets;
+    quint64 previousEnd = 0;
+
+    void consume(const QVector<EnergyInterval> &intervals, const TimeSeriesFormat &format)
+    {
+        const quint64 width = quint64(format.sampleRate) * 5;
+        for (const auto &interval : intervals) {
+            const auto end = interval.firstSample + interval.sampleCount;
+            const auto lastIndex = (end - 1) / width;
+            const auto oldestIndex = lastIndex > 359 ? lastIndex - 359 : 0;
+            while (!buckets.empty() && buckets.front().index < oldestIndex)
+                buckets.pop_front();
+            quint64 start = std::max(interval.firstSample, oldestIndex * width);
+            bool gap = interval.firstSample != previousEnd;
+            while (start < end) {
+                const auto index = start / width;
+                // Subtraction avoids overflow at the uint64 sample frontier.
+                const auto finish = start + std::min(end - start, width - start % width);
+                if (buckets.empty() || buckets.back().index != index)
+                    buckets.push_back({index, {}});
+                buckets.back().bucket.consume(interval, format, start, finish, gap);
+                gap = false;
+                start = finish;
+            }
+            previousEnd = end;
+        }
+    }
+};
 
 struct TimeSeriesArchive::ProfileState
 {
@@ -865,6 +976,7 @@ bool TimeSeriesArchive::recover()
 {
     TimeSeriesRecovery state;
     m_profile = std::make_unique<ProfileState>();
+    m_timeline = std::make_unique<TimelineState>();
     const QDir directory(m_directory);
     const auto files = directory.entryInfoList({"*.ofmts"}, QDir::Files | QDir::Hidden, QDir::Name);
     for (const auto &file : files) {
@@ -881,6 +993,7 @@ bool TimeSeriesArchive::recover()
         if (!advance(chunk.intervals, state, error))
             return fail(error);
         m_profile->consume(chunk.intervals, m_format, QTimeZone());
+        m_timeline->consume(chunk.intervals, m_format);
         state.lastDigest = chunk.digest;
         ++state.chunkCount;
     }
@@ -973,6 +1086,7 @@ bool TimeSeriesArchive::append(const QVector<EnergyInterval> &intervals)
     ++next.chunkCount;
     m_recovery = next;
     m_profile->consume(intervals, m_format, QTimeZone(m_profile->zone));
+    m_timeline->consume(intervals, m_format);
     return true;
 }
 
@@ -1076,32 +1190,11 @@ bool TimeSeriesArchive::reportTimeline(QJsonObject &result, QString &error) cons
         quint64(std::ceil(double(m_recovery.nextSample) / m_format.sampleRate / 720)));
     const quint64 bucketSamples = bucketSeconds * m_format.sampleRate;
     QJsonArray rows;
-    quint64 bucket = 0, first = 0, end = 0, count = 0;
-    double aEnergy = 0, cEnergy = 0, cPeak = 0;
-    bool aValid = true, cValid = true, peakValid = true, clean = true, utcValid = true;
-    qint64 utc = 0;
-    const auto db = [&](double squared) -> QJsonValue {
-        if (squared == 0)
-            return "-inf";
-        const auto value = 10 * std::log10(squared) +
-            20 * std::log10(m_format.pascalsPerFullScale / 20e-6);
-        return std::isfinite(value) ? QJsonValue(value) : QJsonValue(QJsonValue::Null);
-    };
+    quint64 bucket = 0;
+    TimelineBucket aggregate;
     const auto flush = [&] {
-        if (!count)
-            return;
-        rows.append(QJsonObject{
-            {"startSeconds", double(first) / m_format.sampleRate},
-            {"endSeconds", double(end) / m_format.sampleRate},
-            {"recordedSeconds", double(count) / m_format.sampleRate},
-            {"startUtc", utcValid && utc > 0 ?
-                QJsonValue(QDateTime::fromMSecsSinceEpoch(utc, QTimeZone::UTC).toString(Qt::ISODateWithMs)) :
-                QJsonValue(QJsonValue::Null)},
-            {"inputClean", clean}, {"clockKnown", utcValid},
-            {"leqADb", clean && aValid ? db(aEnergy / count) : QJsonValue(QJsonValue::Null)},
-            {"leqCDb", clean && cValid ? db(cEnergy / count) : QJsonValue(QJsonValue::Null)},
-            {"lcpeakInterpolatedEstimateDb", clean && peakValid ? db(cPeak * cPeak) :
-                QJsonValue(QJsonValue::Null)}});
+        if (aggregate.count)
+            rows.append(aggregate.row(m_format));
     };
     for (quint64 sequence = 0; sequence < m_recovery.chunkCount; ++sequence) {
         TimeSeriesChunk chunk;
@@ -1109,36 +1202,118 @@ bool TimeSeriesArchive::reportTimeline(QJsonObject &result, QString &error) cons
             return false;
         for (const auto &interval : chunk.intervals) {
             const auto nextBucket = interval.firstSample / bucketSamples;
-            if (count && nextBucket != bucket) {
+            if (aggregate.count && nextBucket != bucket) {
                 flush();
-                count = 0;
+                aggregate = {};
             }
-            if (!count) {
+            if (!aggregate.count)
                 bucket = nextBucket;
-                first = interval.firstSample;
-                end = first;
-                utc = interval.utcStartMs;
-                aEnergy = cEnergy = cPeak = 0;
-                aValid = cValid = peakValid = clean = utcValid = true;
-            }
-            clean &= interval.invalidSampleCount == 0 && interval.clippedSampleCount == 0 &&
-                interval.firstSample == end &&
-                !(interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity));
-            utcValid &= interval.utcStartMs > 0 && !(interval.quality & EnergyInterval::ClockUncertain);
-            aValid &= interval.a.available;
-            cValid &= interval.c.available;
-            peakValid &= interval.c.available && interval.c.interpolatedPeakAvailable;
-            aEnergy += interval.a.sumSquaredFullScale;
-            cEnergy += interval.c.sumSquaredFullScale;
-            cPeak = std::max(cPeak, interval.c.interpolatedPeakFullScale);
-            count += interval.sampleCount;
-            end = interval.firstSample + interval.sampleCount;
+            aggregate.consume(interval, m_format, interval.firstSample,
+                              static_cast<long double>(interval.firstSample) + interval.sampleCount);
         }
     }
     flush();
     result = {{"bucketSeconds", double(bucketSeconds)},
               {"method", "Whole archived intervals grouped by sample position; energy-weighted Leq, maximum interpolated C peak. Not regulatory assessment windows."},
               {"rows", rows}};
+    return true;
+}
+
+QJsonArray TimeSeriesArchive::liveTimeline() const
+{
+    QJsonArray rows;
+    if (m_timeline)
+        for (const auto &entry : m_timeline->buckets)
+            rows.append(entry.bucket.row(m_format));
+    return rows;
+}
+
+bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, double toSeconds,
+                                int maxBuckets, QJsonArray &rows, QString &error,
+                                const QByteArray &expectedDigest)
+{
+    rows = {};
+    error.clear();
+    if (!std::isfinite(fromSeconds) || !std::isfinite(toSeconds) ||
+        fromSeconds < 0 || toSeconds <= fromSeconds || maxBuckets < 1 || maxBuckets > 720) {
+        error = QStringLiteral("Timeline requires finite 0 <= fromSeconds < toSeconds and 1-720 buckets.");
+        return false;
+    }
+    if (!expectedDigest.isEmpty() && expectedDigest.size() != DigestSize) {
+        error = QStringLiteral("Expected timeline digest must contain 32 raw SHA-256 bytes.");
+        return false;
+    }
+    const QDir dir(directory);
+    if (directory.isEmpty() || !dir.exists()) {
+        error = QStringLiteral("The time-series directory does not exist.");
+        return false;
+    }
+    TimeSeriesChunk initial;
+    if (!readChunk(dir.filePath(chunkName(0)), initial, error))
+        return false;
+    TimeSeriesArchive archive(directory, initial.format);
+    TimeSeriesRecovery state;
+    QVector<TimelineBucket> buckets(maxBuckets);
+    const auto frontier = static_cast<long double>(std::numeric_limits<quint64>::max());
+    const long double from = std::min(frontier, static_cast<long double>(fromSeconds) * initial.format.sampleRate);
+    const long double to = std::min(frontier, static_cast<long double>(toSeconds) * initial.format.sampleRate);
+    const long double width = (to - from) / maxBuckets;
+    const auto files = dir.entryInfoList({"*.ofmts"}, QDir::Files | QDir::Hidden, QDir::Name);
+    for (const auto &file : files) {
+        if (file.isSymLink() || file.fileName() != chunkName(state.chunkCount)) {
+            error = QStringLiteral("Unexpected, missing or linked time-series chunk: %1").arg(file.fileName());
+            return false;
+        }
+        TimeSeriesChunk chunk;
+        if (state.chunkCount == 0)
+            chunk = initial;
+        else if (!readChunk(file.absoluteFilePath(), chunk, error))
+            return false;
+        const auto previous = state.lastDigest.isEmpty() ? QByteArray(DigestSize, '\0') : state.lastDigest;
+        if (chunk.sequence != state.chunkCount || chunk.previousDigest != previous ||
+            !sameFormat(chunk.format, initial.format)) {
+            error = QStringLiteral("Time-series chain, sequence or measurement configuration does not match.");
+            return false;
+        }
+        auto previousEnd = state.nextSample;
+        if (!advance(chunk.intervals, state, error))
+            return false;
+        for (const auto &interval : chunk.intervals) {
+            const long double end = static_cast<long double>(interval.firstSample) + interval.sampleCount;
+            const auto start = std::max(from, static_cast<long double>(interval.firstSample));
+            const auto finish = std::min(to, end);
+            if (start < finish) {
+                const auto firstBucket = std::clamp(int(std::floor((start - from) / width)), 0, maxBuckets - 1);
+                for (int index = firstBucket; index < maxBuckets; ++index) {
+                    const auto left = std::max(start, from + width * index);
+                    const auto right = std::min(finish, index == maxBuckets - 1 ? to : from + width * (index + 1));
+                    if (left >= right)
+                        break;
+                    buckets[index].consume(interval, initial.format, left, right,
+                        index == firstBucket && interval.firstSample != previousEnd);
+                }
+            }
+            previousEnd = interval.firstSample + interval.sampleCount;
+        }
+        state.lastDigest = chunk.digest;
+        ++state.chunkCount;
+    }
+    archive.m_recovery = state;
+    if (!expectedDigest.isEmpty() && state.lastDigest != expectedDigest) {
+        error = QStringLiteral("Time-series archive does not match the frozen evidence digest.");
+        return false;
+    }
+    if (!archive.recoverSourceStart() || !archive.recoverClosure() || !archive.recoverFieldCheck()) {
+        error = archive.lastError();
+        return false;
+    }
+    if (!archive.m_closure) {
+        error = QStringLiteral("A finalized archive is required for a timeline.");
+        return false;
+    }
+    for (const auto &bucket : buckets)
+        if (bucket.count)
+            rows.append(bucket.row(initial.format));
     return true;
 }
 

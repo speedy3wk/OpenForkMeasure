@@ -113,6 +113,168 @@ class TimeSeriesArchiveTest : public QObject
     Q_OBJECT
 
 private slots:
+    void boundedTimelineBindsFrozenDigestAndRejectsReplacedArchive()
+    {
+        QTemporaryDir directory;
+        const auto path = QDir(directory.path()).filePath("point");
+        QByteArray frozenDigest;
+        const auto writeArchive = [&](double mean) {
+            TimeSeriesArchive archive(path, format());
+            QVERIFY(archive.open());
+            QVERIFY(archive.append({profileInterval(48000, 0, 48000, 1735689600000, mean)}));
+            SourceArchiveClosure closure;
+            closure.sourceId = QUuid::createUuid();
+            closure.sourceSnapshot = {{"name", "Frozen evidence"}};
+            closure.channelCount = 1;
+            closure.observedFrames = 48000;
+            QVERIFY(archive.finalize(closure));
+            if (frozenDigest.isEmpty())
+                frozenDigest = archive.recovery().lastDigest;
+            else
+                QVERIFY(archive.recovery().lastDigest != frozenDigest);
+        };
+        writeArchive(0.01);
+        QCOMPARE(frozenDigest.size(), 32);
+        QJsonArray rows;
+        QString error;
+        QVERIFY(TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, frozenDigest));
+        QCOMPARE(rows.size(), 1);
+        auto wrongDigest = frozenDigest;
+        wrongDigest[0] ^= 1;
+        QVERIFY(!TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, wrongDigest));
+        QVERIFY(rows.isEmpty());
+        QVERIFY(error.contains("frozen evidence digest"));
+        QVERIFY(!TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, QByteArray("bad")));
+        QVERIFY(rows.isEmpty());
+        QVERIFY(error.contains("32 raw"));
+        QVERIFY(QDir(path).removeRecursively());
+        writeArchive(0.09);
+        QVERIFY(!TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, frozenDigest));
+        QVERIFY(rows.isEmpty());
+        QVERIFY(error.contains("frozen evidence digest"));
+        // The replacement is independently valid, but not the imported evidence.
+        QVERIFY(TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error));
+        QCOMPARE(rows.size(), 1);
+    }
+
+    void boundedTimelineReadsFinalizedEnergyAndEnclosingPeaks()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        auto quiet = profileInterval(48000, 0, 48000, 1735689600000, 0.01);
+        auto loud = profileInterval(48000, 48000, 3 * 48000, 1735689600000, 0.09);
+        quiet.c.interpolatedPeakAvailable = loud.c.interpolatedPeakAvailable = true;
+        quiet.c.interpolatedPeakFullScale = 0.3;
+        loud.c.interpolatedPeakFullScale = 0.8;
+        loud.c.peakFullScale = 0.8;
+        QVERIFY(archive.append({quiet, loud}));
+        QJsonArray rows;
+        QString error;
+        QVERIFY(!TimeSeriesArchive::timeline(directory.path(), 0, 4, 1, rows, error));
+        QVERIFY(rows.isEmpty());
+        QVERIFY(!error.isEmpty());
+        SourceArchiveClosure closure;
+        closure.sourceId = QUuid::createUuid();
+        closure.sourceSnapshot = {{"name", "Bounded timeline"}};
+        closure.channelCount = 1;
+        closure.observedFrames = 4 * 48000;
+        QVERIFY(archive.finalize(closure));
+        QJsonObject reportBefore, reportAfter;
+        QVERIFY(archive.reportTimeline(reportBefore, error));
+        // A read-only range query also works while the finalized writer owns its lock.
+        QVERIFY2(TimeSeriesArchive::timeline(directory.path(), 0, 4, 1, rows, error), qPrintable(error));
+        QCOMPARE(rows.size(), 1);
+        const auto row = rows.first().toObject();
+        const auto scale = 20 * std::log10(2.0 / 20e-6);
+        QVERIFY(std::abs(row.value("leqADb").toDouble() - (10 * std::log10(0.07) + scale)) < 1e-10);
+        QVERIFY(std::abs(row.value("lcpeakInterpolatedEstimateDb").toDouble() -
+                         (20 * std::log10(0.8) + scale)) < 1e-10);
+        QVERIFY(!row.value("boundaryEstimated").toBool());
+        QVERIFY(TimeSeriesArchive::timeline(directory.path(), 0.5, 3.5, 2, rows, error));
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows.first().toObject().value("startSeconds").toDouble(), 0.5);
+        QCOMPARE(rows.last().toObject().value("endSeconds").toDouble(), 3.5);
+        QVERIFY(rows.first().toObject().value("boundaryEstimated").toBool());
+        QVERIFY(rows.last().toObject().value("boundaryEstimated").toBool());
+        QVERIFY(TimeSeriesArchive::timeline(directory.path(), 10, 20, 720, rows, error));
+        QVERIFY(rows.isEmpty());
+        QVERIFY(error.isEmpty());
+        QVERIFY(archive.reportTimeline(reportAfter, error));
+        QCOMPARE(reportAfter, reportBefore);
+        for (const auto &range : {std::pair<double, double>{-1, 1}, {0, -1}, {1, 1},
+                                  {0, std::numeric_limits<double>::infinity()},
+                                  {std::numeric_limits<double>::quiet_NaN(), 1}}) {
+            rows.append(QJsonObject{});
+            QVERIFY(!TimeSeriesArchive::timeline(directory.path(), range.first, range.second, 1, rows, error));
+            QVERIFY(rows.isEmpty());
+            QVERIFY(!error.isEmpty());
+        }
+        for (const auto limit : {0, 721})
+            QVERIFY(!TimeSeriesArchive::timeline(directory.path(), 0, 4, limit, rows, error));
+        QVERIFY(TimeSeriesArchive::timeline(directory.path(), 1e100, 1e101, 1, rows, error));
+        QVERIFY(rows.isEmpty());
+        rewrite(chunkPath(directory.path()), [](QByteArray &bytes) { bytes[120] ^= 1; });
+        QVERIFY(!TimeSeriesArchive::timeline(directory.path(), 0, 4, 2, rows, error));
+        QVERIFY(rows.isEmpty());
+    }
+
+    void liveTimelineIsBoundedCommittedAndGapAware()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        QVERIFY(archive.liveTimeline().isEmpty());
+        QVector<EnergyInterval> intervals;
+        for (quint64 second = 0; second < 1810; ++second) {
+            if (second == 1801)
+                continue;
+            auto value = profileInterval(48000, second * 48000, 48000, 1735689600000,
+                                         second % 2 ? 0.09 : 0.01);
+            value.c.interpolatedPeakAvailable = true;
+            value.c.interpolatedPeakFullScale = 0.3;
+            if (second == 1802)
+                value.quality = EnergyInterval::GapBefore;
+            if (second == 1795)
+                value.quality = EnergyInterval::ClockUncertain;
+            if (second >= 1802) {
+                value.a = {};
+                value.c = {};
+            }
+            intervals.append(value);
+        }
+        QVERIFY(archive.append(intervals));
+        const auto rows = archive.liveTimeline();
+        QCOMPARE(rows.size(), 360);
+        QCOMPARE(rows.first().toObject().value("startSeconds").toDouble(), 10.0);
+        QCOMPARE(rows.last().toObject().value("endSeconds").toDouble(), 1810.0);
+        const auto gap = rows.at(358).toObject();
+        QVERIFY(gap.value("hasGap").toBool());
+        QVERIFY(!gap.value("inputClean").toBool());
+        QVERIFY(gap.value("leqADb").isNull());
+        QCOMPARE(gap.value("recordedSeconds").toDouble(), 4.0);
+        const auto uncertain = rows.at(357).toObject();
+        QVERIFY(!uncertain.value("clockKnown").toBool());
+        QVERIFY(uncertain.value("leqADb").isDouble());
+        QVERIFY(!archive.append({interval(0)}));
+        QCOMPARE(archive.liveTimeline(), rows);
+        SourceArchiveClosure closure;
+        closure.sourceId = QUuid::createUuid();
+        closure.sourceSnapshot = {{"name", "Gap timeline"}};
+        closure.channelCount = 1;
+        closure.observedFrames = 1810 * 48000;
+        closure.droppedFrames = 48000;
+        closure.rejectedBlocks = 1;
+        QVERIFY(archive.finalize(closure));
+        QJsonArray range;
+        QString error;
+        QVERIFY2(TimeSeriesArchive::timeline(directory.path(), 1800, 1810, 2, range, error), qPrintable(error));
+        QCOMPARE(range.size(), 2);
+        QCOMPARE(range.first().toObject(), gap);
+        QVERIFY(QFile::remove(chunkPath(directory.path())));
+        QCOMPARE(archive.liveTimeline(), rows); // Status is independent of archive rereads.
+    }
+
     void reportTimelineUsesEnergyAndPreservesMissingData()
     {
         QTemporaryDir directory;
@@ -160,6 +322,9 @@ private slots:
         QVERIFY(!uncertain.value("clockKnown").toBool());
         QVERIFY(uncertain.value("startUtc").isNull());
         QVERIFY(uncertain.value("leqADb").isDouble());
+        QJsonArray bounded;
+        QVERIFY(TimeSeriesArchive::timeline(directory.path(), 0, 30, 3, bounded, error));
+        QCOMPARE(bounded, rows);
     }
 
     void profileHostClockIsCoherentWithoutNominalSampleNanosecondEquality()

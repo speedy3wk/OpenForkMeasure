@@ -107,6 +107,7 @@ public:
     float referenceLevel() const override;
     float sampleLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
+    Q_INVOKABLE QVariantMap liveMeasurement() const;
 
     float measurementPeak() const;
     float referencePeak() const;
