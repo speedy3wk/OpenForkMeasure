@@ -196,6 +196,72 @@ private slots:
         QVERIFY(client.recordingMayBeActive());
     }
 
+    void aPendingStartIsRegisteredBeforeItsFirstStatusPoll_data()
+    {
+        QTest::addColumn<bool>("queued");
+        QTest::newRow("immediate-start") << false;
+        QTest::newRow("queued-start") << true;
+    }
+
+    void aPendingStartIsRegisteredBeforeItsFirstStatusPoll()
+    {
+        QFETCH(bool, queued);
+        QTemporaryDir directory;
+        QLocalServer fake;
+        const auto sessionId = QUuid::createUuid().toString();
+        const auto blocking = QUuid::createUuid().toString();
+        const auto unknown = QUuid::createUuid().toString();
+        QJsonObject heldRequest;
+        QLocalSocket *peer = nullptr;
+        bool registered = false;
+        QStringList sessionMethods;
+        QStringList errors;
+        QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
+            const auto method = request.value("method").toString();
+            const auto id = method == "session-start"
+                ? request.value("session").toObject().value("sessionId").toString()
+                : request.value("sessionId").toString();
+            if (id == blocking) {
+                peer = socket;
+                heldRequest = request;
+                return;
+            }
+            if (id == sessionId)
+                sessionMethods.append(method);
+            if (method == "session-start")
+                registered = true;
+            if (id == unknown || !registered) {
+                socket->write(QJsonDocument(QJsonObject{
+                    {"protocol", WorkerServer::ProtocolVersion}, {"id", request.value("id")},
+                    {"error", QJsonObject{{"code", "session-not-found"}, {"message", "Unknown session"}}}
+                }).toJson(QJsonDocument::Compact) + '\n');
+            } else
+                respond(socket, request, {{"sessionId", id}, {"state", "recording"}});
+        }));
+        WorkerClient client(directory.path(), "", {});
+        connect(&client, &WorkerClient::lastErrorChanged, this, [&]() {
+            if (!client.lastError().isEmpty())
+                errors.append(client.lastError());
+        });
+        client.connectToWorker(false);
+        QTRY_COMPARE(client.connectionState(), "ready");
+        if (queued) {
+            QVERIFY(client.watchRecording(blocking));
+            QTRY_VERIFY(!heldRequest.isEmpty());
+        }
+        QTest::qWait(350);
+        QVERIFY(client.startRecording({{"sessionId", sessionId}}));
+        if (queued)
+            respond(peer, heldRequest, {{"sessionId", blocking}, {"state", "stopped"}});
+        QTRY_VERIFY(sessionMethods.contains("session-status"));
+        QCOMPARE(sessionMethods.first(), "session-start");
+        QVERIFY(errors.isEmpty());
+        QVERIFY(client.recordingFor(sessionId).value("fresh").toBool());
+        QVERIFY(client.watchRecording(unknown));
+        QTRY_VERIFY(client.recordingFor(unknown).value("lastError").toString().contains("session-not-found"));
+        QVERIFY(!errors.isEmpty());
+    }
+
     void slowPollsCannotStarveQueuedCommands()
     {
         QTemporaryDir directory;

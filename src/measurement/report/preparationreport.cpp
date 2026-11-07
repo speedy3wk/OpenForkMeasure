@@ -367,9 +367,6 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             detail += field(text("Post-minus-pre deviation (no automatic acceptance)", "Abweichung nach minus vor (keine automatische Akzeptanz)"),
                 number(afterDeviation.toDouble() - beforeDeviation.toDouble(), 2) + " dB");
         }
-        detail += "<p class=\"muted\">" + escaped(text(
-            "Checks document measured or externally declared observations. No automatic calibration pass, instrument-class certification or drift acceptance is implied.",
-            "Die Pruefungen dokumentieren erfasste oder extern angegebene Beobachtungen. Keine automatische Kalibrierfreigabe, Geraeteklassen-Zertifizierung oder Driftakzeptanz.")) + "</p>";
         if (recorded) {
             detail += "<h3>" + escaped(text("Results at this point", "Ergebnisse am Messpunkt")) + "</h3>";
             QString ruleRows;
@@ -489,8 +486,8 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         table({text("Point", "Messpunkt"), text("Sample duration", "Sampledauer"),
             text("Recorded values / limits", "Messwerte / Grenzen"), text("Checks", "Pruefungen")}, summaryRows);
     summary += "<p class=\"notice\">" + escaped(text(
-        "Results apply only to the recorded data and declared measurement locations. Missing checks remain missing. This report is not a compliance certificate.",
-        "Ergebnisse gelten nur fuer die aufgezeichneten Daten und deklarierten Messorte. Fehlende Pruefungen bleiben fehlend. Dieses Protokoll ist kein Konformitaetszertifikat.")) + "</p>";
+        "Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.",
+        "Ergebnisse gelten nur fuer die aufgezeichneten Daten und deklarierten Messorte. Pruefungen dokumentieren erfasste oder extern angegebene Beobachtungen; fehlende Pruefungen bleiben fehlend, eine Akzeptanz erfolgt nicht automatisch.")) + "</p>";
     summary += overviewChart;
     QString procedure = field(text("Scope", "Geltungsbereich"), profile.value("scope").toString()) +
         field(text("Basis / source", "Grundlage / Quelle"), profile.value("basis").toString() + "\n" + profile.value("source").toString());

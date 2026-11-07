@@ -219,10 +219,12 @@ void WorkerClient::dispatch()
         return;
     }
     if ((!m_pollAge.isValid() || m_pollAge.elapsed() >= 250) &&
-        (m_commands.isEmpty() || !m_lastRequestWasPoll)) {
+        (m_commands.isEmpty() ||
+         (!m_lastRequestWasPoll && m_commands.head().method != "session-start"))) {
         QStringList sessions;
         for (auto it = m_recordings.cbegin(); it != m_recordings.cend(); ++it) {
-            if (it.value().toMap().value("observing").toBool())
+            if (it.value().toMap().value("observing").toBool() &&
+                !m_startingSessions.contains(it.key()))
                 sessions.append(it.key());
         }
         if (!sessions.isEmpty()) {

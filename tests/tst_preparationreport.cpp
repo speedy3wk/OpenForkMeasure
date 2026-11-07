@@ -114,6 +114,8 @@ private slots:
             {"chain", QJsonObject{{"microphone", "Test mic"}, {"interface", "Test interface"},
                 {"calibrator", "Test calibrator"}, {"audienceLocation", location},
                 {"sourceSnapshot", QJsonObject{{"secretTestKey", "Not for PDF"}}}}}}}};
+        auto secondPoint = point;
+        secondPoint["id"] = "point-2";
         const QJsonObject assessment{{"status", "over-limit"}, {"points", QJsonArray{QJsonObject{
             {"id", "point-1"}, {"rules", QJsonArray{QJsonObject{{"metric", "clock30mA"},
                 {"observedDb", 100.2}, {"limitDb", 99}, {"unit", "dB(A)"}, {"status", "over-limit"}}}}}}}};
@@ -121,7 +123,7 @@ private slots:
             {"createdUtc", "2026-11-03T12:00:00.000Z"}, {"measurementDataAvailable", true},
             {"job", QJsonObject{{"name", "Event summary"}}},
             {"session", QJsonObject{{"id", "session-test"}, {"name", "Evening show"}, {"operatorName", "Operator"},
-                {"profile", profile}, {"points", QJsonArray{point}}, {"profileAssessment", assessment},
+                {"profile", profile}, {"points", QJsonArray{point, secondPoint}}, {"profileAssessment", assessment},
                 {"recordingEvidence", QJsonObject{{"startedUtc", "2026-11-03T10:00:00.000Z"},
                     {"endedUtc", "2026-11-03T10:02:00.000Z"}, {"points", QJsonArray{data}}}}}},
             {"reportTimelines", QJsonArray{QJsonObject{{"id", "point-1"}, {"available", true},
@@ -142,6 +144,8 @@ private slots:
         QVERIFY(!html.contains("secretTestKey"));
         QVERIFY(!html.contains("rawPayload"));
         QVERIFY(html.contains("fixture-sha256"));
+        QCOMPARE(html.count(language == "de" ? "Pruefungen dokumentieren erfasste" : "Checks document measured"), 1);
+        QVERIFY(!html.contains(language == "de" ? "Konformitaetszertifikat" : "compliance certificate"));
         QByteArray pdf;
         QBuffer buffer(&pdf);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
