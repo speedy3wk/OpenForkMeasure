@@ -20,7 +20,9 @@
 
 #include <QObject>
 #include <QJsonArray>
+#include <functional>
 #include "network.h"
+#include "audio/deviceinfo.h"
 #include "shared/source_shared.h"
 #include "source/group.h"
 
@@ -48,6 +50,11 @@ public:
     void setSourceList(const std::shared_ptr<SourceList> &list);
     void setMeasurementServices(soundlevel::Workspace *workspace, soundlevel::WorkerClient *worker);
     void setReportStorageDirectory(const QString &directory) { m_reportDirectory = directory; }
+    void setIdentityDirectory(const QString &directory) { if (!m_active) m_identityDirectory = directory; }
+    void setListenPort(quint16 port) { if (!m_active) m_listenPort = port; }
+    void setDeviceListProvider(std::function<audio::DeviceInfo::List()> provider) { m_deviceListProvider = std::move(provider); }
+    quint16 listenPort() const { return m_network.port(); }
+    Q_INVOKABLE bool revokePairings();
 
     bool start();
     void stop();
@@ -89,6 +96,7 @@ private:
     QByteArray workspaceCommand(const QJsonObject &message);
     QByteArray reportRequest(const QJsonObject &message);
     void clearExpiredReports(bool all = false);
+    audio::DeviceInfo::List devices() const;
 
     QUuid m_uuid;
     QTimer m_timer;
@@ -110,6 +118,9 @@ private:
     struct ReportTransfer { QString directory; QJsonArray files; qint64 expiresAt; };
     QHash<QUuid, ReportTransfer> m_reportTransfers;
     QString m_reportDirectory;
+    QString m_identityDirectory;
+    quint16 m_listenPort = Network::DEFAULT_PORT;
+    std::function<audio::DeviceInfo::List()> m_deviceListProvider;
 };
 
 } // namespace remote

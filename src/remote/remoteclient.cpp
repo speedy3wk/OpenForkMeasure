@@ -164,6 +164,69 @@ QVariantList Client::hosts() const
     return result;
 }
 
+bool Client::loadSavedHosts(const QString &directory)
+{
+    if (m_hostOwner || !m_hosts.isEmpty() || directory.isEmpty())
+        return false;
+    m_pairingDirectory = directory;
+    QByteArray contents;
+    bool exists = false;
+    QString error;
+    if (!Identity::readPrivateFile(directory, QStringLiteral("client-pairings.json"), contents, exists, error)) {
+        setConnectionState("offline", error);
+        return false;
+    }
+    if (!exists)
+        return true;
+    QJsonParseError parseError;
+    const auto document = QJsonDocument::fromJson(contents, &parseError);
+    const auto entries = document.array();
+    if (parseError.error != QJsonParseError::NoError || !document.isArray() || entries.size() > 8) {
+        setConnectionState("offline", tr("Saved remote pairings are invalid."));
+        return false;
+    }
+    QSet<QString> endpoints;
+    for (const auto &value : entries) {
+        const auto entry = value.toObject();
+        const auto host = entry.value("host").toString();
+        const auto port = entry.value("port").toInt();
+        PairingCode pairing;
+        const auto endpoint = host.toCaseFolded() + QLatin1Char(':') + QString::number(port);
+        if (!value.isObject() || host.trimmed() != host || host.isEmpty() || host.size() > 255 ||
+            port < 1 || port > 65535 || endpoints.contains(endpoint) ||
+            !Identity::parsePairingCode(entry.value("code").toString(), pairing)) {
+            setConnectionState("offline", tr("Saved remote pairings are invalid."));
+            return false;
+        }
+        endpoints.insert(endpoint);
+    }
+    for (const auto &value : entries) {
+        const auto entry = value.toObject();
+        addHost(entry.value("host").toString(), entry.value("port").toInt(), entry.value("code").toString());
+        m_hosts.last()->m_authenticatedPairing = true;
+    }
+    return true;
+}
+
+bool Client::persistHosts(Client *excluded)
+{
+    if (m_pairingDirectory.isEmpty())
+        return true;
+    QJsonArray entries;
+    for (const auto *peer : std::as_const(m_hosts)) {
+        if (peer != excluded && peer->m_authenticatedPairing)
+            entries.append(QJsonObject{{"host", peer->m_peerAddress}, {"port", peer->m_peerPort},
+                                       {"code", peer->m_pairingCode}});
+    }
+    QString error;
+    if (!Identity::savePrivateFile(m_pairingDirectory, QStringLiteral("client-pairings.json"),
+                                   QJsonDocument(entries).toJson(QJsonDocument::Compact), error)) {
+        setConnectionState("offline", error);
+        return false;
+    }
+    return true;
+}
+
 void Client::addHost(const QString &host, int port, const QString &pairingCode)
 {
     PairingCode pairing;
@@ -174,6 +237,10 @@ void Client::addHost(const QString &host, int port, const QString &pairingCode)
     }
     for (auto *peer : std::as_const(m_hosts)) {
         if (peer->m_peerAddress.compare(host.trimmed(), Qt::CaseInsensitive) == 0 && peer->m_peerPort == port) {
+            if (peer->m_authenticatedPairing && peer->m_pairingCode != pairingCode.trimmed()) {
+                setConnectionState("offline", tr("Forget the saved pairing before pairing this host again."));
+                return;
+            }
             selectHost(peer);
             peer->connectHost(host, port, pairingCode);
             return;
@@ -207,14 +274,33 @@ void Client::selectHost(QObject *host)
 void Client::removeHost(QObject *host)
 {
     auto *peer = qobject_cast<Client *>(host);
-    if (!peer || !m_hosts.removeOne(peer))
+    if (!peer || !m_hosts.contains(peer) || !persistHosts(peer))
         return;
+    m_hosts.removeOne(peer);
     if (m_selectedHost == peer)
         selectHost(m_hosts.isEmpty() ? nullptr : m_hosts.first());
     peer->stop();
     peer->reset();
     peer->deleteLater();
     emit hostsChanged();
+}
+
+void Client::disconnectHost(QObject *host)
+{
+    auto *peer = qobject_cast<Client *>(host);
+    if (peer && m_hosts.contains(peer)) {
+        peer->stop();
+        peer->reset();
+        peer->m_workspaceSnapshot.clear();
+        emit peer->workspaceSnapshotChanged();
+    }
+}
+
+void Client::reconnectHost(QObject *host)
+{
+    auto *peer = qobject_cast<Client *>(host);
+    if (peer && m_hosts.contains(peer))
+        peer->connectHost(peer->m_peerAddress, peer->m_peerPort, peer->m_pairingCode);
 }
 
 void Client::connectHost(const QString &host, int port, const QString &code)
@@ -266,7 +352,11 @@ void Client::connectHost(const QString &host, int port, const QString &code)
             }
             m_peerId = id;
             m_servers[id] = {QHostAddress(m_peerAddress), m_peerPort};
-            setConnectionState("connected");
+            m_authenticatedPairing = true;
+            if (m_hostOwner && !m_hostOwner->persistHosts())
+                setConnectionState("connected", tr("Connected, but the pairing could not be saved securely."));
+            else
+                setConnectionState("connected");
             m_processingAuthenticated = true;
             processData(QHostAddress(m_peerAddress), m_peerPort, data);
             m_processingAuthenticated = false;
@@ -350,6 +440,38 @@ QString Client::workspaceCommand(const QString &operation, const QVariantMap &ar
     const auto request = QJsonDocument(QJsonObject{{"message", "workspaceCommand"},
         {"protocolVersion", PROTOCOL_VERSION}, {"commandId", id}, {"operation", operation},
         {"arguments", QJsonObject::fromVariantMap(arguments)}}).toJson(QJsonDocument::Compact);
+    m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
+    return id;
+}
+
+QString Client::recordingTimeline(const QString &sessionId, const QString &pointId,
+                                  double fromSeconds, double toSeconds)
+{
+    if (m_connectionState != "connected" || QUuid(sessionId).isNull() || QUuid(pointId).isNull() ||
+        !std::isfinite(fromSeconds) || !std::isfinite(toSeconds) ||
+        fromSeconds < 0 || toSeconds <= fromSeconds)
+        return {};
+    const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const auto generation = m_connectionGeneration;
+    const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
+    Network::responseErrorCallbacks callbacks {context,
+        [this, generation, id, sessionId, pointId](const QByteArray &data) {
+            const auto response = QJsonDocument::fromJson(data).object();
+            if (generation != m_connectionGeneration || response.value("message") != QJsonValue("timelineResult") ||
+                response.value("protocolVersion").toInt() != PROTOCOL_VERSION ||
+                response.value("requestId").toString() != id ||
+                response.value("sessionId").toString() != sessionId || response.value("pointId").toString() != pointId ||
+                !response.value("result").isObject()) {
+                emit recordingTimelineFinished(id, {{"error", tr("Invalid timeline response.")}});
+                return;
+            }
+            emit recordingTimelineFinished(id, response.value("result").toObject().toVariantMap());
+        },
+        [this, id]() { emit recordingTimelineFinished(id, {{"error", tr("Timeline request failed.")}}); }};
+    const auto request = QJsonDocument(QJsonObject{{"message", "recordingTimeline"},
+        {"protocolVersion", PROTOCOL_VERSION}, {"requestId", id}, {"sessionId", sessionId},
+        {"pointId", pointId}, {"fromSeconds", fromSeconds}, {"toSeconds", toSeconds}})
+        .toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
     return id;
 }

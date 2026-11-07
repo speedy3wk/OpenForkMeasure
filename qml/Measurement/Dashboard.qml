@@ -9,6 +9,7 @@ Design.Pane {
     id: dashboard
     objectName: "measurementDashboard"
     property var session: null
+    property var remoteHost: null
     property bool history: false
     property bool focusMode: false
     property int pointIndex: 0
@@ -18,7 +19,14 @@ Design.Pane {
     property int nowSeconds: 0
     property var archiveTimeline: []
     property string timelineError: ""
-    readonly property var recording: session ? measurementWorker.recordings[session.id] || null : null
+    property string timelineRequestId: ""
+    property string remoteCommandId: ""
+    property string remoteCommandAction: ""
+    property bool remoteStopping: false
+    property string remoteCommandMessage: ""
+    readonly property var remoteSnapshot: remoteHost ? remoteHost.workspaceSnapshot : ({})
+    readonly property bool workerReady: remoteHost ? remoteHost.connectionState === "connected" && remoteSnapshot.workerState === "ready" : measurementWorker.connectionState === "ready"
+    readonly property var recording: session ? remoteHost ? (remoteSnapshot.recordings || {})[session.id] || null : measurementWorker.recordings[session.id] || null : null
     readonly property var points: session && session.state === "recorded" ? session.recordingEvidence.points || [] : recording ? recording.points || [] : []
     readonly property var point: session ? points[pointIndex] || {} : observation
     readonly property var preparedPoint: session && points[pointIndex] ? session.points.find(function(p) { return p.id === points[pointIndex].id; }) || null : null
@@ -27,13 +35,14 @@ Design.Pane {
         const stamp = session ? recording ? recording.lastUpdateUtc : "" : observation.updatedUtc;
         return stamp ? Math.max(0, nowSeconds - Math.floor(new Date(stamp).getTime() / 1000)) : 999;
     }
-    readonly property bool current: session ? !!recording && measurementWorker.connectionState === "ready" && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observation.available === true && ageSeconds < 5
-    readonly property var assessment: session ? session.state === "recorded" ? session.profileAssessment : recording ? measurementWorkspace.assessRecording(session.id, recording.points || [], current) : ({}) : ({})
+    readonly property bool current: session ? !!recording && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observation.available === true && ageSeconds < 5
+    readonly property var assessment: session ? session.state === "recorded" ? session.profileAssessment : recording ? remoteHost ? recording.assessment || ({}) : measurementWorkspace.assessRecording(session.id, recording.points || [], current) : ({}) : ({})
     readonly property var rules: {
         const result = (assessment.points || []).find(function(p) { return p.id === point.id; });
         return result ? result.rules || [] : [];
     }
-    readonly property real duration: Number(point.committedFrames || 0) / Math.max(1, Number(point.sampleRate || 1))
+    readonly property real duration: history ? Number(point.durationSeconds || 0) :
+                                     Number(point.committedFrames || 0) / Math.max(1, Number(point.sampleRate || 1))
     readonly property var intervals: history ? archiveTimeline : point.timeline || []
     readonly property real timelineEnd: history ? duration : intervals.length ? intervals[intervals.length - 1].endSeconds : 1
     readonly property real rangeEnd: history ? Math.max(1, timelineEnd - scrollBack.value) : Math.max(1, timelineEnd)
@@ -54,9 +63,18 @@ Design.Pane {
         }
     }
     function refreshTimeline() {
+        timelineRequestId = "";
         if (!history || !session || !point.id || duration <= 0) {
             archiveTimeline = [];
             timelineError = qsTr("No verified recording timeline available");
+            return;
+        }
+        if (remoteHost) {
+            timelineRequestId = remoteHost.recordingTimeline(session.id, point.id, rangeStart, rangeEnd);
+            if (!timelineRequestId) {
+                archiveTimeline = [];
+                timelineError = qsTr("Remote timeline is unavailable.");
+            }
             return;
         }
         const result = measurementWorkspace.recordingTimeline(session.id, point.id, rangeStart, rangeEnd, 360);
@@ -71,6 +89,34 @@ Design.Pane {
         pointIndex = 0;
         scrollBack.value = 0;
         timelineQuery.restart();
+    }
+    function updateRemoteStop() {
+        if (remoteStopping && recording && recording.fresh && recording.state !== "recording" &&
+                recording.state !== "starting") {
+            remoteStopping = false;
+            remoteCommandMessage = qsTr("Worker status: %1").arg(recording.state || qsTr("unknown"));
+        }
+    }
+    onRecordingChanged: updateRemoteStop()
+    Connections {
+        target: dashboard.remoteHost
+        function onRecordingTimelineFinished(id, result) {
+            if (id !== dashboard.timelineRequestId)
+                return;
+            dashboard.timelineRequestId = "";
+            dashboard.archiveTimeline = result.intervals || [];
+            dashboard.timelineError = result.error || "";
+        }
+        function onWorkspaceCommandFinished(id, response) {
+            if (id !== dashboard.remoteCommandId)
+                return;
+            dashboard.remoteCommandId = "";
+            dashboard.remoteStopping = dashboard.remoteCommandAction === "stopRecording" &&
+                                       (response.state === "pending" || response.state === "unknown");
+            dashboard.remoteCommandMessage = response.state === "pending" ?
+                qsTr("Waiting for worker confirmation.") : response.error || response.state;
+            dashboard.updateRemoteStop();
+        }
     }
     Component.onCompleted: refreshObservation()
     Timer {
@@ -96,7 +142,7 @@ Design.Pane {
             Layout.minimumWidth: 0
             font.bold: true
             wrapMode: Text.WordWrap
-            text: !dashboard.session ? qsTr("Live only · not recorded") : dashboard.session.state === "recorded" ? qsTr("Archive verified") : dashboard.session.state === "preparing" ? qsTr("Prepared · not recording") : !dashboard.recording || measurementWorker.connectionState !== "ready" ? qsTr("Recording state unknown · reconnect") : dashboard.recording.state === "recording" ? dashboard.current ? qsTr("Recording") : qsTr("Recording · values outdated") : dashboard.recording.state || qsTr("Awaiting capture confirmation")
+            text: !dashboard.session ? dashboard.remoteHost ? qsTr("Remote session unavailable · reconnect") : qsTr("Live only · not recorded") : dashboard.session.state === "recorded" ? qsTr("Archive verified") : dashboard.session.state === "preparing" ? qsTr("Prepared · not recording") : !dashboard.recording || !dashboard.workerReady ? qsTr("Recording state unknown · reconnect") : dashboard.recording.state === "recording" ? dashboard.current ? qsTr("Recording") : qsTr("Recording · values outdated") : dashboard.recording.state || qsTr("Awaiting capture confirmation")
             color: dashboard.current || dashboard.history ? Design.Theme.foreground : Design.Theme.secondary
             Accessible.role: Accessible.StaticText
         }
@@ -114,7 +160,9 @@ Design.Pane {
             objectName: "stopSessionRecording"
             text: qsTr("Stop recording")
             font.pixelSize: Math.min(dashboard.font.pixelSize > 0 ? dashboard.font.pixelSize : 14, 18)
-            enabled: measurementWorker.connectionState === "ready" && !!dashboard.recording && dashboard.recording.fresh === true && (dashboard.recording.state === "recording" || dashboard.recording.state === "starting" || dashboard.recording.state === "persistence-error")
+            enabled: dashboard.workerReady && !!dashboard.recording && dashboard.recording.fresh === true &&
+                     (dashboard.remoteHost ? dashboard.remoteSnapshot.controlEnabled && dashboard.recording.state === "recording" && !dashboard.remoteStopping && !dashboard.remoteCommandId :
+                      (dashboard.recording.state === "recording" || dashboard.recording.state === "starting" || dashboard.recording.state === "persistence-error"))
             visible: !!dashboard.session && dashboard.session.state === "recording-requested"
             onClicked: stop.open()
         }
@@ -142,7 +190,7 @@ Design.Pane {
             }
             RowLayout {
                 Layout.fillWidth: true
-                visible: !dashboard.session
+                visible: !dashboard.session && !dashboard.remoteHost
                 Design.ComboBox {
                     id: sourceChoice
                     Layout.fillWidth: true
@@ -183,6 +231,12 @@ Design.Pane {
                 text: dashboard.recording ? qsTr("Last update: %1").arg(Qt.formatDateTime(new Date(dashboard.recording.lastUpdateUtc), Qt.DefaultLocaleShortDate)) : ""
                 color: Design.Theme.secondary
                 wrapMode: Text.WordWrap
+            }
+            Design.Label {
+                Layout.fillWidth: true
+                visible: dashboard.remoteCommandMessage.length > 0
+                text: dashboard.remoteCommandMessage
+                wrapMode: Text.Wrap
             }
             Design.Label {
                 Layout.fillWidth: true
@@ -256,7 +310,7 @@ Design.Pane {
                 spacing: 8
                 Design.Button {
                     text: qsTr("Reconnect input")
-                    visible: !!dashboard.session && measurementWorker.connectionState !== "ready"
+                    visible: !dashboard.remoteHost && !!dashboard.session && measurementWorker.connectionState !== "ready"
                     onClicked: measurementWorker.connectToWorker(true)
                 }
                 Design.Button {
@@ -268,13 +322,24 @@ Design.Pane {
                     objectName: "importRecordedSession"
                     text: qsTr("Retry archive verification")
                     visible: !!dashboard.session && dashboard.session.state === "recording-requested" && !!dashboard.recording && (dashboard.recording.state === "stopped" || dashboard.recording.state === "incomplete")
-                    onClicked: dashboard.verificationRequested()
+                    enabled: !dashboard.remoteHost || (dashboard.remoteSnapshot.controlEnabled === true && !dashboard.remoteCommandId)
+                    onClicked: {
+                        if (!dashboard.remoteHost) {
+                            dashboard.verificationRequested();
+                        } else {
+                            dashboard.remoteCommandAction = "importRecordedSession";
+                            dashboard.remoteCommandId = dashboard.remoteHost.workspaceCommand("importRecordedSession",
+                                {sessionId: dashboard.session.id});
+                            dashboard.remoteCommandMessage = dashboard.remoteCommandId ? qsTr("Sending request…") :
+                                qsTr("Remote control is unavailable.");
+                        }
+                    }
                 }
                 Design.Button {
                     objectName: "liveRecordingReport"
                     text: qsTr("Export report")
                     visible: !!dashboard.session && dashboard.session.state === "recorded"
-                    onClicked: report.openFor(dashboard.session.id, true)
+                    onClicked: report.openFor(dashboard.session.id, true, dashboard.remoteHost)
                 }
             }
         }
@@ -294,7 +359,17 @@ Design.Pane {
             text: dashboard.session ? qsTr("Stop %1 and save its remaining level data? Other recordings continue.").arg(dashboard.session.displayName || dashboard.session.name) : ""
             wrapMode: Text.WordWrap
         }
-        onAccepted: measurementWorker.stopRecording(dashboard.session.id)
+        onAccepted: {
+            if (!dashboard.remoteHost) {
+                measurementWorker.stopRecording(dashboard.session.id);
+            } else {
+                dashboard.remoteCommandAction = "stopRecording";
+                dashboard.remoteCommandId = dashboard.remoteHost.workspaceCommand("stopRecording",
+                    {sessionId: dashboard.session.id, confirmed: true});
+                dashboard.remoteCommandMessage = dashboard.remoteCommandId ? qsTr("Sending request…") :
+                    qsTr("Remote control is unavailable.");
+            }
+        }
     }
     PreparationReport { id: report }
 }

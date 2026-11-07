@@ -1,54 +1,270 @@
-/**
- *  OSM
- *  Copyright (C) 2022  Pavel Smokotnin
-
- *  This program is free software: you can redistribute it and/or modify
- *  it under the terms of the GNU General Public License as published by
- *  the Free Software Foundation, either version 3 of the License, or
- *  (at your option) any later version.
-
- *  This program is distributed in the hope that it will be useful,
- *  but WITHOUT ANY WARRANTY; without even the implied warranty of
- *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *  GNU General Public License for more details.
-
- *  You should have received a copy of the GNU General Public License
- *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
- */
-import QtQuick 2.13
-import QtQuick.Controls 2.13
-import QtQuick.Controls.Material 2.13
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import "../Design" as Design
 
 Item {
+    id: pane
+    objectName: "remoteSourceProperties"
     property var dataObject
-
-    ColumnLayout {
-        spacing: 0
-        anchors.fill: parent
-
-        RowLayout {
-
-            Design.Button {
-                text: qsTr("Refresh")
-                onClicked: dataObject.data.refresh();
-            }
-
-            Design.Label {
-                text: dataObject.data ? dataObject.data.name : ""
-            }
-
-            Design.Label {
-                text: "@"
-            }
-
-            Design.Label {
-                text: dataObject.data ? dataObject.data.host : ""
-            }
+    readonly property var item: dataObject ? dataObject.data : null
+    readonly property var host: item ? remoteClient.hosts.find(function(peer) {
+        return peer.serverId === item.serverIdentity;
+    }) || null : null
+    readonly property var snapshot: host ? host.workspaceSnapshot : ({})
+    readonly property var source: item ? (snapshot.analysisSources || []).find(function(entry) {
+        return entry.uuid === item.sourceIdentity;
+    }) || null : null
+    readonly property var inputDevices: snapshot.inputDevices || []
+    readonly property var inputDevice: source ? inputDevices.find(function(device) {
+        return device.id === source.deviceId;
+    }) || null : null
+    readonly property var sourceOptions: source ? [{name: qsTr("None"), uuid: ""}].concat(
+        (snapshot.analysisSources || []).filter(function(candidate) {
+            return candidate.uuid !== source.uuid && candidate.selectableInput !== false;
+        })) : []
+    readonly property bool writable: !!source && !!host && host.connectionState === "connected" &&
+                                     snapshot.controlEnabled === true && !commandId
+    property string commandId: ""
+    property string message: ""
+    readonly property var controls: !source ? [] : [
+        {key: "name", label: qsTr("Name"), type: "text"},
+        {key: "color", label: qsTr("Color (#AARRGGBB)"), type: "text"},
+        {key: "active", label: qsTr("Source active"), type: "bool"}
+    ].concat(source.kind === "stored" ? [
+        {key: "gain", label: qsTr("Gain (dB, -30…30)"), type: "number"},
+        {key: "delay", label: qsTr("Delay (ms, -100…100)"), type: "number"},
+        {key: "notes", label: qsTr("Notes"), type: "text"},
+        {key: "polarity", label: qsTr("Invert polarity"), type: "bool"},
+        {key: "inverse", label: qsTr("Invert magnitude"), type: "bool"},
+        {key: "ignoreCoherence", label: qsTr("Ignore coherence"), type: "bool"}
+    ] : source.kind === "filter" ? [
+        {key: "type", label: qsTr("Filter type"), type: "choice", choices: source.types},
+        {key: "mode", label: qsTr("Transform"), type: "choice", choices: source.modes},
+        {key: "order", label: qsTr("Order"), type: "values", choices: source.orders},
+        {key: "sampleRate", label: qsTr("Sample rate"), type: "values", choices: [44100, 48000, 96000, 192000]},
+        {key: "cornerFrequency", label: qsTr("Frequency (Hz)"), type: "number"},
+        {key: "gain", label: qsTr("Gain (dB)"), type: "number"},
+        {key: "q", label: qsTr("Q"), type: "number"},
+        {key: "delay", label: qsTr("Delay (ms)"), type: "number"},
+        {key: "polarity", label: qsTr("Invert polarity"), type: "bool"},
+        {key: "autoName", label: qsTr("Automatic name"), type: "bool"},
+        {key: "store", label: qsTr("Store on host"), type: "action"}
+    ] : source.kind === "union" ? [
+        {key: "operation", label: qsTr("Operation"), type: "choice", choices: ["Summation", "Subtract", "Average", "Min", "Max", "Diff", "Apply"]},
+        {key: "type", label: qsTr("Complex behavior"), type: "choice", choices: ["Vector", "Polar", "dB", "Power"]},
+        {key: "count", label: qsTr("Source count (2…10)"), type: "number"},
+        {key: "autoName", label: qsTr("Automatic name"), type: "bool"},
+        {key: "input", label: qsTr("Input source and slot"), type: "unionInput"},
+        {key: "store", label: qsTr("Store on host"), type: "action"}
+    ] : source.kind === "windowing" ? [
+        {key: "domain", label: qsTr("Domain"), type: "choice", choices: [qsTr("Time"), qsTr("Frequency")]},
+        {key: "mode", label: qsTr("Transform"), type: "choice", choices: source.modes},
+        {key: "window", label: qsTr("Window"), type: "choice", choices: source.windows},
+        {key: "wide", label: qsTr("Width (ms)"), type: "number"},
+        {key: "offset", label: qsTr("Offset (ms)"), type: "number"},
+        {key: "minFrequency", label: qsTr("Minimum frequency (Hz)"), type: "number"},
+        {key: "maxFrequency", label: qsTr("Maximum frequency (Hz)"), type: "number"},
+        {key: "input", label: qsTr("Input source"), type: "source"},
+        {key: "store", label: qsTr("Store on host"), type: "action"}
+    ] : source.kind === "standard" ? [
+        {key: "mode", label: qsTr("Standard"), type: "choice", choices: source.modes},
+        {key: "transformMode", label: qsTr("Transform"), type: "choice", choices: source.transformModes},
+        {key: "loudness", label: qsTr("Loudness (phon)"), type: "number"},
+        {key: "sampleRate", label: qsTr("Sample rate"), type: "values", choices: [44100, 48000, 96000, 192000]}
+    ] : source.kind === "equalizer" ? [
+        {key: "mode", label: qsTr("Transform"), type: "choice", choices: source.modes},
+        {key: "size", label: qsTr("Filter count (1…32)"), type: "number"},
+        {key: "sampleRate", label: qsTr("Sample rate"), type: "values", choices: [44100, 48000, 96000, 192000]},
+        {key: "active", label: qsTr("Band active"), type: "bool", band: true},
+        {key: "name", label: qsTr("Band name"), type: "text", band: true},
+        {key: "color", label: qsTr("Band color"), type: "text", band: true},
+        {key: "autoName", label: qsTr("Band automatic name"), type: "bool", band: true},
+        {key: "type", label: qsTr("Band filter type"), type: "choice", band: true, choicesKey: "types"},
+        {key: "order", label: qsTr("Band order"), type: "values", band: true, choicesKey: "orders"},
+        {key: "cornerFrequency", label: qsTr("Band frequency (Hz)"), type: "number", band: true},
+        {key: "gain", label: qsTr("Band gain (dB)"), type: "number", band: true},
+        {key: "q", label: qsTr("Band Q"), type: "number", band: true}
+    ] : source.kind === "measurement" ? [
+        {key: "polarity", label: qsTr("Invert polarity"), type: "bool"},
+        {key: "gain", label: qsTr("Gain (dB, -90…90)"), type: "number"},
+        {key: "offset", label: qsTr("Reference offset (dB, -90…90)"), type: "number"},
+        {key: "delay", label: qsTr("Delay (samples, -96000…96000)"), type: "number"},
+        {key: "average", label: qsTr("Average count (1…100)"), type: "number"},
+        {key: "averageType", label: qsTr("Averaging"), type: "choice", choices: ["Off", "LPF", "FIFO"]},
+        {key: "levelResponse", label: qsTr("Level response"), type: "choice", choices: [qsTr("Moving average"), qsTr("Exponential")]},
+        {key: "filtersFrequency", label: qsTr("LPF frequency"), type: "choice", choices: ["0.25 Hz", "0.5 Hz", "1 Hz"]},
+        {key: "mode", label: qsTr("Transform"), type: "choice", choices: source.modes},
+        {key: "window", label: qsTr("Window"), type: "choice", choices: source.windows},
+        {key: "inputFilter", label: qsTr("Input filter"), type: "choice", choices: source.inputFilters},
+        {key: "deviceId", label: qsTr("Host input device"), type: "device"},
+        {key: "dataChanel", label: qsTr("Measurement channel"), type: "channel"},
+        {key: "referenceChanel", label: qsTr("Reference channel"), type: "channel"},
+        {key: "calibration", label: qsTr("Apply host-loaded calibration"), type: "bool"},
+        {key: "resetAverage", label: qsTr("Reset averaging"), type: "action"},
+        {key: "autoGain94", label: qsTr("Estimate gain for 94 dB"), type: "action"},
+        {key: "store", label: qsTr("Store on host"), type: "action"}
+    ] : [])
+    readonly property var selected: control.currentIndex >= 0 ? controls[control.currentIndex] : null
+    readonly property var selectedData: selected && selected.band && source ? (source.bands || [])[slot.currentIndex] || ({}) : source
+    readonly property var selectedChoices: selected && selected.choicesKey ? selectedData[selected.choicesKey] || [] : selected ? selected.choices || [] : []
+    readonly property bool available: !!selected && !!selectedData &&
+        !(selected.key === "gain" && selectedData.gainAvailable === false) &&
+        !(selected.key === "q" && selectedData.qAvailable === false) &&
+        !(selectedData.limited && ["mode", "delay", "polarity"].indexOf(selected.key) >= 0) &&
+        !(source.kind === "union" && selected.key === "type" && source.operation === 6) &&
+        !(selected.band && (slot.currentIndex < 0 || !(source.bands || []).length)) &&
+        !(selected.type === "unionInput" && slot.currentIndex < 0)
+    function syncValue() {
+        if (!selected || !source)
+            return;
+        value.text = selectedData[selected.key] === undefined ? "" : String(selectedData[selected.key]);
+        if (selected.type === "device")
+            choices.currentIndex = inputDevices.findIndex(function(device) { return device.id === source.deviceId; });
+        else if (selected.type === "source" || selected.type === "unionInput") {
+            const id = selected.type === "source" ? source.input : (source.inputs || [])[slot.currentIndex] || "";
+            choices.currentIndex = sourceOptions.findIndex(function(option) { return option.uuid === id; });
+        } else if (selected.type === "values")
+            choices.currentIndex = selectedChoices.indexOf(selectedData[selected.key]);
+        else if (selected.type === "bool")
+            choices.currentIndex = selectedData[selected.key] ? 1 : 0;
+        else
+            choices.currentIndex = Number(selectedData[selected.key] || 0);
+    }
+    Connections {
+        target: pane.host
+        function onWorkspaceCommandFinished(id, response) {
+            if (id !== pane.commandId)
+                return;
+            pane.commandId = "";
+            pane.message = response.state === "completed" ? qsTr("Host confirmed the change.") :
+                           response.error || qsTr("Result unknown; refresh the host before retrying.");
         }
-
-        RowLayout {
+    }
+    onSelectedChanged: Qt.callLater(syncValue)
+    onHostChanged: { commandId = ""; message = ""; }
+    Dialog {
+        id: confirmation
+        objectName: "remoteSourceConfirmation"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Change host source?")
+        standardButtons: Dialog.Yes | Dialog.No
+        property string field: ""
+        property var requestedValue: null
+        property int bandIndex: -1
+        Label { text: qsTr("Apply this change to the selected host source? Frozen preparations and active captures are protected."); wrapMode: Text.Wrap; width: 360 }
+        onAccepted: {
+            if (!pane.writable)
+                return;
+            const args = {sourceId: pane.item.sourceIdentity, field: field, value: requestedValue, confirmed: true};
+            if (bandIndex >= 0) args.bandIndex = bandIndex;
+            pane.commandId = pane.host.workspaceCommand("setSource", args);
+            pane.message = pane.commandId ? qsTr("Waiting for host confirmation…") : qsTr("Host is unavailable.");
+        }
+    }
+    ScrollView {
+        anchors.fill: parent
+        clip: true
+        ColumnLayout {
+            width: parent.width
+            Design.Label {
+                Layout.fillWidth: true
+                text: pane.item ? pane.item.name + " @ " + pane.item.host : ""
+            }
+            Design.Label {
+                Layout.fillWidth: true
+                text: !pane.host ? qsTr("Host unavailable") : pane.host.peerHost + ":" + pane.host.peerPort +
+                      " · " + pane.host.connectionState + (pane.snapshot.controlEnabled ? qsTr(" · control granted") : qsTr(" · read-only"))
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Design.ComboBox {
+                    id: control
+                    objectName: "remoteSourceControl"
+                    Layout.fillWidth: true
+                    model: pane.controls
+                    textRole: "label"
+                    enabled: !!pane.source
+                }
+                Design.ComboBox {
+                    id: choices
+                    objectName: "remoteSourceChoice"
+                    visible: !!pane.selected && ["choice", "values", "bool", "device", "channel", "source", "unionInput"].indexOf(pane.selected.type) >= 0
+                    enabled: pane.writable && pane.available
+                    model: !pane.selected ? [] : pane.selected.type === "bool" ? [qsTr("Off"), qsTr("On")] :
+                           pane.selected.type === "device" ? pane.inputDevices.map(function(d) { return d.name; }) :
+                           pane.selected.type === "source" || pane.selected.type === "unionInput" ? pane.sourceOptions.map(function(s) { return s.name; }) :
+                           pane.selected.type === "channel" ? (pane.inputDevice ? pane.inputDevice.channels.concat([qsTr("Loop")]) : []) :
+                           pane.selectedChoices
+                }
+                Design.ComboBox {
+                    id: slot
+                    visible: !!pane.selected && (pane.selected.type === "unionInput" || !!pane.selected.band)
+                    model: pane.source ? Array.from({length: pane.selected && pane.selected.band ?
+                        (pane.source.bands || []).length : (pane.source.count || 0)}, function(_, i) { return String(i); }) : []
+                    onCurrentIndexChanged: if (visible) pane.syncValue()
+                    Accessible.name: qsTr("Host input or equalizer band (zero-based)")
+                }
+                Design.TextField {
+                    id: value
+                    objectName: "remoteSourceValue"
+                    visible: !!pane.selected && (pane.selected.type === "number" || pane.selected.type === "text")
+                    enabled: pane.writable && pane.available
+                    Layout.preferredWidth: 140
+                }
+                Design.Button {
+                    objectName: "remoteSourceApply"
+                    text: qsTr("Apply")
+                    enabled: pane.writable && pane.available &&
+                             (pane.source.controls || []).indexOf(pane.selected.band ? "band" : pane.selected.key) >= 0 &&
+                             (!choices.visible || choices.currentIndex >= 0) &&
+                             (!value.visible || value.text.trim().length > 0)
+                    onClicked: {
+                        confirmation.field = pane.selected.key;
+                        confirmation.bandIndex = pane.selected.band ? slot.currentIndex : -1;
+                        confirmation.requestedValue = pane.selected.type === "action" ? null :
+                            pane.selected.type === "bool" ? choices.currentIndex === 1 :
+                            pane.selected.type === "device" ? pane.inputDevices[choices.currentIndex].id :
+                            pane.selected.type === "source" ? pane.sourceOptions[choices.currentIndex].uuid :
+                            pane.selected.type === "unionInput" ? {index: slot.currentIndex, sourceId: pane.sourceOptions[choices.currentIndex].uuid} :
+                            pane.selected.type === "values" ? pane.selectedChoices[choices.currentIndex] :
+                            pane.selected.type === "channel" || pane.selected.type === "choice" ? choices.currentIndex :
+                            pane.selected.type === "number" ? Number(value.text) : value.text;
+                        confirmation.open();
+                    }
+                }
+                Design.Button {
+                    text: qsTr("Refresh")
+                    onClicked: if (pane.item) pane.item.refresh()
+                }
+            }
+            Design.Label {
+                Layout.fillWidth: true
+                text: !pane.source ? qsTr("This host source is unavailable.") :
+                    pane.source.kind === "measurement" ?
+                    qsTr("Calibration files and archives are managed locally on the host. A loaded host calibration can be enabled here.") :
+                    qsTr("File import and export are managed locally on the host.")
+                wrapMode: Text.Wrap
+                color: Design.Theme.secondary
+            }
+            Design.Label {
+                Layout.fillWidth: true
+                visible: !!pane.selected && !pane.available
+                text: qsTr("This setting is unavailable for the current host source configuration.")
+                wrapMode: Text.Wrap
+                color: Design.Theme.secondary
+            }
+            Design.Label {
+                Layout.fillWidth: true
+                visible: !!pane.selected && (pane.selected.type === "source" || pane.selected.type === "unionInput")
+                text: qsTr("The host rejects cyclic or overly complex source links.")
+                wrapMode: Text.Wrap
+                color: Design.Theme.secondary
+            }
+            Design.Label { Layout.fillWidth: true; text: pane.message; wrapMode: Text.Wrap }
         }
     }
 }

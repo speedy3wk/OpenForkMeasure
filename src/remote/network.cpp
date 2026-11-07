@@ -63,6 +63,19 @@ bool Network::configureServer(const QSslCertificate &certificate, const QSslKey 
     return true;
 }
 
+bool Network::replaceServerSecret(const QByteArray &secret)
+{
+    if (secret.size() != 32)
+        return false;
+    m_serverSecret = secret;
+    if (m_tcpServer) {
+        const auto sockets = m_tcpServer->findChildren<QSslSocket *>();
+        for (auto *socket : sockets)
+            socket->abort();
+    }
+    return true;
+}
+
 void Network::setPeerCredentials(const QByteArray &fingerprint, const QByteArray &secret)
 {
     m_peerFingerprint = fingerprint;

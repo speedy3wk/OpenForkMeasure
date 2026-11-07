@@ -90,7 +90,7 @@ class Measurement : public Abstract::Source, public Meta::Measurement
     Q_PROPERTY(Meta::Measurement::InputFilter inputFilter READ inputFilter WRITE setInputFilter NOTIFY inputFilterChanged)
 
 public:
-    explicit Measurement(QObject *parent = nullptr);
+    explicit Measurement(QObject *parent = nullptr, bool startActive = true);
     ~Measurement() override;
 
     static const unsigned int TIMER_INTERVAL = 80; //ms = 12.5 per sec

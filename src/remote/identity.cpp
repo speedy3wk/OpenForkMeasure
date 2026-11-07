@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileDevice>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QCryptographicHash>
 
@@ -238,6 +239,72 @@ bool Identity::parsePairingCode(const QString &code, PairingCode &pairing)
     pairing.fingerprint = QByteArray::fromHex(fingerprint);
     pairing.secret = secret;
     return pairing.fingerprint.size() == 32;
+}
+
+bool Identity::readPrivateFile(const QString &directory, const QString &name,
+                               QByteArray &contents, bool &exists, QString &error)
+{
+    const auto path = QDir(directory).filePath(name);
+    const QFileInfo info(path);
+    exists = info.exists() || info.isSymLink();
+    contents.clear();
+    if (!exists)
+        return true;
+    QFile file(path);
+    const auto unsafe = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
+                        QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
+    if (info.isSymLink() || !info.isFile() || info.size() > 16384 ||
+        !file.open(QIODevice::ReadOnly) || (file.permissions() & unsafe)) {
+        error = QStringLiteral("Saved remote credentials are inaccessible or have unsafe permissions.");
+        return false;
+    }
+    contents = file.readAll();
+    return true;
+}
+
+bool Identity::savePrivateFile(const QString &directory, const QString &name,
+                               const QByteArray &contents, QString &error)
+{
+    if (!QDir().mkpath(directory) ||
+        !QFile::setPermissions(directory, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                               QFileDevice::ExeOwner) ||
+        QFileInfo(QDir(directory).filePath(name)).isSymLink() ||
+        !writePrivateFile(QDir(directory).filePath(name), contents)) {
+        error = QStringLiteral("Cannot securely save remote credentials.");
+        return false;
+    }
+    return true;
+}
+
+bool Identity::loadOrCreatePairingCode(const QString &directory, const QSslCertificate &certificate,
+                                       QString &code, QString &error)
+{
+    QByteArray contents;
+    bool exists = false;
+    if (!readPrivateFile(directory, QStringLiteral("server-pairing"), contents, exists, error))
+        return false;
+    if (!exists)
+        return rotatePairingCode(directory, certificate, code, error);
+    code = QString::fromLatin1(contents);
+    PairingCode pairing;
+    if (!parsePairingCode(code, pairing) || !matchesFingerprint(certificate, pairing.fingerprint)) {
+        code.clear();
+        error = QStringLiteral("Saved pairing credentials do not match the TLS identity; explicit re-pairing is required.");
+        return false;
+    }
+    return true;
+}
+
+bool Identity::rotatePairingCode(const QString &directory, const QSslCertificate &certificate,
+                                 QString &code, QString &error)
+{
+    const auto replacement = createPairingCode(certificate);
+    PairingCode pairing;
+    if (!parsePairingCode(replacement, pairing) ||
+        !savePrivateFile(directory, QStringLiteral("server-pairing"), replacement.toLatin1(), error))
+        return false;
+    code = replacement;
+    return true;
 }
 
 }

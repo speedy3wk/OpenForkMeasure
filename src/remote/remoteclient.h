@@ -54,6 +54,7 @@ public:
     ~Client();
     void setSourceList(const std::shared_ptr<SourceList> &list);
     void setDiscoveryEnabled(bool enabled) { m_discoveryEnabled = enabled; }
+    bool loadSavedHosts(const QString &directory);
 
     bool start();
     void stop();
@@ -66,7 +67,11 @@ public:
     Q_INVOKABLE void addHost(const QString &host, int port, const QString &pairingCode);
     Q_INVOKABLE void selectHost(QObject *host);
     Q_INVOKABLE void removeHost(QObject *host);
+    Q_INVOKABLE void disconnectHost(QObject *host);
+    Q_INVOKABLE void reconnectHost(QObject *host);
     Q_INVOKABLE QString workspaceCommand(const QString &operation, const QVariantMap &arguments);
+    Q_INVOKABLE QString recordingTimeline(const QString &sessionId, const QString &pointId,
+                                          double fromSeconds, double toSeconds);
     Q_INVOKABLE QString exportReport(const QString &sessionId, const QUrl &directory,
                                      const QString &language, bool recorded);
     QString connectionState() const { return m_connectionState; }
@@ -102,6 +107,7 @@ signals:
     void hostsChanged();
     void selectedHostChanged();
     void workspaceCommandFinished(const QString &commandId, const QVariantMap &response);
+    void recordingTimelineFinished(const QString &requestId, const QVariantMap &result);
     void reportExportFinished(const QString &requestId, const QUrl &directory, const QString &error);
 
 private slots:
@@ -165,6 +171,9 @@ private:
     QList<Client *> m_hosts;
     Client *m_selectedHost = nullptr;
     Client *m_hostOwner = nullptr;
+    QString m_pairingDirectory;
+    bool m_authenticatedPairing = false;
+    bool persistHosts(Client *excluded = nullptr);
     void setConnectionState(const QString &state, const QString &error = {});
 };
 

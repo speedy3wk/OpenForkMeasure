@@ -240,17 +240,25 @@ Only the current OpenForkMeasure protocol is accepted. UDP is discovery metadata
 only; source values, workspace snapshots, commands and reports use TLS with a
 pinned host certificate and a pairing secret. There is no plaintext or legacy
 Open Sound Meter protocol fallback.
+Transport frames are bounded and uncompressed; compressed frames are rejected,
+so a forged compression-size prefix cannot trigger unbounded decompression.
 
 Start the server in Remote settings, enter its address/port on the client and
 paste its pairing code. The host separately grants Measurements and generator
 control; these grants apply to every paired peer. Read-only peers can observe and
 export reports but cannot start/stop recordings or change generator settings.
+Pairing is retained across restarts in private application storage. **Forget**
+removes a client's saved pairing; the host can explicitly revoke all clients.
+Changed certificates require deliberate re-pairing, not silent trust.
 Deleting measurements or archives is never available remotely, including for
 controllers.
 
-Select a connected host as the Measurements context. Additional windows retain
-their host context instead of following a different host selected in the main
-window. Connection loss or closing a remote view does not stop host recording.
+Select a connected host as the Measurements context, then a session in its
+sidebar. Shared Live, Preparation and History views operate on that host's
+Workspace, including preparation and guided/manual check flows.
+Additional windows retain both host and selected session instead of following
+another selection in the main window. Connection loss, revocation or closing a
+remote view does not stop host recording.
 Commands expose pending/error/completion state rather than treating a queued
 request as a completed operation.
 
@@ -259,10 +267,24 @@ destination, using bounded chunks and verified file hashes. Server archive paths
 are not interpreted as client-local paths, and the client does not regenerate the
 measurement evidence.
 
-This backend milestone includes observation, guarded start/stop, report transfer
-and host-scoped views. Remote preparation/check forms, complete Analysis and
-generator controls, and persistent pairing with explicit revocation are still
-being completed; this is not yet the full remote workflow.
+Analysis controls use host-advertised capabilities and typed property/command
+allowlists. Unsupported controls are unavailable rather than sent through a
+generic reflective interface. Calibration and archive file operations remain
+host-local. Bounded host-graph validation permits acyclic derived-source chains
+but rejects self-links and indirect cycles without changing the existing link.
+Supported source types include Measurement, Stored, Filter, Union, Windowing,
+Standard and Equalizer. Measurement settings cover gain/polarity/delay,
+FFT/averaging/windows/filters and host device/input/reference channels.
+`calibration` enables an already host-loaded calibration; it does not upload a
+client file. Source changes are blocked during capture or frozen preparation.
+
+Generator control includes enable, gain, signal, frequency, sweep, duration,
+polarity and host device/output-channel routing. Device choices come from the
+host, not the client's audio devices; channel indices are zero-based and validated
+on the host.
+Host descriptors are `{id: string, name: string, channels: string[]}`, where the
+channel strings are labels. Routing selects an advertised `deviceId` and an array
+of distinct integer `channels` indices within that device.
 
 Phase range is limited to 1-360 degrees. A normalized silent impulse remains zero
 in linear mode; logarithmic silence is drawn at the chart's lower display limit.

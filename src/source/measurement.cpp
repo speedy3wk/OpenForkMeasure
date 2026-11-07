@@ -29,7 +29,7 @@
 #include "math/bandpass.h"
 #include "math/lowpassfilter.h"
 
-Measurement::Measurement(QObject *parent) : Abstract::Source(parent), Meta::Measurement(),
+Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(parent), Meta::Measurement(),
     m_timer(nullptr), m_timerThread(nullptr),
     m_input(this),
     m_deviceId(audio::Client::defaultInputDeviceId()),
@@ -148,7 +148,8 @@ Measurement::Measurement(QObject *parent) : Abstract::Source(parent), Meta::Meas
     connect(this, &Measurement::inputFilterChanged, this, resetWeightedLevels, Qt::DirectConnection);
 
     m_timerThread.start();
-    this->setActive(true);
+    if (startActive)
+        this->setActive(true);
 }
 Measurement::~Measurement()
 {

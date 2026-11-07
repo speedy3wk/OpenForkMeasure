@@ -10,10 +10,56 @@ Item {
     id: pane
     property var job: null
     property var worker: null
+    property var measurementWorkspace: emptyWorkspace
+    property var remoteHost: null
+    property string remoteCommandId: ""
+    property string remoteAction: ""
     property string selectedSessionId: ""
+    QtObject {
+        id: emptyWorkspace
+        property bool ready: false
+        property var sessions: []
+        property string lastError: ""
+    }
     signal measurementSelected(string sessionId)
     signal liveRequested(string sessionId)
     function prepareNew() { prepareDialog.open(); }
+    function remoteCommand(action, args) {
+        if (!remoteHost || remoteCommandId)
+            return;
+        measurementWorkspace.lastError = "";
+        remoteAction = action;
+        remoteCommandId = remoteHost.workspaceCommand(action, args);
+        if (!remoteCommandId)
+            measurementWorkspace.lastError = qsTr("Remote control is unavailable.");
+    }
+    onRemoteHostChanged: remoteCommandId = ""
+    Connections {
+        target: pane.remoteHost
+        function onWorkspaceCommandFinished(id, response) {
+            if (id !== pane.remoteCommandId)
+                return;
+            pane.remoteCommandId = "";
+            if (response.state !== "completed") {
+                pane.measurementWorkspace.lastError = response.error || qsTr("Remote result is unknown; refresh before retrying.");
+                return;
+            }
+            if (pane.remoteAction === "prepareSession") {
+                const sessionId = (response.result || {}).sessionId;
+                prepareDialog.close();
+                if (sessionId)
+                    pane.measurementSelected(sessionId);
+            } else if (pane.remoteAction === "externalPreCheck" || pane.remoteAction === "externalPostCheck") {
+                checkDialog.close();
+            } else if (pane.remoteAction === "cancelPreparation") {
+                cancelDialog.close();
+            } else if (pane.remoteAction === "applyCapturedGain") {
+                const replacement = response.result || {};
+                if (replacement.id)
+                    pane.measurementSelected(replacement.id);
+            }
+        }
+    }
     readonly property color surfaceColor: pane.Material.theme === Material.Dark ? "#22242A" : "#F4F6FA"
     readonly property color surfaceBorderColor: pane.Material.theme === Material.Dark ? "#373A43" : "#E0E4EB"
     readonly property var sessions: measurementWorkspace.sessions.filter(function (session) {
@@ -359,8 +405,8 @@ Item {
                     Design.Button {
                         objectName: "prepareReport"
                         text: sessionFrame.modelData.state === "recorded" ? qsTr("Export recording evidence") : qsTr("Export preparation evidence")
-                        enabled: measurementWorkspace.ready && sessionFrame.modelData.state !== "recording-requested"
-                        onClicked: reportDialog.openFor(sessionFrame.modelData.id, sessionFrame.modelData.state === "recorded")
+                        enabled: (pane.remoteHost ? pane.remoteHost.connectionState === "connected" : measurementWorkspace.ready) && sessionFrame.modelData.state !== "recording-requested"
+                        onClicked: reportDialog.openFor(sessionFrame.modelData.id, sessionFrame.modelData.state === "recorded", pane.remoteHost)
                     }
                     Design.Button {
                         text: qsTr("Cancel preparation")
@@ -378,6 +424,8 @@ Item {
     CapturedCheck {
         id: capturedDialog
         worker: pane.worker
+        remoteHost: pane.remoteHost
+        workspaceBackend: pane.measurementWorkspace
     }
 
     Dialog {
@@ -408,6 +456,10 @@ Item {
             }
         }
         onAccepted: {
+            if (pane.remoteHost) {
+                pane.remoteCommand("applyCapturedGain", {pointId: point.id, checkId: checkId, confirmed: true});
+                return;
+            }
             const replacement = measurementWorkspace.applyCapturedGain(point.id, checkId, true);
             if (replacement.id) {
                 pane.measurementSelected(replacement.id);
@@ -423,7 +475,9 @@ Item {
     Recording {
         id: recordingDialog
         worker: pane.worker
-        onReportRequested: function(sessionId) { reportDialog.openFor(sessionId, true); }
+        workspaceBackend: pane.measurementWorkspace
+        remoteHost: pane.remoteHost
+        onReportRequested: function(sessionId) { reportDialog.openFor(sessionId, true, pane.remoteHost); }
         onRecordingStarted: function(sessionId) {
             recordingDialog.close();
             pane.liveRequested(sessionId);
@@ -478,8 +532,13 @@ Item {
                 Design.Button {
                     objectName: "confirmPreparation"
                     text: qsTr("Prepare")
-                    enabled: !!pane.job && measurementName.text.trim().length > 0 && operatorName.text.trim().length > 0
+                    enabled: !pane.remoteCommandId && !!pane.job && measurementName.text.trim().length > 0 && operatorName.text.trim().length > 0
                     onClicked: {
+                        if (pane.remoteHost) {
+                            pane.remoteCommand("prepareSession", {jobId: pane.job.id, name: measurementName.text,
+                                                                 operatorName: operatorName.text});
+                            return;
+                        }
                         if (measurementWorkspace.prepareSession(pane.job.id, measurementName.text, operatorName.text)) {
                             pane.measurementSelected(measurementWorkspace.sessions[measurementWorkspace.sessions.length - 1].id);
                             measurementName.clear();
@@ -531,6 +590,10 @@ Item {
                     text: qsTr("Cancel preparation")
                     enabled: cancellationReason.text.trim().length > 0
                     onClicked: {
+                        if (pane.remoteHost) {
+                            pane.remoteCommand("cancelPreparation", {sessionId: cancelDialog.sessionId, reason: cancellationReason.text});
+                            return;
+                        }
                         if (measurementWorkspace.cancelPreparation(cancelDialog.sessionId, cancellationReason.text)) {
                             cancellationReason.clear();
                             cancelDialog.close();
@@ -698,7 +761,7 @@ Item {
                     Design.Button {
                         objectName: "saveExternalCheck"
                         text: qsTr("Save check record")
-                        enabled: checkOperator.text.trim().length > 0 && observedUtc.text.trim().length > 0 && reference.acceptableInput && reading.acceptableInput && frequency.acceptableInput && duration.acceptableInput && stability.acceptableInput && evidence.text.trim().length > 0 && (!checkDialog.supersedesId || correctionReason.text.trim().length > 0)
+                        enabled: !pane.remoteCommandId && checkOperator.text.trim().length > 0 && observedUtc.text.trim().length > 0 && reference.acceptableInput && reading.acceptableInput && frequency.acceptableInput && duration.acceptableInput && stability.acceptableInput && evidence.text.trim().length > 0 && (!checkDialog.supersedesId || correctionReason.text.trim().length > 0)
                         onClicked: {
                             const observation = {
                                 operatorName: checkOperator.text,
@@ -713,6 +776,11 @@ Item {
                                 supersedesId: checkDialog.supersedesId,
                                 reason: correctionReason.text
                             };
+                            if (pane.remoteHost) {
+                                pane.remoteCommand(checkDialog.phase === "post" ? "externalPostCheck" : "externalPreCheck",
+                                                   {pointId: checkDialog.point.id, observation: observation});
+                                return;
+                            }
                             const saved = checkDialog.phase === "post" ?
                                 measurementWorkspace.recordExternalPostCheck(checkDialog.point.id, observation) :
                                 measurementWorkspace.recordExternalPreCheck(checkDialog.point.id, observation);

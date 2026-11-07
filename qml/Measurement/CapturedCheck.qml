@@ -12,6 +12,12 @@ Dialog {
     property var point: null
     property var preview: null
     property var worker: null
+    property var remoteHost: null
+    property var workspaceBackend: emptyWorkspace
+    readonly property var measurementWorkspace: workspaceBackend
+    QtObject { id: emptyWorkspace; property string lastError: "" }
+    property string remoteCommandId: ""
+    property string remoteAction: ""
     property string phase: "pre"
     property string operationId: ""
     property bool captureInspected: false
@@ -75,6 +81,41 @@ Dialog {
             worker.observeRecording(id, observerId);
         }
     }
+    function remoteCommand(action, args) {
+        if (!remoteHost || remoteCommandId)
+            return;
+        inspectionError = "";
+        remoteAction = action;
+        remoteCommandId = remoteHost.workspaceCommand(action, args);
+        if (!remoteCommandId)
+            inspectionError = qsTr("Remote control is unavailable.");
+    }
+    Connections {
+        target: dialog.remoteHost
+        function onWorkspaceCommandFinished(id, response) {
+            if (id !== dialog.remoteCommandId)
+                return;
+            dialog.remoteCommandId = "";
+            if (dialog.remoteAction === "captureCheck" && response.state === "pending") {
+                dialog.operationId = (response.result || {}).checkSessionId || "";
+                if (!dialog.operationId)
+                    dialog.inspectionError = qsTr("The server did not identify the check capture.");
+            } else if (dialog.remoteAction === "stopRecording" && response.state === "pending") {
+                dialog.inspectionError = qsTr("Waiting for worker confirmation.");
+            } else if (response.state !== "completed") {
+                dialog.inspectionError = response.error || qsTr("Remote result is unknown; check capture status before retrying.");
+                if (dialog.remoteAction === "inspectCapturedCheck")
+                    dialog.captureInspected = false;
+            } else if (dialog.remoteAction === "inspectCapturedCheck") {
+                const result = response.result || {};
+                dialog.preview = result.digest ? result : null;
+                dialog.inspectionError = dialog.preview ? "" : qsTr("The server could not verify the capture.");
+                confirmation.checked = false;
+            } else if (dialog.remoteAction === "recordCapturedCheck") {
+                dialog.close();
+            }
+        }
+    }
     function startPreparedCapture(request) {
         if (!request.sessionId || !worker.startRecording(request))
             return;
@@ -90,7 +131,8 @@ Dialog {
             (capture.state !== "stopped" && capture.state !== "incomplete"))
             return;
         captureInspected = true;
-        archivePath.text = capture.directory + "/" + point.id;
+        if (!remoteHost)
+            archivePath.text = capture.directory + "/" + point.id;
         observedUtc.text = capture.startedUtc;
         inspect();
     }
@@ -126,6 +168,10 @@ Dialog {
     }
 
     function inspect() {
+        if (remoteHost) {
+            remoteCommand("inspectCapturedCheck", {pointId: point.id, checkSessionId: operationId});
+            return;
+        }
         const result = phase === "post"
             ? measurementWorkspace.inspectCapturedPostCheck(point.id, archivePath.text)
             : measurementWorkspace.inspectCapturedPreCheck(point.id, archivePath.text);
@@ -173,7 +219,7 @@ Dialog {
             }
             ActionButton {
                 text: qsTr("Connect audio capture")
-                visible: dialog.worker && dialog.worker.connectionState !== "ready"
+                visible: !dialog.remoteHost && dialog.worker && dialog.worker.connectionState !== "ready"
                 enabled: dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
                 onClicked: dialog.worker.connectToWorker(true)
             }
@@ -231,8 +277,15 @@ Dialog {
                 objectName: "startAcousticCheck"
                 text: qsTr("Start automatic %1-second check").arg(duration.value)
                 visible: !dialog.captureActive && !dialog.preview
-                enabled: dialog.worker && dialog.worker.connectionState === "ready" && !dialog.captureActive
+                enabled: dialog.worker && dialog.worker.connectionState === "ready" && !dialog.captureActive &&
+                         !dialog.remoteCommandId && (!dialog.remoteHost || dialog.remoteHost.workspaceSnapshot.controlEnabled)
                 onClicked: {
+                    if (dialog.remoteHost) {
+                        dialog.remoteCommand("captureCheck", {pointId: dialog.point.id, phase: dialog.phase,
+                            referenceDb: Number(referenceDb.text), frequencyHz: Number(frequencyHz.text),
+                            durationSeconds: duration.value, confirmed: true});
+                        return;
+                    }
                     const request = measurementWorkspace.prepareAcousticCheck(dialog.point.id, dialog.phase,
                         Number(referenceDb.text), Number(frequencyHz.text), duration.value);
                     dialog.startPreparedCapture(request);
@@ -269,7 +322,7 @@ Dialog {
                 objectName: "retryCapturedInspection"
                 text: qsTr("Retry archive verification")
                 visible: !!dialog.inspectionError && !dialog.captureActive && !dialog.preview
-                enabled: archivePath.text.trim().length > 0
+                enabled: dialog.remoteHost ? !!dialog.operationId && !dialog.remoteCommandId : archivePath.text.trim().length > 0
                 onClicked: dialog.inspect()
             }
             ActionButton {
@@ -300,7 +353,7 @@ Dialog {
                 id: importArchive
                 objectName: "importAcousticArchive"
                 Layout.fillWidth: true
-                visible: !dialog.captureActive && !dialog.preview
+                visible: !dialog.remoteHost && !dialog.captureActive && !dialog.preview
                 text: qsTr("Import an existing check archive instead")
                 contentItem: Label {
                     text: importArchive.text
@@ -451,7 +504,7 @@ Dialog {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    enabled: !!dialog.preview && confirmation.checked && operatorName.text.trim().length > 0 && protocol.text.trim().length > 0 && observedUtc.text.trim().length > 0
+                    enabled: !dialog.remoteCommandId && !!dialog.preview && confirmation.checked && operatorName.text.trim().length > 0 && protocol.text.trim().length > 0 && observedUtc.text.trim().length > 0
                     onClicked: {
                         const documentation = {
                             operatorName: operatorName.text,
@@ -460,6 +513,12 @@ Dialog {
                             evidenceReference: protocol.text,
                             confirmedForThisMeasurement: confirmation.checked
                         };
+                        if (dialog.remoteHost) {
+                            dialog.remoteCommand("recordCapturedCheck", {pointId: dialog.point.id,
+                                checkSessionId: dialog.operationId, expectedDigest: dialog.preview.digest,
+                                documentation: documentation});
+                            return;
+                        }
                         const saved = dialog.phase === "post"
                             ? measurementWorkspace.recordCapturedPostCheck(dialog.point.id, archivePath.text, dialog.preview.digest, documentation)
                             : measurementWorkspace.recordCapturedPreCheck(dialog.point.id, archivePath.text, dialog.preview.digest, documentation);
@@ -480,7 +539,12 @@ Dialog {
         height: Math.max(0, Math.min(parent ? parent.height - 48 : 320, 320))
         title: qsTr("Stop this acoustic check?")
         standardButtons: Dialog.Cancel | Dialog.Ok
-        onAccepted: dialog.worker.stopRecording(dialog.operationId)
+        onAccepted: {
+            if (dialog.remoteHost)
+                dialog.remoteCommand("stopRecording", {sessionId: dialog.operationId, confirmed: true});
+            else
+                dialog.worker.stopRecording(dialog.operationId);
+        }
         contentItem: ScrollView {
             id: stopScroll
             clip: true

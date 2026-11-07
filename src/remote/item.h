@@ -31,6 +31,8 @@ private:
     Q_OBJECT
     Q_PROPERTY(State state READ state WRITE setState NOTIFY stateChanged)
     Q_PROPERTY(QString host READ host WRITE setHost NOTIFY hostChanged)
+    Q_PROPERTY(QString serverIdentity READ serverIdentity CONSTANT)
+    Q_PROPERTY(QString sourceIdentity READ sourceIdentity CONSTANT)
 
 public:
     Item(QObject *parent = nullptr);
@@ -56,6 +58,8 @@ public:
 
     QUuid sourceId() const;
     void setSourceId(const QUuid &dataId);
+    QString serverIdentity() const { return m_serverId.toString(QUuid::WithoutBraces); }
+    QString sourceIdentity() const { return m_sourceId.toString(QUuid::WithoutBraces); }
 
     bool originalActive() const;
     void setOriginalActive(bool originalActive);

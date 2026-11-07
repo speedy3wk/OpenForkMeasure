@@ -25,6 +25,10 @@ observer/deletion denial, separate generator permission and pending results,
 unavailable/silent live Leq, remote sample-rate-based delay, recording continuity
 across network loss, and rejection of corrupt or oversized report chunks.
 It does not open physical audio inputs or modify normal application settings.
+Additional coverage checks persistent pairing/revocation, compressed-frame
+rejection without expansion, the shared remote preparation/check workflow,
+and actual main-window permissions/navigation. Multi-host tests reuse IDs and
+check independent host/session windows and nonempty recorded history.
 
 ```sh
 cmake --build build --target tst_remote

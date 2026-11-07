@@ -220,6 +220,9 @@ int main(int argc, char *argv[])
 
     auto client = remote::Client(settings.getGroup("apiClient"));
     client.setSourceList(sourceList);
+    const auto remoteData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (!remoteData.isEmpty())
+        client.loadSavedHosts(QDir(remoteData).filePath("remote"));
     auto server = remote::Server(generator);
     server.setSourceList(sourceList);
     server.setMeasurementServices(&measurementWorkspace, &measurementWorker);

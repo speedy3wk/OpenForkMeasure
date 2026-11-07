@@ -25,9 +25,31 @@ Design.Pane {
     property var verificationErrors: ({})
     property var remoteHostContext: null
     property string remoteSessionId: ""
-    readonly property var remoteBackend: remoteSessionId ? remoteHostContext :
+    property var selectedRemoteHost: null
+    property string selectedRemoteSessionId: ""
+    property string selectedRemoteJobId: ""
+    property bool remotePreparationContext: false
+    readonly property var localWorkspace: measurementWorkspace
+    readonly property string currentRemoteSessionId: remoteSessionId || selectedRemoteSessionId
+    readonly property bool remoteContext: !!currentRemoteSessionId || remotePreparationContext
+    readonly property var remoteBackend: remoteSessionId ? remoteHostContext : remoteContext ? selectedRemoteHost :
         (typeof remoteClient !== "undefined" ? remoteClient.selectedHost : null)
     readonly property var remoteSnapshot: remoteBackend ? remoteBackend.workspaceSnapshot : ({})
+    readonly property var remoteSelectedSession: (remoteSnapshot.sessions || []).find(function(session) {
+        return session.id === workspace.currentRemoteSessionId;
+    }) || null
+    readonly property var remoteSidebarEntries: {
+        const hosts = remoteSessionId ? (remoteHostContext ? [remoteHostContext] : []) :
+            (typeof remoteClient !== "undefined" ? remoteClient.hosts : []);
+        const entries = [];
+        for (const host of hosts) {
+            for (const session of host.workspaceSnapshot.sessions || []) {
+                if (!remoteSessionId || session.id === remoteSessionId)
+                    entries.push({host: host, session: session});
+            }
+        }
+        return entries;
+    }
     readonly property string visibleError: remoteSessionId ? "" : verificationErrors[selectedSessionId] || (
         Object.keys(verificationErrors).some(function(id) { return verificationErrors[id] === measurementWorkspace.lastError; }) ? "" : measurementWorkspace.lastError)
     readonly property var selectedJob: measurementWorkspace.jobs.find(function(job) { return job.id === selectedJobId; }) || null
@@ -43,6 +65,29 @@ Design.Pane {
     }
     signal newWindowRequested(string jobId, string sessionId)
     signal newRemoteWindowRequested(var host, string sessionId)
+    QtObject {
+        id: remoteWorkspace
+        readonly property bool ready: !!workspace.remoteBackend &&
+                                      workspace.remoteBackend.connectionState === "connected" &&
+                                      workspace.remoteSnapshot.controlEnabled === true
+        readonly property var jobs: workspace.remoteSnapshot.jobs || []
+        readonly property var sessions: workspace.remoteSnapshot.sessions || []
+        readonly property var profiles: workspace.remoteSnapshot.profiles || []
+        property string lastError: ""
+        function initialize() { return true; }
+        function reload() { return true; }
+    }
+    QtObject {
+        id: remoteWorker
+        readonly property string connectionState: workspace.remoteBackend &&
+            workspace.remoteBackend.connectionState === "connected" ? workspace.remoteSnapshot.workerState || "disconnected" : "disconnected"
+        readonly property var recordings: workspace.remoteSnapshot.recordings || ({})
+        readonly property var status: workspace.remoteSnapshot.workerStatus || ({})
+        readonly property string lastError: ""
+        function recordingFor(id) { return recordings[id] || {}; }
+        function observeRecording(id, observer) {}
+        function releaseRecording(id, observer) {}
+    }
     Loader {
         id: remoteReportLoader
         active: false
@@ -69,12 +114,26 @@ Design.Pane {
             selectedJobId = measurementWorkspace.jobs[0].id;
     }
     function selectSession(id) {
+        selectedRemoteSessionId = "";
+        selectedRemoteHost = null;
+        remotePreparationContext = false;
         selectedSessionId = id;
         const session = measurementWorkspace.sessions.find(function(s) { return s.id === id; });
         if (session) {
             selectedJobId = session.jobId;
             page = session.state === "preparing" ? "preparation" : session.state === "recorded" ? "history" : "live";
         }
+    }
+    function selectRemoteSession(host, id) {
+        if (!host || (remoteSessionId && (host !== remoteHostContext || id !== remoteSessionId)))
+            return;
+        selectedRemoteHost = host;
+        selectedRemoteSessionId = id;
+        remotePreparationContext = true;
+        selectedSessionId = "";
+        const session = (host.workspaceSnapshot.sessions || []).find(function(s) { return s.id === id; });
+        selectedRemoteJobId = session ? session.jobId : "";
+        page = session && session.state === "recorded" ? "history" : "live";
     }
     function updateSubscriptions() {
         const ids = remoteSessionId ? [] : measurementWorkspace.sessions.filter(function(s) { return s.state === "recording-requested"; }).map(function(s) { return s.id; });
@@ -119,6 +178,9 @@ Design.Pane {
         verifyCompleted();
     }
     function beginPreparation() {
+        selectedRemoteSessionId = "";
+        selectedRemoteHost = null;
+        remotePreparationContext = false;
         page = "preparation";
         selectedSessionId = "";
         selectFirstJob();
@@ -129,7 +191,35 @@ Design.Pane {
         else
             preparation.prepareNew();
     }
-    onRemoteSessionIdChanged: updateSubscriptions()
+    function beginRemotePreparation() {
+        const host = remoteBackend;
+        if (!host || host.connectionState !== "connected" || !host.workspaceSnapshot.controlEnabled)
+            return;
+        selectedRemoteHost = host;
+        selectedRemoteSessionId = "";
+        remotePreparationContext = true;
+        selectedSessionId = "";
+        const jobs = host.workspaceSnapshot.jobs || [];
+        selectedRemoteJobId = jobs.length ? jobs[0].id : "";
+        page = "preparation";
+        Qt.callLater(function() {
+            if (!jobs.length)
+                preparation.createJob();
+            else if (!jobs[0].points.length)
+                preparation.addPoint();
+            else
+                preparation.prepareNew();
+        });
+    }
+    onRemoteSelectedSessionChanged: {
+        if (remoteSelectedSession)
+            selectedRemoteJobId = remoteSelectedSession.jobId;
+    }
+    onRemoteSessionIdChanged: {
+        updateSubscriptions();
+        if (remoteSessionId)
+            page = "live";
+    }
     Component.onCompleted: {
         measurementWorkspace.initialize();
         selectFirstJob();
@@ -186,6 +276,15 @@ Design.Pane {
                     font.bold: true
                 }
                 Design.Button {
+                    objectName: "newRemoteMeasurement"
+                    Layout.leftMargin: 16
+                    visible: !workspace.remoteSessionId && !!workspace.remoteBackend
+                    enabled: visible && workspace.remoteBackend.connectionState === "connected" &&
+                             workspace.remoteSnapshot.controlEnabled === true
+                    text: qsTr("Prepare on selected host")
+                    onClicked: workspace.beginRemotePreparation()
+                }
+                Design.Button {
                     Layout.fillWidth: true
                     text: qsTr("Overview")
                     objectName: "measurementOverview"
@@ -202,7 +301,8 @@ Design.Pane {
                 ListView {
                     id: sessionList
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    visible: count > 0
+                    Layout.fillHeight: visible
                     model: workspace.remoteSessionId ? [] : measurementWorkspace.sessions
                     spacing: 4
                     clip: true
@@ -233,6 +333,46 @@ Design.Pane {
                             }
                         }
                         onClicked: workspace.selectSession(modelData.id)
+                    }
+                }
+                Design.Label {
+                    visible: workspace.remoteSidebarEntries.length > 0
+                    text: qsTr("Remote sessions")
+                    font.bold: true
+                }
+                ListView {
+                    id: remoteSessionList
+                    objectName: "remoteSessionList"
+                    visible: workspace.remoteSidebarEntries.length > 0
+                    Layout.fillWidth: true
+                    Layout.fillHeight: visible
+                    clip: true
+                    model: workspace.remoteSidebarEntries
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: ItemDelegate {
+                        id: remoteEntry
+                        objectName: "remoteSidebarSession"
+                        required property var modelData
+                        width: remoteSessionList.width
+                        highlighted: modelData.host === workspace.remoteBackend &&
+                                     modelData.session.id === workspace.currentRemoteSessionId
+                        contentItem: ColumnLayout {
+                            Design.Label {
+                                Layout.fillWidth: true
+                                text: remoteEntry.modelData.session.displayName || remoteEntry.modelData.session.name
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Design.Label {
+                                Layout.fillWidth: true
+                                font.pixelSize: 11
+                                color: Design.Theme.secondary
+                                text: remoteEntry.modelData.host.peerHost + ":" + remoteEntry.modelData.host.peerPort +
+                                      " · " + remoteEntry.modelData.host.connectionState
+                                elide: Text.ElideRight
+                            }
+                        }
+                        onClicked: workspace.selectRemoteSession(modelData.host, modelData.session.id)
                     }
                 }
                 Design.Label {
@@ -267,7 +407,9 @@ Design.Pane {
                     Design.Label {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        text: workspace.page === "overview" ? qsTr("Overview") : workspace.selectedSession ? workspace.selectedSession.displayName || workspace.selectedSession.name : qsTr("Preparation")
+                        text: workspace.page === "overview" ? qsTr("Overview") : workspace.remoteSelectedSession ?
+                              workspace.remoteSelectedSession.displayName || workspace.remoteSelectedSession.name :
+                              workspace.selectedSession ? workspace.selectedSession.displayName || workspace.selectedSession.name : qsTr("Preparation")
                         font.pixelSize: 23
                         font.bold: true
                         elide: Text.ElideRight
@@ -359,6 +501,21 @@ Design.Pane {
                 color: Design.Theme.danger
                 wrapMode: Text.WordWrap
                 Accessible.role: Accessible.AlertMessage
+            }
+            Design.Label {
+                objectName: "remoteContextStatus"
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                visible: workspace.remoteContext && !!workspace.remoteBackend
+                text: workspace.remoteBackend ? qsTr("%1:%2 · %3 · %4 · last update %5")
+                    .arg(workspace.remoteBackend.peerHost).arg(workspace.remoteBackend.peerPort)
+                    .arg(workspace.remoteBackend.connectionState)
+                    .arg(workspace.remoteSnapshot.controlEnabled ? qsTr("control granted") : qsTr("read-only"))
+                    .arg(workspace.remoteSnapshot.lastUpdateUtc ?
+                         Qt.formatDateTime(new Date(workspace.remoteSnapshot.lastUpdateUtc), Qt.DefaultLocaleShortDate) :
+                         qsTr("unavailable")) : ""
+                color: Design.Theme.secondary
+                wrapMode: Text.Wrap
             }
             StackLayout {
                 Layout.fillWidth: true
@@ -534,6 +691,10 @@ Design.Pane {
                                                 }
                                                 RowLayout {
                                                     Design.Button {
+                                                        text: qsTr("Open")
+                                                        onClicked: workspace.selectRemoteSession(workspace.remoteBackend, remoteCard.modelData.id)
+                                                    }
+                                                    Design.Button {
                                                         objectName: "remoteSessionWindow"
                                                         text: qsTr("Open in own window")
                                                         visible: !workspace.remoteSessionId
@@ -604,21 +765,40 @@ Design.Pane {
                 }
                 PreparationPane {
                     id: preparation
+                    workspaceBackend: workspace.remoteContext ? remoteWorkspace : workspace.localWorkspace
+                    remoteHost: workspace.remoteContext ? workspace.remoteBackend : null
+                    workerBackend: workspace.remoteContext ? remoteWorker : measurementWorker
                     Binding {
                         target: preparation
                         property: "selectedJobId"
-                        value: workspace.selectedJobId
+                        value: workspace.remoteContext ? workspace.selectedRemoteJobId : workspace.selectedJobId
                     }
-                    selectedSessionId: workspace.selectedSessionId
-                    onSelectedJobIdChanged: workspace.selectedJobId = selectedJobId
-                    onMeasurementSelected: function(id) { workspace.selectSession(id); }
+                    selectedSessionId: workspace.remoteContext ? workspace.currentRemoteSessionId : workspace.selectedSessionId
+                    onSelectedJobIdChanged: {
+                        if (workspace.remoteContext)
+                            workspace.selectedRemoteJobId = selectedJobId;
+                        else
+                            workspace.selectedJobId = selectedJobId;
+                    }
+                    onMeasurementSelected: function(id) {
+                        if (workspace.remoteContext) {
+                            workspace.selectRemoteSession(workspace.remoteBackend, id);
+                            workspace.page = "preparation";
+                        } else {
+                            workspace.selectSession(id);
+                        }
+                    }
                     onLiveRequested: function(id) {
-                        workspace.selectSession(id);
+                        if (workspace.remoteContext)
+                            workspace.selectRemoteSession(workspace.remoteBackend, id);
+                        else
+                            workspace.selectSession(id);
                         workspace.page = "live";
                     }
                 }
                 Dashboard {
-                    session: workspace.selectedSession
+                    session: workspace.currentRemoteSessionId ? workspace.remoteSelectedSession : workspace.selectedSession
+                    remoteHost: workspace.currentRemoteSessionId ? workspace.remoteBackend : null
                     history: workspace.page === "history"
                     focusMode: workspace.focusMode
                     onPreparationRequested: workspace.page = "preparation"

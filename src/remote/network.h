@@ -51,6 +51,7 @@ public:
     void setTcpReciever(createTCPReciver reciverCreator) noexcept;
     bool configureServer(const QSslCertificate &certificate, const QSslKey &key,
                          const QByteArray &secret, quint16 port = DEFAULT_PORT);
+    bool replaceServerSecret(const QByteArray &secret);
     void setPeerCredentials(const QByteArray &fingerprint, const QByteArray &secret);
     QString lastError() const;
 

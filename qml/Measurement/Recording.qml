@@ -57,10 +57,51 @@ Dialog {
     property var session: null
     readonly property var shortLeqChoices: [1, 5, 10, 15, 30, 60, 120]
     property var worker: null
-    readonly property var profileAssessment: monitoring && session && session.profile.kind === "audience" && recording && recording.points ? measurementWorkspace.assessRecording(session.id, recording.points, current) : ({})
+    property var remoteHost: null
+    property var workspaceBackend: emptyWorkspace
+    readonly property var measurementWorkspace: workspaceBackend
+    QtObject { id: emptyWorkspace; property string lastError: "" }
+    property string remoteCommandId: ""
+    property string remoteAction: ""
+    property bool remoteStarting: false
+    readonly property var profileAssessment: monitoring && session && session.profile.kind === "audience" && recording && recording.points ? remoteHost ? recording.assessment || ({}) : measurementWorkspace.assessRecording(session.id, recording.points, current) : ({})
 
     signal reportRequested(string sessionId)
     signal recordingStarted(string sessionId)
+    function remoteCommand(action, args) {
+        if (!remoteHost || remoteCommandId)
+            return;
+        archiveError = "";
+        remoteAction = action;
+        remoteCommandId = remoteHost.workspaceCommand(action, args);
+        if (!remoteCommandId)
+            archiveError = qsTr("Remote control is unavailable.");
+    }
+    Connections {
+        target: dialog.remoteHost
+        function onWorkspaceCommandFinished(id, response) {
+            if (id !== dialog.remoteCommandId)
+                return;
+            dialog.remoteCommandId = "";
+            if (dialog.remoteAction === "prepareRecording" && response.state === "completed") {
+                dialog.frozenRequest = response.result || {};
+                dialog.session = Object.assign({}, dialog.session, {state: "recording-requested"});
+                dialog.remoteCommand("startRecording", {sessionId: dialog.session.id, confirmed: true});
+            } else if (dialog.remoteAction === "startRecording" && response.state === "pending") {
+                dialog.remoteStarting = true;
+                dialog.archiveError = qsTr("Waiting for worker confirmation.");
+                dialog.updateRecording();
+            } else if (dialog.remoteAction === "stopRecording" && response.state === "pending") {
+                dialog.archiveError = qsTr("Waiting for worker confirmation.");
+            } else if (response.state !== "completed") {
+                dialog.remoteStarting = false;
+                dialog.archiveError = response.error || qsTr("Remote result unknown; check the worker before retrying.");
+            } else if (dialog.remoteAction === "importRecordedSession") {
+                dialog.archiveError = "";
+                dialog.session = Object.assign({}, dialog.session, {state: "recorded"});
+            }
+        }
+    }
 
     function syncObservation() {
         const id = visible && monitoring && session ? session.id : "";
@@ -80,6 +121,10 @@ Dialog {
             (recording.state !== "stopped" && recording.state !== "incomplete") || session.state === "recorded")
             return;
         archiveInspected = true;
+        if (remoteHost) {
+            remoteCommand("importRecordedSession", {sessionId: session.id});
+            return;
+        }
         if (measurementWorkspace.importRecordedSession(session.id, recording.directory)) {
             archiveError = "";
             session = Object.assign({}, session, { state: "recorded" });
@@ -90,6 +135,15 @@ Dialog {
     function updateRecording() {
         if (!recording)
             return;
+        if (remoteStarting && recording.fresh === true && recording.state === "recording") {
+            remoteStarting = false;
+            archiveError = "";
+            recordingStarted(session.id);
+        } else if (remoteStarting && recording.fresh === true &&
+                   (recording.state === "failed" || recording.state === "interrupted")) {
+            remoteStarting = false;
+            archiveError = recording.lastError || recording.error || qsTr("Recording did not start.");
+        }
         const stamp = recording.lastUpdateUtc || "";
         if (stamp !== lastSessionUpdate) {
             lastSessionUpdate = stamp;
@@ -140,9 +194,9 @@ Dialog {
     }
     function openFor(session) {
         dialog.session = session;
-        frozenRequest = session.state === "recording-requested" || session.state === "recorded" ? measurementWorkspace.recordingRequest(session.id) : {};
+        frozenRequest = !remoteHost && (session.state === "recording-requested" || session.state === "recorded") ? measurementWorkspace.recordingRequest(session.id) : {};
         const suggestions = {};
-        if (session.state === "preparing") {
+        if (!remoteHost && session.state === "preparing") {
             session.points.forEach(function(point) {
                 suggestions[point.id] = measurementWorkspace.recordingScaleSuggestion(point.id);
             });
@@ -221,7 +275,7 @@ Dialog {
                     Layout.fillWidth: true
                     enabled: dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
                     text: qsTr("Reconnect audio capture")
-                    visible: dialog.monitoring && !dialog.connected
+                    visible: !dialog.remoteHost && dialog.monitoring && !dialog.connected
 
                     onClicked: dialog.worker.connectToWorker(true)
                 }
@@ -229,7 +283,7 @@ Dialog {
                     id: startAction
 
                     Layout.fillWidth: true
-                    enabled: dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
+                    enabled: !dialog.remoteCommandId && !dialog.remoteStarting && dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
                         return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
                     })
                     highlighted: true
@@ -238,6 +292,12 @@ Dialog {
                     visible: !dialog.monitoring
 
                     onClicked: {
+                        if (dialog.remoteHost) {
+                            dialog.remoteCommand("prepareRecording", {sessionId: dialog.session.id,
+                                pressureScales: dialog.scales, confirmedUnvalidated: true,
+                                shortLeqWindowMinutes: dialog.shortLeqChoices[shortLeqWindow.currentIndex]});
+                            return;
+                        }
                         const request = measurementWorkspace.prepareRecording(dialog.session.id, dialog.scales, true, dialog.shortLeqChoices[shortLeqWindow.currentIndex]);
                         if (request.sessionId) {
                             dialog.frozenRequest = request;
@@ -415,7 +475,7 @@ Dialog {
                 ActionButton {
                     enabled: dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
                     text: qsTr("Connect audio capture")
-                    visible: !dialog.connected
+                    visible: !dialog.remoteHost && !dialog.connected
 
                     onClicked: dialog.worker.connectToWorker(true)
                 }
@@ -580,7 +640,7 @@ Dialog {
                     enabled: dialog.worker && dialog.worker.connectionState === "ready"
                     objectName: "retrySessionRecording"
                     text: qsTr("Send frozen start request again")
-                    visible: dialog.session && dialog.session.state === "recording-requested" &&
+                    visible: !dialog.remoteHost && dialog.session && dialog.session.state === "recording-requested" &&
                         (!dialog.recording || !dialog.recording.state && !dialog.recording.pendingCommand)
 
                     onClicked: {
@@ -627,7 +687,12 @@ Dialog {
         title: qsTr("Stop this measurement?")
         width: Math.min(parent.width - 48, 480)
 
-        onAccepted: dialog.worker.stopRecording(dialog.session.id)
+        onAccepted: {
+            if (dialog.remoteHost)
+                dialog.remoteCommand("stopRecording", {sessionId: dialog.session.id, confirmed: true});
+            else
+                dialog.worker.stopRecording(dialog.session.id);
+        }
 
         ScrollView {
             id: stopScroll

@@ -17,13 +17,22 @@ Item {
             return;
         const generator = generatorCommandHost.workspaceSnapshot.generator || {};
         const actual = generator[generatorField];
-        if (actual === generatorValue ||
+        if ((generatorField === "channels" && Array.isArray(actual) &&
+             actual.slice().sort().join(",") === generatorValue.slice().sort().join(",")) ||
+                (generatorField === "sweep" && generator.startFrequency === generatorValue.start &&
+             generator.endFrequency === generatorValue.end) || actual === generatorValue ||
                 (typeof actual === "number" && typeof generatorValue === "number" &&
                  Math.abs(actual - generatorValue) < 0.001)) {
             generatorTimeout.stop();
             generatorCommandId = "";
             generatorMessage = qsTr("Generator state confirmed.");
         }
+    }
+    function confirmGenerator(field, value, host) {
+        generatorField = field;
+        generatorValue = value;
+        generatorConfirmation.targetHost = host;
+        generatorConfirmation.open();
     }
 
     Timer {
@@ -75,6 +84,29 @@ Item {
             }
         }
     }
+    Dialog {
+        id: revokeConfirmation
+        title: qsTr("Revoke all pairings?")
+        modal: true
+        standardButtons: Dialog.Yes | Dialog.Cancel
+        Label {
+            text: qsTr("All paired peers must pair again. Recordings continue on this host.")
+            wrapMode: Text.Wrap
+        }
+        onAccepted: remoteServer.revokePairings()
+    }
+    Dialog {
+        id: forgetConfirmation
+        property var targetHost: null
+        title: qsTr("Forget this pairing?")
+        modal: true
+        standardButtons: Dialog.Yes | Dialog.Cancel
+        Label {
+            text: qsTr("This removes the saved credentials on this device. To revoke access for all peers, revoke pairings on the server.")
+            wrapMode: Text.Wrap
+        }
+        onAccepted: remoteClient.removeHost(targetHost)
+    }
     ScrollView {
         id: remoteScroll
         anchors.fill: parent
@@ -103,7 +135,7 @@ Item {
         Design.Label {
             Layout.fillWidth: true
             visible: remoteServer.active
-            text: qsTr("Share this pairing code privately with observers. Restarting the server revokes it.")
+            text: qsTr("Share this pairing code privately. Pairings remain valid until revoked here.")
             wrapMode: Text.Wrap
         }
         TextArea {
@@ -113,6 +145,11 @@ Item {
             selectByMouse: true
             wrapMode: Text.WrapAnywhere
             text: remoteServer.pairingCode
+        }
+        Design.Button {
+            objectName: "revokeRemotePairings"
+            text: qsTr("Revoke all pairings and create a new code")
+            onClicked: revokeConfirmation.open()
         }
         Design.Switch {
             objectName: "remoteControlGrant"
@@ -195,17 +232,25 @@ Item {
                     wrapMode: Text.Wrap
                 }
                 Design.Button {
-                    text: qsTr("Disconnect")
-                    onClicked: remoteClient.removeHost(modelData)
+                    text: modelData.active ? qsTr("Disconnect") : qsTr("Reconnect")
+                    onClicked: modelData.active ? remoteClient.disconnectHost(modelData) : remoteClient.reconnectHost(modelData)
+                }
+                Design.Button {
+                    text: qsTr("Forget")
+                    onClicked: {
+                        forgetConfirmation.targetHost = modelData;
+                        forgetConfirmation.open();
+                    }
                 }
             }
         }
         RowLayout {
             readonly property var host: remoteClient.selectedHost
             readonly property var generator: host && host.workspaceSnapshot.generator || ({})
-            visible: !!host && generator.controlEnabled === true
-            enabled: visible && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+            visible: !!host && generator.enabled !== undefined
+            enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
             Design.Button {
+                objectName: "remoteGeneratorToggle"
                 text: parent.generator.enabled ? qsTr("Stop remote generator") : qsTr("Start remote generator")
                 onClicked: {
                     remoteProperties.generatorField = "enabled";
@@ -214,24 +259,156 @@ Item {
                     generatorConfirmation.open();
                 }
             }
-            TextField {
+            Design.TextField {
                 id: remoteGeneratorGain
                 Layout.preferredWidth: 75
                 text: parent.generator.gain === undefined ? "" : parent.generator.gain
-                validator: DoubleValidator { bottom: -90; top: 0 }
+                validator: DoubleValidator { bottom: -140; top: 0 }
                 Accessible.name: qsTr("Generator gain in dB")
             }
             Design.Button {
                 text: qsTr("Set gain")
                 enabled: remoteGeneratorGain.acceptableInput
+                onClicked: remoteProperties.confirmGenerator("gain", Number(remoteGeneratorGain.text), parent.host)
+            }
+        }
+        RowLayout {
+            id: outputRouting
+            readonly property var host: remoteClient.selectedHost
+            readonly property var generator: host && host.workspaceSnapshot.generator || ({})
+            readonly property var devices: generator.devices || []
+            readonly property var currentDevice: devices.find(function(device) { return device.id === outputRouting.generator.deviceId; }) || null
+            visible: !!host && generator.enabled !== undefined
+            enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+            Design.ComboBox {
+                id: outputDevice
+                objectName: "remoteGeneratorDevice"
+                Layout.fillWidth: true
+                model: outputRouting.devices
+                textRole: "name"
+                currentIndex: outputRouting.devices.findIndex(function(device) { return device.id === outputRouting.generator.deviceId; })
+                Accessible.name: qsTr("Host output device")
+            }
+            Design.Button {
+                objectName: "remoteGeneratorSetDevice"
+                text: qsTr("Set host output")
+                enabled: outputDevice.currentIndex >= 0
+                onClicked: remoteProperties.confirmGenerator("deviceId", outputRouting.devices[outputDevice.currentIndex].id, outputRouting.host)
+            }
+        }
+        Flow {
+            id: outputChannels
+            Layout.fillWidth: true
+            spacing: 8
+            visible: outputRouting.visible && !!outputRouting.currentDevice
+            enabled: outputRouting.enabled
+            Repeater {
+                id: outputChannelRepeater
+                model: outputRouting.currentDevice ? outputRouting.currentDevice.channels : []
+                delegate: Design.CheckBox {
+                    required property int index
+                    required property string modelData
+                    text: modelData
+                    checked: (outputRouting.generator.channels || []).indexOf(index) >= 0
+                }
+            }
+            Design.Button {
+                objectName: "remoteGeneratorSetChannels"
+                text: qsTr("Set output channels")
                 onClicked: {
-                    remoteProperties.generatorField = "gain";
-                    remoteProperties.generatorValue = Number(remoteGeneratorGain.text);
-                    generatorConfirmation.targetHost = parent.host;
-                    generatorConfirmation.open();
+                    const selected = [];
+                    for (let i = 0; i < outputChannelRepeater.count; ++i)
+                        if (outputChannelRepeater.itemAt(i).checked)
+                            selected.push(i);
+                    remoteProperties.confirmGenerator("channels", selected, outputRouting.host);
                 }
             }
         }
+        RowLayout {
+                readonly property var host: remoteClient.selectedHost
+                readonly property var generator: host && host.workspaceSnapshot.generator || ({})
+                visible: !!host && generator.enabled !== undefined
+                enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+                Design.ComboBox {
+                    id: remoteGeneratorType
+                    Layout.fillWidth: true
+                    model: parent.generator.types || []
+                    currentIndex: parent.generator.type === undefined ? -1 : parent.generator.type
+                    Accessible.name: qsTr("Remote generator signal")
+                }
+                Design.Button {
+                    text: qsTr("Set signal")
+                    enabled: remoteGeneratorType.currentIndex >= 0
+                    onClicked: remoteProperties.confirmGenerator("type", remoteGeneratorType.currentIndex, parent.host)
+                }
+                Design.Button {
+                    text: parent.generator.evenPolarity ? qsTr("Reverse polarity") : qsTr("Even polarity")
+                    onClicked: remoteProperties.confirmGenerator("evenPolarity", !parent.generator.evenPolarity, parent.host)
+                }
+            }
+            RowLayout {
+                readonly property var host: remoteClient.selectedHost
+                readonly property var generator: host && host.workspaceSnapshot.generator || ({})
+                visible: !!host && generator.enabled !== undefined
+                enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+                Design.TextField {
+                    id: remoteFrequency
+                    Layout.fillWidth: true
+                    text: parent.generator.frequency === undefined ? "" : parent.generator.frequency
+                    validator: IntValidator { bottom: 0; top: 192000 }
+                    Accessible.name: qsTr("Remote generator frequency in hertz")
+                }
+                Design.Button {
+                    text: qsTr("Set frequency")
+                    enabled: remoteFrequency.acceptableInput
+                    onClicked: remoteProperties.confirmGenerator("frequency", Number(remoteFrequency.text), parent.host)
+                }
+            }
+            RowLayout {
+                readonly property var host: remoteClient.selectedHost
+                readonly property var generator: host && host.workspaceSnapshot.generator || ({})
+                visible: !!host && generator.enabled !== undefined
+                enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+                Design.TextField {
+                    id: remoteSweepStart
+                    Layout.fillWidth: true
+                    text: parent.generator.startFrequency === undefined ? "" : parent.generator.startFrequency
+                    validator: IntValidator { bottom: 20; top: 19999 }
+                    Accessible.name: qsTr("Sweep start frequency in hertz")
+                }
+                Design.TextField {
+                    id: remoteSweepEnd
+                    Layout.fillWidth: true
+                    text: parent.generator.endFrequency === undefined ? "" : parent.generator.endFrequency
+                    validator: IntValidator { bottom: 21; top: 20000 }
+                    Accessible.name: qsTr("Sweep end frequency in hertz")
+                }
+                Design.Button {
+                    text: qsTr("Set sweep")
+                    enabled: remoteSweepStart.acceptableInput && remoteSweepEnd.acceptableInput &&
+                             Number(remoteSweepStart.text) < Number(remoteSweepEnd.text)
+                    onClicked: remoteProperties.confirmGenerator("sweep", {start: Number(remoteSweepStart.text),
+                        end: Number(remoteSweepEnd.text)}, parent.host)
+                }
+            }
+            RowLayout {
+                readonly property var host: remoteClient.selectedHost
+                readonly property var generator: host && host.workspaceSnapshot.generator || ({})
+                visible: !!host && generator.enabled !== undefined
+                enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+                Design.TextField {
+                    id: remoteSweepDuration
+                    Layout.fillWidth: true
+                    text: parent.generator.duration === undefined ? "" : parent.generator.duration
+                    validator: DoubleValidator { bottom: 0.5; top: 60 }
+                    Accessible.name: qsTr("Sweep duration in seconds")
+                }
+                Design.Button {
+                    text: qsTr("Set duration")
+                    enabled: remoteSweepDuration.acceptableInput
+                    onClicked: remoteProperties.confirmGenerator("duration", Number(remoteSweepDuration.text), parent.host)
+                }
+            }
         Design.Label {
             Layout.fillWidth: true
             visible: remoteProperties.generatorMessage.length > 0
