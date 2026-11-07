@@ -29,12 +29,19 @@ is the existing interpolated estimate. Unsuitable or missing input is not a
 successful assessment. Partial start/end blocks use observed samples only:
 their comparisons do not establish coverage of unrecorded event time.
 
-**Change profile** updates the job for future preparations. Existing sessions
+**Procedure & limits...** updates the job for future preparations. Existing sessions
 retain their original profile and point snapshots. Custom thresholds can be
 edited in that dialog; additional saved rules not represented by the two form
 fields are preserved. Built-in procedures are versioned definitions: add a new
 revision rather than editing a released revision, retaining older definitions
 so saved measurements remain evaluable.
+
+**Profile library** manages reusable named custom templates. A template's version
+is separate from the measurement procedure revision. Editing or deleting a
+template never rewrites job or measurement snapshots; explicitly applying a
+template updates only the job's future preparations. Built-in procedures remain
+read-only. Recording without thresholds is supported by leaving both limits and
+their rationale empty. Libraries belong to the measurement host's Workspace.
 
 Audience procedures require microphone and audience reference locations.
 Direct measurement uses the same location and zero correction. Otherwise,
@@ -119,6 +126,23 @@ are `--`; stale or disconnected data is not presented as live.
 Fast/Slow and sample-energy Leq. Its bounded A/C display history is retained in
 memory only, with no recording request, archive or additional input. It is not
 substituted for archived evidence or a validated recording peak detector.
+**Observe / Stop observing** explicitly starts and stops that view's observation.
+The button and status show whether it is observing or waiting for current input.
+Stopping observation clears its display and leaves the underlying Analysis
+source and all recordings running. Leaving the Live view stops observation.
+
+**Live display profile** selects temporary display references from the profile
+library, independently in each view. The measurement's profile remains the
+default for recorded sessions. Switching display references never edits a job,
+recording request or archived assessment. Only available current metrics are
+compared; source-only LAeq is explicitly labelled as a one-minute value.
+Missing peak, duration, profile-window or location-correction data is not
+substituted or inferred, and display comparisons are not report assessments.
+
+**History** shows only verified recordings: whole-recording levels, recorded
+maxima and a navigable archive timeline. It does not offer source observation or
+display-profile overrides. With no verified recording selected, it explains how
+to reach History rather than showing another Live dashboard.
 
 **Open in own window** adds an independent view of the selected measurement.
 Multiple views share session-specific snapshots, errors and freshness. Closing
@@ -131,6 +155,13 @@ Drag the Measurements sidebar divider to resize it; the main-window width is
 remembered. The sidebar lists all measurements. Job selection belongs to
 Preparation and defines sources and the profile for future preparations, not a
 filter or a change to existing measurements.
+Preparation separates **Job setup** (procedure, limits and measurement points)
+from **This measurement** (its frozen procedure, checks and recording actions).
+Only the selected measurement is shown there; previous measurements stay in
+Overview and the sidebar. Job setup is collapsed while reviewing a measurement
+and can be disclosed explicitly for future preparations. Recording/live access
+is the primary action above the compact per-point checks; equipment and detailed
+check evidence are disclosed on demand.
 When no measurements are listed, navigation stays grouped at the top while
 input status and methods remain at the bottom.
 
@@ -144,6 +175,19 @@ deletion audit; this is not a secure-erasure operation.
 Managed archive directories retain a small UUID-only deletion marker so worker
 recovery can distinguish intentional deletion from damaged recording manifests,
 without moving or deleting exports retained in those directories.
+
+**Delete job...** in the job actions menu offers archiving as a non-destructive
+alternative. Permanent deletion removes all of that job's measurements, points
+and associated recording/check archives together. It uses the same capture
+guards, exact-path validation, staging and recovery markers as measurement
+deletion. A failed database transaction restores every staged archive, including
+those of measurements processed earlier in the batch. Exports, external
+protocols and Analysis sources are retained. The job identity and its journal
+remain in the database for audit, but are excluded from planning and discovery.
+Deletion of jobs and measurement archives is available only locally on the host,
+never through Remote control.
+Archiving retains data and disables future setup changes and preparations;
+pending preparations must first be cancelled.
 
 After a confirmed stop, the archive is verified and imported automatically.
 Failed verification remains visible with an explicit retry. Post-checks and

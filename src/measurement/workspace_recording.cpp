@@ -18,6 +18,33 @@
 
 namespace soundlevel {
 
+QVariantMap Workspace::previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current)
+{
+    auto definition = QJsonObject::fromVariantMap(profile);
+    if (definition.value("saved").toBool()) {
+        definition["id"] = "custom";
+        definition.remove("saved");
+    }
+    if (definition.value("id") == "custom" && definition.value("assessmentRules").isArray() &&
+        definition.value("assessmentRules").toArray().isEmpty()) {
+        auto comparable = definition;
+        comparable.remove("templateId");
+        comparable.remove("templateRevision");
+        for (const auto &entry : Assessment::profileCatalog()) {
+            const auto original = entry.toObject();
+            if (original.value("id") == "custom") {
+                comparable["name"] = original.value("name");
+                if (comparable == original)
+                    return {{"rules", QVariantList{}}};
+            }
+        }
+    }
+    const auto error = Assessment::validateProfile(definition);
+    if (!error.isEmpty())
+        return {{"rules", QVariantList{}}, {"error", error}};
+    return {{"rules", Assessment::previewRules(definition, QJsonObject::fromVariantMap(point), current).toVariantList()}};
+}
+
 QVariantMap Workspace::assessRecording(const QString &sessionId, const QVariantList &points, bool live)
 {
     for (const auto &sessionValue : m_sessions) {

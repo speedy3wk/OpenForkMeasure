@@ -60,10 +60,10 @@ Item {
             }
         }
     }
-    readonly property color surfaceColor: pane.Material.theme === Material.Dark ? "#22242A" : "#F4F6FA"
-    readonly property color surfaceBorderColor: pane.Material.theme === Material.Dark ? "#373A43" : "#E0E4EB"
+    readonly property color surfaceColor: Design.Theme.surface
+    readonly property color surfaceBorderColor: Design.Theme.border
     readonly property var sessions: measurementWorkspace.sessions.filter(function (session) {
-        return pane.job && session.jobId === pane.job.id && (!pane.selectedSessionId || session.id === pane.selectedSessionId);
+        return pane.job && session.jobId === pane.job.id && session.id === pane.selectedSessionId;
     })
     implicitHeight: content.implicitHeight
     implicitWidth: content.implicitWidth
@@ -145,9 +145,10 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
+            visible: !pane.selectedSessionId
             Design.Label {
                 visible: !pane.selectedSessionId
-                text: qsTr("Individual measurements")
+                text: qsTr("Prepare a new measurement")
                 font.bold: true
                 font.pixelSize: 18
                 Layout.fillWidth: true
@@ -155,6 +156,7 @@ Item {
             Design.Button {
                 objectName: "prepareMeasurement"
                 text: qsTr("New measurement")
+                visible: !pane.selectedSessionId
                 enabled: measurementWorkspace.ready && pane.job && pane.job.state === "draft"
                 onClicked: prepareDialog.open()
             }
@@ -162,7 +164,7 @@ Item {
         Design.Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("Each measurement has its own equipment details and check history. Starting a recording locks its preparation and pre-checks.")
+            text: qsTr("Previous measurements remain in Overview and the sidebar. Preparing a new measurement freezes this job's current procedure and points.")
             visible: !pane.selectedSessionId
             opacity: 0.76
         }
@@ -187,6 +189,30 @@ Item {
                         font.pixelSize: 16
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
+                    }
+                    Design.Button {
+                        objectName: "sessionRecording"
+                        Layout.fillWidth: true
+                        highlighted: true
+                        text: sessionFrame.modelData.state === "preparing" ?
+                            qsTr("Set up recording") : qsTr("Open live measurement")
+                        enabled: pane.worker && sessionFrame.modelData.state !== "cancelled"
+                        onClicked: {
+                            if (sessionFrame.modelData.state === "preparing")
+                                recordingDialog.openFor(sessionFrame.modelData);
+                            else
+                                pane.liveRequested(sessionFrame.modelData.id);
+                        }
+                    }
+                    Design.Label {
+                        objectName: "preparedMeasurementProfile"
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Frozen procedure: %1 / Revision %2").arg(sessionFrame.modelData.profile.name)
+                            .arg(sessionFrame.modelData.profile.revision) +
+                            (sessionFrame.modelData.profile.templateId ?
+                                qsTr(" / Template version %1").arg(sessionFrame.modelData.profile.templateRevision) : "")
+                        color: Design.Theme.secondary
                     }
                     Design.Label {
                         Layout.fillWidth: true
@@ -226,10 +252,9 @@ Item {
                                 Design.Label {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    text: qsTr("Pre-check: %1\nPost-check: %2\nMicrophone: %3\nInterface: %4\nCalibrator: %5")
+                                    text: qsTr("Pre-check: %1 / Post-check: %2")
                                         .arg(sessionPoint.modelData.preCheckStatus === "missing" ? qsTr("missing") : qsTr("recorded, not assessed"))
                                         .arg(sessionPoint.modelData.postCheckStatus === "missing" ? qsTr("missing") : qsTr("recorded, not assessed"))
-                                        .arg(sessionPoint.modelData.snapshot.chain.microphone).arg(sessionPoint.modelData.snapshot.chain.interface).arg(sessionPoint.modelData.snapshot.chain.calibrator)
                                     opacity: 0.78
                                 }
                                 Design.Button {
@@ -244,6 +269,7 @@ Item {
                                         wrapMode: Text.Wrap
                                         horizontalAlignment: Text.AlignHCenter
                                     }
+                                    visible: sessionFrame.modelData.state === "preparing"
                                     enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
                                     onClicked: capturedDialog.openFor(sessionPoint.modelData)
                                 }
@@ -259,6 +285,7 @@ Item {
                                         wrapMode: Text.Wrap
                                         horizontalAlignment: Text.AlignHCenter
                                     }
+                                    visible: sessionFrame.modelData.state === "recorded"
                                     enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "recorded"
                                     onClicked: capturedDialog.openFor(sessionPoint.modelData, "post")
                                 }
@@ -273,11 +300,27 @@ Item {
                                         leftPadding: externalChecks.indicator.width + externalChecks.spacing
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    Design.CheckBox {
-                                        id: checkHistory
-                                        text: qsTr("Check history & technical evidence")
-                                        Layout.fillWidth: true
+                                }
+                                Design.CheckBox {
+                                    id: checkHistory
+                                    text: qsTr("Equipment, check history & technical evidence")
+                                    Layout.fillWidth: true
+                                    contentItem: Design.Label {
+                                        text: checkHistory.text
+                                        wrapMode: Text.WordWrap
+                                        leftPadding: checkHistory.indicator.width + checkHistory.spacing
+                                        verticalAlignment: Text.AlignVCenter
                                     }
+                                }
+                                Design.Label {
+                                    visible: checkHistory.checked
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: qsTr("Microphone: %1\nInterface: %2\nCalibrator: %3")
+                                        .arg(sessionPoint.modelData.snapshot.chain.microphone)
+                                        .arg(sessionPoint.modelData.snapshot.chain.interface)
+                                        .arg(sessionPoint.modelData.snapshot.chain.calibrator)
+                                    color: Design.Theme.secondary
                                 }
                                 Design.Button {
                                     objectName: "externalPreCheck"
@@ -391,18 +434,6 @@ Item {
                         }
                     }
                     Design.Button {
-                        objectName: "sessionRecording"
-                        text: sessionFrame.modelData.state === "preparing" ?
-                            qsTr("Set up recording") : qsTr("Open live measurement")
-                        enabled: pane.worker && sessionFrame.modelData.state !== "cancelled"
-                        onClicked: {
-                            if (sessionFrame.modelData.state === "preparing")
-                                recordingDialog.openFor(sessionFrame.modelData);
-                            else
-                                pane.liveRequested(sessionFrame.modelData.id);
-                        }
-                    }
-                    Design.Button {
                         objectName: "prepareReport"
                         text: sessionFrame.modelData.state === "recorded" ? qsTr("Export recording evidence") : qsTr("Export preparation evidence")
                         enabled: (pane.remoteHost ? pane.remoteHost.connectionState === "connected" : measurementWorkspace.ready) && sessionFrame.modelData.state !== "recording-requested"
@@ -410,6 +441,7 @@ Item {
                     }
                     Design.Button {
                         text: qsTr("Cancel preparation")
+                        visible: sessionFrame.modelData.state === "preparing"
                         enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
                         onClicked: {
                             cancelDialog.sessionId = sessionFrame.modelData.id;

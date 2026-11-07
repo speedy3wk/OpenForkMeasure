@@ -533,6 +533,8 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
         return previous.first == encoded ? previous.second :
             reply("rejected", tr("Command identifier was already used for a different request."));
     }
+    if (operation == "deleteJob" || operation == "deleteSession")
+        return reply("denied", tr("Measurements and jobs must be deleted locally on the measurement host."));
 
     QByteArray response;
     if (!m_workspace || !m_worker || (!m_workspace->ready() && !m_workspace->initialize())) {
@@ -867,6 +869,16 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
         } else if (operation == "updateJobProfile") {
             ok = m_workspace->updateJobProfile(str("jobId"), str("profileId"),
                 args.value("assessmentRules").toArray().toVariantList(), str("rationale"));
+        } else if (operation == "saveProfile") {
+            if (!args.value("assessmentRules").isArray() || !args.value("name").isString() ||
+                !args.value("rationale").isString() ||
+                (args.contains("profileId") && !args.value("profileId").isString()))
+                error = tr("Invalid saved profile settings.");
+            else
+                ok = m_workspace->saveProfile(str("name"), args.value("assessmentRules").toArray().toVariantList(),
+                                               str("rationale"), str("profileId"));
+        } else if (operation == "deleteProfile") {
+            ok = m_workspace->deleteProfile(str("profileId"));
         } else if (operation == "updateAudienceLocation") {
             ok = m_workspace->updateAudienceLocation(str("jobId"), str("pointId"),
                                                      args.value("location").toObject().toVariantMap());
@@ -1238,6 +1250,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
             {"jobs", QJsonArray::fromVariantList(m_workspace->jobs())},
             {"sessions", QJsonArray::fromVariantList(m_workspace->sessions())},
             {"profiles", QJsonArray::fromVariantList(m_workspace->profiles())},
+            {"profileTemplatesAvailable", true},
             {"measurementSources", measurementSources},
             {"analysisSources", analysisSources},
             {"inputDevices", inputDevices},

@@ -763,7 +763,7 @@ Design.Pane {
                             text: qsTr("Observe without recording")
                             visible: !workspace.remoteSessionId
                             onClicked: {
-                                workspace.selectedSessionId = "";
+                                workspace.selectSession("");
                                 workspace.page = "live";
                             }
                         }
@@ -809,6 +809,7 @@ Design.Pane {
                     focusMode: workspace.focusMode
                     onPreparationRequested: workspace.page = "preparation"
                     onVerificationRequested: workspace.retryVerification(workspace.selectedSessionId)
+                    onHistoryRequested: workspace.page = "history"
                 }
             }
         }

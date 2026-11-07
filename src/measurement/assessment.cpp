@@ -317,6 +317,59 @@ QString validateAudienceLocation(const QJsonObject &location)
     return {};
 }
 
+QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bool current)
+{
+    QJsonArray result;
+    for (const auto &entry : profile.value("assessmentRules").toArray()) {
+        auto rule = entry.toObject();
+        const auto metric = rule.value("metric").toString();
+        const auto window = point.value("profileLevels").toObject().value(metric).toObject();
+        const auto reading = window.isEmpty() ? point.value(metric) : window.value("currentDb");
+        const auto curve = rule.value("correction").toString();
+        const auto correction = point.value("audienceLocation").toObject().value("correction" + curve + "Db");
+        double value = 0;
+        QString reason;
+        if (!current)
+            reason = "Waiting for current input.";
+        else if (!point.value("observation").toBool() &&
+                 (point.value("levelsValid") == QJsonValue(false) ||
+                  point.value("clippedSamples").toString() != "0" ||
+                  point.value("invalidSamples").toString() != "0" ||
+                  point.value("droppedFrames").toString() != "0"))
+            reason = "Input quality is incomplete or uncertain.";
+        else if (!window.isEmpty() && !window.value("valid").toBool())
+            reason = "The measurement window has incomplete or uncertain input.";
+        else if (!level(reading, value))
+            reason = "This metric is unavailable in the current live view.";
+        else if (!curve.isEmpty() && (!correction.isDouble() || !std::isfinite(correction.toDouble())))
+            reason = "The documented location correction is unavailable.";
+        rule["currentDb"] = QJsonValue::Null;
+        rule["observedDb"] = QJsonValue::Null;
+        rule["referenceOnly"] = true;
+        rule["correctionDb"] = curve.isEmpty() ? QJsonValue(0) :
+            correction.isDouble() ? correction : QJsonValue(QJsonValue::Null);
+        rule["status"] = "not-assessable";
+        if (!rule.contains("label"))
+            rule["label"] = metric == "leqADb" ? point.value("observation").toBool() ? "LAeq 1 min" : "LAeq" :
+                metric == "sampledPeakCDb" ? "LC sampled peak" : metric;
+        if (!rule.contains("unit"))
+            rule["unit"] = metric == "leqCDb" || metric == "sampledPeakCDb" ? "dB(C)" :
+                metric == "leqZDb" ? "dB(Z)" : "dB(A)";
+        if (reason.isEmpty()) {
+            value += curve.isEmpty() ? 0 : correction.toDouble();
+            rule["currentDb"] = jsonLevel(value);
+            rule["observedDb"] = jsonLevel(value);
+            const bool under = rule.value("comparison") == "less-than" ?
+                value < rule.value("limitDb").toDouble() : value <= rule.value("limitDb").toDouble();
+            rule["status"] = under ? "under-limit" : "over-limit";
+        } else {
+            rule["reason"] = reason;
+        }
+        result.append(rule);
+    }
+    return result;
+}
+
 QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
 {
     bool custom = false;

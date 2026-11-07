@@ -718,6 +718,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     request({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "workspaceSnapshot"}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, 1, 10000);
     QCOMPARE(response.value("message").toString(), QStringLiteral("workspaceSnapshot"));
+    QVERIFY(response.value("profileTemplatesAvailable").toBool());
     QCOMPARE(response.value("jobs").toArray().size(), 1);
     QCOMPARE(response.value("jobs").toArray().first().toObject().value("name").toString(),
              QStringLiteral("Paired observer test"));
@@ -761,7 +762,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     reused["commandId"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
     request(reused);
     QTRY_COMPARE_WITH_TIMEOUT(replies, 8, 10000);
-    QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
+    QCOMPARE(response.value("state").toString(), QStringLiteral("denied"));
     QCOMPARE(workspace.jobs().size(), 2);
 
     request({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportBegin"},
@@ -801,6 +802,50 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     ++expectedReplies;
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("message").toString(), QStringLiteral("reportEnd"));
+    QCOMPARE(failures, 0);
+
+    const auto frozenProfile = workspace.sessions().first().toMap().value("profile").toMap();
+    const auto profileCount = workspace.profiles().size();
+    const auto sendPlanningCommand = [&](const QString &operation, const QJsonObject &arguments) {
+        request({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "workspaceCommand"},
+                 {"commandId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+                 {"operation", operation}, {"arguments", arguments}});
+        ++expectedReplies;
+    };
+    sendPlanningCommand("saveProfile", {{"name", "Remote template"}, {"assessmentRules", QJsonArray{}},
+                                       {"rationale", ""}, {"profileId", 42}});
+    QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
+    QCOMPARE(response.value("state").toString(), "rejected");
+    QCOMPARE(workspace.profiles().size(), profileCount);
+    service.setControlEnabled(false);
+    sendPlanningCommand("saveProfile", {{"name", "Remote template"}, {"assessmentRules", QJsonArray{}},
+                                       {"rationale", ""}});
+    QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
+    QCOMPARE(response.value("state").toString(), "denied");
+    service.setControlEnabled(true);
+    sendPlanningCommand("saveProfile", {{"name", "Remote template"}, {"assessmentRules", QJsonArray{}},
+                                       {"rationale", ""}});
+    QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
+    QCOMPARE(response.value("state").toString(), "completed");
+    QCOMPARE(workspace.profiles().size(), profileCount + 1);
+    const auto templateId = workspace.profiles().last().toMap().value("id").toString();
+    sendPlanningCommand("updateJobProfile", {{"jobId", jobId}, {"profileId", templateId}});
+    QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
+    QCOMPARE(response.value("state").toString(), "completed");
+    QCOMPARE(workspace.jobs().first().toMap().value("profile").toMap().value("templateId").toString(), templateId);
+    QCOMPARE(workspace.sessions().first().toMap().value("profile").toMap(), frozenProfile);
+    sendPlanningCommand("deleteProfile", {{"profileId", templateId}});
+    QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
+    QCOMPARE(response.value("state").toString(), "completed");
+    QCOMPARE(workspace.profiles().size(), profileCount);
+    QCOMPARE(workspace.jobs().first().toMap().value("profile").toMap().value("templateId").toString(), templateId);
+    for (const auto &operation : {QString("deleteJob"), QString("deleteSession")}) {
+        sendPlanningCommand(operation, {{"jobId", jobId}, {"sessionId", sessionId}});
+        QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
+        QCOMPARE(response.value("state").toString(), "denied");
+        QCOMPARE(workspace.jobs().size(), 2);
+        QCOMPARE(workspace.sessions().size(), 1);
+    }
     QCOMPARE(failures, 0);
 
     remote::Client realClient(nullptr);

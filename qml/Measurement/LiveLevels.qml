@@ -11,6 +11,8 @@ Design.Frame {
     property bool current: false
     property bool compact: false
     property bool focusMode: false
+    property bool history: false
+    property bool displayProfile: false
     property int windowMinutes: 1
     property var profileRules: []
     property bool detailsVisible: false
@@ -23,6 +25,10 @@ Design.Frame {
             return [{label: qsTr("LAeq 1 min"), unit: "dB(A)", currentDb: point.shortLeqADb, note: qsTr("rolling")},
                 {label: "LAF", unit: "dB(A)", currentDb: point.fastADb, note: qsTr("Fast")},
                 {label: "LAS", unit: "dB(A)", currentDb: point.slowADb, note: qsTr("Slow")}];
+        if (history)
+            return [{label: qsTr("LAeq"), unit: "dB(A)", currentDb: point.leqADb, note: qsTr("whole recording")},
+                {label: qsTr("LCeq"), unit: "dB(C)", currentDb: point.leqCDb, note: qsTr("whole recording")},
+                {label: qsTr("LC peak estimate"), unit: "dB(C)", currentDb: point.lcpeakInterpolatedEstimateDb, note: qsTr("recorded maximum")}];
         return [{label: qsTr("LAeq"), unit: "dB(A)", currentDb: point.leqADb, note: qsTr("since start")},
             {label: qsTr("LAeq %1 min").arg(point.shortLeqWindowMinutes || windowMinutes), unit: "dB(A)", currentDb: point.shortLeqADb, note: qsTr("rolling")},
             {label: qsTr("LC peak estimate"), unit: "dB(C)", currentDb: point.lcpeakInterpolatedEstimateDb, note: qsTr("interpolated, since start")}];
@@ -70,7 +76,8 @@ Design.Frame {
                         Layout.minimumWidth: 0
                         Layout.preferredHeight: panel.compact ? 50 : panel.focusMode ? 100 : 65
                         objectName: panel.profileRules.length ? "profileMetricValue" : "liveMetricValue"
-                        text: panel.reading(metric.modelData.currentDb)
+                        text: panel.reading(panel.history && metric.modelData.observedDb !== undefined ? metric.modelData.observedDb :
+                            metric.modelData.currentDb === undefined ? metric.modelData.observedDb : metric.modelData.currentDb)
                         font.pixelSize: panel.compact ? 36 : panel.focusMode ? 80 : 52
                         font.weight: Font.DemiBold
                         fontSizeMode: Text.Fit
@@ -84,12 +91,14 @@ Design.Frame {
                         color: Design.Theme.secondary
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
-                        text: (metric.modelData.unit || "dB") + " · " + (panel.profileRules.length ? qsTr("corrected location") : metric.modelData.note || qsTr("microphone"))
+                        text: (metric.modelData.unit || "dB") + " · " + (panel.displayProfile ? qsTr("display reference") :
+                            panel.profileRules.length ? qsTr("corrected location") : metric.modelData.note || qsTr("microphone"))
                     }
                     Design.Label {
                         Layout.fillWidth: true
                         visible: metric.modelData.status === "over-limit" || metric.modelData.status === "warning"
-                        text: metric.modelData.status === "over-limit" ? qsTr("Above profile limit") : qsTr("Profile warning")
+                        text: metric.modelData.status === "over-limit" ? panel.displayProfile ?
+                            qsTr("Above display reference") : qsTr("Above profile limit") : qsTr("Profile warning")
                         color: metric.modelData.status === "over-limit" ? Design.Theme.danger : Design.Theme.warning
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap

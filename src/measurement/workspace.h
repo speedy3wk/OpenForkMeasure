@@ -85,6 +85,7 @@ public:
     Q_INVOKABLE QVariantMap recordingTimeline(const QString &sessionId, const QString &pointId,
                                                double fromSeconds, double toSeconds, int maxBuckets);
     Q_INVOKABLE QVariantMap assessRecording(const QString &sessionId, const QVariantList &points, bool live);
+    Q_INVOKABLE QVariantMap previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current);
 
 signals:
     void readyChanged();

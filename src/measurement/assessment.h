@@ -57,6 +57,7 @@ QJsonArray profileCatalog();
 QString validateProfile(const QJsonObject &profile);
 QString validateAudienceLocation(const QJsonObject &location);
 QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points);
+QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bool current);
 
 } // namespace soundlevel::Assessment
 

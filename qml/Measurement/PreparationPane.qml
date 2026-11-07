@@ -62,6 +62,10 @@ Page {
     onRemoteHostChanged: {
         remoteCommandId = "";
         newRemoteJobId = "";
+        if (newJob) newJob.close();
+        if (pointDialog) pointDialog.close();
+        if (archiveDialog) archiveDialog.close();
+        if (jobDeletion) jobDeletion.close();
     }
     Connections {
         target: workspace.remoteHost
@@ -79,8 +83,6 @@ Page {
                 workspace.newRemoteJobId = (response.result || {}).jobId || "";
                 workspace.selectedJobId = workspace.newRemoteJobId;
                 newJob.close();
-            } else if (workspace.remoteAction === "updateJobProfile") {
-                newJob.close();
             } else if (workspace.remoteAction === "addPoint") {
                 workspace.awaitRemotePoint = true;
                 pointDialog.close();
@@ -91,6 +93,10 @@ Page {
     }
 
     property string selectedJobId: ""
+    property bool showArchivedJobs: false
+    readonly property var selectableJobs: measurementWorkspace.jobs.filter(function(job) {
+        return workspace.showArchivedJobs || job.state === "draft" || job.id === workspace.selectedJobId;
+    })
     readonly property var selectedJob: {
         const jobs = measurementWorkspace.jobs;
         for (let i = 0; i < jobs.length; ++i) {
@@ -121,34 +127,48 @@ Page {
     }
 
     function selectFirstJob() {
-        if (!selectedJobId && measurementWorkspace.jobs.length > 0)
-            selectedJobId = measurementWorkspace.jobs[0].id;
+        if (!measurementWorkspace.jobs.some(function(job) { return job.id === selectedJobId; })) {
+            const first = measurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
+            selectedJobId = first ? first.id : measurementWorkspace.jobs.length ? measurementWorkspace.jobs[0].id : "";
+        }
     }
 
     header: ToolBar {
+        background: Rectangle {
+            color: Design.Theme.surface
+            border.color: Design.Theme.border
+        }
         RowLayout {
             anchors.fill: parent
             anchors.margins: 8
-            Design.Label {
-                text: qsTr("Source, checks & profile")
-                font.bold: true
-                font.pixelSize: 16
-                Layout.fillWidth: true
-            }
+            Item { Layout.fillWidth: true }
             Design.ToolButton {
                 text: qsTr("New measurement")
-                enabled: measurementWorkspace.ready && workspace.selectedJob && workspace.selectedJob.points.length > 0
+                enabled: measurementWorkspace.ready && workspace.selectedJob && workspace.selectedJob.state === "draft" && workspace.selectedJob.points.length > 0
                 onClicked: sessionPreparation.prepareNew()
-            }
-            Design.ToolButton {
-                text: qsTr("Refresh")
-                onClicked: measurementWorkspace.initialize() && measurementWorkspace.reload()
             }
             Design.ToolButton {
                 objectName: "newMeasurementJob"
                 text: qsTr("New job")
                 enabled: measurementWorkspace.ready
                 onClicked: newJob.openFor(null)
+            }
+            Design.ToolButton {
+                text: "..."
+                Accessible.name: qsTr("Preparation actions")
+                onClicked: preparationActions.open()
+                Menu {
+                    id: preparationActions
+                    MenuItem {
+                        objectName: "manageMeasurementProfiles"
+                        text: qsTr("Profile library")
+                        onTriggered: profileLibrary.open()
+                    }
+                    MenuItem {
+                        text: qsTr("Refresh")
+                        onTriggered: measurementWorkspace.initialize() && measurementWorkspace.reload()
+                    }
+                }
             }
         }
     }
@@ -164,14 +184,14 @@ Page {
             spacing: 4
             Design.Label {
                 Layout.fillWidth: true
-                text: qsTr("Plan and document sound measurements")
+                text: qsTr("Job setup")
                 font.pixelSize: 18
                 font.bold: true
                 wrapMode: Text.WordWrap
             }
             Design.Label {
                 Layout.fillWidth: true
-                text: qsTr("Create a job, add measurement points, then prepare and record each measurement.")
+                text: qsTr("A job groups a procedure, sources and measurement points. Each measurement stores its own snapshot of this setup.")
                 opacity: 0.76
                 wrapMode: Text.WordWrap
             }
@@ -189,47 +209,6 @@ Page {
             Layout.fillHeight: true
             orientation: Qt.Horizontal
 
-            ListView {
-                id: jobsList
-                visible: false
-                SplitView.preferredWidth: 280
-                SplitView.minimumWidth: 200
-                clip: true
-                model: measurementWorkspace.jobs
-                spacing: 4
-                ScrollBar.vertical: ScrollBar {}
-                delegate: ItemDelegate {
-                    required property var modelData
-                    width: ListView.view.width
-                    highlighted: workspace.selectedJobId === modelData.id
-                    contentItem: ColumnLayout {
-                        spacing: 3
-                        Design.Label {
-                            Layout.fillWidth: true
-                            text: modelData.name
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-                        Design.Label {
-                            Layout.fillWidth: true
-                            text: (modelData.state === "draft" ? qsTr("Draft") : qsTr("Archived")) + " | " + (modelData.points.length === 1 ? qsTr("1 point") : qsTr("%1 points").arg(modelData.points.length))
-                            opacity: 0.72
-                            font.pixelSize: 12
-                            elide: Text.ElideRight
-                        }
-                    }
-                    Accessible.name: modelData.name + ", " + (modelData.state === "draft" ? qsTr("Draft") : qsTr("Archived")) + ", " + qsTr("%1 points").arg(modelData.points.length)
-                    onClicked: workspace.selectedJobId = modelData.id
-                }
-                Design.Label {
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    visible: jobsList.count === 0
-                    wrapMode: Text.WordWrap
-                    text: qsTr("No jobs yet. Create one to document the purpose and measurement points.")
-                }
-            }
-
             ScrollView {
                 id: detailScroll
                 objectName: "measurementJobScroll"
@@ -246,16 +225,21 @@ Page {
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.margins: 8
-                        visible: !workspace.selectedSessionId && measurementWorkspace.jobs.length > 1
-                        Design.Label { text: qsTr("Preparation job"); font.pixelSize: 14 }
+                        visible: !workspace.selectedSessionId
+                        Design.Label { text: qsTr("Job"); font.pixelSize: 14; font.bold: true }
                         Design.ComboBox {
                             objectName: "preparationJobSelector"
                             Layout.fillWidth: true
-                            model: measurementWorkspace.jobs
+                            model: workspace.selectableJobs
                             textRole: "name"
-                            currentIndex: measurementWorkspace.jobs.findIndex(function(job) { return job.id === workspace.selectedJobId; })
+                            currentIndex: workspace.selectableJobs.findIndex(function(job) { return job.id === workspace.selectedJobId; })
                             Accessible.name: qsTr("Job defining the sources and profile for new measurements")
-                            onActivated: function(index) { workspace.selectedJobId = measurementWorkspace.jobs[index].id; }
+                            onActivated: function(index) { workspace.selectedJobId = workspace.selectableJobs[index].id; }
+                        }
+                        Design.CheckBox {
+                            text: qsTr("Archived")
+                            checked: workspace.showArchivedJobs
+                            onToggled: workspace.showArchivedJobs = checked
                         }
                     }
                     RowLayout {
@@ -264,13 +248,13 @@ Page {
                         Design.Label {
                             Layout.fillWidth: true
                             text: workspace.selectedJob ? workspace.selectedJob.name : qsTr("Select a job")
-                            font.pixelSize: 24
+                            font.pixelSize: 20
                             font.bold: true
                             wrapMode: Text.WordWrap
                         }
                         Design.Label {
-                            visible: !!workspace.selectedJob && !workspace.selectedSessionId
-                            text: workspace.selectedJob && workspace.selectedJob.state === "draft" ? qsTr("Draft") : qsTr("Archived")
+                            visible: !!workspace.selectedJob
+                            text: workspace.selectedJob && workspace.selectedJob.state === "draft" ? qsTr("Active job") : qsTr("Archived")
                             padding: 8
                             background: Rectangle {
                                 radius: 8
@@ -278,41 +262,97 @@ Page {
                                 border.color: workspace.surfaceBorderColor
                             }
                         }
+                        Design.ToolButton {
+                            text: "..."
+                            enabled: !!workspace.selectedJob
+                            Accessible.name: qsTr("Job actions")
+                            onClicked: jobActions.open()
+                            Menu {
+                                id: jobActions
+                                MenuItem {
+                                    text: qsTr("Archive job")
+                                    enabled: measurementWorkspace.ready && workspace.selectedJob && workspace.selectedJob.state === "draft"
+                                    onTriggered: archiveDialog.open()
+                                }
+                                MenuItem {
+                                    objectName: "deleteMeasurementJob"
+                                    text: workspace.remoteHost ? qsTr("Delete job on host only") : qsTr("Delete job...")
+                                    enabled: !workspace.remoteHost && measurementWorkspace.ready && !!workspace.selectedJob
+                                    onTriggered: jobDeletion.openFor(workspace.selectedJob)
+                                }
+                            }
+                        }
+                    }
+                    Design.CheckBox {
+                        id: jobSetup
+                        objectName: "showMeasurementJobSetup"
+                        Layout.fillWidth: true
+                        Layout.margins: 8
+                        visible: !!workspace.selectedSessionId
+                        checked: !workspace.selectedSessionId
+                        text: qsTr("Job setup for future measurements")
+                        contentItem: Design.Label {
+                            text: jobSetup.text
+                            wrapMode: Text.WordWrap
+                            leftPadding: jobSetup.indicator.width + jobSetup.spacing
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
                     Design.Label {
                         Layout.fillWidth: true
                         Layout.margins: 8
-                        visible: !!workspace.selectedJob
-                        text: workspace.selectedJob ? qsTr("%1 | %2").arg(workspace.selectedJob.profile.name).arg(workspace.selectedJob.profile.scope) : ""
+                        visible: !workspace.selectedSessionId || jobSetup.checked
+                        text: qsTr("PROCEDURE & LIMITS")
+                        font.pixelSize: 12
+                        font.bold: true
+                        color: Design.Theme.secondary
+                    }
+                    Design.Label {
+                        Layout.fillWidth: true
+                        Layout.margins: 8
+                        visible: !!workspace.selectedJob && (!workspace.selectedSessionId || jobSetup.checked)
+                        text: workspace.selectedJob ? workspace.selectedJob.profile.name : ""
                         wrapMode: Text.WordWrap
                         opacity: 0.78
+                        Accessible.description: workspace.selectedJob ? workspace.selectedJob.profile.scope : ""
+                        HoverHandler { id: procedureHelp }
+                        ToolTip.visible: procedureHelp.hovered
+                        ToolTip.text: workspace.selectedJob ? workspace.selectedJob.profile.scope : ""
                     }
                     Design.Label {
                         Layout.fillWidth: true
                         Layout.margins: 8
                         visible: !workspace.selectedJob
-                        text: qsTr("Choose a job to review its points and measurement history, or create a new job to get started.")
+                        text: qsTr("Choose a job to review its procedure and points, or create a new job to get started.")
                         wrapMode: Text.WordWrap
                     }
                     Flow {
                         Layout.fillWidth: true
                         Layout.margins: 8
                         spacing: 8
+                        visible: !workspace.selectedSessionId || jobSetup.checked
                         Design.Button {
                             objectName: "editMeasurementProfile"
-                            text: qsTr("Change profile")
+                            text: qsTr("Procedure & limits...")
                             enabled: measurementWorkspace.ready && workspace.selectedJob && workspace.selectedJob.state === "draft"
-                            onClicked: newJob.openFor(workspace.selectedJob)
+                            onClicked: profileDialog.openFor(workspace.selectedJob)
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.margins: 8
+                        visible: !!workspace.selectedJob && (!workspace.selectedSessionId || jobSetup.checked)
+                        Design.Label {
+                            Layout.fillWidth: true
+                            text: qsTr("MEASUREMENT POINTS") + "  /  " + (workspace.selectedJob ? workspace.selectedJob.points.length : 0)
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: Design.Theme.secondary
                         }
                         Design.Button {
                             text: qsTr("Add point")
                             enabled: measurementWorkspace.ready && workspace.selectedJob && workspace.selectedJob.state === "draft"
                             onClicked: pointDialog.openFor(null)
-                        }
-                        Design.Button {
-                            text: qsTr("Archive draft")
-                            enabled: measurementWorkspace.ready && workspace.selectedJob && workspace.selectedJob.state === "draft"
-                            onClicked: archiveDialog.open()
                         }
                     }
                     Repeater {
@@ -320,10 +360,10 @@ Page {
                         delegate: Design.Frame {
                             id: pointFrame
                             required property var modelData
-                            visible: !workspace.selectedSessionId
+                            visible: !workspace.selectedSessionId || jobSetup.checked
                             Layout.fillWidth: true
                             Layout.margins: 8
-                            padding: 14
+                            padding: 10
                             background: Rectangle {
                                 color: workspace.surfaceColor
                                 radius: 10
@@ -339,9 +379,29 @@ Page {
                                 }
                                 Design.Label {
                                     Layout.fillWidth: true
-                                    text: qsTr("Source: %1\nMicrophone: %2 | Interface: %3 | Calibrator: %4").arg(pointFrame.modelData.sourceId).arg(pointFrame.modelData.chain.microphone).arg(pointFrame.modelData.chain.interface).arg(pointFrame.modelData.chain.calibrator)
+                                    text: (pointFrame.modelData.chain.sourceSnapshot || {}).name || qsTr("Source: %1").arg(pointFrame.modelData.sourceId)
                                     wrapMode: Text.WordWrap
                                     opacity: 0.76
+                                }
+                                Design.CheckBox {
+                                    id: pointDetails
+                                    text: qsTr("Equipment & source details")
+                                    Layout.fillWidth: true
+                                    contentItem: Design.Label {
+                                        text: pointDetails.text
+                                        wrapMode: Text.WordWrap
+                                        leftPadding: pointDetails.indicator.width + pointDetails.spacing
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
+                                Design.Label {
+                                    Layout.fillWidth: true
+                                    visible: pointDetails.checked
+                                    wrapMode: Text.WordWrap
+                                    text: qsTr("Microphone: %1\nInterface: %2\nCalibrator: %3\nSource ID: %4")
+                                        .arg(pointFrame.modelData.chain.microphone).arg(pointFrame.modelData.chain.interface)
+                                        .arg(pointFrame.modelData.chain.calibrator).arg(pointFrame.modelData.sourceId)
+                                    color: Design.Theme.secondary
                                 }
                                 Design.Button {
                                     objectName: "editAudienceLocations"
@@ -352,6 +412,23 @@ Page {
                                 }
                             }
                         }
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.margins: 8
+                        implicitHeight: 1
+                        color: Design.Theme.border
+                        visible: !!workspace.selectedJob
+                    }
+                    Design.Label {
+                        objectName: "preparationMeasurementHeading"
+                        Layout.fillWidth: true
+                        Layout.margins: 8
+                        text: workspace.selectedSessionId ? qsTr("THIS MEASUREMENT") : qsTr("NEXT MEASUREMENT")
+                        font.bold: true
+                        font.pixelSize: 12
+                        color: Design.Theme.secondary
+                        visible: !!workspace.selectedJob
                     }
                     Sessions {
                         id: sessionPreparation
@@ -374,45 +451,109 @@ Page {
         }
     }
 
+    ProfileDialog {
+        id: profileDialog
+        workspaceBackend: workspace.measurementWorkspace
+        remoteHost: workspace.remoteHost
+    }
+    ProfileLibrary {
+        id: profileLibrary
+        workspaceBackend: workspace.measurementWorkspace
+        remoteHost: workspace.remoteHost
+        canChoose: !!workspace.selectedJob && workspace.selectedJob.state === "draft"
+        onProfileSelected: function(profile) { profileDialog.openFor(workspace.selectedJob, profile); }
+    }
+    Dialog {
+        id: jobDeletion
+        objectName: "deleteMeasurementJobDialog"
+        property string jobId: ""
+        property string jobName: ""
+        property int measurementCount: 0
+        function openFor(job) {
+            jobDeletion.jobId = job.id;
+            jobDeletion.jobName = job.name;
+            jobDeletion.measurementCount = measurementWorkspace.sessions.filter(function(s) { return s.jobId === job.id; }).length;
+            open();
+        }
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(parent.width - 48, 540)
+        height: Math.min(implicitHeight, parent.height - 48)
+        padding: 20
+        title: qsTr("Delete job?")
+        background: Rectangle {
+            color: Design.Theme.background
+            radius: Design.Theme.radius
+            border.color: Design.Theme.border
+        }
+        contentItem: Flickable {
+            id: jobDeletionScroll
+            objectName: "deleteMeasurementJobScroll"
+            clip: true
+            implicitHeight: contentHeight
+            contentHeight: jobDeletionFields.implicitHeight
+            ScrollBar.vertical: ScrollBar {}
+            ColumnLayout {
+                id: jobDeletionFields
+                width: jobDeletionScroll.width
+                spacing: 16
+                Design.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Permanently remove \"%1\" and its %2 measurements, including recording and guided-check archives? Exports, external protocols, the journal and Analysis sources are retained. Active or unconfirmed captures prevent deletion.").arg(jobDeletion.jobName).arg(jobDeletion.measurementCount)
+                }
+                Design.Button {
+                    Layout.fillWidth: true
+                    text: qsTr("Keep job")
+                    onClicked: jobDeletion.close()
+                }
+                Design.Button {
+                    Layout.fillWidth: true
+                    text: qsTr("Archive instead...")
+                    visible: !!workspace.selectedJob && workspace.selectedJob.state === "draft"
+                    onClicked: { jobDeletion.close(); archiveDialog.open(); }
+                }
+                Design.Button {
+                    objectName: "confirmDeleteMeasurementJob"
+                    Layout.fillWidth: true
+                    text: qsTr("Delete job and measurement data")
+                    enabled: !workspace.remoteHost && measurementWorkspace.ready
+                    onClicked: {
+                        if (measurementWorkspace.deleteJob(jobDeletion.jobId)) {
+                            jobDeletion.close();
+                            if (workspace.selectedSessionId)
+                                workspace.measurementSelected("");
+                            workspace.selectFirstJob();
+                        }
+                    }
+                }
+                Design.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    visible: measurementWorkspace.lastError.length > 0
+                    text: measurementWorkspace.lastError
+                    color: Design.Theme.danger
+                }
+            }
+        }
+    }
     Dialog {
         id: newJob
         parent: Overlay.overlay
         objectName: "newMeasurementJobDialog"
-        property string editingJobId: ""
-        property var preservedCustomRules: []
-        property var leqRule: null
-        property var peakRule: null
         function openFor(job) {
-            editingJobId = job ? job.id : "";
-            jobName.text = job ? job.name : "";
-            const profiles = measurementWorkspace.profiles;
-            profile.currentIndex = job ? profiles.findIndex(function (p) {
-                return p.id === job.profile.id;
-            }) : 0;
-            customLeqA.text = "";
-            customPeakC.text = "";
-            const extraRules = [];
-            leqRule = null;
-            peakRule = null;
-            customRationale.text = job && job.profile.id === "custom" && job.profile.assessmentRules.length > 0 ? job.profile.source : "";
-            if (job && job.profile.id === "custom") {
-                for (const rule of job.profile.assessmentRules) {
-                    if (rule.metric === "leqADb" && !leqRule) {
-                        leqRule = rule;
-                        customLeqA.text = String(rule.limitDb);
-                    } else if (rule.metric === "sampledPeakCDb" && !peakRule) {
-                        peakRule = rule;
-                        customPeakC.text = String(rule.limitDb);
-                    } else {
-                        extraRules.push(rule);
-                    }
-                }
-            }
-            preservedCustomRules = extraRules;
+            jobName.text = "";
+            profileForm.openFor(null);
             open();
             jobForm.contentY = 0;
         }
-        title: editingJobId ? qsTr("Change measurement profile") : qsTr("New measurement job")
+        title: qsTr("New measurement job")
+        background: Rectangle {
+            color: Design.Theme.background
+            radius: Design.Theme.radius
+            border.color: Design.Theme.border
+        }
         modal: true
         padding: 20
         anchors.centerIn: parent
@@ -441,83 +582,11 @@ Page {
                     Layout.fillWidth: true
                     Accessible.name: qsTr("Job / event name")
                     maximumLength: 200
-                    readOnly: !!newJob.editingJobId
                 }
-                Design.ComboBox {
-                    id: profile
-                    objectName: "measurementJobProfile"
+                ProfileForm {
+                    id: profileForm
                     Layout.fillWidth: true
-                    model: measurementWorkspace.profiles
-                    textRole: "name"
-                    Accessible.name: qsTr("Rule profile")
-                }
-                Design.Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: profile.currentIndex >= 0 ? measurementWorkspace.profiles[profile.currentIndex].scope : ""
-                }
-                Design.Label {
-                    text: newJob.editingJobId ? qsTr("Changes apply to new measurements only. Existing preparations, recordings and reports keep their original profile.") : qsTr("Select a measurement procedure or configure your own limits. Equipment checks and event duties are documented separately.")
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                }
-                Design.Label {
-                    visible: customRationale.visible && newJob.preservedCustomRules.length > 0
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: qsTr("%1 additional saved rules are preserved unchanged.").arg(newJob.preservedCustomRules.length)
-                }
-                Design.Label {
-                    visible: customRationale.visible
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: qsTr("Custom threshold rationale / source")
-                }
-                Design.TextField {
-                    id: customRationale
-                    objectName: "customThresholdRationale"
-                    visible: profile.currentIndex >= 0 && measurementWorkspace.profiles[profile.currentIndex].id === "custom"
-                    Layout.fillWidth: true
-                    Accessible.name: qsTr("Custom threshold rationale / source")
-                    maximumLength: 1000
-                }
-                Design.Label {
-                    visible: customRationale.visible
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: qsTr("Optional maximum Leq dB(A)")
-                }
-                Design.TextField {
-                    id: customLeqA
-                    objectName: "customLeqAThreshold"
-                    visible: customRationale.visible
-                    Layout.fillWidth: true
-                    Accessible.name: qsTr("Optional maximum Leq dB(A)")
-                    validator: DoubleValidator {
-                        locale: "C"
-                        bottom: -300
-                        top: 300
-                    }
-                    inputMethodHints: Qt.ImhFormattedNumbersOnly
-                }
-                Design.Label {
-                    visible: customRationale.visible
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: qsTr("Optional maximum sampled peak dB(C)")
-                }
-                Design.TextField {
-                    id: customPeakC
-                    objectName: "customPeakCThreshold"
-                    visible: customRationale.visible
-                    Layout.fillWidth: true
-                    Accessible.name: qsTr("Optional maximum sampled peak dB(C)")
-                    validator: DoubleValidator {
-                        locale: "C"
-                        bottom: -300
-                        top: 300
-                    }
-                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    profiles: measurementWorkspace.profiles
                 }
                 Design.Label {
                     Layout.fillWidth: true
@@ -536,45 +605,23 @@ Page {
                     Design.Button {
                         objectName: "createMeasurementJob"
                         Layout.fillWidth: true
-                        text: newJob.editingJobId ? qsTr("Save profile") : qsTr("Create")
-                        enabled: !workspace.remoteCommandId && jobName.text.trim().length > 0 && profile.currentIndex >= 0 && (!customRationale.visible || ((customLeqA.text.length === 0 || customLeqA.acceptableInput) && (customPeakC.text.length === 0 || customPeakC.acceptableInput) && ((customLeqA.text.length === 0 && customPeakC.text.length === 0 && newJob.preservedCustomRules.length === 0) ? customRationale.text.trim().length === 0 : customRationale.text.trim().length > 0)))
+                        text: qsTr("Create job")
+                        enabled: !workspace.remoteCommandId && jobName.text.trim().length > 0 && profileForm.valid
                         onClicked: {
-                            const rules = customRationale.visible ? newJob.preservedCustomRules.slice() : [];
-                            if (customRationale.visible && customLeqA.text.length > 0)
-                                rules.push(Object.assign({}, newJob.leqRule || {
-                                    id: "custom-leq-a",
-                                    metric: "leqADb",
-                                    comparison: "less-or-equal"
-                                }, {
-                                    limitDb: Number(customLeqA.text)
-                                }));
-                            if (customRationale.visible && customPeakC.text.length > 0)
-                                rules.push(Object.assign({}, newJob.peakRule || {
-                                    id: "custom-peak-c",
-                                    metric: "sampledPeakCDb",
-                                    comparison: "less-or-equal"
-                                }, {
-                                    limitDb: Number(customPeakC.text)
-                                }));
-                            const id = measurementWorkspace.profiles[profile.currentIndex].id;
-                            const rationale = customRationale.visible ? customRationale.text : "";
+                            const rules = profileForm.rules;
+                            const id = profileForm.profileId;
+                            const rationale = profileForm.rationale;
                             if (workspace.remoteHost) {
-                                workspace.remoteCommand(newJob.editingJobId ? "updateJobProfile" : "createJob",
-                                    {jobId: newJob.editingJobId, name: jobName.text, profileId: id,
+                                workspace.remoteCommand("createJob",
+                                    {name: jobName.text, profileId: id,
                                      assessmentRules: rules, rationale: rationale});
                                 return;
                             }
-                            const saved = newJob.editingJobId ? measurementWorkspace.updateJobProfile(newJob.editingJobId, id, rules, rationale) : measurementWorkspace.createJob(jobName.text, id, rules, rationale);
-                            if (saved) {
-                                if (!newJob.editingJobId)
-                                    workspace.selectedJobId = measurementWorkspace.jobs[measurementWorkspace.jobs.length - 1].id;
+                            if (measurementWorkspace.createJob(jobName.text, id, rules, rationale)) {
+                                workspace.selectedJobId = measurementWorkspace.jobs[measurementWorkspace.jobs.length - 1].id;
                                 jobName.clear();
-                                customRationale.clear();
-                                customLeqA.clear();
-                                customPeakC.clear();
                                 newJob.close();
-                                if (!newJob.editingJobId)
-                                    Qt.callLater(function() { pointDialog.openFor(null); });
+                                Qt.callLater(function() { pointDialog.openFor(null); });
                             }
                         }
                     }
@@ -832,7 +879,12 @@ Page {
 
     Dialog {
         id: archiveDialog
-        title: qsTr("Archive this draft?")
+        title: qsTr("Archive this job?")
+        background: Rectangle {
+            color: Design.Theme.background
+            radius: Design.Theme.radius
+            border.color: Design.Theme.border
+        }
         modal: true
         padding: 20
         anchors.centerIn: parent
@@ -845,7 +897,7 @@ Page {
             clip: true
             Design.Label {
                 width: archiveScroll.availableWidth
-                text: qsTr("The draft and its points will be retained, but no longer editable.")
+                text: qsTr("The job and its measurements are retained, but its setup can no longer be edited or used for new preparations. Cancel any pending preparations before archiving.")
                 wrapMode: Text.WordWrap
             }
         }

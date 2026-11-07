@@ -56,6 +56,41 @@ class TestAssessment : public QObject
     Q_OBJECT
 
 private slots:
+    void liveDisplayReferences()
+    {
+        const auto definition = custom();
+        QJsonObject observation{{"observation", true}, {"leqADb", 80.0}};
+        auto preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        QCOMPARE(preview.value("status").toString(), "under-limit");
+        QCOMPARE(preview.value("label").toString(), "LAeq 1 min");
+        QVERIFY(preview.value("referenceOnly").toBool());
+        observation["leqADb"] = 80.1;
+        preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        QCOMPARE(preview.value("status").toString(), "over-limit");
+        observation["leqADb"] = "-inf";
+        preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        QCOMPARE(preview.value("currentDb").toString(), "-inf");
+        observation["leqADb"] = QJsonValue::Null;
+        preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        QCOMPARE(preview.value("status").toString(), "not-assessable");
+        QVERIFY(preview.value("currentDb").isNull());
+        observation["leqADb"] = 80.0;
+        preview = Assessment::previewRules(definition, observation, false).first().toObject();
+        QVERIFY(preview.value("currentDb").isNull());
+        const auto audience = profile("din15905-5-2022");
+        QVERIFY(!audience.isEmpty());
+        for (const auto &rule : Assessment::previewRules(audience, observation, true))
+            QVERIFY(rule.toObject().value("currentDb").isNull());
+        observation["observation"] = false;
+        observation["clippedSamples"] = "0";
+        observation["invalidSamples"] = "0";
+        observation["droppedFrames"] = "0";
+        preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        QCOMPARE(preview.value("status").toString(), "under-limit");
+        observation["clippedSamples"] = "1";
+        preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        QVERIFY(preview.value("currentDb").isNull());
+    }
     void catalog();
     void customBoundaries();
     void silence();
