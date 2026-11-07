@@ -169,6 +169,8 @@ application's global Qt style remains unchanged. New themes can be added at this
 palette boundary rather than copying controls or hardcoding colors across pages.
 There is no additional theme selection setting yet; the existing Appearance
 dark-mode preference controls both Analysis and Measurements.
+Dropdown popups use the shared foreground and selection colors in both themes,
+including the highlighted entry and models with named display roles.
 
 The Measurement level option changes **Fast/Slow time weighting**, not FFT
 windowing or FFT averaging. **Moving average** weights all samples within the last

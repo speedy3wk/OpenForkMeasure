@@ -115,6 +115,94 @@ class SessionUiTest : public QObject
     Q_OBJECT
 
 private slots:
+    void dropdownSelectionRemainsReadable_data()
+    {
+        QTest::addColumn<bool>("dark");
+        QTest::addColumn<bool>("roleModel");
+        for (const bool dark : {false, true})
+            for (const bool roleModel : {false, true})
+                QTest::newRow(qPrintable(QString("%1-%2").arg(dark ? "dark" : "light",
+                    roleModel ? "roles" : "strings"))) << dark << roleModel;
+    }
+
+    void dropdownSelectionRemainsReadable()
+    {
+        QFETCH(bool, dark);
+        QFETCH(bool, roleModel);
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import "../Design" as Design
+            ApplicationWindow {
+                id: testWindow
+                width: 400; height: 300
+                property var options
+                property string optionRole
+                Design.ComboBox {
+                    objectName: "dropdown"
+                    anchors.centerIn: parent
+                    width: 180
+                    model: testWindow.options
+                    textRole: testWindow.optionRole
+                    currentIndex: 1
+                }
+            }
+        )", QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("DropdownTest.qml")));
+        QVariant options = QStringList{"5 min", "30 min", "Full archive"};
+        if (roleModel)
+            options = QVariantList{QVariantMap{{"title", "5 min"}}, QVariantMap{{"title", "30 min"}},
+                                   QVariantMap{{"title", "Full archive"}}};
+        std::unique_ptr<QObject> root(component.createWithInitialProperties({
+            {"options", options}, {"optionRole", roleModel ? "title" : ""}}));
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        window->show();
+        auto *dropdown = root->findChild<QObject *>("dropdown");
+        QVERIFY(dropdown);
+        auto *popup = dropdown->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+        QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTRY_VERIFY(frames.count() > 0);
+        QTRY_VERIFY(findVisual(window->contentItem(), "comboBoxOption-1", true));
+        auto *selected = findVisual(window->contentItem(), "comboBoxOption-1", true);
+        QVERIFY(selected->property("highlighted").toBool());
+        auto *text = selected->findChild<QObject *>("comboBoxOptionText");
+        auto *background = selected->findChild<QObject *>("comboBoxOptionBackground");
+        QVERIFY(text && background);
+        QCOMPARE(text->property("text").toString(), QString("30 min"));
+        const auto luminance = [](const QColor &color) {
+            const auto channel = [](double value) {
+                return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * channel(color.redF()) + 0.7152 * channel(color.greenF()) + 0.0722 * channel(color.blueF());
+        };
+        const auto foregroundLuminance = luminance(text->property("color").value<QColor>());
+        const auto backgroundLuminance = luminance(background->property("color").value<QColor>());
+        QVERIFY((std::max(foregroundLuminance, backgroundLuminance) + 0.05) /
+                (std::min(foregroundLuminance, backgroundLuminance) + 0.05) >= 4.5);
+        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (!screenshots.isEmpty()) {
+            QTest::qWait(150);
+            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(
+                QString("dropdown-%1-%2.png").arg(dark ? "dark" : "light", roleModel ? "roles" : "strings"))));
+        }
+        auto *third = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "comboBoxOption-2", true));
+        QVERIFY(third);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+            third->mapToScene(QPointF(third->width() / 2, third->height() / 2)).toPoint());
+        QTRY_COMPARE(dropdown->property("currentIndex").toInt(), 2);
+        QCOMPARE(dropdown->property("currentText").toString(), QString("Full archive"));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void resizingSidebarAndDeletingMeasurement()
     {
         QTemporaryDir directory;
