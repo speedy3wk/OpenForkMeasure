@@ -55,12 +55,16 @@ Dialog {
     property var scaleSuggestions: ({})
     property int secondsSinceUpdate: 0
     property var session: null
-    readonly property var shortLeqChoices: [1, 5, 10, 15, 30, 60, 120]
+    readonly property var shortLeqChoices: {
+        const catalog = measurementWorkspace.metricCatalog || [];
+        const metric = catalog.find(function(entry) { return entry.id === "shortLeqADb"; });
+        return metric ? metric.windowOptionsMinutes || [] : [];
+    }
     property var worker: null
     property var remoteHost: null
     property var workspaceBackend: emptyWorkspace
     readonly property var measurementWorkspace: workspaceBackend
-    QtObject { id: emptyWorkspace; property string lastError: "" }
+    QtObject { id: emptyWorkspace; property string lastError: ""; property var metricCatalog: [] }
     property string remoteCommandId: ""
     property string remoteAction: ""
     property bool remoteStarting: false
@@ -283,7 +287,7 @@ Dialog {
                     id: startAction
 
                     Layout.fillWidth: true
-                    enabled: !dialog.remoteCommandId && !dialog.remoteStarting && dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
+                    enabled: !dialog.remoteCommandId && !dialog.remoteStarting && dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && shortLeqWindow.currentIndex >= 0 && shortLeqWindow.currentIndex < dialog.shortLeqChoices.length && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
                         return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
                     })
                     highlighted: true
@@ -561,9 +565,18 @@ Dialog {
                         id: shortLeqWindow
 
                         Accessible.name: qsTr("Short-term LAeq(A) window")
-                        model: [qsTr("1 minute"), qsTr("5 minutes"), qsTr("10 minutes"), qsTr("15 minutes"), qsTr("30 minutes"), qsTr("60 minutes"), qsTr("120 minutes")]
+                        model: dialog.shortLeqChoices.map(function(minutes) {
+                            return minutes === 1 ? qsTr("1 minute") : qsTr("%1 minutes").arg(minutes);
+                        })
                         objectName: "shortLeqWindow"
                     }
+                }
+                Design.Label {
+                    Layout.fillWidth: true
+                    visible: !!dialog.session && dialog.session.state === "preparing" && dialog.shortLeqChoices.length === 0
+                    text: qsTr("Short-term measurement windows are unavailable. Reconnect the measurement host before recording.")
+                    color: Design.Theme.danger
+                    wrapMode: Text.WordWrap
                 }
                 Design.CheckBox {
                     id: confirmation

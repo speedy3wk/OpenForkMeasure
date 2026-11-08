@@ -185,8 +185,6 @@ private:
     unsigned int m_delayFinderCounter;
     long m_estimatedDelay;
     bool m_error;
-    std::atomic<bool>       m_onReset;
-
     Container::Circular<float> m_data, m_reference, m_loopBuffer;
     struct Meters {
         std::unordered_map<::Abstract::LevelsData::Key, Meter, ::Abstract::LevelsData::Key::Hash> m_meters;
@@ -227,7 +225,11 @@ private:
     std::pair<std::shared_ptr<math::Filter>, std::shared_ptr<math::Filter>> m_inputFilters;
 
     void updateAudio();
+    void attachAudioStream(audio::Stream &stream);
+    bool updateAudioFormatLocked();
     void checkChannels();
+
+    friend class MeterPlotTest;
 
 signals:
     void locationCorrectionChanged();

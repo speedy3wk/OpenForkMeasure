@@ -7,6 +7,7 @@
 #include "measurement/dsp/fieldcheckaccumulator.h"
 #include "measurement/storage/timeseriesarchive.h"
 #include <QTimeZone>
+#include <functional>
 
 namespace soundlevel {
 
@@ -22,27 +23,42 @@ struct InputLevelSnapshot
 class BlockEnergyWriter
 {
 public:
+    using IntervalObserver = std::function<void(const EnergyInterval &, const float *)>;
+    using ClockObserver = std::function<void(const CompletedClockWindow &)>;
+
     BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int channel, unsigned int channelCount,
                       quint32 maximumBufferedIntervals = 128,
                       const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt,
                       unsigned int shortLeqWindowMinutes = 0,
                       bool alignIntervalsToHalfHour = false,
-                      const QTimeZone &timeZone = QTimeZone::systemTimeZone());
+                      const QTimeZone &timeZone = QTimeZone::systemTimeZone(),
+                      IntervalObserver intervalObserver = {}, ClockObserver clockObserver = {});
     ~BlockEnergyWriter();
     BlockEnergyWriter(const BlockEnergyWriter &) = delete;
     BlockEnergyWriter &operator=(const BlockEnergyWriter &) = delete;
 
-    // Success means buffered, not committed. Failure never consumes the new block.
+    // Success means buffered, not committed. Failure never consumes the new block;
+    // a block split at clock boundaries must fit the configured interval capacity.
     bool bufferBlock(const SampleBlock &block);
     bool flush();
     qsizetype bufferedIntervals() const;
+    bool clockBoundaryBuffered() const;
     QString lastError() const;
     InputLevelSnapshot bufferedInputLevels() const;
-    // Runtime input summary; schema-3 interval states are committed separately.
+    // Runtime input summary; interval states are committed separately.
     InputLevelSnapshot committedInputLevels() const;
     std::optional<FieldCheckResult> fieldCheckResult() const;
+    void clearEventObservers();
 
 private:
+    struct Segment
+    {
+        std::size_t offset;
+        std::size_t frames;
+        qint64 utcStartMs;
+        bool endsAtHalfHour;
+    };
+
     bool fail(const QString &message);
 
     TimeSeriesArchive &m_archive;
@@ -55,14 +71,18 @@ private:
     LevelDetector m_c;
     QTimeZone m_timeZone;
     bool m_alignIntervalsToHalfHour;
+    IntervalObserver m_intervalObserver;
+    ClockObserver m_clockObserver;
     std::unique_ptr<FieldCheckAccumulator> m_fieldCheck;
     QVector<EnergyInterval> m_pending;
     std::vector<float> m_channelSamples;
+    std::vector<Segment> m_segments;
     quint64 m_nextFrame;
     InputLevelSnapshot m_committedLevels;
     quint64 m_previousDeviceEnd = 0;
     bool m_devicePositionValid = false;
     bool m_recovered;
+    bool m_clockBoundaryBuffered = false;
     QString m_lastError;
 };
 

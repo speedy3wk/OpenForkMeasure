@@ -72,6 +72,63 @@ class WorkerClientTest : public QObject
     Q_OBJECT
 
 private slots:
+    void guidedChecksGuardPlaybackAcrossStartAndStop()
+    {
+        QTemporaryDir directory;
+        QLocalServer server;
+        QFile key(WorkerServer::keyPath(directory.path()));
+        QVERIFY(key.open(QIODevice::WriteOnly));
+        QCOMPARE(key.write(QByteArray(64, 'a')), 64);
+        key.close();
+        QVERIFY(server.listen(WorkerServer::endpointName(directory.path())));
+        const auto instance = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto checkId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        bool active = false;
+        int guarded = 0;
+        installResponder(server, [&](QLocalSocket *socket, const QJsonObject &request) {
+            const auto method = request.value("method").toString();
+            if (method == "authenticate") {
+                respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
+            } else if (method == "status") {
+                respond(socket, request, {{"instanceId", instance}, {"state", active ? "recording" : "idle"},
+                    {"captureAvailable", false}, {"activeSessions", active ? 1 : 0},
+                    {"activeDevices", active ? 1 : 0}, {"sessionIds", active ? QJsonArray{checkId} : QJsonArray{}},
+                    {"activeSourceIds", active ? QJsonArray{sourceId} : QJsonArray{}},
+                    {"activeCheckIds", active ? QJsonArray{checkId} : QJsonArray{}}});
+            } else if (method == "session-start") {
+                active = true;
+                respond(socket, request, {{"sessionId", checkId}, {"state", "recording"},
+                                           {"captureKind", "field-check"}});
+            } else if (method == "session-stop") {
+                active = false;
+                respond(socket, request, {{"sessionId", checkId}, {"state", "stopped"},
+                                           {"captureKind", "field-check"}});
+            } else if (method == "session-status") {
+                respond(socket, request, {{"sessionId", checkId}, {"state", active ? "recording" : "stopped"},
+                                           {"captureKind", "field-check"}});
+            }
+        });
+        WorkerClient client(directory.path(), "", {});
+        QVERIFY(client.guidedCheckMayBeActive());
+        client.connectToWorker(false);
+        QTRY_COMPARE(client.connectionState(), "ready");
+        QVERIFY(!client.guidedCheckMayBeActive());
+        client.setGuidedCheckStartGuard([&](QString &) { ++guarded; return true; });
+        QVERIFY(client.startRecording({{"sessionId", checkId},
+                                       {"fieldCheck", QVariantMap{{"phase", "pre"}}}}));
+        QCOMPARE(guarded, 1);
+        QVERIFY(client.guidedCheckMayBeActive());
+        QTRY_VERIFY(active);
+        QTRY_VERIFY(client.status().value("activeCheckIds").toList().contains(checkId));
+        QVERIFY(client.guidedCheckMayBeActive());
+        QVERIFY(client.stopRecording(checkId));
+        QTRY_VERIFY(!active);
+        QTRY_VERIFY(!client.guidedCheckMayBeActive());
+        client.disconnectFromWorker();
+        QVERIFY(client.guidedCheckMayBeActive());
+    }
+
     void sourceActivityIsSpecificAndConservative()
     {
         QTemporaryDir directory;

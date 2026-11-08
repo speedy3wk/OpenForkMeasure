@@ -22,7 +22,7 @@
 #include <map>
 #include <QtMath>
 #include <QVariant>
-#include "math/biquad.h"
+#include "math/filter.h"
 
 class Weighting : public math::Filter
 {
@@ -41,10 +41,6 @@ public:
     constexpr static const double F3 = 737.86223;
     constexpr static const double F4 = 12194.217;
     constexpr static const double F5 = 158.489032;
-
-    constexpr static const double A_GAIN = 1.9997 + 0.8;
-    constexpr static const double B_GAIN = 0.1696 + 1.2;
-    constexpr static const double C_GAIN = 0.0619 + 1.3;
 
     Weighting(Curve curve = C, unsigned int sampleRate = 48000);
     virtual ~Weighting() = default;
@@ -68,26 +64,18 @@ private:
     Curve m_curve;
     unsigned int m_sampleRate;
 
-    float m_gain;
+    struct Section {
+        double zero = 0.0;
+        double pole = 0.0;
+        double previousInput = 0.0;
+        double previousOutput = 0.0;
 
-    struct WeghtingFilter : math::BiQuad {
-        enum Mode {
-            //! s / (s+a)
-            Exponential,
+        double process(double input);
+    };
 
-            //! s / (s+a)^2
-            TimeExponential
-        };
-
-        explicit WeghtingFilter(double frequency, Mode mode = Exponential, double numerator = 0.5 / M_PI);
-
-        void calculate(unsigned int sampleRate);
-
-        Mode m_mode;
-        double m_numerator;
-        double m_frequency;
-
-    } m_filter1, m_filter2, m_filter3, m_filter4, m_filter5;
+    std::array<Section, 6> m_sections{};
+    std::size_t m_sectionCount = 0;
+    double m_gain = 1.0;
 
     static const std::map<Curve, QString> m_curveMap;
 };

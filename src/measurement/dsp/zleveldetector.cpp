@@ -24,6 +24,8 @@ void LevelDetector::addSamples(const float *samples, std::size_t count, EnergyAc
 {
     if (count && !samples)
         throw std::invalid_argument("samples must not be null when count is greater than zero");
+    m_blockInterpolatedPeakFullScale = 0.0;
+    const auto *input = samples;
     if (m_curve != Weighting::Z) {
         m_weightedSamples.resize(count);
         for (std::size_t index = 0; index < count; ++index)
@@ -37,10 +39,15 @@ void LevelDetector::addSamples(const float *samples, std::size_t count, EnergyAc
         addPeakSample(samples[index]);
         m_fast.addWeighted(samples[index]);
         m_slow.addWeighted(samples[index]);
-        if (m_shortLeqWindowMinutes)
-            m_shortLeq.addSample(static_cast<float>(
-                samples[index] * m_pascalsPerFullScale / EnergyAccumulator::referencePressurePa));
+        if (m_shortLeqWindowMinutes) {
+            const auto value = std::isfinite(input[index]) && std::abs(input[index]) < 1.0f ?
+                static_cast<float>(samples[index] * m_pascalsPerFullScale /
+                                   EnergyAccumulator::referencePressurePa) :
+                std::numeric_limits<float>::quiet_NaN();
+            m_shortLeq.addSample(value);
+        }
     }
+    m_interpolatedPeakFullScale = std::max(m_interpolatedPeakFullScale, m_blockInterpolatedPeakFullScale);
 }
 
 void LevelDetector::addPeakSample(float sample)
@@ -50,7 +57,7 @@ void LevelDetector::addPeakSample(float sample)
         return;
     }
 
-    m_interpolatedPeakFullScale = std::max(m_interpolatedPeakFullScale, std::abs(double(sample)));
+    m_blockInterpolatedPeakFullScale = std::max(m_blockInterpolatedPeakFullScale, std::abs(double(sample)));
     if (m_peakHistorySize == 2) {
         const double direction = m_lastPeakSample < 0.0f ? -1.0 : 1.0;
         const double previous = direction * m_previousPeakSample;
@@ -63,7 +70,7 @@ void LevelDetector::addPeakSample(float sample)
                 if (std::isfinite(offset) && std::abs(offset) <= 0.5) {
                     const double peak = center - 0.25 * (previous - next) * offset;
                     if (std::isfinite(peak) && peak >= center)
-                        m_interpolatedPeakFullScale = std::max(m_interpolatedPeakFullScale, peak);
+                        m_blockInterpolatedPeakFullScale = std::max(m_blockInterpolatedPeakFullScale, peak);
                 }
             }
         }
@@ -98,8 +105,7 @@ void LevelDetector::markDiscontinuity()
 
 bool LevelDetector::setShortLeqWindowMinutes(unsigned int minutes)
 {
-    if (minutes != 0 && minutes != 1 && minutes != 5 && minutes != 10 &&
-        minutes != 15 && minutes != 30 && minutes != 60 && minutes != 120)
+    if (minutes != 0 && !math::Leq::supportsWindowMinutes(minutes))
         return false;
     m_shortLeqWindowMinutes = minutes;
     m_shortLeq.reset();
@@ -119,6 +125,12 @@ double LevelDetector::shortLeqDb() const
     if (!m_shortLeqWindowMinutes)
         return std::numeric_limits<double>::quiet_NaN();
     return m_shortLeq.sampleValue(m_shortLeq.timeName());
+}
+
+double LevelDetector::shortLeqMaximumDb() const
+{
+    return m_shortLeqWindowMinutes ? m_shortLeq.maximumSampleValue() :
+        std::numeric_limits<double>::quiet_NaN();
 }
 
 unsigned int LevelDetector::shortLeqWindowMinutes() const
@@ -143,7 +155,8 @@ LevelResult LevelDetector::result() const
         valid ? m_fast.maximumSquared() : unavailable,
         valid ? m_slow.maximumSquared() : unavailable,
         valid ? energy.peakFullScale : unavailable,
-        valid ? m_interpolatedPeakFullScale : unavailable
+        valid ? m_interpolatedPeakFullScale : unavailable,
+        valid ? m_blockInterpolatedPeakFullScale : unavailable
     };
 }
 
@@ -154,6 +167,7 @@ void LevelDetector::reset()
     m_slow.reset();
     m_shortLeq.reset();
     m_interpolatedPeakFullScale = 0.0;
+    m_blockInterpolatedPeakFullScale = 0.0;
     m_peakHistorySize = 0;
 }
 

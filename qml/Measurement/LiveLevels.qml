@@ -19,7 +19,6 @@ Design.Frame {
     property var profileRules: []
     property bool detailsVisible: false
     readonly property bool inputProblem: Number(point.droppedFrames) > 0 || Number(point.invalidSamples) > 0 || Number(point.clippedSamples) > 0 || (point.finished === true && point.inputComplete !== true)
-    readonly property bool profileShowsPeak: profileRules.some(function(rule) { return rule.metric === "lcpeakInterpolatedEstimateDb"; })
     readonly property var primaryMetrics: {
         if (profileRules.length)
             return profileRules.slice(0, 3);
@@ -134,13 +133,6 @@ Design.Frame {
             color: Design.Theme.danger
             wrapMode: Text.WordWrap
             Accessible.role: Accessible.AlertMessage
-        }
-        Design.Label {
-            Layout.fillWidth: true
-            visible: panel.profileRules.length === 0 && panel.point.lcpeakThresholdExceeded === true
-            text: qsTr("C-weighted peak estimate reached the 135 dB reference threshold.")
-            color: Design.Theme.warning
-            wrapMode: Text.WordWrap
         }
         Design.ToolButton {
             visible: !panel.compact

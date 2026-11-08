@@ -1,0 +1,104 @@
+#pragma once
+
+#include "audio/deviceinfo.h"
+#include "audio/format.h"
+
+#include <QObject>
+#include <QElapsedTimer>
+#include <QPointer>
+#include <QTimer>
+#include <QVariantList>
+#include <atomic>
+#include <functional>
+#include <memory>
+
+class QIODevice;
+class QLockFile;
+class QTemporaryDir;
+
+namespace audio {
+class Stream;
+}
+
+namespace soundlevel {
+
+class BufferedEventClip;
+class Workspace;
+
+class EventAudioPlayer : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    Q_PROPERTY(QString sessionId READ sessionId NOTIFY stateChanged)
+    Q_PROPERTY(QString clipId READ clipId NOTIFY stateChanged)
+
+public:
+    struct OutputServices
+    {
+        std::function<audio::DeviceInfo::List()> devices;
+        std::function<QString(const QString &)> deviceKey;
+        std::function<audio::Format(const QString &)> format;
+        std::function<audio::Stream *(const QString &, QIODevice *, const audio::Format &)> open;
+        std::function<bool(QString &)> playbackGuard;
+    };
+
+    EventAudioPlayer(Workspace *workspace, const QString &workerDirectory,
+                     OutputServices services, QObject *parent = nullptr);
+    ~EventAudioPlayer() override;
+
+    QString state() const;
+    QString lastError() const;
+    QString sessionId() const;
+    QString clipId() const;
+    bool busy() const;
+    bool usesSession(const QStringList &sessionIds) const;
+
+    Q_INVOKABLE QVariantList outputDevices() const;
+    Q_INVOKABLE bool play(const QString &sessionId, const QString &pointId, const QString &clipId,
+                          const QString &deviceId, const QVariantList &channels,
+                          double volumeDb, bool headphonesConfirmed);
+    Q_INVOKABLE void stop();
+    void refreshOutputDevices();
+
+signals:
+    void stateChanged();
+    void lastErrorChanged();
+    void outputDevicesChanged();
+
+private:
+    struct Prepared;
+    bool selectedDeviceAvailable() const;
+    void finishPreparation(const Prepared &prepared, quint64 generation);
+    void monitorOutput();
+    void closeOutput();
+    void setState(const QString &state);
+    bool fail(const QString &message);
+
+    Workspace *m_workspace;
+    QString m_workerDirectory;
+    OutputServices m_services;
+    QString m_state = "idle";
+    QString m_lastError;
+    QString m_sessionId;
+    QString m_clipId;
+    QString m_sessionState;
+    QVariantMap m_recordingEvidence;
+    audio::DeviceInfo m_device;
+    QString m_deviceKey;
+    QVector<int> m_channels;
+    float m_gain = 0;
+    quint32 m_sampleRate = 0;
+    quint64 m_generation = 0;
+    std::shared_ptr<std::atomic<bool>> m_cancel;
+    std::shared_ptr<std::atomic<int>> m_outputState;
+    std::shared_ptr<QTemporaryDir> m_staging;
+    std::unique_ptr<QLockFile> m_checkPlaybackLock;
+    std::unique_ptr<BufferedEventClip> m_buffer;
+    QPointer<audio::Stream> m_stream;
+    QTimer m_monitor;
+    QElapsedTimer m_callbackAge;
+    quint64 m_lastCallbackCount = 0;
+};
+
+} // namespace soundlevel

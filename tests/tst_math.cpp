@@ -1,10 +1,14 @@
 #include <QtTest>
 #include <QtEndian>
+#include <QCryptographicHash>
+#include <QTemporaryDir>
 
 #include <cmath>
+#include <complex>
 #include <cstring>
 #include <deque>
 
+#include "common/wavfile.h"
 #include "math/leq.h"
 #include "math/calibration.h"
 #include "math/meter.h"
@@ -74,6 +78,7 @@ private slots:
     void rollingAndRasterLeqRemainIndependent();
     void liveLeqMissingHistoryAndClockChangesAreExplicit();
     void leqSampleWindowsAreCompleteAndIndependent();
+    void leqSampleMaximumRetainsEarlierCompleteWindows();
     void leqSampleGapsAndRateChangesResetCoverage();
     void leqLongWindowUsesAllSeconds();
     void integrationTreeTrailingRangesWrap();
@@ -85,6 +90,11 @@ private slots:
     void zWeightingIsFlat();
     void weightingResponse_data();
     void weightingResponse();
+    void weightingBandSweep_data();
+    void weightingBandSweep();
+    void weightingTransientPeak_data();
+    void weightingTransientPeak();
+    void weightingReconfigurationResetsFilter();
     void meterCalculatesRmsAndPeak();
     void meterUsesRollingWindow();
     void meterRollingPeakRetainsRemainingSamples();
@@ -102,6 +112,9 @@ private slots:
     void calibrationParsesAndSorts();
     void calibrationInterpolatesAndClamps();
     void acousticGainAndPressureScaleShareSplConvention();
+    void wavStreamingIsAtomicAndPreservesSamples();
+    void wavExclusiveStreamingDoesNotOverwriteAndRetainsInterruptedData();
+    void wavStreamingRejectsInvalidWrites();
     void remoteHeaderUsesLittleEndianSize();
     void remoteReceiverHandlesFragmentedFrames();
     void remoteReceiverRejectsOversizedFrames();
@@ -311,6 +324,25 @@ void MathTest::leqSampleWindowsAreCompleteAndIndependent()
         leq.addSample(0.0f);
     QVERIFY(std::isinf(leq.sampleValue("  1 min")));
     QVERIFY(leq.sampleValue("  1 min") < 0);
+}
+
+void MathTest::leqSampleMaximumRetainsEarlierCompleteWindows()
+{
+    math::Leq leq;
+    leq.setSampleRate(1);
+    leq.setTime("  1 min");
+    for (int i = 0; i < 59; ++i)
+        leq.addSample(0.5f);
+    QVERIFY(std::isnan(leq.maximumSampleValue()));
+    leq.addSample(0.5f);
+    const auto maximum = leq.maximumSampleValue();
+    QVERIFY(std::abs(maximum - 20.0 * std::log10(0.5)) < 1e-6);
+    for (int i = 0; i < 60; ++i)
+        leq.addSample(0.0f);
+    QCOMPARE(leq.sampleValue("  1 min"), -std::numeric_limits<float>::infinity());
+    QCOMPARE(leq.maximumSampleValue(), maximum);
+    leq.reset();
+    QVERIFY(std::isnan(leq.maximumSampleValue()));
 }
 
 void MathTest::leqSampleGapsAndRateChangesResetCoverage()
@@ -539,37 +571,75 @@ void MathTest::zWeightingIsFlat()
 
 void MathTest::weightingResponse_data()
 {
+    QTest::addColumn<int>("sampleRate");
     QTest::addColumn<int>("curve");
-    QTest::addColumn<float>("frequency");
-    QTest::addColumn<float>("expectedDb");
-    QTest::addColumn<float>("toleranceDb");
+    QTest::addColumn<double>("frequency");
+    QTest::addColumn<double>("expectedDb");
+    QTest::addColumn<double>("toleranceDb");
 
-    QTest::newRow("A 100 Hz") << static_cast<int>(Weighting::A) << 100.0f << -19.1f << 0.3f;
-    QTest::newRow("A 1 kHz") << static_cast<int>(Weighting::A) << 1000.0f << 0.0f << 0.1f;
-    QTest::newRow("C 100 Hz") << static_cast<int>(Weighting::C) << 100.0f << -0.3f << 0.2f;
-    QTest::newRow("C 1 kHz") << static_cast<int>(Weighting::C) << 1000.0f << 0.0f << 0.1f;
+    // Independent analogue A/B/C reference values, normalized at 1 kHz.
+    struct Reference {
+        double frequency;
+        double a, b, c;
+    };
+    const Reference references[] = {
+        {20, -50.390, -24.159, -6.219},
+        {31.5, -39.525, -17.125, -3.030},
+        {63, -26.220, -9.363, -0.821},
+        {100, -19.143, -5.647, -0.300},
+        {250, -8.674, -1.360, -0.001},
+        {500, -3.248, -0.275, 0.033},
+        {1000, 0.000, 0.000, 0.000},
+        {2000, 1.201, -0.089, -0.170},
+        {3150, 1.201, -0.403, -0.500},
+        {4000, 0.963, -0.725, -0.826},
+        {8000, -1.147, -2.941, -3.047},
+        {12500, -4.254, -6.069, -6.177},
+        {16000, -6.706, -8.527, -8.635},
+        {20000, -9.347, -11.171, -11.279},
+    };
+    for (const auto rate : {4000, 8000, 11025, 16000, 22050, 32000, 44100,
+                            48000, 88200, 96000, 192000, 384000, 1536000}) {
+        for (const auto &reference : references) {
+            if (reference.frequency > 0.44 * rate ||
+                (rate > 192000 && reference.frequency != 100 &&
+                 reference.frequency != 1000 && reference.frequency != 20000))
+                continue;
+            for (const auto curve : {Weighting::A, Weighting::B, Weighting::C}) {
+                const double expected = curve == Weighting::A ? reference.a :
+                                        curve == Weighting::B ? reference.b : reference.c;
+                const double tolerance = reference.frequency == 1000 ? 0.02 :
+                                         reference.frequency < 1000 ? 0.10 : 0.27;
+                QTest::newRow(qPrintable(QString("%1 %2 %3 Hz").arg(rate)
+                                         .arg(Weighting::curveName(curve))
+                                         .arg(reference.frequency)))
+                    << rate << int(curve) << reference.frequency << expected << tolerance;
+            }
+        }
+    }
 }
 
 void MathTest::weightingResponse()
 {
+    QFETCH(int, sampleRate);
     QFETCH(int, curve);
-    QFETCH(float, frequency);
-    QFETCH(float, expectedDb);
-    QFETCH(float, toleranceDb);
+    QFETCH(double, frequency);
+    QFETCH(double, expectedDb);
+    QFETCH(double, toleranceDb);
 
-    constexpr int sampleRate = 48000;
-    constexpr int settleSamples = sampleRate;
-    constexpr int measuredSamples = sampleRate;
+    const int settleSamples = sampleRate;
+    const int measuredSamples = sampleRate;
     Weighting weighting(static_cast<Weighting::Curve>(curve), sampleRate);
     double inputEnergy = 0.0;
     double outputEnergy = 0.0;
 
     for (int sampleIndex = 0; sampleIndex < settleSamples + measuredSamples; ++sampleIndex) {
-        const auto input = 0.5f * std::sin(2.0f * static_cast<float>(M_PI) * frequency * sampleIndex / sampleRate);
+        const auto input = static_cast<float>(
+            0.5 * std::sin(2.0 * M_PI * frequency * sampleIndex / sampleRate));
         const auto output = weighting(input);
         if (sampleIndex >= settleSamples) {
-            inputEnergy += input * input;
-            outputEnergy += output * output;
+            inputEnergy += double(input) * input;
+            outputEnergy += double(output) * output;
         }
     }
 
@@ -577,6 +647,132 @@ void MathTest::weightingResponse()
     QVERIFY2(std::abs(responseDb - expectedDb) <= toleranceDb,
              qPrintable(QString("response %1 dB, expected %2 +/- %3 dB")
                         .arg(responseDb).arg(expectedDb).arg(toleranceDb)));
+}
+
+void MathTest::weightingBandSweep_data()
+{
+    QTest::addColumn<int>("sampleRate");
+    QTest::addColumn<int>("curve");
+    for (const auto rate : {4000, 8000, 11025, 16000, 22050, 32000, 44100,
+                            48000, 88200, 96000, 192000, 384000, 1536000}) {
+        for (const auto curve : {Weighting::A, Weighting::B, Weighting::C}) {
+            QTest::newRow(qPrintable(QString("%1 %2").arg(rate).arg(Weighting::curveName(curve))))
+                << rate << int(curve);
+        }
+    }
+}
+
+void MathTest::weightingBandSweep()
+{
+    QFETCH(int, sampleRate);
+    QFETCH(int, curve);
+    constexpr std::size_t points = 64;
+    std::array<double, points> frequencies{};
+    std::array<std::complex<double>, points> response{}, phase{}, rotation{};
+    const double bandEnd = std::min(20000.0, 0.44 * sampleRate);
+    for (std::size_t i = 0; i < points; ++i) {
+        frequencies[i] = 20.0 * std::pow(bandEnd / 20.0, double(i) / (points - 1));
+        phase[i] = 1.0;
+        rotation[i] = std::polar(1.0, -2.0 * M_PI * frequencies[i] / sampleRate);
+    }
+    Weighting weighting(static_cast<Weighting::Curve>(curve), sampleRate);
+    for (int i = 0; i < sampleRate / 4; ++i) {
+        const double impulse = weighting(i == 0 ? 1.0f : 0.0f);
+        for (std::size_t j = 0; j < points; ++j) {
+            response[j] += impulse * phase[j];
+            phase[j] *= rotation[j];
+        }
+    }
+    const auto analog = [curve](double frequency) {
+        const double f2 = frequency * frequency;
+        const auto square = [](double value) { return value * value; };
+        double result = f2 / (f2 + square(20.598997)) *
+                        square(12194.217) / (f2 + square(12194.217));
+        if (curve == Weighting::A)
+            result *= f2 / std::sqrt((f2 + square(107.65265)) * (f2 + square(737.86223)));
+        else if (curve == Weighting::B)
+            result *= std::sqrt(f2 / (f2 + square(158.489032)));
+        return result;
+    };
+    const double reference = analog(1000.0);
+    for (std::size_t i = 0; i < points; ++i) {
+        const double errorDb = 20.0 * std::log10(std::abs(response[i]) * reference / analog(frequencies[i]));
+        QVERIFY2(std::abs(errorDb) < 0.25,
+                 qPrintable(QString("%1 Hz: response error %2 dB").arg(frequencies[i]).arg(errorDb)));
+    }
+}
+
+void MathTest::weightingTransientPeak_data()
+{
+    QTest::addColumn<int>("sampleRate");
+    QTest::addColumn<int>("burstFrequency");
+    QTest::addColumn<double>("referencePeak");
+
+    // Continuous analogue C-weighting, evaluated independently at >= 1.5 MHz.
+    for (const auto rate : {8000, 44100, 48000, 96000, 192000}) {
+        QTest::newRow(qPrintable(QString("%1 Gaussian pulse").arg(rate)))
+            << rate << 0 << 0.95903;
+        QTest::newRow(qPrintable(QString("%1 1 kHz burst").arg(rate)))
+            << rate << 1000 << 1.03584;
+        if (rate >= 44100)
+            QTest::newRow(qPrintable(QString("%1 4 kHz burst").arg(rate)))
+                << rate << 4000 << 0.91928;
+    }
+}
+
+void MathTest::weightingTransientPeak()
+{
+    QFETCH(int, sampleRate);
+    QFETCH(int, burstFrequency);
+    QFETCH(double, referencePeak);
+
+    Weighting weighting(Weighting::C, sampleRate);
+    double peak = 0.0;
+    for (int i = 0; i < sampleRate * 12 / 1000; ++i) {
+        const double time = double(i) / sampleRate;
+        double input = 0.0;
+        if (burstFrequency == 0) {
+            const double offset = (time - 0.003) / 0.0001;
+            input = std::exp(-0.5 * offset * offset);
+        } else if (time >= 0.003 && time < 0.003 + 1.0 / burstFrequency) {
+            input = std::sin(2.0 * M_PI * burstFrequency * (time - 0.003));
+        }
+        peak = std::max(peak, std::abs(double(weighting(static_cast<float>(input)))));
+    }
+    const double errorDb = 20.0 * std::log10(peak / referencePeak);
+    QVERIFY2(std::abs(errorDb) < 0.20, qPrintable(QString("peak error: %1 dB").arg(errorDb)));
+}
+
+void MathTest::weightingReconfigurationResetsFilter()
+{
+    for (const auto curve : {Weighting::A, Weighting::B, Weighting::C}) {
+        Weighting filter(curve, 48000);
+        for (int i = 0; i < 2048; ++i)
+            filter(static_cast<float>(std::sin(i * 0.1)));
+        filter.setSampleRate(48000);
+        Weighting fresh(curve, 48000);
+        for (int i = 0; i < 2048; ++i) {
+            const auto sample = static_cast<float>(std::sin(i * 0.17));
+            QCOMPARE(filter(sample), fresh(sample));
+        }
+        filter.setSampleRate(96000);
+        Weighting newRate(curve, 96000);
+        for (int i = 0; i < 2048; ++i) {
+            const auto sample = static_cast<float>(std::cos(i * 0.11));
+            QCOMPARE(filter(sample), newRate(sample));
+        }
+        filter.setCurve(Weighting::Z);
+        filter.setCurve(curve);
+        Weighting newCurve(curve, 96000);
+        QCOMPARE(filter(0.5f), newCurve(0.5f));
+    }
+
+    QTest::ignoreMessage(QtWarningMsg, "Frequency weighting requires a positive sample rate.");
+    Weighting invalid(Weighting::A, 0);
+    QVERIFY(std::isnan(invalid(0.5f)));
+    invalid.setSampleRate(48000);
+    Weighting recovered(Weighting::A, 48000);
+    QCOMPARE(invalid(0.5f), recovered(0.5f));
 }
 
 void MathTest::meterCalculatesRmsAndPeak()
@@ -747,7 +943,7 @@ void MathTest::meterExponentialInvalidInputRequiresReset()
     meter.invalidate();
     QVERIFY(!meter.valid());
     Meter weighted(Weighting::A, Meter::Fast, Meter::Exponential);
-    weighted.add(std::numeric_limits<float>::max());
+    weighted.add(std::numeric_limits<float>::infinity());
     QVERIFY(!weighted.valid());
     weighted.reset();
     weighted.add(0.0);
@@ -862,6 +1058,163 @@ void MathTest::acousticGainAndPressureScaleShareSplConvention()
         const auto recorderSpl = 20 * std::log10(raw * scale / math::Calibration::referencePressurePa);
         QVERIFY(std::abs(numericSpl - recorderSpl) < 1e-12);
     }
+}
+
+void MathTest::wavStreamingIsAtomicAndPreservesSamples()
+{
+    QTemporaryDir directory;
+    const auto path = directory.filePath("event.wav");
+    QFile existing(path);
+    QVERIFY(existing.open(QIODevice::WriteOnly));
+    QCOMPARE(existing.write("existing evidence"), qint64(17));
+    existing.close();
+
+    std::vector<float> samples(5003);
+    for (std::size_t i = 0; i < samples.size(); ++i)
+        samples[i] = float(int(i % 201) - 100) / 200.0f;
+    WavFile writer;
+    QVERIFY(writer.beginWrite(path, 48000));
+    QVERIFY(writer.appendSamples(samples.data(), samples.size()));
+    QVERIFY(existing.open(QIODevice::ReadOnly));
+    QCOMPARE(existing.readAll(), QByteArray("existing evidence"));
+    existing.close();
+    writer.cancelWrite();
+    QVERIFY(existing.open(QIODevice::ReadOnly));
+    QCOMPARE(existing.readAll(), QByteArray("existing evidence"));
+    existing.close();
+
+    QVERIFY(writer.beginWrite(path, 48000));
+    QVERIFY(writer.appendSamples(samples.data(), 3));
+    QVERIFY(writer.appendSamples(samples.data() + 3, samples.size() - 3));
+    QVERIFY(writer.finishWrite());
+    QVERIFY(existing.open(QIODevice::ReadOnly));
+    const auto bytes = existing.readAll();
+    existing.close();
+    QCOMPARE(bytes.size(), qsizetype(44 + samples.size() * sizeof(float)));
+    QCOMPARE(bytes.left(4), QByteArray("RIFF"));
+    QCOMPARE(qFromLittleEndian<quint32>(bytes.constData() + 4), quint32(bytes.size() - 8));
+    QCOMPARE(qFromLittleEndian<quint32>(bytes.constData() + 40), quint32(samples.size() * sizeof(float)));
+    WavFile reader;
+    QVERIFY(reader.load(path));
+    QCOMPARE(reader.sampleRate(), 48000);
+    for (const auto sample : samples)
+        QCOMPARE(reader.nextSample(false), sample);
+    bool finished = false;
+    QVERIFY(std::isnan(reader.nextSample(false, &finished)));
+    QVERIFY(finished);
+
+    QByteArray impulseBytes(2 * sizeof(float), '\0');
+    qToLittleEndian(-0.25f, impulseBytes.data());
+    qToLittleEndian(0.75f, impulseBytes.data() + sizeof(float));
+    WavFile impulseWriter;
+    QVERIFY(impulseWriter.save(directory.filePath("impulse.wav"), 44100, impulseBytes));
+    WavFile impulseReader;
+    QVERIFY(impulseReader.load(directory.filePath("impulse.wav")));
+    QCOMPARE(impulseReader.sampleRate(), 44100);
+    QCOMPARE(impulseReader.nextSample(false), -0.25f);
+    QCOMPARE(impulseReader.nextSample(false), 0.75f);
+}
+
+void MathTest::wavStreamingRejectsInvalidWrites()
+{
+    QTemporaryDir directory;
+    const auto path = directory.filePath("event.wav");
+    QFile existing(path);
+    QVERIFY(existing.open(QIODevice::WriteOnly));
+    QCOMPARE(existing.write("original"), qint64(8));
+    existing.close();
+
+    WavFile writer;
+    QVERIFY(!writer.beginWrite(path, 0));
+    QVERIFY(!writer.lastError().isEmpty());
+    QVERIFY(!writer.save(path, 48000, QByteArray("abc")));
+    QVERIFY(!writer.lastError().isEmpty());
+    QVERIFY(writer.beginWrite(path, 48000));
+    QVERIFY(!writer.appendSamples(nullptr, 1));
+    QVERIFY(!writer.lastError().isEmpty());
+    const float sample = 0.25f;
+    QVERIFY(!writer.appendSamples(&sample, std::numeric_limits<std::size_t>::max()));
+    QVERIFY(!writer.lastError().isEmpty());
+    QVERIFY(writer.appendSamples(&sample, 1));
+    writer.cancelWrite();
+    QVERIFY(!writer.finishWrite());
+    QVERIFY(!writer.lastError().isEmpty());
+    QVERIFY(existing.open(QIODevice::ReadOnly));
+    QCOMPARE(existing.readAll(), QByteArray("original"));
+    existing.close();
+    QVERIFY(!writer.beginWrite(directory.filePath("missing/event.wav"), 48000));
+    QVERIFY(!writer.lastError().isEmpty());
+
+    const auto blockedPath = directory.filePath("blocked.wav");
+    QVERIFY(writer.beginWrite(blockedPath, 48000));
+    QVERIFY(writer.appendSamples(&sample, 1));
+    QVERIFY(QDir().mkdir(blockedPath));
+    QVERIFY(!writer.finishWrite());
+    QVERIFY(!writer.lastError().isEmpty());
+    QVERIFY(QFileInfo(blockedPath).isDir());
+}
+
+void MathTest::wavExclusiveStreamingDoesNotOverwriteAndRetainsInterruptedData()
+{
+    QTemporaryDir directory;
+    const auto path = directory.filePath("event.wav");
+    const float samples[] = {-0.25f, 0.75f};
+    WavFile writer;
+    QVERIFY(writer.beginExclusiveWrite(path, 44100));
+    QVERIFY(writer.appendSamples(samples, 2));
+    WavFile conflicting;
+    QVERIFY(!conflicting.beginExclusiveWrite(path, 44100));
+    QVERIFY(!conflicting.lastError().isEmpty());
+    QVERIFY(writer.finishWrite());
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto original = file.readAll();
+    file.close();
+    QCOMPARE(original.size(), qsizetype(44 + 2 * sizeof(float)));
+    QCOMPARE(writer.dataSha256(), QCryptographicHash::hash(original.mid(44), QCryptographicHash::Sha256));
+    QVERIFY(!conflicting.beginExclusiveWrite(path, 44100));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), original);
+    file.close();
+    WavFile reader;
+    QVERIFY(reader.load(path));
+    QCOMPARE(reader.sampleRate(), 44100);
+    QCOMPARE(reader.nextSample(false), samples[0]);
+    QCOMPARE(reader.nextSample(false), samples[1]);
+
+    QString verifyError;
+    QVERIFY2(WavFile::verifyFloat32Mono(path, 44100, 2, writer.dataSha256(), verifyError),
+             qPrintable(verifyError));
+    QVERIFY(!WavFile::verifyFloat32Mono(path, 48000, 2, writer.dataSha256(), verifyError));
+    QVERIFY(!verifyError.isEmpty());
+    QVERIFY(!WavFile::verifyFloat32Mono(path, 44100, 3, writer.dataSha256(), verifyError));
+    auto tampered = original;
+    tampered[44] = char(tampered.at(44) ^ 1);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(tampered), qint64(tampered.size()));
+    file.close();
+    QVERIFY(!WavFile::verifyFloat32Mono(path, 44100, 2, writer.dataSha256(), verifyError));
+    QVERIFY(verifyError.contains("SHA-256"));
+    tampered = original;
+    tampered[32] = 2;
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(tampered), qint64(tampered.size()));
+    file.close();
+    QVERIFY(!WavFile::verifyFloat32Mono(path, 44100, 2, writer.dataSha256(), verifyError));
+    QVERIFY(verifyError.contains("header"));
+
+    const auto partial = directory.filePath("interrupted.wav");
+    QVERIFY(writer.beginExclusiveWrite(partial, 48000));
+    QVERIFY(writer.appendSamples(samples, 2));
+    writer.cancelWrite();
+    QVERIFY(writer.dataSha256().isEmpty());
+    QFile interrupted(partial);
+    QVERIFY(interrupted.open(QIODevice::ReadOnly));
+    const auto retained = interrupted.readAll();
+    QCOMPARE(retained.size(), qsizetype(44 + 2 * sizeof(float)));
+    QCOMPARE(qFromLittleEndian<quint32>(retained.constData() + 40), quint32(0));
+    QVERIFY(!conflicting.beginExclusiveWrite(partial, 48000));
 }
 
 void MathTest::calibrationParsesAndSorts()

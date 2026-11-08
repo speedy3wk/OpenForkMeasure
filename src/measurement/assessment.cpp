@@ -1,23 +1,54 @@
 #include "assessment.h"
+#include "math/leq.h"
 
 #include <QSet>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <cmath>
 #include <limits>
 
 namespace soundlevel::Assessment {
 
-QString correctionCurve(const QString &metric)
-{
-    if (metric.endsWith("ADb") || metric.endsWith("A") || metric == "laeDb" || metric == "lex8hDb")
-        return "A";
-    if (metric.endsWith("CDb") || metric.endsWith("C") || metric == "lcpeakInterpolatedEstimateDb")
-        return "C";
-    return {};
-}
-
 namespace {
+
+struct MetricDescriptor
+{
+    const char *id;
+    const char *label;
+    const char *unit;
+    const char *correction;
+    const char *basis;
+    bool customRule;
+    bool audienceRule;
+    bool recordingAvailable;
+    bool observationAvailable;
+    EventTriggerMetric eventTrigger = EventTriggerMetric::Unavailable;
+};
+
+constexpr MetricDescriptor metricDescriptors[] = {
+    {"leqADb", "LAeq", "dB(A)", "A", "recording", true, false, true, true},
+    {"leqCDb", "LCeq", "dB(C)", "C", "recording", true, false, true, false},
+    {"leqZDb", "LZeq", "dB(Z)", "", "recording", true, false, true, false},
+    {"sampledPeakCDb", "LC sampled peak", "dB(C)", "C", "recording-maximum", true, false, true, false, EventTriggerMetric::SampledPeakC},
+    {"fastMaximumADb", "LA Fast maximum", "dB(A)", "A", "recording-maximum", true, false, true, false},
+    {"slowMaximumADb", "LA Slow maximum", "dB(A)", "A", "recording-maximum", true, false, true, false},
+    {"impulseMaximumADb", "LA Impulse maximum", "dB(A)", "A", "recording-maximum", true, false, false, false},
+    {"laeDb", "LAE", "dB(A)", "A", "recording-exposure", true, false, true, false},
+    {"lex8hDb", "LEX,8h contribution", "dB(A)", "A", "recording-contribution", true, false, true, false},
+    {"clock30mA", "LAeq 30 min", "dB(A)", "A", "clock-30-minute", true, true, true, false, EventTriggerMetric::ClockLeqA},
+    {"clock30mC", "LCeq 30 min", "dB(C)", "C", "clock-30-minute", true, true, true, false, EventTriggerMetric::ClockLeqC},
+    {"lcpeakInterpolatedEstimateDb", "LC peak estimate", "dB(C)", "C", "recording-maximum", true, true, true, false, EventTriggerMetric::InterpolatedPeakC},
+    {"shortLeqADb", "Short LAeq", "dB(A)", "A", "sliding", true, false, true, true, EventTriggerMetric::SlidingLeqA}
+};
+
+const MetricDescriptor *metricDescriptor(const QString &id)
+{
+    for (const auto &metric : metricDescriptors)
+        if (id == QLatin1StringView(metric.id))
+            return &metric;
+    return nullptr;
+}
 
 QJsonValue locationCorrectionDb(const QJsonObject &location, const QString &curve)
 {
@@ -27,10 +58,13 @@ QJsonValue locationCorrectionDb(const QJsonObject &location, const QString &curv
 
 QJsonArray embeddedProfiles();
 
-const QSet<QString> metrics{
-    "leqADb", "leqCDb", "leqZDb", "sampledPeakCDb", "fastMaximumADb",
-    "slowMaximumADb", "impulseMaximumADb", "laeDb", "lex8hDb"
-};
+QJsonObject customProfile()
+{
+    return {{"id", "custom"}, {"name", "Custom / long-term monitoring"},
+            {"scope", "User-configured thresholds only; no regulatory compliance claim."},
+            {"source", ""}, {"revision", 2}, {"validation", "reference-only"},
+            {"assessmentRules", QJsonArray{}}};
+}
 
 bool level(const QJsonValue &value, double &result)
 {
@@ -67,11 +101,17 @@ QString evidenceProblem(const QJsonObject &point)
 QJsonObject measuredMetrics(const QJsonObject &point, bool usable)
 {
     QJsonObject result;
-    for (const auto &metric : metrics) {
+    for (const auto &descriptor : metricDescriptors) {
+        if (!descriptor.customRule)
+            continue;
+        const auto metric = QString::fromLatin1(descriptor.id);
         if (metric == "laeDb" || metric == "lex8hDb")
             continue;
         double value;
-        result.insert(metric, usable && level(point.value(metric), value)
+        const auto source = QLatin1StringView(descriptor.basis) == "clock-30-minute" ?
+            point.value("profileLevels").toObject().value(metric).toObject().value("maximumCompleteDb") :
+            point.value(metric == "shortLeqADb" ? QStringLiteral("shortLeqMaximumADb") : metric);
+        result.insert(metric, usable && level(source, value)
                       ? jsonLevel(value) : QJsonValue(QJsonValue::Null));
     }
     double aDb;
@@ -100,26 +140,11 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
     }
     if (!profile.value("revision").isDouble() || profile.value("revision").toDouble() != 2.0)
         return "Unknown or missing profile revision.";
-    QJsonObject known;
-    for (const auto &entry : legacyProfileCatalog()) {
-        if (entry.toObject().value("id") == profile.value("id")) {
-            known = entry.toObject();
-            break;
-        }
-    }
-    if (known.isEmpty())
-        return "Unknown profile.";
+    if (!custom)
+        return "Unsupported or obsolete profile.";
     if (!profile.value("assessmentRules").isArray())
         return "Missing or invalid assessment rules.";
     rules = profile.value("assessmentRules").toArray();
-    if (!custom) {
-        if (profile.value("source") != known.value("source") ||
-            rules != known.value("assessmentRules"))
-            return "The built-in profile evidence or rules differ from the supported revision.";
-        if (profile.value("id") != "occupational-eu")
-            return "The required DIN or site-specific immission procedure is not implemented.";
-        return {};
-    }
     if (!profile.value("source").isString() || profile.value("source").toString().trimmed().isEmpty())
         return "Custom thresholds require a saved source or user rationale.";
     if (rules.isEmpty())
@@ -130,11 +155,12 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
             return "Invalid custom rule.";
         const auto rule = entry.toObject();
         const auto id = rule.value("id").toString();
+        const auto *metric = metricDescriptor(rule.value("metric").toString());
         if (id.trimmed().isEmpty() || ids.contains(id) ||
-            !metrics.contains(rule.value("metric").toString()) ||
+            !metric || !metric->customRule ||
             !rule.value("limitDb").isDouble() || !std::isfinite(rule.value("limitDb").toDouble()) ||
-            rule.value("comparison") != "less-or-equal")
-            return "Custom rules require unique IDs, a supported metric, finite limitDb and less-or-equal comparison.";
+            (rule.value("comparison") != "less-or-equal" && rule.value("comparison") != "less-than"))
+            return "Custom rules require unique IDs, a supported metric, finite limitDb and a supported comparison.";
         ids.insert(id);
     }
     return {};
@@ -159,10 +185,11 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
             const auto metric = rule.value("metric").toString();
             if (corrections.value("enabled") == QJsonValue(true) && !rule.contains("correction"))
                 rule["correction"] = correctionCurve(metric);
+            const auto *descriptor = metricDescriptor(metric);
+            const bool windowMetric = descriptor && QLatin1StringView(descriptor->basis) == "clock-30-minute";
             const auto window = point.value("profileLevels").toObject().value(metric).toObject();
-            const bool windowMetric = !window.isEmpty();
-            const auto observed = windowMetric ? window.value("maximumDb") : point.value(metric);
-            const auto current = windowMetric ? window.value("currentDb") : observed;
+            const auto observed = windowMetric ? window.value("maximumCompleteDb") : point.value(metric);
+            const auto current = windowMetric ? window.value("currentDb") : point.value(metric);
             const auto curve = rule.value("correction").toString();
             const auto correctionValue = locationCorrectionDb(corrections, curve);
             const auto locationProblem = validateAudienceLocation(corrections);
@@ -170,8 +197,9 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
             double value = 0;
             if (reason.isEmpty())
                 reason = locationProblem;
-            if (reason.isEmpty() && (windowMetric && !window.value("valid").toBool()))
-                reason = "The measurement window has incomplete or uncertain input.";
+            if (reason.isEmpty() && windowMetric &&
+                (!window.value("valid").toBool() || !window.value("complete").toBool()))
+                reason = "The current clock-aligned window is incomplete or uncertain.";
             if (reason.isEmpty() && !level(observed, value))
                 reason = "Waiting for valid measured levels.";
             rule["observedDb"] = QJsonValue::Null;
@@ -180,34 +208,45 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
             rule["status"] = "not-assessable";
             rule["profileRevision"] = profile.value("revision");
             rule["profileSource"] = profile.value("source");
+            double currentDb;
+            if (problem.isEmpty() && locationProblem.isEmpty() &&
+                (!windowMetric || window.value("valid").toBool()) && level(current, currentDb))
+                rule["currentDb"] = jsonLevel(currentDb + correctionValue.toDouble());
             if (reason.isEmpty()) {
                 value += correctionValue.toDouble();
-                rule["observedDb"] = jsonLevel(value);
-                double currentDb;
-                if (level(current, currentDb))
-                    rule["currentDb"] = jsonLevel(currentDb + correctionValue.toDouble());
-                const bool exceeded = value > rule.value("limitDb").toDouble();
-                const bool nearLimit = rule.value("warningDb").isDouble() &&
-                    value >= rule.value("warningDb").toDouble();
-                rule["status"] = exceeded ? "over-limit" : nearLimit ? "warning" : "under-limit";
-                pointOver |= exceeded;
-                pointWarning |= nearLimit;
-            } else {
+                const auto exceeded = exceedsLimit(value, rule.value("limitDb").toDouble(),
+                                                   rule.value("comparison").toString());
+                if (!exceeded) {
+                    reason = "The threshold comparison is invalid.";
+                } else {
+                    rule["observedDb"] = jsonLevel(value);
+                    const bool nearLimit = rule.value("warningDb").isDouble() &&
+                        value >= rule.value("warningDb").toDouble();
+                    rule["status"] = *exceeded ? "over-limit" : nearLimit ? "warning" : "under-limit";
+                    pointOver |= *exceeded;
+                    pointWarning |= nearLimit;
+                }
+            }
+            if (!reason.isEmpty()) {
                 rule["reason"] = reason;
                 pointUnknown = true;
                 double completedDb;
                 if (windowMetric && locationProblem.isEmpty() &&
-                    level(window.value("maximumCompleteDb"), completedDb) &&
-                    completedDb + correctionValue.toDouble() > rule.value("limitDb").toDouble()) {
-                    rule["observedDb"] = jsonLevel(completedDb + correctionValue.toDouble());
-                    rule["status"] = "over-limit";
-                    rule["reason"] = "An earlier complete interval exceeded the limit. " + reason;
-                    pointOver = true;
+                    level(window.value("maximumCompleteDb"), completedDb)) {
+                    completedDb += correctionValue.toDouble();
+                    const auto exceeded = exceedsLimit(completedDb, rule.value("limitDb").toDouble(),
+                                                       rule.value("comparison").toString());
+                    if (exceeded && *exceeded) {
+                        rule["observedDb"] = jsonLevel(completedDb);
+                        rule["status"] = "over-limit";
+                        rule["reason"] = "An earlier complete interval exceeded the limit. " + reason;
+                        pointOver = true;
+                    }
                 }
             }
             if (windowMetric) {
                 rule["window"] = window;
-                rule["coverageNote"] = "Start/end partial windows use observed samples only; no unrecorded exposure is inferred.";
+                rule["coverageNote"] = "Partial windows are reference-only; limits require complete valid windows.";
             }
             comparisons.append(rule);
         }
@@ -257,16 +296,16 @@ QJsonArray embeddedProfiles()
                 qFatal("The measurement profile catalog contains an invalid procedure.");
             ids.insert(key);
             QSet<QString> ruleIds;
-            const QSet<QString> supported{"clock30mA", "clock30mC", "lcpeakInterpolatedEstimateDb"};
             for (const auto &value : p.value("assessmentRules").toArray()) {
                 const auto rule = value.toObject();
                 const auto ruleId = rule.value("id").toString();
                 const auto curve = rule.value("correction").toString();
+                const auto *metric = metricDescriptor(rule.value("metric").toString());
                 if (ruleId.isEmpty() || ruleIds.contains(ruleId) ||
-                    !supported.contains(rule.value("metric").toString()) ||
+                    !metric || !metric->audienceRule ||
                     !rule.value("limitDb").isDouble() || !std::isfinite(rule.value("limitDb").toDouble()) ||
                     rule.value("comparison") != "less-or-equal" || (curve != "A" && curve != "C") ||
-                    (rule.value("metric") == "clock30mA" ? curve != "A" : curve != "C") ||
+                    curve != QLatin1StringView(metric->correction) ||
                     (rule.contains("warningDb") && (!rule.value("warningDb").isDouble() ||
                         !std::isfinite(rule.value("warningDb").toDouble()) ||
                         rule.value("warningDb").toDouble() > rule.value("limitDb").toDouble())) ||
@@ -275,15 +314,101 @@ QJsonArray embeddedProfiles()
                 ruleIds.insert(ruleId);
             }
         }
-        for (const auto &entry : legacyProfileCatalog())
-            if (entry.toObject().value("id") == "custom")
-                result.append(entry);
+        result.append(customProfile());
         return result;
     }();
     return catalog;
 }
 
 } // namespace
+
+QJsonArray metricCatalog()
+{
+    QJsonArray result;
+    for (const auto &metric : metricDescriptors) {
+        QJsonObject descriptor{
+            {"id", QLatin1StringView(metric.id)}, {"label", QLatin1StringView(metric.label)},
+            {"unit", QLatin1StringView(metric.unit)}, {"correction", QLatin1StringView(metric.correction)},
+            {"basis", QLatin1StringView(metric.basis)}, {"customRule", metric.customRule},
+            {"audienceRule", metric.audienceRule}, {"recordingAvailable", metric.recordingAvailable},
+            {"observationAvailable", metric.observationAvailable}};
+        descriptor["eventTriggerAvailable"] = metric.eventTrigger != EventTriggerMetric::Unavailable;
+        switch (metric.eventTrigger) {
+        case EventTriggerMetric::SampledPeakC:
+        case EventTriggerMetric::InterpolatedPeakC:
+            descriptor["eventTriggerBasis"] = "current-block";
+            break;
+        case EventTriggerMetric::SlidingLeqA:
+            descriptor["eventTriggerBasis"] = "complete-sliding-window";
+            break;
+        case EventTriggerMetric::ClockLeqA:
+        case EventTriggerMetric::ClockLeqC:
+            descriptor["eventTriggerBasis"] = "completed-clock-window";
+            break;
+        case EventTriggerMetric::Unavailable:
+            break;
+        }
+        if (metric.observationAvailable)
+            descriptor["observationBasis"] = "sliding-1-minute";
+        if (QLatin1StringView(metric.id) == QLatin1StringView("shortLeqADb")) {
+            descriptor["windowConfiguration"] = "shortLeqWindowMinutes";
+            descriptor["decisionResolutionSeconds"] = 1;
+            descriptor["assessmentBasis"] = "maximum-complete-one-second-endpoints";
+            QJsonArray options;
+            for (const auto minutes : math::Leq::supportedWindowMinutes)
+                options.append(int(minutes));
+            descriptor["windowOptionsMinutes"] = options;
+        }
+        result.append(descriptor);
+    }
+    return result;
+}
+
+QString correctionCurve(const QString &metric)
+{
+    const auto *descriptor = metricDescriptor(metric);
+    return descriptor ? QString::fromLatin1(descriptor->correction) : QString();
+}
+
+std::optional<bool> exceedsLimit(double value, double limit, const QString &comparison)
+{
+    if ((!std::isfinite(value) && !(std::isinf(value) && value < 0)) || !std::isfinite(limit))
+        return std::nullopt;
+    if (comparison == QLatin1StringView("less-than"))
+        return value >= limit;
+    if (comparison == QLatin1StringView("less-or-equal"))
+        return value > limit;
+    return std::nullopt;
+}
+
+bool eventTriggerRules(const QJsonObject &profile, const QJsonObject &location,
+                       QVector<EventTriggerRule> &rules, QStringList &unavailable, QString &error)
+{
+    rules.clear();
+    unavailable.clear();
+    bool custom = false;
+    QJsonArray savedRules;
+    error = profileProblem(profile, custom, savedRules);
+    if (!error.isEmpty())
+        return false;
+    const bool corrected = !custom || location.value("enabled") == QJsonValue(true);
+    if (corrected && !(error = validateAudienceLocation(location)).isEmpty())
+        return false;
+    for (const auto &entry : savedRules) {
+        const auto rule = entry.toObject();
+        const auto metric = rule.value("metric").toString();
+        const auto *descriptor = metricDescriptor(metric);
+        if (!descriptor || descriptor->eventTrigger == EventTriggerMetric::Unavailable) {
+            unavailable.append(rule.value("id").toString());
+            continue;
+        }
+        const auto correction = corrected ?
+            locationCorrectionDb(location, QString::fromLatin1(descriptor->correction)).toDouble() : 0.0;
+        rules.append({rule.value("id").toString(), metric, descriptor->eventTrigger,
+                      rule.value("limitDb").toDouble(), rule.value("comparison").toString(), correction});
+    }
+    return true;
+}
 
 QJsonArray profileCatalog()
 {
@@ -350,11 +475,15 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
             rule["correction"] = correctionCurve(rule.value("metric").toString());
         const auto curve = rule.value("correction").toString();
         const auto correction = locationCorrectionDb(point.value("audienceLocation").toObject(), curve);
+        const auto *descriptor = metricDescriptor(metric);
+        const bool observation = point.value("observation").toBool();
         double value = 0;
         QString reason;
         if (!current)
             reason = "Waiting for current input.";
-        else if (!point.value("observation").toBool() &&
+        else if (!descriptor || (observation && !descriptor->observationAvailable))
+            reason = "This metric is unavailable in the current live view.";
+        else if (!observation &&
                  (point.value("levelsValid") == QJsonValue(false) ||
                   point.value("clippedSamples").toString() != "0" ||
                   point.value("invalidSamples").toString() != "0" ||
@@ -373,21 +502,29 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
             correction.isDouble() ? correction : QJsonValue(QJsonValue::Null);
         rule["status"] = "not-assessable";
         if (!rule.contains("label"))
-            rule["label"] = metric == "leqADb" ? point.value("observation").toBool() ? "LAeq 1 min" : "LAeq" :
-                metric == "sampledPeakCDb" ? "LC sampled peak" : metric;
+            rule["label"] = observation && (metric == "leqADb" || metric == "shortLeqADb") ?
+                QStringLiteral("LAeq 1 min") :
+                descriptor ? QString::fromLatin1(descriptor->label) : metric;
         if (!rule.contains("unit"))
-            rule["unit"] = metric == "leqCDb" || metric == "sampledPeakCDb" ? "dB(C)" :
-                metric == "leqZDb" ? "dB(Z)" : "dB(A)";
+            rule["unit"] = descriptor ? QString::fromLatin1(descriptor->unit) : QString();
+        if (descriptor)
+            rule["basis"] = observation && descriptor->observationAvailable ?
+                QStringLiteral("sliding-1-minute") : QString::fromLatin1(descriptor->basis);
         if (reason.isEmpty()) {
             value += curve.isEmpty() ? 0 : correction.toDouble();
-            rule["currentDb"] = jsonLevel(value);
-            rule["observedDb"] = jsonLevel(value);
-            const bool under = rule.value("comparison") == "less-than" ?
-                value < rule.value("limitDb").toDouble() : value <= rule.value("limitDb").toDouble();
-            rule["status"] = under ? "under-limit" : "over-limit";
-        } else {
-            rule["reason"] = reason;
+            const auto exceeded = rule.value("limitDb").isDouble() ?
+                exceedsLimit(value, rule.value("limitDb").toDouble(), rule.value("comparison").toString()) :
+                std::nullopt;
+            if (!exceeded) {
+                reason = "The threshold comparison is invalid.";
+            } else {
+                rule["currentDb"] = jsonLevel(value);
+                rule["observedDb"] = jsonLevel(value);
+                rule["status"] = *exceeded ? "over-limit" : "under-limit";
+            }
         }
+        if (!reason.isEmpty())
+            rule["reason"] = reason;
         result.append(rule);
     }
     return result;
@@ -431,32 +568,74 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
             comparison.insert("profileRevision", profile.value("revision"));
             comparison.insert("profileSource", profile.value("source"));
             const auto metric = comparison.value("metric").toString();
+            const auto *descriptor = metricDescriptor(metric);
+            const bool windowMetric = descriptor && QLatin1StringView(descriptor->basis) == "clock-30-minute";
+            const auto window = point.value("profileLevels").toObject().value(metric).toObject();
+            const auto corrected = [&](double value) {
+                if (location.value("enabled") == QJsonValue(true) && descriptor && *descriptor->correction)
+                    value += location.value("correction" + QString::fromLatin1(descriptor->correction) + "Db").toDouble();
+                return value;
+            };
             const auto observed = values.value(metric);
-            comparison.insert("observedDb", observed);
+            comparison.insert("observedDb", windowMetric ? QJsonValue(QJsonValue::Null) : observed);
+            if (metric == "shortLeqADb") {
+                comparison["assessmentBasis"] = "maximum-complete-one-second-endpoints";
+                comparison["windowMinutes"] = point.value("shortLeqWindowMinutes");
+            }
+            if (windowMetric) {
+                comparison["window"] = window;
+                comparison["coverageNote"] = "Partial windows are reference-only; limits require complete valid windows.";
+            }
             comparison.insert("status", "not-assessable");
             QString reason = !problem.isEmpty() ? problem : !evidence.isEmpty() ? evidence : correctionProblem;
+            if (reason.isEmpty() && metric == "shortLeqADb") {
+                const auto minutes = point.value("shortLeqWindowMinutes");
+                const auto wholeMinutes = minutes.toInt(-1);
+                if (!minutes.isDouble() || minutes.toDouble() != wholeMinutes || wholeMinutes <= 0 ||
+                    !math::Leq::supportsWindowMinutes(unsigned(wholeMinutes)))
+                    reason = "The recorded short Leq window is unavailable or invalid.";
+            }
+            if (metric == "shortLeqADb" || windowMetric) {
+                comparison["currentDb"] = QJsonValue::Null;
+                double currentDb;
+                const auto current = windowMetric ? window.value("currentDb") : point.value(metric);
+                if (reason.isEmpty() && (!windowMetric || window.value("valid").toBool()) &&
+                    level(current, currentDb))
+                    comparison["currentDb"] = jsonLevel(corrected(currentDb));
+            }
             double value;
+            if (reason.isEmpty() && windowMetric &&
+                (!window.value("valid").toBool() || !window.value("complete").toBool()))
+                reason = "The current clock-aligned window is incomplete or uncertain.";
             if (reason.isEmpty() && !level(observed, value))
                 reason = "Required metric is unavailable or invalid.";
             if (reason.isEmpty()) {
-                const double limit = comparison.value("limitDb").toDouble();
-                const bool under = comparison.value("comparison") == "less-than"
-                    ? value < limit : value <= limit;
-                if (custom) {
-                    comparison.insert("status", under ? "under-limit" : "over-limit");
-                    pointOver |= !under;
+                const auto exceeded = exceedsLimit(value, comparison.value("limitDb").toDouble(),
+                                                    comparison.value("comparison").toString());
+                if (!exceeded) {
+                    reason = "The threshold comparison is invalid.";
                 } else {
-                    comparison.insert("referenceStatus", under ? "below-reference" : "at-or-above-reference");
-                    if (comparison.value("comparison") == "less-or-equal")
-                        comparison.insert("referenceStatus", under ? "within-reference" : "above-reference");
-                    reason = "Fixed-point recorded contribution is not personal daily exposure. "
-                             "Sampled C peak is not a certified instantaneous peak. Hearing-protector "
-                             "attenuation, national procedure and measurement uncertainty are not assessed.";
+                    comparison["observedDb"] = observed;
+                    comparison.insert("status", *exceeded ? "over-limit" : "under-limit");
+                    pointOver |= *exceeded;
                 }
             }
             if (!reason.isEmpty()) {
                 comparison.insert("reason", reason);
                 pointUnknown = true;
+                double completeDb;
+                if (windowMetric && problem.isEmpty() && correctionProblem.isEmpty() &&
+                    level(window.value("maximumCompleteDb"), completeDb)) {
+                    completeDb = corrected(completeDb);
+                    const auto exceeded = exceedsLimit(completeDb, comparison.value("limitDb").toDouble(),
+                                                       comparison.value("comparison").toString());
+                    if (exceeded && *exceeded) {
+                        comparison["observedDb"] = jsonLevel(completeDb);
+                        comparison["status"] = "over-limit";
+                        comparison["reason"] = "An earlier complete interval exceeded the limit. " + reason;
+                        pointOver = true;
+                    }
+                }
             }
             comparisons.append(comparison);
         }
@@ -464,7 +643,6 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
         anyOver |= pointOver;
         const QString status = pointUnknown ? "not-assessable" : pointOver ? "over-limit" : "under-limit";
         const QString pointReason = !problem.isEmpty() ? problem : !evidence.isEmpty() ? evidence
-            : !custom ? "Fixed-point references do not establish personal exposure or regulatory conformity."
             : pointUnknown ? "One or more required metrics are unavailable or invalid." : "";
         results.append(QJsonObject{{"id", point.value("id")}, {"status", status},
                                    {"reason", pointReason},
@@ -479,7 +657,7 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
             {"reason", !problem.isEmpty() ? problem : points.isEmpty() ? "No recorded points."
                        : anyUnknown ? "One or more recorded points or rules are not assessable." : ""},
             {"scope", custom ? "Saved custom thresholds; no regulatory compliance claim."
-                             : "Reference-only; not a personal-exposure or regulatory conformity assessment."},
+                             : "Unsupported or unavailable measurement profile."},
             {"durationBasis", "Actual recorded samples only; no gap filling, shift extrapolation or point summation."},
             {"lex8hScope", "Eight-hour-normalized contribution of this recording, not established daily personal exposure."},
             {"points", results}};

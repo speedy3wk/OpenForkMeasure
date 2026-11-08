@@ -25,6 +25,7 @@
 
 #include "plugin.h"
 #include "inputstreamregistry.h"
+#include "outputstreamregistry.h"
 
 class InputDevice;
 
@@ -49,6 +50,8 @@ public:
 
     Format deviceOutputFormat(const DeviceInfo::Id &id) const;
     Stream *openOutput(const DeviceInfo::Id &id, QIODevice *source, const Format &format);
+    bool eventAudioOutputSupported(const DeviceInfo::Id &id) const;
+    QString outputDeviceKey(const DeviceInfo::Id &id) const;
 
     Format deviceInputFormat(const DeviceInfo::Id &id) const;
     Stream *openInput(const DeviceInfo::Id &id, InputDevice *source, const Format &format);
@@ -69,6 +72,7 @@ private:
     QList<QSharedPointer<Plugin>> m_plugins;
     DeviceInfo::List m_deviceList;
     InputStreamRegistry m_inputs;
+    OutputStreamRegistry m_outputs;
     InputOpener m_inputOpener;
     bool m_inputStarted = false;
 

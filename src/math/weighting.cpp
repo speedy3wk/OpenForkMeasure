@@ -16,9 +16,28 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "weighting.h"
+#include <algorithm>
 #include <cmath>
-#include <numeric>
+#include <limits>
 #include <QDebug>
+
+namespace {
+
+double analogMagnitude(Weighting::Curve curve, double frequency)
+{
+    const auto highPass = [frequency](double corner) {
+        return frequency / std::hypot(frequency, corner);
+    };
+    const auto lowPass = Weighting::F4 / std::hypot(frequency, Weighting::F4);
+    double magnitude = std::pow(highPass(Weighting::F1) * lowPass, 2);
+    if (curve == Weighting::A)
+        magnitude *= highPass(Weighting::F2) * highPass(Weighting::F3);
+    else if (curve == Weighting::B)
+        magnitude *= highPass(Weighting::F5);
+    return magnitude;
+}
+
+}
 
 const std::map<Weighting::Curve, QString>Weighting::m_curveMap = {
     {Weighting::A,   "A"},
@@ -28,43 +47,17 @@ const std::map<Weighting::Curve, QString>Weighting::m_curveMap = {
     {Weighting::Z,   "Z"},
 };
 
-Weighting::Weighting(Curve curve, unsigned int sampleRate) : m_curve(curve), m_sampleRate(sampleRate),
-    m_gain(1.0),
-    m_filter1(F1, WeghtingFilter::TimeExponential, F4),
-    m_filter2(F2), m_filter3(F3),
-    m_filter4(F4, WeghtingFilter::TimeExponential, F4), m_filter5(F5)
+Weighting::Weighting(Curve curve, unsigned int sampleRate) : m_curve(curve), m_sampleRate(sampleRate)
 {
     updateCoefficients();
 }
 
 float Weighting::operator()(const float &value)
 {
-    float result = m_gain * value;
-    switch (m_curve) {
-    case A:
-        result = m_filter1(result);
-        result = m_filter4(result);
-        result = m_filter2(result);
-        result = m_filter3(result);
-        break;
-    case B:
-        result = m_filter1(result);
-        result = m_filter4(result);
-        result = m_filter5(result);
-        break;
-    case C:
-        result = m_filter1(result);
-        result = m_filter4(result);
-        break;
-    case K:
-        //TODO:
-        break;
-    case Z:
-        //flat response
-        break;
-    }
-
-    return result;
+    double result = m_gain * value;
+    for (std::size_t i = 0; i < m_sectionCount; ++i)
+        result = m_sections[i].process(result);
+    return static_cast<float>(result);
 }
 
 unsigned int Weighting::sampleRate() const
@@ -123,70 +116,87 @@ Weighting::Curve Weighting::curveByName(QString name)
 
 void Weighting::updateCoefficients()
 {
-    m_filter1.calculate(m_sampleRate);
-    m_filter2.calculate(m_sampleRate);
-    m_filter3.calculate(m_sampleRate);
-    m_filter4.calculate(m_sampleRate);
-    m_filter5.calculate(m_sampleRate);
+    m_sections = {};
+    m_sectionCount = 0;
+    m_gain = 1.0;
+    if (m_sampleRate == 0) {
+        qWarning() << "Frequency weighting requires a positive sample rate.";
+        m_gain = std::numeric_limits<double>::quiet_NaN();
+        return;
+    }
+    if (m_curve == Z || m_curve == K)
+        return;
+    if (m_curve != A && m_curve != B && m_curve != C) {
+        qWarning() << "Unsupported frequency weighting curve:" << int(m_curve);
+        m_gain = std::numeric_limits<double>::quiet_NaN();
+        return;
+    }
 
-    switch (m_curve) {
-    case A:
-        m_gain = std::pow(10.0, A_GAIN / 20);
-        break;
-    case B:
-        m_gain = std::pow(10.0, B_GAIN / 20);
-        break;
-    case C:
-        m_gain = std::pow(10.0, C_GAIN / 20);
-        break;
-    case K:
-    case Z:
-        m_gain = 1.0;
-        break;
+    const double rate = m_sampleRate;
+    const double reference = std::min(1000.0, rate / 4.0);
+    const double bandEnd = std::min(20000.0, 0.44 * rate);
+    const double fit1 = 0.64 * bandEnd;
+    const double fit2 = 0.96 * bandEnd;
+    const auto cosine = [rate](double frequency) {
+        return std::cos(2.0 * M_PI * frequency / rate);
+    };
+    const auto lowPassRatio = [reference](double frequency) {
+        return (1.0 + std::pow(reference / F4, 2)) /
+               (1.0 + std::pow(frequency / F4, 2));
+    };
+    // Two identical sections have magnitude (1 + u*cos(w))/(1 - v*cos(w)).
+    // Match the analogue F4 roll-off at the reference and both in-band anchors.
+    const double c0 = cosine(reference), c1 = cosine(fit1), c2 = cosine(fit2);
+    const double y1 = lowPassRatio(fit1), y2 = lowPassRatio(fit2);
+    const double d1 = c1 - c0, d2 = c2 - c0;
+    const double e1 = y1 * c1 - c0, e2 = y2 * c2 - c0;
+    const double t1 = y1 - 1.0, t2 = y2 - 1.0;
+    const double determinant = d1 * e2 - d2 * e1;
+    const double b = (t1 * e2 - t2 * e1) / determinant;
+    const double v = (d1 * t2 - d2 * t1) / determinant;
+    const double u = b / (1.0 - c0 * (b + v));
+    if (!std::isfinite(u) || !std::isfinite(v) || std::abs(u) >= 1.0 || std::abs(v) >= 1.0) {
+        qWarning() << "Unable to configure frequency weighting at sample rate" << m_sampleRate;
+        m_gain = std::numeric_limits<double>::quiet_NaN();
+        return;
+    }
+
+    const double zero = u / (1.0 + std::sqrt((1.0 - u) * (1.0 + u)));
+    const double pole = v / (1.0 + std::sqrt((1.0 - v) * (1.0 + v)));
+    const auto addHighPass = [this, rate](double frequency) {
+        m_sections[m_sectionCount++] = {-1.0, std::exp(-2.0 * M_PI * frequency / rate)};
+    };
+    addHighPass(F1);
+    addHighPass(F1);
+    if (m_curve == A) {
+        addHighPass(F2);
+        addHighPass(F3);
+    } else if (m_curve == B) {
+        addHighPass(F5);
+    }
+    m_sections[m_sectionCount++] = {zero, pole};
+    m_sections[m_sectionCount++] = {zero, pole};
+
+    const double angle = 2.0 * M_PI * reference / rate;
+    const double real = std::cos(angle), imaginary = std::sin(angle);
+    double digitalMagnitude = 1.0;
+    for (std::size_t i = 0; i < m_sectionCount; ++i) {
+        const auto &section = m_sections[i];
+        digitalMagnitude *= std::hypot(1.0 + section.zero * real, section.zero * imaginary) /
+                            std::hypot(1.0 - section.pole * real, section.pole * imaginary);
+    }
+    m_gain = analogMagnitude(m_curve, reference) /
+             (analogMagnitude(m_curve, 1000.0) * digitalMagnitude);
+    if (!std::isfinite(m_gain) || m_gain <= 0.0) {
+        qWarning() << "Unable to normalize frequency weighting at sample rate" << m_sampleRate;
+        m_gain = std::numeric_limits<double>::quiet_NaN();
     }
 }
 
-Weighting::WeghtingFilter::WeghtingFilter(double frequency, Mode mode, double numerator) :
-    m_mode(mode), m_numerator(numerator), m_frequency(frequency)
+double Weighting::Section::process(double input)
 {
-}
-
-void Weighting::WeghtingFilter::calculate(unsigned int sampleRate)
-{
-    std::fill(m_x.begin(), m_x.end(), 0);
-    std::fill(m_y.begin(), m_y.end(), 0);
-
-    double T = 1.0 / sampleRate;
-    double w = 2.0 * M_PI * m_frequency;
-    w = 2 * sampleRate * std::atan(w / (2 * sampleRate));
-
-    switch (m_mode) {
-    case Exponential: {
-        m_b[0] =  1.0;
-        m_b[1] = -1.0;
-        m_b[2] =  0.0;
-
-        m_a[0] =  1.0;
-        m_a[1] = -std::pow(M_E, -w * T);
-        m_a[2] =  0.0;
-    }
-    break;
-
-    case TimeExponential: {
-        double k = std::pow(M_E, -w * T);
-        double g = k * T;
-        double w_numerator = 2.0 * M_PI * m_numerator;
-        w_numerator = 2 * sampleRate * std::atan(w_numerator / (2 * sampleRate));
-        g *= w_numerator;
-
-        m_b[0] =  0.0 * g;
-        m_b[1] =  1.0 * g;
-        m_b[2] = -1.0 * g;
-
-        m_a[0] =  1.0;
-        m_a[1] = -2.0 * k;
-        m_a[2] =  1.0 * std::pow(k, 2);
-    }
-    break;
-    }
+    const double output = input + zero * previousInput + pole * previousOutput;
+    previousInput = input;
+    previousOutput = output;
+    return output;
 }

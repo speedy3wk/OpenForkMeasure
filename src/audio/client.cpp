@@ -209,7 +209,25 @@ Stream *Client::openOutput(const DeviceInfo::Id &id, QIODevice *source, const Fo
     if (!targetPlugin) {
         return nullptr;
     }
-    return targetPlugin->open(id, Plugin::Direction::Output, format, source);
+    return m_outputs.open(id, source, format, [targetPlugin, id](QIODevice *endpoint, const Format &requested) {
+        return targetPlugin->open(id, Plugin::Direction::Output, requested, endpoint);
+    });
+}
+
+bool Client::eventAudioOutputSupported(const DeviceInfo::Id &id) const
+{
+    return std::any_of(m_deviceList.cbegin(), m_deviceList.cend(), [&id](const auto &device) {
+        return device.id() == id && !device.outputChannels().isEmpty() &&
+               (device.pluginName() == "CoreAudio" || device.pluginName() == "WASAPI");
+    });
+}
+
+QString Client::outputDeviceKey(const DeviceInfo::Id &id) const
+{
+    if (!eventAudioOutputSupported(id))
+        return {};
+    const auto backend = pluginForDevice(id);
+    return backend ? backend->deviceKey(id) : QString{};
 }
 
 Format Client::deviceInputFormat(const DeviceInfo::Id &id) const

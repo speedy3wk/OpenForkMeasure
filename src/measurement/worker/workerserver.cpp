@@ -64,6 +64,8 @@ WorkerServer::WorkerServer(const QString &stateDirectory, QObject *parent)
     m_server.setSocketOptions(QLocalServer::UserAccessOption);
     m_server.setMaxPendingConnections(MaximumConnections);
     connect(&m_server, &QLocalServer::newConnection, this, &WorkerServer::acceptConnections);
+    m_checkLockTimer.setInterval(100);
+    connect(&m_checkLockTimer, &QTimer::timeout, this, &WorkerServer::releaseCheckLockIfIdle);
 }
 
 WorkerServer::~WorkerServer()
@@ -91,9 +93,25 @@ QString WorkerServer::keyPath(const QString &directory)
     return QDir(directory).filePath("worker.key");
 }
 
+QString WorkerServer::checkPlaybackLockPath(const QString &directory)
+{
+    return QDir(absoluteDirectory(directory)).filePath("guided-check-playback.lock");
+}
+
 QString WorkerServer::lastError() const { return m_lastError; }
 
 void WorkerServer::setInputOpener(const WorkerInputOpener &opener) { m_inputOpener = opener; }
+
+void WorkerServer::releaseCheckLockIfIdle()
+{
+    if (m_startingChecks)
+        return;
+    for (const auto &entry : m_recordings)
+        if (entry.second->active() && entry.second->guidedCheck())
+            return;
+    m_checkLockTimer.stop();
+    m_checkPlaybackLock.reset();
+}
 
 WorkerServer::StartResult WorkerServer::fail(const QString &message)
 {
@@ -290,12 +308,16 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
     if (method == "status") {
         QSet<QString> devices;
         QJsonArray active;
+        QJsonArray activeChecks;
         QJsonArray activeSources;
         for (const auto &entry : m_recordings) {
             if (entry.second->active()) {
                 devices.unite(entry.second->devices());
                 active.append(entry.first);
-                for (const auto &value : entry.second->status().value("points").toArray()) {
+                const auto session = entry.second->status();
+                if (session.value("captureKind") != "measurement")
+                    activeChecks.append(entry.first);
+                for (const auto &value : session.value("points").toArray()) {
                     const auto sourceId = value.toObject().value("sourceId");
                     if (!activeSources.contains(sourceId))
                         activeSources.append(sourceId);
@@ -309,6 +331,8 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
                           {"state", active.isEmpty() ? (devices.isEmpty() ? "idle" : "observing") : "recording"},
                           {"captureAvailable", false}, {"sessionRecordingAvailable", bool(m_inputOpener)},
                           {"activeSessions", int(active.size())}, {"sessionIds", active}, {"activeSourceIds", activeSources},
+                          {"activeCheckIds", activeChecks},
+                          {"exclusiveCheckPlayback", true},
                           {"activeDevices", int(devices.size())},
                           {"inputBridgeAvailable", bool(m_inputOpener)}});
     } else if (method == "session-start") {
@@ -326,15 +350,37 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
             reject(socket, id, "session-busy", tr("At most four sessions and eight points may record; existing sessions cannot be restarted."), false);
             return;
         }
+        const bool guidedCheck = spec.contains("fieldCheck") || spec.contains("locationCheck");
+        if (guidedCheck && !m_checkPlaybackLock) {
+            auto lock = std::make_unique<QLockFile>(checkPlaybackLockPath(m_directory));
+            lock->setStaleLockTime(0);
+            if (!lock->tryLock(0)) {
+                reject(socket, id, "check-playback-conflict",
+                       lock->error() == QLockFile::LockFailedError ?
+                           tr("Stop event-audio playback before starting a guided check.") :
+                           tr("Cannot establish exclusive ownership for the guided check."), false);
+                return;
+            }
+            m_checkPlaybackLock = std::move(lock);
+        }
         auto session = std::make_unique<RecordingSession>(QDir(m_directory).filePath("recordings"));
-        if (!session->start(spec, m_inputOpener)) {
+        if (guidedCheck)
+            ++m_startingChecks;
+        const auto started = session->start(spec, m_inputOpener);
+        if (guidedCheck)
+            --m_startingChecks;
+        if (!started) {
             reject(socket, id, "session-start-failed", session->lastError(), false);
             if (session->status().value("sessionId") == QJsonValue(sessionId))
                 m_recordings.emplace(sessionId, std::move(session));
+            if (guidedCheck)
+                releaseCheckLockIfIdle();
             return;
         }
         const auto status = session->status();
         m_recordings.emplace(sessionId, std::move(session));
+        if (guidedCheck)
+            m_checkLockTimer.start();
         reply(socket, id, status);
     } else if (method == "session-status" || method == "session-stop") {
         const auto sessionId = request.value("sessionId").toString();
@@ -351,9 +397,13 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
             reject(socket, id, "session-not-found", tr("This worker has no matching session."), false);
             return;
         }
-        if (method == "session-stop" && !entry->second->stop()) {
-            reject(socket, id, "session-stop-failed", entry->second->lastError(), false);
-            return;
+        if (method == "session-stop") {
+            const auto stopped = entry->second->stop();
+            releaseCheckLockIfIdle();
+            if (!stopped) {
+                reject(socket, id, "session-stop-failed", entry->second->lastError(), false);
+                return;
+            }
         }
         reply(socket, id, entry->second->status());
     } else if (method == "input-open") {

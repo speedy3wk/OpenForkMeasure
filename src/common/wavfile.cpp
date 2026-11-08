@@ -19,7 +19,16 @@
 #include <QtEndian>
 #include <QtMath>
 #include <QDebug>
+#include <QCryptographicHash>
+#include <QSaveFile>
+#include <algorithm>
+#include <array>
 #include <cstring>
+#include <limits>
+
+namespace {
+constexpr quint64 maximumWaveDataBytes = (quint64(std::numeric_limits<quint32>::max()) - 36) & ~quint64(3);
+}
 
 WavFile::WavFile() : m_header(), m_dataPosition(0)
 {
@@ -27,11 +36,14 @@ WavFile::WavFile() : m_header(), m_dataPosition(0)
 
 WavFile::~WavFile()
 {
+    cancelWrite();
     m_file.close();
 }
 
 bool WavFile::load(const QString &fileName)
 {
+    if (writeDevice())
+        return fail(QStringLiteral("Cannot read a WAV file while writing one."));
     m_file.setFileName(fileName);
 
     if (!m_file.open(QFile::ReadOnly)) {
@@ -72,22 +84,230 @@ bool WavFile::load(const QString &fileName)
 
 bool WavFile::save(const QString &fileName, int sampleRate, const QByteArray &data)
 {
-    m_file.setFileName(fileName);
-    if (!m_file.open(QFile::WriteOnly)) {
+    if (data.size() % 4 != 0 || quint64(data.size()) > maximumWaveDataBytes)
+        return fail(QStringLiteral("WAV data must contain whole Float32 samples within the RIFF size limit."));
+    if (!beginWrite(fileName, sampleRate))
+        return false;
+    if (!appendBytes(data.constData(), data.size())) {
+        cancelWrite();
         return false;
     }
-    prepareHeader(sampleRate);
-    m_header.wave.chunk.size = qToLittleEndian(36 + data.size());;
-    m_header.data.size = qToLittleEndian(data.size());
-    m_file.write(reinterpret_cast<char *>(&m_header), sizeof (m_header));
-    m_file.write(data.data(), data.size());
-    m_file.close();
+    return finishWrite();
+}
 
+bool WavFile::fail(const QString &message)
+{
+    m_lastError = message;
+    qWarning().noquote() << "WAV file:" << message;
+    return false;
+}
+
+bool WavFile::beginWrite(const QString &fileName, int sampleRate)
+{
+    return beginWrite(fileName, sampleRate, false);
+}
+
+bool WavFile::beginExclusiveWrite(const QString &fileName, int sampleRate)
+{
+    return beginWrite(fileName, sampleRate, true);
+}
+
+QFileDevice *WavFile::writeDevice() const
+{
+    if (m_output)
+        return m_output.get();
+    return m_exclusiveOutput.get();
+}
+
+bool WavFile::beginWrite(const QString &fileName, int sampleRate, bool exclusive)
+{
+    m_lastError.clear();
+    m_dataDigest.clear();
+    if (writeDevice() || m_file.isOpen())
+        return fail(QStringLiteral("Close the current WAV operation before starting another."));
+    if (fileName.isEmpty() || sampleRate <= 0 || sampleRate > std::numeric_limits<qint32>::max() / 4)
+        return fail(QStringLiteral("A WAV output path and a valid sample rate are required."));
+    bool opened;
+    if (exclusive) {
+        m_exclusiveOutput = std::make_unique<QFile>(fileName);
+        opened = m_exclusiveOutput->open(QIODevice::WriteOnly | QIODevice::NewOnly);
+    } else {
+        m_output = std::make_unique<QSaveFile>(fileName);
+        m_output->setDirectWriteFallback(false);
+        opened = m_output->open(QIODevice::WriteOnly);
+    }
+    auto *output = writeDevice();
+    if (!opened) {
+        const auto error = output->errorString();
+        m_output.reset();
+        m_exclusiveOutput.reset();
+        return fail(QStringLiteral("Cannot open WAV output: %1").arg(error));
+    }
+    if (exclusive)
+        m_dataHash = std::make_unique<QCryptographicHash>(QCryptographicHash::Sha256);
+    prepareHeader(sampleRate);
+    m_writtenBytes = 0;
+    if (output->write(reinterpret_cast<const char *>(&m_header), sizeof(m_header)) != sizeof(m_header)) {
+        const auto error = output->errorString();
+        cancelWrite();
+        return fail(QStringLiteral("Cannot write WAV header: %1").arg(error));
+    }
+    return true;
+}
+
+bool WavFile::appendBytes(const char *data, qint64 size)
+{
+    m_lastError.clear();
+    auto *output = writeDevice();
+    if (!output || size < 0 || size % 4 != 0 || (size > 0 && !data))
+        return fail(QStringLiteral("WAV output requires an open writer and complete Float32 samples."));
+    if (quint64(size) > maximumWaveDataBytes - m_writtenBytes)
+        return fail(QStringLiteral("WAV output exceeds the RIFF size limit."));
+    if (size > 0 && output->write(data, size) != size) {
+        const auto error = output->errorString();
+        cancelWrite();
+        return fail(QStringLiteral("Cannot write complete WAV audio data: %1").arg(error));
+    }
+    if (m_dataHash && size > 0)
+        m_dataHash->addData(QByteArrayView(data, size));
+    m_writtenBytes += quint64(size);
+    return true;
+}
+
+bool WavFile::appendSamples(const float *samples, std::size_t count)
+{
+    m_lastError.clear();
+    if (!writeDevice() || (count > 0 && !samples))
+        return fail(QStringLiteral("WAV output requires an open writer and valid samples."));
+    if (count > (maximumWaveDataBytes - m_writtenBytes) / sizeof(float))
+        return fail(QStringLiteral("WAV output exceeds the RIFF size limit."));
+    static_assert(sizeof(float) == 4, "WAV Float32 requires four-byte float samples");
+    std::array<char, 16384> bytes;
+    while (count > 0) {
+        const auto frames = std::min(count, bytes.size() / sizeof(float));
+        for (std::size_t i = 0; i < frames; ++i)
+            qToLittleEndian(samples[i], bytes.data() + i * sizeof(float));
+        if (!appendBytes(bytes.data(), qint64(frames * sizeof(float))))
+            return false;
+        samples += frames;
+        count -= frames;
+    }
+    return true;
+}
+
+bool WavFile::finishWrite()
+{
+    m_lastError.clear();
+    auto *device = writeDevice();
+    if (!device)
+        return fail(QStringLiteral("No WAV output is open."));
+    m_header.wave.chunk.size = qToLittleEndian(quint32(36 + m_writtenBytes));
+    m_header.data.size = qToLittleEndian(quint32(m_writtenBytes));
+    if (!device->seek(0) ||
+        device->write(reinterpret_cast<const char *>(&m_header), sizeof(m_header)) != sizeof(m_header)) {
+        const auto error = device->errorString();
+        cancelWrite();
+        return fail(QStringLiteral("Cannot finalize the WAV header: %1").arg(error));
+    }
+    if (m_output) {
+        auto output = std::move(m_output);
+        m_writtenBytes = 0;
+        if (!output->commit())
+            return fail(QStringLiteral("Cannot publish WAV output: %1").arg(output->errorString()));
+    } else {
+        auto output = std::move(m_exclusiveOutput);
+        m_writtenBytes = 0;
+        if (!output->flush()) {
+            const auto error = output->errorString();
+            output->close();
+            m_dataHash.reset();
+            return fail(QStringLiteral("Cannot flush exclusive WAV output: %1").arg(error));
+        }
+        output->close();
+        m_dataDigest = m_dataHash->result();
+        m_dataHash.reset();
+    }
+    return true;
+}
+
+void WavFile::cancelWrite() noexcept
+{
+    if (m_output) {
+        m_output->cancelWriting();
+        m_output.reset();
+    }
+    if (m_exclusiveOutput) {
+        m_exclusiveOutput->close();
+        m_exclusiveOutput.reset();
+    }
+    m_dataHash.reset();
+    m_dataDigest.clear();
+    m_writtenBytes = 0;
+}
+
+QString WavFile::lastError() const
+{
+    return m_lastError;
+}
+
+QByteArray WavFile::dataSha256() const
+{
+    return m_dataDigest;
+}
+
+bool WavFile::verifyFloat32Mono(const QString &fileName, int sampleRate, quint64 sampleCount,
+                                const QByteArray &expectedDigest, QString &error)
+{
+    static_assert(sizeof(WaveHeader) == Float32MonoHeaderBytes, "Unexpected WAV header layout");
+    error.clear();
+    if (fileName.isEmpty() || sampleRate <= 0 || sampleRate > std::numeric_limits<qint32>::max() / 4 ||
+        sampleCount > maximumWaveDataBytes / sizeof(float) || expectedDigest.size() != 32) {
+        error = QStringLiteral("A WAV path, valid mono Float32 format, sample count and SHA-256 are required.");
+        return false;
+    }
+    QFile input(fileName);
+    if (!input.open(QIODevice::ReadOnly)) {
+        error = QStringLiteral("Cannot open WAV input: %1").arg(input.errorString());
+        return false;
+    }
+    const auto dataBytes = sampleCount * sizeof(float);
+    if (input.size() != qint64(sizeof(WaveHeader) + dataBytes)) {
+        error = QStringLiteral("The WAV file length does not match the recorded sample count.");
+        return false;
+    }
+    WavFile expected;
+    expected.prepareHeader(sampleRate);
+    expected.m_header.wave.chunk.size = qToLittleEndian(quint32(36 + dataBytes));
+    expected.m_header.data.size = qToLittleEndian(quint32(dataBytes));
+    WaveHeader header;
+    if (input.read(reinterpret_cast<char *>(&header), sizeof(header)) != sizeof(header) ||
+        std::memcmp(&header, &expected.m_header, sizeof(header)) != 0) {
+        error = QStringLiteral("The WAV header does not match the recorded mono Float32 format.");
+        return false;
+    }
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    std::array<char, 65536> buffer;
+    quint64 remaining = dataBytes;
+    while (remaining) {
+        const auto count = qint64(std::min<quint64>(remaining, buffer.size()));
+        if (input.read(buffer.data(), count) != count) {
+            error = QStringLiteral("Cannot read the complete WAV sample data: %1").arg(input.errorString());
+            return false;
+        }
+        hash.addData(QByteArrayView(buffer.data(), count));
+        remaining -= quint64(count);
+    }
+    if (hash.result() != expectedDigest) {
+        error = QStringLiteral("The WAV sample-data SHA-256 does not match.");
+        return false;
+    }
     return true;
 }
 
 void WavFile::prepareHeader(int sampleRate)
 {
+    static_assert(sizeof(WaveHeader) == 44, "Unexpected WAV header layout");
+    m_header = WaveHeader{};
     std::memcpy(m_header.wave.chunk.id, "RIFF", 4);
 
     m_header.format.chunk.size      = qToLittleEndian(16);
@@ -95,8 +315,10 @@ void WavFile::prepareHeader(int sampleRate)
     m_header.format.channels        = qToLittleEndian(1);
     m_header.format.bitsPerSample   = qToLittleEndian(32);
     m_header.format.sampleRate      = qToLittleEndian(sampleRate);
-    m_header.format.blockAlign      = qToLittleEndian(m_header.format.channels * m_header.format.bitsPerSample / 8);
-    m_header.format.byteRate        = qToLittleEndian(m_header.format.sampleRate * m_header.format.blockAlign);
+    m_header.format.blockAlign      = qToLittleEndian(qint16(4));
+    m_header.format.byteRate        = qToLittleEndian(sampleRate * 4);
+    m_header.wave.chunk.size        = qToLittleEndian(quint32(36));
+    m_header.data.size              = 0;
 }
 
 int WavFile::sampleRate() const noexcept
@@ -209,14 +431,14 @@ QDebug operator << (QDebug dbg, const WavFile::WaveHeader &header)
 
 bool WavFile::WaveHeader::valid() const noexcept
 {
+    const auto type = qFromLittleEndian(format.audioFormat);
     return
         memcmp(wave.chunk.id,   "RIFF", 4) == 0 &&
         memcmp(wave.format,     "WAVE", 4) == 0 &&
 
         memcmp(format.chunk.id, "fmt ", 4) == 0 &&
-        (format.audioFormat == AudioFormat::PCM ||
-         format.audioFormat == AudioFormat::FLOAT) &&
-        format.channels >= 1 &&
+        (type == AudioFormat::PCM || type == AudioFormat::FLOAT) &&
+        qFromLittleEndian(format.channels) >= 1 &&
 
         memcmp(data.id, "data", 4) == 0;
 }

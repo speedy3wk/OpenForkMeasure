@@ -24,6 +24,9 @@
 #include <QFontDatabase>
 #include <QDir>
 #include <QStandardPaths>
+#include <algorithm>
+#include <utility>
+#include "measurement/eventaudioplayer.h"
 #include "measurement/workspace.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
@@ -110,9 +113,9 @@ int main(int argc, char *argv[])
     Settings settings;
     Appearance appearence(&settings);
     const auto audioClient = audio::Client::getInstance();
-#ifndef Q_OS_IOS
     const auto workerDirectory = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
                                      .filePath("soundlevel/worker");
+#ifndef Q_OS_IOS
     if (!audioClient->setInputOpener([workerDirectory](const QString &device, InputDevice *endpoint,
                                                       const audio::Format &format) {
         QString error;
@@ -184,9 +187,70 @@ int main(int argc, char *argv[])
             return true;
         });
     soundlevel::WorkerClient measurementWorker(
-        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-            .filePath("soundlevel/worker"),
+        workerDirectory,
         QCoreApplication::applicationFilePath(), {"--soundlevel-worker"});
+    soundlevel::EventAudioPlayer::OutputServices outputServices;
+    outputServices.devices = [audioClient]() {
+        auto devices = audioClient->getDeviceList();
+        devices.erase(std::remove_if(devices.begin(), devices.end(), [audioClient](const auto &device) {
+            return !audioClient->eventAudioOutputSupported(device.id());
+        }), devices.end());
+        return devices;
+    };
+    outputServices.deviceKey = [audioClient](const QString &id) { return audioClient->outputDeviceKey(id); };
+    outputServices.format = [audioClient](const QString &id) { return audioClient->deviceOutputFormat(id); };
+    outputServices.open = [audioClient](const QString &id, QIODevice *endpoint, const audio::Format &format) {
+        return audioClient->openOutput(id, endpoint, format);
+    };
+    outputServices.playbackGuard = [&measurementWorker, workerDirectory](QString &error) {
+        if (measurementWorker.guidedCheckMayBeActive()) {
+            error = QObject::tr("Stop guided checks or reconnect to confirm their status before reviewing audio.");
+            return false;
+        }
+        if (QFileInfo::exists(soundlevel::WorkerServer::keyPath(workerDirectory)) &&
+            (measurementWorker.connectionState() != "ready" ||
+             !measurementWorker.status().value("exclusiveCheckPlayback").toBool())) {
+            error = QObject::tr("The worker has not confirmed safe playback ownership.");
+            return false;
+        }
+        return true;
+    };
+    soundlevel::EventAudioPlayer eventAudioPlayer(&measurementWorkspace, workerDirectory, std::move(outputServices));
+    QObject::connect(audioClient.data(), &audio::Client::deviceListChanged,
+                     &eventAudioPlayer, &soundlevel::EventAudioPlayer::refreshOutputDevices);
+    measurementWorker.setGuidedCheckStartGuard([&eventAudioPlayer](QString &) {
+        if (eventAudioPlayer.busy())
+            eventAudioPlayer.stop();
+        return true;
+    });
+    measurementWorkspace.setRecordingPositionReader(
+        [&measurementWorker](const QString &sessionId, const QString &pointId, quint64 &frame,
+                             quint32 &sampleRate, QString &error) {
+            const auto recording = measurementWorker.recordingFor(sessionId);
+            if (!recording.value("fresh").toBool() ||
+                recording.value("sessionId").toString() != sessionId ||
+                !QStringList{"recording", "stopped", "incomplete"}.contains(recording.value("state").toString())) {
+                error = QObject::tr("The current recording status is unavailable or unconfirmed.");
+                return false;
+            }
+            for (const auto &entry : recording.value("points").toList()) {
+                const auto point = entry.toMap();
+                if (point.value("id").toString() != pointId)
+                    continue;
+                bool ok = false, rateOk = false;
+                const auto text = point.value("committedFrames").toString();
+                frame = text.toULongLong(&ok);
+                const auto rate = point.value("sampleRate").toInt(&rateOk);
+                if (ok && text == QString::number(frame) && rateOk && rate > 0 && rate <= 1536000 &&
+                    point.value("sampleRate").toDouble() == rate) {
+                    sampleRate = quint32(rate);
+                    return true;
+                }
+                break;
+            }
+            error = QObject::tr("The current point's committed sample position or rate is unavailable.");
+            return false;
+        });
     const auto configureSource = [&measurementWorker](const Shared::Source &item) {
         if (const auto source = std::dynamic_pointer_cast<Measurement>(item)) {
             const auto id = source->uuid().toString(QUuid::WithoutBraces);
@@ -269,8 +333,15 @@ int main(int argc, char *argv[])
             updated = source->toJSON();
             return true;
         });
-    measurementWorkspace.setSessionDeletionGuard([&measurementWorker, &measurementWorkspace](
+    measurementWorkspace.setSessionDeletionGuard([&measurementWorker, &measurementWorkspace, &eventAudioPlayer](
         const QStringList &ids, QString &error) {
+        if (eventAudioPlayer.usesSession(ids)) {
+            eventAudioPlayer.stop();
+            if (eventAudioPlayer.busy()) {
+                error = QObject::tr("Wait for event-audio review to finish closing before deleting this measurement.");
+                return false;
+            }
+        }
         const auto sessions = measurementWorkspace.sessions();
         for (const auto &id : ids) {
             const auto snapshot = measurementWorker.recordingFor(id);
@@ -348,6 +419,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("notifier", notifier);
     engine.rootContext()->setContextProperty("measurementWorkspace", &measurementWorkspace);
     engine.rootContext()->setContextProperty("measurementWorker", &measurementWorker);
+    engine.rootContext()->setContextProperty("eventAudioPlayer", &eventAudioPlayer);
 
     engine.rootContext()->setContextProperty("autoSaver", &autoSaver);
 

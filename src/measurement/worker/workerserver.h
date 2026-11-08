@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QLocalServer>
+#include <QTimer>
 #include <memory>
 #include "workerinput.h"
 #include "recordingsession.h"
@@ -36,6 +37,7 @@ public:
     QString lastError() const;
     static QString endpointName(const QString &stateDirectory);
     static QString keyPath(const QString &stateDirectory);
+    static QString checkPlaybackLockPath(const QString &stateDirectory);
 
 signals:
     void shutdownRequested();
@@ -54,6 +56,7 @@ private:
     bool reply(QLocalSocket *socket, const QString &id, const QJsonObject &result);
     void reject(QLocalSocket *socket, const QString &id, const QString &code, const QString &message,
                 bool disconnect = true);
+    void releaseCheckLockIfIdle();
     StartResult fail(const QString &message);
 
     QString m_directory;
@@ -67,6 +70,9 @@ private:
     bool m_started = false;
     bool m_stopping = false;
     WorkerInputOpener m_inputOpener;
+    std::unique_ptr<QLockFile> m_checkPlaybackLock;
+    QTimer m_checkLockTimer;
+    int m_startingChecks = 0;
     std::map<QString, std::unique_ptr<RecordingSession>> m_recordings;
     QJsonArray m_recoveredRecordings;
 };

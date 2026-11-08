@@ -2,6 +2,7 @@
 #define SOUNDLEVEL_WORKSPACE_H
 
 #include <QObject>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QSqlDatabase>
 #include <QVariantList>
@@ -11,6 +12,9 @@
 
 namespace soundlevel {
 
+struct EventAudioInventory;
+class EventAudioPlayer;
+
 class Workspace : public QObject
 {
     Q_OBJECT
@@ -18,6 +22,7 @@ class Workspace : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
+    Q_PROPERTY(QVariantList metricCatalog READ metricCatalog CONSTANT)
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged)
 
 public:
@@ -28,6 +33,7 @@ public:
     QString lastError() const;
     QVariantList jobs() const;
     QVariantList profiles() const;
+    QVariantList metricCatalog() const;
     QVariantList sessions() const;
 
     Q_INVOKABLE bool initialize();
@@ -86,9 +92,15 @@ public:
                                                     const QString &language);
     Q_INVOKABLE QVariantMap exportRecordedReport(const QString &sessionId, const QUrl &directory,
                                                  const QString &language);
+    Q_INVOKABLE QString exportRecordedReportWithEventAudioAsync(const QString &sessionId, const QUrl &directory,
+                                                               const QString &language,
+                                                               const QVariantList &clips);
     using RecordingSourceResolver = std::function<bool(const QString &, const QJsonObject &,
                                                         QJsonObject &, QString &)>;
     void setRecordingSourceResolver(const RecordingSourceResolver &resolver);
+    using RecordingPositionReader = std::function<bool(const QString &, const QString &, quint64 &,
+                                                        quint32 &, QString &)>;
+    void setRecordingPositionReader(const RecordingPositionReader &reader);
     using SourceSnapshotReader = std::function<bool(const QString &, QJsonObject &, QString &)>;
     void setSourceSnapshotReader(const SourceSnapshotReader &reader);
     using SourceActivityGuard = std::function<bool(const QString &, QString &)>;
@@ -97,12 +109,19 @@ public:
     void setTestSignalReader(const TestSignalReader &reader);
     Q_INVOKABLE QVariantMap testSignalSettings() const;
     Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
-                                             bool confirmedUnvalidated, int shortLeqWindowMinutes = 1);
+                                             bool confirmedUnvalidated, int shortLeqWindowMinutes = 1,
+                                             bool eventAudioEnabled = false, qint64 eventAudioBudgetBytes = 1073741824LL);
     Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
     bool validateRecordingRequest(const QString &sessionId, QVariantMap &request);
     Q_INVOKABLE bool importRecordedSession(const QString &sessionId, const QString &directory);
     Q_INVOKABLE QVariantMap recordingTimeline(const QString &sessionId, const QString &pointId,
                                                double fromSeconds, double toSeconds, int maxBuckets);
+    Q_INVOKABLE QString inspectEventAudioAsync(const QString &sessionId, const QString &pointId,
+                                               const QString &clipId = {}, int offset = 0, int limit = 50);
+    Q_INVOKABLE bool recordOperatorAnnotation(const QString &sessionId, const QString &pointId,
+                                               const QString &sampleFrame, const QString &author,
+                                               const QString &category, const QString &text);
+    Q_INVOKABLE QVariantMap operatorAnnotations(const QString &sessionId, int offset = 0, int limit = 50);
     Q_INVOKABLE QVariantMap assessRecording(const QString &sessionId, const QVariantList &points, bool live);
     Q_INVOKABLE QVariantMap previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current);
 
@@ -112,8 +131,12 @@ signals:
     void jobsChanged();
     void sessionsChanged();
     void profilesChanged();
+    void eventAudioInspectionFinished(const QString &requestId, const QVariantMap &result);
+    void eventAudioExportFinished(const QString &requestId, const QVariantMap &result);
+    void operatorAnnotationsChanged(const QString &sessionId);
 
 private:
+    friend class EventAudioPlayer;
     static QJsonObject locationSnapshot(QJsonObject location, const QString &pointName);
     QVariantMap replaceLocationPreparation(const QString &sessionPointId, const QJsonObject &location,
                                            const QJsonObject &expectedSource);
@@ -124,14 +147,20 @@ private:
     bool transact(const std::function<bool()> &write);
     bool appendEvent(const QString &jobId, const QString &kind, const QJsonObject &payload);
     bool requireDraft(const QString &jobId);
-    bool migrateSessions();
+    bool validateMeasurementInputRate(const QJsonValue &sampleRate);
     bool insertPreparation(const QString &jobId, const QString &name, const QString &operatorName,
                            const QString &id);
     bool loadSessions(QVariantList &sessions, const QString &sessionId = {});
     bool preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,
                                    bool recorded = false);
     QVariantMap exportEvidenceReport(const QString &sessionId, const QUrl &directory,
-                                     const QString &language, bool recorded);
+                                     const QString &language, bool recorded,
+                                     const QString &audioStaging = {}, const QJsonArray &audioFiles = {},
+                                     const QJsonArray &audioClips = {});
+    bool eventAudioInventory(const QString &sessionId, const QString &pointId,
+                             EventAudioInventory &inventory, QString &state);
+    bool recordingPointPosition(const QVariantMap &session, const QString &pointId,
+                                quint64 &lastFrame, quint32 &sampleRate);
     bool recordExternalCheck(const QString &sessionPointId, const QVariantMap &observation, bool post);
     QVariantMap inspectCapturedCheck(const QString &sessionPointId, const QString &directory, bool post);
     bool recordCapturedCheck(const QString &sessionPointId, const QString &directory,
@@ -151,12 +180,15 @@ private:
     QVariantList m_sessions;
     QVariantList m_savedProfiles;
     RecordingSourceResolver m_recordingSourceResolver;
+    RecordingPositionReader m_recordingPositionReader;
     SourceSnapshotReader m_sourceSnapshotReader;
     SourceActivityGuard m_sourceActivityGuard;
     TestSignalReader m_testSignalReader;
     AcousticGainAdjuster m_acousticGainAdjuster;
     LocationAdjuster m_locationAdjuster;
     SessionDeletionGuard m_sessionDeletionGuard;
+    int m_eventAudioInspections = 0;
+    int m_eventAudioExports = 0;
 };
 
 } // namespace soundlevel

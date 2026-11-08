@@ -240,12 +240,13 @@ unsigned int Source::sampleRate() const
 
 void Source::setSampleRate(unsigned int newSampleRate)
 {
-    if (m_sampleRate == newSampleRate) {
-        return;
-    }
+    if (setSampleRateWithoutNotification(newSampleRate))
+        emit sampleRateChanged(newSampleRate);
+}
 
-    m_sampleRate = newSampleRate;
-    emit sampleRateChanged(m_sampleRate);
+bool Source::setSampleRateWithoutNotification(unsigned int newSampleRate)
+{
+    return m_sampleRate.exchange(newSampleRate) != newSampleRate;
 }
 
 bool Source::active() const

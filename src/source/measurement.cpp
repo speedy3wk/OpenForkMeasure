@@ -37,9 +37,9 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
     m_audioStream(nullptr),
     m_settings(nullptr),//TODO: alean and remove
     m_currentMode(Mode::FFT10),
-    m_workingDelay(0), m_delayFinderCounter(0),
+    m_resetDelay(false), m_workingDelay(0), m_delayFinderCounter(0),
     m_estimatedDelay(0),
-    m_error(false), m_onReset(false),
+    m_error(false),
     m_data(65536), m_reference(65536), m_loopBuffer(65536),
     m_enableCalibration(false), m_calibrationLoaded(false), m_calibrationList(), m_calibrationGain()
 {
@@ -98,7 +98,6 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
     connect(&m_timer, SIGNAL(timeout()), SLOT(transform()), Qt::DirectConnection);
     connect(&m_timerThread, SIGNAL(started()), &m_timer, SLOT(start()), Qt::DirectConnection);
     connect(&m_timerThread, SIGNAL(finished()), &m_timer, SLOT(stop()), Qt::DirectConnection);
-    connect(this, &Measurement::audioFormatChanged, this, &Measurement::onSampleRateChanged);
     connect(GeneratorThread::getInstance(), &GeneratorThread::sampleOut, this, &Measurement::newSampleFromGenerator,
             Qt::DirectConnection);
     connect(GeneratorThread::getInstance(), &GeneratorThread::enabledChanged, this, &Measurement::resetLoopBuffer,
@@ -443,7 +442,6 @@ void Measurement::updateFftPower()
         setTimeDomainSize(pow(2, m_FFTsizes.at(m_currentMode)));
     }
     m_dataFT.setSampleRate(sampleRate());
-    m_levelMeters.setSampleRate(sampleRate());
     m_dataFT.prepare();
     calculateDataLength();
 
@@ -525,18 +523,31 @@ void Measurement::applyInputFilters()
 
 void Measurement::onSampleRateChanged()
 {
-    std::lock_guard<std::mutex> guard(m_dataMutex);
-    invalidateSourceCapture();
-    auto *audioStream = m_audioStream;
-    if (audioStream) {
-        setSampleRate(audioStream->format().sampleRate);
+    bool changed;
+    unsigned int rate;
+    {
+        std::lock_guard<std::mutex> guard(m_dataMutex);
+        invalidateSourceCapture();
+        changed = updateAudioFormatLocked();
+        rate = sampleRate();
+    }
+    if (changed)
+        emit sampleRateChanged(rate);
+}
+
+bool Measurement::updateAudioFormatLocked()
+{
+    if (m_audioStream) {
+        const bool changed = setSampleRateWithoutNotification(m_audioStream->format().sampleRate);
         m_dataFT.setSampleRate(sampleRate());
         m_dataFT.prepare();
         m_levelMeters.setSampleRate(sampleRate());
         calculateDataLength();
         updateFilterFrequency();
         applyInputFilters();
+        return changed;
     }
+    return false;
 }
 audio::DeviceInfo::Id Measurement::deviceId() const
 {
@@ -660,8 +671,6 @@ void Measurement::updateWindowFunction()
 }
 void Measurement::writeData(const char *data, qint64 len)
 {
-    if (m_onReset.load())
-        return;
     std::lock_guard<std::mutex> guard(m_dataMutex);
     auto *audioStream = m_audioStream;
     if (!audioStream || !active()) {
@@ -1010,7 +1019,6 @@ void Measurement::updateAudio()
     checkChannels();
     if (active()) {
         audio::Format format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
-        setSampleRate(format.sampleRate);
         m_input.setPacketCallback([this](const char *buffer, qint64 size, const audio::InputTiming &timing) {
             captureSourceData(buffer, size, timing);
         });
@@ -1039,13 +1047,25 @@ void Measurement::updateAudio()
             if (lost)
                 setError();
         });
-        {
-            std::lock_guard<std::mutex> guard(m_dataMutex);
-            m_audioStream = audioStream;
-        }
+        attachAudioStream(*audioStream);
         emit audioFormatChanged();
     }
 }
+
+void Measurement::attachAudioStream(audio::Stream &stream)
+{
+    bool changed;
+    unsigned int rate;
+    {
+        std::lock_guard<std::mutex> guard(m_dataMutex);
+        m_audioStream = &stream;
+        changed = updateAudioFormatLocked();
+        rate = sampleRate();
+    }
+    if (changed)
+        emit sampleRateChanged(rate);
+}
+
 std::shared_ptr<soundlevel::SourceCapture> Measurement::beginSourceCapture(
     std::size_t maximumFramesPerBlock, std::size_t capacity)
 {
@@ -1131,8 +1151,6 @@ void Measurement::resetAverage() noexcept
         f->reset();
     };
 
-    //next operations need time and shouldn't affect audio thread
-    m_onReset.store(true);
     std::lock_guard<std::mutex> guard(m_dataMutex);
 
     m_dataFT.reset();
@@ -1148,9 +1166,6 @@ void Measurement::resetAverage() noexcept
 
     m_meters.each(reset);
     m_loopBuffer.reset();
-    m_levelMeters.reset();
-
-    m_onReset.store(false);
 }
 
 Measurement::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow)

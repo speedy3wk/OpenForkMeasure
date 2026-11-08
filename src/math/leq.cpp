@@ -48,6 +48,7 @@ void Leq::addOneSecondValue(const float value)
     m_integration.add_value(valid ? std::pow(10.0, value / 10.0) : 0.0);
     m_completeSeconds = std::min(m_completeSeconds + 1, m_integration.size());
     m_validSeconds = valid ? std::min(m_validSeconds + 1, m_integration.size()) : 0;
+    updateSampleMaximum();
 }
 
 void Leq::addSample(float value)
@@ -91,6 +92,7 @@ void Leq::addSample(float value)
     m_integration.add_value(energy.valid ? energy.sumSquaredFullScale / m_sampleRate : 0.0);
     m_completeSeconds = std::min(m_completeSeconds + 1, m_integration.size());
     m_validSeconds = energy.valid ? std::min(m_validSeconds + 1, m_integration.size()) : 0;
+    updateSampleMaximum();
     m_secondSamples = 0;
     m_secondEnergy.reset();
 }
@@ -126,6 +128,24 @@ void Leq::reset()
     m_windowSquaredSum = m_windowCompensation = m_secondBaseline = 0;
     m_windowCovered = false;
     m_windowValid = true;
+    m_maximumSampleValue = std::numeric_limits<float>::quiet_NaN();
+}
+
+void Leq::updateSampleMaximum()
+{
+    if (m_validSeconds < m_integration.size())
+        return;
+    const auto mean = m_integration.value() / m_integration.size();
+    if (!std::isfinite(mean) || mean < 0)
+        return;
+    const auto value = static_cast<float>(10.0 * std::log10(mean));
+    if (std::isnan(m_maximumSampleValue) || value > m_maximumSampleValue)
+        m_maximumSampleValue = value;
+}
+
+float Leq::maximumSampleValue() const
+{
+    return m_maximumSampleValue;
 }
 
 Leq::LiveValue Leq::liveValue(const QString &time) const
@@ -256,14 +276,11 @@ float Leq::value() const
     return 10.f * std::log10(m_integration.value() / m_integration.size());
 }
 
-const std::map<std::size_t, QString> Leq::m_timeMap = {
-    {   1 * 60, "  1 min" },
-    {   5 * 60, "  5 min" },
-    {  10 * 60, " 10 min" },
-    {  15 * 60, " 15 min" },
-    {  30 * 60, " 30 min" },
-    {  60 * 60, " 60 min" },
-    { 120 * 60, "120 min" },
-};
+const std::map<std::size_t, QString> Leq::m_timeMap = [] {
+    std::map<std::size_t, QString> times;
+    for (const auto minutes : supportedWindowMinutes)
+        times.emplace(minutes * 60, QStringLiteral("%1 min").arg(int(minutes), 3));
+    return times;
+}();
 
 } // namespace math

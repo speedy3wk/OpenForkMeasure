@@ -76,12 +76,19 @@ private slots:
     {
         ZLevelDetector detector(48000, 1.0);
         const float samples[] = {0.2f, 0.9f, 0.8f};
-        for (const auto sample : samples)
-            detector.addSamples(&sample, 1);
+        detector.addSamples(samples, 2);
+        QCOMPARE(detector.result().blockInterpolatedPeakFullScale, double(0.9f));
+        detector.addSamples(samples + 2, 1);
         const auto result = detector.result();
         QCOMPARE(result.sampledPeakFullScale, double(0.9f));
         QVERIFY(result.interpolatedPeakFullScale > result.sampledPeakFullScale);
         QVERIFY(std::abs(result.interpolatedPeakFullScale - 0.95625) < 1e-6);
+        QCOMPARE(result.blockInterpolatedPeakFullScale, result.interpolatedPeakFullScale);
+
+        const float silence[] = {0.0f, 0.0f};
+        detector.addSamples(silence, 2);
+        QCOMPARE(detector.result().blockInterpolatedPeakFullScale, 0.0);
+        QCOMPARE(detector.result().interpolatedPeakFullScale, result.interpolatedPeakFullScale);
 
         ZLevelDetector negative(48000, 1.0);
         const float negativeSamples[] = {-0.2f, -0.9f, -0.8f};
@@ -126,6 +133,29 @@ private slots:
         QVERIFY(std::isfinite(detector.shortLeqDb()));
         detector.markDiscontinuity();
         QVERIFY(std::isnan(detector.shortLeqDb()));
+    }
+
+    void shortLeqRequiresACompleteUnclippedWindow()
+    {
+        constexpr unsigned int rate = 8000;
+        ZLevelDetector detector(rate, 2.0, Weighting::A);
+        QVERIFY(detector.setShortLeqWindowMinutes(1));
+        std::vector<float> minute(rate * 60);
+        for (std::size_t i = 0; i < minute.size(); ++i)
+            minute[i] = float(0.1 * std::sin(2.0 * M_PI * 1000.0 * i / rate));
+        detector.addSamples(minute.data(), minute.size());
+        QVERIFY(std::isfinite(detector.shortLeqDb()));
+        const auto maximum = detector.shortLeqMaximumDb();
+
+        std::vector<float> clippedSecond(minute.begin(), minute.begin() + rate);
+        clippedSecond.front() = 1.0f;
+        detector.addSamples(clippedSecond.data(), clippedSecond.size());
+        QVERIFY(std::isnan(detector.shortLeqDb()));
+        QCOMPARE(detector.shortLeqMaximumDb(), maximum);
+        detector.addSamples(minute.data(), minute.size() - rate);
+        QVERIFY(std::isnan(detector.shortLeqDb()));
+        detector.addSamples(minute.data(), rate);
+        QVERIFY(std::isfinite(detector.shortLeqDb()));
     }
 
     void emptyAndSilenceRemainDistinct()

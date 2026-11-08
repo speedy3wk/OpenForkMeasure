@@ -1,5 +1,6 @@
 #include "workspace.h"
 #include "report/preparationreport.h"
+#include "storage/eventaudioarchive.h"
 #include "storage/timeseriesarchive.h"
 
 #include <QCoreApplication>
@@ -8,14 +9,19 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPromise>
 #include <QSaveFile>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QUuid>
 #include <algorithm>
+#include <memory>
 
 namespace soundlevel {
 
@@ -160,8 +166,152 @@ QVariantMap Workspace::exportRecordedReport(const QString &sessionId, const QUrl
     return exportEvidenceReport(sessionId, directory, language, true);
 }
 
+QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &sessionId, const QUrl &directory,
+                                                          const QString &language, const QVariantList &clips)
+{
+    clearError();
+    if (!m_ready || m_eventAudioExports) {
+        fail(m_ready ? tr("An event-audio export is already running.") : tr("The workspace is not ready."));
+        return {};
+    }
+    const QFileInfo target(directory.toLocalFile());
+    if ((language != "de" && language != "en") || !directory.isLocalFile() ||
+        directory.hasQuery() || directory.hasFragment() || !target.isAbsolute() || !target.isDir() ||
+        clips.isEmpty() || clips.size() > 4096) {
+        fail(tr("Select an existing export directory, language and 1-4096 event clips."));
+        return {};
+    }
+    const auto session = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
+        return entry.toMap().value("id").toString() == sessionId;
+    });
+    if (session == m_sessions.cend() || session->toMap().value("state").toString() != "recorded") {
+        fail(tr("Select a verified stopped recording for event-audio export."));
+        return {};
+    }
+    const auto frozenEvidence = session->toMap().value("recordingEvidence").toMap();
+    const auto canonicalId = [](const QString &id) {
+        return !QUuid(id).isNull() && QUuid(id).toString(QUuid::WithoutBraces) == id;
+    };
+    QMap<QString, QSet<QString>> selected;
+    for (const auto &entry : clips) {
+        const auto clip = entry.toMap();
+        const auto pointId = clip.value("pointId").toString();
+        const auto clipId = clip.value("clipId").toString();
+        if (!canonicalId(pointId) || !canonicalId(clipId) || selected[pointId].contains(clipId)) {
+            fail(tr("Each selected event clip must have a unique point and clip ID."));
+            return {};
+        }
+        selected[pointId].insert(clipId);
+    }
+    QMap<QString, EventAudioInventory> inventories;
+    for (auto it = selected.cbegin(); it != selected.cend(); ++it) {
+        EventAudioInventory inventory;
+        QString state;
+        if (!eventAudioInventory(sessionId, it.key(), inventory, state))
+            return {};
+        if (!inventory.frozen || state != "recorded") {
+            fail(tr("Event-audio export requires an imported stopped recording."));
+            return {};
+        }
+        for (const auto &id : it.value()) {
+            if (!inventory.frozenDigests.contains(id)) {
+                fail(tr("A selected event clip is not in the frozen recording inventory."));
+                return {};
+            }
+        }
+        inventories.insert(it.key(), inventory);
+    }
+    auto staging = std::make_shared<QTemporaryDir>(QDir(target.canonicalFilePath()).filePath(".ofm-audio-XXXXXX"));
+    if (!staging->isValid()) {
+        fail(tr("Cannot create the event-audio export staging directory."));
+        return {};
+    }
+    const auto requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    auto promise = std::make_shared<QPromise<QVariantMap>>();
+    promise->start();
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    ++m_eventAudioExports;
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this,
+            [this, watcher, staging, requestId, sessionId, frozenEvidence, directory, language]() {
+        auto result = watcher->result();
+        if (result.value("error").toString().isEmpty()) {
+            const auto current = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
+                return entry.toMap().value("id").toString() == sessionId;
+            });
+            if (!m_ready || current == m_sessions.cend() ||
+                current->toMap().value("state").toString() != "recorded" ||
+                current->toMap().value("recordingEvidence").toMap() != frozenEvidence) {
+                result = {{"error", tr("The measurement changed during event-audio export. Retry.")}};
+            } else {
+                result = exportEvidenceReport(sessionId, directory, language, true, staging->path(),
+                    QJsonArray::fromVariantList(result.value("files").toList()),
+                    QJsonArray::fromVariantList(result.value("clips").toList()));
+                if (result.isEmpty())
+                    result = {{"error", m_lastError}};
+            }
+        }
+        if (!QFileInfo::exists(staging->path()))
+            staging->setAutoRemove(false);
+        if (!result.value("error").toString().isEmpty())
+            fail(result.value("error").toString());
+        --m_eventAudioExports;
+        watcher->deleteLater();
+        emit eventAudioExportFinished(requestId, result);
+    });
+    watcher->setFuture(promise->future());
+    QThreadPool::globalInstance()->start([promise, staging, selected, inventories]() {
+        const auto finish = [&](const QVariantMap &result) {
+            promise->addResult(result);
+            promise->finish();
+        };
+        QJsonArray files, exportedClips;
+        for (auto it = selected.cbegin(); it != selected.cend(); ++it) {
+            QVector<EventAudioEvidence> events;
+            QString error;
+            if (!EventAudioArchive::inspectInventory(inventories.value(it.key()), events, error)) {
+                finish({{"error", error}});
+                return;
+            }
+            if (!QDir(staging->path()).mkdir(it.key())) {
+                finish({{"error", tr("Cannot create an event-audio point directory.")}});
+                return;
+            }
+            auto ids = it.value().values();
+            std::sort(ids.begin(), ids.end());
+            for (const auto &id : std::as_const(ids)) {
+                const auto event = std::find_if(events.cbegin(), events.cend(), [&](const EventAudioEvidence &item) {
+                    return item.metadata.value("id").toString() == id;
+                });
+                if (event == events.cend()) {
+                    finish({{"error", tr("A selected event clip is unavailable.")}});
+                    return;
+                }
+                QJsonArray copied;
+                if (!EventAudioArchive::copyVerifiedClip(*event, QDir(staging->path()).filePath(it.key()),
+                                                         copied, error)) {
+                    finish({{"error", error}});
+                    return;
+                }
+                for (const auto &value : copied) {
+                    auto file = value.toObject();
+                    file["path"] = "event-audio/" + it.key() + "/" + file.value("path").toString();
+                    files.append(file);
+                }
+                exportedClips.append(QJsonObject{{"pointId", it.key()}, {"clipId", id},
+                    {"state", event->metadata.value("state")}, {"integrity", "verified-copy"},
+                    {"samplesSha256", event->metadata.value("samplesSha256")},
+                    {"metadataSha256", QString::fromLatin1(event->metadataDigest.toHex())},
+                    {"linkProblem", event->linkProblem}});
+            }
+        }
+        finish({{"files", files.toVariantList()}, {"clips", exportedClips.toVariantList()}, {"error", QString()}});
+    });
+    return requestId;
+}
+
 QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl &directory,
-                                           const QString &language, bool recorded)
+                                           const QString &language, bool recorded, const QString &audioStaging,
+                                           const QJsonArray &audioFiles, const QJsonArray &audioClips)
 {
     clearError();
     if (!m_ready) {
@@ -184,6 +334,15 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
             fail(tr("Select an existing individual measurement preparation."));
         return {};
     }
+    const bool includeAudio = !audioStaging.isEmpty();
+    if ((!recorded && includeAudio) || (includeAudio && (audioFiles.isEmpty() || audioClips.isEmpty())) ||
+        (!includeAudio && (!audioFiles.isEmpty() || !audioClips.isEmpty()))) {
+        fail(tr("The staged event-audio export is incomplete."));
+        return {};
+    }
+    snapshot["eventAudioIncluded"] = includeAudio;
+    if (includeAudio)
+        snapshot["exportedEventClips"] = audioClips;
     QTemporaryDir staging(QDir(target.canonicalFilePath()).filePath(".ofm-report-XXXXXX"));
     if (!staging.isValid()) {
         fail(tr("Cannot create the report staging directory."));
@@ -218,6 +377,10 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
             return {};
         }
     }
+    if (includeAudio && !QDir().rename(audioStaging, staging.filePath("event-audio"))) {
+        fail(tr("Cannot add verified event audio to the report staging directory."));
+        return {};
+    }
     QJsonArray files;
     for (const auto *name : {"snapshot.json", "report.pdf"}) {
         QFile file(staging.filePath(name));
@@ -229,6 +392,8 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
         files.append(QJsonObject{{"path", name}, {"bytes", QString::number(file.size())},
                                   {"sha256", QString::fromLatin1(hash.result().toHex())}});
     }
+    for (const auto &file : audioFiles)
+        files.append(file);
     const auto reportId = snapshot.value("reportId").toString();
     const QJsonObject manifest{{"schema", 1}, {"kind", recorded ? "unvalidated-recording-bundle" : "unvalidated-preparation-bundle"},
                                {"reportId", reportId}, {"snapshotSha256", QString::fromLatin1(snapshotDigest)},
@@ -250,8 +415,16 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
     })) {
         const auto journalError = m_lastError;
         bool removed = true;
-        for (const auto *name : {"snapshot.json", "report.pdf", "manifest.json"})
-            removed = QFile::remove(QDir(published).filePath(name)) && removed;
+        for (const auto &entry : files)
+            removed = QFile::remove(QDir(published).filePath(entry.toObject().value("path").toString())) && removed;
+        removed = QFile::remove(QDir(published).filePath("manifest.json")) && removed;
+        QSet<QString> pointIds;
+        for (const auto &clip : audioClips)
+            pointIds.insert(clip.toObject().value("pointId").toString());
+        for (const auto &pointId : std::as_const(pointIds))
+            removed = QDir().rmdir(QDir(published).filePath("event-audio/" + pointId)) && removed;
+        if (includeAudio)
+            removed = QDir().rmdir(QDir(published).filePath("event-audio")) && removed;
         removed = QDir().rmdir(published) && removed;
         fail(removed ? tr("Report export was rolled back because its journal entry failed: %1").arg(journalError) :
                        tr("Report journal failed: %1. Unjournaled files remain at %2; inspect them before using or removing them.")
@@ -260,7 +433,8 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
     }
     return {{"reportId", reportId}, {"directory", QUrl::fromLocalFile(published)},
             {"pdf", QUrl::fromLocalFile(QDir(published).filePath("report.pdf"))},
-            {"snapshotSha256", QString::fromLatin1(snapshotDigest)}, {"pages", pages}};
+            {"snapshotSha256", QString::fromLatin1(snapshotDigest)}, {"pages", pages},
+            {"eventAudioIncluded", includeAudio}};
 }
 
 } // namespace soundlevel

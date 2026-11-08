@@ -719,6 +719,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_COMPARE_WITH_TIMEOUT(replies, 1, 10000);
     QCOMPARE(response.value("message").toString(), QStringLiteral("workspaceSnapshot"));
     QVERIFY(response.value("profileTemplatesAvailable").toBool());
+    QCOMPARE(response.value("metricCatalog").toArray(), QJsonArray::fromVariantList(workspace.metricCatalog()));
     QCOMPARE(response.value("jobs").toArray().size(), 1);
     QCOMPARE(response.value("jobs").toArray().first().toObject().value("name").toString(),
              QStringLiteral("Paired observer test"));
@@ -778,6 +779,11 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_COMPARE_WITH_TIMEOUT(replies, 10, 10000);
     QCOMPARE(response.value("message").toString(), QStringLiteral("error"));
     int expectedReplies = 10;
+    request({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportChunk"},
+             {"transferId", transfer}, {"name", "event-audio/event-example.wav"}, {"offset", 0}});
+    ++expectedReplies;
+    QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
+    QCOMPARE(response.value("message").toString(), QStringLiteral("error"));
     for (const auto &value : files) {
         const auto info = value.toObject();
         const auto size = qint64(info.value("size").toDouble());
@@ -802,6 +808,13 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     ++expectedReplies;
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("message").toString(), QStringLiteral("reportEnd"));
+    request({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportBegin"},
+             {"sessionId", sessionId}, {"recorded", false}, {"language", "en"},
+             {"includeEventAudio", true}});
+    ++expectedReplies;
+    QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
+    QCOMPARE(response.value("message").toString(), QStringLiteral("error"));
+    QVERIFY(response.value("string").toString().contains("only on the measurement host"));
     QCOMPARE(failures, 0);
 
     const auto frozenProfile = workspace.sessions().first().toMap().value("profile").toMap();
@@ -1650,6 +1663,93 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         }
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
+
+    const QVariantList eventRules{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
+        {"comparison", "less-or-equal"}, {"limitDb", 50.0}}};
+    QVERIFY(workspace.createJob("Remote event boundary", "custom", eventRules, "Synthetic threshold"));
+    QString eventJob;
+    for (const auto &entry : workspace.jobs()) {
+        const auto job = entry.toMap();
+        if (job.value("name").toString() == "Remote event boundary")
+            eventJob = job.value("id").toString();
+    }
+    QVERIFY(!eventJob.isEmpty());
+    QVERIFY(workspace.addPoint(eventJob, "Event point", QUuid::createUuid().toString(),
+        {{"microphone", "Mic"}, {"interface", "Input"}, {"calibrator", "Calibrator"},
+         {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+    QVERIFY(workspace.prepareSession(eventJob, "Event recording", "Operator"));
+    QVariantMap eventSession;
+    for (const auto &entry : workspace.sessions())
+        if (entry.toMap().value("jobId").toString() == eventJob)
+            eventSession = entry.toMap();
+    const auto eventSessionId = eventSession.value("id").toString();
+    const auto eventPoints = eventSession.value("points").toList();
+    QVERIFY(!eventSessionId.isEmpty() && !eventPoints.isEmpty());
+    const auto eventPointId = eventPoints.first().toMap().value("id").toString();
+    QVERIFY(!eventPointId.isEmpty());
+    const auto eventRequest = workspace.prepareRecording(
+        eventSessionId, {{eventPointId, 1.0}}, true, 1, true, 1024 * 1024);
+    QVERIFY2(!eventRequest.isEmpty(), qPrintable(workspace.lastError()));
+    QVERIFY(worker.startRecording(eventRequest));
+    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(eventSessionId).value("state").toString(),
+                              QStringLiteral("recording"), 10000);
+    QTest::qWait(300);
+    QVERIFY(worker.stopRecording(eventSessionId));
+    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(eventSessionId).value("state").toString(),
+                              QStringLiteral("stopped"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(eventSessionId).value("fresh").toBool(), 10000);
+    QVERIFY2(workspace.importRecordedSession(eventSessionId,
+        worker.recordingFor(eventSessionId).value("directory").toString()), qPrintable(workspace.lastError()));
+
+    int boundaryReplies = replies;
+    send({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "workspaceSnapshot"}});
+    ++boundaryReplies;
+    QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
+    QJsonObject remoteSession;
+    for (const auto &entry : response.value("sessions").toArray())
+        if (entry.toObject().value("id") == eventSessionId)
+            remoteSession = entry.toObject();
+    const auto evidence = remoteSession.value("recordingEvidence").toObject();
+    QVERIFY(!evidence.contains("directory"));
+    const auto eventPoint = evidence.value("points").toArray().first().toObject();
+    const auto clips = eventPoint.value("eventAudio").toObject().value("clips").toArray();
+    QCOMPARE(clips.size(), 1);
+    const auto clip = clips.first().toObject();
+    const auto audioName = clip.value("audioFile").toString();
+    QVERIFY(audioName.endsWith(".wav"));
+    QVERIFY(!clip.contains("audioPath") && !clip.contains("metadataPath"));
+    QVERIFY(!clip.contains("samples") && !clip.contains("audioBytes") && !clip.contains("data"));
+
+    send({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportBegin"},
+          {"sessionId", eventSessionId}, {"recorded", true}, {"language", "en"}});
+    ++boundaryReplies;
+    QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
+    QCOMPARE(response.value("message").toString(), QStringLiteral("reportBegin"));
+    const auto eventTransfer = response.value("transferId").toString();
+    QCOMPARE(response.value("files").toArray().size(), 3);
+    for (const auto &name : {audioName, "event-audio/" + eventPointId + "/" + audioName}) {
+        send({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportChunk"},
+              {"transferId", eventTransfer}, {"name", name}, {"offset", 0}});
+        ++boundaryReplies;
+        QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
+        QCOMPARE(response.value("message").toString(), QStringLiteral("error"));
+    }
+    send({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportEnd"},
+          {"transferId", eventTransfer}});
+    ++boundaryReplies;
+    QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
+    QCOMPARE(response.value("message").toString(), QStringLiteral("reportEnd"));
+    send({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportBegin"},
+          {"sessionId", eventSessionId}, {"recorded", true}, {"language", "en"},
+          {"eventClips", QJsonArray{clip.value("id")}}});
+    ++boundaryReplies;
+    QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
+    QCOMPARE(response.value("message").toString(), QStringLiteral("error"));
+    send(command("playEventAudio", {{"sessionId", eventSessionId}, {"pointId", eventPointId},
+                                    {"clipId", clip.value("id")}}));
+    ++boundaryReplies;
+    QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
+    QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
     QCOMPARE(failures, 0);
 }
 

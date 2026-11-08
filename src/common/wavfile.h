@@ -19,10 +19,17 @@
 #define WAVFILE_H
 
 #include <QFile>
+#include <memory>
+
+class QSaveFile;
+class QFileDevice;
+class QCryptographicHash;
 
 class WavFile
 {
 public:
+    static constexpr qint64 Float32MonoHeaderBytes = 44;
+
     WavFile();
     ~WavFile();
 
@@ -36,6 +43,18 @@ public:
     float nextSample(bool loop, bool *finished = nullptr) noexcept;
 
     bool save(const QString &fileName, int sampleRate, const QByteArray &data);
+    bool beginWrite(const QString &fileName, int sampleRate);
+    // Creates the target exclusively. A cancelled or interrupted write leaves
+    // the partial file in place for the caller's recovery and deletion policy.
+    bool beginExclusiveWrite(const QString &fileName, int sampleRate);
+    bool appendSamples(const float *samples, std::size_t count);
+    bool finishWrite();
+    void cancelWrite() noexcept;
+    QString lastError() const;
+    // Available after a successful exclusive write; hashes the Float32 data bytes.
+    QByteArray dataSha256() const;
+    static bool verifyFloat32Mono(const QString &fileName, int sampleRate, quint64 sampleCount,
+                                  const QByteArray &expectedDigest, QString &error);
     void prepareHeader(int sampleRate);
 
 protected:
@@ -45,7 +64,7 @@ private:
     struct WaveHeader {
         struct Chunk {
             char id[4];
-            qint32 size;
+            quint32 size;
         };
 
         struct Wave {
@@ -74,6 +93,17 @@ private:
     } m_header;
 
     qint64 m_dataPosition;
+    std::unique_ptr<QSaveFile> m_output;
+    std::unique_ptr<QFile> m_exclusiveOutput;
+    std::unique_ptr<QCryptographicHash> m_dataHash;
+    QByteArray m_dataDigest;
+    quint64 m_writtenBytes = 0;
+    QString m_lastError;
+
+    QFileDevice *writeDevice() const;
+    bool beginWrite(const QString &fileName, int sampleRate, bool exclusive);
+    bool appendBytes(const char *data, qint64 size);
+    bool fail(const QString &message);
 
     friend QDebug operator << (QDebug dbg, const WavFile::WaveHeader &header);
 };

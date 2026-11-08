@@ -10,6 +10,7 @@
 #include <QHash>
 #include <QSet>
 #include <QQueue>
+#include <functional>
 
 namespace soundlevel {
 
@@ -41,7 +42,10 @@ public:
     Q_INVOKABLE bool observeRecording(QString sessionId, QString observerId);
     Q_INVOKABLE void releaseRecording(QString sessionId, QString observerId);
     bool recordingMayBeActive() const;
+    bool guidedCheckMayBeActive() const;
     Q_INVOKABLE bool sourceMayBeRecording(const QString &sourceId) const;
+    using GuidedCheckStartGuard = std::function<bool(QString &)>;
+    void setGuidedCheckStartGuard(const GuidedCheckStartGuard &guard);
     Q_INVOKABLE bool startRecording(const QVariantMap &session);
     Q_INVOKABLE bool stopRecording(const QString &sessionId);
     Q_INVOKABLE bool watchRecording(const QString &sessionId);
@@ -114,6 +118,7 @@ private:
     QElapsedTimer m_pollAge;
     bool m_lastRequestWasPoll = false;
     bool m_recordingMayBeActive = false;
+    GuidedCheckStartGuard m_guidedCheckStartGuard;
 };
 
 } // namespace soundlevel

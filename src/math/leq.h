@@ -23,6 +23,7 @@
 #include <QDateTime>
 #include <QTimeZone>
 #include <limits>
+#include <array>
 #include <deque>
 #include "math/integration_tree.h"
 #include "measurement/dsp/energyaccumulator.h"
@@ -63,6 +64,7 @@ public:
     void setSampleRate(unsigned int sampleRate);
     void reset();
     float sampleValue(const QString &time) const;
+    float maximumSampleValue() const;
     LiveValue liveValue(const QString &time) const;
     void beginBlock(qint64 utcStartMs, const QTimeZone &zone);
     LiveValue livePreview(const QString &time) const;
@@ -76,6 +78,14 @@ public:
     }
 
     static QVariant availableTimes();
+    inline static constexpr std::array<unsigned int, 7> supportedWindowMinutes{{1, 5, 10, 15, 30, 60, 120}};
+    static constexpr bool supportsWindowMinutes(unsigned int minutes)
+    {
+        for (const auto candidate : supportedWindowMinutes)
+            if (candidate == minutes)
+                return true;
+        return false;
+    }
     QString timeName() const;
     void setTime(const QString &time);
 
@@ -100,9 +110,11 @@ private:
     double m_secondBaseline = 0;
     bool m_windowCovered = false;
     bool m_windowValid = true;
+    float m_maximumSampleValue = std::numeric_limits<float>::quiet_NaN();
     std::deque<TimelineInterval> m_timeline;
     bool m_timelinePartial = false;
 
+    void updateSampleMaximum();
     static const std::map<std::size_t, QString> m_timeMap;
 };
 

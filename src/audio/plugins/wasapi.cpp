@@ -27,6 +27,9 @@
 #include <functiondiscoverykeys.h>
 #include <QThread>
 #include <QCoreApplication>
+#include <atomic>
+#include <cstring>
+#include <memory>
 
 namespace audio {
 
@@ -293,19 +296,42 @@ Stream *WasapiPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mo
                   nullptr,
                   "GetService IAudioRenderClient");
 
-        checkCall(client->Start(), nullptr, "start client");
-
-        endpoint->open(QIODevice::ReadOnly);
+        if ((endpoint->openMode() == QIODevice::NotOpen && !endpoint->open(QIODevice::ReadOnly)) ||
+            !endpoint->isReadable()) {
+            qCritical() << "Cannot open the WASAPI output endpoint for reading";
+            renderClient->Release();
+            client->Release();
+            CloseHandle(streamReadyEvent);
+            delete[] deviceID;
+            device->Release();
+            return nullptr;
+        }
+        if (!checkStatus(client->Start(), "start client")) {
+            endpoint->close();
+            renderClient->Release();
+            client->Release();
+            CloseHandle(streamReadyEvent);
+            delete[] deviceID;
+            device->Release();
+            return nullptr;
+        }
 
         stream = new Stream(streamFormat);
+        auto stopping = std::make_shared<std::atomic<bool>>(false);
         QThread *audioEndpointThread = QThread::create(
-        [renderClient, endpoint, streamReadyEvent, client, bufferSizeInFrames, bytesPerFrame]() {
+        [renderClient, endpoint, streamReadyEvent, client, bufferSizeInFrames, bytesPerFrame, stopping]() {
             BYTE *data;
             UINT32 padding, framesAvailable;
-            while (endpoint->isOpen() && (WaitForSingleObject(streamReadyEvent, 1000) == WAIT_OBJECT_0)) {
-                checkStatus(client->GetCurrentPadding(&padding), "GetCurrentPadding");
+            while (!stopping->load(std::memory_order_acquire) &&
+                   (WaitForSingleObject(streamReadyEvent, 1000) == WAIT_OBJECT_0)) {
+                if (stopping->load(std::memory_order_acquire))
+                    break;
+                if (!checkStatus(client->GetCurrentPadding(&padding), "GetCurrentPadding") ||
+                    padding > bufferSizeInFrames)
+                    break;
                 framesAvailable = bufferSizeInFrames - padding;
                 if (checkStatus(renderClient->GetBuffer(framesAvailable, &data), "GetBuffer")) {
+                    std::memset(data, 0, framesAvailable * bytesPerFrame);
                     endpoint->read(reinterpret_cast<char *>(data), framesAvailable * bytesPerFrame);
                     checkStatus(renderClient->ReleaseBuffer(framesAvailable, 0x00), "ReleaseBuffer");
                 }
@@ -315,12 +341,13 @@ Stream *WasapiPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mo
         audioEndpointThread->start();
 
         connect(stream, &Stream::closeMe, this, [stream, endpoint, client, audioEndpointThread, renderClient,
-                streamReadyEvent]() {
+                streamReadyEvent, stopping]() {
+            stopping->store(true, std::memory_order_release);
+            SetEvent(streamReadyEvent);
+            audioEndpointThread->wait();
+            audioEndpointThread->deleteLater();
             endpoint->close();
             CloseHandle(streamReadyEvent);
-
-            audioEndpointThread->quit();
-            audioEndpointThread->wait();
             renderClient->Release();
             client->Release();
             stream->deleteLater();

@@ -34,6 +34,7 @@ struct WeightedInterval
     double fastMaximumSquaredFullScale = 0;
     double slowMaximumSquaredFullScale = 0;
     bool interpolatedPeakAvailable = false;
+    // The estimated peak can be up to 1.5 samples before its look-ahead sample.
     double interpolatedPeakFullScale = 0;
 };
 
@@ -64,9 +65,14 @@ struct EnergyInterval
     quint32 shortLeqWindowSeconds = 0;
     bool shortLeqAvailable = false;
     double shortLeqADb = 0;
+    bool shortLeqMaximumAvailable = false;
+    double shortLeqMaximumADb = 0;
     WeightedInterval a;
     WeightedInterval c;
 };
+
+bool intervalHasUncertainClock(const EnergyInterval &interval, const EnergyInterval *previous,
+                               quint32 sampleRate);
 
 struct TimeSeriesChunk
 {
@@ -76,6 +82,15 @@ struct TimeSeriesChunk
     QByteArray previousDigest;
     QByteArray digest;
     QVector<EnergyInterval> intervals;
+};
+
+struct CompletedClockWindow
+{
+    qint64 startUtcMs = 0;
+    quint64 firstSample = 0;
+    quint64 endSample = 0;
+    std::optional<double> leqADb;
+    std::optional<double> leqCDb;
 };
 
 struct WeightedRecovery
@@ -113,6 +128,8 @@ struct TimeSeriesRecovery
     quint32 shortLeqWindowSeconds = 0;
     bool shortLeqAvailable = false;
     double shortLeqADb = 0;
+    bool shortLeqMaximumAvailable = false;
+    double shortLeqMaximumADb = 0;
     WeightedRecovery a;
     WeightedRecovery c;
 };
@@ -155,7 +172,11 @@ public:
     bool open();
     bool recordSourceStart(const SourceArchiveStart &start);
     std::optional<SourceArchiveStart> sourceStart() const;
-    bool append(const QVector<EnergyInterval> &intervals);
+    // Completion notifications describe every newly committed valid clock
+    // window, including multiple windows in one chunk. Configure profileLevels
+    // with the captured time zone before requesting them.
+    bool append(const QVector<EnergyInterval> &intervals,
+                QVector<CompletedClockWindow> *completedClockWindows = nullptr);
     bool finalize(const SourceArchiveClosure &closure);
     std::optional<SourceArchiveClosure> closure() const;
     bool recordFieldCheck(const FieldCheckResult &result);
@@ -164,6 +185,7 @@ public:
     FieldCheckState fieldCheckState() const;
     bool inputComplete() const;
     bool isOpen() const;
+    QString directory() const;
     TimeSeriesFormat format() const;
     QString lastError() const;
     TimeSeriesRecovery recovery() const;
@@ -194,6 +216,7 @@ public:
     // enclosing estimates. boundaryEstimated/timeResolutionSeconds disclose
     // this, not a claim of sub-interval precision. Quality flags and invalid/
     // clipped sample counters describe whole overlapping source intervals.
+    // interpolatedPeakTimeBasis and interpolatedPeakMaxLookBehindSamples disclose timing.
     // Missing coverage is never
     // interpolated; gapBefore/hasGap and null levels disclose quality failures.
     // On failure rows are empty and error is set. No writer lock is acquired.

@@ -1,5 +1,6 @@
 #include <QtTest>
 #include <QAbstractListModel>
+#include <QBuffer>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -8,18 +9,30 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTemporaryDir>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QJsonDocument>
+#include <QLockFile>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QUuid>
+#include <QtEndian>
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <QSet>
 
 #include "audio/inputtiming.h"
+#include "audio/outputstreamregistry.h"
+#include "common/wavfile.h"
+#include "measurement/eventaudioplayer.h"
 #include "measurement/workspace.h"
 #include "measurement/report/preparationreport.h"
+#include "measurement/storage/eventaudioarchive.h"
 #include "measurement/storage/timeseriesarchive.h"
+#include "measurement/worker/recordingsession.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
 #include "audio/stream.h"
@@ -154,6 +167,579 @@ class SessionUiTest : public QObject
     Q_OBJECT
 
 private slots:
+    void eventAudioSurvivesWorkerImportAndIdentityCheckedDeletion_data()
+    {
+        QTest::addColumn<bool>("damaged");
+        QTest::addColumn<int>("requestedRate");
+        QTest::addColumn<int>("sampleFrames");
+        QTest::newRow("verified-lifecycle") << false << 8000 << 8000;
+        QTest::newRow("negotiated-sample-rate") << false << 11025 << 8000;
+        QTest::newRow("buffered-long-clip") << false << 8000 << 72000;
+        QTest::newRow("damaged-event-metadata") << true << 8000 << 8000;
+    }
+
+    void eventAudioSurvivesWorkerImportAndIdentityCheckedDeletion()
+    {
+        using namespace soundlevel;
+        QFETCH(bool, damaged);
+        QFETCH(int, requestedRate);
+        QFETCH(int, sampleFrames);
+        QTemporaryDir directory;
+        Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        const QVariantList rules{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
+                                            {"comparison", "less-or-equal"}, {"limitDb", 90.0}}};
+        QVERIFY(workspace.createJob("Stage", "custom", rules, "Event threshold"));
+        const auto job = workspace.jobs().first().toMap().value("id").toString();
+        const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QVariantMap source{{"gain", 0}, {"dataChanel", 0}};
+        QVERIFY(workspace.addPoint(job, "FOH", sourceId,
+            {{"microphone", "Mic"}, {"interface", "Interface"}, {"calibrator", "Calibrator"},
+             {"sourceSnapshot", source}}));
+        QVERIFY(workspace.prepareSession(job, "Show", "Operator"));
+        workspace.setRecordingSourceResolver([requestedRate](const QString &, const QJsonObject &,
+                                                             QJsonObject &binding, QString &) {
+            binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 2}, {"sampleRate", requestedRate}};
+            return true;
+        });
+        const auto preparation = workspace.sessions().first().toMap();
+        const auto sessionId = preparation.value("id").toString();
+        const auto pointId = preparation.value("points").toList().first().toMap().value("id").toString();
+        const auto request = workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true, 1, true, 1024 * 1024);
+        QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
+        RecordingSession recording(directory.filePath("worker/recordings"));
+        InputDevice *endpoint = nullptr;
+        QVERIFY2(recording.start(QJsonObject::fromVariantMap(request),
+            [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
+                if (!input->open(QIODevice::WriteOnly))
+                    return nullptr;
+                endpoint = input;
+                auto actual = format;
+                actual.sampleRate = 8000;
+                auto *stream = new audio::Stream(actual);
+                connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
+                return stream;
+            }), qPrintable(recording.lastError()));
+        QVERIFY(endpoint);
+        const auto began = QDateTime::currentMSecsSinceEpoch();
+        std::vector<float> samples(2000);
+        for (quint64 block = 0; block < quint64(sampleFrames / 1000); ++block) {
+            for (std::size_t i = 0; i < 1000; ++i)
+                samples[2 * i] = float(0.5 * std::sin(2 * std::acos(-1.0) * (block * 1000 + i) / 8));
+            audio::InputTiming timing;
+            timing.flags = audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
+                           audio::InputTiming::UtcTimeValid;
+            timing.devicePosition = block * 1000;
+            timing.monotonicStartNs = 1000000000 + qint64(block * 1000 * 1000000000ULL / 8000);
+            timing.utcStartMs = began + qint64(block * 1000 * 1000ULL / 8000);
+            QCOMPARE(endpoint->writePacket(reinterpret_cast<const char *>(samples.data()),
+                     qint64(samples.size() * sizeof(float)), timing), qint64(samples.size() * sizeof(float)));
+            if (block % 16 == 15)
+                QTest::qWait(20);
+        }
+        QTest::qWait(30);
+        QSignalSpy inspections(&workspace, &Workspace::eventAudioInspectionFinished);
+        QVERIFY(workspace.inspectEventAudioAsync(sessionId, pointId).isEmpty());
+        QVERIFY(workspace.lastError().contains("position"));
+        QSignalSpy annotationChanges(&workspace, &Workspace::operatorAnnotationsChanged);
+        QVERIFY(!workspace.recordOperatorAnnotation(sessionId, pointId, "4000", "Operator", "Audience",
+                                                     "Applause was audible."));
+        QVERIFY(workspace.lastError().contains("position"));
+        workspace.setRecordingPositionReader([&](const QString &session, const QString &point,
+                                                   quint64 &lastFrame, quint32 &sampleRate, QString &) {
+            if (session != sessionId || point != pointId)
+                return false;
+            lastFrame = quint64(sampleFrames);
+            sampleRate = 8000;
+            return true;
+        });
+        const auto activeList = workspace.inspectEventAudioAsync(sessionId, pointId);
+        QVERIFY2(!activeList.isEmpty(), qPrintable(workspace.lastError()));
+        QCOMPARE(inspections.size(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(inspections.size(), 1, 10000);
+        auto result = inspections.takeFirst();
+        QCOMPARE(result.at(0).toString(), activeList);
+        const auto active = result.at(1).toMap();
+        QVERIFY2(active.value("error").toString().isEmpty(), qPrintable(active.value("error").toString()));
+        QCOMPARE(active.value("total").toInt(), 1);
+        const auto activeClip = active.value("clips").toList().first().toMap();
+        QCOMPARE(activeClip.value("state").toString(), "writing");
+        QCOMPARE(activeClip.value("sampleRate").toInt(), 8000);
+        const auto activeVerification = workspace.inspectEventAudioAsync(sessionId, pointId,
+                                                                          activeClip.value("id").toString());
+        QVERIFY(!activeVerification.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(inspections.size(), 1, 10000);
+        result = inspections.takeFirst();
+        QCOMPARE(result.at(0).toString(), activeVerification);
+        QVERIFY(!result.at(1).toMap().value("error").toString().isEmpty());
+        QVERIFY(!workspace.recordOperatorAnnotation(sessionId, pointId, "04000", "Operator", "", "Invalid frame"));
+        QVERIFY(!workspace.recordOperatorAnnotation(sessionId, pointId, "4000", "Operator", "", ""));
+        QVERIFY(!workspace.recordOperatorAnnotation(sessionId, pointId, "4000", "Operator", "", QString(4097, 'x')));
+        QVERIFY(workspace.recordOperatorAnnotation(sessionId, pointId, "4000", " Operator ", " Audience ",
+                                                    " Applause was audible. "));
+        QCOMPARE(annotationChanges.size(), 1);
+        auto notes = workspace.operatorAnnotations(sessionId);
+        QVERIFY(notes.value("error").toString().isEmpty());
+        QCOMPARE(notes.value("annotations").toList().size(), 1);
+        const auto firstNote = notes.value("annotations").toList().first().toMap();
+        QCOMPARE(firstNote.value("kind").toString(), "operator-assessment");
+        QCOMPARE(firstNote.value("frameReference").toString(), "operator-supplied-source-frame");
+        QCOMPARE(firstNote.value("sampleFrame").toString(), "4000");
+        QCOMPARE(firstNote.value("sampleRate").toInt(), 8000);
+        QCOMPARE(firstNote.value("author").toString(), "Operator");
+        QCOMPARE(firstNote.value("category").toString(), "Audience");
+        QCOMPARE(firstNote.value("text").toString(), "Applause was audible.");
+        QVERIFY(!firstNote.value("recordedUtc").toString().isEmpty());
+        QVERIFY2(recording.stop(), qPrintable(recording.lastError()));
+        const auto root = recording.status().value("directory").toString();
+        const QDir pointDirectory(QDir(root).filePath(pointId));
+        const auto metadataNames = pointDirectory.entryList({"event-*.ofmea"}, QDir::Files);
+        const auto audioNames = pointDirectory.entryList({"event-*.wav"}, QDir::Files);
+        QCOMPARE(metadataNames.size(), 1);
+        QCOMPARE(audioNames.size(), 1);
+        QFile metadata(pointDirectory.filePath(metadataNames.first()));
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        const auto original = metadata.readAll();
+        metadata.close();
+        if (damaged) {
+            QVERIFY(metadata.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(metadata.write("damaged"), qint64(7));
+            metadata.close();
+        }
+        QVERIFY2(workspace.importRecordedSession(sessionId, root), qPrintable(workspace.lastError()));
+        const auto frozen = workspace.sessions().first().toMap().value("recordingEvidence").toMap()
+                                .value("points").toList().first().toMap();
+        QVERIFY(frozen.value("inputComplete").toBool());
+        const auto eventStatus = frozen.value("eventAudio").toMap();
+        workspace.setSessionDeletionGuard([](const QStringList &, QString &) { return true; });
+        if (damaged) {
+            QCOMPARE(eventStatus.value("state").toString(), "inspection-error");
+            QVERIFY(!eventStatus.value("error").toString().isEmpty());
+            QVERIFY(!workspace.deleteSession(sessionId));
+            QVERIFY(QFileInfo::exists(pointDirectory.filePath(audioNames.first())));
+            QVERIFY(metadata.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(metadata.write(original), qint64(original.size()));
+            metadata.close();
+            const auto connectionName = "annotation-fixture-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+            {
+                auto connection = QSqlDatabase::addDatabase("QSQLITE", connectionName);
+                connection.setDatabaseName(directory.filePath("workspace.sqlite"));
+                QVERIFY(connection.open());
+                QSqlQuery query(connection);
+                QVERIFY(query.exec("SELECT sequence,payload FROM events WHERE kind='operator-annotation-recorded' "
+                                   "ORDER BY sequence LIMIT 1"));
+                QVERIFY(query.next());
+                const auto sequence = query.value(0).toLongLong();
+                const auto originalPayload = query.value(1).toString();
+                auto payload = QJsonDocument::fromJson(originalPayload.toUtf8()).object();
+                payload["author"] = "";
+                query.finish();
+                query.prepare("UPDATE events SET payload=? WHERE sequence=?");
+                query.addBindValue(QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
+                query.addBindValue(sequence);
+                QVERIFY(query.exec());
+                QVERIFY(workspace.operatorAnnotations(sessionId).value("error").toString().contains("damaged"));
+                query.finish();
+                query.prepare("UPDATE events SET payload=? WHERE sequence=?");
+                query.addBindValue(originalPayload);
+                query.addBindValue(sequence);
+                QVERIFY(query.exec());
+                query.finish();
+                connection.close();
+            }
+            QSqlDatabase::removeDatabase(connectionName);
+            QVERIFY(workspace.operatorAnnotations(sessionId).value("error").toString().isEmpty());
+            QVERIFY(workspace.prepareSession(job, "Another show", "Operator"));
+            QString otherSessionId;
+            for (const auto &entry : workspace.sessions()) {
+                const auto candidate = entry.toMap().value("id").toString();
+                if (candidate != sessionId)
+                    otherSessionId = candidate;
+            }
+            QVERIFY(!otherSessionId.isEmpty());
+            const auto otherNotes = workspace.operatorAnnotations(otherSessionId);
+            QVERIFY(otherNotes.value("error").toString().isEmpty());
+            QVERIFY(otherNotes.value("annotations").toList().isEmpty());
+            QVERIFY(workspace.deleteSession(otherSessionId));
+            QVERIFY2(workspace.deleteSession(sessionId), qPrintable(workspace.lastError()));
+            return;
+        }
+        QCOMPARE(eventStatus.value("state").toString(), "stopped");
+        const auto descriptions = eventStatus.value("clips").toList();
+        QCOMPARE(descriptions.size(), 1);
+        QCOMPARE(descriptions.first().toMap().value("integrity").toString(), "unverified");
+        const auto clipId = descriptions.first().toMap().value("id").toString();
+        const auto verify = workspace.inspectEventAudioAsync(sessionId, pointId, clipId);
+        QVERIFY2(!verify.isEmpty(), qPrintable(workspace.lastError()));
+        QTRY_COMPARE_WITH_TIMEOUT(inspections.size(), 1, 10000);
+        result = inspections.takeFirst();
+        QCOMPARE(result.at(0).toString(), verify);
+        const auto verification = result.at(1).toMap();
+        QVERIFY2(verification.value("error").toString().isEmpty(), qPrintable(verification.value("error").toString()));
+        QCOMPARE(verification.value("clip").toMap().value("integrity").toString(), "verified");
+        audio::DeviceInfo headphones("headphones", "fixture");
+        headphones.setName("Confirmed headphones");
+        headphones.setOutputChannels({"Left", "Right", "Unused"});
+        audio::OutputStreamRegistry outputs;
+        QPointer<audio::Stream> output;
+        QIODevice *endpointOutput = nullptr;
+        QByteArray primed;
+        int opens = 0, closes = 0;
+        bool mismatch = false;
+        QString deviceKey = "stable-uid";
+        EventAudioPlayer::OutputServices services;
+        services.devices = [&]() { return audio::DeviceInfo::List{headphones}; };
+        services.deviceKey = [&](const QString &id) { return id == "headphones" ? deviceKey : QString(); };
+        services.format = [](const QString &) { return audio::Format{8000, 3}; };
+        services.playbackGuard = [](QString &) { return true; };
+        services.open = [&](const QString &id, QIODevice *endpoint, const audio::Format &format) {
+            return outputs.open(id, endpoint, format, [&](QIODevice *source, const audio::Format &requested) {
+                ++opens;
+                primed = source->read(16 * 3 * sizeof(float));
+                auto actual = requested;
+                if (mismatch)
+                    actual.sampleRate = 16000;
+                auto *stream = new audio::Stream(actual);
+                endpointOutput = source;
+                output = stream;
+                connect(stream, &audio::Stream::closeMe, stream, [&, source, stream]() {
+                    ++closes;
+                    source->close();
+                    endpointOutput = nullptr;
+                    stream->deleteLater();
+                }, Qt::DirectConnection);
+                return stream;
+            });
+        };
+        EventAudioPlayer player(&workspace, directory.filePath("worker"), services);
+        QCOMPARE(player.outputDevices().size(), 1);
+        workspace.setSessionDeletionGuard([&player](const QStringList &ids, QString &error) {
+            if (player.usesSession(ids)) {
+                player.stop();
+                if (player.busy()) {
+                    error = "Wait for playback preparation to close.";
+                    return false;
+                }
+            }
+            return true;
+        });
+        QVERIFY(player.play(sessionId, pointId, clipId, "headphones", {1}, -24.0, true));
+        QVERIFY(!workspace.deleteSession(sessionId));
+        QVERIFY(workspace.lastError().contains("Wait"));
+        QCOMPARE(player.state(), QString("stopping"));
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("idle"), 10000);
+        QCOMPARE(opens, 0);
+        QVERIFY(QFile::exists(pointDirectory.filePath(audioNames.first())));
+        workspace.setSessionDeletionGuard([](const QStringList &, QString &) { return true; });
+        QVERIFY(!player.play(sessionId, pointId, clipId, "headphones", {1}, -24.0, false));
+        QCOMPARE(opens, 0);
+        QVERIFY(!player.play(sessionId, pointId, clipId, "headphones", {1, 1}, -24.0, true));
+        QCOMPARE(opens, 0);
+        QVERIFY(!player.play(sessionId, pointId, clipId, "headphones", {1}, 1.0, true));
+        QCOMPARE(opens, 0);
+        QVERIFY(player.play(sessionId, pointId, clipId, "headphones", {1}, -24.0, true));
+        deviceKey = "different-device";
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("error"), 10000);
+        QVERIFY(player.lastError().contains("changed"));
+        QCOMPARE(opens, 0);
+        deviceKey = "stable-uid";
+        QBuffer generatorOutput;
+        QVERIFY(generatorOutput.open(QIODevice::ReadOnly));
+        auto *generatorStream = outputs.open("headphones", &generatorOutput, {8000, 3},
+            [](QIODevice *, const audio::Format &format) {
+                auto *stream = new audio::Stream(format);
+                QObject::connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
+                return stream;
+            });
+        QVERIFY(generatorStream);
+        QVERIFY(player.play(sessionId, pointId, clipId, "headphones", {1}, -24.0, true));
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("error"), 10000);
+        QVERIFY(player.lastError().contains("open"));
+        QCOMPARE(opens, 0);
+        generatorStream->close();
+        QLockFile check(WorkerServer::checkPlaybackLockPath(directory.filePath("worker")));
+        check.setStaleLockTime(0);
+        QVERIFY(check.tryLock(0));
+        QVERIFY(player.play(sessionId, pointId, clipId, "headphones", {1}, -24.0, true));
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("error"), 10000);
+        QVERIFY(player.lastError().contains("guided check"));
+        QCOMPARE(opens, 0);
+        check.unlock();
+        mismatch = true;
+        QVERIFY(player.play(sessionId, pointId, clipId, "headphones", {1}, -24.0, true));
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("error"), 10000);
+        QVERIFY(player.lastError().contains("sample format"));
+        QCOMPARE(opens, 1);
+        QCOMPARE(closes, 1);
+        QCOMPARE(primed, QByteArray(primed.size(), '\0'));
+        mismatch = false;
+        QVERIFY(player.play(sessionId, pointId, clipId, "headphones", {1}, -24.0, true));
+        QVERIFY(!player.play(sessionId, pointId, clipId, "headphones", {1}, -24.0, true));
+        QCOMPARE(player.state(), QString("preparing"));
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("playing"), 10000);
+        QVERIFY(endpointOutput);
+        QCOMPARE(primed, QByteArray(primed.size(), '\0'));
+        QFile sourceAudio(pointDirectory.filePath(audioNames.first()));
+        QVERIFY(sourceAudio.open(QIODevice::ReadOnly));
+        QVERIFY(sourceAudio.seek(WavFile::Float32MonoHeaderBytes));
+        const auto sourceBytes = sourceAudio.read(64 * sizeof(float));
+        sourceAudio.close();
+        QCOMPARE(sourceBytes.size(), qsizetype(64 * sizeof(float)));
+        QVERIFY(sourceAudio.open(QIODevice::ReadWrite));
+        QVERIFY(sourceAudio.seek(WavFile::Float32MonoHeaderBytes));
+        QCOMPARE(sourceAudio.write("xxxx", 4), qint64(4));
+        sourceAudio.close();
+        const auto rendered = endpointOutput->read(64 * 3 * sizeof(float));
+        QCOMPARE(rendered.size(), qsizetype(64 * 3 * sizeof(float)));
+        QVERIFY(sourceAudio.open(QIODevice::ReadWrite));
+        QVERIFY(sourceAudio.seek(WavFile::Float32MonoHeaderBytes));
+        QCOMPARE(sourceAudio.write(sourceBytes.constData(), 4), qint64(4));
+        sourceAudio.close();
+        const auto gain = float(std::pow(10.0, -24.0 / 20.0));
+        for (int index = 0; index < 64; ++index) {
+            const auto bits = qFromLittleEndian<quint32>(sourceBytes.constData() + index * sizeof(float));
+            float source = 0, left = 0, right = 0, unused = 0;
+            std::memcpy(&source, &bits, sizeof(source));
+            std::memcpy(&left, rendered.constData() + (3 * index) * sizeof(float), sizeof(left));
+            std::memcpy(&right, rendered.constData() + (3 * index + 1) * sizeof(float), sizeof(right));
+            std::memcpy(&unused, rendered.constData() + (3 * index + 2) * sizeof(float), sizeof(unused));
+            QCOMPARE(left, 0.0f);
+            QCOMPARE(unused, 0.0f);
+            QVERIFY(std::abs(right - std::clamp(source, -1.0f, 1.0f) * gain) < 1e-6f);
+        }
+        if (sampleFrames > 65536) {
+            QVERIFY(sourceAudio.open(QIODevice::ReadOnly));
+            QVERIFY(sourceAudio.seek(WavFile::Float32MonoHeaderBytes + 64 * sizeof(float)));
+            int remaining = sampleFrames - 64;
+            while (remaining > 0) {
+                const auto frames = std::min(remaining, 256);
+                const auto input = sourceAudio.read(frames * sizeof(float));
+                const auto outputBytes = endpointOutput->read(frames * 3 * sizeof(float));
+                QCOMPARE(input.size(), qsizetype(frames * sizeof(float)));
+                QCOMPARE(outputBytes.size(), qsizetype(frames * 3 * sizeof(float)));
+                for (int index = 0; index < frames; ++index) {
+                    const auto bits = qFromLittleEndian<quint32>(input.constData() + index * sizeof(float));
+                    float source = 0, right = 0;
+                    std::memcpy(&source, &bits, sizeof(source));
+                    std::memcpy(&right, outputBytes.constData() + (3 * index + 1) * sizeof(float), sizeof(right));
+                    QVERIFY(std::abs(right - std::clamp(source, -1.0f, 1.0f) * gain) < 1e-6f);
+                }
+                remaining -= frames;
+                QTest::qWait(2);
+            }
+            sourceAudio.close();
+            for (int index = 0; index < 40 && endpointOutput; ++index) {
+                const auto tail = endpointOutput->read(256 * 3 * sizeof(float));
+                QCOMPARE(tail, QByteArray(tail.size(), '\0'));
+                QTest::qWait(2);
+            }
+            QTRY_COMPARE(player.state(), QString("idle"));
+        } else {
+            QVERIFY(output);
+            output->setSampleRate(16000);
+            const auto muted = endpointOutput->read(16 * 3 * sizeof(float));
+            QCOMPARE(muted, QByteArray(muted.size(), '\0'));
+            QTRY_COMPARE(player.state(), QString("error"));
+            QVERIFY(player.lastError().contains("sample rate changed"));
+        }
+        QCOMPARE(closes, 2);
+        QVERIFY(player.play(sessionId, pointId, clipId, "headphones", {0, 1}, -24.0, true));
+        player.stop();
+        QCOMPARE(player.state(), QString("stopping"));
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("idle"), 10000);
+        QCOMPARE(opens, 2);
+        QVERIFY(player.play(sessionId, pointId, clipId, "headphones", {1}, -24.0, true));
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("playing"), 10000);
+        deviceKey = "different-device";
+        player.refreshOutputDevices();
+        QCOMPARE(player.state(), QString("error"));
+        QVERIFY(player.lastError().contains("device changed"));
+        deviceKey = "stable-uid";
+        if (sampleFrames > 65536) {
+            QVERIFY(player.play(sessionId, pointId, clipId, "headphones", {1}, -24.0, true));
+            QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("playing"), 10000);
+            const auto oversizedRead = endpointOutput->read(qint64(sampleFrames + 1) * 3 * sizeof(float));
+            QCOMPARE(oversizedRead.size(), qsizetype(sampleFrames + 1) * 3 * qsizetype(sizeof(float)));
+            QVERIFY(oversizedRead.endsWith(QByteArray(3 * sizeof(float), '\0')));
+            QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("error"), 10000);
+            QVERIFY(player.lastError().contains("buffered reader"));
+        }
+        QVERIFY(!workspace.recordOperatorAnnotation(sessionId, pointId, QString::number(sampleFrames + 1),
+                                                     "Operator", "", "Too late"));
+        QVERIFY(workspace.lastError().contains("outside"));
+        QVERIFY(!workspace.recordOperatorAnnotation(sessionId, pointId, QString::number(sampleFrames),
+                                                     "", "", "No author"));
+        QVERIFY(workspace.recordOperatorAnnotation(sessionId, pointId, QString::number(sampleFrames),
+                                                    "Operator", "", "End note"));
+        QCOMPARE(annotationChanges.size(), 2);
+        QVERIFY(workspace.reload());
+        notes = workspace.operatorAnnotations(sessionId, 0, 1);
+        QCOMPARE(notes.value("annotations").toList().size(), 1);
+        QVERIFY(notes.value("hasMore").toBool());
+        notes = workspace.operatorAnnotations(sessionId, 1, 1);
+        QCOMPARE(notes.value("annotations").toList().size(), 1);
+        QCOMPARE(notes.value("annotations").toList().first().toMap().value("text").toString(), "End note");
+        QVERIFY(!notes.value("hasMore").toBool());
+        const auto destination = QUrl::fromLocalFile(directory.path());
+        const auto standardReport = workspace.exportRecordedReport(sessionId, destination, "en");
+        QVERIFY2(!standardReport.isEmpty(), qPrintable(workspace.lastError()));
+        QVERIFY(!standardReport.value("eventAudioIncluded").toBool());
+        const auto standardDirectory = standardReport.value("directory").toUrl().toLocalFile();
+        QVERIFY(!QFileInfo::exists(QDir(standardDirectory).filePath("event-audio")));
+        QFile standardManifest(QDir(standardDirectory).filePath("manifest.json"));
+        QVERIFY(standardManifest.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(standardManifest.readAll()).object().value("files").toArray().size(), 2);
+        const QVariantList selection{QVariantMap{{"pointId", pointId}, {"clipId", clipId}}};
+        QVERIFY(workspace.exportRecordedReportWithEventAudioAsync(sessionId, destination, "en", {}).isEmpty());
+        QVERIFY(workspace.exportRecordedReportWithEventAudioAsync(
+            sessionId, destination, "en", {selection.first(), selection.first()}).isEmpty());
+        QSignalSpy exports(&workspace, &Workspace::eventAudioExportFinished);
+        const auto exportId = workspace.exportRecordedReportWithEventAudioAsync(sessionId, destination, "en", selection);
+        QVERIFY2(!exportId.isEmpty(), qPrintable(workspace.lastError()));
+        QVERIFY(workspace.exportRecordedReportWithEventAudioAsync(sessionId, destination, "en", selection).isEmpty());
+        QVERIFY(workspace.lastError().contains("already running"));
+        QTRY_COMPARE_WITH_TIMEOUT(exports.size(), 1, 10000);
+        const auto exported = exports.takeFirst();
+        QCOMPARE(exported.at(0).toString(), exportId);
+        const auto audioReport = exported.at(1).toMap();
+        QVERIFY2(audioReport.value("error").toString().isEmpty(), qPrintable(audioReport.value("error").toString()));
+        QVERIFY(audioReport.value("eventAudioIncluded").toBool());
+        const auto audioDirectory = audioReport.value("directory").toUrl().toLocalFile();
+        QFile audioManifest(QDir(audioDirectory).filePath("manifest.json"));
+        QVERIFY(audioManifest.open(QIODevice::ReadOnly));
+        const auto exportedFiles = QJsonDocument::fromJson(audioManifest.readAll()).object().value("files").toArray();
+        QCOMPARE(exportedFiles.size(), 4);
+        for (const auto &entry : exportedFiles) {
+            const auto file = entry.toObject();
+            QFile content(QDir(audioDirectory).filePath(file.value("path").toString()));
+            QVERIFY(content.open(QIODevice::ReadOnly));
+            const auto bytes = content.readAll();
+            QCOMPARE(QString::number(bytes.size()), file.value("bytes").toString());
+            QCOMPARE(QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()),
+                     file.value("sha256").toString());
+        }
+        QFile exportedSnapshot(QDir(audioDirectory).filePath("snapshot.json"));
+        QVERIFY(exportedSnapshot.open(QIODevice::ReadOnly));
+        const auto reportSnapshot = QJsonDocument::fromJson(exportedSnapshot.readAll()).object();
+        QVERIFY(reportSnapshot.value("eventAudioIncluded").toBool());
+        QCOMPARE(reportSnapshot.value("exportedEventClips").toArray().first().toObject().value("integrity").toString(),
+                 "verified-copy");
+        bool noteInJournal = false;
+        for (const auto &entry : reportSnapshot.value("journal").toArray()) {
+            const auto event = entry.toObject();
+            if (event.value("kind") == "operator-annotation-recorded" &&
+                event.value("payload").toObject().value("text") == "Applause was audible.")
+                noteInJournal = event.value("payload").toObject().value("kind") == "operator-assessment";
+        }
+        QVERIFY(noteInJournal);
+        QVERIFY(workspace.inspectEventAudioAsync(sessionId, pointId, {}, 0, 101).isEmpty());
+        QVERIFY(!workspace.lastError().isEmpty());
+        const auto firstPage = workspace.inspectEventAudioAsync(sessionId, pointId, {}, 0, 1);
+        const auto secondPage = workspace.inspectEventAudioAsync(sessionId, pointId, {}, 1, 1);
+        QVERIFY(!firstPage.isEmpty());
+        QVERIFY(!secondPage.isEmpty());
+        QVERIFY(workspace.inspectEventAudioAsync(sessionId, pointId).isEmpty());
+        QVERIFY(workspace.lastError().contains("busy"));
+        QTRY_COMPARE_WITH_TIMEOUT(inspections.size(), 2, 10000);
+        QHash<QString, QVariantMap> pages;
+        while (!inspections.isEmpty()) {
+            const auto response = inspections.takeFirst();
+            pages.insert(response.at(0).toString(), response.at(1).toMap());
+        }
+        QCOMPARE(pages.value(firstPage).value("clips").toList().size(), 1);
+        QCOMPARE(pages.value(secondPage).value("clips").toList().size(), 0);
+        QCOMPARE(pages.value(secondPage).value("total").toInt(), 1);
+        const auto profile = QJsonObject::fromVariantMap(preparation.value("profile").toMap());
+        const EventAudioIdentity identity{QUuid(sessionId), QUuid(pointId), QUuid(sourceId),
+                                          quint32(0), quint32(8000), 2.0, EventAudioArchive::profileDigest(profile)};
+        QVector<EventAudioEvidence> clips;
+        QString error;
+        const auto pointPath = QFileInfo(QDir(root).filePath(pointId)).canonicalFilePath();
+        QVERIFY2(EventAudioArchive::inspect(pointPath, identity, clips, error), qPrintable(error));
+        QCOMPARE(clips.size(), 1);
+        QCOMPARE(clips.first().integrity, "verified");
+        QVector<EventAudioEvidence> exportedEvents;
+        QVERIFY2(EventAudioArchive::inspect(QDir(audioDirectory).filePath("event-audio/" + pointId),
+                                            identity, exportedEvents, error), qPrintable(error));
+        QCOMPARE(exportedEvents.size(), 1);
+        QCOMPARE(exportedEvents.first().integrity, "verified");
+        const auto connectionName = "report-rollback-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        {
+            auto connection = QSqlDatabase::addDatabase("QSQLITE", connectionName);
+            connection.setDatabaseName(directory.filePath("workspace.sqlite"));
+            QVERIFY(connection.open());
+            QSqlQuery query(connection);
+            QVERIFY(query.exec("CREATE TRIGGER prevent_report_export BEFORE INSERT ON events "
+                               "WHEN NEW.kind='recording-report-exported' "
+                               "BEGIN SELECT RAISE(ABORT,'test report rollback'); END"));
+            const auto rollbackId = workspace.exportRecordedReportWithEventAudioAsync(
+                sessionId, destination, "en", selection);
+            QVERIFY(!rollbackId.isEmpty());
+            QTRY_COMPARE_WITH_TIMEOUT(exports.size(), 1, 10000);
+            const auto rolledBack = exports.takeFirst();
+            QCOMPARE(rolledBack.at(0).toString(), rollbackId);
+            QVERIFY(rolledBack.at(1).toMap().value("error").toString().contains("rolled back"));
+            QCOMPARE(QDir(directory.path()).entryList({"ofm-recording-*"}, QDir::Dirs).size(), 2);
+            QTRY_VERIFY_WITH_TIMEOUT(QDir(directory.path()).entryList(
+                {".ofm-report-*", ".ofm-audio-*"}, QDir::Dirs | QDir::Hidden).isEmpty(), 10000);
+            QVERIFY(query.exec("DROP TRIGGER prevent_report_export"));
+            connection.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+        QFile audio(clips.first().audioPath);
+        QVERIFY(audio.open(QIODevice::ReadWrite));
+        QVERIFY(audio.seek(44));
+        const auto originalSample = audio.read(4);
+        QCOMPARE(originalSample.size(), 4);
+        QVERIFY(audio.seek(44));
+        QCOMPARE(audio.write("xxxx", 4), qint64(4));
+        audio.close();
+        const auto outputOpens = opens;
+        QVERIFY(player.play(sessionId, pointId, clipId, "headphones", {1}, -24.0, true));
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("error"), 10000);
+        QVERIFY(player.lastError().contains("SHA-256"));
+        QCOMPARE(opens, outputOpens);
+        const auto damagedAudio = workspace.inspectEventAudioAsync(sessionId, pointId, clipId);
+        QVERIFY(!damagedAudio.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(inspections.size(), 1, 10000);
+        result = inspections.takeFirst();
+        QVERIFY(result.at(1).toMap().value("error").toString().contains("SHA-256"));
+        const auto failedExportId = workspace.exportRecordedReportWithEventAudioAsync(
+            sessionId, destination, "en", selection);
+        QVERIFY(!failedExportId.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(exports.size(), 1, 10000);
+        const auto failedExport = exports.takeFirst();
+        QCOMPARE(failedExport.at(0).toString(), failedExportId);
+        QVERIFY(failedExport.at(1).toMap().value("error").toString().contains("SHA-256"));
+        QCOMPARE(QDir(directory.path()).entryList({"ofm-recording-*"}, QDir::Dirs).size(), 2);
+        QTRY_VERIFY_WITH_TIMEOUT(QDir(directory.path()).entryList(
+            {".ofm-audio-*"}, QDir::Dirs | QDir::Hidden).isEmpty(), 10000);
+        QVERIFY2(EventAudioArchive::inspect(QDir(audioDirectory).filePath("event-audio/" + pointId),
+                                            identity, exportedEvents, error), qPrintable(error));
+        QCOMPARE(exportedEvents.first().integrity, "verified");
+        QVERIFY(audio.open(QIODevice::ReadWrite));
+        QVERIFY(audio.seek(44));
+        QCOMPARE(audio.write(originalSample), qint64(originalSample.size()));
+        audio.close();
+        QVERIFY(metadata.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(metadata.write(original + "\n"), qint64(original.size() + 1));
+        metadata.close();
+        const auto changedMetadata = workspace.inspectEventAudioAsync(sessionId, pointId);
+        QVERIFY(!changedMetadata.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(inspections.size(), 1, 10000);
+        result = inspections.takeFirst();
+        QVERIFY(result.at(1).toMap().value("error").toString().contains("metadata changed"));
+        QVERIFY(!workspace.deleteSession(sessionId));
+        QVERIFY(workspace.lastError().contains("metadata changed"));
+        QVERIFY(QFileInfo::exists(clips.first().audioPath));
+        QVERIFY(metadata.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(metadata.write(original), qint64(original.size()));
+        metadata.close();
+        QVERIFY2(workspace.deleteSession(sessionId), qPrintable(workspace.lastError()));
+        QVERIFY(!QFileInfo::exists(clips.first().metadataPath));
+        QVERIFY(!QFileInfo::exists(clips.first().audioPath));
+    }
+
     void observingAndHistoryAreDistinct()
     {
         QTemporaryDir directory;
@@ -1141,6 +1727,11 @@ private slots:
         point["droppedFrames"] = "1";
         QVERIFY(panel->setProperty("point", point));
         QVERIFY(panel->property("inputProblem").toBool());
+        point["lcpeakInterpolatedEstimateDb"] = 140.0;
+        point["lcpeakThresholdExceeded"] = true;
+        QVERIFY(panel->setProperty("point", point));
+        for (const auto *child : panel->findChildren<QObject *>())
+            QVERIFY(!child->property("text").toString().contains("135 dB reference threshold"));
     }
 
     void displayingProfileLevels_data()
@@ -1261,6 +1852,14 @@ private slots:
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *dialog = engine.rootObjects().first()->findChild<QObject *>("recordingSetup");
         QVERIFY(dialog);
+        QVariantList expectedWindows;
+        for (const auto &value : workspace.metricCatalog()) {
+            const auto metric = value.toMap();
+            if (metric.value("id") == "shortLeqADb")
+                expectedWindows = metric.value("windowOptionsMinutes").toList();
+        }
+        QVERIFY(!expectedWindows.isEmpty());
+        QCOMPARE(dialog->property("shortLeqChoices").toList(), expectedWindows);
         QSignalSpy started(dialog, SIGNAL(recordingStarted(QString)));
         QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, session)));
         QTRY_VERIFY(dialog->property("visible").toBool());
@@ -1783,7 +2382,7 @@ private slots:
             QCOMPARE(sealedPoint.value(key), levels.value(key));
         }
         const auto comparison = sealed.value("profileAssessment").toMap();
-        QVERIFY2(comparison.value("status").toString() == "under-limit",
+        QVERIFY2(comparison.value("status").toString() == (audience ? "not-assessable" : "under-limit"),
                  qPrintable(QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(comparison)).toJson())));
         QVERIFY(root->setProperty("page", "preparation"));
         if (audience) {
@@ -1791,7 +2390,7 @@ private slots:
             QCOMPARE(comparison.value("points").toList().first().toMap().value("rules"),
                      finalProfileAssessment.value("points").toList().first().toMap().value("rules"));
             const auto summary = find("sessionAssessment")->property("text").toString();
-            QVERIFY(summary.contains("Below limits in the recorded data"));
+            QVERIFY(summary.contains("Assessment unavailable"));
             QVERIFY(!summary.contains("clock30mA"));
             QVERIFY(!summary.contains(sessionPointId));
         }
@@ -1896,7 +2495,7 @@ private slots:
         QVERIFY(html.contains("Leq dB(C)"));
         QVERIFY(html.contains("C-weighted parabolic peak estimate"));
         QVERIFY(!html.contains("135 dB(C) interpolated-peak threshold"));
-        QVERIFY(html.contains("Below limits in recorded data"));
+        QVERIFY(html.contains(audience ? "Assessment unavailable" : "Below limits in recorded data"));
         if (audience) {
             QVERIFY(html.contains("Applied location correction"));
             QVERIFY(html.contains("3.5 dB(A)"));

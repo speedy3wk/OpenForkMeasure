@@ -17,6 +17,7 @@ public:
     bool start(const QJsonObject &request, const WorkerInputOpener &opener);
     bool stop();
     bool active() const;
+    bool guidedCheck() const;
     QJsonObject status() const;
     QString lastError() const;
     QSet<QString> devices() const;

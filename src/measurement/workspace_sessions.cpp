@@ -1,6 +1,7 @@
 #include "workspace.h"
 #include "assessment.h"
 #include "math/calibration.h"
+#include "storage/eventaudioarchive.h"
 #include "storage/timeseriesarchive.h"
 
 #include <QDateTime>
@@ -9,6 +10,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
+#include <QHash>
 #include <QLockFile>
 #include <QSaveFile>
 #include <QSqlError>
@@ -58,38 +60,6 @@ bool finiteNumber(const QVariantMap &values, const QString &key, double &number)
 }
 
 } // namespace
-
-bool Workspace::migrateSessions()
-{
-    return transact([&]() {
-        QSqlQuery query(m_database);
-        const QStringList statements = {
-            "SELECT id,name,profile,created_utc,state FROM jobs LIMIT 0",
-            "SELECT id,job_id,name,source_id,chain,created_utc FROM points LIMIT 0",
-            "SELECT sequence,job_id,kind,utc,payload FROM events LIMIT 0",
-            "CREATE TABLE sessions (id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), "
-            "name TEXT NOT NULL, operator TEXT NOT NULL, created_utc TEXT NOT NULL, "
-            "profile TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('preparing','cancelled')))",
-            "CREATE TABLE session_points (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id), "
-            "point_id TEXT NOT NULL REFERENCES points(id), snapshot TEXT NOT NULL, "
-            "UNIQUE(session_id,point_id))",
-            "CREATE TABLE field_checks (id TEXT PRIMARY KEY, "
-            "session_point_id TEXT NOT NULL REFERENCES session_points(id), "
-            "recorded_utc TEXT NOT NULL, observation TEXT NOT NULL, "
-            "supersedes_id TEXT UNIQUE REFERENCES field_checks(id), reason TEXT NOT NULL)",
-            "CREATE INDEX sessions_job ON sessions(job_id)",
-            "CREATE INDEX session_points_session ON session_points(session_id)",
-            "CREATE INDEX field_checks_point ON field_checks(session_point_id)",
-            "PRAGMA user_version=2"
-        };
-        for (const auto &statement : statements) {
-            if (!query.exec(statement))
-                return fail(tr("Cannot migrate session storage: %1").arg(query.lastError().text()));
-            query.finish();
-        }
-        return true;
-    });
-}
 
 bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
 {
@@ -329,7 +299,8 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
             managedRoots.append(root.absoluteFilePath());
         }
         for (const auto &value : session.value("points").toList()) {
-            const auto pointId = value.toMap().value("id").toString();
+            const auto preparedPoint = value.toMap();
+            const auto pointId = preparedPoint.value("id").toString();
             if (QUuid(pointId).isNull())
                 return fail(tr("A measurement point identifier is damaged."));
             const QFileInfo point(directory.filePath(pointId));
@@ -364,6 +335,44 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
                 if (!TimeSeriesArchive::readChunk(firstPath, first, error) ||
                     first.format.sessionId != QUuid(sessionId) || first.format.sessionPointId != QUuid(pointId))
                     return fail(tr("The raw archive's identity cannot be verified. No files were deleted."));
+            }
+            EventAudioIdentity identity{QUuid(sessionId), QUuid(pointId)};
+            const auto sourceId = QUuid(preparedPoint.value("snapshot").toMap().value("sourceId").toString());
+            if (!sourceId.isNull())
+                identity.sourceId = sourceId;
+            identity.profileDigest = EventAudioArchive::profileDigest(
+                QJsonObject::fromVariantMap(session.value("profile").toMap()));
+            QVector<EventAudioEvidence> eventAudio;
+            if (!EventAudioArchive::inspect(point.absoluteFilePath(), identity, eventAudio, error,
+                                            EventAudioArchive::Verification::MetadataOnly))
+                return fail(tr("Cannot verify event-audio ownership before deletion: %1").arg(error));
+            QVariantMap frozenAudio;
+            for (const auto &recorded : session.value("recordingEvidence").toMap().value("points").toList()) {
+                const auto recordedPoint = recorded.toMap();
+                if (recordedPoint.value("id").toString() == pointId)
+                    frozenAudio = recordedPoint.value("eventAudio").toMap();
+            }
+            if (frozenAudio.contains("clips")) {
+                QHash<QString, QString> frozenDigests;
+                for (const auto &clipValue : frozenAudio.value("clips").toList()) {
+                    const auto clip = clipValue.toMap();
+                    const auto id = clip.value("id").toString();
+                    const auto digest = clip.value("metadataSha256").toString();
+                    if (QUuid(id).isNull() || digest.size() != 64 || frozenDigests.contains(id))
+                        return fail(tr("The frozen event-audio inventory is damaged. No files were deleted."));
+                    frozenDigests.insert(id, digest);
+                }
+                if (frozenDigests.size() != eventAudio.size())
+                    return fail(tr("The event-audio inventory changed. No files were deleted."));
+                for (const auto &event : eventAudio)
+                    if (frozenDigests.value(event.metadata.value("id").toString()) !=
+                        QString::fromLatin1(event.metadataDigest.toHex()))
+                        return fail(tr("Event metadata changed after verification. No files were deleted."));
+            }
+            for (const auto &event : eventAudio) {
+                files.append(event.metadataPath);
+                if (!event.audioPath.isEmpty())
+                    files.append(event.audioPath);
             }
         }
         const QFileInfo manifest(directory.filePath("session.json"));

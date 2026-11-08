@@ -198,13 +198,15 @@ Stream *AlsaPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mode
     device->setKeepAlive();
 
     auto stream = new Stream(device->format());
-    endpoint->open(mode == Input ? QIODevice::WriteOnly : QIODevice::ReadOnly);
+    if (endpoint->openMode() == QIODevice::NotOpen)
+        endpoint->open(mode == Input ? QIODevice::WriteOnly : QIODevice::ReadOnly);
     connect(stream, &Stream::closeMe, device, [endpoint, stream, device]() {
-        if (endpoint->isOpen()) {
+        if (QThread::currentThread() == device->thread())
+            device->removeCallback(stream);
+        else
+            QMetaObject::invokeMethod(device, "removeCallback", Qt::BlockingQueuedConnection, Q_ARG(Stream *, stream));
+        if (endpoint->isOpen())
             endpoint->close();
-        }
-        QMetaObject::invokeMethod(device, "removeCallback", Qt::QueuedConnection, Q_ARG(Stream *, stream));
-        usleep(30'000);//30ms
         stream->deleteLater();
     }, Qt::DirectConnection);
 
@@ -303,12 +305,15 @@ bool AlsaPCMDevice::start()
     checkCall(snd_pcm_sw_params_set_start_threshold(pcm.handle, sw, periodSize), false);
     checkCall(snd_pcm_sw_params(pcm.handle, sw), false);
 
+    m_format = streamFormat;
     m_thread = QThread::create(
     [handle = pcm.handle, samples = m_buffer.data(), this]() {
         while (true) {
             snd_pcm_sframes_t frameCount = 0;
             if (m_mode == Plugin::Input) {
                 frameCount = snd_pcm_readi(handle, samples, ALSA_BUFFER_SIZE);
+            } else {
+                std::fill(m_buffer.begin(), m_buffer.end(), 0.f);
             }
             for (auto &callback : m_callbacks) {
                 callback(m_buffer.data(), m_buffer.size());

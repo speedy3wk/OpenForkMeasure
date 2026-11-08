@@ -17,6 +17,8 @@
 namespace soundlevel {
 namespace {
 
+constexpr int WorkspaceSchemaVersion = 4;
+
 QString newId()
 {
     return QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -81,6 +83,11 @@ QVariantList Workspace::profiles() const
     return catalog;
 }
 
+QVariantList Workspace::metricCatalog() const
+{
+    return Assessment::metricCatalog().toVariantList();
+}
+
 bool Workspace::fail(const QString &message)
 {
     qWarning().noquote() << "Sound-level workspace:" << message;
@@ -121,8 +128,17 @@ bool Workspace::initialize()
         return fail(tr("Cannot read the workspace schema: %1").arg(query.lastError().text()));
     const auto version = query.value(0).toInt();
     query.finish();
-    if (version < 0 || version > 3)
-        return fail(tr("Unsupported workspace schema version: %1. The database was not changed.").arg(version));
+    if (version != 0 && version != WorkspaceSchemaVersion)
+        return fail(tr("Unsupported workspace schema version: %1. This build requires version %2; the database was not changed.")
+                    .arg(version).arg(WorkspaceSchemaVersion));
+    if (version == 0) {
+        if (!query.exec("SELECT COUNT(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'") || !query.next())
+            return fail(tr("Cannot inspect the workspace schema: %1").arg(query.lastError().text()));
+        const bool empty = query.value(0).toInt() == 0;
+        query.finish();
+        if (!empty)
+            return fail(tr("The unversioned workspace database is not empty; it was not changed."));
+    }
     if (!query.exec("PRAGMA journal_mode=WAL") || !query.next())
         return fail(tr("Cannot configure durable workspace storage: %1").arg(query.lastError().text()));
     const auto journalMode = query.value(0).toString();
@@ -137,13 +153,26 @@ bool Workspace::initialize()
             const QStringList statements = {
                 "CREATE TABLE jobs (id TEXT PRIMARY KEY, name TEXT NOT NULL, "
                 "profile TEXT NOT NULL, created_utc TEXT NOT NULL, "
-                "state TEXT NOT NULL CHECK(state IN ('draft','archived')))",
+                "state TEXT NOT NULL CHECK(state IN ('draft','archived')), deleted_utc TEXT)",
                 "CREATE TABLE points (id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), "
                 "name TEXT NOT NULL, source_id TEXT NOT NULL, chain TEXT NOT NULL, created_utc TEXT NOT NULL)",
                 "CREATE TABLE events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "job_id TEXT NOT NULL REFERENCES jobs(id), kind TEXT NOT NULL, "
                 "utc TEXT NOT NULL, payload TEXT NOT NULL)",
-                "PRAGMA user_version=1"
+                "CREATE TABLE sessions (id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), "
+                "name TEXT NOT NULL, operator TEXT NOT NULL, created_utc TEXT NOT NULL, "
+                "profile TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('preparing','cancelled')))",
+                "CREATE TABLE session_points (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id), "
+                "point_id TEXT NOT NULL REFERENCES points(id), snapshot TEXT NOT NULL, UNIQUE(session_id,point_id))",
+                "CREATE TABLE field_checks (id TEXT PRIMARY KEY, "
+                "session_point_id TEXT NOT NULL REFERENCES session_points(id), "
+                "recorded_utc TEXT NOT NULL, observation TEXT NOT NULL, "
+                "supersedes_id TEXT UNIQUE REFERENCES field_checks(id), reason TEXT NOT NULL)",
+                "CREATE INDEX sessions_job ON sessions(job_id)",
+                "CREATE INDEX session_points_session ON session_points(session_id)",
+                "CREATE INDEX field_checks_point ON field_checks(session_point_id)",
+                "CREATE TABLE saved_profiles (id TEXT PRIMARY KEY, definition TEXT NOT NULL)",
+                QStringLiteral("PRAGMA user_version=%1").arg(WorkspaceSchemaVersion)
             };
             for (const auto &statement : statements) {
                 if (!query.exec(statement))
@@ -154,19 +183,6 @@ bool Workspace::initialize()
             return false;
         }
     }
-    if (version < 2 && !migrateSessions())
-        return false;
-    if (version < 3 && !transact([&]() {
-        for (const auto &statement : {
-                 "ALTER TABLE jobs ADD COLUMN deleted_utc TEXT",
-                 "CREATE TABLE saved_profiles (id TEXT PRIMARY KEY, definition TEXT NOT NULL)",
-                 "PRAGMA user_version=3"}) {
-            if (!query.exec(statement))
-                return fail(tr("Cannot upgrade measurement planning storage: %1").arg(query.lastError().text()));
-        }
-        return true;
-    }))
-        return false;
     m_schemaAccepted = true;
     return reload();
 }

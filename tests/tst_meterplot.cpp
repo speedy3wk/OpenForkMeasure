@@ -2,6 +2,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <thread>
 #include <QStandardPaths>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -33,6 +34,7 @@
 #include "source/group.h"
 #include "remote/server.h"
 #include "remote/remoteclient.h"
+#include "measurement/dsp/zleveldetector.h"
 #include "measurement/workspace.h"
 #include "measurement/worker/workerclient.h"
 #include "common/recentfilesmodel.h"
@@ -74,6 +76,164 @@ class MeterPlotTest : public QObject
     std::shared_ptr<Generator> m_navigationGenerator;
 
 private slots:
+    void analysisAndRecordingAgreeOnSharedSignal_data()
+    {
+        QTest::addColumn<unsigned int>("rate");
+        QTest::addColumn<float>("gainDb");
+        QTest::newRow("8k-negative-gain") << 8000u << -9.0f;
+        QTest::newRow("44k1-unity-gain") << 44100u << 0.0f;
+        QTest::newRow("48k-positive-gain") << 48000u << 6.0f;
+        QTest::newRow("96k-negative-gain") << 96000u << -3.0f;
+    }
+
+    void analysisAndRecordingAgreeOnSharedSignal()
+    {
+        QFETCH(unsigned int, rate);
+        QFETCH(float, gainDb);
+        audio::Stream stream({rate, 2});
+        auto source = std::make_shared<Measurement>(nullptr, false);
+        source->m_timerThread.quit();
+        QVERIFY(source->m_timerThread.wait(3000));
+        source->setGain(gainDb);
+        const QVariantMap location{{"enabled", true}, {"method", "transfer"},
+            {"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"}, {"referenceLocationC", "Front row"},
+            {"correctionADb", 3.5}, {"correctionCDb", -2.0}, {"evidence", "guided comparison"}};
+        QVERIFY(source->applyLocationCorrection(location));
+        source->Abstract::Source::setActive(true);
+        source->attachAudioStream(stream);
+        source->setLevelResponse(Meter::Exponential);
+
+        const auto scale = math::Calibration::pressureScaleFromGainDb(source->gain());
+        const std::array<Weighting::Curve, 3> curves{Weighting::A, Weighting::C, Weighting::Z};
+        std::array<std::unique_ptr<soundlevel::LevelDetector>, 3> detectors;
+        for (std::size_t i = 0; i < curves.size(); ++i)
+            detectors[i] = std::make_unique<soundlevel::LevelDetector>(rate, scale, curves[i]);
+
+        for (unsigned int position = 0; position < rate * 2;) {
+            const auto count = std::min(position % 2 ? 127u : 997u, rate * 2 - position);
+            std::vector<float> raw(count), interleaved(count * 2);
+            for (unsigned int i = 0; i < count; ++i) {
+                const double time = double(position + i) / rate;
+                raw[i] = float(0.25 * std::sin(2 * std::acos(-1.0) * 1000 * time) +
+                               0.08 * std::sin(2 * std::acos(-1.0) * 125 * time));
+                interleaved[2 * i] = raw[i];
+                interleaved[2 * i + 1] = -0.75f;
+            }
+            source->writeData(reinterpret_cast<const char *>(interleaved.data()),
+                              qint64(interleaved.size() * sizeof(float)));
+            for (const auto &detector : detectors)
+                detector->addSamples(raw.data(), raw.size());
+            position += count;
+        }
+
+        SourceList list(nullptr, false);
+        list.appendItem(Shared::Source(source));
+        Chart::MeterPlot meter;
+        meter.setSourceList(&list);
+        meter.setMode(Chart::LevelObject::SPL);
+        for (std::size_t i = 0; i < curves.size(); ++i) {
+            const auto result = detectors[i]->result();
+            QVERIFY(result.valid);
+            const auto correction = double(source->splCorrection(curves[i]));
+            QVERIFY(std::abs(source->level(curves[i], Meter::Fast) + 140.0 - result.fastDb) < 0.002);
+            QVERIFY(std::abs(source->level(curves[i], Meter::Slow) + 140.0 - result.slowDb) < 0.002);
+            const auto live = source->liveLeq(curves[i], "  1 min");
+            QCOMPARE(live.seconds, 2.0);
+            QVERIFY(!live.complete);
+            QVERIFY(std::abs(live.db + 140.0 - result.energy.leqDb) < 0.002);
+
+            meter.setCurve(i == 0 ? "A" : i == 1 ? "C" : "Z");
+            meter.setType(Chart::MeterPlot::RMS);
+            meter.setTime("Fast");
+            QVERIFY(std::abs(meter.value().toDouble() - result.fastDb - correction) < 0.06);
+            meter.setTime("Slow");
+            QVERIFY(std::abs(meter.value().toDouble() - result.slowDb - correction) < 0.06);
+            meter.setType(Chart::MeterPlot::Leq);
+            meter.setTime("  1 min");
+            QVERIFY(std::abs(meter.value().toDouble() - result.energy.leqDb - correction) < 0.06);
+        }
+    }
+
+    void analysisResetAndFftModeKeepLiveAndCapturedSamples()
+    {
+        audio::Format format;
+        format.sampleRate = 8000;
+        format.channelCount = 2;
+        audio::Stream stream(format);
+        Measurement source(nullptr, false);
+        source.m_timerThread.quit();
+        QVERIFY(source.m_timerThread.wait(3000));
+        source.Abstract::Source::setActive(true);
+        int rateNotifications = 0;
+        connect(&source, &Abstract::Source::sampleRateChanged, &source, [&](unsigned int) {
+            source.liveLeq(Weighting::A, "  1 min");
+            ++rateNotifications;
+        }, Qt::DirectConnection);
+        source.attachAudioStream(stream);
+        QCOMPARE(source.sampleRate(), 8000U);
+        QCOMPARE(source.m_levelMeters.m_sampleRate, 8000U);
+        QCOMPARE(rateNotifications, 1);
+        stream.setSampleRate(16000);
+        source.onSampleRateChanged();
+        QCOMPARE(source.sampleRate(), 16000U);
+        QCOMPARE(source.m_levelMeters.m_sampleRate, 16000U);
+        QCOMPARE(rateNotifications, 2);
+        stream.setSampleRate(8000);
+        source.onSampleRateChanged();
+        QCOMPARE(rateNotifications, 3);
+        source.setLevelResponse(Meter::Exponential);
+        const auto capture = source.beginSourceCapture(80, 512);
+        QVERIFY(capture);
+
+        const std::vector<float> samples(160, 0.1f);
+        const auto utc = QDateTime::currentMSecsSinceEpoch();
+        const auto feed = [&](int index) {
+            audio::InputTiming timing;
+            timing.flags = audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
+                           audio::InputTiming::UtcTimeValid;
+            timing.devicePosition = quint64(index) * 80;
+            timing.monotonicStartNs = 1000000000LL + qint64(index) * 10000000;
+            timing.utcStartMs = utc + qint64(index) * 10;
+            const auto bytes = reinterpret_cast<const char *>(samples.data());
+            const auto size = qint64(samples.size() * sizeof(float));
+            source.captureSourceData(bytes, size, timing);
+            source.writeData(bytes, size);
+        };
+        for (int i = 0; i < 100; ++i)
+            feed(i);
+        const auto before = source.liveLeq(Weighting::A, "  1 min");
+        QCOMPARE(before.seconds, 1.0);
+        const auto level = source.level(Weighting::Z, Meter::Slow);
+
+        source.resetAverage();
+        QCOMPARE(source.liveLeq(Weighting::A, "  1 min").seconds, before.seconds);
+        QCOMPARE(source.level(Weighting::Z, Meter::Slow), level);
+        source.setMode(Meta::Measurement::FFT15);
+        source.transform();
+        QCOMPARE(source.liveLeq(Weighting::A, "  1 min").seconds, before.seconds);
+        QCOMPARE(source.level(Weighting::Z, Meter::Slow), level);
+
+        std::thread producer([&]() {
+            for (int i = 100; i < 300; ++i)
+                feed(i);
+        });
+        for (int i = 0; i < 30; ++i)
+            source.resetAverage();
+        producer.join();
+        QCOMPARE(source.liveLeq(Weighting::A, "  1 min").seconds, 3.0);
+        QCOMPARE(capture->state(), soundlevel::SourceCapture::State::Running);
+        QCOMPARE(capture->statistics().droppedFrames, quint64(0));
+        soundlevel::SampleBlock block;
+        quint64 frames = 0;
+        while (capture->tryPop(block)) {
+            QCOMPARE(block.firstFrame, frames);
+            QCOMPARE(block.interleaved, samples);
+            frames += block.frameCount;
+        }
+        QCOMPARE(frames, quint64(24000));
+        QVERIFY(source.endSourceCapture(capture));
+    }
+
     void sharedSourceCorrectionsLeaveRawAndTransferSettingsUnchanged()
     {
         Measurement measurement(nullptr, false);

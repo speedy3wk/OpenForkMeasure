@@ -73,6 +73,7 @@ Design.Pane {
         readonly property var jobs: workspace.remoteSnapshot.jobs || []
         readonly property var sessions: workspace.remoteSnapshot.sessions || []
         readonly property var profiles: workspace.remoteSnapshot.profiles || []
+        readonly property var metricCatalog: workspace.remoteSnapshot.metricCatalog || []
         property string lastError: ""
         function initialize() { return true; }
         function reload() { return true; }

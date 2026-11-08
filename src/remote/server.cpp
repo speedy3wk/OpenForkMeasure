@@ -433,6 +433,8 @@ QByteArray Server::reportRequest(const QJsonObject &message)
     if (kind == "reportBegin") {
         if (!m_workspace || (!m_workspace->ready() && !m_workspace->initialize()))
             return error(tr("Workspace unavailable."));
+        if (message.contains("includeEventAudio") || message.contains("eventClips"))
+            return error(tr("Event-audio export is available only on the measurement host."));
         if (m_reportTransfers.size() >= 4)
             return error(tr("Too many active report transfers."));
         const auto sessionId = message.value("sessionId").toString();
@@ -1347,6 +1349,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
             {"jobs", QJsonArray::fromVariantList(m_workspace->jobs())},
             {"sessions", QJsonArray::fromVariantList(m_workspace->sessions())},
             {"profiles", QJsonArray::fromVariantList(m_workspace->profiles())},
+            {"metricCatalog", QJsonArray::fromVariantList(m_workspace->metricCatalog())},
             {"profileTemplatesAvailable", true},
             {"guidedCaptureWorkflows", true},
             {"measurementSources", measurementSources},

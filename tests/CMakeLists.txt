@@ -11,6 +11,7 @@ add_test(NAME assessment COMMAND tst_assessment)
 
 add_executable(tst_math
     tst_math.cpp
+    ../src/common/wavfile.cpp
     ../src/math/biquad.cpp
     ../src/math/calibration.cpp
     ../src/math/integration_tree.cpp
@@ -82,10 +83,12 @@ target_include_directories(tst_soundlevelworkspace PRIVATE ../src)
 target_link_libraries(tst_soundlevelworkspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
 set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
+    ../src/common/wavfile.cpp
     ../src/measurement/worker/recordingsession.cpp
     ../src/measurement/capture/sourcecapture.cpp
     ../src/measurement/capture/sourcearchiveconsumer.cpp
     ../src/measurement/capture/blockenergywriter.cpp
+    ../src/measurement/capture/eventaudiorecorder.cpp
     ../src/measurement/dsp/energyaccumulator.cpp
     ../src/measurement/dsp/fieldcheckaccumulator.cpp
     ../src/measurement/dsp/zleveldetector.cpp
@@ -109,6 +112,7 @@ add_executable(tst_sessionui
     ../src/measurement/workspace_capturedchecks.cpp
     ../src/measurement/workspace_reports.cpp
     ../src/measurement/workspace_recording.cpp
+    ../src/measurement/eventaudioplayer.cpp
     ../src/measurement/report/preparationreport.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
     ../src/measurement/dsp/fieldcheckaccumulator.cpp
@@ -119,6 +123,8 @@ add_executable(tst_sessionui
     ../src/measurement/worker/workerserver.cpp
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
     ../src/measurement/worker/workerserver.h
+    ../src/audio/deviceinfo.cpp
+    ../src/audio/outputstreamregistry.cpp
 )
 target_include_directories(tst_sessionui PRIVATE ../src)
 target_compile_definitions(tst_sessionui PRIVATE
@@ -172,8 +178,24 @@ add_executable(tst_blockenergywriter
 target_include_directories(tst_blockenergywriter PRIVATE ../src)
 target_link_libraries(tst_blockenergywriter PRIVATE Qt6::Core Qt6::Test)
 
+add_executable(tst_eventaudio
+    tst_eventaudio.cpp
+    ../src/common/wavfile.cpp
+    ../src/measurement/assessment.cpp
+    ../src/measurement/profiles/catalog.qrc
+    ../src/measurement/capture/eventaudiorecorder.cpp
+    ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/measurement/dsp/fieldcheckaccumulator.cpp
+    ../src/measurement/storage/timeseriesarchive.cpp
+)
+target_include_directories(tst_eventaudio PRIVATE ../src)
+target_link_libraries(tst_eventaudio PRIVATE Qt6::Core Qt6::Test)
+
 add_executable(tst_sourcecapture
     tst_sourcecapture.cpp
+    ../src/common/wavfile.cpp
+    ../src/measurement/assessment.cpp
+    ../src/measurement/profiles/catalog.qrc
     ../src/audio/inputstreamregistry.cpp
     ../src/audio/stream.cpp
     ../src/audio/format.cpp
@@ -183,6 +205,7 @@ add_executable(tst_sourcecapture
     ../src/measurement/capture/sourcearchiveconsumer.cpp
     ../src/measurement/capture/sampleblockqueue.cpp
     ../src/measurement/capture/blockenergywriter.cpp
+    ../src/measurement/capture/eventaudiorecorder.cpp
     ../src/measurement/dsp/energyaccumulator.cpp
     ../src/measurement/dsp/fieldcheckaccumulator.cpp
     ../src/measurement/dsp/zleveldetector.cpp
@@ -200,12 +223,22 @@ add_executable(tst_inputstreamregistry
 )
 target_include_directories(tst_inputstreamregistry PRIVATE ../src)
 target_link_libraries(tst_inputstreamregistry PRIVATE Qt6::Core Qt6::Test)
+add_executable(tst_outputstreamregistry
+    tst_outputstreamregistry.cpp
+    ../src/audio/outputstreamregistry.cpp
+    ../src/audio/stream.cpp
+    ../src/audio/format.cpp
+)
+target_include_directories(tst_outputstreamregistry PRIVATE ../src)
+target_link_libraries(tst_outputstreamregistry PRIVATE Qt6::Core Qt6::Test)
 if(APPLE AND NOT IOS)
     target_link_libraries(tst_sourcecapture PRIVATE "-framework CoreAudio")
 endif()
 
 add_executable(tst_measurementworker
     tst_measurementworker.cpp
+    ../src/measurement/assessment.cpp
+    ../src/measurement/profiles/catalog.qrc
     ../src/measurement/worker/workerserver.cpp
     ../src/measurement/worker/workerserver.h
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
@@ -215,6 +248,8 @@ target_link_libraries(tst_measurementworker PRIVATE Qt6::Core Qt6::Network Qt6::
 
 add_executable(tst_workerclient
     tst_workerclient.cpp
+    ../src/measurement/assessment.cpp
+    ../src/measurement/profiles/catalog.qrc
     ../src/measurement/worker/workerserver.cpp
     ../src/measurement/worker/workerserver.h
     ../src/measurement/worker/workerclient.cpp
@@ -226,6 +261,8 @@ target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
 add_executable(tst_workerinput
     tst_workerinput.cpp
+    ../src/measurement/assessment.cpp
+    ../src/measurement/profiles/catalog.qrc
     ../src/measurement/worker/workerserver.cpp
     ../src/measurement/worker/workerclient.cpp
     ../src/audio/inputstreamregistry.cpp
@@ -236,6 +273,7 @@ target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 if(APPLE AND NOT IOS)
     target_sources(tst_workerinput PRIVATE
         ../src/audio/client.cpp
+        ../src/audio/outputstreamregistry.cpp
         ../src/audio/plugins/coreaudio.cpp
         ../src/audio/plugin.cpp
         ../src/audio/deviceinfo.cpp
@@ -285,10 +323,18 @@ endif()
 
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
-    tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter
-    tst_sourcecapture tst_inputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
+    tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
+    tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
     tst_meterplot tst_remote
 )
+foreach(test_target tst_eventaudio tst_sourcecapture tst_sessionui
+        tst_measurementworker tst_workerclient tst_workerinput tst_soundlevelworkspace tst_preparationreport)
+    target_sources(${test_target} PRIVATE ../src/measurement/storage/eventaudioarchive.cpp)
+endforeach()
+foreach(test_target tst_soundlevelworkspace tst_preparationreport)
+    target_sources(${test_target} PRIVATE ../src/common/wavfile.cpp)
+endforeach()
+target_sources(tst_soundlevelworkspace PRIVATE ../src/measurement/capture/eventaudiorecorder.cpp)
 foreach(test_target tst_zleveldetector tst_blockenergywriter tst_sourcecapture
         tst_sessionui tst_measurementworker tst_workerclient tst_workerinput)
     target_sources(${test_target} PRIVATE
@@ -317,8 +363,10 @@ add_test(NAME sessionui COMMAND tst_sessionui)
 add_test(NAME timeseriesarchive COMMAND tst_timeseriesarchive)
 add_test(NAME sampleblockqueue COMMAND tst_sampleblockqueue)
 add_test(NAME blockenergywriter COMMAND tst_blockenergywriter)
+add_test(NAME eventaudio COMMAND tst_eventaudio)
 add_test(NAME sourcecapture COMMAND tst_sourcecapture)
 add_test(NAME inputstreamregistry COMMAND tst_inputstreamregistry)
+add_test(NAME outputstreamregistry COMMAND tst_outputstreamregistry)
 add_test(NAME measurementworker COMMAND tst_measurementworker)
 add_test(NAME workerclient COMMAND tst_workerclient)
 add_test(NAME preparationreport COMMAND tst_preparationreport)

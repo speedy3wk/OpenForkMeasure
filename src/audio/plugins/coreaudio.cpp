@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <AudioToolbox/AudioToolbox.h>
 #include <QtCore>
+#include <cstring>
 #include <memory>
 
 template <typename T> struct malloc_guard {
@@ -294,6 +295,7 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
         auto endpoint = reinterpret_cast<QIODevice *>(inUserData);
         if (endpoint && endpoint->isReadable())
         {
+            std::memset(inBuffer->mAudioData, 0, inBuffer->mAudioDataByteSize);
             endpoint->read(reinterpret_cast<char *>(inBuffer->mAudioData), inBuffer->mAudioDataByteSize);
             checkStatus(AudioQueueEnqueueBuffer(queue, inBuffer, 0, NULL), "AudioQueueEnqueueBuffer", {noErr, kAudioQueueErr_EnqueueDuringReset});
         }
@@ -389,11 +391,11 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
     auto stream = new Stream(format);
     stream->setDepth(std::size(buffers));
     connect(stream, &Stream::closeMe, this, [queue, stream, endpoint, inputContext]() {
+        AudioQueueStop(queue, true);
+        AudioQueueDispose(queue, true);
         if (endpoint) {
             endpoint->close();
         }
-        AudioQueueStop(queue, true);
-        AudioQueueDispose(queue, true);
         delete stream;
     }, Qt::DirectConnection);
     connect(this, &CoreaudioPlugin::stopStreams, stream, [stream]() {

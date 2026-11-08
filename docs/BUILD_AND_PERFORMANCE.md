@@ -97,6 +97,11 @@ four affected suites (`sessionui`, `meterplot`, `remote`, `workerclient`) passed
 visible rejected-start errors, frozen retry/observation ownership and raw
 diagnostics without independent hard-coded 99/135 dB threshold verdicts.
 
+The current Phase-B application and aggregate test build passed, followed by
+all 21 CTest suites (264.25 s). Tests ran offscreen with hardware-audio,
+screenshot and report-output environment variables unset. This is synthetic
+software validation, not hardware or acoustic qualification.
+
 The existing `tst_workerinput boundedConcurrentRecording` cases passed:
 four concurrent sessions/eight points and rejection of the next request at the
 point/session budget. `/usr/bin/time -l` measured 0.98 s elapsed, 0.21 s user,
@@ -104,18 +109,42 @@ point/session budget. `/usr/bin/time -l` measured 0.98 s elapsed, 0.21 s user,
 This short fixture includes startup/command/stop work; it is **not** sustained
 eight-channel audio throughput, total system memory or an event-writer benchmark.
 
-Reproduce with the existing build/test tooling:
+An additional synthetic eight-point fixture processed five seconds of 48 kHz
+input in 328 ms without event audio and 343 ms with it before the weighting
+correction, and in 315 ms and 309 ms respectively afterward. The latter test
+process reached 58,785,792 bytes maximum RSS. These single-run figures are
+regression samples, not sustained real-time, device, filesystem or acoustic
+measurements.
+
+The same synthetic eight-point fixture was extended to 70 seconds of 48 kHz
+input, crossing the 60-second event-clip boundary at every point. It processed
+the input in 4173 ms without and 4143 ms with event audio; the test process
+reached 71,270,400 bytes maximum RSS. Both cases retained every frame; the
+event case produced two clips per point within the shared budget. This is a
+bounded synthetic workload, not a long-duration hardware or storage test.
+
+Additional synthetic tests process a complete clock-aligned 30-minute input
+at 4 kHz through the shared capture pipeline, verify its A-Leq against a
+1 kHz reference tone and check the resulting ten-second pre-roll. A separate
+test exercises 1,200 rapid retriggers across four contiguous clips while
+keeping one compact rule reference per clip. Queue saturation and audio or
+metadata budget exhaustion are also tested as explicit failure states.
+
+Reproduce on macOS with the existing build/test tooling:
 
 ```sh
-cmake --build build-cmake --target OpenForkMeasureTests -j 4
-ctest --test-dir build-cmake --output-on-failure
-# macOS: fixture timing/resource sample
+cmake --build build-cmake --target OpenForkMeasure OpenForkMeasureTests -j 4
+env -u OPENFORKMEASURE_TEST_AUDIO_DEVICE -u OPENFORKMEASURE_TEST_SCREENSHOTS \
+    -u OPENFORKMEASURE_TEST_REPORTS QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+    ctest --test-dir build-cmake --output-on-failure
+# macOS: independent fixture timing/resource sample
 /usr/bin/time -l build-cmake/tests/tst_workerinput boundedConcurrentRecording
 ```
 
-Phase B must measure sustained input/DSP/clip I/O at supported sample rates and
-the four-session/eight-point limit, including trigger storms, queue saturation,
-slow/full storage and long-window processing. Protect the existing bounded
+Before release, validate sustained real-device input/DSP/clip I/O at supported
+sample rates and the four-session/eight-point limit, including slow or full
+filesystems and long-duration operation. The synthetic budget and queue tests
+do not establish physical filesystem behavior. Protect the existing bounded
 queues (32 blocks, at most 4096 frames per block), 10 ms drain scheduling and
 128-interval writer buffer. Compare numerical results, missed frames and
 resource bounds; a faster but incomplete recording is not an improvement.
@@ -250,24 +279,29 @@ manifest integrity, frozen exports and failed-export rollback.
 The database is separate from project/autosave files, under the application's
 platform-specific data directory at `soundlevel/workspace.sqlite`. A project
 export does **not** include these drafts. Source UUIDs and a setup snapshot are
-retained, not a live/locked measurement-chain association. Unsupported future
-schema versions are rejected rather than overwritten. SQLite uses foreign keys,
-WAL and FULL synchronous commits; this is not a power-loss certification or a
-tamper-proof evidence archive.
+retained, not a live/locked measurement-chain association. Workspace schema 4
+rejects earlier development schemas and unknown future versions without
+changing the database; an unversioned nonempty database is rejected too. This
+prevents frozen results produced by the previous weighting from appearing
+equivalent even if their original archives are unavailable. A fresh empty
+workspace is created atomically. SQLite uses foreign keys, WAL and FULL
+synchronous commits; this is not a power-loss certification or a tamper-proof
+evidence archive.
 
-The four starter profile families are explicitly bounded and versioned.
-The EU occupational profile provides only sourced reference comparisons;
-DIN audience protection and site-specific German immission methods are
-not implemented and remain not assessable. Referenced public pages do not
-prove that a complete normative method is implemented.
+The selectable profile catalog contains the versioned German audience,
+Vienna audience and custom procedures described in the README. Obsolete
+development profiles are explicitly rejected, not reinterpreted. Site-specific
+immission and personal occupational-exposure procedures remain unsupported.
+Referenced public pages do not prove that a complete normative method is implemented.
 Hardware descriptions are not certificates. Each session retains its own
 pre/post observations; a reusable hardware profile never replaces them, and
 documented observations are not automatically accepted calibration.
 
-The shared recorder integrates Z energy and reuses the OSM A/C weighting and
+The shared recorder integrates Z energy and reuses the shared A/C weighting and
 Fast/Slow meters on those same samples. It persists weighted statistics in the
 same source/archive consumer and reports them from that evidence. It does not
-implement intersample peak detection or IEC instrument-class validation.
+claim that its parabolic intersample estimate is a validated true-peak detector
+or an IEC instrument-class measurement.
 
 This is an **experimental, unvalidated A/C/Z recorder, not a regulatory measurement log**.
 Worker-owned desktop input delivery, session start/stop, durable energy intervals
@@ -283,8 +317,8 @@ Build with `-DOPENFORKMEASURE_BUILD_TESTS=ON`, then run
 The sound-level tests cover analytic sample integration and block invariance,
 metadata restart persistence, profile snapshots, invalid inputs, archival,
 concurrent views, schema rejection, storage errors and journal rollback.
-Session tests additionally cover migration from draft schema 1 to schema 2,
-per-session snapshot isolation, non-reuse of checks, observation provenance and
+Session tests additionally cover non-destructive rejection of obsolete
+workspaces, per-session snapshot isolation, non-reuse of checks, observation provenance and
 numeric validation, cancellation, correction history and transaction rollback.
 An offscreen QML integration test exercises the actual preparation and external
 observation dialogs against a temporary SQLite workspace.
@@ -496,12 +530,11 @@ across eight points, plus archive/DSP/observer overhead. No hardware capacity
 acceptance is implied.
 
 The status dialog shows committed Leq(Z), sampled peak, exponential Fast/Slow
-and maxima, plus corresponding A/C statistics from the same existing OSM
-filters. It also shows pressure factors, actual rate, committed/dropped frames
-and invalid/clipped samples. Unavailable levels remain unavailable; silence is
-`-inf`, not 0 dB. Technical input coverage is not acoustic acceptance. Legacy
-Z-only archives retain raw-pressure metrics with a 20 uPa reference; new
-schema-3 archives also retain A/C statistics.
+and maxima, plus corresponding A/C statistics from the shared filters. It also
+shows pressure factors, actual rate, committed/dropped frames and invalid/clipped
+samples. Unavailable levels remain unavailable; silence is `-inf`, not 0 dB.
+Technical input coverage is not acoustic acceptance. Current archives retain
+Z and A/C statistics with a 20 uPa pressure reference.
 
 Each session has a `recordings/<session UUID>/session.json` manifest under the
 worker state directory and existing hashed archives in point-UUID subdirectories.
@@ -559,16 +592,19 @@ not passed drift, calibration or instrument acceptance.
 templates, PDF renderer, frozen JSON snapshot, staged SHA-256 bundle and journal
 rollback as preparation exports. DE/EN reports include recorded levels, quality,
 archive references and pre/post history, with missing checks explicitly missing.
-Original archive chunks/audio are not copied. Verification describes the import
-time; exporting an immutable snapshot does not promise that external files have
-remained unchanged since then. These remain draft evidence reports, not a normative
+The standard report does not copy original archive chunks or audio. A separate
+local backend operation can export selected event clips after verifying their
+metadata and audio into a private staging directory. Its manifest records
+hashes; publishing or journal failure is reported and rolled back where possible.
+Verification describes the copied evidence, not a promise that original files
+remain unchanged. These remain draft evidence reports, not a normative
 assessment, reviewer release, signed report or full measurement-archive bundle.
 Automatic drift assessment, review/release and full job closeout
 remain pending. Guided pre/post acquisition and captured post-check imports
 now use the shared workflow described above.
 Unreadable or malformed manifests explicitly prevent worker startup.
-No automatic resume, scheduling, raw audio or completed report
-is included in this recording increment.
+No automatic resume or scheduling is included in this recording increment.
+Event audio is opt-in and limited to triggered clips, not continuous recording.
 
 Synthetic subprocess tests cover native sharing, UI disconnect/reconnect, exact
 archived energy, forced worker loss, interrupted recovery, failed partial starts,
@@ -903,16 +939,45 @@ values. They also pass with address/undefined sanitizers.
 The detector is connected to the shared hardware/synthetic channel consumer,
 archive, imported evidence, reports and live UI.
 Spectra, true-peak estimation, personal-exposure procedures and full
-metrological/reference validation remain pending. The legacy Numeric chart and
-its existing weighting/time semantics are unchanged.
+metrological/reference validation remain pending. Analysis and recording use
+the same corrected frequency-weighting core described below.
+
+### Shared frequency weighting
+
+The shared A/B/C filter uses matched low-frequency poles and two identical
+first-order sections fitted to the analogue high-frequency roll-off. The latter
+match the analogue response at the reference and at 64% and 96% of
+`min(20 kHz, 0.44 * sample rate)`; the final digital response is normalized
+against the analogue curve at 1 kHz for rates of at least 4 kHz. At lower
+rates, an in-band reference at one quarter of the sample rate retains the
+analogue 1 kHz normalization. Filter state and coefficients use double
+precision.
+
+The reference curves use corner frequencies 20.598997, 107.65265, 737.86223
+and 12194.217 Hz (plus 158.489032 Hz for B). See
+[Rimell et al., Design of digital filters for frequency weightings](https://pmc.ncbi.nlm.nih.gov/articles/PMC4331191/).
+Independent reference-tone tests cover A/B/C at multiple frequencies and rates
+from 4 to 192 kHz, plus selected tones at 384 kHz and 1.536 MHz. Their
+tolerances are 0.02 dB at 1 kHz, 0.10 dB below 1 kHz and 0.27 dB at higher
+tested frequencies. A 64-point logarithmic sweep at 13 representative rates
+from 4 kHz through 1.536 MHz also checks all three curves to within 0.25 dB.
+Both tests stop at `min(20 kHz, 0.44 * sample rate)`. Separate C-weighted
+Gaussian-pulse and one-cycle-burst tests compare sample peaks against a high-rate
+analogue reference; partition, reset and analysis/recording consistency are
+also tested. Recording and captured checks reject requested, negotiated and
+imported rates outside 4 kHz–1.536 MHz. This lower limit is not a full-band
+qualification: low sample rates cannot represent frequencies above Nyquist.
+These cases do not establish accuracy near Nyquist, for all transients, or for a
+complete IEC-certified instrument.
+Event times describe filtered samples and are not compensated for filter delay.
 
 ### Recording A/C and configuring comparisons
 
 The existing recorder now retains A/C/Z Leq and sampled peaks, plus A/C
 exponential Fast/Slow endpoints and maxima. Live committed values, reopened
 archives, imported evidence and DE/EN PDF/JSON reports share the archive's
-statistics. Old archives remain readable with missing A/C values explicitly
-unavailable; silence is `"-inf"`, never a substitute for missing data.
+statistics. Unsupported development archive schemas are rejected explicitly;
+silence is `"-inf"`, never a substitute for missing data.
 
 In **New job**, choose **Custom / long-term monitoring** to enter optional
 Leq(A) and sampled-peak(C) thresholds with a required rationale/source.
@@ -921,14 +986,13 @@ The profile and rules are frozen with the job/preparation; create a new job
 for different thresholds. Imported evidence freezes the diagnostic result too,
 so session views and reports use the same result after reopening.
 
-The existing occupational EU profile provides public-source reference
-comparisons, not personal-exposure certification. LAE and LEX,8h use only
-the recorded sample duration; they do not extrapolate a whole shift.
-DIN audience-protection and environmental procedures without supported methods
-remain explicitly not assessable. Missing evidence, discontinuities, clipping
-and unsupported revisions cannot yield an under-limit result.
-Neither these comparisons nor reuse of the OSM filters proves an IEC instrument
-class. Web access and alarms are outside the current implementation scope.
+Custom LAE and LEX,8h metrics use only the recorded sample duration; they do
+not establish personal occupational exposure or extrapolate a whole shift.
+Unsupported environmental and occupational procedures remain not assessable.
+Missing evidence, discontinuities, clipping and unsupported revisions cannot
+yield an under-limit result. These comparisons do not prove an IEC instrument
+class. Event-triggered audio capture exists in the in-progress backend but is
+not yet available through the normal recording workflow.
 
 ### Time-series chunk foundation
 
@@ -939,20 +1003,24 @@ using `QSaveFile` without direct-write fallback; existing chunks are never
 overwritten by the archive API. Encoding, hashing, locking and storage belong on
 the worker/consumer side, never in the realtime audio callback.
 
-New chunks use schema 3 with little-endian fixed-width integers and IEEE-754 binary64 values
+New chunks use schema 9 with little-endian fixed-width integers and IEEE-754 binary64 values
 (Qt data stream version 6.8, double precision):
 
 | Section | Fields | Bytes |
 | --- | --- | --- |
-| Header | `OFMSLTS` plus NUL; uint16 schema 3; uint32 sample rate; float64 Pa/full-scale; session UUID and session-point UUID as 16 RFC-4122 bytes each; uint64 chunk sequence; previous SHA-256 (32 zero bytes for the first chunk); uint32 interval count | 98 |
+| Header | `OFMSLTS` plus NUL; uint16 schema 9; uint32 sample rate; float64 Pa/full-scale; session UUID and session-point UUID as 16 RFC-4122 bytes each; uint64 chunk sequence; previous SHA-256 (32 zero bytes for the first chunk); uint32 interval count | 98 |
 | Interval base | uint64 first sample, sample count, invalid count, clipped count; float64 sum of squared raw full-scale samples and absolute sampled peak; int64 UTC start (ms since Unix epoch), monotonic start (ns); uint32 quality flags | 68 each |
 | Interval Z extension | uint32 availability flags (bit 0 only); float64 Fast mean square, Slow mean square, Fast maximum mean square, Slow maximum mean square, all in squared full-scale units | 36 each |
-| Interval A extension, then C extension | uint32 availability flags (bit 0 only); float64 energy sum, sampled absolute peak, Fast mean square, Slow mean square, Fast maximum mean square, Slow maximum mean square | 52 each per curve |
+| Interval A extension, then C extension | uint32 availability flags (bit 0: weighted values, bit 1: interpolated peak); float64 energy sum, sampled absolute peak, Fast mean square, Slow mean square, Fast maximum mean square, Slow maximum mean square, interpolated peak | 60 each per curve |
+| Short Leq extension | uint32 window seconds, uint32 availability flags (current and maximum), float64 current and historical maximum A-weighted levels | 24 each |
 | Trailer | SHA-256 of header and all interval bytes | 32 |
 
-Each schema-3 interval is 208 bytes (schema 2: 104; schema 1: 68). The detector stores state at the interval's
-exclusive sample end, with maxima over the entire uninterrupted detector segment,
-not just that block. Values are calibration-independent; pressure levels follow
+Each schema-9 interval is 248 bytes. The detector stores time-response
+state at the interval's exclusive sample end, with Fast/Slow maxima over the
+entire uninterrupted detector segment. Interpolated peaks in schema 9 are
+attributed to the subsequent sample that resolves the peak; the interpolated
+vertex can be up to 1.5 samples earlier and may fall in the preceding interval. Values
+are calibration-independent; pressure levels follow
 from the immutable header's Pa/full-scale factor and the 20-micropascal reference.
 Available zero is valid silence (`-infinity` dB). Unavailable responses have flag
 zero and all four fields zero; those zeros must never be displayed as silence.
@@ -960,14 +1028,18 @@ Negative, non-finite, out-of-range or unavailable-but-nonzero states, current
 states greater than their maxima, decreasing segment maxima, and availability
 after a sample gap/invalid sample/device discontinuity are rejected.
 
-Readers continue accepting schema-1 chunks (Z time response unavailable) and
-schema-2 chunks (Z time response retained). Both explicitly lack A/C statistics.
-Recovery can verify mixed schema-1/2/3 hash chains and append schema-3 chunks
-without rewriting existing files. Fixed legacy fixtures verify compatibility.
-Older readers cannot read schema-3 chunks. Neither historical time response nor
-A/C energy is reconstructed from aggregate raw energy/peak totals. A/C display
-requires complete weighted coverage, not just the latest available interval.
-The existing OSM Weighting filter runs once per curve; the same weighted samples
+Short A-Leq records both the current value and the highest fully covered
+window at sample-aligned one-second endpoints. The maximum is tracked inside
+the shared Leq calculation, including endpoints within a single input block;
+the last window is not a substitute for the recorded maximum. Clipped,
+incomplete or otherwise invalid evidence cannot produce a successful assessment.
+
+The reader explicitly rejects other schema versions without modifying their files.
+Development schema 8 used the previous frequency weighting and is not silently
+treated as equivalent; schemas 5/6 also stored cumulative rather than
+interval-local interpolated peaks. A/C display requires complete weighted
+coverage, not just the latest available interval.
+The shared Weighting filter runs once per curve; the same weighted samples
 feed the existing energy accumulator and Fast/Slow meters. ADC clipping counts
 always refer to the unfiltered input; filter overshoot is not ADC clipping.
 
@@ -1027,7 +1099,7 @@ a successful retry processes a new block exactly once. Automatic chunk flushes
 do not reset detector history. These are **in-memory summaries of inputs**, not
 a claim that schema-1 chunks store Fast/Slow values or allow reconstructing them
 from aggregate energy. The consumer now also stores the corresponding
-per-interval detector states/maxima and A/C energy in new schema-3 chunks. Runtime cumulative
+per-interval detector states/maxima and A/C energy in new schema-9 chunks. Runtime cumulative
 energy summaries are not reconstructed automatically when reopening an archive.
 
 Queue gaps, native discontinuities, rejected input and recovered-archive

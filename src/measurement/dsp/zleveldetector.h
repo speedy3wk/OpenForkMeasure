@@ -20,6 +20,8 @@ struct LevelResult
     double slowMaximumSquaredFullScale;
     double sampledPeakFullScale;
     double interpolatedPeakFullScale;
+    // Attributed to the look-ahead sample; its estimated peak may be 1.5 samples earlier.
+    double blockInterpolatedPeakFullScale;
 };
 
 // Shared OSM weighting and sampled pressure; no instrument-class claim.
@@ -35,6 +37,7 @@ public:
     void markDiscontinuity();
     bool setShortLeqWindowMinutes(unsigned int minutes);
     double shortLeqDb() const;
+    double shortLeqMaximumDb() const;
     unsigned int shortLeqWindowMinutes() const;
 
     // Starts a new, zero-initialized analysis segment, not a recovery over a gap.
@@ -53,6 +56,7 @@ private:
     math::Leq m_shortLeq;
     unsigned int m_shortLeqWindowMinutes = 0;
     double m_interpolatedPeakFullScale = 0.0;
+    double m_blockInterpolatedPeakFullScale = 0.0;
     float m_previousPeakSample = 0.0f;
     float m_lastPeakSample = 0.0f;
     unsigned int m_peakHistorySize = 0;

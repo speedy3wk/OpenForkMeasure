@@ -2,6 +2,7 @@
 
 #include "sourcecapture.h"
 #include "blockenergywriter.h"
+#include "eventaudiorecorder.h"
 
 #include <memory>
 #include <QTimeZone>
@@ -28,6 +29,14 @@ struct SourceArchiveStatus
     InputLevelSnapshot committedLevels;
     // Machine observation only; not operator confirmation or normative acceptance.
     std::optional<SourceFieldCheckObservation> fieldCheck;
+    QJsonObject eventAudio;
+};
+
+struct SourceEventAudioRequest
+{
+    QJsonObject profile;
+    QJsonObject location;
+    std::shared_ptr<EventAudioBudget> budget;
 };
 
 // Single consumer thread. Does not open devices, alter a source or own its lifetime.
@@ -39,7 +48,9 @@ public:
                           const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt,
                           unsigned int shortLeqWindowMinutes = 0,
                           bool alignIntervalsToHalfHour = false,
-                          const QTimeZone &timeZone = QTimeZone::systemTimeZone());
+                          const QTimeZone &timeZone = QTimeZone::systemTimeZone(),
+                          const std::optional<SourceEventAudioRequest> &eventAudio = std::nullopt,
+                          bool timeZoneCaptured = true);
     ~SourceArchiveConsumer();
     SourceArchiveConsumer(const SourceArchiveConsumer &) = delete;
     SourceArchiveConsumer &operator=(const SourceArchiveConsumer &) = delete;
@@ -52,12 +63,18 @@ public:
 
 private:
     bool fail(const QString &message);
+    bool bufferRetryBlock();
 
     std::shared_ptr<SourceCapture> m_capture;
     TimeSeriesArchive &m_archive;
     std::unique_ptr<BlockEnergyWriter> m_writer;
+    std::unique_ptr<EventAudioRecorder> m_eventAudio;
     SampleBlock m_retry;
+    SampleBlock m_segment;
+    std::size_t m_retryOffset = 0;
     bool m_hasRetry = false;
+    bool m_eventAudioActive = false;
+    bool m_eventAudioFinished = false;
     bool m_finished = false;
     QString m_error;
 };

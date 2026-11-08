@@ -14,6 +14,7 @@
 #include <algorithm>
 
 #include "measurement/workspace.h"
+#include "measurement/capture/eventaudiorecorder.h"
 #include "measurement/storage/timeseriesarchive.h"
 
 namespace {
@@ -201,7 +202,7 @@ private slots:
                 error = "source changed";
                 return false;
             }
-            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 8}};
+            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 8000}};
             return true;
         });
         int adjustments = 0;
@@ -230,7 +231,8 @@ private slots:
             const auto root = directory.filePath("worker/recordings/" + captureId);
             const auto specification = QJsonObject::fromVariantMap(request.value("points").toList().first().toMap());
             const auto scale = specification.value("pascalsPerFullScale").toDouble();
-            TimeSeriesArchive archive(QDir(root).filePath(pointId), {QUuid(sessionId), QUuid(pointId), 8, scale});
+            constexpr int rate = 8000;
+            TimeSeriesArchive archive(QDir(root).filePath(pointId), {QUuid(sessionId), QUuid(pointId), rate, scale});
             QVERIFY(archive.open());
             SourceArchiveStart start{QUuid(specification.value("sourceId").toString()),
                 specification.value("sourceSnapshot").toObject(), 2, 1, std::nullopt};
@@ -241,9 +243,9 @@ private slots:
             const auto seconds = target && scenario == "too-short" ? 14 : 15;
             for (int second = 0; second < seconds; ++second) {
                 EnergyInterval interval;
-                interval.firstSample = second * 8;
-                interval.sampleCount = 8;
-                interval.sumSquaredFullScale = 0.001 * 8;
+                interval.firstSample = second * rate;
+                interval.sampleCount = rate;
+                interval.sumSquaredFullScale = 0.001 * rate;
                 interval.peakFullScale = std::sqrt(0.001);
                 interval.utcStartMs = began.addSecs(second).toMSecsSinceEpoch();
                 interval.monotonicStartNs = qint64(second) * 1000000000;
@@ -251,11 +253,11 @@ private slots:
                     interval.quality = EnergyInterval::ClockUncertain;
                 const auto aMean = 0.00001 * (target ? std::pow(10.0, 3.5 / 10) : 1.0);
                 const auto cMean = 0.00002 * (target ? std::pow(10.0, -2.0 / 10) : 1.0);
-                interval.a = {true, aMean * 8, std::sqrt(aMean), 0, 0, 0, 0};
-                interval.c = {true, cMean * 8, std::sqrt(cMean), 0, 0, 0, 0};
+                interval.a = {true, aMean * rate, std::sqrt(aMean), 0, 0, 0, 0};
+                interval.c = {true, cMean * rate, std::sqrt(cMean), 0, 0, 0, 0};
                 if (target && scenario == "clipped" && second == 2) {
                     interval.clippedSampleCount = 1;
-                    interval.sumSquaredFullScale = 1.007;
+                    interval.sumSquaredFullScale = 1.0 + 0.001 * (rate - 1);
                     interval.peakFullScale = 1;
                 }
                 if (target && scenario == "unstable" && second == 5) {
@@ -266,7 +268,7 @@ private slots:
             }
             QVERIFY(archive.append(intervals));
             SourceArchiveClosure closure{start.sourceId, start.sourceSnapshot, 2, 1,
-                                        SourceArchiveClosure::Reason::Stopped, quint64(seconds * 8), 0, 0, false};
+                                        SourceArchiveClosure::Reason::Stopped, quint64(seconds * rate), 0, 0, false};
             QVERIFY(archive.finalize(closure));
             QFile file(QDir(root).filePath("session.json"));
             QVERIFY(file.open(QIODevice::WriteOnly));
@@ -615,6 +617,116 @@ private slots:
         QCOMPARE(workspace.sessions().size(), 1);
     }
 
+    void deletingEventAudioChecksOwnershipAndRollsBack_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        for (const auto *name : {"valid", "foreign", "orphan", "rollback"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+#ifdef Q_OS_UNIX
+        QTest::newRow("symbolic-audio") << QString("symbolic");
+#endif
+    }
+
+    void deletingEventAudioChecksOwnershipAndRollsBack()
+    {
+        using namespace soundlevel;
+        QFETCH(QString, scenario);
+        QTemporaryDir directory;
+        const auto database = directory.filePath("workspace.sqlite");
+        Workspace workspace(database);
+        QVERIFY(workspace.initialize());
+        const QVariantList rules{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
+                                            {"comparison", "less-or-equal"}, {"limitDb", 90.0}}};
+        QVERIFY(workspace.createJob("Stage", "custom", rules, "Event threshold"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QVERIFY(workspace.addPoint(jobId, "FOH", sourceId, chain()));
+        QVERIFY(workspace.prepareSession(jobId, "Show", "Operator"));
+        const auto session = workspace.sessions().first().toMap();
+        const auto sessionId = session.value("id").toString();
+        const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
+        const auto root = directory.filePath("recording");
+        const auto pointPath = QDir(root).filePath(pointId);
+        QVERIFY(QDir().mkpath(pointPath));
+        EventAudioRecorder recorder({pointPath, {QUuid(sessionId), QUuid(pointId), 8000, 2.0},
+            QUuid(sourceId), 0, QJsonObject::fromVariantMap(session.value("profile").toMap()), {}},
+            std::make_shared<EventAudioBudget>(1024 * 1024));
+        QVERIFY2(recorder.prepare(), qPrintable(recorder.lastError()));
+        EnergyInterval interval;
+        interval.sampleCount = 100;
+        interval.utcStartMs = QDateTime::currentMSecsSinceEpoch();
+        interval.c.available = true;
+        interval.c.peakFullScale = 0.5;
+        const std::vector<float> samples(100, 0.5f);
+        QVERIFY(recorder.consume(interval, samples.data()));
+        QVERIFY(recorder.finish());
+        const QDir point(pointPath);
+        const auto metadataNames = point.entryList({"event-*.ofmea"}, QDir::Files);
+        const auto audioNames = point.entryList({"event-*.wav"}, QDir::Files);
+        QCOMPARE(metadataNames.size(), 1);
+        QCOMPARE(audioNames.size(), 1);
+        const auto metadataPath = point.filePath(metadataNames.first());
+        const auto audioPath = point.filePath(audioNames.first());
+        QString externalPath;
+        if (scenario == "symbolic") {
+            externalPath = directory.filePath("unrelated.wav");
+            QFile external(externalPath);
+            QVERIFY(external.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+            QCOMPARE(external.write("unrelated"), qint64(9));
+            external.close();
+            QVERIFY(QFile::remove(audioPath));
+            QVERIFY(QFile::link(externalPath, audioPath));
+        }
+        if (scenario == "foreign") {
+            QFile metadata(metadataPath);
+            QVERIFY(metadata.open(QIODevice::ReadOnly));
+            auto object = QJsonDocument::fromJson(metadata.readAll()).object();
+            metadata.close();
+            object["sessionPointId"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            QVERIFY(metadata.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QVERIFY(metadata.write(QJsonDocument(object).toJson()) > 0);
+            metadata.close();
+        }
+        QString orphanPath;
+        if (scenario == "orphan") {
+            orphanPath = point.filePath("event-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".wav");
+            QFile orphan(orphanPath);
+            QVERIFY(orphan.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        }
+        QFile manifest(QDir(root).filePath("session.json"));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        QVERIFY(manifest.write(QJsonDocument(QJsonObject{
+            {"request", QJsonObject{{"sessionId", sessionId}}}}).toJson()) > 0);
+        manifest.close();
+        withDatabase(database, [&](QSqlDatabase &db) {
+            QSqlQuery query(db);
+            query.prepare("INSERT INTO events(job_id,kind,utc,payload) VALUES(?,'session-recording-imported',?,?)");
+            query.addBindValue(jobId);
+            query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+            query.addBindValue(QString::fromUtf8(QJsonDocument(QJsonObject{{"sessionId", sessionId},
+                {"directory", QFileInfo(root).canonicalFilePath()}, {"points", QJsonArray{}}}).toJson()));
+            QVERIFY(query.exec());
+            if (scenario == "rollback")
+                QVERIFY(query.exec("CREATE TRIGGER prevent_event_delete BEFORE DELETE ON sessions "
+                                   "BEGIN SELECT RAISE(ABORT,'test rollback'); END"));
+        });
+        QVERIFY(workspace.reload());
+        QCOMPARE(workspace.deleteSession(sessionId), scenario == "valid");
+        QCOMPARE(QFileInfo::exists(metadataPath), scenario != "valid");
+        QCOMPARE(QFileInfo::exists(audioPath), scenario != "valid");
+        if (scenario != "valid") {
+            QVERIFY(!workspace.lastError().isEmpty());
+            QCOMPARE(workspace.sessions().size(), 1);
+        }
+        if (!orphanPath.isEmpty())
+            QVERIFY(QFileInfo::exists(orphanPath));
+        if (!externalPath.isEmpty()) {
+            QFile external(externalPath);
+            QVERIFY(external.open(QIODevice::ReadOnly));
+            QCOMPARE(external.readAll(), QByteArray("unrelated"));
+        }
+    }
+
     void displayNamesPreserveFrozenPreparationAndRequests()
     {
         QTemporaryDir directory;
@@ -757,7 +869,7 @@ private slots:
                 error = "Source changed";
                 return false;
             }
-            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 8}};
+            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 8000}};
             return true;
         });
         int adjustments = 0;
@@ -775,14 +887,15 @@ private slots:
         const auto writeCheck = [&](const QVariantMap &targetPoint, const QString &targetSession,
                                     const QString &path, double scale) {
             const auto snapshot = QJsonObject::fromVariantMap(targetPoint.value("snapshot").toMap());
-            TimeSeriesArchive archive(path, {QUuid(targetSession), QUuid(targetPoint.value("id").toString()), 8, scale});
+            constexpr int rate = 8000;
+            TimeSeriesArchive archive(path, {QUuid(targetSession), QUuid(targetPoint.value("id").toString()), rate, scale});
             QVERIFY(archive.open());
             SourceArchiveStart start{QUuid(snapshot.value("sourceId").toString()),
                 snapshot.value("chain").toObject().value("sourceSnapshot").toObject(),
                 2, 1, FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0}};
             QVERIFY(archive.recordSourceStart(start));
-            FieldCheckAccumulator accumulator(8, scale, *start.fieldCheck);
-            const std::vector<float> samples(scenario == "no-stability" ? 8 : 24,
+            FieldCheckAccumulator accumulator(rate, scale, *start.fieldCheck);
+            const std::vector<float> samples(scenario == "no-stability" ? rate : 3 * rate,
                                              scenario == "clipped" ? 1.0f : 0.0025f);
             accumulator.addSamples(samples.data(), samples.size());
             const auto energy = accumulator.result().energy;
@@ -853,7 +966,7 @@ private slots:
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
         QCOMPARE(request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(), scale);
         QVERIFY(workspace.prepareAcousticCheck(newPointId, "post", 94, 1, 3).isEmpty());
-        QVERIFY(workspace.prepareAcousticCheck(newPointId, "pre", 94, 1000, 3).isEmpty());
+        QVERIFY(workspace.prepareAcousticCheck(newPointId, "pre", 94, 5000, 3).isEmpty());
         QVERIFY(workspace.prepareAcousticCheck(newPointId, "pre", 94, 1, 301).isEmpty());
         const auto controlPath = directory.filePath("control");
         const auto wrongScalePath = directory.filePath("wrong-scale");
@@ -874,6 +987,80 @@ private slots:
         Workspace reopened(dbPath);
         QVERIFY(reopened.initialize());
         QCOMPARE(reopened.sessions().size(), 2);
+    }
+
+    void unsupportedInputRatesDoNotFreezeOrImportEvidence()
+    {
+        using namespace soundlevel;
+        QTemporaryDir directory;
+        const auto databasePath = directory.filePath("workspace.sqlite");
+        Workspace workspace(databasePath);
+        QVERIFY(workspace.initialize());
+        const auto sessionId = addPreparedSession(workspace);
+        QVERIFY(!sessionId.isEmpty());
+        const auto pointId = workspace.sessions().first().toMap().value("points").toList()
+                                 .first().toMap().value("id").toString();
+        int rate = 3999;
+        workspace.setRecordingSourceResolver([&](const QString &, const QJsonObject &,
+                                                  QJsonObject &binding, QString &) {
+            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", rate}};
+            return true;
+        });
+        const auto eventsBefore = countRows(databasePath, "events");
+        const QVariantMap signal{{"kind", "external-pink-noise"}, {"unchangedConfirmed", true}};
+        for (const auto invalidRate : {3999, 1536001}) {
+            rate = invalidRate;
+            QVERIFY(workspace.prepareAcousticCheck(pointId, "pre", 94, 1000, 3).isEmpty());
+            QVERIFY(workspace.lastError().contains("sample rate"));
+            QVERIFY(workspace.prepareLocationCheck(pointId, "measurement", "FOH", 15, signal).isEmpty());
+            QVERIFY(workspace.lastError().contains("sample rate"));
+            QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true).isEmpty());
+            QVERIFY(workspace.lastError().contains("sample rate"));
+        }
+        QCOMPARE(countRows(databasePath, "events"), eventsBefore);
+        QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "preparing");
+
+        const auto checkPath = directory.filePath("low-rate-check");
+        const auto writeLowRateArchive = [&](const QString &path) {
+            TimeSeriesArchive archive(path, {QUuid(sessionId), QUuid(pointId), 3999, 2.0});
+            QVERIFY(archive.open());
+            EnergyInterval interval;
+            interval.sampleCount = 1;
+            interval.sumSquaredFullScale = 0.25;
+            interval.peakFullScale = 0.5;
+            QVERIFY(archive.append({interval}));
+        };
+        writeLowRateArchive(checkPath);
+        QVERIFY(workspace.inspectCapturedPreCheck(pointId, checkPath).isEmpty());
+        QVERIFY(workspace.lastError().contains("sample rate"));
+
+        rate = 4000;
+        QVERIFY2(!workspace.prepareAcousticCheck(pointId, "pre", 94, 1000, 3).isEmpty(),
+                 qPrintable(workspace.lastError()));
+        QVERIFY2(!workspace.prepareLocationCheck(pointId, "measurement", "FOH", 15, signal).isEmpty(),
+                 qPrintable(workspace.lastError()));
+        const auto request = workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true);
+        QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
+        const auto root = directory.filePath("low-rate-recording");
+        writeLowRateArchive(QDir(root).filePath(pointId));
+        QFile chunk(QDir(root).filePath(pointId + "/00000000000000000000.ofmts"));
+        QVERIFY(chunk.open(QIODevice::ReadOnly));
+        const auto original = chunk.readAll();
+        chunk.close();
+        const auto now = QDateTime::currentDateTimeUtc();
+        QFile manifest(QDir(root).filePath("session.json"));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        const QJsonObject terminal{{"schema", 1}, {"kind", "unvalidated-recording"},
+            {"sessionId", sessionId}, {"request", QJsonObject::fromVariantMap(request)}, {"state", "stopped"},
+            {"startedUtc", now.addSecs(-2).toString(Qt::ISODateWithMs)},
+            {"updatedUtc", now.addSecs(-1).toString(Qt::ISODateWithMs)}};
+        QVERIFY(manifest.write(QJsonDocument(terminal).toJson()) > 0);
+        manifest.close();
+        QVERIFY(!workspace.importRecordedSession(sessionId, root));
+        QVERIFY(workspace.lastError().contains("sample rate"));
+        QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "recording-requested");
+        QVERIFY(chunk.open(QIODevice::ReadOnly));
+        QCOMPARE(chunk.readAll(), original);
     }
 
     void recordingRequestsFreezePreparationWithoutClaimingAcquisition()
@@ -929,6 +1116,38 @@ private slots:
         QVERIFY(reloaded.initialize());
         QCOMPARE(reloaded.recordingRequest(sessionId), request);
         QCOMPARE(reloaded.sessions().last().toMap().value("state").toString(), "recording-requested");
+    }
+
+    void eventAudioRequiresAnOptInBudgetAndSupportedProfile()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        const auto unsupported = addPreparedSession(workspace);
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 8000}};
+            return true;
+        });
+        const auto unsupportedPoint = workspace.sessions().last().toMap().value("points").toList().first().toMap()
+                                          .value("id").toString();
+        QVERIFY(workspace.prepareRecording(unsupported, {{unsupportedPoint, 2.0}}, true, 1, true).isEmpty());
+        QVERIFY(workspace.lastError().contains("supported threshold"));
+        const QVariantList rules{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
+                                            {"comparison", "less-or-equal"}, {"limitDb", 90.0}}};
+        QVERIFY(workspace.createJob("Stage", "custom", rules, "Event threshold"));
+        const auto jobId = workspace.jobs().last().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(), chain()));
+        QVERIFY(workspace.prepareSession(jobId, "Show", "Operator"));
+        const auto session = workspace.sessions().last().toMap();
+        const auto id = session.value("id").toString();
+        const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
+        QVERIFY(workspace.prepareRecording(id, {{pointId, 2.0}}, true, 1, true, 47).isEmpty());
+        const auto request = workspace.prepareRecording(id, {{pointId, 2.0}}, true, 1, true, 2 * 1024 * 1024);
+        QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
+        const auto options = request.value("eventAudio").toMap();
+        QCOMPARE(options.value("enabled").toBool(), true);
+        QCOMPARE(options.value("budgetBytes").toString(), QString("2097152"));
+        QCOMPARE(workspace.recordingRequest(id), request);
     }
 
     void recordingRequestAuditFailureDoesNotFreezePreparation()
@@ -1265,7 +1484,7 @@ private slots:
         withDatabase(path, [](QSqlDatabase &database) {
             QSqlQuery query(database);
             QVERIFY(query.exec("CREATE TABLE jobs (id TEXT, name TEXT, profile TEXT, created_utc TEXT, state TEXT)"));
-            QVERIFY(query.exec("PRAGMA user_version=1"));
+            QVERIFY(query.exec("PRAGMA user_version=4"));
         });
         soundlevel::Workspace workspace(path);
         QVERIFY(!workspace.initialize());
@@ -1492,50 +1711,87 @@ private slots:
         QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "preparing");
     }
 
-    void migratesVersionOneWithoutDiscardingDrafts_data()
+    void obsoleteWorkspaceIsRejectedWithoutChangingFrozenEvidence_data()
     {
         QTest::addColumn<int>("legacyVersion");
         QTest::newRow("version-one") << 1;
         QTest::newRow("version-two") << 2;
+        QTest::newRow("version-three") << 3;
     }
 
-    void migratesVersionOneWithoutDiscardingDrafts()
+    void obsoleteWorkspaceIsRejectedWithoutChangingFrozenEvidence()
     {
         QFETCH(int, legacyVersion);
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
+        QString sessionId;
         {
             soundlevel::Workspace workspace(path);
             QVERIFY(workspace.initialize());
-            QVERIFY(workspace.createJob("Existing draft", "custom"));
-            if (legacyVersion == 2) {
-                const auto jobId = workspace.jobs().first().toMap().value("id").toString();
-                QVERIFY(workspace.addPoint(jobId, "Existing point", QUuid::createUuid().toString(), chain()));
-                QVERIFY(workspace.prepareSession(jobId, "Existing preparation", "Operator"));
-            }
+            sessionId = addPreparedSession(workspace);
+            QVERIFY(!sessionId.isEmpty());
+            const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+            withDatabase(path, [&](QSqlDatabase &database) {
+                QSqlQuery query(database);
+                query.prepare("INSERT INTO events(job_id,kind,utc,payload) VALUES(?,'session-recording-imported',?,?)");
+                query.addBindValue(jobId);
+                query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+                query.addBindValue(QString::fromUtf8(QJsonDocument(QJsonObject{
+                    {"sessionId", sessionId}, {"directory", directory.filePath("missing-archive")},
+                    {"points", QJsonArray{QJsonObject{{"leqADb", 95.0}}}},
+                    {"profileAssessment", QJsonObject{{"status", "compliant"}}}}).toJson(QJsonDocument::Compact)));
+                QVERIFY(query.exec());
+                QVERIFY(query.exec("PRAGMA user_version=" + QString::number(legacyVersion)));
+            });
         }
+        QFile databaseFile(path);
+        QVERIFY(databaseFile.open(QIODevice::ReadOnly));
+        const auto original = databaseFile.readAll();
+        databaseFile.close();
+        {
+            soundlevel::Workspace workspace(path);
+            QVERIFY(!workspace.initialize());
+            QVERIFY(!workspace.ready());
+            QVERIFY(workspace.lastError().contains(QString::number(legacyVersion)));
+            QVERIFY(workspace.lastError().contains("not changed"));
+            QVERIFY(workspace.sessions().isEmpty());
+            QVERIFY(!workspace.reload());
+        }
+        QVERIFY(databaseFile.open(QIODevice::ReadOnly));
+        QCOMPARE(databaseFile.readAll(), original);
+        databaseFile.close();
         withDatabase(path, [&](QSqlDatabase &database) {
-            QSqlQuery query(database);
-            if (legacyVersion == 1) {
-                QVERIFY(query.exec("DROP TABLE field_checks"));
-                QVERIFY(query.exec("DROP TABLE session_points"));
-                QVERIFY(query.exec("DROP TABLE sessions"));
-            }
-            QVERIFY(query.exec("ALTER TABLE jobs DROP COLUMN deleted_utc"));
-            QVERIFY(query.exec("DROP TABLE saved_profiles"));
-            QVERIFY(query.exec("PRAGMA user_version=" + QString::number(legacyVersion)));
-        });
-        soundlevel::Workspace workspace(path);
-        QVERIFY(workspace.initialize());
-        QCOMPARE(workspace.jobs().first().toMap().value("name").toString(), "Existing draft");
-        QCOMPARE(countRows(path, "sessions"), legacyVersion == 1 ? 0 : 1);
-        QCOMPARE(countRows(path, "events"), legacyVersion == 1 ? 1 : 3);
-        withDatabase(path, [](QSqlDatabase &database) {
             QSqlQuery query(database);
             QVERIFY(query.exec("PRAGMA user_version"));
             QVERIFY(query.next());
-            QCOMPARE(query.value(0).toInt(), 3);
+            QCOMPARE(query.value(0).toInt(), legacyVersion);
+            QVERIFY(query.exec("SELECT payload FROM events WHERE kind='session-recording-imported'"));
+            QVERIFY(query.next());
+            QCOMPARE(QJsonDocument::fromJson(query.value(0).toByteArray()).object()
+                         .value("sessionId").toString(), sessionId);
         });
+    }
+
+    void nonemptyUnversionedDatabaseIsRejectedWithoutChanges()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        withDatabase(path, [](QSqlDatabase &database) {
+            QSqlQuery query(database);
+            QVERIFY(query.exec("CREATE TABLE retained (value TEXT)"));
+            QVERIFY(query.exec("INSERT INTO retained VALUES('existing data')"));
+        });
+        QFile databaseFile(path);
+        QVERIFY(databaseFile.open(QIODevice::ReadOnly));
+        const auto original = databaseFile.readAll();
+        databaseFile.close();
+        {
+            soundlevel::Workspace workspace(path);
+            QVERIFY(!workspace.initialize());
+            QVERIFY(workspace.lastError().contains("not empty"));
+        }
+        QVERIFY(databaseFile.open(QIODevice::ReadOnly));
+        QCOMPARE(databaseFile.readAll(), original);
     }
 };
 

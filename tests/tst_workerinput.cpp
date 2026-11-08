@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QLockFile>
 #include <QProcess>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -17,6 +18,7 @@
 #include "measurement/worker/workerserver.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/recordingsession.h"
+#include "measurement/storage/eventaudioarchive.h"
 #include "measurement/storage/timeseriesarchive.h"
 #ifdef Q_OS_MACOS
 #include "audio/client.h"
@@ -108,12 +110,247 @@ QVariantMap recordingSpec(const QString &device = "shared", int count = 1)
             {"operatorName", "Operator"}, {"confirmedUnvalidated", true}, {"points", points}};
 }
 
+QVariantMap eventRecordingSpec(int count, qint64 budget)
+{
+    auto request = recordingSpec("shared", count);
+    auto points = request.value("points").toList();
+    QVariantList preparationPoints;
+    for (auto &value : points) {
+        auto point = value.toMap();
+        point["sampleRate"] = 8000;
+        value = point;
+        preparationPoints.append(QVariantMap{{"id", point.value("id")},
+            {"snapshot", QVariantMap{{"sourceId", point.value("sourceId")},
+                {"chain", QVariantMap{{"sourceSnapshot", point.value("sourceSnapshot")}}}}}});
+    }
+    request["points"] = points;
+    request["shortLeqWindowMinutes"] = 1;
+    request["measurementTimeZone"] = "UTC";
+    request["eventAudio"] = QVariantMap{{"enabled", true}, {"budgetBytes", QString::number(budget)}};
+    const QVariantMap profile{{"id", "custom"}, {"revision", 2}, {"source", "test threshold"},
+        {"assessmentRules", QVariantList{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
+            {"limitDb", -100.0}, {"comparison", "less-or-equal"}}}}};
+    request["preparation"] = QVariantMap{{"id", request.value("sessionId")}, {"points", preparationPoints},
+                                         {"profile", profile}};
+    return request;
+}
+
 } // namespace
 
 class WorkerInputTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void measurementInputRateValidation_data()
+    {
+        QTest::addColumn<int>("requestedRate");
+        QTest::addColumn<int>("actualRate");
+        QTest::addColumn<bool>("started");
+        QTest::addColumn<int>("opened");
+        QTest::newRow("below-requested") << 3999 << 3999 << false << 0;
+        QTest::newRow("above-requested") << 1536001 << 1536001 << false << 0;
+        QTest::newRow("minimum") << 4000 << 4000 << true << 1;
+        QTest::newRow("below-negotiated") << 8000 << 3999 << false << 1;
+        QTest::newRow("above-negotiated") << 8000 << 1536001 << false << 1;
+    }
+
+    void measurementInputRateValidation()
+    {
+        QFETCH(int, requestedRate);
+        QFETCH(int, actualRate);
+        QFETCH(bool, started);
+        QFETCH(int, opened);
+        QTemporaryDir directory;
+        auto request = recordingSpec();
+        auto points = request.value("points").toList();
+        auto point = points.first().toMap();
+        point["sampleRate"] = requestedRate;
+        points[0] = point;
+        request["points"] = points;
+        RecordingSession session(directory.path());
+        int openings = 0;
+        const bool result = session.start(QJsonObject::fromVariantMap(request),
+            [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
+                ++openings;
+                if (!input->open(QIODevice::WriteOnly))
+                    return nullptr;
+                auto actual = format;
+                actual.sampleRate = actualRate;
+                auto *stream = new audio::Stream(actual);
+                connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
+                return stream;
+            });
+        QCOMPARE(result, started);
+        QCOMPARE(openings, opened);
+        if (started) {
+            QVERIFY2(session.stop(), qPrintable(session.lastError()));
+        } else {
+            QVERIFY(session.lastError().contains("sample rate"));
+            QVERIFY(!session.active());
+            if (!opened)
+                QVERIFY(!QFileInfo::exists(directory.filePath(request.value("sessionId").toString())));
+            else
+                QCOMPARE(session.status().value("state").toString(), "failed");
+        }
+    }
+
+    void invalidEventAudioRequestsFailBeforeOpeningInput_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        for (const auto *name : {"disabled-option", "budget", "missing-zone", "changed-source",
+                                 "no-trigger", "field-check"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void invalidEventAudioRequestsFailBeforeOpeningInput()
+    {
+        QFETCH(QString, scenario);
+        auto request = eventRecordingSpec(1, 1024 * 1024);
+        if (scenario == "disabled-option")
+            request["eventAudio"] = QVariantMap{{"enabled", false}, {"budgetBytes", "1048576"}};
+        if (scenario == "budget")
+            request["eventAudio"] = QVariantMap{{"enabled", true}, {"budgetBytes", "47"}};
+        if (scenario == "missing-zone")
+            request.remove("measurementTimeZone");
+        if (scenario == "changed-source") {
+            auto points = request.value("points").toList();
+            auto point = points.first().toMap();
+            point["sourceSnapshot"] = QVariantMap{{"dataChanel", 1}};
+            points[0] = point;
+            request["points"] = points;
+        }
+        if (scenario == "no-trigger") {
+            auto preparation = request.value("preparation").toMap();
+            auto profile = preparation.value("profile").toMap();
+            profile["assessmentRules"] = QVariantList{};
+            preparation["profile"] = profile;
+            request["preparation"] = preparation;
+        }
+        if (scenario == "field-check")
+            request["fieldCheck"] = QVariantMap{
+                {"measurementSessionId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+                {"phase", "pre"}, {"referenceDb", 94.0}, {"nominalFrequencyHz", 1000.0},
+                {"durationSeconds", 3}};
+        QTemporaryDir directory;
+        RecordingSession session(directory.path());
+        int opened = 0;
+        QVERIFY(!session.start(QJsonObject::fromVariantMap(request),
+            [&](const QString &, InputDevice *, const audio::Format &) -> audio::Stream * {
+                ++opened;
+                return nullptr;
+            }));
+        QCOMPARE(opened, 0);
+        QVERIFY(!session.lastError().isEmpty());
+        QVERIFY(!QFileInfo::exists(directory.filePath(request.value("sessionId").toString())));
+    }
+
+    void eventAudioUsesWorkerPointsAndSharedBudget_data()
+    {
+        QTest::addColumn<qint64>("budget");
+        QTest::newRow("shared-capacity") << qint64(1024 * 1024);
+        QTest::newRow("budget-exhausted") << qint64(44 + 100 * sizeof(float));
+    }
+
+    void eventAudioUsesWorkerPointsAndSharedBudget()
+    {
+        QFETCH(qint64, budget);
+        QTemporaryDir directory;
+        const auto request = eventRecordingSpec(2, budget);
+        RecordingSession session(directory.path());
+        QVector<InputDevice *> inputs;
+        QVERIFY2(session.start(QJsonObject::fromVariantMap(request),
+            [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
+                if (!input->open(QIODevice::WriteOnly))
+                    return nullptr;
+                inputs.append(input);
+                auto *stream = new audio::Stream(format);
+                connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
+                return stream;
+            }), qPrintable(session.lastError()));
+        QCOMPARE(inputs.size(), 2);
+        std::vector<float> samples(2000);
+        const auto began = QDateTime::currentMSecsSinceEpoch();
+        for (quint64 block = 0; block < 8; ++block) {
+            for (std::size_t i = 0; i < 1000; ++i) {
+                const auto wave = std::sin(2 * std::acos(-1.0) * (block * 1000 + i) / 8);
+                samples[2 * i] = float(0.5 * wave);
+                samples[2 * i + 1] = float(0.25 * wave);
+            }
+            audio::InputTiming timing;
+            timing.flags = audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
+                           audio::InputTiming::UtcTimeValid;
+            timing.devicePosition = block * 1000;
+            timing.monotonicStartNs = 1000000000 + qint64(block * 1000 * 1000000000ULL / 8000);
+            timing.utcStartMs = began + qint64(block * 1000 * 1000ULL / 8000);
+            for (auto *input : inputs)
+                QCOMPARE(input->writePacket(reinterpret_cast<const char *>(samples.data()),
+                         qint64(samples.size() * sizeof(float)), timing), qint64(samples.size() * sizeof(float)));
+        }
+        QVERIFY2(session.stop(), qPrintable(session.lastError()));
+        QCOMPARE(session.status().value("state").toString(), "stopped");
+        const auto statuses = session.status().value("points").toArray();
+        QCOMPARE(statuses.size(), 2);
+        const auto expectedAudioState = budget > 1024 ? "stopped" : "budget-exhausted";
+        for (const auto &value : statuses) {
+            const auto point = value.toObject();
+            QVERIFY(point.value("inputComplete").toBool());
+            QCOMPARE(point.value("committedFrames").toString(), "8000");
+            QCOMPARE(point.value("eventAudio").toObject().value("state").toString(), expectedAudioState);
+            QCOMPARE(point.value("eventAudio").toObject().value("usedBytes").toString(),
+                     statuses.first().toObject().value("eventAudio").toObject().value("usedBytes").toString());
+        }
+        const auto profile = QJsonObject::fromVariantMap(request.value("preparation").toMap().value("profile").toMap());
+        const auto specs = request.value("points").toList();
+        QVector<EventAudioEvidence> firstClips;
+        QString error;
+        for (int i = 0; i < specs.size(); ++i) {
+            const auto point = specs.at(i).toMap();
+            const EventAudioIdentity identity{QUuid(request.value("sessionId").toString()),
+                QUuid(point.value("id").toString()), QUuid(point.value("sourceId").toString()),
+                quint32(point.value("channel").toInt()), quint32(8000), 2.0, EventAudioArchive::profileDigest(profile)};
+            QVector<EventAudioEvidence> clips;
+            const auto pointPath = QDir(session.status().value("directory").toString()).filePath(point.value("id").toString());
+            QVERIFY2(EventAudioArchive::inspect(QFileInfo(pointPath).canonicalFilePath(), identity, clips, error),
+                     qPrintable(error));
+            if (i == 0) {
+                QCOMPARE(clips.size(), 1);
+                firstClips = clips;
+            } else {
+                QCOMPARE(clips.size(), budget > 1024 ? 1 : 0);
+            }
+        }
+        if (budget <= 1024)
+            return;
+
+        QFile metadata(firstClips.first().metadataPath);
+        QVERIFY(metadata.open(QIODevice::ReadOnly));
+        auto unfinished = QJsonDocument::fromJson(metadata.readAll()).object();
+        metadata.close();
+        unfinished["state"] = "writing";
+        unfinished["samplesSha256"] = QJsonValue::Null;
+        QVERIFY(metadata.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QVERIFY(metadata.write(QJsonDocument(unfinished).toJson()) > 0);
+        metadata.close();
+        QFile manifest(QDir(session.status().value("directory").toString()).filePath("session.json"));
+        QVERIFY(manifest.open(QIODevice::ReadOnly));
+        auto interrupted = QJsonDocument::fromJson(manifest.readAll()).object();
+        manifest.close();
+        interrupted["state"] = "recording";
+        QVERIFY(manifest.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QVERIFY(manifest.write(QJsonDocument(interrupted).toJson()) > 0);
+        manifest.close();
+        QJsonArray recovered;
+        QVERIFY2(RecordingSession::recover(directory.path(), recovered, error), qPrintable(error));
+        QCOMPARE(recovered.size(), 1);
+        QCOMPARE(recovered.first().toObject().value("state").toString(), "interrupted");
+        const auto recoveredAudio = recovered.first().toObject().value("points").toArray().first().toObject()
+                                        .value("eventAudio").toObject();
+        QCOMPARE(recoveredAudio.value("state").toString(), "interrupted");
+        QCOMPARE(recoveredAudio.value("interruptedClips").toInt(), 1);
+        QVERIFY(QFileInfo::exists(firstClips.first().audioPath));
+        QVERIFY(QFileInfo::exists(firstClips.first().metadataPath));
+    }
+
     void locationCaptureStopsBySampleDuration()
     {
         QTemporaryDir directory;
@@ -300,6 +537,49 @@ private slots:
         QVERIFY(!QFileInfo::exists(fixture.directory.filePath("recordings/" + spec.value("sessionId").toString())));
         QVERIFY(worker.shutdownIdleWorker());
         QTRY_COMPARE(fixture.process.state(), QProcess::NotRunning);
+    }
+
+    void guidedChecksExcludePlaybackAcrossProcesses()
+    {
+        Fixture fixture;
+        fixture.start();
+        QVERIFY(fixture.process.waitForStarted());
+        QTRY_VERIFY(fixture.ready());
+        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker.connectToWorker(false);
+        QTRY_COMPARE(worker.connectionState(), QString("ready"));
+        QLockFile playback(WorkerServer::checkPlaybackLockPath(fixture.directory.path()));
+        playback.setStaleLockTime(0);
+        QVERIFY(playback.tryLock(0));
+        const auto makeCheck = []() {
+            auto spec = recordingSpec();
+            spec["fieldCheck"] = QVariantMap{
+                {"measurementSessionId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+                {"phase", "pre"}, {"referenceDb", 94}, {"nominalFrequencyHz", 1000},
+                {"durationSeconds", 3}};
+            return spec;
+        };
+        const auto first = makeCheck();
+        const auto firstId = first.value("sessionId").toString();
+        QVERIFY(worker.startRecording(first));
+        QTRY_VERIFY(worker.recordingFor(firstId).value("lastError").toString().contains("playback"));
+        QVERIFY(!QFileInfo::exists(fixture.directory.filePath("recordings/" + firstId)));
+        playback.unlock();
+        QVERIFY(worker.startRecording(first));
+        QTRY_COMPARE(worker.recordingFor(firstId).value("state").toString(), QString("recording"));
+        QVERIFY(!playback.tryLock(0));
+        const auto second = makeCheck();
+        const auto secondId = second.value("sessionId").toString();
+        QVERIFY(worker.startRecording(second));
+        QTRY_COMPARE(worker.recordingFor(secondId).value("state").toString(), QString("recording"));
+        QVERIFY(worker.stopRecording(firstId));
+        QTRY_COMPARE(worker.recordingFor(firstId).value("state").toString(), QString("stopped"));
+        QVERIFY(!playback.tryLock(0));
+        QVERIFY(worker.stopRecording(secondId));
+        QTRY_COMPARE(worker.recordingFor(secondId).value("state").toString(), QString("stopped"));
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(WorkerServer::checkPlaybackLockPath(fixture.directory.path())), 3000);
+        QVERIFY(playback.tryLock(0));
+        playback.unlock();
     }
 
     void recordingInputFailureDoesNotStopAnotherSession_data()

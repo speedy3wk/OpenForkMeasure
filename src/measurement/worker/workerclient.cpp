@@ -73,6 +73,27 @@ QVariantMap WorkerClient::recordingFor(QString sessionId) const
 }
 bool WorkerClient::recordingMayBeActive() const { return m_recordingMayBeActive; }
 
+bool WorkerClient::guidedCheckMayBeActive() const
+{
+    for (const auto &id : m_startingSessions) {
+        const auto request = recordingFor(id).value("request").toMap();
+        if (request.isEmpty() || request.contains("fieldCheck") || request.contains("locationCheck"))
+            return true;
+    }
+    if (m_state != "ready")
+        return m_recordingMayBeActive || QFileInfo::exists(WorkerServer::keyPath(m_directory));
+    if (!m_statusAge.isValid() || m_statusAge.elapsed() >= 5000)
+        return true;
+    if (!m_status.contains("activeCheckIds"))
+        return m_status.value("activeSessions").toInt() > 0;
+    return !m_status.value("activeCheckIds").toList().isEmpty();
+}
+
+void WorkerClient::setGuidedCheckStartGuard(const GuidedCheckStartGuard &guard)
+{
+    m_guidedCheckStartGuard = guard;
+}
+
 bool WorkerClient::sourceMayBeRecording(const QString &sourceId) const
 {
     if (m_state != "ready")
@@ -210,6 +231,13 @@ bool WorkerClient::recordingCommand(const QString &method, const QJsonObject &ar
             m_status.value("sessionIds").toList().contains(sessionId) ||
             QStringList{"starting", "recording", "persistence-error"}.contains(state))
             return rejectRecording(sessionId, tr("This recording session already has a pending or active start."));
+        const auto request = arguments.value("session").toObject();
+        if ((request.contains("fieldCheck") || request.contains("locationCheck")) && m_guidedCheckStartGuard) {
+            QString error;
+            if (!m_guidedCheckStartGuard(error))
+                return rejectRecording(sessionId, error.isEmpty() ?
+                    tr("Cannot stop event-audio playback before starting the guided check.") : error);
+        }
         m_startingSessions.insert(sessionId);
         m_recordingMayBeActive = true;
         emit statusChanged();
@@ -600,6 +628,23 @@ void WorkerClient::handleReply(const QJsonObject &reply)
                 return;
             }
         }
+        if (result.contains("activeCheckIds")) {
+            const auto checks = result.value("activeCheckIds").toArray();
+            const auto activeIds = result.value("sessionIds").toArray();
+            QSet<QString> known;
+            bool invalid = !result.value("activeCheckIds").isArray() ||
+                           !result.value("sessionIds").isArray() || checks.size() > sessions;
+            for (const auto &value : checks) {
+                const auto id = value.toString();
+                invalid |= QUuid(id).isNull() || QUuid(id).toString(QUuid::WithoutBraces) != id ||
+                           known.contains(id) || !activeIds.contains(id);
+                known.insert(id);
+            }
+            if (invalid) {
+                fail(tr("The worker returned invalid active guided-check identifiers."));
+                return;
+            }
+        }
         m_status = result.toVariantMap();
         m_recordingMayBeActive = sessions > 0 || !m_startingSessions.isEmpty();
         m_lastUpdateUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
@@ -630,6 +675,7 @@ void WorkerClient::handleReply(const QJsonObject &reply)
         if (method == "session-start") {
             m_startingSessions.remove(sessionId);
             m_startedSessions.insert(sessionId);
+            m_statusAge.invalidate();
         }
         if (state == "starting" || state == "recording" || state == "persistence-error") {
             m_recordingMayBeActive = true;

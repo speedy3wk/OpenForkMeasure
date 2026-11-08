@@ -10,10 +10,12 @@ Future standards, logging, automation, OSC, and release documentation belongs he
 
 ## Measurement capability inventory and modernization contracts
 
-This inventory distinguishes shipped functionality from planned backend/UI
-work. Event audio is **not implemented** yet. The retained workflow is one
-job/point/preparation/recording system, including parallel views and Remote;
-event audio will extend it rather than create another measurement application.
+This inventory distinguishes active functionality from work in progress.
+Opt-in event-audio capture, local verification, playback, annotations and
+optional audio export have backend APIs and synthetic tests; they are not yet
+integrated into the normal recording and review UI. The retained workflow is
+one job/point/preparation/recording system, including parallel views and Remote;
+event audio extends it rather than creating another measurement application.
 
 ### Capability ownership and disposition
 
@@ -21,8 +23,8 @@ event audio will extend it rather than create another measurement application.
 | --- | --- | --- | --- |
 | Job creation, profile selection, points, equipment, draft archival | [Workspace](../src/measurement/workspace.cpp), [Preparation](../qml/Measurement/PreparationPane.qml) | Active; retain inline setup. Locations are named job points, not a second location database. | [Workspace tests](../tests/tst_soundlevelworkspace.cpp), [UI tests](../tests/tst_sessionui.cpp) |
 | Individual preparation, rename, cancellation, frozen point/profile snapshots | [Session persistence](../src/measurement/workspace_sessions.cpp), [Sessions](../qml/Measurement/Sessions.qml) | Active; retain independent measurements under a job and immutable evidence. | Workspace / UI tests |
-| Built-in profiles and custom template save/edit/delete | [Assessment](../src/measurement/assessment.cpp), [catalog](../src/measurement/profiles/catalog.json), [Profile library](../qml/Measurement/ProfileLibrary.qml) | Active. Older assessment revisions remain compatibility data, not dead code. Template edits do not rewrite existing preparations. | [Assessment tests](../tests/tst_assessment.cpp), Workspace / UI tests |
-| Custom metric editing and availability | Assessment, [Profile form](../qml/Measurement/ProfileForm.qml) | Incomplete UI: only total A-Leq and sampled C-Peak are editable; other saved rules are preserved. Extend the shared metric contract in Phase B and the same editor in Phase C. | Assessment / UI tests |
+| Built-in profiles and custom template save/edit/delete | [Assessment](../src/measurement/assessment.cpp), [catalog](../src/measurement/profiles/catalog.json), [Profile library](../qml/Measurement/ProfileLibrary.qml) | Active. Template edits do not rewrite existing preparations or their profile snapshots. | [Assessment tests](../tests/tst_assessment.cpp), Workspace / UI tests |
+| Custom metric editing and availability | Assessment, [Profile form](../qml/Measurement/ProfileForm.qml) | Shared backend metric catalog and validation are extended. The UI still edits only total A-Leq and sampled C-Peak; other saved rules are preserved. Extend the same editor in Phase C. | Assessment / UI tests |
 | External pre/post observations and captured archive inspection/import | [Check persistence](../src/measurement/workspace_capturedchecks.cpp), [Captured check](../qml/Measurement/CapturedCheck.qml) | Active; retain explicit distinction between operator documentation and captured evidence. `recordGuidedCheck` has local and Remote callers. | Workspace / UI / [Remote tests](../tests/tst_remote.cpp) |
 | Guided acoustic checks and gain adjustment with repeated pre-check | Check persistence, shared [Calibration](../src/math/calibration.h), Captured check | Active; preserve guarded gain change, rollback and fresh preparation. No automatic equipment certification. | Workspace / [field-check tests](../tests/tst_fieldcheckaccumulator.cpp) / UI tests |
 | A/C location comparison, application and enable/disable | Check persistence, [Measurement source](../src/source/measurement.cpp), [Location check](../qml/Measurement/LocationCheck.qml) | Active; one source correction, applied once. Remove misleading per-location setup action: use New measurement, then its real guided checks. | Workspace / [chart tests](../tests/tst_meterplot.cpp) / UI tests |
@@ -32,9 +34,9 @@ event audio will extend it rather than create another measurement application.
 | Recorded Live, profile preview and independent measurement windows | WorkerClient session subscriptions, Dashboard / [Workspace pane](../qml/Measurement/WorkspacePane.qml) | Active; selected-session freshness and targeted Stop. Display-profile overrides never edit the frozen recording. Closing a view releases its subscription, not capture. | UI / chart / client tests |
 | Finalized archive import, assessment, history and bounded timelines | Recording persistence, [TimeSeriesArchive](../src/measurement/storage/timeseriesarchive.cpp), Assessment, [Timeline](../qml/Measurement/Timeline.qml) | Active; digest verification and explicit coverage/quality. Keep committed Live separate from finalized History. | [Archive tests](../tests/tst_timeseriesarchive.cpp), Workspace / UI tests |
 | Preparation/recorded PDF, JSON and manifest export | [Report persistence](../src/measurement/workspace_reports.cpp), [report renderer](../src/measurement/report/preparationreport.cpp), Sessions | Active; one frozen snapshot/export pipeline. Preserve rollback and archive re-verification; synchronous export is a performance watchpoint. | [Report tests](../tests/tst_preparationreport.cpp), Workspace tests |
-| Measurement/job/archive deletion and recovery | Session persistence, local Sessions / Preparation actions | Active; host-local only, identity/path/lock guards and staged cleanup. Extend the same deletion transaction for future clips. | Workspace / Remote tests |
-| Remote discovery, pairing, roles, commands and multi-session status | [Remote server](../src/remote/server.cpp), [remote client](../src/remote/remoteclient.cpp), shared workspace views | Active; keep persistent trust, explicit revocation, command deduplication and pending/unknown states. No Remote deletion or future clip retrieval/playback. | Remote / client / worker tests |
-| Event-triggered audio, event review and human annotations | Extend BlockEnergyWriter/RecordingSession, archive/workspace/report owners above | Missing capability, Phase B/C work; no second capture, DSP or WAV implementation. | New focused cases in the existing relevant test suites |
+| Measurement/job/archive deletion and recovery | Session persistence, local Sessions / Preparation actions | Active; host-local only, identity/path/lock guards and staged cleanup. The same transaction includes owned event clips and refuses changed or unowned evidence. | Workspace / Remote tests |
+| Remote discovery, pairing, roles, commands and multi-session status | [Remote server](../src/remote/server.cpp), [remote client](../src/remote/remoteclient.cpp), shared workspace views | Active; keep persistent trust, explicit revocation, command deduplication and pending/unknown states. No Remote deletion or clip retrieval/playback. | Remote / client / worker tests |
+| Event-triggered audio, event review and human annotations | [SourceArchiveConsumer](../src/measurement/capture/sourcearchiveconsumer.cpp), [EventAudioArchive](../src/measurement/storage/eventaudioarchive.cpp), [EventAudioPlayer](../src/measurement/eventaudioplayer.cpp), workspace/report owners above | Opt-in capture and local review/export APIs are implemented; normal UI integration and hardware validation remain. No second capture, DSP or WAV implementation. | [Event-audio tests](../tests/tst_eventaudio.cpp), source / worker / UI tests |
 
 The unused standalone connection panel and its artificial two-panel UI harness
 were removed together with their resource entry. Connecting capture remains in
@@ -48,7 +50,7 @@ remove the background recording worker.
 | --- | --- | --- |
 | Recording energy | A/C/Z whole-recording Leq, LAE and eight-hour-normalized contribution | Sample-energy integration with declared pressure scale; no gap filling, shift extrapolation, point summation or personal-exposure claim. |
 | Time response and peak | A/C/Z Fast/Slow and maxima; sampled peak and C parabolic peak estimate | Reuse Weighting/Meter/LevelDetector. Sampled/interpolated estimates are not certified True Peak; lifetime maxima are not current trigger signals. |
-| Short Leq | Sliding A-Leq; selectable 1/5/10/15/30/60/120 minutes | Declare actual coverage. Do not silently reinterpret whole-recording, short-window or maximum values as one another. |
+| Short Leq | Sliding A-Leq; selectable 1/5/10/15/30/60/120 minutes | Complete one-second endpoints supply separate current and recorded-maximum values. Do not silently reinterpret whole-recording, short-window or maximum values as one another. |
 | Audience windows | Clock-aligned 30-minute A/C profile levels, including explicit observed/complete coverage | Existing timezone/UTC provenance and energy grouping; plot bins are not profile windows. An incomplete window is not a completed interval. |
 | Custom rules | A/C/Z Leq, sampled C-Peak, A Fast/Slow/Impulse maxima, LAE, LEX8h are accepted rule keys | Accepted key does not guarantee available input. In particular, Impulse is not supplied by the current recording detector; remain unavailable until correctly implemented. |
 | Observation / analysis | Existing exponential Fast/Slow and sample-energy Leq; other analysis averaging modes also exist | Label signal, time response and window honestly. Source-only observation lacks recording peak/profile-window evidence and is not a report assessment. |
@@ -61,22 +63,38 @@ is separate from gain, FFT calibration and transfer-reference offset; do not
 alter raw archive/audio bytes with it. Only compare surfaces as equal when
 their declared signal chains, windows and correction reference match.
 
+The shared A/B/C weighting uses sample-rate-dependent digital filters normalized
+against the analogue reference at 1 kHz. Independent tone tests and 64-point
+frequency sweeps cover representative rates from 4 kHz to 1.536 MHz, up to
+`min(20 kHz, 0.44 * sample rate)`. Selected C pulses and bursts are compared
+against an independent analogue reference. Measurement recording and captured
+checks reject rates outside 4 kHz–1.536 MHz; low rates necessarily omit signal
+content above Nyquist. Near-Nyquist behavior, hardware, acoustic calibration and
+complete IEC instrument-class performance are not qualified. Peak timestamps
+refer to the filtered samples; filter latency is not corrected.
+
+Development workspaces before schema 4 and time-series archives before schema 9
+are rejected without modifying them. This also prevents old frozen summaries
+from being presented as results from the revised weighting when the original
+archive is missing.
+
 Spectrum, transfer magnitude/phase, impulse/step, coherence/delay, spectrogram,
 stored traces, source combinations, windowing, filters/equalizers and the
 generator remain analysis tools. Derived traces are not physical recording
 inputs. Source UUID/configuration guards must survive deletion/replacement,
 project load and calibration; do not rebind frozen evidence by display name.
-Analysis `resetAverage()` and FFT meter reconfiguration reset observation
-history, not the worker's recorded energy/archive. Preserve deliberate analysis
-resets; any Phase-B change to this boundary needs a cross-surface regression.
+Analysis averaging resets and FFT mode changes preserve live level/Leq history
+and raw capture; only the relevant analysis state is reset. Actual input
+reconfiguration or discontinuity still resets/invalidates level history.
 
-The shared WAV helper currently writes whole-buffer mono Float32 and needs
-bounded streaming and explicit write/commit error handling before clip use.
+The shared WAV helper supports bounded streaming mono Float32, explicit
+write/commit error handling and full header/sample-digest verification.
+Event clips use this helper through the existing archive consumer.
 Impulse import's shift of time zero to the largest sample is intentional and
 must not be reused for timestamped clip review. The existing generator/output
 API is shared infrastructure, not permission to hijack generator settings.
 
-### Event-audio contract for Phase B (not yet shipped)
+### Event-audio backend contract
 
 - Clips are opt-in local additions to active **measurement recording**, not
   continuous ambient recordings or pre/post calibrator/location-check capture.
@@ -85,9 +103,10 @@ API is shared infrastructure, not permission to hijack generator settings.
   sliding A-Leq windows, and completed clock-aligned 30-minute A/C Leq.
   Preserve weighting, source channel, correction reference and comparison
   operator. `less-than` crosses at `>= limit`; `less-or-equal` at `> limit`.
-  Re-arm only after a valid non-exceeding value; invalid input cannot clear an
-  event or satisfy a numerical threshold. Unsupported metrics are rejected,
-  not silently remapped. Additional procedures extend the same catalog.
+  Peak and sliding rules re-arm only after a valid non-exceeding value; invalid
+  input cannot clear an event or satisfy a numerical threshold. Each completed
+  clock window is a separate instantaneous decision. Unsupported metrics are
+  rejected, not silently remapped. Additional procedures extend the same catalog.
 - Extend the sole SourceArchiveConsumer/BlockEnergyWriter drain. A bounded
   mono raw Float32 ring retains **10 seconds** before the trigger; write at the
   native recording sample rate, with **10 seconds** after the last active
@@ -96,9 +115,9 @@ API is shared infrastructure, not permission to hijack generator settings.
   separately identifiable. A still-active event extends the clip and produces
   linked contiguous successors at the duration limit, without copied overlap.
   Startup can provide less pre-roll; report actual coverage.
-- Peak timing uses existing filtered samples with declared interpolation
-  look-ahead; Leq crossings use declared processing-block/window resolution,
-  with exact frame bounds and timestamps. Extend current/per-block outputs,
+- Peak decisions are timestamped at the end of the evaluated block, with
+  `resolutionFrames` and the interpolation look-ahead declared; Leq crossings
+  use declared block/window resolution and exact frame bounds. Extend current/per-block outputs,
   never derive crossings from cumulative maxima or five-second display buckets.
   Sliding triggers require full valid window coverage; fixed triggers evaluate
   at completed interval boundaries. Short clips around long-Leq triggers are
@@ -108,7 +127,11 @@ API is shared infrastructure, not permission to hijack generator settings.
   before post-roll completion remain explicit. Do not synthesize silence over
   missing data or claim a clipped reading is a valid measured peak.
 - Bound allocations and disk work outside the input callback. The default
-  audio budget is **1 GiB per measurement**, configurable before start.
+  audio budget is **1 GiB per measurement**, configurable before start. The
+  current budget counts WAV headers and sample bytes. Event metadata has a
+  separate shared **64 MiB per measurement** limit and a 1 MiB per-clip cap;
+  space for finalization is reserved before each clip is created. Atomic
+  metadata replacement also needs temporary filesystem headroom.
   Keep clips until explicit local deletion; never delete earlier evidence to
   make space. Reserve/check space including metadata and finalize explicitly
   on budget/disk/write failure. Audio failure must be visible separately from
@@ -117,20 +140,25 @@ API is shared infrastructure, not permission to hijack generator settings.
   pressure/correction context, trigger value/window, frame/time bounds, quality,
   coverage and digest. Extend existing versioned schemas, manifests, frozen
   snapshots and recovery. Publish only finalized verified clips; interrupted
-  partial files remain explicitly partial/recoverable. Old recordings have no
-  audio, not empty successful clips. Reject unsupported new requests before
-  starting capture; retain old schema readers.
+  partial files remain explicitly partial/recoverable. Recordings without
+  audio are not empty successful clips. Reject unsupported schemas and requests
+  explicitly without changing existing files.
 - Extend identity-checked local deletion/staging/rollback to clip files and
   metadata. Existing standard PDF/JSON export stays audio-free. An optional
-  **local** evidence export may include verified clips with hashes and event
-  references through the existing export pipeline; no Remote clip API.
+  **local** evidence export can include selected, reverified clips with hashes
+  and event references through the existing export pipeline. Backend APIs are
+  implemented but not yet exposed in the normal UI. Remote snapshots may
+  contain event metadata, but there is no Remote clip download or playback API.
 - Local playback is allowed during measurement **only through an explicitly
   selected, operator-confirmed headphone output**. Output names cannot prove
   physical isolation: never auto-select PA/default output or claim automatic
   feedback prevention. Use separate playback volume and explicit output
   ownership, refuse conflicting output/check operations, and stop playback
   before guided sound checks. Never change measurement gain or generator
-  settings. Hardware/output isolation remains a validation requirement.
+  settings. The current backend permits CoreAudio and WASAPI output; other
+  output backends are blocked, and WASAPI refuses a mismatched opened sample
+  rate rather than resampling. Hardware/output isolation remains a validation
+  requirement.
 - Optional categories plus free text are timestamped, human-authored operator
   assessments, separate from measurements and audio. No automatic attribution
   or claim that applause, a shout or the PA has been proven responsible.
@@ -153,15 +181,21 @@ Each built-in includes its source, scope, operator instructions and limits.
 It is a usable numerical monitoring procedure, not equipment certification or
 automatic confirmation that all event duties have been fulfilled. The C peak
 is the existing interpolated estimate. Unsuitable or missing input is not a
-successful assessment. Partial start/end blocks use observed samples only:
-their comparisons do not establish coverage of unrecorded event time.
+successful assessment. Partial start/end blocks are reference-only and do not
+establish a completed-window limit result or coverage of unrecorded time.
+The profile-level data distinguishes the latest valid complete half-hour from
+the historical maximum, so a new window is not confused with an earlier peak.
+Custom rule definitions may also use these clock windows, the configured
+short-term LAeq and the interpolated C-peak estimate. The available short-term
+windows come from the same Leq catalog used by capture and validation.
+The most recent valid, complete 30-minute A/C windows retain their UTC and
+sample-frame boundaries separately from each metric's historical maximum.
 
 **Procedure & limits...** updates the job for future preparations. Existing sessions
 retain their original profile and point snapshots. Custom thresholds can be
 edited in that dialog; additional saved rules not represented by the two form
-fields are preserved. Built-in procedures are versioned definitions: add a new
-revision rather than editing a released revision, retaining older definitions
-so saved measurements remain evaluable.
+fields are preserved. Built-in procedures are versioned definitions; unsupported
+development revisions are rejected rather than silently reinterpreted.
 
 **Profile library** manages reusable named custom templates. A template's version
 is separate from the measurement procedure revision. Editing or deleting a
@@ -200,8 +234,8 @@ On CoreAudio, native sample host timestamps are correlated with system UTC once
 per input stream. Archives label this as `host-clock-mapped-system-utc`, not an
 independently verified clock. Missing host timestamps or detected wall-clock
 discontinuities invalidate clock-based evidence; restarting the stream establishes
-a new correlation. Archive schema 6 records this provenance and still reads older
-schemas without inventing UTC for historical recordings.
+a new correlation. Current archives record this provenance; unsupported older
+development schemas are rejected without modifying their files.
 
 ### Guided calibrator checks
 
@@ -241,9 +275,14 @@ Charts and tables are derived from the existing finalized energy archives:
 energy-weighted Leq and maximum interpolated C peak, grouped into at least
 10-second overview bins (at most about 720 bins per point). Whole archived
 intervals are retained rather than inventing sample-level precision.
-These overview bins are not normative profile windows. Invalid bins and gaps
-are not connected in charts. Audience-profile charts apply the declared A/C
-corrections once; raw microphone results remain explicitly separate.
+These overview bins are not normative profile windows. The current schema stores
+peaks by the sample at which they are determined: interpolation uses one
+subsequent sample, so the estimated peak can be up to 1.5 samples before its
+decision sample and may belong to the preceding interval.
+Older development archive schemas are rejected explicitly and left unchanged.
+Invalid bins and gaps are not connected in charts. Audience-profile
+charts apply the declared A/C corrections once; raw microphone results remain
+explicitly separate.
 
 Export re-verifies the archive digest chain against the frozen recording before
 including a timeline in the JSON snapshot. A damaged or changed available archive

@@ -77,6 +77,8 @@ QVariantMap Workspace::prepareLocationCheck(const QString &sessionPointId, const
         QString error;
         if (!m_recordingSourceResolver(snapshot.value("sourceId").toString(), source, binding, error))
             return fail(tr("The prepared source cannot be bound: %1").arg(error));
+        if (!validateMeasurementInputRate(binding.value("sampleRate")))
+            return false;
         if (position == "target") {
             const auto baseline = inspectLocationCheck(sessionPointId, baselineId);
             if (baseline.isEmpty())
@@ -633,6 +635,8 @@ QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const
         fail(tr("Cannot inspect captured check: %1").arg(error));
         return {};
     }
+    if (!validateMeasurementInputRate(QJsonValue(double(first.format.sampleRate))))
+        return {};
     if (first.format.sessionId != sessionId || first.format.sessionPointId != QUuid(sessionPointId)) {
         fail(tr("The archive belongs to a different measurement or session point."));
         return {};
