@@ -290,10 +290,16 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
     if (method == "status") {
         QSet<QString> devices;
         QJsonArray active;
+        QJsonArray activeSources;
         for (const auto &entry : m_recordings) {
             if (entry.second->active()) {
                 devices.unite(entry.second->devices());
                 active.append(entry.first);
+                for (const auto &value : entry.second->status().value("points").toArray()) {
+                    const auto sourceId = value.toObject().value("sourceId");
+                    if (!activeSources.contains(sourceId))
+                        activeSources.append(sourceId);
+                }
             }
         }
         for (const auto &entry : std::as_const(m_connections))
@@ -302,7 +308,8 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
         reply(socket, id, {{"instanceId", m_instanceId}, {"startedUtc", m_startedUtc},
                           {"state", active.isEmpty() ? (devices.isEmpty() ? "idle" : "observing") : "recording"},
                           {"captureAvailable", false}, {"sessionRecordingAvailable", bool(m_inputOpener)},
-                          {"activeSessions", int(active.size())}, {"sessionIds", active}, {"activeDevices", int(devices.size())},
+                          {"activeSessions", int(active.size())}, {"sessionIds", active}, {"activeSourceIds", activeSources},
+                          {"activeDevices", int(devices.size())},
                           {"inputBridgeAvailable", bool(m_inputOpener)}});
     } else if (method == "session-start") {
         int active = 0;

@@ -176,6 +176,10 @@ int main(int argc, char *argv[])
                 return false;
             }
             source->setGain(gain);
+            if (!source->configurationError().isEmpty()) {
+                error = source->configurationError();
+                return false;
+            }
             updated = source->toJSON();
             return true;
         });
@@ -183,6 +187,88 @@ int main(int argc, char *argv[])
         QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
             .filePath("soundlevel/worker"),
         QCoreApplication::applicationFilePath(), {"--soundlevel-worker"});
+    const auto configureSource = [&measurementWorker](const Shared::Source &item) {
+        if (const auto source = std::dynamic_pointer_cast<Measurement>(item)) {
+            const auto id = source->uuid().toString(QUuid::WithoutBraces);
+            source->setConfigurationGuard([&measurementWorker, id]() {
+                return measurementWorker.sourceMayBeRecording(id) ?
+                    QObject::tr("This source is recording or its stop is unconfirmed. Stop it before changing calibration or location correction.") :
+                    QString();
+            });
+        }
+    };
+    std::function<void(SourceList *)> configureList;
+    configureList = [&](SourceList *list) {
+        if (list->property("measurementConfigurationGuardRegistered").toBool())
+            return;
+        list->setProperty("measurementConfigurationGuardRegistered", true);
+        const auto configureItem = [&](const Shared::Source &item) {
+            configureSource(item);
+            if (const auto group = std::dynamic_pointer_cast<Source::Group>(item))
+                configureList(group->sourceList());
+        };
+        for (const auto &item : list->items())
+            configureItem(item);
+        QObject::connect(list, &SourceList::postItemAppended, &measurementWorker,
+            [&, configureSource](const Shared::Source &item) {
+                configureSource(item);
+                if (const auto group = std::dynamic_pointer_cast<Source::Group>(item))
+                    configureList(group->sourceList());
+            });
+    };
+    configureList(sourceList.get());
+    const auto signalRevision = std::make_shared<quint64>(0);
+    const auto signalChanged = [signalRevision]() { ++*signalRevision; };
+    QObject::connect(generator.get(), &Generator::typeChanged, &measurementWorker, signalChanged);
+    QObject::connect(generator.get(), &Generator::gainChanged, &measurementWorker, signalChanged);
+    QObject::connect(generator.get(), &Generator::deviceIdChanged, &measurementWorker, signalChanged);
+    QObject::connect(generator.get(), &Generator::channelsChanged, &measurementWorker, signalChanged);
+    QObject::connect(generator.get(), &Generator::enabledChanged, &measurementWorker, signalChanged);
+    QObject::connect(generator.get(), &Generator::evenPolarityChanged, &measurementWorker, signalChanged);
+    measurementWorkspace.setTestSignalReader([generator, signalRevision]() {
+        auto channels = generator->channels().values();
+        std::sort(channels.begin(), channels.end());
+        QVariantList selectedChannels;
+        for (const auto channel : channels)
+            selectedChannels.append(channel);
+        return QVariantMap{{"kind", "internal-pink-noise"}, {"type", generator->getType()},
+            {"enabled", generator->getEnabled()}, {"gainDb", generator->gain()},
+            {"deviceId", generator->deviceId()}, {"channels", selectedChannels},
+            {"evenPolarity", generator->evenPolarity()},
+            {"revision", QString::number(*signalRevision)}};
+    });
+    measurementWorkspace.setSourceActivityGuard([&measurementWorker](const QString &id, QString &error) {
+        if (measurementWorker.sourceMayBeRecording(id)) {
+            error = QObject::tr("This source has an active or unconfirmed capture. Stop it before fitting a calibrator or moving the microphone.");
+            return false;
+        }
+        return true;
+    });
+    measurementWorkspace.setSourceSnapshotReader(
+        [sourceList](const QString &id, QJsonObject &snapshot, QString &error) {
+            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
+            if (!source) {
+                error = QObject::tr("The configured Measurement source is unavailable.");
+                return false;
+            }
+            snapshot = source->toJSON();
+            return true;
+        });
+    measurementWorkspace.setLocationAdjuster(
+        [sourceList](const QString &id, const QJsonObject &expected, const QJsonObject &location,
+                     QJsonObject &updated, QString &error) {
+            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
+            if (!source || source->toJSON() != expected) {
+                error = QObject::tr("The source changed. Repeat preparation and the location comparison.");
+                return false;
+            }
+            if (!source->applyLocationCorrection(location.toVariantMap())) {
+                error = source->configurationError();
+                return false;
+            }
+            updated = source->toJSON();
+            return true;
+        });
     measurementWorkspace.setSessionDeletionGuard([&measurementWorker, &measurementWorkspace](
         const QStringList &ids, QString &error) {
         const auto sessions = measurementWorkspace.sessions();

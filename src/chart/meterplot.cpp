@@ -85,6 +85,7 @@ void MeterPlot::setSource(QUuid sourceId)
             connect(m_source.get(), &Abstract::Source::beforeDestroy, this, &MeterPlot::resetSource, Qt::DirectConnection);
             connect(m_source.get(), &Abstract::Source::nameChanged, this, &MeterPlot::sourceNameChanged);
             connect(m_source.get(), &Abstract::Source::activeChanged, this, &MeterPlot::updateLevelResponse);
+            connect(m_source.get(), &Abstract::Source::splCorrectionChanged, this, &MeterPlot::reset);
             const auto responseIndex = m_source->metaObject()->indexOfProperty("levelResponse");
             if (responseIndex >= 0) {
                 const auto signal = m_source->metaObject()->property(responseIndex).notifySignal();
@@ -194,7 +195,7 @@ QString MeterPlot::indication() const
     const auto live = liveLeq();
     if (live.windowSeconds <= 0 || std::isnan(live.windowDb))
         return "unknown";
-    switch (live.budget(threshold() - SPL_OFFSET)) {
+    switch (live.budget(threshold() - SPL_OFFSET - m_source->splCorrection(curve()))) {
     case math::Leq::LiveValue::Safe: return "green";
     case math::Leq::LiveValue::Reduce: return "yellow";
     case math::Leq::LiveValue::Exhausted: return "red";
@@ -215,7 +216,7 @@ QString MeterPlot::previewText() const
     const auto start = QDateTime::fromMSecsSinceEpoch(live.windowStartUtcMs).toLocalTime().toString("HH:mm");
     const auto end = QDateTime::fromMSecsSinceEpoch(live.windowEndUtcMs).toLocalTime().toString("HH:mm");
     QString advice;
-    switch (live.budget(threshold() - SPL_OFFSET)) {
+    switch (live.budget(threshold() - SPL_OFFSET - m_source->splCorrection(curve()))) {
     case math::Leq::LiveValue::Safe: advice = tr("Below forecast limit"); break;
     case math::Leq::LiveValue::Reduce: advice = tr("Reduce level"); break;
     case math::Leq::LiveValue::Exhausted: advice = tr("Energy budget exhausted"); break;
@@ -223,7 +224,7 @@ QString MeterPlot::previewText() const
     }
     return tr("%1-%2 forecast: %3 dB(A)\n%4 (limit %5 dB)")
         .arg(start, end)
-        .arg(live.projectedEndDb + SPL_OFFSET, 0, 'f', 1)
+        .arg(live.projectedEndDb + SPL_OFFSET + m_source->splCorrection(curve()), 0, 'f', 1)
         .arg(advice).arg(threshold(), 0, 'f', 1);
 }
 
@@ -242,19 +243,19 @@ QString MeterPlot::dBValue() const
     float level = 0;
     switch (m_type) {
     case RMS:
-        level = (mode() == SPL ? SPL_OFFSET : 0 ) + m_source->level(curve(), time());
+        level = (mode() == SPL ? SPL_OFFSET + m_source->splCorrection(curve()) : 0 ) + m_source->level(curve(), time());
         break;
     case Peak:
-        level = (mode() == SPL ? SPL_OFFSET : 0 ) + m_source->peak(curve(), time());
+        level = (mode() == SPL ? SPL_OFFSET + m_source->splCorrection(curve()) : 0 ) + m_source->peak(curve(), time());
         break;
     case Crest:
         level = m_source->peak(curve(), time()) - m_source->level(curve(), time());
         break;
     case Leq:
-        level = m_source->currentLeq(curve(), timeName(), m_leq).db + SPL_OFFSET;
+        level = m_source->currentLeq(curve(), timeName(), m_leq).db + SPL_OFFSET + m_source->splCorrection(curve());
         break;
     case LeqRaster:
-        level = sampleEnergyLeq() ? liveLeq().windowDb + SPL_OFFSET :
+        level = sampleEnergyLeq() ? liveLeq().windowDb + SPL_OFFSET + m_source->splCorrection(curve()) :
                                    std::numeric_limits<float>::quiet_NaN();
         break;
     case Gain:

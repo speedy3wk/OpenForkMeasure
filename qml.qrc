@@ -22,6 +22,8 @@
         <file alias="Measurement/Timeline.qml">qml/Measurement/Timeline.qml</file>
         <file alias="Measurement/Sessions.qml">qml/Measurement/Sessions.qml</file>
         <file alias="Measurement/CapturedCheck.qml">qml/Measurement/CapturedCheck.qml</file>
+        <file alias="Measurement/InlineEditor.qml">qml/Measurement/InlineEditor.qml</file>
+        <file alias="Measurement/LocationCheck.qml">qml/Measurement/LocationCheck.qml</file>
         <file alias="Measurement/PreparationReport.qml">qml/Measurement/PreparationReport.qml</file>
         <file alias="Measurement/Recording.qml">qml/Measurement/Recording.qml</file>
         <file alias="Measurement/LiveLevels.qml">qml/Measurement/LiveLevels.qml</file>

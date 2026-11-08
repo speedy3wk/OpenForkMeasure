@@ -56,6 +56,7 @@ QJsonArray profileCatalog();
 // Empty means the supported profile schema and saved rules are valid.
 QString validateProfile(const QJsonObject &profile);
 QString validateAudienceLocation(const QJsonObject &location);
+QString correctionCurve(const QString &metric);
 QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points);
 QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bool current);
 

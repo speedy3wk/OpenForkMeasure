@@ -79,6 +79,261 @@ class SoundLevelWorkspaceTest : public QObject
     Q_OBJECT
 
 private slots:
+    void guidedCalibrationDocumentation_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        for (const auto *name : {"valid", "request-changed", "clock-invalid"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void guidedCalibrationDocumentation()
+    {
+        using namespace soundlevel;
+        QFETCH(QString, scenario);
+        QTemporaryDir directory;
+        const auto databasePath = directory.filePath("workspace.sqlite");
+        Workspace workspace(databasePath);
+        QVERIFY(workspace.initialize());
+        const auto sessionId = addPreparedSession(workspace);
+        withDatabase(databasePath, [&](QSqlDatabase &db) {
+            QSqlQuery query(db);
+            query.prepare("UPDATE sessions SET created_utc=? WHERE id=?");
+            query.addBindValue(QDateTime::currentDateTimeUtc().addSecs(-30).toString(Qt::ISODateWithMs));
+            query.addBindValue(sessionId);
+            QVERIFY(query.exec());
+        });
+        QVERIFY(workspace.reload());
+        const auto pointId = workspace.sessions().first().toMap().value("points").toList().first().toMap().value("id").toString();
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 8000}};
+            return true;
+        });
+        const auto request = workspace.prepareAcousticCheck(pointId, "pre", 94, 1000, 5);
+        QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
+        const auto captureId = request.value("sessionId").toString();
+        const auto root = directory.filePath("worker/recordings/" + captureId);
+        const auto path = QDir(root).filePath(pointId);
+        const auto spec = QJsonObject::fromVariantMap(request.value("points").toList().first().toMap());
+        const auto scale = spec.value("pascalsPerFullScale").toDouble();
+        const auto began = QDateTime::currentDateTimeUtc().addSecs(-10);
+        {
+            TimeSeriesArchive archive(path, {QUuid(sessionId), QUuid(pointId), 8000, scale});
+            QVERIFY(archive.open());
+            const FieldCheckConfiguration configuration{FieldCheckConfiguration::Phase::Pre, 94, 1000};
+            SourceArchiveStart start{QUuid(spec.value("sourceId").toString()), spec.value("sourceSnapshot").toObject(),
+                                     2, 1, configuration};
+            QVERIFY(archive.recordSourceStart(start));
+            const std::vector<float> samples(40000, 0.005f);
+            EnergyAccumulator energy(8000, scale);
+            energy.addSamples(samples.data(), samples.size());
+            EnergyInterval interval;
+            interval.sampleCount = samples.size();
+            interval.sumSquaredFullScale = energy.result().sumSquaredFullScale;
+            interval.peakFullScale = energy.result().peakFullScale;
+            interval.utcStartMs = began.toMSecsSinceEpoch();
+            QVERIFY(archive.append({interval}));
+            FieldCheckAccumulator check(8000, scale, configuration);
+            check.addSamples(samples.data(), samples.size());
+            QVERIFY(archive.finalize({start.sourceId, start.sourceSnapshot, 2, 1,
+                SourceArchiveClosure::Reason::Stopped, 40000, 0, 0, false}));
+            QVERIFY(archive.recordFieldCheck(check.result()));
+        }
+        auto capturedRequest = QJsonObject::fromVariantMap(request);
+        if (scenario == "request-changed")
+            capturedRequest["operatorName"] = "someone else";
+        QFile manifest(QDir(root).filePath("session.json"));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        const QJsonObject status{{"schema", 1}, {"kind", "unvalidated-recording"},
+            {"sessionId", captureId}, {"request", capturedRequest}, {"state", "stopped"},
+            {"startedUtc", scenario == "clock-invalid" ? "not-a-clock" : began.toString(Qt::ISODateWithMs)},
+            {"updatedUtc", began.addSecs(5).toString(Qt::ISODateWithMs)}};
+        QVERIFY(manifest.write(QJsonDocument(status).toJson()) > 0);
+        manifest.close();
+        const auto preview = workspace.inspectCapturedPreCheck(pointId, path);
+        QVERIFY2(preview.contains("digest"), qPrintable(workspace.lastError()));
+        const auto saved = workspace.recordGuidedCheck(pointId, path, preview.value("digest").toString(), false);
+        QCOMPARE(saved, scenario == "valid");
+        if (saved) {
+            const auto documented = workspace.sessions().first().toMap().value("points").toList().first().toMap()
+                .value("checks").toList().first().toMap().value("observation").toMap();
+            QCOMPARE(documented.value("observedUtc").toString(), began.toString(Qt::ISODateWithMs));
+            QCOMPARE(documented.value("timeProvenance").toString(), "worker-system-clock-not-independent-clock-validation");
+            QCOMPARE(documented.value("operatorName").toString(), "Test operator");
+            QCOMPARE(documented.value("calibrator").toString(), chain().value("calibrator").toString());
+        } else {
+            QVERIFY(!workspace.lastError().isEmpty());
+        }
+    }
+
+    void guidedLocationCorrection_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        for (const auto *name : {"valid", "clipped", "unstable", "signal-changed", "source-changed",
+                                 "generator-changed", "too-short", "clock-uncertain", "overlapping", "audit-failure"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void guidedLocationCorrection()
+    {
+        using namespace soundlevel;
+        QFETCH(QString, scenario);
+        QTemporaryDir directory;
+        const auto databasePath = directory.filePath("workspace.sqlite");
+        Workspace workspace(databasePath);
+        QVERIFY(workspace.initialize());
+        const auto sessionId = addPreparedSession(workspace);
+        QVERIFY(!sessionId.isEmpty());
+        withDatabase(databasePath, [&](QSqlDatabase &db) {
+            QSqlQuery query(db);
+            query.prepare("UPDATE sessions SET created_utc=? WHERE id=?");
+            query.addBindValue(QDateTime::currentDateTimeUtc().addSecs(-90).toString(Qt::ISODateWithMs));
+            query.addBindValue(sessionId);
+            QVERIFY(query.exec());
+        });
+        QVERIFY(workspace.reload());
+        const auto original = workspace.sessions().first().toMap();
+        const auto point = original.value("points").toList().first().toMap();
+        const auto pointId = point.value("id").toString();
+        auto source = QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap());
+        const auto originalSource = source;
+        workspace.setRecordingSourceResolver([&](const QString &, const QJsonObject &expected, QJsonObject &binding, QString &error) {
+            if (expected != source) {
+                error = "source changed";
+                return false;
+            }
+            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 8}};
+            return true;
+        });
+        int adjustments = 0;
+        workspace.setLocationAdjuster([&](const QString &, const QJsonObject &expected, const QJsonObject &location,
+                                          QJsonObject &updated, QString &error) {
+            if (expected != source) {
+                error = "source changed";
+                return false;
+            }
+            ++adjustments;
+            if (location.isEmpty())
+                source.remove("locationCorrection");
+            else
+                source["locationCorrection"] = location;
+            updated = source;
+            return true;
+        });
+        auto signal = QVariantMap{{"kind", "external-pink-noise"}, {"unchangedConfirmed", true}};
+        QVariantMap internalSignal{{"kind", "internal-pink-noise"}, {"type", 0}, {"enabled", true},
+            {"gainDb", -40}, {"channels", QVariantList{0}}, {"revision", "0"}};
+        workspace.setTestSignalReader([&]() { return internalSignal; });
+        if (scenario == "generator-changed")
+            signal = {{"kind", "internal-pink-noise"}};
+        const auto writeCapture = [&](const QVariantMap &request, bool target) {
+            const auto captureId = request.value("sessionId").toString();
+            const auto root = directory.filePath("worker/recordings/" + captureId);
+            const auto specification = QJsonObject::fromVariantMap(request.value("points").toList().first().toMap());
+            const auto scale = specification.value("pascalsPerFullScale").toDouble();
+            TimeSeriesArchive archive(QDir(root).filePath(pointId), {QUuid(sessionId), QUuid(pointId), 8, scale});
+            QVERIFY(archive.open());
+            SourceArchiveStart start{QUuid(specification.value("sourceId").toString()),
+                specification.value("sourceSnapshot").toObject(), 2, 1, std::nullopt};
+            QVERIFY(archive.recordSourceStart(start));
+            QVector<EnergyInterval> intervals;
+            const auto began = QDateTime::currentDateTimeUtc().addSecs(target ?
+                scenario == "overlapping" ? -59 : -30 : -60);
+            const auto seconds = target && scenario == "too-short" ? 14 : 15;
+            for (int second = 0; second < seconds; ++second) {
+                EnergyInterval interval;
+                interval.firstSample = second * 8;
+                interval.sampleCount = 8;
+                interval.sumSquaredFullScale = 0.001 * 8;
+                interval.peakFullScale = std::sqrt(0.001);
+                interval.utcStartMs = began.addSecs(second).toMSecsSinceEpoch();
+                interval.monotonicStartNs = qint64(second) * 1000000000;
+                if (target && scenario == "clock-uncertain" && second == 2)
+                    interval.quality = EnergyInterval::ClockUncertain;
+                const auto aMean = 0.00001 * (target ? std::pow(10.0, 3.5 / 10) : 1.0);
+                const auto cMean = 0.00002 * (target ? std::pow(10.0, -2.0 / 10) : 1.0);
+                interval.a = {true, aMean * 8, std::sqrt(aMean), 0, 0, 0, 0};
+                interval.c = {true, cMean * 8, std::sqrt(cMean), 0, 0, 0, 0};
+                if (target && scenario == "clipped" && second == 2) {
+                    interval.clippedSampleCount = 1;
+                    interval.sumSquaredFullScale = 1.007;
+                    interval.peakFullScale = 1;
+                }
+                if (target && scenario == "unstable" && second == 5) {
+                    interval.a.sumSquaredFullScale *= 2;
+                    interval.a.peakFullScale *= std::sqrt(2.0);
+                }
+                intervals.append(interval);
+            }
+            QVERIFY(archive.append(intervals));
+            SourceArchiveClosure closure{start.sourceId, start.sourceSnapshot, 2, 1,
+                                        SourceArchiveClosure::Reason::Stopped, quint64(seconds * 8), 0, 0, false};
+            QVERIFY(archive.finalize(closure));
+            QFile file(QDir(root).filePath("session.json"));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            const QJsonObject manifest{{"schema", 1}, {"kind", "unvalidated-recording"},
+                {"sessionId", captureId}, {"request", QJsonObject::fromVariantMap(request)},
+                {"state", "stopped"}, {"startedUtc", began.toString(Qt::ISODateWithMs)},
+                {"updatedUtc", began.addSecs(15).toString(Qt::ISODateWithMs)}};
+            QVERIFY(file.write(QJsonDocument(manifest).toJson()) > 0);
+        };
+        const auto baseline = workspace.prepareLocationCheck(pointId, "measurement", "FOH", 15, signal);
+        QVERIFY2(!baseline.isEmpty(), qPrintable(workspace.lastError()));
+        writeCapture(baseline, false);
+        auto changedSignal = signal;
+        changedSignal["gain"] = -20;
+        if (scenario == "signal-changed") {
+            QVERIFY(workspace.prepareLocationCheck(pointId, "target", "Front row", 15, changedSignal,
+                baseline.value("sessionId").toString()).isEmpty());
+            QCOMPARE(source, originalSource);
+            return;
+        }
+        const auto target = workspace.prepareLocationCheck(pointId, "target", "Front row", 15, signal,
+                                                           baseline.value("sessionId").toString());
+        QVERIFY2(!target.isEmpty(), qPrintable(workspace.lastError()));
+        writeCapture(target, true);
+        if (scenario == "generator-changed")
+            internalSignal["revision"] = "1";
+        if (scenario == "source-changed")
+            source["gain"] = 1;
+        if (scenario == "audit-failure")
+            withDatabase(databasePath, [](QSqlDatabase &db) {
+                QSqlQuery query(db);
+                QVERIFY(query.exec("CREATE TRIGGER reject_location BEFORE INSERT ON events "
+                                   "WHEN NEW.kind='location-correction-applied' BEGIN SELECT RAISE(FAIL,'fixture'); END"));
+            });
+        const auto replacement = workspace.applyCapturedLocation(pointId, baseline.value("sessionId").toString(),
+                                                                  target.value("sessionId").toString(), true);
+        if (scenario != "valid") {
+            QVERIFY(replacement.isEmpty());
+            QVERIFY(!workspace.lastError().isEmpty());
+            QCOMPARE(workspace.sessions().first().toMap(), original);
+            if (scenario != "source-changed")
+                QCOMPARE(source, originalSource);
+            if (scenario == "audit-failure")
+                QCOMPARE(adjustments, 2);
+            return;
+        }
+        QVERIFY2(!replacement.isEmpty(), qPrintable(workspace.lastError()));
+        const auto location = source.value("locationCorrection").toObject();
+        QVERIFY(std::abs(location.value("correctionADb").toDouble() - 3.5) < 1e-10);
+        QVERIFY(std::abs(location.value("correctionCDb").toDouble() + 2.0) < 1e-10);
+        QCOMPARE(source.value("gain"), originalSource.value("gain"));
+        QCOMPARE(workspace.sessions().first().toMap().value("points"), original.value("points"));
+        const auto frozen = replacement.value("points").toList();
+        const auto replacementPoint = frozen.first().toMap().value("id").toString();
+        QVERIFY(workspace.prepareRecording(replacement.value("id").toString(),
+            {{replacementPoint, 200.0}}, 1, true).isEmpty());
+        QVERIFY(workspace.lastError().contains("shared source correction"));
+        const auto disabled = workspace.setLocationEnabled(replacementPoint, false);
+        QVERIFY2(!disabled.isEmpty(), qPrintable(workspace.lastError()));
+        QCOMPARE(source.value("locationCorrection").toObject().value("correctionADb").toDouble(), 3.5);
+        QVERIFY(!source.value("locationCorrection").toObject().value("enabled").toBool());
+        const auto inactive = disabled.value("points").toList().first().toMap().value("snapshot").toMap()
+            .value("chain").toMap().value("audienceLocation").toMap();
+        QCOMPARE(inactive.value("correctionADb").toDouble(), 0.0);
+        QCOMPARE(workspace.sessions().at(1).toMap().value("points").toList(), frozen);
+    }
+
     void savedProfilesRemainIndependentOfMeasurements()
     {
         QTemporaryDir directory;

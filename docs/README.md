@@ -43,13 +43,27 @@ template updates only the job's future preparations. Built-in procedures remain
 read-only. Recording without thresholds is supported by leaving both limits and
 their rationale empty. Libraries belong to the measurement host's Workspace.
 
-Audience procedures require microphone and audience reference locations.
-Direct measurement uses the same location and zero correction. Otherwise,
-document separate A/C reference locations, signed corrections
-(`audience level - microphone level`) and their measurement reference.
-Corrections affect profile comparisons exactly once; archived microphone
-samples and raw level tiles are unchanged. Changes to locations affect future
-preparations only.
+Jobs, microphone locations and measurement preparations are created in place,
+without modal creation dialogs. A location has one name; equipment identification
+is reused from existing points on the same source when available.
+
+**Determine location correction** guides two 20-second A/C measurements:
+monitoring location, then target location, with unchanged broadband pink noise
+and PA/input gains. Noise must be started explicitly; the existing generator can
+be controlled in place. Its settings/revision are checked between captures.
+For external PA noise, unchanged settings are an operator confirmation, not an
+automatically verified signal match. Incomplete, clipped or unstable captures
+are rejected. Return the microphone to its monitoring location before applying.
+Signed corrections are `target level - monitoring level`, separately for A/C.
+
+The correction is a separate shared Measurement source setting, not the
+reference-channel **Offset** used for transfer functions. It affects A/C SPL
+meters, level plots and profile comparisons exactly once, but not dBFS, transfer
+plots or archived raw microphone samples. **Use measured location correction**
+enables/disables the measured correction without entering offsets manually.
+Each recording freezes its settings; earlier measurements stay unchanged.
+Applying or toggling correction creates a fresh preparation and requires its
+own calibration checks.
 
 Live and imported profile comparisons use the existing shared recording/archive
 pipeline, including the same local-clock half-hour energy calculations. Missing
@@ -65,15 +79,25 @@ schemas without inventing UTC for historical recordings.
 ### Guided calibrator checks
 
 Use **Guided calibration / pre-check** before recording and **Guided post-check**
-after archive review. Fit and switch on the documented calibrator, enter its
-reference level/frequency and start the timed capture. The existing capture
-pipeline measures level and stability, stops automatically and opens the result
-for documentation. Archive import is an explicit alternative; manual external
+after archive review. The same inline assistant is available from Analysis
+Measurement settings. Stop PA noise, fit and switch on the documented calibrator,
+select its known reference (94/114 dB or another specified reference) and start
+the timed capture. Reference level/frequency cannot be inferred from amplitude;
+an applied calibration retains the selected reference for subsequent checks.
+The existing pipeline measures level and stability and stops automatically.
+Operator/equipment identification is taken from the preparation and capture time
+from the worker, not re-entered in a dialog. Worker time is not independent clock
+verification, and the nominal calibrator frequency is not a measured frequency.
+Archive import retains explicit external documentation; manual external
 instrument declarations are collapsed separately in the measurement history.
 
 A saved pre-check can propose an adjustment of the existing Measurement source
-gain through **Apply gain and repeat pre-check**. This requires confirmation and
-a fresh preparation/control check; prior observations are retained. Post-checks
+gain through **Apply calibration and measure again**. Stable captures (range at
+most 0.5 dB) are required. This applies source gain and starts a repeated check on
+a fresh preparation; prior observations are retained. Set location correction
+before the final pre-check, since applying it creates a new preparation.
+Sources with active or unconfirmed captures cannot be calibrated or moved for
+comparison; unrelated stages can continue recording. Post-checks
 do not change gain. Captured observations are not automatically accepted as a
 calibration pass or an equipment certification.
 

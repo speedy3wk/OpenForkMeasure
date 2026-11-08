@@ -125,6 +125,15 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
     QSet<QString> ids;
     std::optional<FieldCheckConfiguration> fieldCheck;
     auto archiveSessionId = id;
+    if (request.contains("locationCheck")) {
+        const auto check = request.value("locationCheck").toObject();
+        archiveSessionId = check.value("measurementSessionId").toString();
+        const auto duration = check.value("durationSeconds").toInt();
+        if (request.contains("fieldCheck") || !canonicalId(archiveSessionId) || points.size() != 1 ||
+            duration < 15 || duration > 120 || check.value("durationSeconds") != QJsonValue(duration) ||
+            (check.value("position") != "measurement" && check.value("position") != "target"))
+            return fail(tr("A location comparison requires one point, an identified position and 15-120 whole seconds."));
+    }
     if (request.contains("fieldCheck")) {
         const auto check = request.value("fieldCheck").toObject();
         const auto phase = check.value("phase").toString();
@@ -299,8 +308,10 @@ void RecordingSession::drain()
             m_error = error;
         else
             m_error = error + "\n" + m_error;
-    } else if (m_manifest.contains("fieldCheck")) {
-        const auto seconds = m_manifest.value("fieldCheck").toObject().value("durationSeconds").toInt();
+    } else if (m_manifest.contains("fieldCheck") || m_manifest.value("request").toObject().contains("locationCheck")) {
+        const auto seconds = m_manifest.contains("fieldCheck") ?
+            m_manifest.value("fieldCheck").toObject().value("durationSeconds").toInt() :
+            m_manifest.value("request").toObject().value("locationCheck").toObject().value("durationSeconds").toInt();
         const auto &point = m_points.front();
         if (point->capture->statistics().nextFrame >= quint64(seconds) * point->archive->format().sampleRate)
             stop();
@@ -364,6 +375,8 @@ QJsonObject RecordingSession::pointStatus() const
             return std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
         };
         QJsonObject observation{{"id", point->id}, {"device", point->device},
+            {"sourceId", m_manifest.value("request").toObject().value("points").toArray()
+                .at(points.size()).toObject().value("sourceId")},
             {"sampleRate", int(point->archive->format().sampleRate)},
             {"timeResponse", "exponential"},
             {"pascalsPerFullScale", point->archive->format().pascalsPerFullScale},

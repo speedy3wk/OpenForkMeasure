@@ -920,7 +920,9 @@ private slots:
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
             {{"microphone", "Test mic"}, {"interface", "Test interface"},
-             {"calibrator", "Test calibrator"}, {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+             {"calibrator", "Test calibrator"}, {"sourceSnapshot", QVariantMap{{"gain", 0}}},
+             {"audienceLocation", QVariantMap{{"measurementLocation", "FOH"}, {"referenceLocationA", "FOH"},
+                 {"referenceLocationC", "FOH"}, {"method", "direct"}, {"correctionADb", 0}, {"correctionCDb", 0}}}}));
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
@@ -967,51 +969,22 @@ private slots:
         QTRY_VERIFY(findVisual(window->contentItem(), "editAudienceLocations", true));
         auto *locations = findVisual(window->contentItem(), "editAudienceLocations", true);
         QVERIFY(QMetaObject::invokeMethod(locations, "clicked"));
-        QTRY_VERIFY(find("audiencePointDialog")->property("visible").toBool());
-        QVERIFY(!find("saveAudienceLocations")->property("enabled").toBool());
-        QVERIFY(find("audienceMicrophoneLocation")->setProperty("text", "Audience front"));
-        QTRY_VERIFY(find("saveAudienceLocations")->property("enabled").toBool());
-        QVERIFY(QMetaObject::invokeMethod(find("saveAudienceLocations"), "clicked"));
-        QTRY_VERIFY(!find("audiencePointDialog")->property("visible").toBool());
-        const auto location = [&] {
-            return workspace.jobs().first().toMap().value("points").toList().first().toMap()
-                .value("chain").toMap().value("audienceLocation").toMap();
-        };
-        QCOMPARE(location().value("referenceLocationA").toString(), "Audience front");
-        QCOMPARE(location().value("referenceLocationC").toString(), "Audience front");
-        QCOMPARE(location().value("correctionADb").toDouble(), 0.0);
-        locations = findVisual(window->contentItem(), "editAudienceLocations", true);
-        QVERIFY(locations);
-        QVERIFY(QMetaObject::invokeMethod(locations, "clicked"));
-        QTRY_VERIFY(find("audiencePointDialog")->property("visible").toBool());
-        QVERIFY(find("audienceCorrectionMethod")->setProperty("currentIndex", 1));
-        QVERIFY(find("audienceMicrophoneLocation")->setProperty("text", "FOH"));
-        QVERIFY(find("audienceReferenceA")->setProperty("text", "Front row"));
-        QVERIFY(find("audienceReferenceC")->setProperty("text", "At subwoofer"));
-        QVERIFY(find("audienceCorrectionA")->setProperty("text", "3.5"));
-        QVERIFY(find("audienceCorrectionC")->setProperty("text", "-2"));
-        QVERIFY(!find("saveAudienceLocations")->property("enabled").toBool());
-        QVERIFY(find("audienceCorrectionEvidence")->setProperty("text", "Transfer measurement"));
-        QTRY_VERIFY(find("saveAudienceLocations")->property("enabled").toBool());
-        auto *scroll = find("audiencePointScroll");
-        auto *flickable = qvariant_cast<QObject *>(scroll->property("contentItem"));
-        QVERIFY(flickable);
-        QTRY_VERIFY(scroll->property("contentHeight").toDouble() >
-                    scroll->property("availableHeight").toDouble());
-        QTest::qWait(350);
-        QVERIFY(flickable->setProperty("contentY", qMax(0.0, scroll->property("contentHeight").toDouble() -
-            scroll->property("availableHeight").toDouble())));
-        QTest::qWait(100);
-        auto *save = qobject_cast<QQuickItem *>(find("saveAudienceLocations"));
-        QVERIFY(save);
-        const auto bottom = save->mapToScene(QPointF(0, save->height())).y();
-        QVERIFY2(bottom <= window->height(), qPrintable(QString("Button bottom %1; window %2; content %3; available %4; position %5")
-            .arg(bottom).arg(window->height()).arg(scroll->property("contentHeight").toDouble())
-            .arg(scroll->property("availableHeight").toDouble()).arg(flickable->property("contentY").toDouble())));
-        QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
-        QTRY_VERIFY(!find("audiencePointDialog")->property("visible").toBool());
-        QCOMPARE(location().value("correctionADb").toDouble(), 3.5);
-        QCOMPARE(location().value("correctionCDb").toDouble(), -2.0);
+        QTRY_VERIFY(find("prepareDialog")->property("visible").toBool());
+        QVERIFY(!find("prepareDialog")->property("modal").isValid());
+        QVERIFY(find("operatorName")->setProperty("text", "Operator"));
+        QVERIFY(QMetaObject::invokeMethod(find("confirmPreparation"), "clicked"));
+        QTRY_VERIFY(!workspace.sessions().isEmpty());
+        QVERIFY(!find("audienceCorrectionA"));
+        QVERIFY(!find("audienceMicrophoneLocation"));
+        const auto point = workspace.sessions().first().toMap().value("points").toList().first().toMap();
+        auto *assistant = find("guidedLocationCorrection");
+        QVERIFY(assistant);
+        QVERIFY(QMetaObject::invokeMethod(assistant, "openFor", Q_ARG(QVariant, point)));
+        QTRY_VERIFY(assistant->property("visible").toBool());
+        QVERIFY(!assistant->property("modal").isValid());
+        QVERIFY(!find("startLocationCheck")->property("enabled").toBool());
+        QVERIFY(find("locationSignalUnchanged"));
+        QVERIFY(find("locationCorrectionTarget"));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
@@ -1475,10 +1448,10 @@ private slots:
         QVERIFY(!find("saveCapturedCheck")->property("enabled").toBool());
         QVERIFY(find("capturedArchivePath")->setProperty("text", archivePath));
         QVERIFY(QMetaObject::invokeMethod(find("inspectCapturedCheck"), "clicked"));
-        QTRY_VERIFY(find("capturedPreview")->property("text").toString().contains("Captured Z"));
-        QVERIFY(find("capturedPreview")->property("text").toString().contains("reading: 87.959 dB"));
-        QVERIFY(find("capturedPreview")->property("text").toString().contains("Deviation: -6.041 dB"));
-        QVERIFY(find("capturedPreview")->property("text").toString().contains("stability: unavailable"));
+        QTRY_VERIFY(find("capturedPreview")->property("text").toString().contains("Measured"));
+        QVERIFY(find("capturedPreview")->property("text").toString().contains("87.96 dB"));
+        QVERIFY(find("capturedPreview")->property("text").toString().contains("-6.04 dB"));
+        QVERIFY(find("capturedPreview")->property("text").toString().contains("Stability range: unavailable"));
         QVERIFY(find("capturedOperator")->setProperty("text", "Operator"));
         QVERIFY(find("capturedProtocol")->setProperty("text", "Certificate / 789"));
         QVERIFY(find("capturedObservedUtc")->setProperty("text", observed.toString(Qt::ISODateWithMs)));
@@ -1486,6 +1459,7 @@ private slots:
         QVERIFY(find("confirmCapturedMeasurement")->setProperty("checked", true));
         QTRY_VERIFY(find("saveCapturedCheck")->property("enabled").toBool());
         QTRY_COMPARE(find("capturedCheckDialog")->property("opacity").toDouble(), 1.0);
+        QTest::qWait(150);
         auto *flickable = qvariant_cast<QObject *>(find("capturedCheckScroll")->property("contentItem"));
         QVERIFY(flickable);
         QVERIFY(flickable->setProperty("contentY", flickable->property("contentHeight").toDouble() -
@@ -1502,7 +1476,12 @@ private slots:
                      .arg(saveButton->parentItem()->width())
                      .arg(saveButton->parentItem()->parentItem()->width())
                      .arg(find("capturedCheckScroll")->property("availableWidth").toDouble())));
-        QVERIFY(topLeft.y() + saveButton->height() <= window->height());
+        QVERIFY2(topLeft.y() + saveButton->height() <= window->height(),
+            qPrintable(QString("Button bottom %1; window %2; editor %3; editor top %4; inner %5; position %6")
+                .arg(topLeft.y() + saveButton->height()).arg(window->height())
+                .arg(find("capturedCheckDialog")->property("height").toDouble())
+                .arg(qobject_cast<QQuickItem *>(find("capturedCheckDialog"))->mapToScene(QPointF()).y())
+                .arg(flickable->property("height").toDouble()).arg(flickable->property("contentY").toDouble())));
         const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshotDirectory.isEmpty()) {
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
@@ -1535,7 +1514,9 @@ private slots:
         QTRY_VERIFY2(find("capturedCheckDialog")->property("preview").toMap().contains("digest"),
                      qPrintable(workspace.lastError() + "\n" + find("capturedPreview")->property("text").toString()));
         const auto nativePreview = find("capturedCheckDialog")->property("preview").toMap();
-        QVERIFY(find("capturedOperator")->property("visible").toBool());
+        QVERIFY(!find("capturedOperator")->property("visible").toBool());
+        QVERIFY(!find("capturedObservedUtc")->property("visible").toBool());
+        QVERIFY(!find("confirmCapturedMeasurement")->property("visible").toBool());
         QVERIFY(find("saveCapturedCheck")->property("visible").toBool());
         QVERIFY(nativePreview.value("stabilityAvailable").toBool());
         QVERIFY(nativePreview.value("inputComplete").toBool());
@@ -1566,7 +1547,8 @@ private slots:
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("guided-gain-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
-        QVERIFY(QMetaObject::invokeMethod(find("acousticGainConfirmation"), "reject"));
+        QVERIFY(!find("acousticGainConfirmation")->property("modal").isValid());
+        QVERIFY(QMetaObject::invokeMethod(find("acousticGainConfirmation"), "close"));
         QTRY_VERIFY(!find("acousticGainConfirmation")->property("visible").toBool());
         QCOMPARE(workspace.sessions().size(), 1);
         QVERIFY(QMetaObject::invokeMethod(find("prepareReport"), "clicked"));

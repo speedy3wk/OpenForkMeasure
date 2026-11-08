@@ -70,6 +70,18 @@ public:
     void setAcousticGainAdjuster(const AcousticGainAdjuster &adjuster);
     Q_INVOKABLE QVariantMap applyCapturedGain(const QString &sessionPointId, const QString &checkId,
                                              bool confirmed);
+    using LocationAdjuster = std::function<bool(const QString &, const QJsonObject &, const QJsonObject &,
+                                                QJsonObject &, QString &)>;
+    void setLocationAdjuster(const LocationAdjuster &adjuster);
+    Q_INVOKABLE QVariantMap prepareLocationCheck(const QString &sessionPointId, const QString &position,
+                                                 const QString &locationName, int durationSeconds,
+                                                 const QVariantMap &signalSettings, const QString &baselineId = {});
+    Q_INVOKABLE QVariantMap inspectLocationCheck(const QString &sessionPointId, const QString &captureId);
+    Q_INVOKABLE QVariantMap applyCapturedLocation(const QString &sessionPointId, const QString &baselineId,
+                                                 const QString &targetId, bool confirmed);
+    Q_INVOKABLE QVariantMap setLocationEnabled(const QString &sessionPointId, bool enabled);
+    Q_INVOKABLE bool recordGuidedCheck(const QString &sessionPointId, const QString &directory,
+                                      const QString &expectedDigest, bool post);
     Q_INVOKABLE QVariantMap exportPreparationReport(const QString &sessionId, const QUrl &directory,
                                                     const QString &language);
     Q_INVOKABLE QVariantMap exportRecordedReport(const QString &sessionId, const QUrl &directory,
@@ -77,6 +89,13 @@ public:
     using RecordingSourceResolver = std::function<bool(const QString &, const QJsonObject &,
                                                         QJsonObject &, QString &)>;
     void setRecordingSourceResolver(const RecordingSourceResolver &resolver);
+    using SourceSnapshotReader = std::function<bool(const QString &, QJsonObject &, QString &)>;
+    void setSourceSnapshotReader(const SourceSnapshotReader &reader);
+    using SourceActivityGuard = std::function<bool(const QString &, QString &)>;
+    void setSourceActivityGuard(const SourceActivityGuard &guard);
+    using TestSignalReader = std::function<QVariantMap()>;
+    void setTestSignalReader(const TestSignalReader &reader);
+    Q_INVOKABLE QVariantMap testSignalSettings() const;
     Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
                                              bool confirmedUnvalidated, int shortLeqWindowMinutes = 1);
     Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
@@ -95,6 +114,9 @@ signals:
     void profilesChanged();
 
 private:
+    static QJsonObject locationSnapshot(QJsonObject location, const QString &pointName);
+    QVariantMap replaceLocationPreparation(const QString &sessionPointId, const QJsonObject &location,
+                                           const QJsonObject &expectedSource);
     bool selectProfile(const QString &profileId, const QVariantList &rules,
                        const QString &rationale, QVariantMap &profile);
     bool fail(const QString &message);
@@ -113,7 +135,8 @@ private:
     bool recordExternalCheck(const QString &sessionPointId, const QVariantMap &observation, bool post);
     QVariantMap inspectCapturedCheck(const QString &sessionPointId, const QString &directory, bool post);
     bool recordCapturedCheck(const QString &sessionPointId, const QString &directory,
-                             const QString &expectedDigest, const QVariantMap &documentation, bool post);
+                             const QString &expectedDigest, const QVariantMap &documentation, bool post,
+                             bool capturedTime = false);
     bool readRecordingRequest(const QString &sessionId, QJsonObject &request);
     bool readSessionEvent(const QString &sessionId, const QString &kind, QJsonObject &payload);
     bool requireUnrecordedPreparation(const QString &sessionId);
@@ -128,7 +151,11 @@ private:
     QVariantList m_sessions;
     QVariantList m_savedProfiles;
     RecordingSourceResolver m_recordingSourceResolver;
+    SourceSnapshotReader m_sourceSnapshotReader;
+    SourceActivityGuard m_sourceActivityGuard;
+    TestSignalReader m_testSignalReader;
     AcousticGainAdjuster m_acousticGainAdjuster;
+    LocationAdjuster m_locationAdjuster;
     SessionDeletionGuard m_sessionDeletionGuard;
 };
 

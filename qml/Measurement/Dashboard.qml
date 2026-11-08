@@ -36,7 +36,8 @@ Design.Pane {
         recording ? recording.points || [] : []
     readonly property var point: session ? points[pointIndex] || {} : observation
     readonly property var preparedPoint: session && points[pointIndex] ? session.points.find(function(p) { return p.id === points[pointIndex].id; }) || null : null
-    readonly property var location: preparedPoint ? preparedPoint.snapshot.chain.audienceLocation || {} : ({})
+    readonly property var location: preparedPoint ? preparedPoint.snapshot.chain.audienceLocation || {} :
+        observation.audienceLocation || ({})
     readonly property int ageSeconds: {
         const stamp = session ? recording ? recording.lastUpdateUtc : "" : observation.updatedUtc;
         return stamp ? Math.max(0, nowSeconds - Math.floor(new Date(stamp).getTime() / 1000)) : 999;
@@ -56,9 +57,9 @@ Design.Pane {
         const result = (assessment.points || []).find(function(p) { return p.id === point.id; });
         return result ? result.rules || [] : [];
     }
-    readonly property real appliedCorrectionADb: rules.some(function(rule) { return rule.correction === "A"; }) ?
+    readonly property real appliedCorrectionADb: location.enabled !== false && (location.enabled === true || rules.some(function(rule) { return rule.correction === "A"; })) ?
         Number(location.correctionADb || 0) : 0
-    readonly property real appliedCorrectionCDb: rules.some(function(rule) { return rule.correction === "C"; }) ?
+    readonly property real appliedCorrectionCDb: location.enabled !== false && (location.enabled === true || rules.some(function(rule) { return rule.correction === "C"; })) ?
         Number(location.correctionCDb || 0) : 0
     readonly property real duration: history ? Number(point.durationSeconds || 0) :
                                      Number(point.committedFrames || 0) / Math.max(1, Number(point.sampleRate || 1))
@@ -359,6 +360,8 @@ Design.Pane {
                 focusMode: dashboard.focusMode
                 history: dashboard.history
                 displayProfile: !dashboard.history && dashboard.displayProfileId.length > 0
+                correctionADb: dashboard.appliedCorrectionADb
+                correctionCDb: dashboard.appliedCorrectionCDb
             }
             RowLayout {
                 id: rangeControls

@@ -41,6 +41,7 @@ public:
     Q_INVOKABLE bool observeRecording(QString sessionId, QString observerId);
     Q_INVOKABLE void releaseRecording(QString sessionId, QString observerId);
     bool recordingMayBeActive() const;
+    Q_INVOKABLE bool sourceMayBeRecording(const QString &sourceId) const;
     Q_INVOKABLE bool startRecording(const QVariantMap &session);
     Q_INVOKABLE bool stopRecording(const QString &sessionId);
     Q_INVOKABLE bool watchRecording(const QString &sessionId);

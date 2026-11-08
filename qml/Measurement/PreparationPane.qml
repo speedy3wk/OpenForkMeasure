@@ -31,6 +31,13 @@ Page {
     function createJob() { newJob.openFor(null); }
     function addPoint() { pointDialog.openFor(null); }
     function prepareNew() { sessionPreparation.prepareNew(); }
+    function reveal(item) {
+        Qt.callLater(function() {
+            const y = item.mapToItem(jobDetails, 0, 0).y;
+            detailScroll.contentItem.contentY = Math.max(0, Math.min(y,
+                detailScroll.contentItem.contentHeight - detailScroll.availableHeight));
+        });
+    }
     readonly property color surfaceColor: Design.Theme.surface
     readonly property color surfaceBorderColor: Design.Theme.border
     background: Rectangle { color: Design.Theme.background }
@@ -180,7 +187,7 @@ Page {
 
         ColumnLayout {
             Layout.fillWidth: true
-            visible: !workspace.selectedSessionId
+            visible: !workspace.selectedSessionId && !newJob.expanded && !pointDialog.expanded
             spacing: 4
             Design.Label {
                 Layout.fillWidth: true
@@ -217,11 +224,26 @@ Page {
                 clip: true
                 contentHeight: jobDetails.implicitHeight
                 contentWidth: availableWidth
+                onContentHeightChanged: {
+                    const slot = newJob.expanded ? jobEditorSlot : pointDialog.expanded ? pointEditorSlot :
+                        sessionPreparation.openEditorSlot;
+                    if (slot)
+                        workspace.reveal(slot);
+                }
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                 ColumnLayout {
                     id: jobDetails
                     width: detailScroll.availableWidth
+                    Layout.minimumWidth: 0
                     spacing: 12
+                    Item {
+                        id: jobEditorSlot
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: jobDetails.width
+                        implicitHeight: newJob.expanded ? newJob.height : 0
+                        visible: newJob.expanded
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.margins: 8
@@ -344,15 +366,21 @@ Page {
                         visible: !!workspace.selectedJob && (!workspace.selectedSessionId || jobSetup.checked)
                         Design.Label {
                             Layout.fillWidth: true
-                            text: qsTr("MEASUREMENT POINTS") + "  /  " + (workspace.selectedJob ? workspace.selectedJob.points.length : 0)
+                            text: qsTr("LOCATIONS") + "  /  " + (workspace.selectedJob ? workspace.selectedJob.points.length : 0)
                             font.pixelSize: 12
                             font.bold: true
                             color: Design.Theme.secondary
                         }
                         Design.Button {
-                            text: qsTr("Add point")
+                            text: qsTr("Add location")
                             enabled: measurementWorkspace.ready && workspace.selectedJob && workspace.selectedJob.state === "draft"
                             onClicked: pointDialog.openFor(null)
+                        }
+                        Item {
+                            id: pointEditorSlot
+                            Layout.fillWidth: true
+                            implicitHeight: pointDialog.expanded ? pointDialog.height : 0
+                            visible: pointDialog.expanded
                         }
                     }
                     Repeater {
@@ -405,10 +433,10 @@ Page {
                                 }
                                 Design.Button {
                                     objectName: "editAudienceLocations"
-                                    text: qsTr("Audience locations & corrections")
-                                    visible: !!workspace.selectedJob && workspace.selectedJob.profile.kind === "audience"
+                                    text: qsTr("Calibration & location correction")
+                                    visible: true
                                     enabled: !!workspace.selectedJob && workspace.selectedJob.state === "draft"
-                                    onClicked: pointDialog.openFor(pointFrame.modelData)
+                                    onClicked: sessionPreparation.prepareNew()
                                 }
                             }
                         }
@@ -432,6 +460,8 @@ Page {
                     }
                     Sessions {
                         id: sessionPreparation
+                        availableEditorHeight: detailScroll.availableHeight
+                        onEditorOpened: function(item) { workspace.reveal(item); }
                         measurementWorkspace: workspace.measurementWorkspace
                         remoteHost: workspace.remoteHost
                         worker: workspace.workerBackend
@@ -538,9 +568,9 @@ Page {
             }
         }
     }
-    Dialog {
+    InlineEditor {
         id: newJob
-        parent: Overlay.overlay
+        parent: jobEditorSlot
         objectName: "newMeasurementJobDialog"
         function openFor(job) {
             jobName.text = "";
@@ -554,12 +584,10 @@ Page {
             radius: Design.Theme.radius
             border.color: Design.Theme.border
         }
-        modal: true
         padding: 20
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 48, 540)
-        height: Math.min(implicitHeight, parent.height - 48)
-        onOpened: jobName.forceActiveFocus()
+        width: parent.width
+        height: Math.min(jobFields.implicitHeight + 40, 460, detailScroll.availableHeight)
+        onOpened: { jobName.forceActiveFocus(); workspace.reveal(jobEditorSlot); }
         contentItem: Flickable {
             id: jobForm
             objectName: "newMeasurementJobScroll"
@@ -586,6 +614,7 @@ Page {
                 ProfileForm {
                     id: profileForm
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     profiles: measurementWorkspace.profiles
                 }
                 Design.Label {
@@ -630,37 +659,39 @@ Page {
         }
     }
 
-    Dialog {
+    InlineEditor {
         id: pointDialog
-        parent: Overlay.overlay
+        parent: pointEditorSlot
         objectName: "audiencePointDialog"
-        property var editingPoint: null
-        function openFor(point) {
-            editingPoint = point;
-            pointName.text = point ? point.name : "";
-            microphone.text = point ? point.chain.microphone : "";
-            audioInterface.text = point ? point.chain.interface : "";
-            calibrator.text = point ? point.chain.calibrator : "";
-            const location = point ? point.chain.audienceLocation || {} : {};
-            correctionMethod.currentIndex = location.method === "transfer" ? 1 : 0;
-            microphoneLocation.text = location.measurementLocation || "";
-            referenceA.text = location.referenceLocationA || "";
-            referenceC.text = location.referenceLocationC || "";
-            correctionA.text = String(location.correctionADb || 0);
-            correctionC.text = String(location.correctionCDb || 0);
-            correctionEvidence.text = location.evidence || "";
+        function inheritEquipment() {
+            const sourceId = workspace.remoteHost ?
+                ((workspace.remoteHost.workspaceSnapshot.measurementSources || [])[source.currentIndex] || {}).uuid :
+                source.currentIndex >= 0 ? String(sources.get(source.currentIndex)).replace(/[{}]/g, "") : "";
+            const points = workspace.measurementWorkspace.jobs.reduce(function(result, job) { return result.concat(job.points || []); }, []);
+            const previous = points.find(function(point) { return point.sourceId === sourceId; });
+            if (previous) {
+                microphone.text = previous.chain.microphone || "";
+                audioInterface.text = previous.chain.interface || "";
+                calibrator.text = previous.chain.calibrator || "";
+            }
+        }
+        function openFor() {
+            pointName.text = "";
+            microphone.text = "";
+            audioInterface.text = "";
+            calibrator.text = "";
+            inheritEquipment();
             open();
             pointScroll.contentItem.contentY = 0;
         }
-        title: editingPoint ? qsTr("Audience locations & corrections") : qsTr("Document measurement point")
-        modal: true
+        title: qsTr("New location")
         padding: 20
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 48, 580)
-        height: Math.min(parent.height - 48, 580)
+        width: parent.width
+        height: Math.min(pointFields.implicitHeight + 40, 420, detailScroll.availableHeight)
         onOpened: {
             pointError.text = "";
             pointName.forceActiveFocus();
+            workspace.reveal(pointEditorSlot);
         }
         ScrollView {
             id: pointScroll
@@ -676,31 +707,29 @@ Page {
                 spacing: 12
                 Design.Label {
                     Layout.fillWidth: true
-                    text: qsTr("Choose an existing Measurement source and enter the microphone, interface and calibrator used at this point.")
+                    text: qsTr("Choose the source and name its microphone location. Known equipment is reused; add identification only if it is missing.")
                     wrapMode: Text.WordWrap
                 }
                 Design.TextField {
                     id: pointName
                     objectName: "remotePointName"
-                    readOnly: !!pointDialog.editingPoint
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Measurement point name")
+                    placeholderText: qsTr("Location, e.g. FOH")
                     Accessible.name: placeholderText
                     maximumLength: 200
                 }
                 Design.ComboBox {
                     id: source
                     objectName: "remotePointSource"
-                    visible: !pointDialog.editingPoint
                     Layout.fillWidth: true
                     model: workspace.remoteHost ? workspace.remoteHost.workspaceSnapshot.measurementSources || [] : sources
                     textRole: workspace.remoteHost ? "name" : "title"
                     Accessible.name: qsTr("Measurement source")
+                    onActivated: pointDialog.inheritEquipment()
                 }
                 Design.TextField {
                     id: microphone
                     objectName: "remotePointMicrophone"
-                    readOnly: !!pointDialog.editingPoint
                     Layout.fillWidth: true
                     placeholderText: qsTr("Microphone model / serial number")
                     Accessible.name: placeholderText
@@ -709,7 +738,6 @@ Page {
                 Design.TextField {
                     id: audioInterface
                     objectName: "remotePointInterface"
-                    readOnly: !!pointDialog.editingPoint
                     Layout.fillWidth: true
                     placeholderText: qsTr("Audio interface model / serial number")
                     Accessible.name: placeholderText
@@ -718,100 +746,10 @@ Page {
                 Design.TextField {
                     id: calibrator
                     objectName: "remotePointCalibrator"
-                    readOnly: !!pointDialog.editingPoint
                     Layout.fillWidth: true
                     placeholderText: qsTr("Calibrator model / serial number")
                     Accessible.name: placeholderText
                     maximumLength: 500
-                }
-                ColumnLayout {
-                    id: audienceSetup
-                    Layout.fillWidth: true
-                    visible: !!workspace.selectedJob && workspace.selectedJob.profile.kind === "audience"
-                    Design.Label {
-                        Layout.fillWidth: true
-                        font.bold: true
-                        text: qsTr("Audience measurement locations")
-                        wrapMode: Text.WordWrap
-                    }
-                    Design.TextField {
-                        id: microphoneLocation
-                        objectName: "audienceMicrophoneLocation"
-                        Layout.fillWidth: true
-                        placeholderText: qsTr("Microphone location")
-                        Accessible.name: placeholderText
-                        maximumLength: 500
-                    }
-                    Design.ComboBox {
-                        id: correctionMethod
-                        objectName: "audienceCorrectionMethod"
-                        Layout.fillWidth: true
-                        model: [qsTr("Direct measurement at the loudest audience location"), qsTr("Transfer corrections from a separate microphone location")]
-                        Accessible.name: qsTr("Audience-location correction method")
-                    }
-                    Design.TextField {
-                        id: referenceA
-                        objectName: "audienceReferenceA"
-                        visible: correctionMethod.currentIndex === 1
-                        readOnly: correctionMethod.currentIndex === 0
-                        Layout.fillWidth: true
-                        placeholderText: qsTr("Loudest audience location - A weighting")
-                        Accessible.name: placeholderText
-                        maximumLength: 500
-                    }
-                    Design.TextField {
-                        id: referenceC
-                        objectName: "audienceReferenceC"
-                        visible: correctionMethod.currentIndex === 1
-                        readOnly: correctionMethod.currentIndex === 0
-                        Layout.fillWidth: true
-                        placeholderText: qsTr("Loudest audience location - C weighting")
-                        Accessible.name: placeholderText
-                        maximumLength: 500
-                    }
-                    Design.Label {
-                        Layout.fillWidth: true
-                        text: qsTr("Correction = level at audience location minus level at microphone. A and C corrections are independent and applied once.")
-                        wrapMode: Text.WordWrap
-                        visible: correctionMethod.currentIndex === 1
-                    }
-                    Design.TextField {
-                        id: correctionA
-                        objectName: "audienceCorrectionA"
-                        Layout.fillWidth: true
-                        text: "0"
-                        visible: correctionMethod.currentIndex === 1
-                        placeholderText: qsTr("A correction (dB)")
-                        Accessible.name: placeholderText
-                        validator: DoubleValidator {
-                            locale: "C"
-                            bottom: -60
-                            top: 60
-                        }
-                    }
-                    Design.TextField {
-                        id: correctionC
-                        objectName: "audienceCorrectionC"
-                        Layout.fillWidth: true
-                        text: "0"
-                        visible: correctionMethod.currentIndex === 1
-                        placeholderText: qsTr("C correction (dB)")
-                        Accessible.name: placeholderText
-                        validator: DoubleValidator {
-                            locale: "C"
-                            bottom: -60
-                            top: 60
-                        }
-                    }
-                    Design.TextField {
-                        id: correctionEvidence
-                        objectName: "audienceCorrectionEvidence"
-                        Layout.fillWidth: true
-                        visible: correctionMethod.currentIndex === 1
-                        placeholderText: qsTr("Correction measurement / protocol reference")
-                        Accessible.name: placeholderText
-                        maximumLength: 1000
-                    }
                 }
                 Design.Label {
                     id: pointError
@@ -827,11 +765,12 @@ Page {
                     }
                     Design.Button {
                         objectName: "saveAudienceLocations"
-                        text: pointDialog.editingPoint ? qsTr("Save locations") : qsTr("Add point")
-                        enabled: !workspace.remoteCommandId && pointName.text.trim().length > 0 && (pointDialog.editingPoint || source.currentIndex >= 0) && microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0 && (!audienceSetup.visible || (microphoneLocation.text.trim().length > 0 && (correctionMethod.currentIndex === 0 || (referenceA.text.trim().length > 0 && referenceC.text.trim().length > 0 && correctionA.acceptableInput && correctionC.acceptableInput && correctionA.text.trim().length > 0 && correctionC.text.trim().length > 0 && correctionEvidence.text.trim().length > 0))))
+                        text: qsTr("Add location")
+                        enabled: !workspace.remoteCommandId && pointName.text.trim().length > 0 && source.currentIndex >= 0 &&
+                            microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0
                         onClicked: {
-                            const selected = pointDialog.editingPoint || workspace.remoteHost ? null : sources.getShared(source.currentIndex).data;
-                            if (!workspace.remoteHost && !pointDialog.editingPoint && (!selected || selected.objectName !== "Measurement")) {
+                            const selected = workspace.remoteHost ? null : sources.getShared(source.currentIndex).data;
+                            if (!workspace.remoteHost && (!selected || selected.objectName !== "Measurement")) {
                                 pointError.text = qsTr("Select a local Measurement, not a stored, calculated or remote source.");
                                 return;
                             }
@@ -841,32 +780,27 @@ Page {
                                 calibrator: calibrator.text.trim(),
                                 sourceSnapshot: selected ? selected.toJSON() : ({})
                             };
-                            if (audienceSetup.visible)
-                                chain.audienceLocation = {
-                                    measurementLocation: microphoneLocation.text.trim(),
-                                    referenceLocationA: correctionMethod.currentIndex === 0 ? microphoneLocation.text.trim() : referenceA.text.trim(),
-                                    referenceLocationC: correctionMethod.currentIndex === 0 ? microphoneLocation.text.trim() : referenceC.text.trim(),
-                                    method: correctionMethod.currentIndex === 0 ? "direct" : "transfer",
-                                    correctionADb: correctionMethod.currentIndex === 0 ? 0 : Number(correctionA.text),
-                                    correctionCDb: correctionMethod.currentIndex === 0 ? 0 : Number(correctionC.text),
-                                    evidence: correctionMethod.currentIndex === 0 ? "" : correctionEvidence.text.trim()
+                            chain.audienceLocation = selected && selected.locationCorrection &&
+                                Object.keys(selected.locationCorrection).length ? selected.locationCorrection : {
+                                    measurementLocation: pointName.text.trim(),
+                                    referenceLocationA: pointName.text.trim(),
+                                    referenceLocationC: pointName.text.trim(),
+                                    method: "direct", correctionADb: 0, correctionCDb: 0, evidence: ""
                                 };
                             if (workspace.remoteHost) {
                                 const remoteSources = workspace.remoteHost.workspaceSnapshot.measurementSources || [];
-                                workspace.remoteCommand(pointDialog.editingPoint ? "updateAudienceLocation" : "addPoint",
+                                workspace.remoteCommand("addPoint",
                                     {jobId: workspace.selectedJobId,
-                                     pointId: pointDialog.editingPoint ? pointDialog.editingPoint.id : "",
-                                     name: pointName.text, sourceId: pointDialog.editingPoint ? "" : remoteSources[source.currentIndex].uuid,
+                                     name: pointName.text, sourceId: remoteSources[source.currentIndex].uuid,
                                      chain: chain, location: chain.audienceLocation || {}});
                                 return;
                             }
-                            const saved = pointDialog.editingPoint ? measurementWorkspace.updateAudienceLocation(workspace.selectedJobId, pointDialog.editingPoint.id, chain.audienceLocation) : measurementWorkspace.addPoint(workspace.selectedJobId, pointName.text, sources.get(source.currentIndex), chain);
+                            const saved = measurementWorkspace.addPoint(workspace.selectedJobId, pointName.text, sources.get(source.currentIndex), chain);
                             if (saved) {
                                 pointName.clear();
                                 pointError.text = "";
                                 pointDialog.close();
-                                if (!pointDialog.editingPoint)
-                                    Qt.callLater(function() { sessionPreparation.prepareNew(); });
+                                Qt.callLater(function() { sessionPreparation.prepareNew(); });
                             } else {
                                 pointError.text = measurementWorkspace.lastError;
                             }

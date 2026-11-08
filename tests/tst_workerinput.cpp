@@ -8,6 +8,7 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <memory>
 
@@ -113,6 +114,64 @@ class WorkerInputTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void locationCaptureStopsBySampleDuration()
+    {
+        QTemporaryDir directory;
+        auto spec = recordingSpec();
+        auto points = spec.value("points").toList();
+        auto point = points.first().toMap();
+        point["sampleRate"] = 8000;
+        points[0] = point;
+        spec["points"] = points;
+        const auto measurementId = QUuid::createUuid();
+        spec["locationCheck"] = QVariantMap{{"measurementSessionId", measurementId.toString(QUuid::WithoutBraces)},
+            {"position", "measurement"}, {"durationSeconds", 15}, {"locationName", "FOH"},
+            {"signalSettings", QVariantMap{{"kind", "external-pink-noise"}, {"unchangedConfirmed", true}}}};
+        RecordingSession session(directory.path());
+        InputDevice *endpoint = nullptr;
+        QVERIFY2(session.start(QJsonObject::fromVariantMap(spec),
+            [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
+                if (!input->open(QIODevice::WriteOnly))
+                    return nullptr;
+                endpoint = input;
+                auto *stream = new audio::Stream(format);
+                connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
+                return stream;
+            }), qPrintable(session.lastError()));
+        QVERIFY(endpoint);
+        const auto began = QDateTime::currentMSecsSinceEpoch();
+        quint64 position = 0;
+        while (session.active() && position < 16 * 8000) {
+            const auto count = qMin<quint64>(2048, 16 * 8000 - position);
+            std::vector<float> samples(count * 2);
+            for (quint64 i = 0; i < count; ++i)
+                samples[i * 2] = samples[i * 2 + 1] = float(0.1 * std::sin(2 * std::acos(-1.0) * (position + i) / 8));
+            audio::InputTiming timing;
+            timing.flags = audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
+                           audio::InputTiming::UtcTimeValid;
+            timing.devicePosition = position;
+            timing.monotonicStartNs = qint64(position) * 1000000000 / 8000;
+            timing.utcStartMs = began + qint64(position) * 1000 / 8000;
+            QCOMPARE(endpoint->writePacket(reinterpret_cast<const char *>(samples.data()),
+                     qint64(samples.size() * sizeof(float)), timing), qint64(samples.size() * sizeof(float)));
+            position += count;
+            QTest::qWait(30);
+        }
+        QTRY_VERIFY(!session.active());
+        QCOMPARE(session.status().value("state").toString(), "stopped");
+        const auto captured = session.status().value("points").toArray().first().toObject();
+        const auto frames = captured.value("committedFrames").toString().toULongLong();
+        QVERIFY(frames >= 15 * 8000 && frames <= 16 * 8000);
+        QCOMPARE(captured.value("sourceId").toString(), point.value("sourceId").toString());
+        TimeSeriesArchive archive(QDir(session.status().value("directory").toString()).filePath(point.value("id").toString()),
+            {measurementId, QUuid(point.value("id").toString()), 8000, 2.0});
+        QVERIFY2(archive.open(), qPrintable(archive.lastError()));
+        QVERIFY(archive.inputComplete());
+        QVERIFY(!archive.sourceStart()->fieldCheck);
+        QVERIFY(archive.levelMetrics(true).value("leqADb").isDouble());
+        QVERIFY(archive.levelMetrics(true).value("leqCDb").isDouble());
+    }
+
     void recoveringDeletedArchivesPreservesExports_data()
     {
         QTest::addColumn<bool>("damaged");

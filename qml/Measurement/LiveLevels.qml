@@ -13,6 +13,8 @@ Design.Frame {
     property bool focusMode: false
     property bool history: false
     property bool displayProfile: false
+    property real correctionADb: 0
+    property real correctionCDb: 0
     property int windowMinutes: 1
     property var profileRules: []
     property bool detailsVisible: false
@@ -22,16 +24,19 @@ Design.Frame {
         if (profileRules.length)
             return profileRules.slice(0, 3);
         if (point.observation === true)
-            return [{label: qsTr("LAeq 1 min"), unit: "dB(A)", currentDb: point.shortLeqADb, note: qsTr("rolling")},
-                {label: "LAF", unit: "dB(A)", currentDb: point.fastADb, note: qsTr("Fast")},
-                {label: "LAS", unit: "dB(A)", currentDb: point.slowADb, note: qsTr("Slow")}];
+            return [{label: qsTr("LAeq 1 min"), unit: "dB(A)", currentDb: corrected(point.shortLeqADb, correctionADb), note: qsTr("rolling")},
+                {label: "LAF", unit: "dB(A)", currentDb: corrected(point.fastADb, correctionADb), note: qsTr("Fast")},
+                {label: "LAS", unit: "dB(A)", currentDb: corrected(point.slowADb, correctionADb), note: qsTr("Slow")}];
         if (history)
-            return [{label: qsTr("LAeq"), unit: "dB(A)", currentDb: point.leqADb, note: qsTr("whole recording")},
-                {label: qsTr("LCeq"), unit: "dB(C)", currentDb: point.leqCDb, note: qsTr("whole recording")},
-                {label: qsTr("LC peak estimate"), unit: "dB(C)", currentDb: point.lcpeakInterpolatedEstimateDb, note: qsTr("recorded maximum")}];
-        return [{label: qsTr("LAeq"), unit: "dB(A)", currentDb: point.leqADb, note: qsTr("since start")},
-            {label: qsTr("LAeq %1 min").arg(point.shortLeqWindowMinutes || windowMinutes), unit: "dB(A)", currentDb: point.shortLeqADb, note: qsTr("rolling")},
-            {label: qsTr("LC peak estimate"), unit: "dB(C)", currentDb: point.lcpeakInterpolatedEstimateDb, note: qsTr("interpolated, since start")}];
+            return [{label: qsTr("LAeq"), unit: "dB(A)", currentDb: corrected(point.leqADb, correctionADb), note: qsTr("whole recording")},
+                {label: qsTr("LCeq"), unit: "dB(C)", currentDb: corrected(point.leqCDb, correctionCDb), note: qsTr("whole recording")},
+                {label: qsTr("LC peak estimate"), unit: "dB(C)", currentDb: corrected(point.lcpeakInterpolatedEstimateDb, correctionCDb), note: qsTr("recorded maximum")}];
+        return [{label: qsTr("LAeq"), unit: "dB(A)", currentDb: corrected(point.leqADb, correctionADb), note: qsTr("since start")},
+            {label: qsTr("LAeq %1 min").arg(point.shortLeqWindowMinutes || windowMinutes), unit: "dB(A)", currentDb: corrected(point.shortLeqADb, correctionADb), note: qsTr("rolling")},
+            {label: qsTr("LC peak estimate"), unit: "dB(C)", currentDb: corrected(point.lcpeakInterpolatedEstimateDb, correctionCDb), note: qsTr("interpolated, since start")}];
+    }
+    function corrected(value, offset) {
+        return typeof value === "number" && Number.isFinite(value) ? value + offset : value;
     }
     function reading(value) {
         if (value === "-inf")
@@ -92,7 +97,8 @@ Design.Frame {
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
                         text: (metric.modelData.unit || "dB") + " · " + (panel.displayProfile ? qsTr("display reference") :
-                            panel.profileRules.length ? qsTr("corrected location") : metric.modelData.note || qsTr("microphone"))
+                            panel.profileRules.length || panel.correctionADb !== 0 || panel.correctionCDb !== 0 ?
+                                qsTr("corrected location") : metric.modelData.note || qsTr("microphone"))
                     }
                     Design.Label {
                         Layout.fillWidth: true

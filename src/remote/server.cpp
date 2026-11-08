@@ -510,6 +510,22 @@ QByteArray Server::reportRequest(const QJsonObject &message)
                    {"offset", double(offset)}, {"data", QString::fromLatin1(bytes.toBase64())}});
 }
 
+void Server::releaseStoppedChecks(const QString &pointId, const QString &phase, const QString &keepId)
+{
+    for (auto it = m_acousticChecks.begin(); it != m_acousticChecks.end();) {
+        const auto recording = m_worker->recordingFor(it.key());
+        if (it.key() != keepId && it.value().value("pointId").toString() == pointId &&
+            it.value().value("phase").toString() == phase && recording.value("fresh").toBool() &&
+            (recording.value("state") == "stopped" || recording.value("state") == "failed")) {
+            m_worker->releaseRecording(it.key(), QStringLiteral("remote-server"));
+            m_observedSessions.remove(it.key());
+            it = m_acousticChecks.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 QByteArray Server::workspaceCommand(const QJsonObject &message)
 {
     const auto id = QUuid(message.value("commandId").toString());
@@ -795,7 +811,7 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                 else if (field == "polarity" && value.isBool())
                     source->setPolarity(value.toBool()), ok = true;
                 else if (field == "gain" && real(-90, 90))
-                    source->setGain(float(value.toDouble())), ok = true;
+                    source->setGain(float(value.toDouble())), ok = source->configurationError().isEmpty();
                 else if (field == "offset" && real(-90, 90))
                     source->setOffset(float(value.toDouble())), ok = true;
                 else if (field == "delay" && integer(-96000, 96000))
@@ -821,7 +837,7 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                 else if (field == "autoGain94" && value.isNull()) {
                     const auto proposed = 94.0 - 140.0 - source->level(Weighting::A, Meter::Slow) + source->gain();
                     if (std::isfinite(proposed) && proposed >= -90 && proposed <= 90)
-                        source->setGain(float(proposed)), ok = true;
+                        source->setGain(float(proposed)), ok = source->configurationError().isEmpty();
                 }
                 else if (field == "store" && value.isNull()) {
                     const auto stored = source->store();
@@ -851,7 +867,9 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                     }
                 }
                 if (!ok && error.isEmpty())
-                    error = tr("Invalid or unavailable source setting. Calibration files and archives must be managed locally on the host.");
+                    error = ((field == "gain" || field == "autoGain94") && !source->configurationError().isEmpty()) ?
+                        source->configurationError() :
+                        tr("Invalid or unavailable source setting. Calibration files and archives must be managed locally on the host.");
             }
         } else if (operation == "createJob") {
             QSet<QString> existing;
@@ -916,12 +934,11 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
             else
                 ok = m_workspace->recordExternalPostCheck(str("pointId"), args.value("observation").toObject().toVariantMap());
         } else if (operation == "captureCheck") {
+            releaseStoppedChecks(str("pointId"), str("phase"));
             if (args.value("confirmed") != QJsonValue(true) || m_worker->connectionState() != "ready")
                 error = tr("An explicit confirmation and a ready worker are required.");
             else if (m_acousticChecks.size() >= 8)
                 error = tr("Too many pending acoustic checks.");
-            else if (m_worker->status().value("activeSessions").toInt() != 0)
-                error = tr("Wait for active worker sessions to finish before starting a check.");
             else {
                 const auto pointId = str("pointId");
                 const auto phase = str("phase");
@@ -971,14 +988,94 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                     ok = !result.isEmpty();
                 } else {
                     const auto documentation = args.value("documentation").toObject().toVariantMap();
-                    ok = post ? m_workspace->recordCapturedPostCheck(pointId, directory, str("expectedDigest"), documentation)
+                    ok = args.value("guided") == QJsonValue(true) ?
+                        m_workspace->recordGuidedCheck(pointId, directory, str("expectedDigest"), post) :
+                        post ? m_workspace->recordCapturedPostCheck(pointId, directory, str("expectedDigest"), documentation)
                               : m_workspace->recordCapturedPreCheck(pointId, directory, str("expectedDigest"), documentation);
+                    if (ok) {
+                        QString documentedCheck;
+                        for (const auto &session : m_workspace->sessions())
+                            for (const auto &point : session.toMap().value("points").toList()) {
+                                const auto prepared = point.toMap();
+                                if (prepared.value("id").toString() == pointId) {
+                                    const auto checks = prepared.value("checks").toList();
+                                    if (!checks.isEmpty())
+                                        documentedCheck = checks.last().toMap().value("id").toString();
+                                }
+                            }
+                        if (documentedCheck.isEmpty()) {
+                            ok = false;
+                            error = tr("The documented calibration check could not be reloaded.");
+                        } else if (args.value("applyGain") == QJsonValue(true)) {
+                            result = m_workspace->applyCapturedGain(pointId, documentedCheck, true);
+                            ok = !result.isEmpty();
+                        } else {
+                            result = {{"checkId", documentedCheck}};
+                        }
+                    }
                     if (ok) {
                         m_acousticChecks.remove(checkId);
                         m_worker->releaseRecording(checkId, QStringLiteral("remote-server"));
                         m_observedSessions.remove(checkId);
                     }
                 }
+            }
+        } else if (operation == "setLocationEnabled") {
+            if (!args.value("enabled").isBool())
+                error = tr("Select whether to enable the measured correction.");
+            else {
+                result = m_workspace->setLocationEnabled(str("pointId"), args.value("enabled").toBool());
+                ok = !result.isEmpty();
+            }
+        } else if (operation == "captureLocation") {
+            releaseStoppedChecks(str("pointId"), "location", str("baselineId"));
+            if (m_worker->connectionState() != "ready" || m_acousticChecks.size() >= 8 ||
+                !args.value("durationSeconds").isDouble() ||
+                args.value("durationSeconds").toDouble() != args.value("durationSeconds").toInt()) {
+                error = tr("A ready worker and a valid comparison duration are required.");
+            } else {
+                const auto request = m_workspace->prepareLocationCheck(str("pointId"), str("position"),
+                    str("locationName"), args.value("durationSeconds").toInt(),
+                    args.value("signalSettings").toObject().toVariantMap(), str("baselineId"));
+                if (!request.isEmpty()) {
+                    const auto id = request.value("sessionId").toString();
+                    ok = m_worker->startRecording(request);
+                    if (ok) {
+                        m_acousticChecks.insert(id, {{"pointId", str("pointId")}, {"phase", "location"}});
+                        m_worker->observeRecording(id, QStringLiteral("remote-server"));
+                        m_observedSessions.insert(id);
+                        result = {{"captureId", id}};
+                        pending = true;
+                    } else {
+                        error = m_worker->lastError();
+                    }
+                }
+            }
+        } else if (operation == "inspectLocation" || operation == "applyLocation") {
+            const auto ids = operation == "inspectLocation" ? QStringList{str("captureId")} :
+                QStringList{str("baselineId"), str("targetId")};
+            bool valid = true;
+            for (const auto &id : ids) {
+                const auto check = m_acousticChecks.value(id);
+                const auto recording = m_worker->recordingFor(id);
+                valid &= check.value("pointId").toString() == str("pointId") &&
+                    check.value("phase").toString() == "location" &&
+                    recording.value("fresh").toBool() && recording.value("state").toString() == "stopped";
+            }
+            if (!valid) {
+                error = tr("Completed, verified location captures for this measurement are required.");
+            } else {
+                result = operation == "inspectLocation" ?
+                    m_workspace->inspectLocationCheck(str("pointId"), str("captureId")) :
+                    m_workspace->applyCapturedLocation(str("pointId"), str("baselineId"), str("targetId"),
+                                                       args.value("confirmed") == QJsonValue(true));
+                ok = !result.isEmpty();
+                if (ok && operation == "applyLocation")
+                    for (const auto &id : ids) {
+                        m_acousticChecks.remove(id);
+                        m_worker->releaseRecording(id, QStringLiteral("remote-server"));
+                        m_observedSessions.remove(id);
+                    }
             }
         } else if (operation == "applyCapturedGain") {
             result = m_workspace->applyCapturedGain(str("pointId"), str("checkId"),
@@ -1251,6 +1348,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
             {"sessions", QJsonArray::fromVariantList(m_workspace->sessions())},
             {"profiles", QJsonArray::fromVariantList(m_workspace->profiles())},
             {"profileTemplatesAvailable", true},
+            {"guidedCaptureWorkflows", true},
             {"measurementSources", measurementSources},
             {"analysisSources", analysisSources},
             {"inputDevices", inputDevices},

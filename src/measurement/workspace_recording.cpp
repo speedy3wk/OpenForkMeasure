@@ -197,6 +197,9 @@ QVariantMap Workspace::prepareAcousticCheck(const QString &sessionPointId, const
         if (error.error != QJsonParseError::NoError || !document.isObject())
             return fail(tr("The session measurement-chain snapshot is damaged."));
         const auto snapshot = document.object();
+        QString activityError;
+        if (m_sourceActivityGuard && !m_sourceActivityGuard(snapshot.value("sourceId").toString(), activityError))
+            return fail(activityError);
         const auto source = snapshot.value("chain").toObject().value("sourceSnapshot").toObject();
         if (!source.value("gain").isDouble() || !std::isfinite(source.value("gain").toDouble()))
             return fail(tr("The prepared source needs its existing measurement gain."));
@@ -439,6 +442,11 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariant
                 return fail(tr("Every pressure factor must be a finite positive number in Pa/full scale; gain is not a substitute."));
             const auto snapshot = QJsonObject::fromVariantMap(point.value("snapshot").toMap());
             const auto chain = snapshot.value("chain").toObject();
+            const auto correction = chain.value("sourceSnapshot").toObject().value("locationCorrection").toObject();
+            if (correction.value("enabled") == QJsonValue(true) &&
+                correction.value("measurementLocation") != snapshot.value("name"))
+                return fail(tr("The shared source correction was determined at %1. Determine a correction for %2, or disable it before recording.")
+                    .arg(correction.value("measurementLocation").toString(), snapshot.value("name").toString()));
             if (chain.contains("acousticCalibration")) {
                 const auto calibration = chain.value("acousticCalibration").toObject();
                 const auto calibratedScale = calibration.value("pascalsPerFullScale").toDouble();

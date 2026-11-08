@@ -58,6 +58,7 @@ public:
     }
     float referenceLevel() const override { return -50; }
     math::Leq::LiveValue liveLeq(Weighting::Curve, const QString &) const override { return live; }
+    void correct(float a, float c) { setSplCorrections(a, c); }
     int response = Meter::Exponential;
     float rms = -60;
     float crest = 6;
@@ -73,6 +74,51 @@ class MeterPlotTest : public QObject
     std::shared_ptr<Generator> m_navigationGenerator;
 
 private slots:
+    void sharedSourceCorrectionsLeaveRawAndTransferSettingsUnchanged()
+    {
+        Measurement measurement(nullptr, false);
+        measurement.setGain(6);
+        measurement.setOffset(-3);
+        const QVariantMap location{{"enabled", true}, {"method", "transfer"},
+            {"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"}, {"referenceLocationC", "Front row"},
+            {"correctionADb", 3.5}, {"correctionCDb", -2.0}, {"evidence", "guided comparison"}};
+        QVERIFY(measurement.applyLocationCorrection(location));
+        QCOMPARE(measurement.gain(), 6.0f);
+        QCOMPARE(measurement.offset(), -3.0f);
+        Measurement restored(nullptr, false);
+        restored.fromJSON(measurement.toJSON());
+        QCOMPARE(restored.locationCorrection(), location);
+        QCOMPARE(restored.splCorrection(Weighting::A), 3.5f);
+        bool recording = true;
+        measurement.setConfigurationGuard([&]() { return recording ? QString("source recording") : QString(); });
+        QVERIFY(measurement.setProperty("gain", 9));
+        QCOMPARE(measurement.gain(), 6.0f);
+        QVERIFY(!measurement.configurationError().isEmpty());
+        auto disabled = location;
+        disabled["enabled"] = false;
+        QVERIFY(!measurement.applyLocationCorrection(disabled));
+        QCOMPARE(measurement.splCorrection(Weighting::A), 3.5f);
+        recording = false;
+        QVERIFY(measurement.applyLocationCorrection(disabled));
+        QCOMPARE(measurement.splCorrection(Weighting::A), 0.0f);
+        QVERIFY(measurement.configurationError().isEmpty());
+
+        SourceList list(nullptr, false);
+        auto source = std::make_shared<MeterSource>();
+        list.appendItem(Shared::Source(source));
+        Chart::MeterPlot meter;
+        meter.setSourceList(&list);
+        const auto uncorrected = meter.value().toDouble();
+        source->correct(3.5, -2);
+        QCOMPARE(meter.value().toDouble(), uncorrected + 3.5);
+        meter.setCurve("C");
+        QCOMPARE(meter.value().toDouble(), 140.0 + source->level(Weighting::C, Meter::Slow) - 2);
+        meter.setMode(Chart::LevelObject::dBfs);
+        QCOMPARE(meter.value().toDouble(), double(source->level(Weighting::C, Meter::Slow)));
+        meter.setType(Chart::MeterPlot::Crest);
+        QCOMPARE(meter.value().toDouble(), double(source->crest));
+    }
+
     void plotGridRemainsBehindTraces_data()
     {
         QTest::addColumn<QString>("type");

@@ -73,6 +73,42 @@ QVariantMap WorkerClient::recordingFor(QString sessionId) const
 }
 bool WorkerClient::recordingMayBeActive() const { return m_recordingMayBeActive; }
 
+bool WorkerClient::sourceMayBeRecording(const QString &sourceId) const
+{
+    if (m_state != "ready")
+        return m_recordingMayBeActive || !m_startingSessions.isEmpty() || QFileInfo::exists(WorkerServer::keyPath(m_directory));
+    if (!m_recordingMayBeActive && m_startingSessions.isEmpty())
+        return false;
+    if (m_state != "ready" || !m_statusAge.isValid() || m_statusAge.elapsed() >= 5000 ||
+        !m_status.contains("activeSourceIds"))
+        return true;
+    if (m_status.value("activeSourceIds").toList().contains(sourceId))
+        return true;
+    for (const auto &value : m_recordings) {
+        const auto recording = value.toMap();
+        if (!QStringList{"recording", "persistence-error"}.contains(recording.value("state").toString()))
+            continue;
+        const auto points = recording.value("points").toList();
+        if (points.isEmpty())
+            return true;
+        for (const auto &point : points) {
+            const auto capturedSource = point.toMap().value("sourceId").toString();
+            if (QUuid(capturedSource).isNull() || capturedSource == sourceId)
+                return true;
+        }
+    }
+    for (const auto &id : m_startingSessions) {
+        const auto snapshot = m_recordings.value(id).toMap();
+        const auto points = snapshot.value("request").toMap().value("points").toList();
+        if (points.isEmpty())
+            return true;
+        for (const auto &point : points)
+            if (point.toMap().value("sourceId").toString() == sourceId)
+                return true;
+    }
+    return false;
+}
+
 QString WorkerClient::requestSession(const QString &method, const QJsonObject &arguments) const
 {
     return method == "session-start" ? arguments.value("session").toObject().value("sessionId").toString()
@@ -181,6 +217,8 @@ bool WorkerClient::recordingCommand(const QString &method, const QJsonObject &ar
     m_commands.enqueue({method, arguments});
     focusRecording(sessionId);
     auto snapshot = recordingFor(sessionId);
+    if (method == "session-start")
+        snapshot.insert("request", arguments.value("session").toObject().toVariantMap());
     snapshot.insert("pendingCommand", pendingCommandFor(sessionId));
     snapshot.insert("lastError", QString());
     publishRecording(sessionId, snapshot);
@@ -546,6 +584,21 @@ void WorkerClient::handleReply(const QJsonObject &reply)
             (state == "recording") != (sessions > 0)) {
             fail(tr("The worker returned unsupported or invalid acquisition status."));
             return;
+        }
+        if (result.contains("activeSourceIds")) {
+            const auto sources = result.value("activeSourceIds").toArray();
+            QSet<QString> known;
+            bool invalid = !result.value("activeSourceIds").isArray() || sources.size() > 8 ||
+                (sessions > 0 && sources.isEmpty());
+            for (const auto &source : sources) {
+                const auto id = source.toString();
+                invalid |= QUuid(id).isNull() || QUuid(id).toString(QUuid::WithoutBraces) != id || known.contains(id);
+                known.insert(id);
+            }
+            if (invalid) {
+                fail(tr("The worker returned invalid active source identifiers."));
+                return;
+            }
         }
         m_status = result.toVariantMap();
         m_recordingMayBeActive = sessions > 0 || !m_startingSessions.isEmpty();

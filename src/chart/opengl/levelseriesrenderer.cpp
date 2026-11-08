@@ -122,7 +122,7 @@ void LevelSeriesRenderer::renderSeries()
                 auto time = static_cast<float>(m_timer.restart()) / 1000.f;
                 auto level = m_source->level(m_curve, m_time);
                 if (m_mode == LevelPlot::SPL) {
-                    level += LevelPlot::SPL_OFFSET;
+                    level += LevelPlot::SPL_OFFSET + m_source->splCorrection(m_curve);
                 }
                 m_history.push_back( {time, level});
             }
@@ -133,7 +133,8 @@ void LevelSeriesRenderer::renderSeries()
                 if (m_response != Meter::Exponential)
                     m_leq.addOneSecondValue(m_source->level(m_curve, Meter::Time::Fast));
                 const float level = (m_response == Meter::Exponential ? m_sampleLeq :
-                    m_source->currentLeq(m_curve, m_timeName, m_leq).db) + LevelPlot::SPL_OFFSET;
+                    m_source->currentLeq(m_curve, m_timeName, m_leq).db) + LevelPlot::SPL_OFFSET +
+                    m_source->splCorrection(m_curve);
                 m_history.push_back( {time, level});
             }
             break;

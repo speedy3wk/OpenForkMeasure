@@ -28,6 +28,7 @@
 #include "math/notch.h"
 #include "math/bandpass.h"
 #include "math/lowpassfilter.h"
+#include "measurement/assessment.h"
 
 Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(parent), Meta::Measurement(),
     m_timer(nullptr), m_timerThread(nullptr),
@@ -167,6 +168,9 @@ QJsonObject Measurement::toJSON() const noexcept
     data["delay"]           = static_cast<int>(delay());
     data["gain"]            = gain();
     data["offset"]          = offset();
+    const auto location = locationCorrection();
+    if (!location.isEmpty())
+        data["locationCorrection"] = QJsonObject::fromVariantMap(location);
     data["averageType"]     = averageType();
     data["average"]         = static_cast<int>(average());
     data["filtersFrequency"] = static_cast<int>(filtersFrequency());
@@ -207,6 +211,7 @@ void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
 
     setGain(                      data["gain"].toDouble(    gain()));
     setOffset(                    data["offset"].toDouble(  offset()));
+    setLocationCorrection(data.value("locationCorrection").toObject().toVariantMap());
     setDelay(            castUInt(data["delay"           ], delay()));
     setAverage(          castUInt(data["average"         ], average()));
     setDataChanel(       castUInt(data["dataChanel"      ], dataChanel()));
@@ -234,6 +239,7 @@ void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
             phase       = static_cast<float>(calibrationRowJson[2].toDouble(0.0));
             m_calibrationList.append({frequency, gain, phase});
         }
+
         m_calibrationLoaded = !m_calibrationList.isEmpty();
         emit calibrationLoadedChanged(m_calibrationLoaded);
         applyCalibration();
@@ -241,6 +247,82 @@ void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
         setCalibration(calibration["enabled"].toBool());
     }
 }
+
+void Measurement::setConfigurationGuard(const std::function<QString()> &guard)
+{
+    m_configurationGuard = guard;
+}
+
+bool Measurement::configurationChangeAllowed()
+{
+    m_configurationError = m_configurationGuard ? m_configurationGuard() : QString();
+    emit configurationErrorChanged();
+    if (!m_configurationError.isEmpty())
+        qWarning().noquote() << "Measurement configuration:" << m_configurationError;
+    return m_configurationError.isEmpty();
+}
+
+void Measurement::setGain(float gain)
+{
+    if (qFuzzyCompare(gain, this->gain())) {
+        if (!m_configurationError.isEmpty()) {
+            m_configurationError.clear();
+            emit configurationErrorChanged();
+        }
+        return;
+    }
+    if (!std::isfinite(gain) || gain < -90 || gain > 90) {
+        m_configurationError = tr("Calibration gain must be finite and between -90 and 90 dB.");
+        emit configurationErrorChanged();
+        qWarning().noquote() << m_configurationError;
+        return;
+    }
+    if (configurationChangeAllowed())
+        Meta::Measurement::setGain(gain);
+}
+
+QVariantMap Measurement::locationCorrection() const
+{
+    std::lock_guard<std::mutex> guard(m_locationMutex);
+    return m_locationCorrection;
+}
+
+void Measurement::setLocationCorrection(const QVariantMap &location)
+{
+    applyLocationCorrection(location);
+}
+
+bool Measurement::applyLocationCorrection(const QVariantMap &location)
+{
+    if (location == locationCorrection()) {
+        if (!m_configurationError.isEmpty()) {
+            m_configurationError.clear();
+            emit configurationErrorChanged();
+        }
+        return true;
+    }
+    if (!configurationChangeAllowed())
+        return false;
+    const auto problem = location.isEmpty() ? QString() :
+        soundlevel::Assessment::validateAudienceLocation(QJsonObject::fromVariantMap(location));
+    if (!problem.isEmpty()) {
+        m_configurationError = problem;
+        emit configurationErrorChanged();
+        qWarning().noquote() << "Measurement location correction:" << problem;
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> guard(m_locationMutex);
+        m_locationCorrection = location;
+    }
+    const bool enabled = location.value("enabled", true).toBool();
+    setSplCorrections(enabled ? location.value("correctionADb").toFloat() : 0,
+                      enabled ? location.value("correctionCDb").toFloat() : 0);
+    emit locationCorrectionChanged();
+    emit levelChanged();
+    return true;
+}
+
 float Measurement::level(const Weighting::Curve curve, const Meter::Time time) const
 {
     if (m_levelMeters.m_meters.find({curve, time}) == m_levelMeters.m_meters.end()) {
@@ -325,6 +407,7 @@ QVariantMap Measurement::liveMeasurement() const
         begin = end;
     }
     return {{"available", true}, {"observation", true}, {"sourceId", uuid().toString(QUuid::WithoutBraces)},
+        {"audienceLocation", locationCorrection()},
         {"sourceName", name()}, {"updatedUtc", live.sampleUtcMs > 0 ?
             QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs) : QString()},
         {"leqADb", db(a->second.sampleValue("  1 min"))}, {"shortLeqADb", db(a->second.sampleValue("  1 min"))},
@@ -841,6 +924,7 @@ Shared::Source Measurement::clone() const
 
     cloned->setDelay(delay());
     cloned->setGain(gain());
+    cloned->setLocationCorrection(locationCorrection());
     cloned->setDeviceId(deviceId());
 
     cloned->setName(name());

@@ -120,6 +120,7 @@ QJsonObject Source::levels()
         auto peaks = curveData["Peak"].toObject();
         peaks[time] = levelValue(peak(key.curve, key.time));
         curveData["Peak"] = peaks;
+        curveData["SPLCorrectionDb"] = splCorrection(key.curve);
         if (!curveData.contains("Leq") && property("levelResponse").toInt() == Meter::Exponential) {
             QJsonObject leq;
             for (const auto &window : math::Leq::availableTimes().toStringList()) {
@@ -134,6 +135,17 @@ QJsonObject Source::levels()
 
 void Source::setLevels(const QJsonObject &data)
 {
+    const auto correction = [&](Weighting::Curve curve) {
+        const auto value = data.value(Weighting::curveName(curve)).toObject().value("SPLCorrectionDb");
+        if (value.isUndefined())
+            return 0.0f;
+        if (!value.isDouble() || !std::isfinite(value.toDouble()) || std::abs(value.toDouble()) > 60) {
+            qWarning() << "Invalid source SPL correction received.";
+            return std::numeric_limits<float>::quiet_NaN();
+        }
+        return float(value.toDouble());
+    };
+    setSplCorrections(correction(Weighting::A), correction(Weighting::C));
     m_levelsData.m_sampleLeq.clear();
     m_levelsData.m_peaks.clear();
     for (auto &&[key, value] : m_levelsData) {
@@ -149,7 +161,22 @@ void Source::setLevels(const QJsonObject &data)
             for (const auto &window : math::Leq::availableTimes().toStringList())
                 m_levelsData.m_sampleLeq[key.curve][window] = readLevelValue(leq[window]);
         }
+
     }
+}
+
+float Source::splCorrection(Weighting::Curve curve) const
+{
+    return curve == Weighting::A ? m_splCorrectionA.load() :
+           curve == Weighting::C ? m_splCorrectionC.load() : 0.0f;
+}
+
+void Source::setSplCorrections(float aDb, float cDb)
+{
+    const auto oldA = m_splCorrectionA.exchange(aDb);
+    const auto oldC = m_splCorrectionC.exchange(cDb);
+    if (oldA != aDb || oldC != cDb)
+        emit splCorrectionChanged();
 }
 
 math::Leq::LiveValue Source::currentLeq(Weighting::Curve curve, const QString &time,

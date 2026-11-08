@@ -21,6 +21,7 @@
 #include <QObject>
 #include <QTimer>
 #include <QThread>
+#include <functional>
 
 #include "meta/metameasurement.h"
 #include "audio/deviceinfo.h"
@@ -50,6 +51,8 @@ class Measurement : public Abstract::Source, public Meta::Measurement
     //meta properties
     Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged)
     Q_PROPERTY(float offset READ offset WRITE setOffset NOTIFY offsetChanged)
+    Q_PROPERTY(QVariantMap locationCorrection READ locationCorrection WRITE setLocationCorrection NOTIFY locationCorrectionChanged)
+    Q_PROPERTY(QString configurationError READ configurationError NOTIFY configurationErrorChanged)
     Q_PROPERTY(int dataChanel READ dataChanel WRITE setDataChanel NOTIFY dataChanelChanged)
     Q_PROPERTY(int referenceChanel READ referenceChanel WRITE setReferenceChanel NOTIFY
                referenceChanelChanged)
@@ -108,6 +111,12 @@ public:
     float sampleLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
     Q_INVOKABLE QVariantMap liveMeasurement() const;
+    QVariantMap locationCorrection() const;
+    void setLocationCorrection(const QVariantMap &location);
+    Q_INVOKABLE bool applyLocationCorrection(const QVariantMap &location);
+    QString configurationError() const { return m_configurationError; }
+    void setConfigurationGuard(const std::function<QString()> &guard);
+    void setGain(float gain);
 
     float measurementPeak() const;
     float referencePeak() const;
@@ -152,6 +161,11 @@ protected slots:
     void applyInputFilters();
 
 private:
+    mutable std::mutex m_locationMutex;
+    QVariantMap m_locationCorrection;
+    std::function<QString()> m_configurationGuard;
+    QString m_configurationError;
+    bool configurationChangeAllowed();
     QTimer m_timer;
     QThread m_timerThread;
     InputDevice m_input;
@@ -216,6 +230,8 @@ private:
     void checkChannels();
 
 signals:
+    void locationCorrectionChanged();
+    void configurationErrorChanged();
     void audioFormatChanged();
     void deviceIdChanged(audio::DeviceInfo::Id);
     void deviceNameChanged(QString);

@@ -55,6 +55,7 @@ public:
     virtual             void                fromJSON(QJsonObject data, const SourceList * = nullptr) noexcept;
     virtual             QJsonObject         levels();
     virtual             void                setLevels(const QJsonObject &data);
+    float splCorrection(Weighting::Curve curve) const;
     math::Leq::LiveValue currentLeq(Weighting::Curve curve, const QString &time,
                                    const math::Leq &snapshots) const;
 
@@ -87,8 +88,13 @@ signals:
     void    colorChanged(QColor);
     void    sampleRateChanged(unsigned int);
     void    beforeDestroy(Source *);   //TODO: delete
+    void    splCorrectionChanged();
+
+protected:
+    void setSplCorrections(float aDb, float cDb);
 
 private:
+    std::atomic<float> m_splCorrectionA{0}, m_splCorrectionC{0};
     QString                 m_name;
     QColor                  m_color;
     QUuid                   m_uuid;

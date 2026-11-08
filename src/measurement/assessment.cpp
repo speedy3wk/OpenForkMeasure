@@ -7,7 +7,23 @@
 #include <limits>
 
 namespace soundlevel::Assessment {
+
+QString correctionCurve(const QString &metric)
+{
+    if (metric.endsWith("ADb") || metric.endsWith("A") || metric == "laeDb" || metric == "lex8hDb")
+        return "A";
+    if (metric.endsWith("CDb") || metric.endsWith("C") || metric == "lcpeakInterpolatedEstimateDb")
+        return "C";
+    return {};
+}
+
 namespace {
+
+QJsonValue locationCorrectionDb(const QJsonObject &location, const QString &curve)
+{
+    return location.value("enabled") == QJsonValue(false) ? QJsonValue(0) :
+        location.value("correction" + curve + "Db");
+}
 
 QJsonArray embeddedProfiles();
 
@@ -141,12 +157,14 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
         for (const auto &ruleValue : profile.value("assessmentRules").toArray()) {
             auto rule = ruleValue.toObject();
             const auto metric = rule.value("metric").toString();
+            if (corrections.value("enabled") == QJsonValue(true) && !rule.contains("correction"))
+                rule["correction"] = correctionCurve(metric);
             const auto window = point.value("profileLevels").toObject().value(metric).toObject();
             const bool windowMetric = !window.isEmpty();
             const auto observed = windowMetric ? window.value("maximumDb") : point.value(metric);
             const auto current = windowMetric ? window.value("currentDb") : observed;
             const auto curve = rule.value("correction").toString();
-            const auto correctionValue = corrections.value("correction" + curve + "Db");
+            const auto correctionValue = locationCorrectionDb(corrections, curve);
             const auto locationProblem = validateAudienceLocation(corrections);
             QString reason = problem;
             double value = 0;
@@ -296,6 +314,8 @@ QString validateProfile(const QJsonObject &profile)
 
 QString validateAudienceLocation(const QJsonObject &location)
 {
+    if (location.contains("enabled") && !location.value("enabled").isBool())
+        return QStringLiteral("Location correction enabled must be a boolean.");
     for (const auto *key : {"measurementLocation", "referenceLocationA", "referenceLocationC", "method"})
         if (location.value(key).toString().trimmed().isEmpty())
             return "Document the microphone location, audience reference locations and correction method.";
@@ -325,8 +345,11 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
         const auto metric = rule.value("metric").toString();
         const auto window = point.value("profileLevels").toObject().value(metric).toObject();
         const auto reading = window.isEmpty() ? point.value(metric) : window.value("currentDb");
+        if (point.value("audienceLocation").toObject().value("enabled") == QJsonValue(true) &&
+            !rule.contains("correction"))
+            rule["correction"] = correctionCurve(rule.value("metric").toString());
         const auto curve = rule.value("correction").toString();
-        const auto correction = point.value("audienceLocation").toObject().value("correction" + curve + "Db");
+        const auto correction = locationCorrectionDb(point.value("audienceLocation").toObject(), curve);
         double value = 0;
         QString reason;
         if (!current)
@@ -383,19 +406,35 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
     for (const auto &entry : points) {
         const auto point = entry.toObject();
         const auto evidence = evidenceProblem(point);
-        const auto values = measuredMetrics(point, entry.isObject() && evidence.isEmpty());
+        auto values = measuredMetrics(point, entry.isObject() && evidence.isEmpty());
+        const auto location = point.value("audienceLocation").toObject();
+        QString correctionProblem;
+        if (location.value("enabled") == QJsonValue(true)) {
+            correctionProblem = validateAudienceLocation(location);
+            for (auto it = values.begin(); it != values.end(); ++it) {
+                const auto curve = correctionCurve(it.key());
+                double value;
+                if (!curve.isEmpty() && level(it.value(), value))
+                    it.value() = correctionProblem.isEmpty() ?
+                        jsonLevel(value + location.value("correction" + curve + "Db").toDouble()) : QJsonValue(QJsonValue::Null);
+            }
+        }
         QJsonArray comparisons;
         bool pointUnknown = !problem.isEmpty() || !evidence.isEmpty() || !entry.isObject();
         bool pointOver = false;
         for (const auto &ruleEntry : rules) {
             auto comparison = ruleEntry.toObject();
+            if (location.value("enabled") == QJsonValue(true)) {
+                comparison["correction"] = correctionCurve(comparison.value("metric").toString());
+                comparison["correctionDb"] = location.value("correction" + comparison.value("correction").toString() + "Db");
+            }
             comparison.insert("profileRevision", profile.value("revision"));
             comparison.insert("profileSource", profile.value("source"));
             const auto metric = comparison.value("metric").toString();
             const auto observed = values.value(metric);
             comparison.insert("observedDb", observed);
             comparison.insert("status", "not-assessable");
-            QString reason = !problem.isEmpty() ? problem : evidence;
+            QString reason = !problem.isEmpty() ? problem : !evidence.isEmpty() ? evidence : correctionProblem;
             double value;
             if (reason.isEmpty() && !level(observed, value))
                 reason = "Required metric is unavailable or invalid.";

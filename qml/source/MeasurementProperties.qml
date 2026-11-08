@@ -26,6 +26,7 @@ import Measurement 1.0
 import Audio 1.0
 import "qrc:/elements"
 import "../Design" as Design
+import "../Measurement" as MeasureUI
 
 Item {
     id: measurementProperties
@@ -35,6 +36,23 @@ Item {
     readonly property int spinboxWidth: 92
     readonly property int controlHeight: 44
     readonly property bool isLocal : dataObjectData.objectName === "Measurement"
+    property bool sourceSetupVisible: false
+    property string setupSessionId: ""
+    readonly property string setupSourceId: String(dataObjectData.uuid).replace(/[{}]/g, "")
+    readonly property var setupSessions: measurementWorkspace.sessions.filter(function(session) {
+        return session.state === "preparing" && session.points.some(function(point) {
+            return point.snapshot.sourceId === measurementProperties.setupSourceId;
+        });
+    })
+    readonly property var setupSession: setupSessions.find(function(session) { return session.id === setupSessionId; }) || null
+    readonly property var setupPoint: setupSession ? setupSession.points.find(function(point) {
+        return point.snapshot.sourceId === measurementProperties.setupSourceId;
+    }) : null
+    readonly property var setupWorkerStatus: measurementWorker.status
+    readonly property var setupWorkerRecordings: measurementWorker.recordings
+    readonly property string setupWorkerState: measurementWorker.connectionState
+    readonly property bool sourceBusy: setupWorkerState && setupWorkerStatus && setupWorkerRecordings &&
+        measurementWorker.sourceMayBeRecording(setupSourceId)
 
     ScrollView {
         id: settingsScroll
@@ -264,6 +282,7 @@ Item {
 
             FloatSpinBox {
                 id: gainSpinBox
+                enabled: !measurementProperties.sourceBusy
                 width: spinboxWidth
                 value: dataObjectData.gain
                 from: -90
@@ -277,16 +296,13 @@ Item {
             }
 
             Design.Button {
-                text: qsTr("94 dB");
-                width: 86
+                text: qsTr("Calibration…");
+                width: 132
                 height: controlHeight
-                onClicked: {
-                    dataObjectData.applyAutoGain(94 - 140);
-                    gainSpinBox.value = dataObjectData.gain;
-                }
+                onClicked: measurementProperties.sourceSetupVisible = !measurementProperties.sourceSetupVisible
                 font.capitalization: Font.MixedCase
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("apply estimated gain for 94 dB SPL")
+                ToolTip.text: qsTr("Guided microphone calibration and location correction")
             }
 
             SelectableSpinBox {
@@ -464,6 +480,83 @@ Item {
                     delaySpin.value = dataObjectData.estimated;
                 }
             }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: measurementProperties.isLocal && measurementProperties.sourceSetupVisible
+                    spacing: 10
+                    Design.Label { text: qsTr("Calibration & location"); font.bold: true; font.pixelSize: 17 }
+                    Design.Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Source settings are shared. Each recording keeps its own calibration and location snapshot.")
+                    }
+                    Design.Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: dataObjectData.locationCorrection && dataObjectData.locationCorrection.enabled ?
+                            qsTr("Location correction: A %1 / C %2 dB").arg(dataObjectData.locationCorrection.correctionADb)
+                                .arg(dataObjectData.locationCorrection.correctionCDb) : qsTr("Location correction off")
+                    }
+                    Design.CheckBox {
+                        text: qsTr("Use measured location correction")
+                        visible: dataObjectData.locationCorrection && dataObjectData.locationCorrection.method === "transfer"
+                        checked: dataObjectData.locationCorrection && dataObjectData.locationCorrection.enabled === true
+                        enabled: !measurementProperties.sourceBusy
+                        onClicked: dataObjectData.applyLocationCorrection(Object.assign({}, dataObjectData.locationCorrection, {enabled: checked}))
+                    }
+                    Design.ComboBox {
+                        Layout.fillWidth: true
+                        model: measurementProperties.setupSessions
+                        textRole: "displayName"
+                        currentIndex: measurementProperties.setupSessions.findIndex(function(s) { return s.id === measurementProperties.setupSessionId; })
+                        Accessible.name: qsTr("Measurement receiving the guided calibration evidence")
+                        onActivated: measurementProperties.setupSessionId = measurementProperties.setupSessions[currentIndex].id
+                    }
+                    Design.Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        visible: !measurementProperties.setupPoint
+                        text: qsTr("Select a prepared measurement for this source, or create one in Measurements.")
+                    }
+                    Design.Button {
+                        text: qsTr("Open measurement preparation")
+                        visible: !measurementProperties.setupPoint
+                        onClicked: {
+                            applicationWindow.measurementMode = true;
+                            applicationWindow.openMeasurementPreparation();
+                        }
+                    }
+                    Design.Button {
+                        text: qsTr("Measure calibration")
+                        enabled: !!measurementProperties.setupPoint && !measurementProperties.sourceBusy && !locationInline.busy
+                        onClicked: calibrationInline.openFor(measurementProperties.setupPoint)
+                    }
+                    Design.Button {
+                        text: qsTr("Determine location correction")
+                        enabled: !!measurementProperties.setupPoint && !measurementProperties.sourceBusy && !calibrationInline.busy
+                        onClicked: locationInline.openFor(measurementProperties.setupPoint)
+                    }
+                    MeasureUI.CapturedCheck {
+                        id: calibrationInline
+                        Layout.fillWidth: true
+                        worker: measurementWorker
+                        workspaceBackend: measurementWorkspace
+                        onMeasurementSelected: function(id) { measurementProperties.setupSessionId = id; }
+                    }
+                    MeasureUI.LocationCheck {
+                        id: locationInline
+                        Layout.fillWidth: true
+                        worker: measurementWorker
+                        workspaceBackend: measurementWorkspace
+                        onMeasurementSelected: function(id) { measurementProperties.setupSessionId = id; }
+                    }
+                    Design.Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: Design.Theme.danger
+                        text: dataObjectData.configurationError || ""
+                    }
+                }
             }
         }
     }

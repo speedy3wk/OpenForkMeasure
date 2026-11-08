@@ -56,6 +56,40 @@ class TestAssessment : public QObject
     Q_OBJECT
 
 private slots:
+    void sharedLocationCorrectionIsAppliedOnce()
+    {
+        auto observed = point();
+        const QJsonObject location{{"enabled", true}, {"measurementLocation", "FOH"},
+            {"referenceLocationA", "Front row"}, {"referenceLocationC", "Front row"},
+            {"method", "transfer"}, {"correctionADb", 3.5}, {"correctionCDb", -2.0},
+            {"evidence", "guided comparison"}};
+        observed["audienceLocation"] = location;
+        observed["droppedFrames"] = "0";
+        const auto definition = custom();
+        auto rule = ruleResult(Assessment::evaluate(definition, {observed}));
+        QCOMPARE(rule.value("observedDb").toDouble(), 83.5);
+        QCOMPARE(rule.value("status").toString(), "over-limit");
+        auto preview = Assessment::previewRules(definition, observed, true).first().toObject();
+        QCOMPARE(preview.value("currentDb").toDouble(), 83.5);
+        QCOMPARE(preview.value("correction").toString(), "A");
+        rule = ruleResult(Assessment::evaluate(custom("sampledPeakCDb", 130), {observed}));
+        QCOMPARE(rule.value("observedDb").toDouble(), 128.0);
+        QCOMPARE(observed.value("leqADb").toDouble(), 80.0);
+        auto disabled = location;
+        disabled["enabled"] = false;
+        observed["audienceLocation"] = disabled;
+        QCOMPARE(ruleResult(Assessment::evaluate(definition, {observed})).value("observedDb").toDouble(), 80.0);
+        auto audiencePoint = observed;
+        audiencePoint["clippedSamples"] = "0";
+        const auto audience = profile("din15905-5-2022");
+        const auto audiencePreview = Assessment::previewRules(audience, audiencePoint, true);
+        for (const auto &value : audiencePreview) {
+            const auto audienceRule = value.toObject();
+            if (audienceRule.value("correction") == "A" || audienceRule.value("correction") == "C")
+                QCOMPARE(audienceRule.value("correctionDb").toDouble(), 0.0);
+        }
+    }
+
     void liveDisplayReferences()
     {
         const auto definition = custom();

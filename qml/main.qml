@@ -51,6 +51,9 @@ ApplicationWindow {
         const recording = measurementWorker.recordings[session.id];
         return recording && (recording.state === "recording" || recording.state === "starting" || recording.state === "persistence-error");
     }).length
+    function openMeasurementPreparation() {
+        measurementPane.page = "preparation";
+    }
     readonly property bool unconfirmedRecording: measurementWorkspace.sessions.some(function(session) {
         const recording = measurementWorker.recordings[session.id];
         return session.state === "recording-requested" && (!recording || recording.fresh !== true);

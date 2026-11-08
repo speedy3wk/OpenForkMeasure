@@ -15,6 +15,10 @@ Item {
     property string remoteCommandId: ""
     property string remoteAction: ""
     property string selectedSessionId: ""
+    property real availableEditorHeight: 460
+    readonly property var openEditorSlot: capturedDialog.expanded ? calibrationEditorSlot :
+        locationDialog.expanded ? locationEditorSlot : gainConfirmation.expanded ? gainEditorSlot :
+        prepareDialog.expanded ? preparationEditorSlot : null
     QtObject {
         id: emptyWorkspace
         property bool ready: false
@@ -23,7 +27,17 @@ Item {
     }
     signal measurementSelected(string sessionId)
     signal liveRequested(string sessionId)
-    function prepareNew() { prepareDialog.open(); }
+    signal editorOpened(var item)
+    function prepareNew() {
+        measurementName.text = pane.job ? qsTr("Measurement %1").arg(
+            pane.measurementWorkspace.sessions.filter(function(s) { return s.jobId === pane.job.id; }).length + 1) : "";
+        const previous = pane.job ? pane.measurementWorkspace.sessions.filter(function(s) { return s.jobId === pane.job.id; }) : [];
+        if (!operatorName.text && previous.length)
+            operatorName.text = previous[previous.length - 1].operatorName;
+        prepareDialog.open();
+        pane.editorOpened(preparationEditorSlot);
+        measurementName.forceActiveFocus();
+    }
     function remoteCommand(action, args) {
         if (!remoteHost || remoteCommandId)
             return;
@@ -53,7 +67,7 @@ Item {
                 checkDialog.close();
             } else if (pane.remoteAction === "cancelPreparation") {
                 cancelDialog.close();
-            } else if (pane.remoteAction === "applyCapturedGain") {
+            } else if (pane.remoteAction === "applyCapturedGain" || pane.remoteAction === "setLocationEnabled") {
                 const replacement = response.result || {};
                 if (replacement.id)
                     pane.measurementSelected(replacement.id);
@@ -158,8 +172,32 @@ Item {
                 text: qsTr("New measurement")
                 visible: !pane.selectedSessionId
                 enabled: measurementWorkspace.ready && pane.job && pane.job.state === "draft"
-                onClicked: prepareDialog.open()
+                onClicked: pane.prepareNew()
             }
+        }
+        Item {
+            id: preparationEditorSlot
+            Layout.fillWidth: true
+            implicitHeight: prepareDialog.expanded ? prepareDialog.implicitHeight : 0
+            visible: prepareDialog.expanded
+        }
+        Item {
+            id: calibrationEditorSlot
+            Layout.fillWidth: true
+            implicitHeight: capturedDialog.expanded ? capturedDialog.height : 0
+            visible: capturedDialog.expanded
+        }
+        Item {
+            id: gainEditorSlot
+            Layout.fillWidth: true
+            implicitHeight: gainConfirmation.expanded ? gainConfirmation.implicitHeight : 0
+            visible: gainConfirmation.expanded
+        }
+        Item {
+            id: locationEditorSlot
+            Layout.fillWidth: true
+            implicitHeight: locationDialog.expanded ? locationDialog.height : 0
+            visible: locationDialog.expanded
         }
         Design.Label {
             Layout.fillWidth: true
@@ -269,9 +307,35 @@ Item {
                                         wrapMode: Text.Wrap
                                         horizontalAlignment: Text.AlignHCenter
                                     }
-                                    visible: sessionFrame.modelData.state === "preparing"
-                                    enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
+                                    visible: !!sessionFrame && sessionFrame.modelData.state === "preparing"
+                                    enabled: !!sessionFrame && measurementWorkspace.ready && sessionFrame.modelData.state === "preparing" &&
+                                        !capturedDialog.busy && !locationDialog.busy
                                     onClicked: capturedDialog.openFor(sessionPoint.modelData)
+                                }
+                                Design.Button {
+                                    objectName: "determineLocationCorrection"
+                                    Layout.fillWidth: true
+                                    text: qsTr("Determine location correction")
+                                    visible: !!sessionFrame && sessionFrame.modelData.state === "preparing"
+                                    enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
+                                    onClicked: locationDialog.openFor(sessionPoint.modelData)
+                                }
+                                Design.CheckBox {
+                                    objectName: "useLocationCorrection"
+                                    Layout.fillWidth: true
+                                    text: qsTr("Use measured location correction")
+                                    visible: (sessionPoint.modelData.snapshot.chain.audienceLocation || {}).enabled !== undefined
+                                    checked: (sessionPoint.modelData.snapshot.chain.audienceLocation || {}).enabled === true
+                                    enabled: !!sessionFrame && sessionFrame.modelData.state === "preparing" && !capturedDialog.busy && !locationDialog.busy
+                                    onClicked: {
+                                        if (pane.remoteHost) {
+                                            pane.remoteCommand("setLocationEnabled", {pointId: sessionPoint.modelData.id, enabled: checked});
+                                        } else {
+                                            const replacement = measurementWorkspace.setLocationEnabled(sessionPoint.modelData.id, checked);
+                                            if (replacement.id)
+                                                pane.measurementSelected(replacement.id);
+                                        }
+                                    }
                                 }
                                 Design.Button {
                                     id: capturedPostAction
@@ -285,8 +349,9 @@ Item {
                                         wrapMode: Text.Wrap
                                         horizontalAlignment: Text.AlignHCenter
                                     }
-                                    visible: sessionFrame.modelData.state === "recorded"
-                                    enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "recorded"
+                                    visible: !!sessionFrame && sessionFrame.modelData.state === "recorded"
+                                    enabled: !!sessionFrame && measurementWorkspace.ready && sessionFrame.modelData.state === "recorded" &&
+                                        !capturedDialog.busy && !locationDialog.busy
                                     onClicked: capturedDialog.openFor(sessionPoint.modelData, "post")
                                 }
                                 Design.CheckBox {
@@ -326,7 +391,7 @@ Item {
                                     objectName: "externalPreCheck"
                                     visible: externalChecks.checked
                                     text: qsTr("Document external pre-check")
-                                    enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
+                                    enabled: !!sessionFrame && measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
                                     onClicked: checkDialog.openFor(sessionPoint.modelData, null)
                                 }
                                 Design.Button {
@@ -342,7 +407,7 @@ Item {
                                         wrapMode: Text.Wrap
                                         horizontalAlignment: Text.AlignHCenter
                                     }
-                                    enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "recorded"
+                                    enabled: !!sessionFrame && measurementWorkspace.ready && sessionFrame.modelData.state === "recorded"
                                     onClicked: checkDialog.openFor(sessionPoint.modelData, null, "post")
                                 }
                                 Repeater {
@@ -423,7 +488,7 @@ Item {
                                         Design.Button {
                                             text: qsTr("Append correction")
                                             visible: checkHistory.checked && checkRecord.modelData.observation.kind === "external-observation"
-                                            enabled: measurementWorkspace.ready && !checkRecord.superseded &&
+                                            enabled: !!sessionFrame && measurementWorkspace.ready && !checkRecord.superseded &&
                                                 (checkRecord.modelData.observation.phase === "post" ?
                                                     sessionFrame.modelData.state === "recorded" : sessionFrame.modelData.state === "preparing")
                                             onClicked: checkDialog.openFor(sessionPoint.modelData, checkRecord.modelData)
@@ -455,49 +520,73 @@ Item {
 
     CapturedCheck {
         id: capturedDialog
+        parent: calibrationEditorSlot
+        onMeasurementSelected: function(id) { pane.measurementSelected(id); }
         worker: pane.worker
         remoteHost: pane.remoteHost
         workspaceBackend: pane.measurementWorkspace
+        maximumHeight: Math.max(160, pane.availableEditorHeight)
+        onOpened: pane.editorOpened(calibrationEditorSlot)
+        onHeightChanged: if (expanded) pane.editorOpened(calibrationEditorSlot)
     }
 
-    Dialog {
+    LocationCheck {
+        id: locationDialog
+        parent: locationEditorSlot
+        worker: pane.worker
+        remoteHost: pane.remoteHost
+        workspaceBackend: pane.measurementWorkspace
+        maximumHeight: Math.max(160, pane.availableEditorHeight)
+        onMeasurementSelected: function(id) { pane.measurementSelected(id); }
+        onCalibrationRequested: function(point) { capturedDialog.openFor(point); }
+        onOpened: pane.editorOpened(locationEditorSlot)
+    }
+
+    InlineEditor {
         id: gainConfirmation
         objectName: "acousticGainConfirmation"
         property var point: null
         property string checkId: ""
         property real proposedGainDb: 0
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 48, 560)
-        height: Math.min(parent.height - 48, 480)
-        modal: true
+        parent: gainEditorSlot
+        width: parent.width
+        implicitHeight: gainFields.implicitHeight + 40
+        height: implicitHeight
         title: qsTr("Apply measured gain correction")
-        standardButtons: Dialog.Ok | Dialog.Cancel
         padding: 20
-        background: Rectangle { color: gainConfirmation.Material.background; radius: 12 }
-        ScrollView {
-            id: gainScroll
+        onOpened: pane.editorOpened(gainEditorSlot)
+        ColumnLayout {
+            id: gainFields
             anchors.fill: parent
-            clip: true
-            contentWidth: availableWidth
             Design.Label {
-                width: gainScroll.availableWidth
+                Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Proposed gain correction: %1 dB. Apply it to the existing Measurement source? The original preparation and observation remain in the history. You will need to prepare a new measurement and repeat its pre-checks.")
+                text: qsTr("Measured calibration gain: %1 dB. Apply it to the shared source and repeat the calibration check. Earlier measurement snapshots stay unchanged.")
                     .arg(gainConfirmation.proposedGainDb.toFixed(3))
             }
-        }
-        onAccepted: {
-            if (pane.remoteHost) {
-                pane.remoteCommand("applyCapturedGain", {pointId: point.id, checkId: checkId, confirmed: true});
-                return;
-            }
-            const replacement = measurementWorkspace.applyCapturedGain(point.id, checkId, true);
-            if (replacement.id) {
-                pane.measurementSelected(replacement.id);
-                const nextPoint = replacement.points.find(function(p) { return p.pointId === gainConfirmation.point.pointId; });
-                if (nextPoint)
-                    capturedDialog.openFor(nextPoint);
+            RowLayout {
+                Layout.fillWidth: true
+                Design.Button { text: qsTr("Cancel"); onClicked: gainConfirmation.close() }
+                Design.Button {
+                    text: qsTr("Apply and recheck")
+                    Layout.fillWidth: true
+                    enabled: !pane.remoteCommandId && !capturedDialog.busy && !locationDialog.busy
+                    onClicked: {
+                        if (pane.remoteHost) {
+                            pane.remoteCommand("applyCapturedGain", {pointId: gainConfirmation.point.id,
+                                checkId: gainConfirmation.checkId, confirmed: true});
+                            gainConfirmation.close();
+                            return;
+                        }
+                        const replacement = pane.measurementWorkspace.applyCapturedGain(
+                            gainConfirmation.point.id, gainConfirmation.checkId, true);
+                        if (replacement.id) {
+                            gainConfirmation.close();
+                            capturedDialog.point = gainConfirmation.point;
+                            capturedDialog.finishAdjustment(replacement);
+                        }
+                    }
+                }
             }
         }
     }
@@ -516,14 +605,12 @@ Item {
         }
     }
 
-    Dialog {
+    InlineEditor {
         id: prepareDialog
         objectName: "prepareDialog"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
+        parent: preparationEditorSlot
         padding: 20
-        width: Math.min(parent.width - 48, 540)
+        width: parent.width
         title: qsTr("Prepare an individual measurement")
         ColumnLayout {
             width: parent.width

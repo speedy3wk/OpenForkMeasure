@@ -72,6 +72,48 @@ class WorkerClientTest : public QObject
     Q_OBJECT
 
 private slots:
+    void sourceActivityIsSpecificAndConservative()
+    {
+        QTemporaryDir directory;
+        QLocalServer server;
+        QFile key(WorkerServer::keyPath(directory.path()));
+        QVERIFY(key.open(QIODevice::WriteOnly));
+        QCOMPARE(key.write(QByteArray(64, 'a')), 64);
+        key.close();
+        QVERIFY(server.listen(WorkerServer::endpointName(directory.path())));
+        const auto activeSource = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto preparingSource = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto idleSource = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto instance = QUuid::createUuid().toString();
+        QLocalSocket *connection = nullptr;
+        installResponder(server, [&](QLocalSocket *socket, const QJsonObject &request) {
+            connection = socket;
+            if (request.value("method") == "authenticate")
+                respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
+            else if (request.value("method") == "status")
+                respond(socket, request, {{"instanceId", instance}, {"state", "recording"},
+                    {"captureAvailable", false}, {"activeSessions", 1}, {"activeDevices", 1},
+                    {"activeSourceIds", QJsonArray{activeSource}}});
+        });
+        WorkerClient client(directory.path(), "", {});
+        QVERIFY(client.sourceMayBeRecording(idleSource));
+        client.connectToWorker(false);
+        QTRY_COMPARE(client.status().value("activeSessions").toInt(), 1);
+        QVERIFY(client.sourceMayBeRecording(activeSource));
+        QVERIFY(!client.sourceMayBeRecording(preparingSource));
+        QVERIFY(!client.sourceMayBeRecording(idleSource));
+        const auto sessionId = QUuid::createUuid().toString();
+        QVERIFY(client.startRecording({{"sessionId", sessionId}, {"points", QVariantList{
+            QVariantMap{{"sourceId", preparingSource}}}}}));
+        QVERIFY(client.sourceMayBeRecording(preparingSource));
+        QVERIFY(!client.sourceMayBeRecording(idleSource));
+        QVERIFY(connection);
+        connection->abort();
+        QTRY_VERIFY(client.connectionState() != "ready");
+        QVERIFY(client.sourceMayBeRecording(activeSource));
+        QVERIFY(client.sourceMayBeRecording(idleSource));
+    }
+
     void observerOwnershipAndRoundRobinPollingAreIndependentOfLegacyFocus()
     {
         QTemporaryDir directory;

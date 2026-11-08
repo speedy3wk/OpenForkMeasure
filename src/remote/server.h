@@ -96,6 +96,7 @@ private:
     QByteArray workspaceCommand(const QJsonObject &message);
     QByteArray reportRequest(const QJsonObject &message);
     void clearExpiredReports(bool all = false);
+    void releaseStoppedChecks(const QString &pointId, const QString &phase, const QString &keepId = {});
     audio::DeviceInfo::List devices() const;
 
     QUuid m_uuid;

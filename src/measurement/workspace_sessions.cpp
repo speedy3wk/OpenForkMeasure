@@ -205,6 +205,11 @@ bool Workspace::prepareSession(const QString &jobId, const QString &name, const 
     return reload();
 }
 
+void Workspace::setSourceSnapshotReader(const SourceSnapshotReader &reader)
+{
+    m_sourceSnapshotReader = reader;
+}
+
 void Workspace::setSessionDeletionGuard(const SessionDeletionGuard &guard)
 {
     m_sessionDeletionGuard = guard;
@@ -257,7 +262,8 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
         if (!evidence.value("directory").toString().isEmpty())
             sessionRoots.append(evidence.value("directory").toString());
         QSqlQuery captures(m_database);
-        captures.prepare("SELECT payload FROM events WHERE job_id=? AND kind='acoustic-check-requested'");
+        captures.prepare("SELECT payload FROM events WHERE job_id=? AND kind IN "
+                         "('acoustic-check-requested','location-check-requested')");
         captures.addBindValue(session.value("jobId"));
         if (!captures.exec())
             return fail(tr("Cannot read the measurement's capture requests: %1").arg(captures.lastError().text()));
@@ -537,6 +543,24 @@ QVariantMap Workspace::recordingScaleSuggestion(const QString &sessionPointId)
             {"gainDb", math::Calibration::gainDbFromPressureScale(scale)}};
 }
 
+QJsonObject Workspace::locationSnapshot(QJsonObject location, const QString &pointName)
+{
+    if (location.isEmpty() || location.value("enabled") == QJsonValue(false)) {
+        location["enabled"] = false;
+        location["correctionADb"] = 0;
+        location["correctionCDb"] = 0;
+        if (location.value("measurementLocation") != QJsonValue(pointName)) {
+            location["measurementLocation"] = pointName;
+            location["referenceLocationA"] = pointName;
+            location["referenceLocationC"] = pointName;
+            location["method"] = "direct";
+            location["evidence"] = "";
+            location.remove("captures");
+        }
+    }
+    return location;
+}
+
 bool Workspace::insertPreparation(const QString &jobId, const QString &name, const QString &operatorName,
                                   const QString &id)
 {
@@ -563,6 +587,31 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
         QJsonObject chain;
         if (!readObject(points.value(3), chain))
             return fail(tr("Cannot snapshot a damaged measurement chain."));
+        if (m_sourceSnapshotReader) {
+            QJsonObject current;
+            QString error;
+            if (!m_sourceSnapshotReader(points.value(2).toString(), current, error))
+                return fail(tr("Cannot read the current measurement source: %1").arg(error));
+            const auto previous = chain.value("sourceSnapshot").toObject();
+            if (current != previous) {
+                if (current.value("gain") != previous.value("gain"))
+                    chain.remove("acousticCalibration");
+                chain["sourceSnapshot"] = current;
+                if (current.contains("locationCorrection")) {
+                    chain["audienceLocation"] = locationSnapshot(current.value("locationCorrection").toObject(),
+                                                                points.value(1).toString());
+                } else if (previous.contains("locationCorrection")) {
+                    chain["audienceLocation"] = locationSnapshot({}, points.value(1).toString());
+                }
+                QSqlQuery update(m_database);
+                update.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
+                update.addBindValue(json(chain));
+                update.addBindValue(points.value(0));
+                update.addBindValue(jobId);
+                if (!update.exec() || update.numRowsAffected() != 1)
+                    return fail(tr("Cannot refresh the job source settings: %1").arg(update.lastError().text()));
+            }
+        }
         if (selectedProfile.value("kind") == "audience") {
             const auto problem = Assessment::validateAudienceLocation(chain.value("audienceLocation").toObject());
             if (!problem.isEmpty())
