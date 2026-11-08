@@ -376,12 +376,14 @@ Page {
                             enabled: measurementWorkspace.ready && workspace.selectedJob && workspace.selectedJob.state === "draft"
                             onClicked: pointDialog.openFor(null)
                         }
-                        Item {
-                            id: pointEditorSlot
-                            Layout.fillWidth: true
-                            implicitHeight: pointDialog.expanded ? pointDialog.height : 0
-                            visible: pointDialog.expanded
-                        }
+                    }
+                    Item {
+                        id: pointEditorSlot
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: jobDetails.width
+                        implicitHeight: pointDialog.expanded ? pointDialog.height : 0
+                        visible: pointDialog.expanded
                     }
                     Repeater {
                         model: workspace.selectedJob ? workspace.selectedJob.points : []
@@ -757,14 +759,16 @@ Page {
                     wrapMode: Text.WordWrap
                     color: Material.color(Material.Red)
                 }
-                RowLayout {
-                    Layout.alignment: Qt.AlignRight
+                ColumnLayout {
+                    Layout.fillWidth: true
                     Design.Button {
+                        Layout.fillWidth: true
                         text: qsTr("Cancel")
                         onClicked: pointDialog.close()
                     }
                     Design.Button {
                         objectName: "saveAudienceLocations"
+                        Layout.fillWidth: true
                         text: qsTr("Add location")
                         enabled: !workspace.remoteCommandId && pointName.text.trim().length > 0 && source.currentIndex >= 0 &&
                             microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0

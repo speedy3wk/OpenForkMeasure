@@ -54,6 +54,10 @@ public:
     Q_INVOKABLE QVariantMap getShared(int index) const {
         return index == 0 && m_list.value<QObject *>() ? QVariantMap{{"data", m_list}} : QVariantMap{};
     }
+    Q_INVOKABLE QString get(int index) const {
+        const auto *source = m_list.value<QObject *>();
+        return index == 0 && source ? source->property("uuid").toString() : QString();
+    }
 private:
     QVariant m_list;
     bool m_unrollGroups = false;
@@ -62,14 +66,21 @@ private:
 class ObservationSource : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QString uuid READ uuid CONSTANT)
 public:
     int reads = 0;
+    QString uuid() const { return m_uuid; }
+    Q_INVOKABLE QVariantMap toJSON() const {
+        return {{"uuid", m_uuid}, {"name", "Observation fixture"}, {"gain", 0.0}};
+    }
     Q_INVOKABLE QVariantMap liveMeasurement() {
         ++reads;
         return {{"available", true}, {"observation", true}, {"sourceName", "Observation fixture"},
                 {"updatedUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
                 {"leqADb", 80.0}, {"shortLeqADb", 80.0}, {"fastADb", 81.0}, {"slowADb", 79.0}};
     }
+private:
+    const QString m_uuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
 };
 
 class NumericMeterFixture : public QObject
@@ -839,11 +850,13 @@ private slots:
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
         soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
+        ObservationSource locationSource;
+        locationSource.setObjectName("Measurement");
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", theme == "Dark"}});
-        engine.rootContext()->setContextProperty("sourceList", QVariant());
+        engine.rootContext()->setContextProperty("sourceList", &locationSource);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -905,6 +918,41 @@ private slots:
         const auto profile = workspace.jobs().first().toMap().value("profile").toMap();
         QCOMPARE(profile.value("source").toString(), "User threshold policy");
         QCOMPARE(profile.value("assessmentRules").toList().size(), 2);
+        auto *locationEditor = qobject_cast<QQuickItem *>(find("audiencePointDialog"));
+        QVERIFY(locationEditor);
+        QTRY_VERIFY(locationEditor->isVisible());
+        QVERIFY(!locationEditor->property("modal").isValid());
+        const auto *details = find("measurementJobScroll");
+        QTRY_VERIFY2(locationEditor->width() >= details->property("availableWidth").toDouble() - 16,
+            qPrintable(QString("Location editor width %1 is too narrow for available width %2")
+                .arg(locationEditor->width()).arg(details->property("availableWidth").toDouble())));
+        QVERIFY(find("remotePointName")->setProperty("text", "FOH"));
+        QVERIFY(find("remotePointMicrophone")->setProperty("text", "Test mic"));
+        QVERIFY(find("remotePointInterface")->setProperty("text", "Test interface"));
+        QVERIFY(find("remotePointCalibrator")->setProperty("text", "Test calibrator"));
+        auto *saveLocation = qobject_cast<QQuickItem *>(find("saveAudienceLocations"));
+        QVERIFY(saveLocation);
+        QTRY_VERIFY(saveLocation->isEnabled());
+        QTest::qWait(150);
+        auto *locationScroll = find("audiencePointScroll");
+        auto *locationContent = locationScroll->property("contentItem").value<QObject *>();
+        QVERIFY(locationContent);
+        QVERIFY(locationContent->setProperty("contentY",
+            qMax(0.0, locationScroll->property("contentHeight").toDouble() -
+                       locationScroll->property("availableHeight").toDouble())));
+        QTest::qWait(150);
+        const auto saveOrigin = saveLocation->mapToScene(QPointF());
+        QVERIFY(saveOrigin.x() >= 0);
+        QVERIFY(saveOrigin.y() >= 0);
+        QVERIFY(saveOrigin.x() + saveLocation->width() <= window->width());
+        QVERIFY(saveOrigin.y() + saveLocation->height() <= window->height());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+            saveLocation->mapToScene(QPointF(saveLocation->width() / 2, saveLocation->height() / 2)).toPoint());
+        QTRY_COMPARE(workspace.jobs().first().toMap().value("points").toList().size(), 1);
+        QCOMPARE(workspace.jobs().first().toMap().value("points").toList().first().toMap().value("name").toString(),
+                 QString("FOH"));
+        QTRY_VERIFY(!locationEditor->isVisible());
+        QTRY_VERIFY(find("prepareDialog")->property("visible").toBool());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
