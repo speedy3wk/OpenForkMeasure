@@ -150,6 +150,7 @@ Page {
             anchors.margins: 8
             Item { Layout.fillWidth: true }
             Design.ToolButton {
+                objectName: "prepareMeasurement"
                 text: qsTr("New measurement")
                 enabled: measurementWorkspace.ready && workspace.selectedJob && workspace.selectedJob.state === "draft" && workspace.selectedJob.points.length > 0
                 onClicked: sessionPreparation.prepareNew()
@@ -432,13 +433,6 @@ Page {
                                         .arg(pointFrame.modelData.chain.microphone).arg(pointFrame.modelData.chain.interface)
                                         .arg(pointFrame.modelData.chain.calibrator).arg(pointFrame.modelData.sourceId)
                                     color: Design.Theme.secondary
-                                }
-                                Design.Button {
-                                    objectName: "editAudienceLocations"
-                                    text: qsTr("Calibration & location correction")
-                                    visible: true
-                                    enabled: !!workspace.selectedJob && workspace.selectedJob.state === "draft"
-                                    onClicked: sessionPreparation.prepareNew()
                                 }
                             }
                         }

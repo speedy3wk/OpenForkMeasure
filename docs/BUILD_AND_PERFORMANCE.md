@@ -82,6 +82,44 @@ desktop-style background companion recording on iOS.
 
 ## Sound-level workspace: initial foundation
 
+### Measurement modernization baseline
+
+Before the Phase-A cleanup, the aggregate `OpenForkMeasureTests` build and all
+19 registered CTest suites passed locally (247.61 s). Environment: arm64 macOS
+27.2, Qt 6.12, Apple LLVM 21, existing release build with Metal. This is a
+synthetic regression baseline, not hardware or acoustic certification.
+The build emitted the pre-existing `MTLGPUFamilyMac2` deprecation in the Metal
+renderer; it was not suppressed or changed by the Measurement cleanup.
+
+After cleanup, the application and aggregate tests build passed again. All
+four affected suites (`sessionui`, `meterplot`, `remote`, `workerclient`) passed
+(211.23 s). Focused cases additionally verify the canonical preparation action,
+visible rejected-start errors, frozen retry/observation ownership and raw
+diagnostics without independent hard-coded 99/135 dB threshold verdicts.
+
+The existing `tst_workerinput boundedConcurrentRecording` cases passed:
+four concurrent sessions/eight points and rejection of the next request at the
+point/session budget. `/usr/bin/time -l` measured 0.98 s elapsed, 0.21 s user,
+0.10 s system and 44,318,720 bytes maximum resident set size for the test run.
+This short fixture includes startup/command/stop work; it is **not** sustained
+eight-channel audio throughput, total system memory or an event-writer benchmark.
+
+Reproduce with the existing build/test tooling:
+
+```sh
+cmake --build build-cmake --target OpenForkMeasureTests -j 4
+ctest --test-dir build-cmake --output-on-failure
+# macOS: fixture timing/resource sample
+/usr/bin/time -l build-cmake/tests/tst_workerinput boundedConcurrentRecording
+```
+
+Phase B must measure sustained input/DSP/clip I/O at supported sample rates and
+the four-session/eight-point limit, including trigger storms, queue saturation,
+slow/full storage and long-window processing. Protect the existing bounded
+queues (32 blocks, at most 4096 frames per block), 10 ms drain scheduling and
+128-interval writer buffer. Compare numerical results, missed frames and
+resource bounds; a faster but incomplete recording is not an improvement.
+
 Open **View > Sound level & protocol** (also available from the side drawer).
 Each invocation opens an independent window; **New window** opens another view
 of the same local jobs without opening another audio stream. Create draft jobs,

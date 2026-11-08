@@ -107,13 +107,13 @@ class MeasurementViewWorker : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString connectionState READ connectionState CONSTANT)
-    Q_PROPERTY(QString lastError READ lastError CONSTANT)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
     Q_PROPERTY(QVariantMap status READ status CONSTANT)
     Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged)
     Q_PROPERTY(bool launchSupported READ launchSupported CONSTANT)
 public:
     QString connectionState() const { return "ready"; }
-    QString lastError() const { return {}; }
+    QString lastError() const { return startError; }
     QVariantMap status() const { return {{"activeSessions", 2}, {"sessionRecordingAvailable", true}}; }
     QVariantMap recordings() const { return snapshots; }
     bool launchSupported() const { return false; }
@@ -129,6 +129,12 @@ public:
         stoppedId = id;
         return true;
     }
+    Q_INVOKABLE bool startRecording(const QVariantMap &request) {
+        rejectedRequest = request;
+        startError = "Start rejected by fixture";
+        emit lastErrorChanged();
+        return false;
+    }
     void update(const QString &id, const QVariantMap &snapshot) {
         snapshots[id] = snapshot;
         emit recordingsChanged();
@@ -136,8 +142,11 @@ public:
     QVariantMap snapshots;
     QMap<QString, QSet<QString>> owners;
     QString stoppedId;
+    QVariantMap rejectedRequest;
+    QString startError;
 signals:
     void recordingsChanged();
+    void lastErrorChanged();
 };
 
 class SessionUiTest : public QObject
@@ -1014,9 +1023,11 @@ private slots:
         QTRY_VERIFY(!profileDialog->property("visible").toBool());
         QCOMPARE(workspace.jobs().first().toMap().value("profile").toMap().value("id").toString(),
                  "din15905-5-2022");
-        QTRY_VERIFY(findVisual(window->contentItem(), "editAudienceLocations", true));
-        auto *locations = findVisual(window->contentItem(), "editAudienceLocations", true);
-        QVERIFY(QMetaObject::invokeMethod(locations, "clicked"));
+        QVERIFY(!findVisual(window->contentItem(), "editAudienceLocations"));
+        auto *prepare = findVisual(window->contentItem(), "prepareMeasurement", true);
+        QVERIFY(prepare);
+        QVERIFY(prepare->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(prepare, "clicked"));
         QTRY_VERIFY(find("prepareDialog")->property("visible").toBool());
         QVERIFY(!find("prepareDialog")->property("modal").isValid());
         QVERIFY(find("operatorName")->setProperty("text", "Operator"));
@@ -1213,78 +1224,97 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
-    void sharedCompanionControls_data()
+    void rejectedStartRetainsRecordingRecovery()
     {
-        QTest::addColumn<QString>("theme");
-        QTest::newRow("light") << QString("Light");
-        QTest::newRow("dark") << QString("Dark");
-    }
-
-    void sharedCompanionControls()
-    {
-        QFETCH(QString, theme);
         QTemporaryDir directory;
-        soundlevel::WorkerServer server(directory.path());
-        QCOMPARE(server.start(), soundlevel::WorkerServer::StartResult::Started);
-        soundlevel::WorkerClient worker(directory.path(), "must-not-be-launched", {});
-        QSignalSpy launches(&worker, &soundlevel::WorkerClient::workerLaunched);
-        QSignalSpy stopped(&server, &soundlevel::WorkerServer::shutdownRequested);
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
+            return true;
+        });
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("Recovery", "custom"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
+            {{"microphone", "Test mic"}, {"interface", "Test interface"},
+             {"calibrator", "Test calibrator"}, {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+        QVERIFY(workspace.prepareSession(jobId, "Rejected start", "Operator"));
+        const auto session = workspace.sessions().first().toMap();
+        const auto id = session.value("id").toString();
+        const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
+        MeasurementViewWorker worker;
         QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlApplicationEngine::warnings, this,
-                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this,
+            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         const auto componentUrl = QUrl::fromLocalFile(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).toString();
-        const auto qml = QString(
-            "import QtQuick\n"
-            "import QtQuick.Controls\n"
-            "import QtQuick.Controls.Material\n"
-            "import \"%1\" as SoundLevel\n"
-            "ApplicationWindow { width: 760; height: 540; visible: true; Material.theme: Material.%2\n"
-            " Column { width: parent.width\n"
-            "  SoundLevel.Companion { objectName: \"first\"; width: parent.width; worker: measurementWorker }\n"
-            "  SoundLevel.Companion { objectName: \"second\"; width: parent.width; worker: measurementWorker }\n"
-            " }\n"
-            "}\n").arg(componentUrl, theme);
-        engine.loadData(qml.toUtf8(), QUrl::fromLocalFile(directory.filePath("companion-harness.qml")));
+        engine.loadData(QString(
+            "import QtQuick\nimport QtQuick.Controls\nimport \"%1\" as Measurement\n"
+            "ApplicationWindow { id: harness; width: 900; height: 700; visible: true;"
+            " property var backend: measurementWorkspace\n"
+            " Measurement.Recording { objectName: \"recordingSetup\"; worker: measurementWorker;"
+            " workspaceBackend: harness.backend }\n}\n").arg(componentUrl).toUtf8(),
+            QUrl::fromLocalFile(directory.filePath("recording-recovery.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *root = engine.rootObjects().first();
-        auto *first = root->findChild<QObject *>("first");
-        auto *second = root->findChild<QObject *>("second");
-        QVERIFY(first);
-        QVERIFY(second);
-        auto *start = first->findChild<QObject *>("connectCompanion");
-        auto *disconnect = first->findChild<QObject *>("disconnectCompanion");
-        auto *stop = second->findChild<QObject *>("stopCompanion");
-        QVERIFY(start);
-        QVERIFY(disconnect);
-        QVERIFY(stop);
-        QVERIFY(start->property("enabled").toBool());
-        QVERIFY(!stop->property("enabled").toBool());
-        QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
-        QTRY_COMPARE(worker.connectionState(), "ready");
-        QTRY_VERIFY(stop->property("enabled").toBool());
-        QTRY_VERIFY(first->findChild<QObject *>("companionStatus")->property("text").toString().contains("idle"));
-        QTRY_VERIFY(second->findChild<QObject *>("companionStatus")->property("text").toString().contains("idle"));
-        QCOMPARE(launches.count(), 0);
-        const auto instance = worker.status().value("instanceId");
-        QVERIFY(QMetaObject::invokeMethod(disconnect, "clicked"));
-        QCOMPARE(worker.connectionState(), "disconnected");
-        QTRY_VERIFY(!stop->property("enabled").toBool());
-        QVERIFY(worker.status().isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
-        QTRY_COMPARE(worker.connectionState(), "ready");
-        QCOMPARE(worker.status().value("instanceId"), instance);
-        QVERIFY(QMetaObject::invokeMethod(stop, "clicked"));
-        auto *dialog = second->findChild<QObject *>("stopCompanionDialog");
+        auto *dialog = engine.rootObjects().first()->findChild<QObject *>("recordingSetup");
         QVERIFY(dialog);
+        QSignalSpy started(dialog, SIGNAL(recordingStarted(QString)));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, session)));
         QTRY_VERIFY(dialog->property("visible").toBool());
-        QCOMPARE(stopped.count(), 0);
-        auto *confirmStop = second->findChild<QObject *>("confirmStopCompanion");
-        QVERIFY(confirmStop);
-        QVERIFY(QMetaObject::invokeMethod(confirmStop, "clicked"));
-        QTRY_COMPARE(worker.connectionState(), "disconnected");
-        QCOMPARE(stopped.count(), 1);
+        QVERIFY(dialog->setProperty("scales", QVariantMap{{pointId, 2.0}}));
+        auto *confirmation = dialog->findChild<QObject *>("confirmRecording");
+        QVERIFY(confirmation);
+        QVERIFY(confirmation->setProperty("checked", true));
+        auto *start = dialog->findChild<QObject *>("startSessionRecording");
+        QVERIFY(start);
+        QTRY_VERIFY(start->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
+        QCOMPARE(started.count(), 0);
+        QCOMPARE(worker.rejectedRequest.value("sessionId").toString(), id);
+        QCOMPARE(workspace.recordingRequest(id), worker.rejectedRequest);
+        QVERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->property("monitoring").toBool());
+        QTRY_VERIFY(!worker.owners.value(id).isEmpty());
+        bool errorVisible = false;
+        for (const auto *child : dialog->findChildren<QObject *>())
+            errorVisible |= child->property("visible").toBool() &&
+                child->property("text").toString() == worker.startError;
+        QVERIFY(errorVisible);
+        auto *diagnostics = dialog->findChild<QObject *>("recordingDiagnostics");
+        QVERIFY(diagnostics);
+        QVERIFY(diagnostics->setProperty("checked", true));
+        auto *retry = dialog->findChild<QObject *>("retrySessionRecording");
+        QVERIFY(retry);
+        QTRY_VERIFY(retry->property("visible").toBool());
+        QVERIFY(retry->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(retry, "clicked"));
+        QCOMPARE(started.count(), 0);
+        QCOMPARE(worker.rejectedRequest, workspace.recordingRequest(id));
+        QVariant summary;
+        const QVariantMap rawLevels{{"halfHourLeqA", QVariantList{QVariantMap{
+            {"startLocal", "10:00"}, {"endLocal", "10:30"}, {"leqADb", 100},
+            {"complete", true}, {"status", "at-or-above-threshold"}}}}};
+        QVERIFY(QMetaObject::invokeMethod(dialog, "halfHourSummary", Q_RETURN_ARG(QVariant, summary),
+            Q_ARG(QVariant, rawLevels)));
+        QVERIFY(summary.toString().contains("complete interval"));
+        QVERIFY(!summary.toString().contains("99 dB"));
+        QVERIFY(!summary.toString().contains("threshold"));
+        auto rawPoint = rawLevels;
+        rawPoint["id"] = pointId;
+        rawPoint["lcpeakInterpolatedEstimateDb"] = 140.0;
+        rawPoint["lcpeakThresholdExceeded"] = true;
+        worker.update(id, {{"state", "failed"}, {"points", QVariantList{rawPoint}}});
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QTRY_VERIFY(findVisual(window->contentItem(), "recordingPointLevels", true));
+        const auto technicalText = findVisual(window->contentItem(), "recordingPointLevels", true)
+            ->property("text").toString();
+        QVERIFY(technicalText.contains("140.00 dB(C)"));
+        QVERIFY(!technicalText.contains("135 dB"));
+        QVERIFY(!technicalText.contains("99 dB"));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 

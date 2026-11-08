@@ -27,7 +27,6 @@
         <file alias="Measurement/PreparationReport.qml">qml/Measurement/PreparationReport.qml</file>
         <file alias="Measurement/Recording.qml">qml/Measurement/Recording.qml</file>
         <file alias="Measurement/LiveLevels.qml">qml/Measurement/LiveLevels.qml</file>
-        <file alias="Measurement/Companion.qml">qml/Measurement/Companion.qml</file>
         <file alias="Generator.qml">qml/Generator.qml</file>
         <file alias="source/Measurement.qml">qml/source/Measurement.qml</file>
         <file alias="Chart.qml">qml/Chart.qml</file>
