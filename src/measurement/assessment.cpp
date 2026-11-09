@@ -145,10 +145,10 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
     if (!profile.value("assessmentRules").isArray())
         return "Missing or invalid assessment rules.";
     rules = profile.value("assessmentRules").toArray();
+    if (rules.isEmpty())
+        return "No assessment limits are configured.";
     if (!profile.value("source").isString() || profile.value("source").toString().trimmed().isEmpty())
         return "Custom thresholds require a saved source or user rationale.";
-    if (rules.isEmpty())
-        return "No custom thresholds were saved in the session profile.";
     QSet<QString> ids;
     for (const auto &entry : rules) {
         if (!entry.isObject())

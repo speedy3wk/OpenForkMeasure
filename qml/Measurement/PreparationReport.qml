@@ -17,6 +17,9 @@ Dialog {
     property var remoteBackend: null
     property string remoteRequestId: ""
     property string remoteError: ""
+    property string audioExportRequestId: ""
+    property var selectedClips: []
+    closePolicy: audioExportRequestId ? Popup.NoAutoClose : Popup.CloseOnEscape
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
@@ -29,10 +32,13 @@ Dialog {
         radius: 12
     }
 
-    function openFor(id, recordedSession, backend) {
+    function openFor(id, recordedSession, backend, clips) {
         sessionId = id;
         recorded = recordedSession === true;
         remoteBackend = backend || null;
+        selectedClips = !remoteBackend && recorded && clips ? clips.slice() : [];
+        includeAudio.checked = selectedClips.length > 0;
+        audioExportRequestId = "";
         remoteRequestId = "";
         remoteError = "";
         exportResult = null;
@@ -52,6 +58,21 @@ Dialog {
             dialog.remoteError = error;
             if (!error)
                 dialog.exportResult = {directory: directory, pdf: directory.toString() + "/report.pdf"};
+        }
+    }
+    Connections {
+        target: !dialog.remoteBackend && typeof measurementWorkspace !== "undefined" ? measurementWorkspace : null
+        ignoreUnknownSignals: true
+        function onEventAudioExportFinished(id, result) {
+            if (id !== dialog.audioExportRequestId)
+                return;
+            dialog.audioExportRequestId = "";
+            if (result.error)
+                dialog.remoteError = result.error;
+            else if (result.reportId)
+                dialog.exportResult = result;
+            else
+                dialog.remoteError = qsTr("The event-audio export did not return a report.");
         }
     }
 
@@ -78,9 +99,23 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: dialog.recorded ?
+                text: dialog.recorded && includeAudio.checked ?
+                    qsTr("Export the recording report and selected clips. Each clip is verified before it is copied.") : dialog.recorded ?
                     qsTr("Export the recorded levels, check history and archive references as a PDF, matching JSON file and SHA-256 manifest. Audio is not included.") :
                     qsTr("Export this preparation and its check history as a PDF, matching JSON file and SHA-256 manifest. Missing information is shown in the report. Audio is not included.")
+            }
+            Design.CheckBox {
+                id: includeAudio
+                objectName: "includeSelectedEventAudio"
+                Layout.fillWidth: true
+                visible: dialog.recorded && !dialog.remoteBackend && dialog.selectedClips.length > 0
+                text: qsTr("Include %1 selected event clips").arg(dialog.selectedClips.length)
+                contentItem: Label {
+                    text: includeAudio.text
+                    font: includeAudio.font
+                    leftPadding: includeAudio.indicator.width + includeAudio.spacing
+                    wrapMode: Text.Wrap
+                }
             }
             Label {
                 Layout.fillWidth: true
@@ -115,9 +150,16 @@ Dialog {
             }
             Label {
                 Layout.fillWidth: true
-                visible: !dialog.exportResult && (dialog.remoteBackend ? dialog.remoteError.length > 0 : measurementWorkspace.lastError.length > 0)
-                text: dialog.remoteBackend ? dialog.remoteError : measurementWorkspace.lastError
+                visible: !dialog.exportResult && (dialog.remoteError.length > 0 ||
+                         (!dialog.remoteBackend && measurementWorkspace.lastError.length > 0))
+                text: dialog.remoteError || (!dialog.remoteBackend ? measurementWorkspace.lastError : "")
                 color: Design.Theme.danger
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: !!dialog.audioExportRequestId
+                text: qsTr("Verifying and exporting selected clips…")
                 wrapMode: Text.WordWrap
             }
             Label {
@@ -162,7 +204,7 @@ Dialog {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                enabled: !dialog.exportResult && !dialog.remoteRequestId && dialog.destination.toString().length > 0
+                enabled: !dialog.exportResult && !dialog.remoteRequestId && !dialog.audioExportRequestId && dialog.destination.toString().length > 0
                 onClicked: {
                     if (dialog.remoteBackend) {
                         dialog.remoteError = "";
@@ -170,6 +212,15 @@ Dialog {
                             language.currentIndex === 0 ? "de" : "en", dialog.recorded);
                         if (!dialog.remoteRequestId)
                             dialog.remoteError = qsTr("The remote report request could not be started.");
+                        return;
+                    }
+                    if (includeAudio.checked) {
+                        dialog.remoteError = "";
+                        dialog.audioExportRequestId = measurementWorkspace.exportRecordedReportWithEventAudioAsync(
+                            dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en",
+                            dialog.selectedClips);
+                        if (!dialog.audioExportRequestId)
+                            dialog.remoteError = measurementWorkspace.lastError;
                         return;
                     }
                     const exported = dialog.recorded ?
@@ -180,6 +231,7 @@ Dialog {
             }
             Design.Button {
                 text: qsTr("Close")
+                enabled: !dialog.audioExportRequestId
                 onClicked: dialog.close()
             }
         }

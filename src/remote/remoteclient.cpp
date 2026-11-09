@@ -27,6 +27,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QSet>
 #include <cmath>
 
 namespace remote {
@@ -151,8 +152,11 @@ void Client::setConnectionState(const QString &state, const QString &error)
 {
     if (m_connectionState == state && m_lastError == error)
         return;
+    const bool lostConnection = m_connectionState == "connected" && state != "connected";
     m_connectionState = state;
     m_lastError = error;
+    if (lostConnection)
+        markRecordingCommandsUnknown();
     emit connectionStateChanged();
 }
 
@@ -313,6 +317,7 @@ void Client::connectHost(const QString &host, int port, const QString &code)
     }
     if (!m_active && !start())
         return;
+    m_workspaceAge.invalidate();
     if (m_peerAddress != host.trimmed() || m_peerPort != port) {
         m_workspaceSnapshot.clear();
         emit workspaceSnapshotChanged();
@@ -350,6 +355,10 @@ void Client::connectHost(const QString &host, int port, const QString &code)
                     }
                 }
             }
+            if (!m_peerId.isNull() && m_peerId != id && !m_recordingCommands.isEmpty()) {
+                m_recordingCommands.clear();
+                emit recordingCommandsChanged();
+            }
             m_peerId = id;
             m_servers[id] = {QHostAddress(m_peerAddress), m_peerPort};
             m_authenticatedPairing = true;
@@ -384,8 +393,10 @@ void Client::requestWorkspace()
     m_workspaceRequest = true;
     const auto generation = m_connectionGeneration;
     const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
+    QElapsedTimer requestAge;
+    requestAge.start();
     Network::responseErrorCallbacks callbacks {context,
-        [this, generation](const QByteArray &data) {
+        [this, generation, requestAge](const QByteArray &data) {
             if (generation != m_connectionGeneration)
                 return;
             m_workspaceRequest = false;
@@ -394,6 +405,9 @@ void Client::requestWorkspace()
                 response.value("protocolVersion").toInt() != PROTOCOL_VERSION)
                 return;
             m_workspaceSnapshot = response.toVariantMap();
+            // Count the whole request duration so network latency cannot make old status appear fresh.
+            m_workspaceAge = requestAge;
+            reconcileRecordingCommands();
             emit workspaceSnapshotChanged();
         },
         [this, generation]() {
@@ -409,17 +423,52 @@ void Client::requestWorkspace()
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
 }
 
+qint64 Client::recordingStatusAgeMs(const QString &sessionId) const
+{
+    if (m_connectionState != "connected" || !m_workspaceAge.isValid() ||
+        m_workspaceSnapshot.value("workerState").toString() != "ready")
+        return -1;
+    const auto recording = m_workspaceSnapshot.value("recordings").toMap().value(sessionId).toMap();
+    if (!recording.value("fresh").toBool())
+        return -1;
+    bool valid = false;
+    const auto workerAge = recording.value("statusAgeMs").toLongLong(&valid);
+    const auto requestAge = m_workspaceAge.elapsed();
+    if (!valid || workerAge < 0 || requestAge < 0)
+        return -1;
+    if (workerAge >= 5000 || requestAge >= 5000)
+        return 5000;
+    return workerAge + requestAge;
+}
+
 QString Client::workspaceCommand(const QString &operation, const QVariantMap &arguments)
 {
     if (m_connectionState != "connected" || !m_workspaceSnapshot.value("controlEnabled").toBool())
         return {};
+    const auto sessionId = operation == "startRecording" || operation == "stopRecording"
+        ? arguments.value("sessionId").toString() : QString();
+    if (!sessionId.isEmpty() && m_recordingCommands.value(sessionId).toMap().value("busy").toBool())
+        return {};
+    if (operation == "stopRecording") {
+        const auto age = recordingStatusAgeMs(sessionId);
+        if (age < 0 || age >= 5000)
+            return {};
+    }
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (!sessionId.isEmpty()) {
+        m_recordingCommands.insert(sessionId, QVariantMap{{"id", id}, {"operation", operation},
+            {"state", "sending"}, {"busy", true}, {"reviewable", false},
+            {"message", tr("Sending request...")}});
+        emit recordingCommandsChanged();
+    }
     const auto generation = m_connectionGeneration;
     const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
     Network::responseErrorCallbacks callbacks {context,
-        [this, generation, id, operation](const QByteArray &data) {
+        [this, generation, id, operation, sessionId](const QByteArray &data) {
             if (generation != m_connectionGeneration) {
-                emit workspaceCommandFinished(id, {{"state", "unknown"}, {"error", tr("Host changed before confirmation.")}});
+                const QVariantMap result{{"state", "unknown"}, {"error", tr("Host changed before confirmation.")}};
+                finishRecordingCommand(sessionId, id, result);
+                emit workspaceCommandFinished(id, result);
                 return;
             }
             const auto response = QJsonDocument::fromJson(data).object();
@@ -427,21 +476,132 @@ QString Client::workspaceCommand(const QString &operation, const QVariantMap &ar
                 response.value("protocolVersion").toInt() != PROTOCOL_VERSION ||
                 response.value("commandId").toString() != id || response.value("operation").toString() != operation ||
                 !QStringList{"pending", "completed", "denied", "rejected"}.contains(response.value("state").toString())) {
-                emit workspaceCommandFinished(id, {{"state", "unknown"}, {"error", tr("Invalid command response.")}});
+                const QVariantMap result{{"state", "unknown"}, {"error", tr("Invalid command response.")}};
+                finishRecordingCommand(sessionId, id, result);
+                emit workspaceCommandFinished(id, result);
+                requestWorkspace();
                 return;
             }
-            emit workspaceCommandFinished(id, response.toVariantMap());
+            const auto result = response.toVariantMap();
+            finishRecordingCommand(sessionId, id, result);
+            emit workspaceCommandFinished(id, result);
             requestWorkspace();
         },
-        [this, id]() {
-            emit workspaceCommandFinished(id, {{"state", "unknown"},
-                {"error", tr("Connection lost before confirmation; check the session status before retrying.")}});
+        [this, id, sessionId]() {
+            const QVariantMap result{{"state", "unknown"},
+                {"error", tr("Connection lost before confirmation; check the session status before retrying.")}};
+            finishRecordingCommand(sessionId, id, result);
+            emit workspaceCommandFinished(id, result);
         }};
     const auto request = QJsonDocument(QJsonObject{{"message", "workspaceCommand"},
         {"protocolVersion", PROTOCOL_VERSION}, {"commandId", id}, {"operation", operation},
         {"arguments", QJsonObject::fromVariantMap(arguments)}}).toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
     return id;
+}
+
+void Client::markRecordingCommandsUnknown()
+{
+    bool changed = false;
+    for (auto it = m_recordingCommands.begin(); it != m_recordingCommands.end(); ++it) {
+        auto command = it.value().toMap();
+        if (!command.value("busy").toBool())
+            continue;
+        command["state"] = "unknown";
+        command["reviewable"] = false;
+        command["message"] = tr("Connection lost before confirmation; check the session status before retrying.");
+        it.value() = command;
+        changed = true;
+    }
+    if (changed)
+        emit recordingCommandsChanged();
+}
+
+void Client::finishRecordingCommand(const QString &sessionId, const QString &id, const QVariantMap &response)
+{
+    auto command = m_recordingCommands.value(sessionId).toMap();
+    const auto previousState = command.value("state").toString();
+    if (command.value("id").toString() != id ||
+        (previousState != "sending" && previousState != "unknown" && previousState != "acknowledged"))
+        return;
+    const auto state = response.value("state").toString();
+    const auto error = response.value("error").toString();
+    command["state"] = state;
+    command["busy"] = state == "pending" || state == "unknown";
+    command["reviewable"] = false;
+    command["message"] = state == "pending" ? tr("Request queued; awaiting worker confirmation.") :
+        state == "unknown" ? (error.isEmpty() ? tr("Remote result unknown; check the session status before retrying.") : error) :
+        error.isEmpty() ? state : error;
+    m_recordingCommands.insert(sessionId, command);
+    emit recordingCommandsChanged();
+}
+
+void Client::reconcileRecordingCommands()
+{
+    const auto recordings = m_workspaceSnapshot.value("recordings").toMap();
+    QSet<QString> sessions;
+    for (const auto &session : m_workspaceSnapshot.value("sessions").toList())
+        sessions.insert(session.toMap().value("id").toString());
+    const bool workerReady = m_workspaceSnapshot.value("workerState").toString() == "ready";
+    bool changed = false;
+    for (auto it = m_recordingCommands.begin(); it != m_recordingCommands.end();) {
+        auto command = it.value().toMap();
+        if (!command.value("busy").toBool() && !sessions.contains(it.key())) {
+            it = m_recordingCommands.erase(it);
+            changed = true;
+            continue;
+        }
+        const auto previous = command;
+        const auto state = command.value("state").toString();
+        if (state != "pending" && state != "unknown" && state != "acknowledged") {
+            ++it;
+            continue;
+        }
+        const auto recording = recordings.value(it.key()).toMap();
+        const auto workerState = recording.value("state").toString();
+        const auto pending = recording.value("pendingCommand").toString();
+        const auto recordingAge = recordingStatusAgeMs(it.key());
+        if (state == "pending" && !workerReady) {
+            command["state"] = "unknown";
+            command["reviewable"] = false;
+            command["message"] = tr("Worker connection lost before confirmation; check the session status before retrying.");
+        } else if (workerReady && recordingAge >= 0 && recordingAge < 5000 && !workerState.isEmpty() && workerState != "starting" &&
+            (command.value("operation").toString() != "stopRecording" || workerState != "recording")) {
+            command["state"] = "confirmed";
+            command["busy"] = false;
+            command["reviewable"] = false;
+            command["message"] = tr("Worker status: %1").arg(workerState);
+        } else if (state == "pending" && workerReady && pending.isEmpty() && !recording.value("lastError").toString().isEmpty()) {
+            command["state"] = "failed";
+            command["busy"] = false;
+            command["message"] = recording.value("lastError").toString();
+        } else if (state == "unknown") {
+            command["reviewable"] = workerReady && pending != "session-start" && pending != "session-stop";
+        }
+        if (command != previous) {
+            it.value() = command;
+            changed = true;
+        }
+        ++it;
+    }
+    if (changed)
+        emit recordingCommandsChanged();
+}
+
+bool Client::acknowledgeUnknownRecordingCommand(const QString &sessionId)
+{
+    auto command = m_recordingCommands.value(sessionId).toMap();
+    if (command.value("state").toString() != "unknown" || !command.value("reviewable").toBool() ||
+        m_connectionState != "connected" || !m_workspaceAge.isValid() || m_workspaceAge.elapsed() >= 5000 ||
+        m_workspaceSnapshot.value("workerState").toString() != "ready")
+        return false;
+    command["state"] = "acknowledged";
+    command["busy"] = false;
+    command["reviewable"] = false;
+    command["message"] = tr("Previous request unconfirmed. Verify the recording status before retrying.");
+    m_recordingCommands.insert(sessionId, command);
+    emit recordingCommandsChanged();
+    return true;
 }
 
 QString Client::recordingTimeline(const QString &sessionId, const QString &pointId,

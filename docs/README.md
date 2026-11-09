@@ -11,20 +11,20 @@ Future standards, logging, automation, OSC, and release documentation belongs he
 ## Measurement capability inventory and modernization contracts
 
 This inventory distinguishes active functionality from work in progress.
-Opt-in event-audio capture, local verification, playback, annotations and
-optional audio export have backend APIs and synthetic tests; they are not yet
-integrated into the normal recording and review UI. The retained workflow is
-one job/point/preparation/recording system, including parallel views and Remote;
-event audio extends it rather than creating another measurement application.
+The Measurements workflow combines jobs, measurement points, preparation,
+live recording, history, reports and local event review. Opt-in event audio,
+verification, playback, annotations and selected-clip export use the same
+recording and archive owners. Hardware and measurement qualification remain
+separate from the synthetic software tests.
 
 ### Capability ownership and disposition
 
 | Capability | Existing owner and UI entry | Status / disposition | Regression coverage |
 | --- | --- | --- | --- |
-| Job creation, profile selection, points, equipment, draft archival | [Workspace](../src/measurement/workspace.cpp), [Preparation](../qml/Measurement/PreparationPane.qml) | Active; retain inline setup. Locations are named job points, not a second location database. | [Workspace tests](../tests/tst_soundlevelworkspace.cpp), [UI tests](../tests/tst_sessionui.cpp) |
+| Job creation, profile selection, points, equipment, draft archival | [Workspace](../src/measurement/workspace.cpp), [Preparation](../qml/Measurement/PreparationPane.qml) | Active; inline setup. Measurement points are named job points, not a second location database. | [Workspace tests](../tests/tst_soundlevelworkspace.cpp), [UI tests](../tests/tst_sessionui.cpp) |
 | Individual preparation, rename, cancellation, frozen point/profile snapshots | [Session persistence](../src/measurement/workspace_sessions.cpp), [Sessions](../qml/Measurement/Sessions.qml) | Active; retain independent measurements under a job and immutable evidence. | Workspace / UI tests |
 | Built-in profiles and custom template save/edit/delete | [Assessment](../src/measurement/assessment.cpp), [catalog](../src/measurement/profiles/catalog.json), [Profile library](../qml/Measurement/ProfileLibrary.qml) | Active. Template edits do not rewrite existing preparations or their profile snapshots. | [Assessment tests](../tests/tst_assessment.cpp), Workspace / UI tests |
-| Custom metric editing and availability | Assessment, [Profile form](../qml/Measurement/ProfileForm.qml) | Shared backend metric catalog and validation are extended. The UI still edits only total A-Leq and sampled C-Peak; other saved rules are preserved. Extend the same editor in Phase C. | Assessment / UI tests |
+| Custom metric editing and availability | Assessment, [Profile form](../qml/Measurement/ProfileForm.qml) | The editor uses the shared metric catalog for available recording metrics and comparison operators. Unavailable saved metrics remain visible and are not represented as available measurements. | Assessment / UI tests |
 | External pre/post observations and captured archive inspection/import | [Check persistence](../src/measurement/workspace_capturedchecks.cpp), [Captured check](../qml/Measurement/CapturedCheck.qml) | Active; retain explicit distinction between operator documentation and captured evidence. `recordGuidedCheck` has local and Remote callers. | Workspace / UI / [Remote tests](../tests/tst_remote.cpp) |
 | Guided acoustic checks and gain adjustment with repeated pre-check | Check persistence, shared [Calibration](../src/math/calibration.h), Captured check | Active; preserve guarded gain change, rollback and fresh preparation. No automatic equipment certification. | Workspace / [field-check tests](../tests/tst_fieldcheckaccumulator.cpp) / UI tests |
 | A/C location comparison, application and enable/disable | Check persistence, [Measurement source](../src/source/measurement.cpp), [Location check](../qml/Measurement/LocationCheck.qml) | Active; one source correction, applied once. Remove misleading per-location setup action: use New measurement, then its real guided checks. | Workspace / [chart tests](../tests/tst_meterplot.cpp) / UI tests |
@@ -36,7 +36,7 @@ event audio extends it rather than creating another measurement application.
 | Preparation/recorded PDF, JSON and manifest export | [Report persistence](../src/measurement/workspace_reports.cpp), [report renderer](../src/measurement/report/preparationreport.cpp), Sessions | Active; one frozen snapshot/export pipeline. Preserve rollback and archive re-verification; synchronous export is a performance watchpoint. | [Report tests](../tests/tst_preparationreport.cpp), Workspace tests |
 | Measurement/job/archive deletion and recovery | Session persistence, local Sessions / Preparation actions | Active; host-local only, identity/path/lock guards and staged cleanup. The same transaction includes owned event clips and refuses changed or unowned evidence. | Workspace / Remote tests |
 | Remote discovery, pairing, roles, commands and multi-session status | [Remote server](../src/remote/server.cpp), [remote client](../src/remote/remoteclient.cpp), shared workspace views | Active; keep persistent trust, explicit revocation, command deduplication and pending/unknown states. No Remote deletion or clip retrieval/playback. | Remote / client / worker tests |
-| Event-triggered audio, event review and human annotations | [SourceArchiveConsumer](../src/measurement/capture/sourcearchiveconsumer.cpp), [EventAudioArchive](../src/measurement/storage/eventaudioarchive.cpp), [EventAudioPlayer](../src/measurement/eventaudioplayer.cpp), workspace/report owners above | Opt-in capture and local review/export APIs are implemented; normal UI integration and hardware validation remain. No second capture, DSP or WAV implementation. | [Event-audio tests](../tests/tst_eventaudio.cpp), source / worker / UI tests |
+| Event-triggered audio, event review and human annotations | [SourceArchiveConsumer](../src/measurement/capture/sourcearchiveconsumer.cpp), [EventAudioArchive](../src/measurement/storage/eventaudioarchive.cpp), [EventAudioPlayer](../src/measurement/eventaudioplayer.cpp), [Event review](../qml/Measurement/EventReview.qml), workspace/report owners above | Opt-in capture, local review and selected-clip export are integrated. Hardware validation remains. No second capture, DSP or WAV implementation. | [Event-audio tests](../tests/tst_eventaudio.cpp), source / worker / UI tests |
 
 The unused standalone connection panel and its artificial two-panel UI harness
 were removed together with their resource entry. Connecting capture remains in
@@ -73,10 +73,9 @@ content above Nyquist. Near-Nyquist behavior, hardware, acoustic calibration and
 complete IEC instrument-class performance are not qualified. Peak timestamps
 refer to the filtered samples; filter latency is not corrected.
 
-Development workspaces before schema 4 and time-series archives before schema 9
-are rejected without modifying them. This also prevents old frozen summaries
-from being presented as results from the revised weighting when the original
-archive is missing.
+There is no released storage format yet: a workspace database with a different
+schema is recreated empty on start, and time-series archives with a different
+schema are not read.
 
 Spectrum, transfer magnitude/phase, impulse/step, coherence/delay, spectrogram,
 stored traces, source combinations, windowing, filters/equalizers and the
@@ -146,9 +145,8 @@ API is shared infrastructure, not permission to hijack generator settings.
 - Extend identity-checked local deletion/staging/rollback to clip files and
   metadata. Existing standard PDF/JSON export stays audio-free. An optional
   **local** evidence export can include selected, reverified clips with hashes
-  and event references through the existing export pipeline. Backend APIs are
-  implemented but not yet exposed in the normal UI. Remote snapshots may
-  contain event metadata, but there is no Remote clip download or playback API.
+  and event references through the existing export pipeline. Remote snapshots
+  may contain event metadata, but there is no Remote clip download or playback API.
 - Local playback is allowed during measurement **only through an explicitly
   selected, operator-confirmed headphone output**. Output names cannot prove
   physical isolation: never auto-select PA/default output or claim automatic
@@ -191,22 +189,24 @@ windows come from the same Leq catalog used by capture and validation.
 The most recent valid, complete 30-minute A/C windows retain their UTC and
 sample-frame boundaries separately from each metric's historical maximum.
 
-**Procedure & limits...** updates the job for future preparations. Existing sessions
-retain their original profile and point snapshots. Custom thresholds can be
-edited in that dialog; additional saved rules not represented by the two form
-fields are preserved. Built-in procedures are versioned definitions; unsupported
-development revisions are rejected rather than silently reinterpreted.
+**Procedure & limits...** updates the job for future preparations. Existing
+sessions retain their original profile and point snapshots. Custom thresholds
+and their inclusive/exclusive comparisons can be edited in that dialog.
+Additional rules use the shared catalog of available recording metrics; saved
+unavailable rules remain identifiable rather than being silently dropped.
+Built-in procedures are versioned definitions; unsupported development
+revisions are rejected rather than silently reinterpreted.
 
 **Profile library** manages reusable named custom templates. A template's version
 is separate from the measurement procedure revision. Editing or deleting a
 template never rewrites job or measurement snapshots; explicitly applying a
 template updates only the job's future preparations. Built-in procedures remain
-read-only. Recording without thresholds is supported by leaving both limits and
+read-only. Recording without thresholds is supported by leaving all limits and
 their rationale empty. Libraries belong to the measurement host's Workspace.
 
-Jobs, microphone locations and measurement preparations are created in place,
-without modal creation dialogs. A location has one name; equipment identification
-is reused from existing points on the same source when available.
+Jobs, measurement points and preparations are created in place, without modal
+creation dialogs. A point has one name; equipment identification is reused from
+existing points on the same source when available.
 
 **Determine location correction** guides two 20-second A/C measurements:
 monitoring location, then target location, with unchanged broadband pink noise
@@ -246,6 +246,8 @@ select its known reference (94/114 dB or another specified reference) and start
 the timed capture. Reference level/frequency cannot be inferred from amplitude;
 an applied calibration retains the selected reference for subsequent checks.
 The existing pipeline measures level and stability and stops automatically.
+If a guided check is stopped before its selected duration, the guided workflow
+requires a repeat instead of saving it or adjusting the source gain.
 Operator/equipment identification is taken from the preparation and capture time
 from the worker, not re-entered in a dialog. Worker time is not independent clock
 verification, and the nominal calibrator frequency is not a measured frequency.
@@ -292,18 +294,26 @@ it never fabricates a plot from aggregate values.
 
 Complete source configuration, numerical evidence, check history and event
 payloads remain in `snapshot.json`, not as raw JSON pages in the PDF.
-`manifest.json` binds the PDF and snapshot bytes with SHA-256. Original audio and
-archives are not part of this bundle, and hashes are not digital signatures.
+`manifest.json` binds the PDF and snapshot bytes with SHA-256. The standard
+bundle excludes original audio and archives. The optional local event-audio
+export includes only explicitly selected, reverified clips; hashes are not
+digital signatures.
 
 ## Live sound-level metering
 
 The main window switches between **Analysis** and **Measurements** without
-stopping or resetting acquisition. Measurements provides an overview and
-**Live / Preparation / History** for the selected measurement. The existing
+stopping or resetting acquisition. Measurements provides a job overview and
+**Preparation / Live / Events / History** for the selected measurement. The existing
 analysis charts, source sidebar and properties layout are retained. Both areas
 share the same semantic palette and restrained controls.
 Ordinary product labels use OpenForkMeasure; About retains upstream attribution
 and the compatible `.osm` format remains supported.
+
+A fresh workspace creates a persistent, renameable **General** job with a
+neutral profile and no assumed limits, measurement points or equipment. A job
+collects the procedure and points used for future preparations. Select a job
+to see its measurements, or create further jobs as needed. Removing or
+archiving jobs does not recreate the default.
 
 The default dashboard prioritizes at most three profile or microphone values.
 Additional Fast/Slow values, maxima and profile details are available on demand.
@@ -342,9 +352,9 @@ active/unconfirmed-recording protection.
 **Focus** hides navigation and enlarges the primary values in the same view;
 Stop remains reachable and **Leave focus** restores navigation.
 Drag the Measurements sidebar divider to resize it; the main-window width is
-remembered. The sidebar lists all measurements. Job selection belongs to
-Preparation and defines sources and the profile for future preparations, not a
-filter or a change to existing measurements.
+remembered. The sidebar lists the selected job's measurements, and remote
+sessions are identified separately. Changing jobs filters this navigation; it
+does not change existing measurements or their frozen profiles and points.
 Preparation separates **Job setup** (procedure, limits and measurement points)
 from **This measurement** (its frozen procedure, checks and recording actions).
 Only the selected measurement is shown there; previous measurements stay in
@@ -354,6 +364,24 @@ is the primary action above the compact per-point checks; equipment and detailed
 check evidence are disclosed on demand.
 When no measurements are listed, navigation stays grouped at the top while
 input status and methods remain at the bottom.
+
+**Events** shows local, paginated clip metadata for the selected measurement
+point and the measurement's operator notes labelled by point. Event clips are
+captured only if explicitly enabled in recording setup and at least one supported
+profile trigger exists. The recording setup exposes the per-measurement audio
+budget. Notes can be recorded independently of event audio, at a verified
+committed sample-frame position. The timeline shows markers for the selected
+point from the currently loaded clip and note pages, not an exhaustive event
+inventory; browse further pages in Events.
+
+Selecting a clip verifies it asynchronously before playback. The operator must
+select the output and channel(s) and confirm their physical headphone routing;
+device names alone cannot prove isolation. Playback has a separate level and
+can be stopped after navigating away without stopping the measurement. Notes
+are explicitly human assessments, and clips provide context around a threshold
+decision rather than proof of its cause. For a local completed recording,
+select clips in Events and export them with the report; the ordinary export
+remains audio-free. Remote clients can neither retrieve nor play clips.
 
 **Delete** permanently removes a measurement and its level-data archives,
 including associated guided-check archives in the managed worker directory.
@@ -493,13 +521,23 @@ Deleting measurements or archives is never available remotely, including for
 controllers.
 
 Select a connected host as the Measurements context, then a session in its
-sidebar. Shared Live, Preparation and History views operate on that host's
+sidebar or, in compact layouts, the overview. Shared Live, Preparation and
+History views operate on that host's
 Workspace, including preparation and guided/manual check flows.
+Event-audio review and operator notes remain local to the measurement host.
 Additional windows retain both host and selected session instead of following
 another selection in the main window. Connection loss, revocation or closing a
 remote view does not stop host recording.
-Commands expose pending/error/completion state rather than treating a queued
-request as a completed operation.
+Recording start/stop requests keep their pending or unknown status across
+view changes and windows. An unknown result blocks another request until an
+updated worker status is available and the operator explicitly reviews it in
+Live. Reviewing does not itself start or stop recording; retrying requires a
+separate confirmation. A queued request is not presented as completed.
+Recording and guided-check freshness uses elapsed times from the host and the
+client, including the snapshot request duration, rather than assuming their
+clocks agree. Missing or outdated status is not treated as current.
+Stopping an active guided check is explicit and remains pending until the host
+worker confirms its state.
 
 Report export transfers the original host-generated bundle to a client-selected
 destination, using bounded chunks and verified file hashes. Server archive paths

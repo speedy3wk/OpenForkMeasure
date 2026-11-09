@@ -15,9 +15,7 @@ Item {
     property string remoteCommandId: ""
     property string remoteAction: ""
     property string selectedSessionId: ""
-    property real availableEditorHeight: 460
-    readonly property var openEditorSlot: capturedDialog.expanded ? calibrationEditorSlot :
-        locationDialog.expanded ? locationEditorSlot : gainConfirmation.expanded ? gainEditorSlot :
+    readonly property var openEditorSlot: gainConfirmation.expanded ? gainEditorSlot :
         prepareDialog.expanded ? preparationEditorSlot : null
     QtObject {
         id: emptyWorkspace
@@ -27,6 +25,7 @@ Item {
     }
     signal measurementSelected(string sessionId)
     signal liveRequested(string sessionId)
+    signal historyRequested(string sessionId)
     signal editorOpened(var item)
     function prepareNew() {
         measurementName.text = pane.job ? qsTr("Measurement %1").arg(
@@ -99,6 +98,33 @@ Item {
         if (value === "-inf")
             return "-inf";
         return typeof value === "number" && Number.isFinite(value) ? value.toFixed(1) : qsTr("unavailable");
+    }
+    function latestCheck(point, phase) {
+        const checks = point.checks || [];
+        for (let i = checks.length - 1; i >= 0; --i) {
+            const check = checks[i];
+            const observation = check.observation || {};
+            if (observation.phase !== phase || checks.some(function(other) { return other.supersedesId === check.id; }))
+                continue;
+            if (observation.kind === "captured-observation") {
+                if (!observation.levelsAvailable)
+                    return qsTr("Captured check · reading unavailable");
+                return qsTr("Captured check · %1 dB · deviation %2 dB%3")
+                    .arg(levelText(observation.evidence.leqDb))
+                    .arg(levelText(observation.evidence.deviationDb))
+                    .arg(observation.inputComplete ? "" : qsTr(" · incomplete"));
+            }
+            return qsTr("External check · %1 dB · deviation %2 dB")
+                .arg(levelText(observation.measuredDb)).arg(levelText(observation.deviationDb));
+        }
+        return qsTr("Not documented");
+    }
+    function locationSummary(point) {
+        const location = point.snapshot.chain.audienceLocation || {};
+        if (location.enabled !== true)
+            return location.enabled === false ? qsTr("Correction not applied") : qsTr("No location correction");
+        return qsTr("Applied correction · A %1 dB · C %2 dB")
+            .arg(levelText(location.correctionADb)).arg(levelText(location.correctionCDb));
     }
     function assessmentText(result, session) {
         const audience = result.profile.kind === "audience";
@@ -182,22 +208,10 @@ Item {
             visible: prepareDialog.expanded
         }
         Item {
-            id: calibrationEditorSlot
-            Layout.fillWidth: true
-            implicitHeight: capturedDialog.expanded ? capturedDialog.height : 0
-            visible: capturedDialog.expanded
-        }
-        Item {
             id: gainEditorSlot
             Layout.fillWidth: true
             implicitHeight: gainConfirmation.expanded ? gainConfirmation.implicitHeight : 0
             visible: gainConfirmation.expanded
-        }
-        Item {
-            id: locationEditorSlot
-            Layout.fillWidth: true
-            implicitHeight: locationDialog.expanded ? locationDialog.height : 0
-            visible: locationDialog.expanded
         }
         Design.Label {
             Layout.fillWidth: true
@@ -232,12 +246,14 @@ Item {
                         objectName: "sessionRecording"
                         Layout.fillWidth: true
                         highlighted: true
-                        text: sessionFrame.modelData.state === "preparing" ?
-                            qsTr("Set up recording") : qsTr("Open live measurement")
+                        text: sessionFrame.modelData.state === "preparing" ? qsTr("Set up recording") :
+                            sessionFrame.modelData.state === "recorded" ? qsTr("Open history") : qsTr("Open live measurement")
                         enabled: pane.worker && sessionFrame.modelData.state !== "cancelled"
                         onClicked: {
                             if (sessionFrame.modelData.state === "preparing")
                                 recordingDialog.openFor(sessionFrame.modelData);
+                            else if (sessionFrame.modelData.state === "recorded")
+                                pane.historyRequested(sessionFrame.modelData.id);
                             else
                                 pane.liveRequested(sessionFrame.modelData.id);
                         }
@@ -290,10 +306,17 @@ Item {
                                 Design.Label {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    text: qsTr("Pre-check: %1 / Post-check: %2")
-                                        .arg(sessionPoint.modelData.preCheckStatus === "missing" ? qsTr("missing") : qsTr("recorded, not assessed"))
-                                        .arg(sessionPoint.modelData.postCheckStatus === "missing" ? qsTr("missing") : qsTr("recorded, not assessed"))
+                                    text: qsTr("Pre-check: %1\nPost-check: %2")
+                                        .arg(pane.latestCheck(sessionPoint.modelData, "pre"))
+                                        .arg(pane.latestCheck(sessionPoint.modelData, "post"))
                                     opacity: 0.78
+                                }
+                                Design.Label {
+                                    objectName: "measurementPointLocationStatus"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: pane.locationSummary(sessionPoint.modelData)
+                                    color: Design.Theme.secondary
                                 }
                                 Design.Button {
                                     id: capturedPreAction
@@ -310,7 +333,10 @@ Item {
                                     visible: !!sessionFrame && sessionFrame.modelData.state === "preparing"
                                     enabled: !!sessionFrame && measurementWorkspace.ready && sessionFrame.modelData.state === "preparing" &&
                                         !capturedDialog.busy && !locationDialog.busy
-                                    onClicked: capturedDialog.openFor(sessionPoint.modelData)
+                                    onClicked: {
+                                        locationDialog.close();
+                                        capturedDialog.openFor(sessionPoint.modelData);
+                                    }
                                 }
                                 Design.Button {
                                     objectName: "determineLocationCorrection"
@@ -318,7 +344,10 @@ Item {
                                     text: qsTr("Determine location correction")
                                     visible: !!sessionFrame && sessionFrame.modelData.state === "preparing"
                                     enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
-                                    onClicked: locationDialog.openFor(sessionPoint.modelData)
+                                    onClicked: {
+                                        capturedDialog.close();
+                                        locationDialog.openFor(sessionPoint.modelData);
+                                    }
                                 }
                                 Design.CheckBox {
                                     objectName: "useLocationCorrection"
@@ -352,7 +381,10 @@ Item {
                                     visible: !!sessionFrame && sessionFrame.modelData.state === "recorded"
                                     enabled: !!sessionFrame && measurementWorkspace.ready && sessionFrame.modelData.state === "recorded" &&
                                         !capturedDialog.busy && !locationDialog.busy
-                                    onClicked: capturedDialog.openFor(sessionPoint.modelData, "post")
+                                    onClicked: {
+                                        locationDialog.close();
+                                        capturedDialog.openFor(sessionPoint.modelData, "post");
+                                    }
                                 }
                                 Design.CheckBox {
                                     id: externalChecks
@@ -518,28 +550,49 @@ Item {
         }
     }
 
-    CapturedCheck {
-        id: capturedDialog
-        parent: calibrationEditorSlot
-        onMeasurementSelected: function(id) { pane.measurementSelected(id); }
-        worker: pane.worker
-        remoteHost: pane.remoteHost
-        workspaceBackend: pane.measurementWorkspace
-        maximumHeight: Math.max(160, pane.availableEditorHeight)
-        onOpened: pane.editorOpened(calibrationEditorSlot)
-        onHeightChanged: if (expanded) pane.editorOpened(calibrationEditorSlot)
+    Dialog {
+        id: calibrationSheet
+        objectName: "calibrationSheet"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 32, 620)
+        height: Math.min(parent.height - 32, capturedDialog.implicitHeight)
+        modal: true
+        padding: 0
+        closePolicy: Popup.NoAutoClose
+        contentItem: CapturedCheck {
+            id: capturedDialog
+            onMeasurementSelected: function(id) { pane.measurementSelected(id); }
+            worker: pane.worker
+            remoteHost: pane.remoteHost
+            workspaceBackend: pane.measurementWorkspace
+            maximumHeight: Math.max(160, Math.min(640, calibrationSheet.parent.height - 32))
+            onOpened: calibrationSheet.open()
+            onClosed: calibrationSheet.close()
+        }
     }
 
-    LocationCheck {
-        id: locationDialog
-        parent: locationEditorSlot
-        worker: pane.worker
-        remoteHost: pane.remoteHost
-        workspaceBackend: pane.measurementWorkspace
-        maximumHeight: Math.max(160, pane.availableEditorHeight)
-        onMeasurementSelected: function(id) { pane.measurementSelected(id); }
-        onCalibrationRequested: function(point) { capturedDialog.openFor(point); }
-        onOpened: pane.editorOpened(locationEditorSlot)
+    Dialog {
+        id: locationSheet
+        objectName: "locationCorrectionSheet"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 32, 620)
+        height: Math.min(parent.height - 32, locationDialog.implicitHeight)
+        modal: true
+        padding: 0
+        closePolicy: Popup.NoAutoClose
+        contentItem: LocationCheck {
+            id: locationDialog
+            worker: pane.worker
+            remoteHost: pane.remoteHost
+            workspaceBackend: pane.measurementWorkspace
+            maximumHeight: Math.max(160, Math.min(640, locationSheet.parent.height - 32))
+            onMeasurementSelected: function(id) { pane.measurementSelected(id); }
+            onCalibrationRequested: function(point) { capturedDialog.openFor(point); }
+            onOpened: locationSheet.open()
+            onClosed: locationSheet.close()
+        }
     }
 
     InlineEditor {

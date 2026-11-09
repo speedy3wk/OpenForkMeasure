@@ -44,6 +44,7 @@ Dialog {
                 Layout.fillWidth: true
                 objectNamePrefix: "jobProfile/"
                 profiles: dialog.workspaceBackend ? dialog.workspaceBackend.profiles : []
+                metrics: dialog.workspaceBackend ? dialog.workspaceBackend.metricCatalog || [] : []
             }
             Design.Label {
                 Layout.fillWidth: true

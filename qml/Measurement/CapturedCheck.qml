@@ -27,10 +27,20 @@ InlineEditor {
     property var observedWorker: null
     property string observedId: ""
     readonly property var capture: worker && operationId ? worker.recordings[operationId] || null : null
+    readonly property var remoteRecordingCommand: remoteHost && operationId ?
+        (remoteHost.recordingCommands || {})[operationId] || ({}) : ({})
     readonly property var liveCheck: capture && capture.points && capture.points.length ? capture.points[0].fieldCheck : null
+    readonly property real captureAgeMs: {
+        if (!capture)
+            return NaN;
+        if (remoteHost) {
+            const age = remoteHost.recordingStatusAgeMs(operationId);
+            return currentTimeMs > 0 && age >= 0 ? age : NaN;
+        }
+        return currentTimeMs - Date.parse(capture.lastUpdateUtc);
+    }
     readonly property bool captureFresh: !!worker && worker.connectionState === "ready" && !!capture &&
-        capture.fresh === true && Number.isFinite(Date.parse(capture.lastUpdateUtc)) &&
-        currentTimeMs - Date.parse(capture.lastUpdateUtc) < 5000
+        capture.fresh === true && Number.isFinite(captureAgeMs) && captureAgeMs < 5000
     readonly property bool captureActive: operationId !== "" &&
         (!capture || !capture.state ? !(capture && capture.lastError) :
             capture.state === "starting" || capture.state === "recording" || capture.state === "persistence-error")
@@ -101,8 +111,9 @@ InlineEditor {
             remoteCommand("inspectCapturedCheck", {pointId: point.id, checkSessionId: operationId});
             return;
         }
-        preview = phase === "post" ? measurementWorkspace.inspectCapturedPostCheck(point.id, archivePath.text) :
-                                    measurementWorkspace.inspectCapturedPreCheck(point.id, archivePath.text);
+        preview = guided ? measurementWorkspace.inspectGuidedCheck(point.id, archivePath.text, phase === "post") :
+            phase === "post" ? measurementWorkspace.inspectCapturedPostCheck(point.id, archivePath.text) :
+                               measurementWorkspace.inspectCapturedPreCheck(point.id, archivePath.text);
         if (!preview.digest) {
             preview = null;
             inspectionError = measurementWorkspace.lastError;
@@ -117,6 +128,7 @@ InlineEditor {
         inspect();
     }
     function startCapture() {
+        operationId = "";
         preview = null;
         savedCheckId = "";
         inspectionError = "";
@@ -204,6 +216,8 @@ InlineEditor {
             editor.remoteCommandId = "";
             if (response.state === "pending" && editor.remoteAction === "captureCheck") {
                 editor.operationId = (response.result || {}).checkSessionId || "";
+            } else if (response.state === "pending" && editor.remoteAction === "stopRecording") {
+                editor.inspectionError = "";
             } else if (response.state !== "completed") {
                 editor.inspectionError = response.error || qsTr("Capture state is unknown. Refresh before retrying.");
             } else if (editor.remoteAction === "inspectCapturedCheck") {
@@ -304,14 +318,15 @@ InlineEditor {
                 text: editor.capture ? editor.capture.state + (editor.liveCheck ?
                     qsTr(" · %1 s · %2 dB").arg(Number(editor.liveCheck.durationSeconds).toFixed(1))
                         .arg(editor.liveCheck.levelsAvailable ? Number(editor.liveCheck.leqDb).toFixed(1) : qsTr("waiting for signal")) : "") +
+                    (editor.remoteRecordingCommand.busy === true ? " · " + editor.remoteRecordingCommand.message : "") +
                     (!editor.captureFresh ? qsTr(" · reconnect to verify capture state") : "") : ""
             }
             Design.Button {
                 objectName: "stopAcousticCheck"
                 text: qsTr("Stop this check")
                 visible: editor.captureActive
-                enabled: editor.captureFresh && !editor.remoteCommandId
-                onClicked: editor.remoteHost ? editor.remoteCommand("stopRecording", {sessionId: editor.operationId}) : editor.worker.stopRecording(editor.operationId)
+                enabled: editor.captureFresh && !editor.remoteCommandId && editor.remoteRecordingCommand.busy !== true
+                onClicked: editor.remoteHost ? editor.remoteCommand("stopRecording", {sessionId: editor.operationId, confirmed: true}) : editor.worker.stopRecording(editor.operationId)
             }
             Design.Label {
                 objectName: "capturedPreview"
@@ -329,8 +344,8 @@ InlineEditor {
                 Layout.fillWidth: true
                 text: qsTr("Apply calibration and measure again")
                 visible: editor.guided && editor.phase === "pre" && !!editor.preview
-                enabled: !editor.busy && editor.preview && editor.preview.inputComplete &&
-                    editor.preview.stabilityAvailable && editor.preview.levelsAvailable &&
+                enabled: !editor.busy && !!editor.preview && editor.preview.inputComplete === true &&
+                    editor.preview.stabilityAvailable === true && editor.preview.levelsAvailable === true &&
                     editor.preview.evidence.stabilityRangeDb <= 0.5 && !editor.sourceBlocked
                 onClicked: editor.saveCheck(true)
             }
@@ -374,7 +389,7 @@ InlineEditor {
                 visible: editor.guided && !!editor.preview && editor.sourceBlocked
                 text: qsTr("Waiting for the source stop to be confirmed before changing calibration.")
             }
-            Design.Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; visible: !editor.guidedAvailable; text: qsTr("Update the host to use guided inline calibration.") }
+            Design.Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; visible: !editor.guidedAvailable; text: qsTr("Update the host to use guided calibration.") }
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0

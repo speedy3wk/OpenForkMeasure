@@ -60,6 +60,13 @@ Dialog {
         const metric = catalog.find(function(entry) { return entry.id === "shortLeqADb"; });
         return metric ? metric.windowOptionsMinutes || [] : [];
     }
+    readonly property bool eventAudioSupported: !remoteHost ||
+        remoteHost.workspaceSnapshot.eventAudioRecordingAvailable === true
+    readonly property bool hasEventTrigger: !!session && (session.profile.assessmentRules || []).some(function(rule) {
+        return (measurementWorkspace.metricCatalog || []).some(function(metric) {
+            return metric.id === rule.metric && metric.eventTriggerAvailable === true;
+        });
+    })
     property var worker: null
     property var remoteHost: null
     property var workspaceBackend: emptyWorkspace
@@ -68,6 +75,8 @@ Dialog {
     property string remoteCommandId: ""
     property string remoteAction: ""
     property bool remoteStarting: false
+    readonly property var remoteRecordingCommand: remoteHost && session ?
+        (remoteHost.recordingCommands || {})[session.id] || ({}) : ({})
     readonly property var profileAssessment: monitoring && session && session.profile.kind === "audience" && recording && recording.points ? remoteHost ? recording.assessment || ({}) : measurementWorkspace.assessRecording(session.id, recording.points, current) : ({})
 
     signal reportRequested(string sessionId)
@@ -139,20 +148,23 @@ Dialog {
     function updateRecording() {
         if (!recording)
             return;
-        if (remoteStarting && recording.fresh === true && recording.state === "recording") {
+        const stamp = recording.lastUpdateUtc || "";
+        if (remoteHost) {
+            const age = remoteHost.recordingStatusAgeMs(session.id);
+            secondsSinceUpdate = age < 0 ? 5 : Math.floor(age / 1000);
+        } else if (stamp !== lastSessionUpdate) {
+            const age = stamp ? (Date.now() - Date.parse(stamp)) / 1000 : 5;
+            secondsSinceUpdate = Number.isFinite(age) ? Math.max(0, Math.floor(age)) : 5;
+        }
+        lastSessionUpdate = stamp;
+        if (remoteStarting && fresh && recording.state === "recording") {
             remoteStarting = false;
             archiveError = "";
             recordingStarted(session.id);
-        } else if (remoteStarting && recording.fresh === true &&
+        } else if (remoteStarting && fresh &&
                    (recording.state === "failed" || recording.state === "interrupted")) {
             remoteStarting = false;
             archiveError = recording.lastError || recording.error || qsTr("Recording did not start.");
-        }
-        const stamp = recording.lastUpdateUtc || "";
-        if (stamp !== lastSessionUpdate) {
-            lastSessionUpdate = stamp;
-            const age = stamp ? (Date.now() - Date.parse(stamp)) / 1000 : 5;
-            secondsSinceUpdate = Number.isFinite(age) ? Math.max(0, Math.floor(age)) : 5;
         }
         if (visible && !archiveInspected)
             reviewArchive();
@@ -213,6 +225,8 @@ Dialog {
         });
         scales = initialScales;
         confirmation.checked = false;
+        eventAudio.checked = false;
+        eventBudget.text = "1024";
         diagnostics.checked = false;
         secondsSinceUpdate = 5;
         lastSessionUpdate = "";
@@ -267,7 +281,7 @@ Dialog {
                 Accessible.role: Accessible.AlertMessage
                 Layout.fillWidth: true
                 color: Design.Theme.danger
-                text: dialog.archiveError || measurementWorkspace.lastError || (dialog.recording ? dialog.recording.lastError || dialog.recording.error || "" : dialog.worker ? dialog.worker.lastError : "")
+                text: dialog.archiveError || measurementWorkspace.lastError || (dialog.recording ? dialog.recording.lastError || dialog.recording.error || "" : dialog.worker ? dialog.worker.lastError : "") || dialog.remoteRecordingCommand.message || ""
                 visible: text.length > 0
                 wrapMode: Text.WordWrap
             }
@@ -287,7 +301,7 @@ Dialog {
                     id: startAction
 
                     Layout.fillWidth: true
-                    enabled: !dialog.remoteCommandId && !dialog.remoteStarting && dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && shortLeqWindow.currentIndex >= 0 && shortLeqWindow.currentIndex < dialog.shortLeqChoices.length && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
+                    enabled: !dialog.remoteCommandId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.acceptableInput) && shortLeqWindow.currentIndex >= 0 && shortLeqWindow.currentIndex < dialog.shortLeqChoices.length && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
                         return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
                     })
                     highlighted: true
@@ -299,10 +313,14 @@ Dialog {
                         if (dialog.remoteHost) {
                             dialog.remoteCommand("prepareRecording", {sessionId: dialog.session.id,
                                 pressureScales: dialog.scales, confirmedUnvalidated: true,
-                                shortLeqWindowMinutes: dialog.shortLeqChoices[shortLeqWindow.currentIndex]});
+                                shortLeqWindowMinutes: dialog.shortLeqChoices[shortLeqWindow.currentIndex],
+                                eventAudioEnabled: eventAudio.checked,
+                                eventAudioBudgetBytes: eventAudio.checked ? Number(eventBudget.text) * 1048576 : 1073741824});
                             return;
                         }
-                        const request = measurementWorkspace.prepareRecording(dialog.session.id, dialog.scales, true, dialog.shortLeqChoices[shortLeqWindow.currentIndex]);
+                        const request = measurementWorkspace.prepareRecording(dialog.session.id, dialog.scales, true,
+                            dialog.shortLeqChoices[shortLeqWindow.currentIndex], eventAudio.checked,
+                            eventAudio.checked ? Number(eventBudget.text) * 1048576 : 1073741824);
                         if (request.sessionId) {
                             dialog.frozenRequest = request;
                             dialog.session = Object.assign({}, dialog.session, {
@@ -315,7 +333,10 @@ Dialog {
                 }
                 ActionButton {
                     Layout.fillWidth: true
-                    enabled: dialog.fresh && !!dialog.recording && (dialog.recording.state === "starting" || dialog.recording.state === "recording" || dialog.recording.state === "persistence-error")
+                    enabled: dialog.fresh && !!dialog.recording &&
+                             (!dialog.remoteHost || dialog.remoteRecordingCommand.busy !== true &&
+                              !["session-start", "session-stop"].includes(dialog.recording.pendingCommand)) &&
+                             (dialog.recording.state === "starting" || dialog.recording.state === "recording" || dialog.recording.state === "persistence-error")
                     highlighted: true
                     objectName: "stopSessionRecording"
                     text: qsTr("Stop recording")
@@ -415,7 +436,12 @@ Dialog {
         repeat: true
         running: dialog.visible && dialog.monitoring
 
-        onTriggered: dialog.secondsSinceUpdate += 1
+        onTriggered: {
+            if (dialog.remoteHost)
+                dialog.updateRecording();
+            else
+                dialog.secondsSinceUpdate += 1;
+        }
     }
     Connections {
         function onRecordingsChanged() {
@@ -461,7 +487,7 @@ Dialog {
                 Label {
                     Layout.fillWidth: true
                     opacity: 0.78
-                    text: qsTr("Shows live A/C/Z levels, equivalent levels and C-weighted peak estimates. The recording stores level data, not audio.")
+                    text: qsTr("Shows live A/C/Z levels, equivalent levels and C-weighted peak estimates. Level data is recorded; event audio is optional.")
                     wrapMode: Text.Wrap
                 }
                 Label {
@@ -577,6 +603,47 @@ Dialog {
                     text: qsTr("Short-term measurement windows are unavailable. Reconnect the measurement host before recording.")
                     color: Design.Theme.danger
                     wrapMode: Text.WordWrap
+                }
+                Design.CheckBox {
+                    id: eventAudio
+                    objectName: "enableEventAudio"
+                    Layout.fillWidth: true
+                    visible: dialog.session && dialog.session.state === "preparing"
+                    enabled: dialog.eventAudioSupported && dialog.hasEventTrigger
+                    text: qsTr("Save audio around supported limit events")
+                    contentItem: Label {
+                        text: eventAudio.text
+                        font: eventAudio.font
+                        leftPadding: eventAudio.indicator.width + eventAudio.spacing
+                        wrapMode: Text.Wrap
+                    }
+                }
+                Design.Label {
+                    Layout.fillWidth: true
+                    visible: dialog.session && dialog.session.state === "preparing"
+                    text: !dialog.eventAudioSupported ? qsTr("The measurement host does not support event-audio recording.") :
+                        !dialog.hasEventTrigger ? qsTr("Choose a profile with a supported event threshold to enable audio clips.") :
+                        qsTr("Optional context only: 10 s before and after a trigger, up to 60 s per clip. Audio does not establish a cause.")
+                    color: Design.Theme.secondary
+                    wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: eventAudio.checked && dialog.session && dialog.session.state === "preparing"
+                    Design.Label {
+                        text: qsTr("Audio budget (MiB)")
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                    }
+                    Design.TextField {
+                        id: eventBudget
+                        objectName: "eventAudioBudgetMiB"
+                        Layout.preferredWidth: 120
+                        text: "1024"
+                        Accessible.name: qsTr("Event audio budget in MiB")
+                        validator: IntValidator { bottom: 1; top: 1048576 }
+                        inputMethodHints: Qt.ImhDigitsOnly
+                    }
                 }
                 Design.CheckBox {
                     id: confirmation

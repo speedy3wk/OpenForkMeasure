@@ -201,6 +201,7 @@ void Server::setMeasurementServices(soundlevel::Workspace *workspace, soundlevel
 {
     m_workspace = workspace;
     m_worker = worker;
+    m_defaultJobEnsured = false;
 }
 
 void Server::connectSourceList(SourceList *list, const Shared::Source &group)
@@ -886,6 +887,8 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                         result.insert("jobId", id);
                 }
             }
+        } else if (operation == "renameJob") {
+            ok = m_workspace->renameJob(str("jobId"), str("name"));
         } else if (operation == "updateJobProfile") {
             ok = m_workspace->updateJobProfile(str("jobId"), str("profileId"),
                 args.value("assessmentRules").toArray().toVariantList(), str("rationale"));
@@ -985,8 +988,7 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                 const auto directory = QDir(recording.value("directory").toString()).filePath(pointId);
                 const auto post = check.value("phase").toString() == "post";
                 if (operation == "inspectCapturedCheck") {
-                    result = post ? m_workspace->inspectCapturedPostCheck(pointId, directory)
-                                  : m_workspace->inspectCapturedPreCheck(pointId, directory);
+                    result = m_workspace->inspectGuidedCheck(pointId, directory, post);
                     ok = !result.isEmpty();
                 } else {
                     const auto documentation = args.value("documentation").toObject().toVariantMap();
@@ -1084,10 +1086,22 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                                                       args.value("confirmed") == QJsonValue(true));
             ok = !result.isEmpty();
         } else if (operation == "prepareRecording") {
-            result = m_workspace->prepareRecording(str("sessionId"), args.value("pressureScales").toObject().toVariantMap(),
-                                                    args.value("confirmedUnvalidated") == QJsonValue(true),
-                                                    args.value("shortLeqWindowMinutes").toInt(1));
-            ok = !result.isEmpty();
+            const auto enabled = args.value("eventAudioEnabled");
+            const auto budget = args.value("eventAudioBudgetBytes");
+            const bool invalidBudget = args.contains("eventAudioBudgetBytes") &&
+                (!budget.isDouble() || !std::isfinite(budget.toDouble()) ||
+                 std::floor(budget.toDouble()) != budget.toDouble() ||
+                 budget.toDouble() < 48 || budget.toDouble() > 9007199254740991.0);
+            if ((args.contains("eventAudioEnabled") && !enabled.isBool()) || invalidBudget ||
+                (enabled == QJsonValue(true) && !args.contains("eventAudioBudgetBytes"))) {
+                error = tr("Invalid event-audio recording options.");
+            } else {
+                result = m_workspace->prepareRecording(str("sessionId"), args.value("pressureScales").toObject().toVariantMap(),
+                    args.value("confirmedUnvalidated") == QJsonValue(true),
+                    args.value("shortLeqWindowMinutes").toInt(1), enabled == QJsonValue(true),
+                    budget.isDouble() ? qint64(budget.toDouble()) : 1073741824LL);
+                ok = !result.isEmpty();
+            }
         } else if (operation == "startRecording") {
             QVariantMap request;
             const auto sessionId = str("sessionId");
@@ -1154,6 +1168,17 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
     auto message = document["message"].toString();
     if (message == "workspaceCommand")
         return workspaceCommand(document.object());
+    if (message == "workspaceSnapshot") {
+        if (!m_workspace || !m_worker || (!m_workspace->ready() && !m_workspace->initialize()))
+            return QJsonDocument(QJsonObject{{"message", "error"}, {"string", tr("Workspace unavailable.")}})
+                .toJson(QJsonDocument::Compact);
+        if (!m_defaultJobEnsured) {
+            if (!m_workspace->ensureDefaultJob())
+                return QJsonDocument(QJsonObject{{"message", "error"}, {"string", m_workspace->lastError()}})
+                    .toJson(QJsonDocument::Compact);
+            m_defaultJobEnsured = true;
+        }
+    }
     auto guard = m_sourceList->lock();
     if (message == "reportBegin" || message == "reportChunk" || message == "reportEnd")
         return reportRequest(document.object());
@@ -1175,9 +1200,6 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
             {"result", withoutLocalPaths(QJsonObject::fromVariantMap(result))}}).toJson(QJsonDocument::Compact);
     }
     if (message == "workspaceSnapshot") {
-        if (!m_workspace || !m_worker || (!m_workspace->ready() && !m_workspace->initialize()))
-            return QJsonDocument(QJsonObject{{"message", "error"}, {"string", tr("Workspace unavailable.")}})
-                .toJson(QJsonDocument::Compact);
         QSet<QString> wanted;
         QSet<QString> knownSessions;
         for (auto it = m_acousticChecks.cbegin(); it != m_acousticChecks.cend(); ++it) {
@@ -1206,6 +1228,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
         for (auto it = recordings.begin(); it != recordings.end(); ++it) {
             auto recording = it.value().toMap();
             recording.remove("directory");
+            recording["statusAgeMs"] = m_worker->recordingAgeMs(it.key());
             if (knownSessions.contains(it.key()))
                 recording["assessment"] = m_workspace->assessRecording(it.key(), recording.value("points").toList(),
                     recording.value("fresh").toBool() && recording.value("state").toString() == "recording");
@@ -1351,7 +1374,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
             {"profiles", QJsonArray::fromVariantList(m_workspace->profiles())},
             {"metricCatalog", QJsonArray::fromVariantList(m_workspace->metricCatalog())},
             {"profileTemplatesAvailable", true},
-            {"guidedCaptureWorkflows", true},
+            {"guidedCaptureWorkflows", true}, {"eventAudioRecordingAvailable", true},
             {"measurementSources", measurementSources},
             {"analysisSources", analysisSources},
             {"inputDevices", inputDevices},

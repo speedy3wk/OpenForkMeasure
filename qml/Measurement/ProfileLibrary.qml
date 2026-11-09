@@ -172,6 +172,7 @@ Dialog {
                     Layout.fillWidth: true
                     objectNamePrefix: "templateProfile/"
                     profiles: library.workspaceBackend ? library.workspaceBackend.profiles : []
+                    metrics: library.workspaceBackend ? library.workspaceBackend.metricCatalog || [] : []
                     customOnly: true
                 }
                 Design.Label {

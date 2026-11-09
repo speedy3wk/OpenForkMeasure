@@ -39,6 +39,7 @@ public:
     QVariantMap recording() const;
     QVariantMap recordings() const;
     Q_INVOKABLE QVariantMap recordingFor(QString sessionId) const;
+    qint64 recordingAgeMs(const QString &sessionId) const;
     Q_INVOKABLE bool observeRecording(QString sessionId, QString observerId);
     Q_INVOKABLE void releaseRecording(QString sessionId, QString observerId);
     bool recordingMayBeActive() const;

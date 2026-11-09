@@ -112,6 +112,7 @@ private:
     QString m_error;
     soundlevel::Workspace *m_workspace = nullptr;
     soundlevel::WorkerClient *m_worker = nullptr;
+    bool m_defaultJobEnsured = false;
     QSet<QString> m_observedSessions;
     QHash<QString, QVariantMap> m_acousticChecks;
     QHash<QUuid, QPair<QByteArray, QByteArray>> m_commandResults;

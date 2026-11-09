@@ -280,11 +280,9 @@ The database is separate from project/autosave files, under the application's
 platform-specific data directory at `soundlevel/workspace.sqlite`. A project
 export does **not** include these drafts. Source UUIDs and a setup snapshot are
 retained, not a live/locked measurement-chain association. Workspace schema 4
-rejects earlier development schemas and unknown future versions without
-changing the database; an unversioned nonempty database is rejected too. This
-prevents frozen results produced by the previous weighting from appearing
-equivalent even if their original archives are unavailable. A fresh empty
-workspace is created atomically. SQLite uses foreign keys, WAL and FULL
+is the only format; there is no released format to migrate. A database with any
+other or no schema version is discarded and recreated atomically as an empty
+workspace. SQLite uses foreign keys, WAL and FULL
 synchronous commits; this is not a power-loss certification or a tamper-proof
 evidence archive.
 

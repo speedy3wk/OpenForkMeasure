@@ -104,6 +104,26 @@ void Workspace::clearError()
     }
 }
 
+bool Workspace::resetSchema()
+{
+    QSqlQuery query(m_database);
+    if (!query.exec("PRAGMA foreign_keys=OFF"))
+        return fail(tr("Cannot reset the workspace database: %1").arg(query.lastError().text()));
+    if (!query.exec("SELECT type, name FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' "
+                    "AND type IN ('table','view','trigger')"))
+        return fail(tr("Cannot inspect the workspace database: %1").arg(query.lastError().text()));
+    QList<QPair<QString, QString>> objects;
+    while (query.next())
+        objects.append({query.value(0).toString().toUpper(), query.value(1).toString()});
+    query.finish();
+    for (const auto &[type, name] : std::as_const(objects)) {
+        if (!query.exec(QStringLiteral("DROP %1 IF EXISTS \"%2\"")
+                            .arg(type, QString(name).replace('"', "\"\""))))
+            return fail(tr("Cannot reset the workspace database: %1").arg(query.lastError().text()));
+    }
+    return true;
+}
+
 bool Workspace::initialize()
 {
     if (m_ready)
@@ -123,22 +143,15 @@ bool Workspace::initialize()
         return fail(tr("Cannot open the workspace database: %1").arg(m_database.lastError().text()));
 
     QSqlQuery query(m_database);
-    if (!query.exec("PRAGMA foreign_keys=ON") ||
-        !query.exec("PRAGMA user_version") || !query.next())
+    if (!query.exec("PRAGMA user_version") || !query.next())
         return fail(tr("Cannot read the workspace schema: %1").arg(query.lastError().text()));
-    const auto version = query.value(0).toInt();
+    const bool current = query.value(0).toInt() == WorkspaceSchemaVersion;
     query.finish();
-    if (version != 0 && version != WorkspaceSchemaVersion)
-        return fail(tr("Unsupported workspace schema version: %1. This build requires version %2; the database was not changed.")
-                    .arg(version).arg(WorkspaceSchemaVersion));
-    if (version == 0) {
-        if (!query.exec("SELECT COUNT(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'") || !query.next())
-            return fail(tr("Cannot inspect the workspace schema: %1").arg(query.lastError().text()));
-        const bool empty = query.value(0).toInt() == 0;
-        query.finish();
-        if (!empty)
-            return fail(tr("The unversioned workspace database is not empty; it was not changed."));
-    }
+    // No released format exists yet: any other schema is discarded and recreated.
+    if (!current && !resetSchema())
+        return false;
+    if (!query.exec("PRAGMA foreign_keys=ON"))
+        return fail(tr("Cannot configure the workspace database: %1").arg(query.lastError().text()));
     if (!query.exec("PRAGMA journal_mode=WAL") || !query.next())
         return fail(tr("Cannot configure durable workspace storage: %1").arg(query.lastError().text()));
     const auto journalMode = query.value(0).toString();
@@ -148,7 +161,7 @@ bool Workspace::initialize()
     if (!query.exec("PRAGMA synchronous=FULL"))
         return fail(tr("Cannot configure durable workspace storage: %1").arg(query.lastError().text()));
 
-    if (version == 0) {
+    if (!current) {
         if (!transact([&]() {
             const QStringList statements = {
                 "CREATE TABLE jobs (id TEXT PRIMARY KEY, name TEXT NOT NULL, "
@@ -314,6 +327,8 @@ bool Workspace::selectProfile(const QString &profileId, const QVariantList &asse
     if (selectedProfile.take("saved").toBool()) {
         selectedProfile["templateId"] = profileId;
         selectedProfile["id"] = "custom";
+    } else if (profileId == "custom" && assessmentRules.isEmpty()) {
+        selectedProfile["name"] = tr("Free measurement");
     }
     if (!assessmentRules.isEmpty()) {
         if (selectedProfile.value("id") != "custom" || rationale.trimmed().isEmpty())
@@ -397,6 +412,33 @@ bool Workspace::deleteProfile(const QString &profileId)
     return reload();
 }
 
+bool Workspace::ensureDefaultJob()
+{
+    clearError();
+    if (!m_ready)
+        return fail(tr("Initialize the workspace before creating a job."));
+    QVariantMap profile;
+    if (!selectProfile("custom", {}, {}, profile))
+        return false;
+    const auto id = newId();
+    bool created = false;
+    if (!transact([&]() {
+        QSqlQuery query(m_database);
+        query.prepare("INSERT INTO jobs(id,name,profile,created_utc,state) "
+                      "SELECT ?,?,?,?,'draft' WHERE NOT EXISTS(SELECT 1 FROM jobs)");
+        query.addBindValue(id);
+        query.addBindValue(tr("General"));
+        query.addBindValue(json(QJsonObject::fromVariantMap(profile)));
+        query.addBindValue(utcNow());
+        if (!query.exec())
+            return fail(tr("Cannot create the default measurement job: %1").arg(query.lastError().text()));
+        created = query.numRowsAffected() == 1;
+        return !created || appendEvent(id, "job-created", {{"profileId", "custom"}});
+    }))
+        return false;
+    return created || m_jobs.isEmpty() ? reload() : true;
+}
+
 bool Workspace::createJob(const QString &name, const QString &profileId,
                           const QVariantList &assessmentRules, const QString &rationale)
 {
@@ -419,6 +461,29 @@ bool Workspace::createJob(const QString &name, const QString &profileId,
         if (!query.exec())
             return fail(tr("Cannot create measurement job: %1").arg(query.lastError().text()));
         return appendEvent(id, "job-created", {{"profileId", profileId}});
+    }))
+        return false;
+    return reload();
+}
+
+bool Workspace::renameJob(const QString &jobId, const QString &name)
+{
+    clearError();
+    const auto trimmed = name.trimmed();
+    if (trimmed.isEmpty() || trimmed.size() > 200)
+        return fail(tr("Enter a job name containing 1-200 characters."));
+    if (!requireDraft(jobId))
+        return false;
+    if (!transact([&]() {
+        if (!requireDraft(jobId))
+            return false;
+        QSqlQuery query(m_database);
+        query.prepare("UPDATE jobs SET name=? WHERE id=? AND state='draft' AND deleted_utc IS NULL");
+        query.addBindValue(trimmed);
+        query.addBindValue(jobId);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(tr("Cannot rename measurement job: %1").arg(query.lastError().text()));
+        return appendEvent(jobId, "job-renamed", {{"name", trimmed}});
     }))
         return false;
     return reload();

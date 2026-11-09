@@ -390,21 +390,25 @@ QVariantMap Workspace::replaceLocationPreparation(const QString &sessionPointId,
     return {};
 }
 
-bool Workspace::recordGuidedCheck(const QString &sessionPointId, const QString &directory,
-                                 const QString &expectedDigest, bool post)
+QVariantMap Workspace::inspectGuidedCapture(const QString &sessionPointId, const QString &directory,
+                                            bool post, QVariantMap &documentation)
 {
     const auto preview = inspectCapturedCheck(sessionPointId, directory, post);
     if (preview.isEmpty())
-        return false;
+        return {};
     QSqlQuery query(m_database);
     query.prepare("SELECT s.operator,p.snapshot FROM session_points p JOIN sessions s ON s.id=p.session_id WHERE p.id=?");
     query.addBindValue(sessionPointId);
-    if (!query.exec() || !query.next())
-        return fail(tr("Cannot read the guided check's operator and calibrator."));
+    if (!query.exec() || !query.next()) {
+        fail(tr("Cannot read the guided check's operator and calibrator."));
+        return {};
+    }
     const auto snapshot = QJsonDocument::fromJson(query.value(1).toString().toUtf8()).object();
     QFile manifest(QDir(QFileInfo(directory).absolutePath()).filePath("session.json"));
-    if (!manifest.open(QIODevice::ReadOnly) || manifest.size() > 1024 * 1024)
-        return fail(tr("Cannot read the guided capture's start time."));
+    if (!manifest.open(QIODevice::ReadOnly) || manifest.size() > 1024 * 1024) {
+        fail(tr("Cannot read the guided capture's start time."));
+        return {};
+    }
     const auto root = QJsonDocument::fromJson(manifest.readAll()).object();
     const auto request = root.value("request").toObject();
     const auto started = QDateTime::fromString(root.value("startedUtc").toString(), Qt::ISODateWithMs);
@@ -420,26 +424,58 @@ bool Workspace::recordGuidedCheck(const QString &sessionPointId, const QString &
         ended.toMSecsSinceEpoch() - started.toMSecsSinceEpoch() + 1000 < preview.value("durationSeconds").toDouble() * 1000 ||
         request.value("fieldCheck").toObject().value("measurementSessionId").toString() !=
             preview.value("evidence").toMap().value("session").toString() ||
-        root.value("sessionId") != request.value("sessionId"))
-        return fail(tr("The guided capture manifest does not match this check."));
+        root.value("sessionId") != request.value("sessionId")) {
+        fail(tr("The guided capture manifest does not match this check."));
+        return {};
+    }
     QSqlQuery requested(m_database);
     requested.prepare("SELECT payload FROM events WHERE kind='acoustic-check-requested' AND "
                       "job_id=(SELECT job_id FROM sessions WHERE id=?)");
     requested.addBindValue(preview.value("evidence").toMap().value("session"));
-    if (!requested.exec())
-        return fail(tr("Cannot verify the guided capture request."));
+    if (!requested.exec()) {
+        fail(tr("Cannot verify the guided capture request."));
+        return {};
+    }
     bool matched = false;
     while (requested.next()) {
         const auto payload = QJsonDocument::fromJson(requested.value(0).toString().toUtf8()).object();
         matched |= payload.value("sessionPointId") == QJsonValue(sessionPointId) &&
                    payload.value("request").toObject() == request;
     }
-    if (!matched || requested.lastError().isValid())
-        return fail(tr("The guided capture must match its journaled request."));
-    const QVariantMap documentation{{"operatorName", query.value(0).toString()},
+    if (!matched || requested.lastError().isValid()) {
+        fail(tr("The guided capture must match its journaled request."));
+        return {};
+    }
+    const auto duration = request.value("fieldCheck").toObject().value("durationSeconds");
+    if (!duration.isDouble() || duration != QJsonValue(duration.toInt()) ||
+        duration.toInt() < 3 || duration.toInt() > 300) {
+        fail(tr("The guided capture request has an invalid duration."));
+        return {};
+    }
+    if (!std::isfinite(preview.value("durationSeconds").toDouble()) ||
+        preview.value("durationSeconds").toDouble() < duration.toDouble()) {
+        fail(tr("The calibration check stopped before its selected duration. Measure again."));
+        return {};
+    }
+    documentation = {{"operatorName", query.value(0).toString()},
         {"calibrator", snapshot.value("chain").toObject().value("calibrator").toString()},
         {"evidenceReference", root.value("sessionId").toString()},
         {"observedUtc", root.value("startedUtc").toString()}, {"confirmedForThisMeasurement", true}};
+    return preview;
+}
+
+QVariantMap Workspace::inspectGuidedCheck(const QString &sessionPointId, const QString &directory, bool post)
+{
+    QVariantMap documentation;
+    return inspectGuidedCapture(sessionPointId, directory, post, documentation);
+}
+
+bool Workspace::recordGuidedCheck(const QString &sessionPointId, const QString &directory,
+                                 const QString &expectedDigest, bool post)
+{
+    QVariantMap documentation;
+    if (inspectGuidedCapture(sessionPointId, directory, post, documentation).isEmpty())
+        return false;
     return recordCapturedCheck(sessionPointId, directory, expectedDigest, documentation, post, true);
 }
 

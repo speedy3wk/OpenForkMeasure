@@ -13,9 +13,14 @@ Design.Pane {
     padding: 0
     property string selectedJobId: ""
     property string selectedSessionId: ""
+    property string selectedPointId: ""
     property string page: "overview"
     property bool focusMode: false
     property int sidebarWidth: 230
+    readonly property bool compactNavigation: width < Math.max(700,
+        Math.max(newLocalMeasurement.implicitWidth,
+                 remoteBackend && !remoteSessionId ? newRemoteMeasurement.implicitWidth : 0) +
+        sidebar.padding * 2 + 420)
     property string deletionId: ""
     property string deletionName: ""
     property int nowSeconds: Math.floor(Date.now() / 1000)
@@ -29,7 +34,9 @@ Design.Pane {
     property string selectedRemoteSessionId: ""
     property string selectedRemoteJobId: ""
     property bool remotePreparationContext: false
+    property bool remoteInitialPagePending: false
     readonly property var localWorkspace: measurementWorkspace
+    readonly property var audioPlayer: typeof eventAudioPlayer !== "undefined" ? eventAudioPlayer : null
     readonly property string currentRemoteSessionId: remoteSessionId || selectedRemoteSessionId
     readonly property bool remoteContext: !!currentRemoteSessionId || remotePreparationContext
     readonly property var remoteBackend: remoteSessionId ? remoteHostContext : remoteContext ? selectedRemoteHost :
@@ -50,10 +57,23 @@ Design.Pane {
         }
         return entries;
     }
+    readonly property var overviewRemoteEntries: {
+        if (!remoteContext)
+            return compactNavigation ? remoteSidebarEntries : [];
+        return (remoteSnapshot.sessions || []).filter(function(session) {
+            return remoteSessionId ? session.id === remoteSessionId : session.jobId === selectedRemoteJobId;
+        }).map(function(session) { return {host: remoteBackend, session: session}; });
+    }
     readonly property string visibleError: remoteSessionId ? "" : verificationErrors[selectedSessionId] || (
         Object.keys(verificationErrors).some(function(id) { return verificationErrors[id] === measurementWorkspace.lastError; }) ? "" : measurementWorkspace.lastError)
     readonly property var selectedJob: measurementWorkspace.jobs.find(function(job) { return job.id === selectedJobId; }) || null
     readonly property var selectedSession: measurementWorkspace.sessions.find(function(session) { return session.id === selectedSessionId; }) || null
+    readonly property var contextJobs: remoteContext ? remoteSnapshot.jobs || [] : measurementWorkspace.jobs
+    readonly property string contextJobId: remoteContext ? selectedRemoteJobId : selectedJobId
+    readonly property var contextJob: contextJobs.find(function(job) { return job.id === contextJobId; }) || null
+    readonly property var localJobSessions: measurementWorkspace.sessions.filter(function(session) {
+        return session.jobId === workspace.selectedJobId;
+    })
     readonly property bool deletable: {
         if (!selectedSession)
             return false;
@@ -103,16 +123,44 @@ Design.Pane {
         running: workspace.visible
         onTriggered: workspace.nowSeconds = Math.floor(Date.now() / 1000)
     }
+    onVisibleChanged: if (visible) nowSeconds = Math.floor(Date.now() / 1000)
     onPageChanged: if (page !== "live") focusMode = false
-    function recordingFresh(recording) {
+    function recordingFresh(recording, host = null, sessionId = "") {
         if (!recording || recording.fresh !== true || !recording.lastUpdateUtc)
             return false;
+        if (host) {
+            const age = host.recordingStatusAgeMs(sessionId);
+            return nowSeconds > 0 && age >= 0 && age < 5000;
+        }
         return nowSeconds - Math.floor(new Date(recording.lastUpdateUtc).getTime() / 1000) < 5;
     }
 
     function selectFirstJob() {
-        if (!selectedJobId && measurementWorkspace.jobs.length)
-            selectedJobId = measurementWorkspace.jobs[0].id;
+        if (!measurementWorkspace.jobs.some(function(job) { return job.id === selectedJobId; })) {
+            const first = measurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
+            selectedJobId = first ? first.id : measurementWorkspace.jobs.length ? measurementWorkspace.jobs[0].id : "";
+        }
+    }
+    function selectFirstPoint() {
+        const session = currentRemoteSessionId ? remoteSelectedSession : selectedSession;
+        const points = session ? session.points || [] : [];
+        if (!points.some(function(point) { return point.id === workspace.selectedPointId; }))
+            selectedPointId = points.length ? points[0].id : "";
+    }
+    function selectJob(id) {
+        if (remoteContext) {
+            selectedRemoteJobId = id;
+            selectedRemoteSessionId = "";
+            remotePreparationContext = true;
+        } else {
+            selectedJobId = id;
+            selectedSessionId = "";
+        }
+        page = "overview";
+    }
+    function sessionPage(session) {
+        return session && session.state === "preparing" ? "preparation" :
+            session && session.state === "recorded" ? "history" : "live";
     }
     function selectSession(id) {
         selectedRemoteSessionId = "";
@@ -122,7 +170,7 @@ Design.Pane {
         const session = measurementWorkspace.sessions.find(function(s) { return s.id === id; });
         if (session) {
             selectedJobId = session.jobId;
-            page = session.state === "preparing" ? "preparation" : session.state === "recorded" ? "history" : "live";
+            page = sessionPage(session);
         }
     }
     function selectRemoteSession(host, id) {
@@ -134,7 +182,13 @@ Design.Pane {
         selectedSessionId = "";
         const session = (host.workspaceSnapshot.sessions || []).find(function(s) { return s.id === id; });
         selectedRemoteJobId = session ? session.jobId : "";
-        page = session && session.state === "recorded" ? "history" : "live";
+        page = sessionPage(session);
+    }
+    function initializeRemotePage() {
+        if (remoteSessionId && remoteInitialPagePending && remoteSelectedSession) {
+            page = sessionPage(remoteSelectedSession);
+            remoteInitialPagePending = false;
+        }
     }
     function updateSubscriptions() {
         const ids = remoteSessionId ? [] : measurementWorkspace.sessions.filter(function(s) { return s.state === "recording-requested"; }).map(function(s) { return s.id; });
@@ -185,7 +239,11 @@ Design.Pane {
         page = "preparation";
         selectedSessionId = "";
         selectFirstJob();
-        if (!measurementWorkspace.jobs.length)
+        if (selectedJob && selectedJob.state !== "draft") {
+            const draft = measurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
+            selectedJobId = draft ? draft.id : "";
+        }
+        if (!selectedJob)
             preparation.createJob();
         else if (selectedJob && !selectedJob.points.length)
             preparation.addPoint();
@@ -196,37 +254,55 @@ Design.Pane {
         const host = remoteBackend;
         if (!host || host.connectionState !== "connected" || !host.workspaceSnapshot.controlEnabled)
             return;
+        const previousJobId = selectedRemoteHost === host ? selectedRemoteJobId : "";
         selectedRemoteHost = host;
         selectedRemoteSessionId = "";
         remotePreparationContext = true;
         selectedSessionId = "";
         const jobs = host.workspaceSnapshot.jobs || [];
-        selectedRemoteJobId = jobs.length ? jobs[0].id : "";
+        const job = jobs.find(function(entry) { return entry.id === previousJobId && entry.state === "draft"; }) ||
+            jobs.find(function(entry) { return entry.state === "draft"; }) || null;
+        selectedRemoteJobId = job ? job.id : "";
         page = "preparation";
         Qt.callLater(function() {
-            if (!jobs.length)
+            if (workspace.remoteBackend !== host || workspace.selectedRemoteJobId !== (job ? job.id : ""))
+                return;
+            if (!job)
                 preparation.createJob();
-            else if (!jobs[0].points.length)
+            else if (!job.points.length)
                 preparation.addPoint();
             else
                 preparation.prepareNew();
         });
     }
     onRemoteSelectedSessionChanged: {
-        if (remoteSelectedSession)
+        if (remoteSelectedSession) {
             selectedRemoteJobId = remoteSelectedSession.jobId;
+            initializeRemotePage();
+        }
+        selectFirstPoint();
     }
+    onSelectedSessionChanged: selectFirstPoint()
+    onCurrentRemoteSessionIdChanged: selectFirstPoint()
     onRemoteSessionIdChanged: {
         updateSubscriptions();
-        if (remoteSessionId)
+        remoteInitialPagePending = !!remoteSessionId;
+        if (remoteSessionId) {
             page = "live";
+            initializeRemotePage();
+        }
     }
     Component.onCompleted: {
-        measurementWorkspace.initialize();
+        if (measurementWorkspace.initialize() && !remoteSessionId)
+            measurementWorkspace.ensureDefaultJob();
         selectFirstJob();
         updateSubscriptions();
         if (selectedSessionId)
             selectSession(selectedSessionId);
+        if (remoteSessionId) {
+            remoteInitialPagePending = true;
+            initializeRemotePage();
+        }
     }
     Component.onDestruction: {
         for (const id of observedIds)
@@ -258,7 +334,7 @@ Design.Pane {
         Design.Pane {
             id: sidebar
             objectName: "measurementSidebar"
-            visible: workspace.width >= 700 && !workspace.focusMode
+            visible: !workspace.compactNavigation && !workspace.focusMode
             SplitView.preferredWidth: workspace.sidebarWidth
             SplitView.minimumWidth: 170
             SplitView.maximumWidth: Math.min(440, Math.max(170, workspace.width - 360))
@@ -278,10 +354,11 @@ Design.Pane {
                     font.bold: true
                 }
                 Design.Button {
+                    id: newRemoteMeasurement
                     objectName: "newRemoteMeasurement"
                     Layout.leftMargin: 16
                     visible: !workspace.remoteSessionId && !!workspace.remoteBackend
-                    enabled: visible && workspace.remoteBackend.connectionState === "connected" &&
+                    enabled: visible && !!workspace.remoteBackend && workspace.remoteBackend.connectionState === "connected" &&
                              workspace.remoteSnapshot.controlEnabled === true
                     text: qsTr("Prepare on selected host")
                     onClicked: workspace.beginRemotePreparation()
@@ -294,6 +371,7 @@ Design.Pane {
                     onClicked: workspace.page = "overview"
                 }
                 Design.Button {
+                    id: newLocalMeasurement
                     objectName: "newLocalMeasurement"
                     Layout.fillWidth: true
                     text: qsTr("New measurement")
@@ -306,7 +384,7 @@ Design.Pane {
                     Layout.fillWidth: true
                     visible: count > 0
                     Layout.fillHeight: visible
-                    model: workspace.remoteSessionId ? [] : measurementWorkspace.sessions
+                    model: workspace.remoteSessionId ? [] : workspace.localJobSessions
                     spacing: 4
                     clip: true
                     ScrollBar.vertical: ScrollBar {}
@@ -408,7 +486,7 @@ Design.Pane {
                     Design.ToolButton {
                         text: qsTr("Overview")
                         font.pixelSize: 14
-                        visible: workspace.width < 700 && !workspace.focusMode
+                        visible: workspace.compactNavigation && !workspace.focusMode
                         onClicked: workspace.page = "overview"
                     }
                     Design.Label {
@@ -420,6 +498,13 @@ Design.Pane {
                         font.pixelSize: 23
                         font.bold: true
                         elide: Text.ElideRight
+                    }
+                    Design.ToolButton {
+                        objectName: "stopEventAudioGlobal"
+                        text: qsTr("Stop audio")
+                        font.pixelSize: 14
+                        visible: eventReview.playerBusy
+                        onClicked: workspace.audioPlayer.stop()
                     }
                     Design.ToolButton {
                         objectName: "measurementFocus"
@@ -484,27 +569,56 @@ Design.Pane {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: 16
+                Layout.rightMargin: 16
+                Layout.bottomMargin: 8
+                visible: !workspace.focusMode && !workspace.remoteSessionId
+                Design.Label { text: qsTr("Job"); color: Design.Theme.secondary }
+                Design.ComboBox {
+                    objectName: "measurementJobSelector"
+                    Layout.fillWidth: true
+                    model: workspace.contextJobs
+                    textRole: "name"
+                    currentIndex: workspace.contextJobs.findIndex(function(job) { return job.id === workspace.contextJobId; })
+                    Accessible.name: qsTr("Select measurement job")
+                    onActivated: function(index) { workspace.selectJob(workspace.contextJobs[index].id); }
+                }
+            }
+            Flow {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
                 visible: workspace.page !== "overview" && !workspace.focusMode
+                spacing: 2
                 Repeater {
-                    model: [qsTr("Live"), qsTr("Preparation"), qsTr("History")]
+                    model: [qsTr("Preparation"), qsTr("Live"), qsTr("Events"), qsTr("History")]
                     delegate: Design.ToolButton {
+                        objectName: "measurementPage_" + targetPage
                         font.pixelSize: 14
                         required property string modelData
                         required property int index
-                        readonly property string targetPage: ["live", "preparation", "history"][index]
+                        readonly property string targetPage: ["preparation", "live", "events", "history"][index]
                         text: modelData
                         checkable: true
                         checked: workspace.page === targetPage
                         onClicked: workspace.page = targetPage
                     }
                 }
-                Item { Layout.fillWidth: true }
             }
             Design.Label {
                 Layout.fillWidth: true
                 Layout.margins: 12
                 visible: workspace.visibleError.length > 0
                 text: workspace.visibleError
+                color: Design.Theme.danger
+                wrapMode: Text.WordWrap
+                Accessible.role: Accessible.AlertMessage
+            }
+            Design.Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                visible: !!workspace.audioPlayer && workspace.audioPlayer.state === "error" &&
+                         workspace.page !== "events"
+                text: workspace.audioPlayer ? workspace.audioPlayer.lastError : ""
                 color: Design.Theme.danger
                 wrapMode: Text.WordWrap
                 Accessible.role: Accessible.AlertMessage
@@ -528,7 +642,8 @@ Design.Pane {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.fillHeight: true
-                currentIndex: workspace.page === "overview" ? 0 : workspace.page === "preparation" ? 1 : 2
+                currentIndex: workspace.page === "overview" ? 0 : workspace.page === "preparation" ? 1 :
+                              workspace.page === "events" ? 3 : 2
                 ScrollView {
                     id: overview
                     clip: true
@@ -537,15 +652,40 @@ Design.Pane {
                     ColumnLayout {
                         width: overview.availableWidth
                         spacing: 12
+                        Design.Label {
+                            objectName: "measurementJobSummary"
+                            Layout.fillWidth: true
+                            Layout.margins: 16
+                            visible: !!workspace.contextJob
+                            text: workspace.contextJob ?
+                                qsTr("%1 · %2 · %3")
+                                    .arg(workspace.contextJob.name)
+                                    .arg((workspace.contextJob.points || []).length === 1 ?
+                                         qsTr("1 measurement point") :
+                                         qsTr("%1 measurement points").arg((workspace.contextJob.points || []).length))
+                                    .arg(workspace.contextJob.profile.name) : ""
+                            font.pixelSize: 18
+                            font.bold: true
+                            wrapMode: Text.WordWrap
+                        }
                         Design.Button {
                             Layout.margins: 16
                             text: qsTr("New measurement")
-                            visible: workspace.width < 700 && !workspace.remoteSessionId
+                            visible: workspace.compactNavigation && !workspace.remoteSessionId
                             enabled: measurementWorkspace.ready
                             onClicked: workspace.beginPreparation()
                         }
+                        Design.Button {
+                            objectName: "newRemoteMeasurementCompact"
+                            Layout.margins: 16
+                            text: qsTr("Prepare on selected host")
+                            visible: workspace.compactNavigation && !workspace.remoteSessionId && !!workspace.remoteBackend
+                            enabled: visible && !!workspace.remoteBackend && workspace.remoteBackend.connectionState === "connected" &&
+                                     workspace.remoteSnapshot.controlEnabled === true
+                            onClicked: workspace.beginRemotePreparation()
+                        }
                         Repeater {
-                            model: workspace.remoteSessionId ? [] : measurementWorkspace.sessions
+                            model: workspace.remoteContext ? [] : workspace.localJobSessions
                             delegate: Design.Frame {
                                 id: card
                                 objectName: "localSessionCard"
@@ -609,79 +749,101 @@ Design.Pane {
                                     Design.Label {
                                         Layout.fillWidth: true
                                         Layout.leftMargin: 16
-                                        visible: !!workspace.remoteSnapshot.sessions && workspace.remoteSnapshot.sessions.length > 0
+                                        visible: workspace.remoteContext && !!workspace.remoteSnapshot.sessions && workspace.remoteSnapshot.sessions.length > 0
                                         text: workspace.remoteBackend ? qsTr("Remote · %1:%2 · %3 · %4")
                                               .arg(workspace.remoteBackend.peerHost).arg(workspace.remoteBackend.peerPort).arg(workspace.remoteBackend.connectionState)
                                               .arg(workspace.remoteSnapshot.controlEnabled ? qsTr("control granted") : qsTr("read-only")) : ""
                                         font.bold: true
                                     }
                                     Repeater {
-                                        model: (workspace.remoteSnapshot.sessions || []).filter(function(session) {
-                                            return !workspace.remoteSessionId || session.id === workspace.remoteSessionId;
-                                        })
+                                        model: workspace.overviewRemoteEntries
                                         delegate: Design.Frame {
                                             id: remoteCard
                                             objectName: "remoteSessionCard"
                                             required property var modelData
-                                            readonly property var recording: workspace.remoteSnapshot.recordings ?
-                                                workspace.remoteSnapshot.recordings[modelData.id] || null : null
-                                            property string commandId: ""
-                                            property string commandMessage: ""
-                                            property string action: ""
-                                            property bool waitingForWorker: false
-                                            property string commandState: ""
-                                            onRecordingChanged: {
-                                                if (waitingForWorker && recording && recording.fresh &&
-                                                    recording.state && recording.state !== "starting" &&
-                                                    (action !== "stopRecording" || recording.state !== "recording")) {
-                                                    waitingForWorker = false;
-                                                    commandMessage = qsTr("Worker status: %1").arg(recording.state);
-                                                } else if (waitingForWorker && commandState === "pending" && recording &&
-                                                           !recording.pendingCommand && recording.lastError) {
-                                                    waitingForWorker = false;
-                                                    commandMessage = recording.lastError;
-                                                }
-                                            }
+                                            readonly property var host: modelData.host
+                                            readonly property var session: modelData.session
+                                            readonly property var snapshot: host ? host.workspaceSnapshot : ({})
+                                            readonly property var recording: snapshot.recordings ?
+                                                snapshot.recordings[session.id] || null : null
+                                            readonly property var command: host ?
+                                                (host.recordingCommands || {})[session.id] || ({}) : ({})
+                                            readonly property string commandState: command.state || ""
+                                            readonly property string commandMessage: command.message || ""
+                                            readonly property bool waitingForWorker: command.busy === true
+                                            property string commandFailure: ""
                                             Layout.fillWidth: true
                                             Layout.margins: 12
-                                            Connections {
-                                                target: workspace.remoteBackend
-                                                function onWorkspaceCommandFinished(id, response) {
-                                                    if (id !== remoteCard.commandId)
-                                                        return;
-                                                    remoteCard.commandId = "";
-                                                    remoteCard.commandState = response.state;
-                                                    remoteCard.waitingForWorker = response.state === "pending" || response.state === "unknown";
-                                                    remoteCard.commandMessage = response.state === "pending"
-                                                        ? qsTr("Request queued; awaiting worker confirmation in session status.")
-                                                        : response.error || response.state;
-                                                }
-                                            }
-                                            Dialog {
+                                            ConfirmationDialog {
                                                 id: remoteConfirm
-                                                title: remoteCard.action === "startRecording" ? qsTr("Start remote recording?") : qsTr("Stop remote recording?")
-                                                modal: true
-                                                standardButtons: Dialog.Yes | Dialog.Cancel
+                                                objectName: "remoteRecordingConfirmation"
+                                                property var targetHost: null
+                                                property string targetSessionId: ""
+                                                property string targetName: ""
+                                                property string targetAction: ""
+                                                readonly property var targetCommand: targetHost ?
+                                                    (targetHost.recordingCommands || {})[targetSessionId] || ({}) : ({})
+                                                function openFor(host, session, action) {
+                                                    targetHost = host;
+                                                    targetSessionId = session.id;
+                                                    targetName = session.displayName || session.name || "";
+                                                    targetAction = action;
+                                                    open();
+                                                }
+                                                title: targetAction === "startRecording" ? qsTr("Start remote recording?") : qsTr("Stop remote recording?")
+                                                confirmText: targetAction === "startRecording" ? qsTr("Start recording") : qsTr("Stop recording")
+                                                message: (targetAction === "startRecording" ? qsTr("Start %1 on the remote host?") :
+                                                    qsTr("Stop %1 on the remote host? Other recordings continue.")).arg(targetName) +
+                                                    (targetCommand.state === "acknowledged" ?
+                                                        "\n\n" + qsTr("The previous request was not confirmed. Check the current recording status before retrying.") : "")
                                                 onAccepted: {
-                                                    remoteCard.commandId = workspace.remoteBackend.workspaceCommand(remoteCard.action,
-                                                        {sessionId: remoteCard.modelData.id, confirmed: true});
-                                                    remoteCard.commandMessage = remoteCard.commandId
-                                                        ? qsTr("Sending request…") : qsTr("Remote control is unavailable.");
+                                                    if (!targetHost || targetHost !== remoteCard.host ||
+                                                        targetSessionId !== remoteCard.session.id) {
+                                                        remoteCard.commandFailure = qsTr("The selected remote session changed; no request was sent.");
+                                                        return;
+                                                    }
+                                                    workspace.nowSeconds = Math.floor(Date.now() / 1000);
+                                                    if (targetHost.connectionState !== "connected" ||
+                                                        targetHost.workspaceSnapshot.controlEnabled !== true ||
+                                                        targetHost.workspaceSnapshot.workerState !== "ready" ||
+                                                        (remoteCard.recording &&
+                                                         ["session-start", "session-stop"].includes(remoteCard.recording.pendingCommand)) ||
+                                                        (targetAction === "stopRecording" &&
+                                                            (!workspace.recordingFresh(remoteCard.recording, targetHost, targetSessionId) ||
+                                                             remoteCard.recording.state !== "recording")) ||
+                                                        (targetAction === "startRecording" &&
+                                                            (remoteCard.session.state !== "recording-requested" ||
+                                                             remoteCard.recording && !!remoteCard.recording.state))) {
+                                                        remoteCard.commandFailure = qsTr("The remote recording status changed; review it before retrying.");
+                                                        return;
+                                                    }
+                                                    const id = targetHost.workspaceCommand(targetAction,
+                                                        {sessionId: targetSessionId, confirmed: true});
+                                                    remoteCard.commandFailure = !id && targetCommand.busy !== true
+                                                        ? qsTr("Remote control is unavailable.") : "";
                                                 }
                                             }
                                             ColumnLayout {
                                                 width: parent.width
                                                 Design.Label {
                                                     Layout.fillWidth: true
-                                                    text: remoteCard.modelData.displayName || remoteCard.modelData.name
+                                                    text: remoteCard.session.displayName || remoteCard.session.name
                                                     font.pixelSize: 18
                                                     font.bold: true
                                                     elide: Text.ElideRight
                                                 }
                                                 Design.Label {
                                                     Layout.fillWidth: true
+                                                    text: remoteCard.host ? qsTr("%1:%2 · %3")
+                                                        .arg(remoteCard.host.peerHost).arg(remoteCard.host.peerPort)
+                                                        .arg(remoteCard.host.connectionState) : ""
+                                                    color: Design.Theme.secondary
+                                                    wrapMode: Text.Wrap
+                                                }
+                                                Design.Label {
+                                                    Layout.fillWidth: true
                                                     text: remoteCard.recording ? remoteCard.recording.state || qsTr("Awaiting capture confirmation")
-                                                          : remoteCard.modelData.state || qsTr("Unknown")
+                                                          : remoteCard.session.state || qsTr("Unknown")
                                                     color: Design.Theme.secondary
                                                 }
                                                 LiveLevels {
@@ -691,61 +853,79 @@ Design.Pane {
                                                     pointName: ""
                                                     point: remoteCard.recording && remoteCard.recording.points ?
                                                                remoteCard.recording.points[0] || {} : ({})
-                                                    current: workspace.remoteBackend &&
-                                                             workspace.remoteBackend.connectionState === "connected" &&
-                                                             workspace.recordingFresh(remoteCard.recording) &&
+                                                    current: remoteCard.host &&
+                                                             remoteCard.host.connectionState === "connected" &&
+                                                             workspace.recordingFresh(remoteCard.recording, remoteCard.host, remoteCard.session.id) &&
                                                              remoteCard.recording.state === "recording"
                                                 }
-                                                RowLayout {
+                                                Flow {
+                                                    Layout.fillWidth: true
+                                                    spacing: 8
                                                     Design.Button {
+                                                        objectName: "openRemoteSession"
                                                         text: qsTr("Open")
-                                                        onClicked: workspace.selectRemoteSession(workspace.remoteBackend, remoteCard.modelData.id)
+                                                        width: Math.min(implicitWidth, parent.width)
+                                                        onClicked: workspace.selectRemoteSession(remoteCard.host, remoteCard.session.id)
                                                     }
                                                     Design.Button {
                                                         objectName: "remoteSessionWindow"
                                                         text: qsTr("Open in own window")
+                                                        width: Math.min(implicitWidth, parent.width)
                                                         visible: !workspace.remoteSessionId
-                                                        onClicked: workspace.newRemoteWindowRequested(workspace.remoteBackend, remoteCard.modelData.id)
+                                                        onClicked: workspace.newRemoteWindowRequested(remoteCard.host, remoteCard.session.id)
                                                     }
                                                     Design.Button {
                                                         objectName: "remoteReport"
                                                         text: qsTr("Export report")
-                                                        enabled: workspace.remoteBackend.connectionState === "connected" &&
-                                                                 (remoteCard.modelData.state === "preparing" ||
-                                                                  remoteCard.modelData.state === "recorded")
+                                                        width: Math.min(implicitWidth, parent.width)
+                                                        enabled: remoteCard.host && remoteCard.host.connectionState === "connected" &&
+                                                                 (remoteCard.session.state === "preparing" ||
+                                                                  remoteCard.session.state === "recorded")
                                                         onClicked: {
                                                             remoteReportLoader.active = true;
-                                                            remoteReportLoader.item.openFor(remoteCard.modelData.id,
-                                                                remoteCard.modelData.state === "recorded", workspace.remoteBackend);
+                                                            remoteReportLoader.item.openFor(remoteCard.session.id,
+                                                                remoteCard.session.state === "recorded", remoteCard.host);
                                                         }
                                                     }
                                                     Design.Button {
                                                         objectName: "remoteStart"
                                                         text: qsTr("Start")
-                                                        enabled: workspace.remoteSnapshot.controlEnabled &&
-                                                                 workspace.remoteBackend.connectionState === "connected" &&
-                                                                 workspace.remoteSnapshot.workerState === "ready" &&
-                                                                 remoteCard.modelData.state === "recording-requested" &&
-                                                                 !remoteCard.commandId && !remoteCard.waitingForWorker &&
+                                                        width: Math.min(implicitWidth, parent.width)
+                                                        visible: remoteCard.session.state === "recording-requested" &&
                                                                  (!remoteCard.recording || !remoteCard.recording.state)
-                                                        onClicked: { remoteCard.action = "startRecording"; remoteConfirm.open(); }
+                                                        enabled: remoteCard.snapshot.controlEnabled === true && !!remoteCard.host &&
+                                                                 remoteCard.host.connectionState === "connected" &&
+                                                                 remoteCard.snapshot.workerState === "ready" &&
+                                                                 remoteCard.session.state === "recording-requested" &&
+                                                                 !remoteCard.waitingForWorker &&
+                                                                 (!remoteCard.recording || !["session-start", "session-stop"].includes(remoteCard.recording.pendingCommand)) &&
+                                                                 (!remoteCard.recording || !remoteCard.recording.state)
+                                                        onClicked: { remoteCard.commandFailure = ""; remoteConfirm.openFor(remoteCard.host, remoteCard.session, "startRecording"); }
                                                     }
                                                     Design.Button {
                                                         objectName: "remoteStop"
                                                         text: qsTr("Stop")
-                                                        enabled: workspace.remoteSnapshot.controlEnabled &&
-                                                                 workspace.remoteBackend.connectionState === "connected" &&
-                                                                 remoteCard.recording &&
-                                                                 workspace.recordingFresh(remoteCard.recording) &&
+                                                        width: Math.min(implicitWidth, parent.width)
+                                                        visible: remoteCard.session.state === "recording-requested" &&
+                                                                 !!remoteCard.recording &&
+                                                                 ["starting", "recording", "persistence-error"].includes(remoteCard.recording.state)
+                                                        enabled: remoteCard.snapshot.controlEnabled === true && !!remoteCard.host &&
+                                                                 remoteCard.host.connectionState === "connected" &&
+                                                                 remoteCard.snapshot.workerState === "ready" &&
+                                                                 !!remoteCard.recording &&
+                                                                 workspace.recordingFresh(remoteCard.recording, remoteCard.host, remoteCard.session.id) &&
                                                                  remoteCard.recording.state === "recording" &&
-                                                                 !remoteCard.commandId && !remoteCard.waitingForWorker
-                                                        onClicked: { remoteCard.action = "stopRecording"; remoteConfirm.open(); }
+                                                                 !["session-start", "session-stop"].includes(remoteCard.recording.pendingCommand) &&
+                                                                 !remoteCard.waitingForWorker
+                                                        onClicked: { remoteCard.commandFailure = ""; remoteConfirm.openFor(remoteCard.host, remoteCard.session, "stopRecording"); }
                                                     }
                                                 }
                                                 Design.Label {
                                                     Layout.fillWidth: true
-                                                    visible: remoteCard.commandMessage.length > 0
-                                                    text: remoteCard.commandMessage
+                                                    visible: text.length > 0
+                                                    text: remoteCard.commandFailure || (remoteCard.commandMessage +
+                                                        (remoteCard.commandState === "unknown" ?
+                                                            " " + qsTr("Open Live to review before retrying.") : ""))
                                                     wrapMode: Text.Wrap
                                                 }
                                             }
@@ -802,19 +982,53 @@ Design.Pane {
                             workspace.selectSession(id);
                         workspace.page = "live";
                     }
+                    onHistoryRequested: function(id) {
+                        if (workspace.remoteContext)
+                            workspace.selectRemoteSession(workspace.remoteBackend, id);
+                        else
+                            workspace.selectSession(id);
+                        workspace.page = "history";
+                    }
                 }
                 Dashboard {
+                    id: dashboard
                     session: workspace.currentRemoteSessionId ? workspace.remoteSelectedSession : workspace.selectedSession
                     remoteHost: workspace.currentRemoteSessionId ? workspace.remoteBackend : null
-                    history: workspace.page === "history"
+                    history: workspace.page === "history" ||
+                             (workspace.page === "events" && !!session && session.state === "recorded")
                     focusMode: workspace.focusMode
+                    selectedPointId: workspace.selectedPointId
+                    eventMarkers: eventReview.point && point.id === eventReview.point.id ? eventReview.markers : []
+                    markerCoverage: eventReview.markerCoverage
                     onPreparationRequested: workspace.page = "preparation"
                     onVerificationRequested: workspace.retryVerification(workspace.selectedSessionId)
                     onHistoryRequested: workspace.page = "history"
+                    onPointSelected: function(pointId) { workspace.selectedPointId = pointId; }
+                    onEventRequested: function(marker) {
+                        workspace.page = "events";
+                        if (marker.kind === "clip")
+                            eventReview.selectClip(marker.id);
+                    }
+                }
+                EventReview {
+                    id: eventReview
+                    session: workspace.currentRemoteSessionId ? workspace.remoteSelectedSession : workspace.selectedSession
+                    remoteHost: workspace.remoteContext ? workspace.remoteBackend : null
+                    workspaceBackend: workspace.localWorkspace
+                    worker: measurementWorker
+                    player: workspace.audioPlayer
+                    pointId: workspace.selectedPointId
+                    active: workspace.page === "live" || workspace.page === "events" || workspace.page === "history"
+                    onPointChosen: function(id) { workspace.selectedPointId = id; }
+                    onReportRequested: function(clips) {
+                        if (workspace.selectedSession && !workspace.remoteContext)
+                            eventReport.openFor(workspace.selectedSession.id, true, null, clips);
+                    }
                 }
             }
         }
     }
+    PreparationReport { id: eventReport; objectName: "eventAudioReportDialog" }
     function sessionState(session) {
         const recording = measurementWorker.recordings[session.id];
         if (session.state === "recorded")
@@ -917,7 +1131,7 @@ Design.Pane {
         Design.Label {
             width: parent.width
             wrapMode: Text.WordWrap
-            text: qsTr("OpenForkMeasure documents measured levels, checks and data quality; it does not certify instruments or regulatory compliance. Checks are documented observations, not automatic pass/fail results. LC peak is an interpolated estimate. Missing data and incomplete intervals remain unknown. Profile comparisons, input quality and recording state are separate. Recordings store level data, not audio.")
+            text: qsTr("OpenForkMeasure documents measured levels, checks and data quality; it does not certify instruments or regulatory compliance. Checks are documented observations, not automatic pass/fail results. LC peak is an interpolated estimate. Missing data and incomplete intervals remain unknown. Profile comparisons, input quality and recording state are separate. Recordings store level data; event audio is optional.")
         }
     }
 }

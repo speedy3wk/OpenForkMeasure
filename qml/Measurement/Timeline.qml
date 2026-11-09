@@ -14,10 +14,13 @@ Design.Frame {
     property real fromSeconds: 0
     property real toSeconds: 1
     property string unavailableReason: ""
+    property var markers: []
+    property string markerCoverage: ""
     readonly property var series: intervals.filter(function(point) {
         return point.endSeconds > fromSeconds && point.startSeconds < toSeconds;
     })
     implicitHeight: 255
+    signal markerActivated(var marker)
     function repaint() { canvas.requestPaint(); }
     onIntervalsChanged: repaint()
     onFromSecondsChanged: repaint()
@@ -25,6 +28,25 @@ Design.Frame {
     onLimitDbChanged: repaint()
     onCorrectionADbChanged: repaint()
     onCorrectionCDbChanged: repaint()
+    onMarkersChanged: repaint()
+    function markerAt(x, width) {
+        const left = 35, right = width - 12;
+        if (right <= left)
+            return null;
+        let nearest = null, distance = 9;
+        for (const marker of markers) {
+            if (marker.seconds < fromSeconds || marker.seconds > toSeconds)
+                continue;
+            const position = left + (marker.seconds - fromSeconds) /
+                Math.max(1, toSeconds - fromSeconds) * (right - left);
+            const candidateDistance = Math.abs(x - position);
+            if (candidateDistance < distance) {
+                nearest = marker;
+                distance = candidateDistance;
+            }
+        }
+        return nearest;
+    }
     Connections {
         target: Design.Theme
         function onPaletteChanged() { chart.repaint(); }
@@ -42,6 +64,7 @@ Design.Frame {
             Layout.fillHeight: true
             Accessible.role: Accessible.Graphic
             Accessible.name: qsTr("Energy-weighted A/C interval levels; gaps are not connected")
+            Accessible.description: chart.markerCoverage
             opacity: chart.current ? 1 : 0.6
             onWidthChanged: requestPaint()
             onHeightChanged: requestPaint()
@@ -105,7 +128,27 @@ Design.Frame {
                     }
                     ctx.stroke();
                 }
+                for (const marker of chart.markers) {
+                    if (marker.seconds < chart.fromSeconds || marker.seconds > chart.toSeconds)
+                        continue;
+                    const px = x(marker.seconds);
+                    ctx.strokeStyle = marker.kind === "clip" ? Design.Theme.warning : Design.Theme.accent;
+                    ctx.fillStyle = ctx.strokeStyle;
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([2, 3]);
+                    ctx.beginPath(); ctx.moveTo(px, top); ctx.lineTo(px, bottom); ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.beginPath(); ctx.arc(px, top + 3, 3, 0, 2 * Math.PI); ctx.fill();
+                }
                 ctx.restore();
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: function(mouse) {
+                    const marker = chart.markerAt(mouse.x, width);
+                    if (marker)
+                        chart.markerActivated(marker);
+                }
             }
         }
         Design.Label {
@@ -120,6 +163,14 @@ Design.Frame {
             color: Design.Theme.secondary
             font.pixelSize: 11
             text: qsTr("LAeq, interval · LCeq, interval · elapsed time · gaps remain unknown")
+            wrapMode: Text.WordWrap
+        }
+        Design.Label {
+            Layout.fillWidth: true
+            visible: chart.markerCoverage.length > 0
+            text: chart.markerCoverage
+            color: Design.Theme.secondary
+            font.pixelSize: 11
             wrapMode: Text.WordWrap
         }
     }

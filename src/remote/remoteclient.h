@@ -18,6 +18,7 @@
 #ifndef REMOTE_CLIENT_H
 #define REMOTE_CLIENT_H
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QList>
 #include "network.h"
@@ -41,6 +42,7 @@ class Client : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY connectionStateChanged)
     Q_PROPERTY(QString discoveredHosts READ discoveredHosts NOTIFY discoveredHostsChanged)
     Q_PROPERTY(QVariantMap workspaceSnapshot READ workspaceSnapshot NOTIFY workspaceSnapshotChanged)
+    Q_PROPERTY(QVariantMap recordingCommands READ recordingCommands NOTIFY recordingCommandsChanged)
     Q_PROPERTY(QString peerHost READ peerHost NOTIFY connectionStateChanged)
     Q_PROPERTY(int peerPort READ peerPort NOTIFY connectionStateChanged)
     Q_PROPERTY(QString serverId READ serverId NOTIFY connectionStateChanged)
@@ -70,6 +72,8 @@ public:
     Q_INVOKABLE void disconnectHost(QObject *host);
     Q_INVOKABLE void reconnectHost(QObject *host);
     Q_INVOKABLE QString workspaceCommand(const QString &operation, const QVariantMap &arguments);
+    Q_INVOKABLE bool acknowledgeUnknownRecordingCommand(const QString &sessionId);
+    Q_INVOKABLE qint64 recordingStatusAgeMs(const QString &sessionId) const;
     Q_INVOKABLE QString recordingTimeline(const QString &sessionId, const QString &pointId,
                                           double fromSeconds, double toSeconds);
     Q_INVOKABLE QString exportReport(const QString &sessionId, const QUrl &directory,
@@ -78,6 +82,7 @@ public:
     QString lastError() const { return m_lastError; }
     QString discoveredHosts() const { return m_discoveredHosts; }
     QVariantMap workspaceSnapshot() const { return m_workspaceSnapshot; }
+    QVariantMap recordingCommands() const { return m_recordingCommands; }
     QString peerHost() const { return m_peerAddress; }
     int peerPort() const { return m_peerPort; }
     QString serverId() const { return m_peerId.toString(QUuid::WithoutBraces); }
@@ -104,6 +109,7 @@ signals:
     void connectionStateChanged();
     void discoveredHostsChanged();
     void workspaceSnapshotChanged();
+    void recordingCommandsChanged();
     void hostsChanged();
     void selectedHostChanged();
     void workspaceCommandFinished(const QString &commandId, const QVariantMap &response);
@@ -162,8 +168,13 @@ private:
     QTimer m_settingsTimer;
     int m_settingsCursor = 0;
     QVariantMap m_workspaceSnapshot;
+    QVariantMap m_recordingCommands;
+    QElapsedTimer m_workspaceAge;
     bool m_workspaceRequest = false;
     void requestWorkspace();
+    void markRecordingCommandsUnknown();
+    void finishRecordingCommand(const QString &sessionId, const QString &id, const QVariantMap &response);
+    void reconcileRecordingCommands();
     struct ReportDownload;
     void requestReportChunk(const std::shared_ptr<ReportDownload> &download);
     void finishReport(const std::shared_ptr<ReportDownload> &download, const QString &error = {});

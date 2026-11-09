@@ -18,7 +18,9 @@
         <file alias="Measurement/ProfileForm.qml">qml/Measurement/ProfileForm.qml</file>
         <file alias="Measurement/ProfileDialog.qml">qml/Measurement/ProfileDialog.qml</file>
         <file alias="Measurement/ProfileLibrary.qml">qml/Measurement/ProfileLibrary.qml</file>
+        <file alias="Measurement/ConfirmationDialog.qml">qml/Measurement/ConfirmationDialog.qml</file>
         <file alias="Measurement/Dashboard.qml">qml/Measurement/Dashboard.qml</file>
+        <file alias="Measurement/EventReview.qml">qml/Measurement/EventReview.qml</file>
         <file alias="Measurement/Timeline.qml">qml/Measurement/Timeline.qml</file>
         <file alias="Measurement/Sessions.qml">qml/Measurement/Sessions.qml</file>
         <file alias="Measurement/CapturedCheck.qml">qml/Measurement/CapturedCheck.qml</file>

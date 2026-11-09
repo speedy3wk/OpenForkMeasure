@@ -71,6 +71,11 @@ QVariantMap WorkerClient::recordingFor(QString sessionId) const
 {
     return m_recordings.value(sessionId).toMap();
 }
+qint64 WorkerClient::recordingAgeMs(const QString &sessionId) const
+{
+    const auto age = m_recordingAges.constFind(sessionId);
+    return age == m_recordingAges.cend() || !age->isValid() ? -1 : age->elapsed();
+}
 bool WorkerClient::recordingMayBeActive() const { return m_recordingMayBeActive; }
 
 bool WorkerClient::guidedCheckMayBeActive() const

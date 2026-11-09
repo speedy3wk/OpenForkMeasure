@@ -38,8 +38,10 @@ public:
 
     Q_INVOKABLE bool initialize();
     Q_INVOKABLE bool reload();
+    Q_INVOKABLE bool ensureDefaultJob();
     Q_INVOKABLE bool createJob(const QString &name, const QString &profileId,
                                const QVariantList &assessmentRules = {}, const QString &rationale = {});
+    Q_INVOKABLE bool renameJob(const QString &jobId, const QString &name);
     Q_INVOKABLE bool updateJobProfile(const QString &jobId, const QString &profileId,
                                      const QVariantList &assessmentRules = {}, const QString &rationale = {});
     Q_INVOKABLE bool saveProfile(const QString &name, const QVariantList &assessmentRules,
@@ -86,6 +88,7 @@ public:
     Q_INVOKABLE QVariantMap applyCapturedLocation(const QString &sessionPointId, const QString &baselineId,
                                                  const QString &targetId, bool confirmed);
     Q_INVOKABLE QVariantMap setLocationEnabled(const QString &sessionPointId, bool enabled);
+    Q_INVOKABLE QVariantMap inspectGuidedCheck(const QString &sessionPointId, const QString &directory, bool post);
     Q_INVOKABLE bool recordGuidedCheck(const QString &sessionPointId, const QString &directory,
                                       const QString &expectedDigest, bool post);
     Q_INVOKABLE QVariantMap exportPreparationReport(const QString &sessionId, const QUrl &directory,
@@ -143,6 +146,7 @@ private:
     bool selectProfile(const QString &profileId, const QVariantList &rules,
                        const QString &rationale, QVariantMap &profile);
     bool fail(const QString &message);
+    bool resetSchema();
     void clearError();
     bool transact(const std::function<bool()> &write);
     bool appendEvent(const QString &jobId, const QString &kind, const QJsonObject &payload);
@@ -163,6 +167,8 @@ private:
                                 quint64 &lastFrame, quint32 &sampleRate);
     bool recordExternalCheck(const QString &sessionPointId, const QVariantMap &observation, bool post);
     QVariantMap inspectCapturedCheck(const QString &sessionPointId, const QString &directory, bool post);
+    QVariantMap inspectGuidedCapture(const QString &sessionPointId, const QString &directory, bool post,
+                                     QVariantMap &documentation);
     bool recordCapturedCheck(const QString &sessionPointId, const QString &directory,
                              const QString &expectedDigest, const QVariantMap &documentation, bool post,
                              bool capturedTime = false);
