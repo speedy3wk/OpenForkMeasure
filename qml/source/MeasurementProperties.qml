@@ -537,14 +537,12 @@ Item {
                         Layout.fillWidth: true
                         worker: measurementWorker
                         workspaceBackend: measurementWorkspace
-                        onMeasurementSelected: function(id) { measurementProperties.setupSessionId = id; }
                     }
                     MeasureUI.LocationCheck {
                         id: locationInline
                         Layout.fillWidth: true
                         worker: measurementWorker
                         workspaceBackend: measurementWorkspace
-                        onMeasurementSelected: function(id) { measurementProperties.setupSessionId = id; }
                     }
                     Design.Label {
                         Layout.fillWidth: true

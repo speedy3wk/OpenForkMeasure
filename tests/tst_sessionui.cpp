@@ -1240,6 +1240,89 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void switchingPropertiesReplacesPlaceholder()
+    {
+        QTemporaryDir directory;
+        QFile panelFile(directory.filePath("Properties.qml"));
+        QVERIFY(panelFile.open(QIODevice::WriteOnly));
+        const QByteArray panelQml = R"(
+            import QtQuick
+            Item {
+                property var dataObject
+                objectName: (dataObject ? dataObject.objectName : "calculator") + "Properties"
+            }
+        )";
+        QCOMPARE(panelFile.write(panelQml), panelQml.size());
+        panelFile.close();
+        const auto panelUrl = QUrl::fromLocalFile(panelFile.fileName()).toString();
+        QObject plot;
+        plot.setObjectName("plot");
+        QObject measurement;
+        measurement.setObjectName("measurement");
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import ".." as App
+            ApplicationWindow {
+                width: 900; height: 200
+                App.PropetiesBar {
+                    objectName: "propertiesBar"
+                    anchors.fill: parent
+                }
+            }
+        )", QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("PropertiesBarTest.qml")));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        window->show();
+        auto *bar = root->findChild<QObject *>("propertiesBar");
+        QVERIFY(bar);
+        QPointer<QQuickItem> placeholder = qobject_cast<QQuickItem *>(
+            findVisual(window->contentItem(), "propertiesPlaceholder", true));
+        QVERIFY(placeholder);
+        QTRY_VERIFY(placeholder->isVisible());
+        const auto open = [&](QObject *source) {
+            return QMetaObject::invokeMethod(bar, "open",
+                Q_ARG(QVariant, QVariant::fromValue(source)), Q_ARG(QVariant, panelUrl));
+        };
+        QVERIFY(open(&plot));
+        QTRY_VERIFY(findVisual(window->contentItem(), "plotProperties", true));
+        QTRY_VERIFY(!placeholder->isVisible());
+        QPointer<QQuickItem> plotPanel = qobject_cast<QQuickItem *>(
+            findVisual(window->contentItem(), "plotProperties", true));
+        QVERIFY(open(&measurement));
+        QTRY_VERIFY(findVisual(window->contentItem(), "measurementProperties", true));
+        QTRY_VERIFY(plotPanel.isNull());
+        QVERIFY(!findVisual(window->contentItem(), "propertiesPlaceholder", true));
+        QPointer<QQuickItem> measurementPanel = qobject_cast<QQuickItem *>(
+            findVisual(window->contentItem(), "measurementProperties", true));
+        QVERIFY(open(&plot));
+        QTRY_VERIFY(findVisual(window->contentItem(), "plotProperties", true));
+        QTRY_VERIFY(measurementPanel.isNull());
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            QVERIFY(QMetaObject::invokeMethod(bar, "reset"));
+            QVERIFY(open(&measurement));
+            QVERIFY(open(&plot));
+            QTRY_VERIFY(findVisual(window->contentItem(), "plotProperties", true));
+            QTRY_VERIFY(!findVisual(window->contentItem(), "propertiesPlaceholder", true));
+            QTRY_VERIFY(!findVisual(window->contentItem(), "measurementProperties", true));
+        }
+        QVERIFY(QMetaObject::invokeMethod(bar, "reset"));
+        QTRY_VERIFY(!findVisual(window->contentItem(), "plotProperties", true));
+        QTRY_VERIFY(placeholder->isVisible());
+        QVERIFY(open(nullptr));
+        QTRY_VERIFY(findVisual(window->contentItem(), "calculatorProperties", true));
+        QVERIFY(!placeholder->isVisible());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void dropdownSelectionRemainsReadable_data()
     {
         QTest::addColumn<bool>("dark");
