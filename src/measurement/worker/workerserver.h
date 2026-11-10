@@ -72,6 +72,9 @@ private:
     WorkerInputOpener m_inputOpener;
     std::unique_ptr<QLockFile> m_checkPlaybackLock;
     QTimer m_checkLockTimer;
+#ifdef Q_OS_ANDROID
+    QTimer m_androidIdleTimer;
+#endif
     int m_startingChecks = 0;
     std::map<QString, std::unique_ptr<RecordingSession>> m_recordings;
     QJsonArray m_recoveredRecordings;

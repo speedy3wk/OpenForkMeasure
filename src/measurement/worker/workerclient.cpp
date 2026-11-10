@@ -7,6 +7,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#ifdef Q_OS_ANDROID
+#include "androidservice.h"
+#endif
 #if QT_CONFIG(process)
 #include <QProcess>
 #endif
@@ -29,6 +32,8 @@ WorkerClient::WorkerClient(const QString &stateDirectory, const QString &workerE
     connect(&m_retry, &QTimer::timeout, this, &WorkerClient::attemptConnection);
     connect(&m_heartbeat, &QTimer::timeout, this, &WorkerClient::dispatch);
     connect(&m_replyDeadline, &QTimer::timeout, this, [this]() {
+        if (m_applicationSuspended)
+            return;
         fail(tr("The measurement worker did not answer its request before the deadline."));
     });
     connect(&m_socket, &QLocalSocket::connected, this, &WorkerClient::onConnected);
@@ -64,7 +69,14 @@ QString WorkerClient::connectionState() const { return m_state; }
 QString WorkerClient::lastError() const { return m_lastError; }
 QVariantMap WorkerClient::status() const { return m_status; }
 QString WorkerClient::lastUpdateUtc() const { return m_lastUpdateUtc; }
-bool WorkerClient::launchSupported() const { return QT_CONFIG(process); }
+bool WorkerClient::launchSupported() const
+{
+#ifdef Q_OS_ANDROID
+    return true;
+#else
+    return QT_CONFIG(process);
+#endif
+}
 QVariantMap WorkerClient::recording() const { return m_recording; }
 QVariantMap WorkerClient::recordings() const { return m_recordings; }
 QVariantMap WorkerClient::recordingFor(QString sessionId) const
@@ -97,6 +109,30 @@ bool WorkerClient::guidedCheckMayBeActive() const
 void WorkerClient::setGuidedCheckStartGuard(const GuidedCheckStartGuard &guard)
 {
     m_guidedCheckStartGuard = guard;
+}
+
+void WorkerClient::setApplicationSuspended(bool suspended)
+{
+    if (m_applicationSuspended == suspended)
+        return;
+    m_applicationSuspended = suspended;
+    if (suspended) {
+        m_retry.stop();
+        m_heartbeat.stop();
+        m_replyDeadline.stop();
+        return;
+    }
+    // A deadline may already have expired before the suspension was delivered.
+    if (!m_wanted) {
+        if (m_state == "error")
+            connectToWorker(m_launchIfNeeded);
+        return;
+    }
+    // Replies read after the pause may describe an outdated worker state, so start a fresh session.
+    m_connectDeadline.restart();
+    m_socket.abort();
+    if (m_wanted && !m_retry.isActive())
+        m_retry.start();
 }
 
 bool WorkerClient::sourceMayBeRecording(const QString &sourceId) const
@@ -283,7 +319,7 @@ void WorkerClient::dispatch()
             publishRecording(it.key(), snapshot);
         }
     }
-    if (!m_wanted || m_state != "ready" || !m_pendingId.isEmpty())
+    if (!m_wanted || m_applicationSuspended || m_state != "ready" || !m_pendingId.isEmpty())
         return;
     if (m_shutdownRequested || !m_statusAge.isValid() || m_statusAge.elapsed() >= 2000) {
         send("status");
@@ -404,7 +440,7 @@ void WorkerClient::disconnectFromWorker()
 
 void WorkerClient::attemptConnection()
 {
-    if (!m_wanted)
+    if (!m_wanted || m_applicationSuspended)
         return;
     if (m_connectDeadline.elapsed() > 10000) {
         fail(tr("Cannot connect to the measurement worker: %1").arg(m_socket.errorString()));
@@ -425,7 +461,14 @@ void WorkerClient::attemptConnection()
     }
     // Try the existing owner first. Spawn at most once in this connection attempt.
     if (m_launchIfNeeded && !m_launched && m_connectDeadline.elapsed() >= 100) {
-#if QT_CONFIG(process)
+#ifdef Q_OS_ANDROID
+        QString error;
+        if (!startAndroidMeasurementService(error)) {
+            fail(error);
+            return;
+        }
+        m_launched = true;
+#elif QT_CONFIG(process)
         QProcess process;
         process.setProgram(m_executable);
         process.setArguments(m_arguments);

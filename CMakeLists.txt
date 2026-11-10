@@ -46,8 +46,15 @@ set(OPENFORKMEASURE_QT_COMPONENTS Core Gui Network Qml Quick QuickControls2 Widg
 if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")
     list(APPEND OPENFORKMEASURE_QT_COMPONENTS OpenGL)
 endif()
+if(ANDROID)
+    list(APPEND OPENFORKMEASURE_QT_COMPONENTS CorePrivate)
+endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS ${OPENFORKMEASURE_QT_COMPONENTS})
-find_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto)
+set(OPENFORKMEASURE_OPENSSL_COMPONENTS Crypto)
+if(ANDROID)
+    list(APPEND OPENFORKMEASURE_OPENSSL_COMPONENTS SSL)
+endif()
+find_package(OpenSSL 3.5 REQUIRED COMPONENTS ${OPENFORKMEASURE_OPENSSL_COMPONENTS})
 file(REAL_PATH "${OPENSSL_INCLUDE_DIR}/openssl" OPENFORKMEASURE_OPENSSL_HEADERS)
 get_filename_component(OPENFORKMEASURE_OPENSSL_PREFIX "${OPENFORKMEASURE_OPENSSL_HEADERS}" DIRECTORY)
 get_filename_component(OPENFORKMEASURE_OPENSSL_PREFIX "${OPENFORKMEASURE_OPENSSL_PREFIX}" DIRECTORY)
@@ -67,7 +74,8 @@ file(GLOB_RECURSE OPENFORKMEASURE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.mm"
 )
 
-list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/audio/plugins/(alsa|asioplugin|audiosession|coreaudio|wasapi)\\.(cpp|mm)$")
+list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/audio/plugins/(alsa|androidoboe|asioplugin|audiosession|coreaudio|wasapi)\\.(cpp|mm)$")
+list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/measurement/worker/androidservice\\.cpp$")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/chart/(metal|opengl)/")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/filesystem/plugins/iosdialogplugin\\.mm$")
 
@@ -93,6 +101,14 @@ elseif(WIN32)
         )
         set(OPENFORKMEASURE_USE_ASIO ON)
     endif()
+elseif(ANDROID)
+    if(NOT DEFINED ANDROID_PLATFORM_LEVEL OR ANDROID_PLATFORM_LEVEL VERSION_LESS 29)
+        message(FATAL_ERROR "The Android audio backend requires Android 10 (API 29) or newer.")
+    endif()
+    list(APPEND OPENFORKMEASURE_SOURCES
+        src/audio/plugins/androidoboe.cpp
+        src/measurement/worker/androidservice.cpp
+    )
 elseif(UNIX)
     list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/alsa.cpp)
 endif()
@@ -176,6 +192,88 @@ target_link_libraries(OpenForkMeasure PRIVATE
 
 if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")
     target_link_libraries(OpenForkMeasure PRIVATE Qt6::OpenGL)
+endif()
+
+if(ANDROID)
+    if(NOT OPENSSL_CRYPTO_LIBRARY MATCHES "\\.so$" OR NOT OPENSSL_SSL_LIBRARY MATCHES "\\.so$")
+        message(FATAL_ERROR "Android deployment requires shared OpenSSL crypto and SSL libraries.")
+    endif()
+    if(NOT CMAKE_READELF)
+        message(FATAL_ERROR "Android OpenSSL deployment requires the NDK's llvm-readelf.")
+    endif()
+    function(openforkmeasure_android_dynamic_section library output)
+        execute_process(
+            COMMAND "${CMAKE_READELF}" --dynamic "${library}"
+            RESULT_VARIABLE result OUTPUT_VARIABLE dynamic ERROR_VARIABLE error
+        )
+        if(NOT result STREQUAL "0")
+            message(FATAL_ERROR "Cannot inspect Android library ${library}: ${error}")
+        endif()
+        set("${output}" "${dynamic}" PARENT_SCOPE)
+    endfunction()
+    foreach(library crypto ssl)
+        string(TOUPPER "${library}" component)
+        get_filename_component(directory "${OPENSSL_${component}_LIBRARY}" DIRECTORY)
+        set(android_${library} "${directory}/lib${library}_3.so")
+        if(NOT EXISTS "${android_${library}}")
+            message(FATAL_ERROR "Android requires lib${library}_3.so alongside the selected OpenSSL library; see docs/BUILD_AND_PERFORMANCE.md.")
+        endif()
+        file(SHA256 "${OPENSSL_${component}_LIBRARY}" linked_hash)
+        file(SHA256 "${android_${library}}" packaged_hash)
+        if(NOT linked_hash STREQUAL packaged_hash)
+            message(FATAL_ERROR "The linked and packaged Android OpenSSL ${library} libraries differ.")
+        endif()
+        openforkmeasure_android_dynamic_section("${android_${library}}" dynamic)
+        if(NOT dynamic MATCHES "SONAME[^\n]*\\[lib${library}_3\\.so\\]")
+            message(FATAL_ERROR "Android lib${library}_3.so must have the matching ELF SONAME.")
+        endif()
+        if(dynamic MATCHES "NEEDED[^\n]*\\[lib(crypto|ssl)\\.so\\]")
+            message(FATAL_ERROR "Android lib${library}_3.so depends on an unsuffixed OpenSSL library.")
+        endif()
+        if(library STREQUAL "ssl" AND NOT dynamic MATCHES "NEEDED[^\n]*\\[libcrypto_3\\.so\\]")
+            message(FATAL_ERROR "Android libssl_3.so must depend on libcrypto_3.so.")
+        endif()
+    endforeach()
+    foreach(target Qt6::Core Qt6::Network Qt6::QTlsBackendOpenSSLPlugin)
+        if(NOT TARGET "${target}")
+            continue()
+        endif()
+        get_target_property(configurations "${target}" IMPORTED_CONFIGURATIONS)
+        foreach(configuration IN LISTS configurations)
+            get_target_property(library "${target}" "IMPORTED_LOCATION_${configuration}")
+            if(library AND EXISTS "${library}")
+                openforkmeasure_android_dynamic_section("${library}" dynamic)
+                if(dynamic MATCHES "NEEDED[^\n]*\\[lib(crypto|ssl)\\.so\\]")
+                    message(FATAL_ERROR "${target} links to unsuffixed Android OpenSSL libraries. Rebuild Qt against libcrypto_3.so and libssl_3.so; see docs/BUILD_AND_PERFORMANCE.md.")
+                endif()
+            endif()
+        endforeach()
+    endforeach()
+    include(FetchContent)
+    FetchContent_Declare(openforkmeasure_oboe
+        URL https://codeload.github.com/google/oboe/tar.gz/refs/tags/1.11.0
+        URL_HASH SHA256=0ccf2110640a2b4489f1c93a404f2978656b434d8c5dc9cb6258f9cc95c79b15
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(openforkmeasure_oboe)
+    target_link_libraries(OpenForkMeasure PRIVATE oboe Qt6::CorePrivate)
+    set_target_properties(OpenForkMeasure PROPERTIES
+        QT_ANDROID_PACKAGE_NAME "io.github.speedy3wk.openforkmeasure"
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+        QT_ANDROID_MIN_SDK_VERSION "${ANDROID_PLATFORM_LEVEL}"
+        QT_ANDROID_EXTRA_LIBS "${android_crypto};${android_ssl}"
+    )
+    get_filename_component(OPENFORKMEASURE_OPENSSL_LICENSE_DIR "${OPENFORKMEASURE_OPENSSL_LICENSE}" DIRECTORY)
+    qt_add_resources(OpenForkMeasure "openssl_license"
+        PREFIX "/licenses/OpenSSL"
+        BASE "${OPENFORKMEASURE_OPENSSL_LICENSE_DIR}"
+        FILES "${OPENFORKMEASURE_OPENSSL_LICENSE}"
+    )
+    qt_add_resources(OpenForkMeasure "oboe_license"
+        PREFIX "/licenses/Oboe"
+        BASE "${openforkmeasure_oboe_SOURCE_DIR}"
+        FILES "${openforkmeasure_oboe_SOURCE_DIR}/LICENSE"
+    )
 endif()
 
 if(APPLE)
@@ -266,7 +364,7 @@ if(WIN32)
     endif()
 endif()
 
-if(UNIX AND NOT APPLE)
+if(UNIX AND NOT APPLE AND NOT ANDROID)
     find_package(ALSA REQUIRED)
     target_link_libraries(OpenForkMeasure PRIVATE ALSA::ALSA)
 endif()
@@ -323,12 +421,13 @@ endif()
 
 install(TARGETS OpenForkMeasure
     BUNDLE DESTINATION .
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 install(FILES "${OPENFORKMEASURE_OPENSSL_LICENSE}"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/OpenForkMeasure/OpenSSL")
 
-if(UNIX AND NOT APPLE)
+if(UNIX AND NOT APPLE AND NOT ANDROID)
     install(FILES OpenForkMeasure.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
     install(FILES icons/openforkmeasure.png DESTINATION ${CMAKE_INSTALL_DATADIR}/pixmaps RENAME OpenForkMeasure.png)
 endif()

@@ -72,6 +72,58 @@ class WorkerClientTest : public QObject
     Q_OBJECT
 
 private slots:
+    void resumeReconnectsWithFreshStatus_data()
+    {
+        QTest::addColumn<bool>("expireBeforeSuspension");
+        QTest::newRow("deadline paused") << false;
+        QTest::newRow("deadline expired before suspension") << true;
+    }
+
+    void resumeReconnectsWithFreshStatus()
+    {
+        QFETCH(bool, expireBeforeSuspension);
+        QTemporaryDir directory;
+        QLocalServer server;
+        QFile key(WorkerServer::keyPath(directory.path()));
+        QVERIFY(key.open(QIODevice::WriteOnly));
+        QCOMPARE(key.write(QByteArray(64, 'a')), 64);
+        key.close();
+        QVERIFY(server.listen(WorkerServer::endpointName(directory.path())));
+        const auto instance = QUuid::createUuid().toString();
+        int authentications = 0;
+        int statuses = 0;
+        bool answer = true;
+        installResponder(server, [&](QLocalSocket *socket, const QJsonObject &request) {
+            if (request.value("method") == "authenticate") {
+                ++authentications;
+                respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
+            } else if (request.value("method") == "status" && answer) {
+                ++statuses;
+                respond(socket, request, {{"instanceId", instance}, {"state", "idle"},
+                    {"captureAvailable", false}, {"activeSessions", 0}, {"activeDevices", 0}});
+                answer = statuses < 2;
+            }
+        });
+        WorkerClient client(directory.path(), "", {});
+        client.connectToWorker(false);
+        QTRY_COMPARE(client.connectionState(), QString("ready"));
+        QTRY_COMPARE(statuses, 2);
+        if (expireBeforeSuspension)
+            QTRY_COMPARE_WITH_TIMEOUT(client.connectionState(), QString("error"), 8000);
+        client.setApplicationSuspended(true);
+        if (!expireBeforeSuspension) {
+            QTest::qWait(5300);
+            QCOMPARE(client.connectionState(), QString("ready"));
+            QVERIFY(client.lastError().isEmpty());
+        }
+        answer = true;
+        client.setApplicationSuspended(false);
+        QTRY_COMPARE(authentications, 2);
+        QTRY_COMPARE(client.connectionState(), QString("ready"));
+        QVERIFY(statuses > 2);
+        QVERIFY(client.lastError().isEmpty());
+    }
+
     void guidedChecksGuardPlaybackAcrossStartAndStop()
     {
         QTemporaryDir directory;

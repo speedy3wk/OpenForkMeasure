@@ -1,0 +1,5 @@
+<resources>
+    <string name="measurement_service_channel">Mess-Audio</string>
+    <string name="measurement_service_title">OpenForkMeasure</string>
+    <string name="measurement_service_text">Der Mess-Audiodienst läuft</string>
+</resources>

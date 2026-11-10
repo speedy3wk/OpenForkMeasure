@@ -108,7 +108,7 @@ void DeviceModel::setScope(const DeviceScope &scope)
 
 DeviceInfo::Id DeviceModel::deviceId(const int &index)
 {
-    if (index < 0 || index > m_list.size() || m_list.empty())
+    if (index < 0 || index >= m_list.size() || m_list.empty())
         return {};
 
     auto &deviceInfo = m_list[index];
@@ -130,7 +130,7 @@ int DeviceModel::indexOf(const DeviceInfo::Id &deviceId)
 
 QStringList DeviceModel::channelNames(const int &index)
 {
-    if (index < 0 || index > m_list.size() || m_list.empty())
+    if (index < 0 || index >= m_list.size() || m_list.empty())
         return {};
 
     auto &deviceInfo = m_list[index];
@@ -143,6 +143,11 @@ QStringList DeviceModel::channelNames(const int &index)
         break;
     }
     return {};
+}
+
+bool DeviceModel::inputMayBeProcessed(int index) const
+{
+    return index >= 0 && index < m_list.size() && m_list.at(index).inputMayBeProcessed();
 }
 
 } // namespace audio

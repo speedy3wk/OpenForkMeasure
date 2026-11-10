@@ -87,6 +87,21 @@ Design.Pane {
             pointIndex = index;
     }
 
+    function recordingStateText() {
+        if (!recording || !workerReady)
+            return qsTr("Recording state unknown · reconnect");
+        switch (recording.state) {
+        case "starting": return qsTr("Starting recording");
+        case "recording": return current ? qsTr("Recording") : qsTr("Recording · values outdated");
+        case "stopped": return qsTr("Recording stopped · verifying archive");
+        case "incomplete": return qsTr("Recording incomplete · verifying archive");
+        case "failed": return qsTr("Recording failed");
+        case "interrupted": return qsTr("Recording interrupted");
+        case "persistence-error": return qsTr("Recording archive error · stop and review required");
+        default: return qsTr("Waiting for capture confirmation");
+        }
+    }
+
     function stopObservation() {
         observing = false;
         observedSource = null;
@@ -219,7 +234,7 @@ Design.Pane {
             text: dashboard.history ? dashboard.archiveAvailable ? qsTr("Recorded measurement") : qsTr("No completed recording") :
                 !dashboard.session ? dashboard.remoteHost ? qsTr("Remote measurement unavailable · reconnect") :
                 !dashboard.observing ? qsTr("Not observing") : dashboard.current ? qsTr("Observing · not recorded") : qsTr("Observing · waiting for input") :
-                dashboard.session.state === "recorded" ? qsTr("Recording finished") : dashboard.session.state === "preparing" ? qsTr("Prepared · not recording") : !dashboard.recording || !dashboard.workerReady ? qsTr("Recording state unknown · reconnect") : dashboard.recording.state === "recording" ? dashboard.current ? qsTr("Recording") : qsTr("Recording · values outdated") : qsTr("Waiting for capture confirmation")
+                dashboard.session.state === "recorded" ? qsTr("Recording finished") : dashboard.session.state === "preparing" ? qsTr("Prepared · not recording") : dashboard.recordingStateText()
             color: dashboard.current || dashboard.history ? Design.Theme.foreground : Design.Theme.secondary
             Accessible.role: Accessible.StaticText
         }
@@ -244,7 +259,8 @@ Design.Pane {
                       dashboard.remoteRecordingCommand.busy !== true && !dashboard.remoteCommandId &&
                       !["session-start", "session-stop"].includes(dashboard.recording.pendingCommand) :
                       (dashboard.recording.state === "recording" || dashboard.recording.state === "starting" || dashboard.recording.state === "persistence-error"))
-            visible: !!dashboard.session && dashboard.session.state === "recording-requested"
+            visible: !!dashboard.session && dashboard.session.state === "recording-requested" &&
+                     (!dashboard.recording || !["stopped", "incomplete", "failed", "interrupted"].includes(dashboard.recording.state))
             onClicked: { dashboard.remoteCommandMessage = ""; stop.openFor(dashboard.session, dashboard.remoteHost); }
         }
     }
@@ -426,9 +442,10 @@ Design.Pane {
                 }
             }
             Design.Label {
+                objectName: "recordingError"
                 Layout.fillWidth: true
-                visible: dashboard.observationError.length > 0 || !!dashboard.recording && !!dashboard.recording.lastError
-                text: dashboard.observationError || (dashboard.recording ? dashboard.recording.lastError || "" : "")
+                visible: dashboard.observationError.length > 0 || !!dashboard.recording && !!(dashboard.recording.lastError || dashboard.recording.error)
+                text: dashboard.observationError || (dashboard.recording ? dashboard.recording.lastError || dashboard.recording.error || "" : "")
                 wrapMode: Text.WordWrap
                 color: Design.Theme.danger
                 Accessible.role: Accessible.AlertMessage

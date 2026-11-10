@@ -32,7 +32,9 @@
 #include "plugins/wasapi.h"
 #endif
 
-#ifdef Q_OS_LINUX
+#ifdef Q_OS_ANDROID
+#include "plugins/androidoboe.h"
+#elif defined(Q_OS_LINUX)
 #include "plugins/alsa.h"
 #endif
 
@@ -88,7 +90,9 @@ void Client::initPlugins()
     m_plugins.push_back(QSharedPointer<Plugin>(new WasapiPlugin()));
 #endif
 
-#ifdef Q_OS_LINUX
+#ifdef Q_OS_ANDROID
+    m_plugins.push_back(QSharedPointer<Plugin>(new AndroidOboePlugin()));
+#elif defined(Q_OS_LINUX)
     m_plugins.push_back(QSharedPointer<Plugin>(new AlsaPlugin()));
 #endif
 

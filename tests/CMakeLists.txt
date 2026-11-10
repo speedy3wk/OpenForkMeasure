@@ -101,6 +101,11 @@ set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
     ../src/audio/format.cpp
     ../src/inputdevice.cpp
 )
+if(ANDROID)
+    list(APPEND OPENFORKMEASURE_WORKER_INPUT_SOURCES
+        ../src/measurement/worker/androidservice.cpp
+    )
+endif()
 
 add_executable(tst_sessionui
     ../src/measurement/assessment.cpp
@@ -270,6 +275,11 @@ add_executable(tst_workerinput
 )
 target_include_directories(tst_workerinput PRIVATE ../src)
 target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+if(ANDROID)
+    foreach(target tst_sessionui tst_measurementworker tst_workerclient tst_workerinput)
+        target_link_libraries(${target} PRIVATE Qt6::CorePrivate)
+    endforeach()
+endif()
 if(APPLE AND NOT IOS)
     target_sources(tst_workerinput PRIVATE
         ../src/audio/client.cpp

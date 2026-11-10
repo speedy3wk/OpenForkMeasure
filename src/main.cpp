@@ -87,7 +87,9 @@ int main(int argc, char *argv[])
     QQuickWindow::setGraphicsApi(Chart::SeriesNode::chooseRhi());
 #elif defined(GRAPH_OPENGL)
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+#if !QT_CONFIG(opengles2)
     QCoreApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
+#endif
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 #ifdef Q_OS_MACOS
     QSurfaceFormat surfaceFormat;
@@ -189,6 +191,13 @@ int main(int argc, char *argv[])
     soundlevel::WorkerClient measurementWorker(
         workerDirectory,
         QCoreApplication::applicationFilePath(), {"--soundlevel-worker"});
+#ifdef Q_OS_ANDROID
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &measurementWorker,
+                     [&measurementWorker](Qt::ApplicationState state) {
+        measurementWorker.setApplicationSuspended(state != Qt::ApplicationActive);
+    });
+    measurementWorker.setApplicationSuspended(QGuiApplication::applicationState() != Qt::ApplicationActive);
+#endif
     soundlevel::EventAudioPlayer::OutputServices outputServices;
     outputServices.devices = [audioClient]() {
         auto devices = audioClient->getDeviceList();

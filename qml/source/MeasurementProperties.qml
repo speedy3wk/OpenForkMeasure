@@ -455,6 +455,15 @@ Item {
                 }
             }
 
+            Design.Label {
+                width: Math.max(240, measurementProperties.width - 24)
+                wrapMode: Text.WordWrap
+                visible: isLocal && deviceSelect.currentIndex >= 0 &&
+                         deviceModel.inputMayBeProcessed(deviceSelect.currentIndex)
+                color: Design.Theme.warning
+                text: qsTr("Unprocessed microphone capture is unavailable. Android may apply automatic gain or filtering, so measured levels may be affected.")
+            }
+
             Design.Button {
                 text: qsTr("Store");
                 width: 86

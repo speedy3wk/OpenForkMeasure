@@ -8,6 +8,7 @@
 | Windows | WASAPI, optional ASIO | OpenGL | CI compile and tests |
 | Linux | ALSA | OpenGL | CI compile and tests |
 | iOS/iPadOS | AudioSession | Metal | CI compile without signing |
+| Android | Oboe/AAudio | OpenGL | API 29+; emulator-tested, real devices not validated |
 
 CMake is the only supported build system. Qt 6.8 or newer is required for
 building and running the application. Qt 5 support has been removed.
@@ -79,6 +80,19 @@ iOS does not support starting an independent `QProcess`; its UI disables that
 action and explains the limitation, and direct launch requests fail explicitly.
 This keeps the mobile build honest: compiling the workspace does not claim
 desktop-style background companion recording on iOS.
+
+Android capture uses Oboe/AAudio through the existing measurement worker and a
+microphone foreground service; a partial wake lock is held only while capture
+is active. Android 10 (API 29) is the minimum so system-reported microphone
+silencing can stop capture. If a device does not advertise unprocessed input,
+capture remains available with a warning in the selected input's properties;
+automatic gain or filtering may affect the measured levels. When the app
+returns from the background, the UI reconnects to the worker and reloads its
+status; unconfirmed start/stop commands are never resent. A live view dropped
+by the worker after a long pause resubscribes once and marks the gap.
+The APK builds and was exercised on an API 35 emulator without host audio
+(background recording, privacy interruption, archive, resume). Real devices
+and audio interfaces have not been validated.
 
 ## Sound-level workspace: initial foundation
 

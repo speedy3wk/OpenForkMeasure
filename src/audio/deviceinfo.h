@@ -49,6 +49,9 @@ public:
     unsigned int defaultSampleRate() const;
     void setDefaultSampleRate(unsigned int defaultSampleRate);
 
+    bool inputMayBeProcessed() const;
+    void setInputMayBeProcessed(bool value);
+
 private:
     Id m_id;
     QString m_name;
@@ -56,6 +59,7 @@ private:
     QString m_pluginName;
     QStringList m_inputChannels;
     QStringList m_outputChannels;
+    bool m_inputMayBeProcessed = false;
 };
 
 } // namespace audio

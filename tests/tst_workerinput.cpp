@@ -1018,6 +1018,40 @@ private slots:
                      .arg(QString::fromLocal8Bit(diagnostics))));
     }
 
+    void overflowedObserverResubscribesWithMarkedGap()
+    {
+        Fixture fixture;
+        fixture.start();
+        QVERIFY(fixture.process.waitForStarted());
+        QTRY_VERIFY(fixture.ready());
+        InputDevice endpoint(nullptr);
+        int packets = 0;
+        int gaps = 0;
+        endpoint.setPacketCallback([&](const char *, qint64, const audio::InputTiming &timing) {
+            ++packets;
+            if (timing.flags & audio::InputTiming::InputRejectedBefore)
+                ++gaps;
+        });
+        QPointer<audio::Stream> stream = fixture.open(endpoint, "burst");
+        QVERIFY(stream);
+        const auto close = qScopeGuard([&]() {
+            if (stream)
+                stream->close();
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        });
+        QTRY_VERIFY(packets > 10);
+        const auto gapsBefore = gaps;
+        QTest::qSleep(3000);
+        QByteArray diagnostics;
+        QTRY_VERIFY_WITH_TIMEOUT((diagnostics += fixture.process.readAllStandardError())
+                                     .contains("slow input observer"), 10000);
+        const auto before = packets;
+        QTRY_VERIFY_WITH_TIMEOUT(packets > before + 10, 10000);
+        QVERIFY(stream && stream->active());
+        QVERIFY(endpoint.isOpen());
+        QVERIFY(gaps > gapsBefore);
+    }
+
     void invalidDeviceOrFormatDoesNotOpenFallback()
     {
         Fixture fixture;
@@ -1077,7 +1111,7 @@ int main(int argc, char **argv)
                     native->open(QIODevice::WriteOnly);
                     QObject::connect(timer, &QTimer::timeout, stream,
                         [native, stream, device, opens, frame = quint64(0)]() mutable {
-                            const auto frames = device == "flood" ? 4096 : 4;
+                            const auto frames = device == "flood" || device == "burst" ? 4096 : 4;
                             std::vector<float> samples(frames * 2, float(opens));
                             const audio::InputTiming timing{frame, qint64(frame * 1000), 0,
                                 audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid};

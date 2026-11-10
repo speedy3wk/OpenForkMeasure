@@ -22,11 +22,13 @@
 #include <QOpenGLShaderProgram>
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
+#if !defined(QT_NO_OPENGL) && !QT_CONFIG(opengles2)
 #include <QOpenGLFunctions_3_3_Core>
+#endif
 
 #include "abstract/source.h"
 
-#if defined(QT_NO_OPENGL) || defined(QT_OPENGL_ES_2)
+#if defined(QT_NO_OPENGL) || QT_CONFIG(opengles2)
 struct QOpenGLFunctions_3_3_Core {
     void initializeOpenGLFunctions() {}
     void glGenBuffers(int, unsigned*) {}

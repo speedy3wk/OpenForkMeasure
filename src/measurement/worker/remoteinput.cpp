@@ -10,6 +10,9 @@
 #include <QThread>
 #include <memory>
 #include <limits>
+#ifdef Q_OS_ANDROID
+#include "androidservice.h"
+#endif
 #if QT_CONFIG(process)
 #include <QProcess>
 #endif
@@ -22,7 +25,7 @@ RemoteInput::RemoteInput(InputDevice *endpoint, const audio::Format &format)
     m_socket.setReadBufferSize(inputprotocol::MaximumPayload + 4);
     m_deadline.setSingleShot(true);
     m_deadline.setInterval(5000);
-    connect(&m_deadline, &QTimer::timeout, this, [this]() { fail(tr("Worker input stopped delivering packets.")); });
+    connect(&m_deadline, &QTimer::timeout, this, [this]() { lose(tr("Worker input stopped delivering packets.")); });
     connect(this, &Stream::closeMe, this, [this]() {
         stop();
         deleteLater();
@@ -101,9 +104,28 @@ bool RemoteInput::exchange(const QString &method, const QJsonObject &arguments,
 bool RemoteInput::initialize(const QString &directory, const QString &executable,
                               const QStringList &arguments, const QString &device, QString &error)
 {
+    m_directory = directory;
+    m_executable = executable;
+    m_arguments = arguments;
+    m_device = device;
+    return subscribe(error);
+}
+
+bool RemoteInput::subscribe(QString &error)
+{
+    const auto &directory = m_directory;
+    const auto &executable = m_executable;
+    const auto &arguments = m_arguments;
+    const auto &device = m_device;
     m_socket.connectToServer(WorkerServer::endpointName(directory));
     if (!m_socket.waitForConnected(200)) {
-#if QT_CONFIG(process)
+#ifdef Q_OS_ANDROID
+        m_socket.abort();
+        if (!startAndroidMeasurementService(error))
+            return false;
+        Q_UNUSED(executable);
+        Q_UNUSED(arguments);
+#elif QT_CONFIG(process)
         m_socket.abort();
         QProcess process;
         process.setProgram(executable);
@@ -112,6 +134,13 @@ bool RemoteInput::initialize(const QString &directory, const QString &executable
             error = tr("Cannot start the shared audio worker: %1").arg(process.errorString());
             return false;
         }
+#else
+        Q_UNUSED(executable);
+        Q_UNUSED(arguments);
+        error = tr("This platform cannot start a shared audio worker.");
+        return false;
+#endif
+#if defined(Q_OS_ANDROID) || QT_CONFIG(process)
         QElapsedTimer deadline;
         deadline.start();
         do {
@@ -121,11 +150,6 @@ bool RemoteInput::initialize(const QString &directory, const QString &executable
             m_socket.abort();
             QThread::msleep(25);
         } while (deadline.elapsed() < 10000);
-#else
-        Q_UNUSED(executable);
-        Q_UNUSED(arguments);
-        error = tr("This platform cannot start a shared audio worker.");
-        return false;
 #endif
     }
     if (m_socket.state() != QLocalSocket::ConnectedState) {
@@ -176,18 +200,19 @@ bool RemoteInput::initialize(const QString &directory, const QString &executable
         error = tr("Unsupported worker input stream format.");
         return false;
     }
-    setSampleRate(rate);
+    if (rate != int(format().sampleRate))
+        setSampleRate(rate);
     setDepth(depth);
-    if (!m_endpoint->open(QIODevice::WriteOnly)) {
+    if (!m_endpoint->isOpen() && !m_endpoint->open(QIODevice::WriteOnly)) {
         error = tr("Cannot open the remote input endpoint.");
         return false;
     }
     connect(&m_socket, &QLocalSocket::readyRead, this, &RemoteInput::readPackets);
     connect(&m_socket, &QLocalSocket::disconnected, this, [this]() {
-        fail(tr("The shared audio worker input disconnected; continuity is lost."));
+        lose(tr("The shared audio worker input disconnected; continuity is lost."));
     });
     connect(&m_socket, &QLocalSocket::errorOccurred, this, [this](QLocalSocket::LocalSocketError) {
-        fail(tr("Shared audio input connection failed: %1").arg(m_socket.errorString()));
+        lose(tr("Shared audio input connection failed: %1").arg(m_socket.errorString()));
     });
     m_deadline.start();
     QTimer::singleShot(0, this, &RemoteInput::readPackets);
@@ -200,6 +225,38 @@ void RemoteInput::fail(const QString &message)
         return;
     qWarning().noquote() << "Shared audio worker input:" << message;
     close();
+}
+
+// The worker drops slow observers without stopping capture, so a transport loss gets one fresh subscription.
+void RemoteInput::lose(const QString &message)
+{
+    if (!active())
+        return;
+    if (m_resubscriptionAge.isValid() && m_resubscriptionAge.elapsed() < 5000) {
+        fail(message);
+        return;
+    }
+    qWarning().noquote() << "Shared audio worker input:" << message << "Resubscribing.";
+    m_deadline.stop();
+    disconnect(&m_socket, nullptr, this, nullptr);
+    m_socket.abort();
+    m_buffer.clear();
+    QTimer::singleShot(0, this, &RemoteInput::resubscribe);
+}
+
+void RemoteInput::resubscribe()
+{
+    if (!active())
+        return;
+    m_resubscriptionAge.start();
+    m_nextFrame = 0;
+    m_gapPending = true;
+    QString error;
+    if (!subscribe(error)) {
+        disconnect(&m_socket, nullptr, this, nullptr);
+        m_socket.abort();
+        fail(error);
+    }
 }
 
 void RemoteInput::readPackets()
@@ -232,8 +289,9 @@ void RemoteInput::readPackets()
                 fail(tr("Worker input sequence or channel configuration changed unexpectedly."));
                 return;
             }
-            if (block.firstFrame != m_nextFrame)
+            if (block.firstFrame != m_nextFrame || m_gapPending)
                 block.timing.flags |= audio::InputTiming::InputRejectedBefore;
+            m_gapPending = false;
             m_nextFrame = block.firstFrame + block.frameCount;
             if (m_endpoint->writePacket(reinterpret_cast<const char *>(block.interleaved.data()),
                                          block.interleaved.size() * sizeof(float), block.timing) < 0) {

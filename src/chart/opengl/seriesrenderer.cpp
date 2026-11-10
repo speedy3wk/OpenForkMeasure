@@ -18,7 +18,9 @@
 #include "seriesrenderer.h"
 
 #include <QQuickWindow>
+#if !defined(QT_NO_OPENGL) && !QT_CONFIG(opengles2)
 #include <QOpenGLVersionFunctionsFactory>
+#endif
 #include <QQuickOpenGLUtils>
 #include "seriesfbo.h"
 #include "../plot.h"
@@ -52,7 +54,7 @@ QOpenGLFramebufferObject *SeriesRenderer::createFramebufferObject(const QSize &s
         m_openGLFunctions = QOpenGLContext::currentContext()->functions();
         m_openGLFunctions->initializeOpenGLFunctions();
 
-#if !defined(QT_NO_OPENGL) && !defined(QT_OPENGL_ES_2)
+#if !defined(QT_NO_OPENGL) && !QT_CONFIG(opengles2)
         m_openGL33CoreFunctions = QOpenGLVersionFunctionsFactory::get<QOpenGLFunctions_3_3_Core>(
             QOpenGLContext::currentContext());
 #endif

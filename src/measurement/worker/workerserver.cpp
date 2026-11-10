@@ -19,6 +19,10 @@
 #include <QSet>
 #include <algorithm>
 #include <cstring>
+#ifdef Q_OS_ANDROID
+#include <QtCore/private/qandroidextras_p.h>
+#include "androidservice.h"
+#endif
 #ifdef Q_OS_WIN
 #include <objbase.h>
 #endif
@@ -66,6 +70,17 @@ WorkerServer::WorkerServer(const QString &stateDirectory, QObject *parent)
     connect(&m_server, &QLocalServer::newConnection, this, &WorkerServer::acceptConnections);
     m_checkLockTimer.setInterval(100);
     connect(&m_checkLockTimer, &QTimer::timeout, this, &WorkerServer::releaseCheckLockIfIdle);
+#ifdef Q_OS_ANDROID
+    m_androidIdleTimer.setInterval(5000);
+    connect(&m_androidIdleTimer, &QTimer::timeout, this, [this]() {
+        if (!m_connections.isEmpty() || m_server.hasPendingConnections())
+            return;
+        for (const auto &entry : m_recordings)
+            if (entry.second->active())
+                return;
+        emit shutdownRequested();
+    });
+#endif
 }
 
 WorkerServer::~WorkerServer()
@@ -169,6 +184,9 @@ WorkerServer::StartResult WorkerServer::start()
     m_instanceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     m_startedUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     m_started = true;
+#ifdef Q_OS_ANDROID
+    m_androidIdleTimer.start();
+#endif
     return StartResult::Started;
 }
 
@@ -466,24 +484,39 @@ int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOp
     }
     struct ComCleanup { ~ComCleanup() { CoUninitialize(); } } comCleanup;
 #endif
+#ifdef Q_OS_ANDROID
+    QAndroidService app(argc, argv);
+    QCoreApplication::processEvents();
+#else
     QCoreApplication app(argc, argv);
+#endif
     QCoreApplication::setApplicationName("OpenForkMeasure");
     QCoreApplication::setOrganizationName("speedy3wk");
     QCoreApplication::setOrganizationDomain("github.io");
     if (app.arguments().size() != 2) {
         qCritical() << "The measurement worker accepts no additional command-line arguments.";
+#ifdef Q_OS_ANDROID
+        stopAndroidMeasurementService();
+#endif
         return 3;
     }
-    WorkerServer server(QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-                            .filePath("soundlevel/worker"));
-    server.setInputOpener(inputOpener);
-    const auto result = server.start();
-    if (result == WorkerServer::StartResult::AlreadyRunning)
-        return 2;
-    if (result != WorkerServer::StartResult::Started)
-        return 3;
-    QObject::connect(&server, &WorkerServer::shutdownRequested, &app, &QCoreApplication::quit);
-    return app.exec();
+    int exitCode = 3;
+    {
+        WorkerServer server(QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+                                .filePath("soundlevel/worker"));
+        server.setInputOpener(inputOpener);
+        const auto result = server.start();
+        if (result == WorkerServer::StartResult::AlreadyRunning) {
+            exitCode = 2;
+        } else if (result == WorkerServer::StartResult::Started) {
+            QObject::connect(&server, &WorkerServer::shutdownRequested, &app, &QCoreApplication::quit);
+            exitCode = app.exec();
+        }
+    }
+#ifdef Q_OS_ANDROID
+    stopAndroidMeasurementService();
+#endif
+    return exitCode;
 }
 
 } // namespace soundlevel

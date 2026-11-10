@@ -47,6 +47,7 @@ public:
     Q_INVOKABLE bool sourceMayBeRecording(const QString &sourceId) const;
     using GuidedCheckStartGuard = std::function<bool(QString &)>;
     void setGuidedCheckStartGuard(const GuidedCheckStartGuard &guard);
+    void setApplicationSuspended(bool suspended);
     Q_INVOKABLE bool startRecording(const QVariantMap &session);
     Q_INVOKABLE bool stopRecording(const QString &sessionId);
     Q_INVOKABLE bool watchRecording(const QString &sessionId);
@@ -119,6 +120,7 @@ private:
     QElapsedTimer m_pollAge;
     bool m_lastRequestWasPoll = false;
     bool m_recordingMayBeActive = false;
+    bool m_applicationSuspended = false;
     GuidedCheckStartGuard m_guidedCheckStartGuard;
 };
 

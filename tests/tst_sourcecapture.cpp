@@ -23,6 +23,7 @@
 #include "measurement/capture/sourcearchiveconsumer.h"
 #include "audio/plugins/wasapiinputtiming.h"
 #include "audio/plugins/alsainputtiming.h"
+#include "audio/plugins/androidinputtiming.h"
 #include "audio/plugins/asiosampleformat.h"
 #ifdef Q_OS_MACOS
 #include "audio/plugins/coreaudiotiming.h"
@@ -1213,6 +1214,54 @@ private slots:
                                                      std::int64_t(5000000000), false, false);
         QVERIFY(overflow.flags & audio::InputTiming::TimestampError);
         QVERIFY(overflow.flags & audio::InputTiming::DevicePositionValid);
+    }
+
+    void androidTimingMapsTheFirstFrameAndDetectsWallClockSteps()
+    {
+        audio::AndroidInputClock clock;
+        const audio::AndroidClockObservation observation{5000000000, 1735689605000000000, 5000000000};
+        const auto first = clock.map(96000, 48000, audio::AndroidFrameTimestamp{96480, 5000000000},
+                                     observation, false);
+        QCOMPARE(first.devicePosition, quint64(96000));
+        QCOMPARE(first.monotonicStartNs, qint64(4990000000));
+        QCOMPARE(first.utcStartMs, qint64(1735689604990));
+        QCOMPARE(first.flags, quint32(audio::InputTiming::DevicePositionValid |
+                                      audio::InputTiming::MonotonicTimeValid |
+                                      audio::InputTiming::UtcTimeValid | audio::InputTiming::UtcFromHostClock));
+
+        const audio::AndroidClockObservation stepped{6000000000, 1735689609000000000, 6000000000};
+        const auto second = clock.map(144000, 48000, audio::AndroidFrameTimestamp{144000, 6000000000},
+                                      stepped, true);
+        QVERIFY(second.flags & audio::InputTiming::DeviceDiscontinuity);
+        QVERIFY(second.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(second.flags & audio::InputTiming::UtcTimeValid));
+
+        const audio::AndroidClockObservation restored{7000000000, 1735689607000000000, 7000000000};
+        const auto third = clock.map(192000, 48000, audio::AndroidFrameTimestamp{192000, 7000000000},
+                                     restored, false);
+        QVERIFY(third.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(third.flags & audio::InputTiming::UtcTimeValid));
+    }
+
+    void androidTimingRejectsMissingAndImpossibleTimestamps()
+    {
+        audio::AndroidInputClock clock;
+        const audio::AndroidClockObservation observation{5000000000, 1735689605000000000, 5000000000};
+        const auto missing = clock.map(480, 48000, std::nullopt, observation, true);
+        QVERIFY(missing.flags & audio::InputTiming::DevicePositionValid);
+        QVERIFY(missing.flags & audio::InputTiming::DeviceDiscontinuity);
+        QVERIFY(missing.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(missing.flags & audio::InputTiming::MonotonicTimeValid));
+
+        const auto underflow = clock.map(0, 48000, audio::AndroidFrameTimestamp{48000, 1000},
+                                         observation, false);
+        QVERIFY(underflow.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(underflow.flags & audio::InputTiming::MonotonicTimeValid));
+
+        const auto future = clock.map(48000, 48000, audio::AndroidFrameTimestamp{0, 5000000000},
+                                      observation, false);
+        QVERIFY(future.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(future.flags & audio::InputTiming::UtcTimeValid));
     }
 
     void asioIntegerFormatsSignExtendFromValidBits()

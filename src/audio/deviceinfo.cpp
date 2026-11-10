@@ -84,6 +84,16 @@ void DeviceInfo::setDefaultSampleRate(unsigned int defaultSampleRate)
     m_defaultSampleRate = defaultSampleRate;
 }
 
+bool DeviceInfo::inputMayBeProcessed() const
+{
+    return m_inputMayBeProcessed;
+}
+
+void DeviceInfo::setInputMayBeProcessed(bool value)
+{
+    m_inputMayBeProcessed = value;
+}
+
 DeviceInfo::Id DeviceInfo::id() const
 {
     return m_id;
