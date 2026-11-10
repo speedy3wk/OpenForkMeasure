@@ -11,8 +11,9 @@ OpenForkMeasure is an independent fork of [Open Sound Meter](https://github.com/
 - Windows: WASAPI, with optional ASIO SDK support
 - Linux: ALSA
 - iOS/iPadOS: AudioSession with Metal
+- Android 10 (API 29) or newer: Oboe/AAudio with OpenGL, landscape only
 
-The macOS Apple Silicon OpenGL and Metal configurations are locally validated. Windows, Linux, and iOS are represented in CMake and checked by CI as the project evolves.
+The macOS Apple Silicon OpenGL and Metal configurations are locally validated. Windows, Linux, and iOS are represented in CMake and checked by CI as the project evolves. Android builds locally and was exercised on an API 35 emulator without host audio; real devices and audio interfaces have not been validated yet.
 
 ## Build
 
@@ -54,6 +55,12 @@ cmake -S . -B build-metal -G Ninja \
 ```
 
 On Apple platforms Metal is the default; pass `-DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL` to select OpenGL. On Windows, set `OPENFORKMEASURE_ASIO_SDK_ROOT` to enable optional ASIO support.
+
+Android requires Qt for Android, the Android SDK/NDK, a desktop Qt as host
+tools, and shared Android OpenSSL libraries named `libcrypto_3.so` and
+`libssl_3.so`. Oboe is downloaded and checksum-verified during configuration.
+See [Android build](docs/BUILD_AND_PERFORMANCE.md#android-build) for the
+OpenSSL bootstrap and the APK build.
 
 ## Diagnostics
 

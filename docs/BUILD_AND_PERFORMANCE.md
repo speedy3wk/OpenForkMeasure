@@ -91,8 +91,42 @@ returns from the background, the UI reconnects to the worker and reloads its
 status; unconfirmed start/stop commands are never resent. A live view dropped
 by the worker after a long pause resubscribes once and marks the gap.
 The APK builds and was exercised on an API 35 emulator without host audio
-(background recording, privacy interruption, archive, resume). Real devices
-and audio interfaces have not been validated.
+(background recording, privacy interruption, archive, resume, landscape-only
+layout). Real devices and audio interfaces have not been validated.
+
+## Android build
+
+The activity is fixed to landscape (`sensorLandscape`); the measurement layout
+is not designed for portrait phone screens. Only `arm64-v8a` was built locally.
+
+OpenSSL must be shared libraries with Android-specific names, because Android
+may already provide unrelated system `libcrypto.so`/`libssl.so`. With the NDK's
+`toolchains/llvm/prebuilt/<host>/bin` directory on `PATH`, `ANDROID_NDK_ROOT`
+set, and `patchelf` installed, the bootstrap creates `libcrypto_3.so` and
+`libssl_3.so` with matching ELF SONAMEs:
+
+```sh
+cmake -DBUILD_DIRECTORY=/tmp/openssl-android-build \
+	-DINSTALL_PREFIX=/path/to/openssl-android \
+	-DOPENSSL_TARGET=android-arm64 -P cmake/BuildOpenSSL.cmake
+```
+
+Configure with Qt for Android and a desktop Qt as host tools; the minimum
+platform must be API 29 or newer:
+
+```sh
+/path/to/qt-android/bin/qt-cmake -S . -B build-android \
+	-DCMAKE_BUILD_TYPE=Release -DQT_HOST_PATH=/path/to/desktop-qt \
+	-DANDROID_SDK_ROOT=/path/to/android-sdk -DANDROID_PLATFORM=android-29 \
+	-DOPENSSL_ROOT_DIR=/path/to/openssl-android
+cmake --build build-android --target apk
+```
+
+Configuration verifies that the linked and packaged OpenSSL libraries are
+identical and only reference the suffixed names. It also rejects a Qt for
+Android build whose Core, Network, or OpenSSL TLS plugin links the unsuffixed
+`libcrypto.so`/`libssl.so`; rebuild such a Qt against the `_3` libraries.
+The resulting APK is unsigned; sign it with `apksigner` before installation.
 
 ## Sound-level workspace: initial foundation
 
