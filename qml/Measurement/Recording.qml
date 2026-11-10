@@ -239,6 +239,10 @@ Sheet {
         return qsTr("\nCommitted %1 levels:\nLeq: %2%3\nFast: %4 / Slow: %5\nFast maximum: %6 / Slow maximum: %7").arg(curve).arg(db(point["leq" + curve + "Db"], curve)).arg(peak).arg(db(point["fast" + curve + "Db"], curve)).arg(db(point["slow" + curve + "Db"], curve)).arg(db(point["fastMaximum" + curve + "Db"], curve)).arg(db(point["slowMaximum" + curve + "Db"], curve));
     }
 
+    function signedDb(value) {
+        const number = Number(value);
+        return Number.isFinite(number) ? (number > 0 ? "+" : "") + number.toFixed(1) : "--";
+    }
     function checkStatus(status) {
         return status === "missing" ? qsTr("not documented") : qsTr("documented");
     }
@@ -313,25 +317,55 @@ Sheet {
             readonly property var calibration: modelData.snapshot.chain.acousticCalibration || null
             readonly property var suggestion: dialog.scaleSuggestions[modelData.id] || ({})
             readonly property var source: modelData.snapshot.chain.sourceSnapshot || ({})
+            readonly property var location: modelData.snapshot.chain.audienceLocation || ({})
 
             Design.SettingRow {
                 label: point.modelData.snapshot.name
                 value: [qsTr("Calibration %1").arg(dialog.checkStatus(point.modelData.preCheckStatus)),
-                    point.source.dataChanel === undefined ? "" : qsTr("Channel %1").arg(point.source.dataChanel),
-                    point.source.gain === undefined ? "" : qsTr("Gain %1 dB").arg(point.source.gain)]
+                    point.source.dataChanel === undefined ? "" : measurementWorkspace.inputChannelName(point.source),
+                    typeof point.source.gain === "number" ? qsTr("Gain %1 dB").arg(point.source.gain.toFixed(1)) : ""]
                     .filter(function(part) { return part.length > 0; }).join(" · ")
+            }
+            RangeWarning {
+                Layout.bottomMargin: 6
+                range: point.modelData.measurementRange
+            }
+            Design.Divider {}
+            Design.SettingRow {
+                label: qsTr("Location correction")
+                valueObjectName: "recordingLocationCorrection"
+                value: point.location.enabled === true ?
+                    qsTr("A %1 dB · C %2 dB").arg(dialog.signedDb(point.location.correctionADb))
+                        .arg(dialog.signedDb(point.location.correctionCDb)) : qsTr("None")
             }
             Design.Divider {}
             Design.SettingRow {
                 label: qsTr("Pressure factor")
-                value: point.calibration ? qsTr("From the calibration check") :
-                    point.suggestion.provenance === "source-gain" ? qsTr("Derived from the input gain. Verify the microphone sensitivity.") :
-                    qsTr("Not available. Enter a verified sensitivity.")
+                valueObjectName: "recordingPressureScaleSummary"
+                value: {
+                    const scale = Number(dialog.scales[point.modelData.id]);
+                    const factor = scale > 0 ? qsTr("%1 Pa/FS").arg(scale.toPrecision(4)) : "";
+                    return point.calibration ? qsTr("%1 · from the calibration check").arg(factor) :
+                        point.suggestion.provenance === "source-gain" && !manualFactor.checked ?
+                            qsTr("%1 · derived from the input gain. Verify the microphone sensitivity.").arg(factor) :
+                        factor.length ? factor : qsTr("Not available. Enter a verified sensitivity.");
+                }
+            }
+            Design.Disclosure {
+                id: manualFactor
+                Layout.bottomMargin: 6
+                visible: !point.calibration
+                enabled: dialog.session && dialog.session.state === "preparing"
+                text: qsTr("Enter factor manually")
+            }
+            Design.SettingRow {
+                visible: manualFactor.visible && manualFactor.checked
+                label: qsTr("Pascals at full scale")
                 Design.TextField {
                     Accessible.name: qsTr("Pressure factor in pascals per full scale")
-                    implicitWidth: 120
+                    implicitWidth: 160
                     enabled: dialog.session.state === "preparing"
-                    readOnly: !!point.calibration || !manualFactor.checked
+                    readOnly: !!point.calibration
                     objectName: "recordingPressureScale"
                     placeholderText: qsTr("e.g. 2.0")
                     text: dialog.frozenScale(point.modelData.id)
@@ -352,13 +386,6 @@ Sheet {
                     text: qsTr("Pa/FS")
                     color: Design.Theme.secondary
                 }
-            }
-            Design.Disclosure {
-                id: manualFactor
-                Layout.bottomMargin: 6
-                visible: !point.calibration
-                enabled: dialog.session && dialog.session.state === "preparing"
-                text: qsTr("Enter factor manually")
             }
         }
     }

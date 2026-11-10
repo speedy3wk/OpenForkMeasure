@@ -319,8 +319,14 @@ private slots:
         QVERIFY(first.value("clockKnown").toBool());
         const auto clipped = rows.at(1).toObject();
         QVERIFY(!clipped.value("inputClean").toBool());
-        QVERIFY(clipped.value("leqADb").isNull());
-        QVERIFY(clipped.value("lcpeakInterpolatedEstimateDb").isNull());
+        QVERIFY(clipped.value("leqADb").isDouble());
+        QVERIFY(clipped.value("lcpeakInterpolatedEstimateDb").isDouble());
+        QJsonArray clipping;
+        QVERIFY2(TimeSeriesArchive::clippingEvents(directory.path(), clipping, error), qPrintable(error));
+        QCOMPARE(clipping.size(), 1);
+        QCOMPARE(clipping.first().toObject().value("startSeconds").toDouble(), 15.0);
+        QCOMPARE(clipping.first().toObject().value("endSeconds").toDouble(), 16.0);
+        QCOMPARE(clipping.first().toObject().value("clippedSamples").toString(), "1");
         const auto uncertain = rows.at(2).toObject();
         QVERIFY(!uncertain.value("clockKnown").toBool());
         QVERIFY(uncertain.value("startUtc").isNull());
@@ -622,7 +628,9 @@ private slots:
         QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
         for (const auto key : {"rolling15mA", "rolling15mC", "clock30mA", "clock30mC"}) {
             const bool c = QString(key).endsWith("C");
-            const bool valid = (scenario == "missing-a" && c) || (scenario == "missing-c" && !c);
+            // Clipped levels stay valid lower bounds; the assessment discloses them.
+            const bool valid = scenario == "clipped" || (scenario == "missing-a" && c) ||
+                (scenario == "missing-c" && !c);
             const auto window = result.value(key).toObject();
             QCOMPARE(window.value("valid").toBool(), valid);
             QCOMPARE(window.value("currentDb").isNull(), !valid);

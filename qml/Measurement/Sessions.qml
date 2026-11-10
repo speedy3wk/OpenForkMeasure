@@ -7,6 +7,7 @@ import "../Design" as Design
 
 Item {
     id: pane
+    objectName: "measurementSessions"
     property var job: null
     property var worker: null
     property var measurementWorkspace: emptyWorkspace
@@ -60,10 +61,9 @@ Item {
                 checkDialog.close();
             } else if (pane.remoteAction === "cancelPreparation") {
                 cancelDialog.close();
-            } else if (pane.remoteAction === "applyCapturedGain" || pane.remoteAction === "setLocationEnabled") {
-                const replacement = response.result || {};
-                if (replacement.id)
-                    pane.measurementSelected(replacement.id);
+            } else if (pane.remoteAction === "applyCapturedGain" && gainConfirmation.point) {
+                capturedDialog.point = gainConfirmation.point;
+                capturedDialog.finishAdjustment(response.result || {});
             }
         }
     }
@@ -86,6 +86,25 @@ Item {
             return status;
         }
     }
+    // Reason and next step for an unavailable assessment.
+    function assessmentDetail(assessment) {
+        if (!assessment || assessment.status !== "not-assessable")
+            return "";
+        const points = assessment.points || [];
+        let reason = "";
+        for (const point of points) {
+            reason = reason || point.reason || "";
+            for (const rule of point.rules || [])
+                reason = reason || (rule.status === "not-assessable" ? rule.reason || "" : "");
+        }
+        reason = reason || assessment.reason || qsTr("Some required values are unavailable.");
+        const clipped = points.some(function(point) { return point.lowerBound === true; });
+        const window = reason.indexOf("30-minute window is not complete") >= 0;
+        const next = clipped ? qsTr("Next: reduce the input gain, calibrate again and repeat the measurement.") :
+            window ? qsTr("Next: record a complete clock-aligned 30-minute window to assess this limit.") :
+            qsTr("Next: check the input and measurement chain, then record again.");
+        return reason + " " + next;
+    }
     function formatTime(iso) {
         const date = new Date(iso);
         return isNaN(date.getTime()) ? "" : date.toLocaleString(Qt.locale(), Locale.ShortFormat);
@@ -100,7 +119,8 @@ Item {
         for (let i = checks.length - 1; i >= 0; --i) {
             const check = checks[i];
             const observation = check.observation || {};
-            if (observation.phase !== phase || checks.some(function(other) { return other.supersedesId === check.id; }))
+            if (observation.phase !== phase || check.outdated ||
+                checks.some(function(other) { return other.supersedesId === check.id; }))
                 continue;
             if (observation.kind === "captured-observation") {
                 if (!observation.levelsAvailable)
@@ -113,7 +133,19 @@ Item {
             return qsTr("External check · %1 dB · deviation %2 dB")
                 .arg(levelText(observation.measuredDb)).arg(levelText(observation.deviationDb));
         }
-        return qsTr("Not documented");
+        return checks.some(function(check) { return check.outdated && (check.observation || {}).phase === phase; }) ?
+            qsTr("Outdated after the gain change · calibrate again") : qsTr("Not documented");
+    }
+    // Latest valid captured pre-check whose deviation is large enough to justify a gain change.
+    function gainCorrectionCheck(point) {
+        const checks = point.checks || [];
+        return checks.slice().reverse().find(function(check) {
+            const o = check.observation || {};
+            return !check.outdated && o.kind === "captured-observation" && o.phase === "pre" && o.inputComplete &&
+                o.levelsAvailable && o.stabilityAvailable && o.suggestedGainDb !== undefined &&
+                Math.abs(o.evidence ? o.evidence.deviationDb : 0) >= 0.1 &&
+                !checks.some(function(other) { return other.supersedesId === check.id; });
+        }) || null;
     }
     function locationSummary(point) {
         const location = point.snapshot.chain.audienceLocation || {};
@@ -213,6 +245,14 @@ Item {
                                 visible: sessionFrame.recorded
                                 text: pane.assessmentStatus(sessionFrame.modelData.profileAssessment.status)
                             }
+                            Design.Label {
+                                objectName: "sessionAssessmentDetail"
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                visible: sessionFrame.recorded && text.length > 0
+                                color: Design.Theme.secondary
+                                text: sessionFrame.recorded ? pane.assessmentDetail(sessionFrame.modelData.profileAssessment) : ""
+                            }
                         }
                         Design.Button {
                             objectName: "sessionRecording"
@@ -241,12 +281,7 @@ Item {
                     delegate: Design.Card {
                         id: sessionPoint
                         required property var modelData
-                        readonly property var gainCheck: (modelData.checks || []).slice().reverse().find(function(check) {
-                            const o = check.observation;
-                            return o.kind === "captured-observation" && o.phase === "pre" && o.inputComplete &&
-                                o.levelsAvailable && o.stabilityAvailable && o.suggestedGainDb !== undefined &&
-                                !modelData.checks.some(function(other) { return other.supersedesId === check.id; });
-                        }) || null
+                        readonly property var gainCheck: pane.gainCorrectionCheck(modelData)
                         readonly property bool preparing: sessionFrame?.preparing ?? false
                         readonly property bool recorded: sessionFrame?.recorded ?? false
                         verticalPadding: 8
@@ -278,7 +313,7 @@ Item {
                                 }
                                 Design.Button {
                                     objectName: "capturedPreCheck"
-                                    text: pane.latestCheck(sessionPoint.modelData, "pre") === qsTr("Not documented") ?
+                                    text: sessionPoint.modelData.preCheckStatus === "missing" ?
                                         qsTr("Calibrate…") : qsTr("Check Again…")
                                     visible: sessionPoint.preparing
                                     enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
@@ -287,6 +322,10 @@ Item {
                                         capturedDialog.openFor(sessionPoint.modelData);
                                     }
                                 }
+                            }
+                            RangeWarning {
+                                Layout.bottomMargin: 8
+                                range: sessionPoint.preparing ? sessionPoint.modelData.measurementRange : null
                             }
                             Design.Divider { visible: sessionPoint.recorded }
                             Design.SettingRow {
@@ -318,9 +357,7 @@ Item {
                                         if (pane.remoteHost) {
                                             pane.remoteCommand("setLocationEnabled", {pointId: sessionPoint.modelData.id, enabled: checked});
                                         } else {
-                                            const replacement = measurementWorkspace.setLocationEnabled(sessionPoint.modelData.id, checked);
-                                            if (replacement.id)
-                                                pane.measurementSelected(replacement.id);
+                                            measurementWorkspace.setLocationEnabled(sessionPoint.modelData.id, checked);
                                         }
                                     }
                                 }
@@ -507,7 +544,6 @@ Item {
         Overlay.modal: Rectangle { color: Design.Theme.dark ? "#99000000" : "#55000000" }
         contentItem: CapturedCheck {
             id: capturedDialog
-            onMeasurementSelected: function(id) { pane.measurementSelected(id); }
             worker: pane.worker
             remoteHost: pane.remoteHost
             workspaceBackend: pane.measurementWorkspace
@@ -535,8 +571,6 @@ Item {
             remoteHost: pane.remoteHost
             workspaceBackend: pane.measurementWorkspace
             maximumHeight: Math.max(160, Math.min(680, locationSheet.parent.height - 32))
-            onMeasurementSelected: function(id) { pane.measurementSelected(id); }
-            onCalibrationRequested: function(point) { capturedDialog.openFor(point); }
             onOpened: locationSheet.open()
             onClosed: locationSheet.close()
         }
@@ -553,7 +587,7 @@ Item {
         Design.Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("The input gain changes by %1 dB and the calibration is checked again. Earlier measurements keep their values.")
+            text: qsTr("The input gain of this measurement changes by %1 dB. Earlier calibration checks become outdated, so the calibration is checked again before recording.")
                 .arg(gainConfirmation.proposedGainDb.toFixed(2))
         }
         actions: [
@@ -570,12 +604,12 @@ Item {
                         gainConfirmation.close();
                         return;
                     }
-                    const replacement = pane.measurementWorkspace.applyCapturedGain(
+                    const session = pane.measurementWorkspace.applyCapturedGain(
                         gainConfirmation.point.id, gainConfirmation.checkId, true);
-                    if (replacement.id) {
+                    if (session.id) {
                         gainConfirmation.close();
                         capturedDialog.point = gainConfirmation.point;
-                        capturedDialog.finishAdjustment(replacement);
+                        capturedDialog.finishAdjustment(session);
                     }
                 }
             }
@@ -599,7 +633,9 @@ Item {
         id: prepareDialog
         objectName: "prepareDialog"
         title: qsTr("New measurement")
-        subtitle: pane.job ? qsTr("Uses the procedure and the %n measurement point(s) of “%1”. Calibration is done per measurement; recording starts later.", "", (pane.job.points || []).length).arg(pane.job.name) : ""
+        subtitle: !pane.job ? "" : (pane.job.points || []).length === 1 ?
+            qsTr("Uses the procedure and the measurement point of “%1”. Calibration is done per measurement; recording starts later.").arg(pane.job.name) :
+            qsTr("Uses the procedure and the %1 measurement points of “%2”. Calibration is done per measurement; recording starts later.").arg((pane.job.points || []).length).arg(pane.job.name)
         preferredWidth: 480
         onOpened: {
             measurementName.forceActiveFocus();

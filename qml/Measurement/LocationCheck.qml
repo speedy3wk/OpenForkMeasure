@@ -19,6 +19,9 @@ InlineEditor {
     property var target: null
     property bool inspected: false
     property double nowMs: Date.now()
+    property var liveLevel: ({})
+    property var backgroundLevel: null
+    property bool generatorStarted: false
     readonly property var generator: typeof generatorModel !== "undefined" ? generatorModel : null
     readonly property bool guidedAvailable: !remoteHost || remoteHost.workspaceSnapshot.guidedCaptureWorkflows === true
     readonly property var capture: worker && operationId ? worker.recordings[operationId] || null : null
@@ -41,8 +44,10 @@ InlineEditor {
     property string observedId: ""
     property var observedWorker: null
     busy: activeCapture || !!remoteCommandId
-    signal measurementSelected(string sessionId)
-    signal calibrationRequested(var nextPoint)
+    readonly property bool localGenerator: !!generator && !remoteHost
+    readonly property bool internalNoise: localGenerator && generator.enabled && generator.type === 0
+    readonly property real signalAboveBackground: liveLevel.cDb !== undefined && backgroundLevel ?
+        liveLevel.cDb - backgroundLevel.cDb : NaN
 
     function openFor(nextPoint) {
         if (busy)
@@ -53,7 +58,9 @@ InlineEditor {
         operationId = "";
         inspected = false;
         error = "";
-        targetName.text = (point.snapshot.chain.audienceLocation || {}).referenceLocationA || "";
+        backgroundLevel = null;
+        liveLevel = {};
+        targetName.text = "";
         unchanged.checked = false;
         returned.checked = false;
         open();
@@ -69,7 +76,7 @@ InlineEditor {
         inspected = false;
         const args = {pointId: point.id, position: measurementCapture ? "target" : "measurement",
             locationName: measurementCapture ? targetName.text : point.snapshot.name,
-            durationSeconds: 20, signalSettings: {kind: internalNoise.checked ? "internal-pink-noise" : "external-pink-noise", unchangedConfirmed: true},
+            durationSeconds: 20, signalSettings: {kind: internalNoise ? "internal-pink-noise" : "external-pink-noise", unchangedConfirmed: true},
             baselineId: measurementCapture ? measurementCapture.captureId : ""};
         if (remoteHost) {
             remoteCommand("captureLocation", args);
@@ -80,7 +87,58 @@ InlineEditor {
         if (request.sessionId && worker.startRecording(request))
             operationId = request.sessionId;
         else
-            error = workspaceBackend.lastError || worker.lastError;
+            takeError(worker.lastError);
+    }
+    // The sheet is the only place that shows its errors, so the shared workspace error is consumed here.
+    function takeError(fallback) {
+        error = workspaceBackend.lastError || fallback;
+        workspaceBackend.clearError();
+    }
+    function setGenerator(on) {
+        if (!localGenerator || on === internalNoise)
+            return;
+        if (on) {
+            if (!backgroundLevel && liveLevel.cDb !== undefined)
+                backgroundLevel = liveLevel;
+            generator.type = 0;
+            generatorStarted = true;
+        }
+        generator.enabled = on;
+    }
+    function stopStartedGenerator() {
+        if (generatorStarted && localGenerator)
+            generator.enabled = false;
+        generatorStarted = false;
+    }
+    function sourceLevel() {
+        if (remoteHost || !point || typeof sourceList === "undefined")
+            return null;
+        const shared = sourceList.getByUUid(point.snapshot.sourceId);
+        const source = shared ? shared.data : null;
+        if (!source || typeof source.liveMeasurement !== "function")
+            return null;
+        const live = source.liveMeasurement();
+        return live.available ? {aDb: live.slowADb, cDb: live.slowCDb} : null;
+    }
+    function refreshLevel() {
+        const live = capture && capture.points && capture.points.length ?
+            {aDb: capture.points[0].slowADb, cDb: capture.points[0].slowCDb} : sourceLevel();
+        liveLevel = live && typeof live.aDb === "number" && typeof live.cDb === "number" ? live : {};
+    }
+    function backToStart() {
+        measurementCapture = null;
+        target = null;
+        operationId = "";
+        inspected = false;
+        error = "";
+        unchanged.checked = false;
+    }
+    function measureTargetAgain() {
+        target = null;
+        operationId = "";
+        inspected = false;
+        error = "";
+        returned.checked = false;
     }
     function inspect() {
         if (remoteHost) {
@@ -91,7 +149,8 @@ InlineEditor {
     }
     function acceptResult(result) {
         if (!result.captureId) {
-            error = workspaceBackend.lastError || qsTr("The comparison capture could not be verified.");
+            takeError(qsTr("The comparison capture could not be verified."));
+            operationId = "";
             return;
         }
         error = "";
@@ -102,16 +161,13 @@ InlineEditor {
         operationId = "";
         unchanged.checked = false;
     }
-    function finish(replacement) {
-        if (!replacement.id) {
-            error = workspaceBackend.lastError || qsTr("The measured correction could not be applied.");
+    function finish(session) {
+        if (!session.id) {
+            takeError(qsTr("The measured correction could not be applied."));
             return;
         }
-        measurementSelected(replacement.id);
+        stopStartedGenerator();
         close();
-        const nextPoint = replacement.points.find(function(p) { return p.pointId === editor.point.pointId; });
-        if (nextPoint)
-            calibrationRequested(nextPoint);
     }
     function sync() {
         const id = visible && capture && capture.state ? operationId : "";
@@ -134,7 +190,17 @@ InlineEditor {
     onWorkerChanged: Qt.callLater(sync)
     onVisibleChanged: Qt.callLater(sync)
     Component.onDestruction: if (observedWorker) observedWorker.releaseRecording(observedId, observer)
-    Timer { interval: 1000; repeat: true; running: editor.visible; onTriggered: { editor.nowMs = Date.now(); editor.sync(); } }
+    onClosed: stopStartedGenerator()
+    Timer {
+        interval: 500
+        repeat: true
+        running: editor.visible
+        onTriggered: {
+            editor.nowMs = Date.now();
+            editor.refreshLevel();
+            editor.sync();
+        }
+    }
     Connections {
         target: editor.remoteHost
         function onWorkspaceCommandFinished(id, response) {
@@ -159,6 +225,9 @@ InlineEditor {
         Number(capture.points[0].committedFrames) / Number(capture.points[0].sampleRate) / 20 : 0
     function signedDb(value) {
         return (value >= 0 ? "+" : "\u2212") + Math.abs(value).toFixed(2);
+    }
+    function levels(capture) {
+        return qsTr("A %1 dB · C %2 dB").arg(Number(capture.leqADb).toFixed(1)).arg(Number(capture.leqCDb).toFixed(1));
     }
     title: qsTr("Location correction")
     subtitle: point ? qsTr("%1 · from the monitoring location to where the audience listens").arg(point.snapshot.name) : ""
@@ -211,6 +280,21 @@ InlineEditor {
             Design.Button { text: qsTr("Connect"); onClicked: editor.worker.connectToWorker(true) }
         }
     }
+    Design.Card {
+        objectName: "locationMonitoringResult"
+        visible: !!editor.measurementCapture
+        Design.SettingRow {
+            label: qsTr("Monitoring location · %1").arg(editor.point ? editor.point.snapshot.name : "")
+            valueObjectName: "locationMonitoringLevels"
+            value: editor.measurementCapture ? editor.levels(editor.measurementCapture) : ""
+        }
+        Design.Divider { visible: !!editor.target }
+        Design.SettingRow {
+            visible: !!editor.target
+            label: qsTr("Target location · %1").arg(editor.target ? editor.target.locationName : "")
+            value: editor.target ? editor.levels(editor.target) : ""
+        }
+    }
     Design.Label {
         Layout.fillWidth: true
         visible: !editor.target && !editor.activeCapture
@@ -220,40 +304,113 @@ InlineEditor {
             qsTr("Place the microphone at its monitoring location and play broadband pink noise through the system, clearly above the background noise.")
     }
     Design.Card {
-        visible: !editor.target && !editor.activeCapture && (!!editor.measurementCapture || !!editor.generator && !editor.remoteHost)
+        visible: !editor.target && !editor.activeCapture && !!editor.measurementCapture
         Design.SettingRow {
-            visible: !!editor.measurementCapture
             label: qsTr("Target location")
             Design.TextField {
                 id: targetName
                 objectName: "locationCorrectionTarget"
                 implicitWidth: 220
-                visible: !!editor.measurementCapture && !editor.target
                 enabled: !editor.busy
                 placeholderText: qsTr("e.g. Front of audience")
-            }
-        }
-        Design.SettingRow {
-            visible: !!editor.generator && !editor.remoteHost && !editor.measurementCapture
-            label: qsTr("Use the built-in signal generator")
-            value: internalNoise.checked ? qsTr("Select pink noise and start it yourself. It never starts automatically.") : ""
-            Design.Switch {
-                id: internalNoise
-                objectName: "locationUseGenerator"
-                visible: !!editor.generator && !editor.remoteHost && !editor.target
-                enabled: !editor.measurementCapture && !editor.busy
-                Accessible.name: qsTr("Use the built-in signal generator")
+                Accessible.name: qsTr("Target location name")
             }
         }
     }
-    Loader {
-        Layout.fillWidth: true
-        Layout.preferredHeight: active ? 240 : 0
-        active: internalNoise.checked && !editor.target
-        enabled: !editor.measurementCapture && !editor.busy
-        visible: active && !editor.activeCapture
-        source: active ? "../GeneratorProperties.qml" : ""
-        onLoaded: item.currentGenerator = editor.generator
+    Design.SectionHeader {
+        visible: editor.localGenerator && !editor.target
+        text: qsTr("Test signal")
+    }
+    Design.Card {
+        objectName: "locationGenerator"
+        visible: editor.localGenerator && !editor.target
+        Design.SettingRow {
+            label: qsTr("Pink noise from this computer")
+            value: editor.measurementCapture ? qsTr("Locked until the comparison is complete.") : ""
+            Design.Switch {
+                objectName: "locationUseGenerator"
+                checked: editor.internalNoise
+                enabled: !editor.measurementCapture && !editor.busy
+                Accessible.name: qsTr("Play pink noise from this computer")
+                onToggled: {
+                    editor.setGenerator(checked);
+                    checked = Qt.binding(function() { return editor.internalNoise; });
+                }
+            }
+        }
+        Design.Divider {}
+        Design.SettingRow {
+            label: qsTr("Level")
+            Design.SpinBox {
+                objectName: "locationGeneratorLevel"
+                implicitWidth: 140
+                from: -60
+                to: 0
+                editable: true
+                value: editor.localGenerator ? Math.round(editor.generator.gain) : -20
+                enabled: !editor.measurementCapture && !editor.busy
+                textFromValue: function(value) { return qsTr("%1 dBFS").arg(value); }
+                valueFromText: function(text) { return parseInt(text.replace("\u2212", "-")); }
+                Accessible.name: qsTr("Test noise level in decibels relative to full scale")
+                onValueModified: editor.generator.gain = value
+            }
+        }
+        Design.Disclosure {
+            id: generatorDetails
+            Layout.bottomMargin: 6
+            text: qsTr("Output and channels")
+        }
+        Loader {
+            Layout.fillWidth: true
+            active: editor.localGenerator && generatorDetails.checked
+            visible: active
+            enabled: !editor.measurementCapture && !editor.busy
+            source: active ? "../GeneratorOutput.qml" : ""
+            onLoaded: item.generator = editor.generator
+        }
+    }
+    Design.Card {
+        objectName: "locationLiveLevel"
+        visible: !editor.target && (editor.liveLevel.cDb !== undefined || editor.activeCapture)
+        Accessible.role: Accessible.StaticText
+        Accessible.name: liveReadout.label + " " + liveReadout.value + " " + liveReadout.unit + ". " + noiseReadout.label + " " + noiseReadout.value
+        GridLayout {
+            Layout.fillWidth: true
+            columns: parent.width > 380 ? 2 : 1
+            columnSpacing: 16
+            rowSpacing: 10
+            Design.Readout {
+                id: liveReadout
+                Layout.fillWidth: true
+                label: qsTr("Level now")
+                value: editor.liveLevel.cDb !== undefined ? editor.liveLevel.cDb.toFixed(1) : "\u2014"
+                unit: qsTr("dB(C)")
+                caption: editor.liveLevel.aDb !== undefined ? qsTr("%1 dB(A)").arg(editor.liveLevel.aDb.toFixed(1)) : ""
+                valueSize: 28
+            }
+            Design.Readout {
+                id: noiseReadout
+                objectName: "locationSignalToNoise"
+                Layout.fillWidth: true
+                label: qsTr("Above background")
+                value: Number.isFinite(editor.signalAboveBackground) ? (editor.signalAboveBackground >= 0 ? "+" : "\u2212") + Math.abs(editor.signalAboveBackground).toFixed(1) : "\u2014"
+                unit: Number.isFinite(editor.signalAboveBackground) ? qsTr("dB") : ""
+                valueSize: 28
+                valueColor: Number.isFinite(editor.signalAboveBackground) && editor.signalAboveBackground < 10 ?
+                    Design.Theme.warning : Design.Theme.foreground
+                caption: !editor.backgroundLevel ? qsTr("Measure the background with the test noise off.") :
+                    editor.signalAboveBackground < 10 ? qsTr("Too close to the background. Raise the test noise.") :
+                    editor.measurementCapture ? qsTr("Background %1 dB(C), measured at the monitoring location").arg(editor.backgroundLevel.cDb.toFixed(1)) :
+                    qsTr("Background %1 dB(C)").arg(editor.backgroundLevel.cDb.toFixed(1))
+            }
+        }
+        Design.Button {
+            objectName: "locationMeasureBackground"
+            visible: !editor.measurementCapture && !editor.activeCapture && !editor.internalNoise && editor.liveLevel.cDb !== undefined
+            text: qsTr("Use as Background")
+            Accessible.name: qsTr("Use the current level as background noise")
+            onClicked: editor.backgroundLevel = editor.liveLevel
+        }
     }
     Design.CheckBox {
         id: unchanged
@@ -341,13 +498,17 @@ InlineEditor {
         wrapMode: Text.WordWrap
         color: Design.Theme.secondary
         visible: !!editor.target
-        text: qsTr("Applying starts a fresh preparation. Then stop the test noise and repeat the calibration check.")
+        text: editor.internalNoise ?
+            qsTr("The correction is added to this measurement and the test noise stops. The calibration check stays valid.") :
+            qsTr("The correction is added to this measurement. The calibration check stays valid. Stop the test noise before recording.")
     }
     Design.Label {
+        objectName: "locationCorrectionError"
         Layout.fillWidth: true
         visible: text.length > 0
         wrapMode: Text.WordWrap
         color: Design.Theme.danger
+        Accessible.role: Accessible.AlertMessage
         text: editor.error || (editor.capture ? editor.capture.lastError || editor.capture.error || "" : "")
     }
     Design.Label {
@@ -361,16 +522,25 @@ InlineEditor {
     actions: [
         Design.Button { text: qsTr("Close"); enabled: !editor.busy; onClicked: editor.close() },
         Design.Button {
-            text: qsTr("Measure Again")
-            visible: !!editor.error || !!editor.target
+            objectName: "locationBackToStart"
+            text: qsTr("Back")
+            visible: !!editor.measurementCapture && !editor.target && !editor.activeCapture
             enabled: !editor.busy
-            onClicked: { editor.target = null; editor.operationId = ""; editor.error = ""; editor.inspected = false; }
+            Accessible.name: qsTr("Back to the monitoring location")
+            onClicked: editor.backToStart()
+        },
+        Design.Button {
+            objectName: "locationMeasureTargetAgain"
+            text: qsTr("Measure Target Again")
+            visible: !!editor.target
+            enabled: !editor.busy
+            onClicked: editor.measureTargetAgain()
         },
         Design.Button {
             objectName: "startLocationCheck"
             highlighted: true
             visible: !editor.target && !editor.activeCapture
-            text: qsTr("Measure")
+            text: editor.error ? qsTr("Measure Again") : editor.measurementCapture ? qsTr("Measure Target") : qsTr("Measure")
             enabled: !!editor.worker && editor.worker.connectionState === "ready" && !editor.busy &&
                 unchanged.checked && editor.guidedAvailable && (!editor.measurementCapture || !!targetName.text.trim())
             onClicked: editor.start()

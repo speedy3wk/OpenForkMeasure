@@ -79,20 +79,28 @@ Design.Frame {
                 }
                 if (Number.isFinite(chart.limitDb))
                     values.push(chart.limitDb);
-                const min = values.length ? Math.floor((Math.min.apply(null, values) - 3) / 6) * 6 : 60;
-                const max = values.length ? Math.max(min + 12, Math.ceil((Math.max.apply(null, values) + 3) / 6) * 6) : 108;
+                const min = values.length ? Math.floor((Math.min.apply(null, values) - 3) / 10) * 10 : 60;
+                const max = values.length ? Math.max(min + 20, Math.ceil((Math.max.apply(null, values) + 3) / 10) * 10) : 110;
+                const step = max - min > 60 ? 20 : 10;
                 function x(seconds) { return left + (seconds - chart.fromSeconds) / Math.max(1, chart.toSeconds - chart.fromSeconds) * (right - left); }
                 function y(db) { return bottom - (db - min) / (max - min) * (bottom - top); }
                 ctx.font = "10px sans-serif";
-                for (let i = 0; i <= 4; ++i) {
-                    const db = min + (max - min) * i / 4;
+                ctx.fillStyle = Design.Theme.secondary;
+                for (let db = Math.ceil(min / step) * step; db <= max; db += step) {
                     ctx.strokeStyle = Design.Theme.border;
                     ctx.beginPath(); ctx.moveTo(left, y(db)); ctx.lineTo(right, y(db)); ctx.stroke();
-                    ctx.fillStyle = Design.Theme.secondary;
                     ctx.fillText(db.toFixed(0), 2, y(db) + 3);
-                    const seconds = chart.fromSeconds + (chart.toSeconds - chart.fromSeconds) * i / 4;
-                    const label = Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
-                    ctx.fillText(label, left + (right - left) * i / 4 - (i === 4 ? 25 : 0), height - 6);
+                }
+                const span = Math.max(1, chart.toSeconds - chart.fromSeconds);
+                const timeStep = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200]
+                    .find(function(candidate) { return span / candidate <= 5; }) || Math.ceil(span / 5 / 3600) * 3600;
+                for (let seconds = Math.ceil(chart.fromSeconds / timeStep) * timeStep; seconds <= chart.toSeconds; seconds += timeStep) {
+                    const whole = Math.round(seconds);
+                    const minutes = Math.floor(whole / 60);
+                    const label = (minutes >= 60 ? Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0") : minutes) +
+                        ":" + String(whole % 60).padStart(2, "0");
+                    const px = Math.min(right - 25, Math.max(left - 10, x(seconds) - 12));
+                    ctx.fillText(label, px, height - 6);
                 }
                 ctx.save();
                 ctx.beginPath(); ctx.rect(left, top, right - left, bottom - top); ctx.clip();
@@ -128,7 +136,7 @@ Design.Frame {
                     if (marker.seconds < chart.fromSeconds || marker.seconds > chart.toSeconds)
                         continue;
                     const px = x(marker.seconds);
-                    ctx.strokeStyle = marker.kind === "clip" ? Design.Theme.warning : Design.Theme.accent;
+                    ctx.strokeStyle = marker.kind === "clipping" ? Design.Theme.danger : marker.kind === "clip" ? Design.Theme.warning : Design.Theme.accent;
                     ctx.fillStyle = ctx.strokeStyle;
                     ctx.lineWidth = 1;
                     ctx.setLineDash([2, 3]);

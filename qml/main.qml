@@ -230,7 +230,8 @@ ApplicationWindow {
             Design.ToolButton {
                 objectName: "activeRecordings"
                 text: applicationWindow.unconfirmedRecording || measurementWorker.connectionState !== "ready" && measurementWorker.recordingMayBeActive ?
-                          qsTr("Recording state unknown") : qsTr("%1 active recordings").arg(applicationWindow.activeRecordingCount)
+                          qsTr("Recording state unknown") : applicationWindow.activeRecordingCount === 1 ? qsTr("1 active recording") :
+                          qsTr("%1 active recordings").arg(applicationWindow.activeRecordingCount)
                 onClicked: {
                     applicationWindow.measurementMode = true;
                     measurementPane.page = "overview";

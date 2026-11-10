@@ -9,6 +9,7 @@ Basic.TextField {
     placeholderTextColor: Theme.secondary
     selectionColor: Theme.accent
     selectedTextColor: Theme.background
+    Accessible.name: placeholderText
     background: Rectangle {
         radius: 5
         color: control.enabled ? Theme.background : Theme.surface

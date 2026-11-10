@@ -44,6 +44,7 @@ Item {
 
                 checked: currentGenerator.enabled
                 onCheckedChanged: currentGenerator.enabled = checked
+                Accessible.name: qsTr("Generator")
             }
 
             Design.Label {
@@ -78,6 +79,7 @@ Item {
                 step: 1
                 to: 0
                 units: "dB"
+                Accessible.name: qsTr("Generator level")
 
                 editable: true
                 indicators: false

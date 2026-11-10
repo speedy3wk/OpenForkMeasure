@@ -38,6 +38,7 @@
         <file alias="Measurement/Sheet.qml">qml/Measurement/Sheet.qml</file>
         <file alias="Measurement/SheetLayout.qml">qml/Measurement/SheetLayout.qml</file>
         <file alias="Measurement/LocationCheck.qml">qml/Measurement/LocationCheck.qml</file>
+        <file alias="Measurement/RangeWarning.qml">qml/Measurement/RangeWarning.qml</file>
         <file alias="Measurement/PreparationReport.qml">qml/Measurement/PreparationReport.qml</file>
         <file alias="Measurement/Recording.qml">qml/Measurement/Recording.qml</file>
         <file alias="Measurement/LiveLevels.qml">qml/Measurement/LiveLevels.qml</file>
@@ -47,6 +48,7 @@
         <file alias="Charts.qml">qml/Charts.qml</file>
         <file alias="SideBar.qml">qml/SideBar.qml</file>
         <file alias="GeneratorProperties.qml">qml/GeneratorProperties.qml</file>
+        <file alias="GeneratorOutput.qml">qml/GeneratorOutput.qml</file>
         <file alias="PropetiesBar.qml">qml/PropetiesBar.qml</file>
         <file alias="PropertiesOpener.qml">qml/PropertiesOpener.qml</file>
         <file alias="source/MeasurementProperties.qml">qml/source/MeasurementProperties.qml</file>

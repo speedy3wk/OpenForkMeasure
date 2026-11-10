@@ -74,15 +74,17 @@ bool Workspace::recordOperatorAnnotation(const QString &sessionId, const QString
                                          const QString &category, const QString &text)
 {
     clearError();
-    bool frameOk = false;
-    const auto frame = sampleFrame.toULongLong(&frameOk);
+    // An empty position means "now": the current recording position at save time.
+    const bool now = sampleFrame.isEmpty();
+    bool frameOk = now;
+    quint64 frame = now ? 0 : sampleFrame.toULongLong(&frameOk);
     const auto name = author.trimmed();
     const auto label = category.trimmed();
     const auto note = text.trimmed();
-    if (!m_ready || !frameOk || sampleFrame != QString::number(frame) ||
+    if (!m_ready || !frameOk || (!now && sampleFrame != QString::number(frame)) ||
         name.isEmpty() || name.size() > 200 || label.size() > 100 || note.size() > 4096 ||
         (label.isEmpty() && note.isEmpty()))
-        return fail(tr("Enter an operator, a valid sample-frame position and a category or note."));
+        return fail(tr("Enter an operator, a valid position and a category or note."));
     const auto session = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
         return entry.toMap().value("id").toString() == sessionId;
     });
@@ -106,13 +108,15 @@ bool Workspace::recordOperatorAnnotation(const QString &sessionId, const QString
     quint32 sampleRate = 0;
     if (!recordingPointPosition(current, pointId, lastFrame, sampleRate))
         return false;
+    if (now)
+        frame = lastFrame;
     if (frame > lastFrame)
         return fail(tr("The annotation position is outside the recorded point."));
     const QJsonObject annotation{
         {"sessionId", sessionId}, {"pointId", pointId},
         {"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
         {"kind", "operator-assessment"}, {"frameReference", "operator-supplied-source-frame"},
-        {"sampleFrame", sampleFrame}, {"sampleRate", int(sampleRate)},
+        {"sampleFrame", QString::number(frame)}, {"sampleRate", int(sampleRate)},
         {"author", name}, {"category", label}, {"text", note}};
     if (!transact([&]() {
         return appendEvent(current.value("jobId").toString(), "operator-annotation-recorded", annotation);
@@ -820,6 +824,8 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariant
                 const auto calibratedScale = calibration.value("pascalsPerFullScale").toDouble();
                 bool controlCheck = false;
                 for (const auto &checkValue : point.value("checks").toList()) {
+                    if (checkValue.toMap().value("outdated").toBool())
+                        continue;
                     const auto check = checkValue.toMap().value("observation").toMap();
                     controlCheck |= check.value("kind").toString() == "captured-observation" &&
                         check.value("phase").toString() == "pre" && check.value("inputComplete").toBool() &&

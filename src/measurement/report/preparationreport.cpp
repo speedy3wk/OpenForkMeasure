@@ -86,6 +86,58 @@ bool finiteLevel(const QJsonValue &value)
     return value.isDouble() && std::isfinite(value.toDouble());
 }
 
+bool clippedRow(const QJsonObject &row)
+{
+    return row.value("clippedSamples").toString("0") != "0";
+}
+
+// Assessment reasons are stored as English sentences in the snapshot.
+QString germanReason(const QString &reason)
+{
+    static const QHash<QString, QString> sentences{
+        {"The input clipped, so this level is a lower bound and compliance cannot be confirmed.",
+         "Der Eingang war übersteuert. Dieser Pegel ist eine Untergrenze; die Einhaltung kann nicht bestätigt werden."},
+        {"The input clipped. The true level is at least this high and already exceeds the limit.",
+         "Der Eingang war übersteuert. Der wahre Pegel ist mindestens so hoch und überschreitet den Grenzwert bereits."},
+        {"The input clipped. Levels are lower bounds; compliance cannot be confirmed.",
+         "Der Eingang war übersteuert. Die Pegel sind Untergrenzen; die Einhaltung kann nicht bestätigt werden."},
+        {"The 30-minute window is not complete yet.", "Das 30-Minuten-Intervall ist noch nicht vollständig."},
+        {"The 30-minute window has uncertain timing or input.", "Das 30-Minuten-Intervall hat eine unsichere Zeitbasis oder unsichere Eingangsdaten."},
+        {"The measurement window has uncertain timing or input.", "Das Messintervall hat eine unsichere Zeitbasis oder unsichere Eingangsdaten."},
+        {"Waiting for valid measured levels.", "Es liegen noch keine gültigen Messwerte vor."},
+        {"The limit comparison is invalid.", "Der Grenzwertvergleich ist ungültig."},
+        {"The recording does not cover the whole input.", "Die Aufzeichnung deckt den Eingang nicht vollständig ab."},
+        {"The recording has no usable duration.", "Die Aufzeichnung hat keine verwertbare Dauer."},
+        {"The clipping count of the input is unknown.", "Die Anzahl übersteuerter Samples ist unbekannt."},
+        {"The input delivered invalid samples.", "Der Eingang hat ungültige Samples geliefert."},
+        {"Parts of the input signal are missing.", "Teile des Eingangssignals fehlen."},
+        {"The input dropped or delivered invalid samples.", "Der Eingang hat Samples verloren oder ungültige Samples geliefert."},
+        {"The recorded short Leq window is unavailable or invalid.", "Das aufgezeichnete kurze Leq-Intervall ist nicht verfügbar oder ungültig."},
+        {"This value is unavailable for the recording.", "Dieser Wert ist für die Aufzeichnung nicht verfügbar."},
+        {"One or more values are unavailable for the recording.", "Ein oder mehrere Werte sind für die Aufzeichnung nicht verfügbar."},
+        {"One or more recorded points or rules are not assessable.", "Ein oder mehrere Messpunkte oder Regeln sind nicht bewertbar."},
+        {"No recorded points.", "Keine aufgezeichneten Messpunkte."},
+        {"The documented location correction is unavailable.", "Die dokumentierte Ortskorrektur ist nicht verfügbar."},
+        {"Document the microphone location, audience reference locations and correction method.",
+         "Mikrofonort, Publikums-Bezugsorte und Korrekturverfahren dokumentieren."},
+        {"Audience transfer corrections must be finite numbers between -60 and +60 dB.",
+         "Transferkorrekturen müssen Zahlen zwischen -60 und +60 dB sein."},
+        {"Select a direct measurement or a documented transfer correction.",
+         "Direkte Messung oder dokumentierte Transferkorrektur auswählen."},
+        {"Direct measurements require coincident microphone and audience locations with zero correction.",
+         "Eine direkte Messung setzt gleiche Mikrofon- und Publikumsorte ohne Korrektur voraus."},
+        {"Describe how the A/C transfer corrections were determined.",
+         "Beschreiben, wie die A-/C-Transferkorrekturen ermittelt wurden."},
+        {"Unsupported or unavailable measurement profile.", "Nicht unterstütztes oder nicht verfügbares Messprofil."},
+        {"The selected measurement procedure does not match a supported profile revision.",
+         "Das gewählte Messverfahren entspricht keiner unterstützten Profilrevision."}};
+    static const QString earlier = QStringLiteral("An earlier complete 30-minute window exceeded the limit. ");
+    if (reason.startsWith(earlier))
+        return QString::fromUtf8("Ein früheres vollständiges 30-Minuten-Intervall hat den Grenzwert überschritten. ") +
+            germanReason(reason.mid(earlier.size()));
+    return sentences.value(reason, reason);
+}
+
 QString trendImage(const QJsonArray &rows, double correctionA, double correctionC,
                    bool german, QString &error)
 {
@@ -119,19 +171,34 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
     painter.setFont(QFont("Helvetica", 17));
     const QRectF plot(95, 25, 1130, 320);
     const auto y = [&](double db) { return plot.bottom() - (db - low) / (high - low) * plot.height(); };
-    for (int i = 0; i <= 4; ++i) {
-        const double db = low + (high - low) * i / 4;
+    const double dbStep = high - low > 60 ? 20 : 10;
+    for (double db = low; db <= high + 0.001; db += dbStep) {
         painter.setPen(QColor("#dde4e8"));
         painter.drawLine(QPointF(plot.left(), y(db)), QPointF(plot.right(), y(db)));
         painter.setPen(QColor("#465661"));
-        painter.drawText(QRectF(0, y(db) - 13, 80, 26), Qt::AlignRight,
-            locale.toString(db, 'f', std::floor(db) == db ? 0 : 1));
+        painter.drawText(QRectF(0, y(db) - 13, 80, 26), Qt::AlignRight, locale.toString(db, 'f', 0));
     }
     painter.drawText(QRectF(plot.left(), 0, 80, 22), Qt::AlignLeft, "dB");
-    for (int i = 0; i <= 4; ++i) {
-        const double seconds = end * i / 4;
-        painter.drawText(QRectF(plot.left() + plot.width() * i / 4 - 55, 350, 110, 30),
-                         Qt::AlignCenter, locale.toString(secondsAxis ? seconds : seconds / 60, 'f', 1));
+    double timeStep = 1;
+    for (const double candidate : {1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1800.0, 3600.0, 7200.0})
+        if ((secondsAxis || candidate >= 60) && end / candidate <= 8) {
+            timeStep = candidate;
+            break;
+        }
+    if (end / timeStep > 8)
+        timeStep = std::ceil(end / 8 / 3600) * 3600;
+    for (double seconds = 0; seconds <= end + 0.001; seconds += timeStep) {
+        const double x = plot.left() + plot.width() * seconds / end;
+        painter.drawText(QRectF(x - 55, 350, 110, 30), Qt::AlignCenter,
+                         locale.toString(secondsAxis ? seconds : seconds / 60, 'f', 0));
+    }
+    for (const auto &value : rows) {
+        const auto point = value.toObject();
+        if (!clippedRow(point))
+            continue;
+        const double left = plot.left() + point.value("startSeconds").toDouble() / end * plot.width();
+        const double right = plot.left() + point.value("endSeconds").toDouble() / end * plot.width();
+        painter.fillRect(QRectF(left, plot.top(), std::max(2.0, right - left), plot.height()), QColor("#f6dcd6"));
     }
     painter.drawText(QRectF(plot.left(), 385, plot.width(), 30), Qt::AlignCenter,
         german ? (secondsAxis ? "Sekunden seit erstem archivierten Sample" : "Minuten seit erstem archivierten Sample") :
@@ -143,7 +210,8 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
         double previousEnd = 0;
         for (const auto &value : rows) {
             const auto point = value.toObject();
-            if (!point.value("inputClean").toBool() || !finiteLevel(point.value(curve.metric))) {
+            if ((!point.value("inputClean").toBool() && !clippedRow(point)) ||
+                !finiteLevel(point.value(curve.metric))) {
                 connected = false;
                 continue;
             }
@@ -192,23 +260,27 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             return locale.toString(value.toDouble(), 'f', precision);
         if (value.isString() && !value.toString().isEmpty())
             return value.toString();
-        return text("unavailable", "nicht verfuegbar");
+        return text("unavailable", "nicht verfügbar");
+    };
+    const auto withUnit = [&](const QJsonValue &value, const QString &unit, int precision = 1) {
+        const auto formatted = number(value, precision);
+        return formatted == text("unavailable", "nicht verfügbar") ? formatted : formatted + unit;
     };
     const auto field = [&](const QString &label, const QString &value) {
         return "<p><b>" + escaped(label) + ":</b> " + escaped(value) + "</p>";
     };
     const auto status = [&](const QString &value) {
         if (value == "under-limit") return text("Below limits in recorded data", "Grenzwerte in den aufgezeichneten Daten unterschritten");
-        if (value == "over-limit") return text("LIMIT EXCEEDED", "GRENZWERT UEBERSCHRITTEN");
+        if (value == "over-limit") return text("LIMIT EXCEEDED", "GRENZWERT ÜBERSCHRITTEN");
         if (value == "warning") return text("Warning level reached", "Warnpegel erreicht");
-        return text("Assessment unavailable", "Bewertung nicht verfuegbar");
+        return text("Assessment unavailable", "Bewertung nicht verfügbar");
     };
     const auto metricName = [&](const QString &metric) {
         const QHash<QString, QString> names{
             {"leqADb", "LAeq"}, {"leqCDb", "LCeq"}, {"leqZDb", "LZeq"},
             {"clock30mA", "LAeq 30 min"}, {"clock30mC", "LCeq 30 min"},
             {"sampledPeakCDb", text("C sample peak", "C-Sample-Peak")},
-            {"lcpeakInterpolatedEstimateDb", text("LC peak estimate", "LC-Peak-Schaetzung")},
+            {"lcpeakInterpolatedEstimateDb", text("LC peak estimate", "LC-Peak-Schätzung")},
             {"fastMaximumADb", "LAFmax"}, {"slowMaximumADb", "LASmax"},
             {"laeDb", "LAE"}, {"lex8hDb", "LEX,8h"}};
         return names.value(metric, metric);
@@ -217,6 +289,12 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     const auto profile = session.value("profile").toObject();
     const auto assessment = session.value("profileAssessment").toObject();
     const auto evidence = session.value("recordingEvidence").toObject();
+    const auto translation = german ? profile.value("translations").toObject().value("de").toObject() : QJsonObject{};
+    const auto profileText = [&](const char *key) {
+        return translation.contains(QLatin1StringView(key)) ? translation.value(QLatin1StringView(key)) :
+                                                              profile.value(QLatin1StringView(key));
+    };
+    const auto reasonText = [german](const QString &reason) { return german ? germanReason(reason) : reason; };
     const bool recorded = snapshot.value("measurementDataAvailable").toBool();
     const bool audience = profile.value("kind") == "audience";
     const auto findPoint = [](const QJsonArray &array, const QJsonValue &id) {
@@ -228,13 +306,13 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     const auto stamp = [&](const QJsonValue &value) {
         const auto date = QDateTime::fromString(value.toString(), Qt::ISODateWithMs);
         return date.isValid() ? date.toUTC().toString("yyyy-MM-dd HH:mm:ss 'UTC'") :
-            text("unavailable", "nicht verfuegbar");
+            text("unavailable", "nicht verfügbar");
     };
     QString metadata;
     metadata += field(text("Event / job", "Veranstaltung / Auftrag"), snapshot.value("job").toObject().value("name").toString());
     metadata += field(text("Measurement", "Messung"), session.value("name").toString());
     metadata += field(text("Operator", "Bediener"), session.value("operatorName").toString());
-    metadata += field(text("Measurement procedure", "Messverfahren"), profile.value("name").toString() +
+    metadata += field(text("Measurement procedure", "Messverfahren"), profileText("name").toString() +
         text(" / revision ", " / Revision ") + number(profile.value("revision"), 0));
     if (recorded) {
         metadata += field(text("Start", "Beginn"), stamp(evidence.value("startedUtc")));
@@ -261,12 +339,14 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         for (const auto &ruleValue : result.value("rules").toArray()) {
             const auto rule = ruleValue.toObject();
             if (!values.isEmpty()) values += "\n";
-            values += metricName(rule.value("metric").toString()) + ": " + number(rule.value("observedDb")) +
+            values += metricName(rule.value("metric").toString()) + ": " +
+                (rule.value("lowerBound").toBool() && finiteLevel(rule.value("observedDb")) ? QString::fromUtf8("≥ ") : QString()) +
+                number(rule.value("observedDb")) +
                 " / " + number(rule.value("limitDb")) + " " + rule.value("unit").toString("dB");
         }
         if (values.isEmpty() && recorded)
             values = "LAeq: " + number(data.value("leqADb")) + " dB(A)\n" +
-                text("LC peak estimate: ", "LC-Peak-Schaetzung: ") + number(data.value("lcpeakInterpolatedEstimateDb")) + " dB(C)";
+                text("LC peak estimate: ", "LC-Peak-Schätzung: ") + number(data.value("lcpeakInterpolatedEstimateDb")) + " dB(C)";
         const auto checks = point.value("checks").toArray();
         QJsonObject pre, post;
         QString checkRows;
@@ -277,7 +357,8 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             for (const auto &other : checks)
                 superseded |= other.toObject().value("supersedesId") == check.value("id");
             const bool after = observation.value("phase") == "post";
-            if (!superseded) {
+            const bool outdated = check.value("outdated").toBool();
+            if (!superseded && !outdated) {
                 if (after) post = observation;
                 else pre = observation;
             }
@@ -286,8 +367,9 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             const bool levels = !captured || observation.value("levelsAvailable").toBool();
             const bool stable = !captured || observation.value("stabilityAvailable").toBool();
             checkRows += row({
-                (after ? text("Post-check", "Nachpruefung") : text("Pre-check", "Vorpruefung")) +
-                    (superseded ? text(" / SUPERSEDED", " / ERSETZT") : ""),
+                (after ? text("Post-check", "Nachprüfung") : text("Pre-check", "Vorprüfung")) +
+                    (superseded ? text(" / SUPERSEDED", " / ERSETZT") :
+                     outdated ? text(" / OUTDATED BY GAIN CHANGE", " / VERALTET DURCH VERSTÄRKUNGSÄNDERUNG") : ""),
                 stamp(observation.value("observedUtc")),
                 number(measured.value("referenceDb")),
                 number(levels ? measured.value(captured ? "leqDb" : "measuredDb") : QJsonValue()),
@@ -295,28 +377,28 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                 number(stable ? measured.value(captured ? "stabilityRangeDb" : "stabilityDb") : QJsonValue(), 2)});
             checkRows += "<tr><td colspan=\"6\">" + escaped(
                 (captured ? text("Automatic capture", "Automatische Erfassung") :
-                            text("External instrument declaration", "Externe Geraeteangabe")) +
+                            text("External instrument declaration", "Externe Geräteangabe")) +
                 " | " + observation.value("operatorName").toString() + " | " +
                 observation.value("calibrator").toString() + " | " + observation.value("evidenceReference").toString()) +
                 (check.value("reason").toString().isEmpty() ? "" :
                  "<br>" + escaped(text("Correction: ", "Korrektur: ") + check.value("reason").toString())) + "</td></tr>";
             if (captured) {
                 checkRows += "<tr><td colspan=\"6\">" +
-                    escaped(text("Clipped samples: ", "Uebersteuerte Samples: ") + number(measured.value("clippedSampleCount")) +
-                        " | " + text("Invalid samples: ", "Ungueltige Samples: ") + number(measured.value("invalidSampleCount")) +
-                        " | " + text("Duration: ", "Dauer: ") + number(observation.value("durationSeconds")) + " s") +
+                    escaped(text("Clipped samples: ", "Übersteuerte Samples: ") + number(measured.value("clippedSampleCount")) +
+                        " | " + text("Invalid samples: ", "Ungültige Samples: ") + number(measured.value("invalidSampleCount")) +
+                        " | " + text("Duration: ", "Dauer: ") + withUnit(observation.value("durationSeconds"), " s")) +
                     "<br>" + escaped("SHA-256: " + observation.value("capturedDigest").toString()) + "</td></tr>";
             }
         }
-        const auto checkStatus = (pre.isEmpty() ? text("Pre-check: missing", "Vorpruefung: fehlt") :
-            text("Pre-check: documented", "Vorpruefung: dokumentiert")) + "\n" +
-            (post.isEmpty() ? text("Post-check: missing", "Nachpruefung: fehlt") :
-            text("Post-check: documented", "Nachpruefung: dokumentiert"));
-        summaryRows += row({name, recorded ? number(data.value("durationSeconds")) + " s" :
+        const auto checkStatus = (pre.isEmpty() ? text("Pre-check: missing", "Vorprüfung: fehlt") :
+            text("Pre-check: documented", "Vorprüfung: dokumentiert")) + "\n" +
+            (post.isEmpty() ? text("Post-check: missing", "Nachprüfung: fehlt") :
+            text("Post-check: documented", "Nachprüfung: dokumentiert"));
+        summaryRows += row({name, recorded ? withUnit(data.value("durationSeconds"), " s") :
             text("No recording", "Keine Aufzeichnung"), values, checkStatus});
         QString detail = "<h2 class=\"page-start\">" + escaped(name) + "</h2>";
         detail += "<h3>" + escaped(text("Measurement chain & locations", "Messkette und Messorte")) + "</h3>";
-        detail += table({text("Equipment", "Geraet"), text("Model / reference", "Modell / Referenz")},
+        detail += table({text("Equipment", "Gerät"), text("Model / reference", "Modell / Referenz")},
             row({text("Microphone", "Mikrofon"), chain.value("microphone").toString()}) +
             row({text("Audio interface", "Audiointerface"), chain.value("interface").toString()}) +
             row({text("Calibrator", "Kalibrator"), chain.value("calibrator").toString()}));
@@ -326,7 +408,7 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             for (const auto &curve : {QString("A"), QString("C")})
                 correctionRows += row({curve, location.value("referenceLocation" + curve).toString(),
                     number(location.value("correction" + curve + "Db")) + " dB(" + curve + ")"});
-            detail += table({text("Weighting", "Bewertung"), text("Audience reference location", "Massgeblicher Publikumsort"),
+            detail += table({text("Weighting", "Bewertung"), text("Audience reference location", "Maßgeblicher Publikumsort"),
                 text("Applied location correction", "Angewendete Ortskorrektur")}, correctionRows);
             detail += field(text("Correction evidence", "Korrekturmessung / Nachweis"), location.value("method") == "direct" ?
                 text("Direct measurement, no transfer correction", "Direkte Messung, keine Transferkorrektur") :
@@ -337,11 +419,16 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             const auto calibration = chain.value("acousticCalibration").toObject();
             detail += field(text("Explicit acoustic gain adjustment", "Expliziter akustischer Gain-Abgleich"),
                 number(chain.value("sourceSnapshot").toObject().value("gain"), 3) + " dB");
-            detail += field("Pa / full scale", number(calibration.value("pascalsPerFullScale"), 6));
-            detail += field(text("Original check", "Urspruengliche Pruefung"), calibration.value("checkId").toString());
+            detail += field(text("Pressure at full scale", "Schalldruck bei Vollaussteuerung"),
+                number(calibration.value("pascalsPerFullScale"), 6) + " Pa");
+            QJsonValue originalCheckTime;
+            for (const auto &entry : point.value("checks").toArray())
+                if (entry.toObject().value("id") == calibration.value("checkId"))
+                    originalCheckTime = entry.toObject().value("observation").toObject().value("observedUtc");
+            detail += field(text("Based on check from", "Grundlage: Prüfung vom"), stamp(originalCheckTime));
             detail += field("SHA-256", calibration.value("capturedDigest").toString());
         }
-        detail += "<h3>" + escaped(text("Calibrator checks", "Kalibrator-Funktionspruefungen")) + "</h3>";
+        detail += "<h3>" + escaped(text("Calibrator checks", "Kalibrator-Funktionsprüfungen")) + "</h3>";
         detail += "<p class=\"notice\">" + escaped(checkStatus) + "</p>";
         if (!checks.isEmpty())
             detail += table({text("Phase", "Phase"), text("Observation time", "Beobachtungszeit"),
@@ -372,12 +459,16 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             QString ruleRows;
             for (const auto &ruleValue : result.value("rules").toArray()) {
                 const auto rule = ruleValue.toObject();
-                ruleRows += row({metricName(rule.value("metric").toString()), number(rule.value("observedDb")),
+                ruleRows += row({metricName(rule.value("metric").toString()),
+                    (rule.value("lowerBound").toBool() && finiteLevel(rule.value("observedDb")) ? QString::fromUtf8("≥ ") : QString()) +
+                        number(rule.value("observedDb")),
                     number(rule.value("limitDb")), rule.value("unit").toString("dB"),
                     status(rule.value("status").toString())});
                 if (!rule.value("reason").toString().isEmpty())
-                    ruleRows += "<tr><td colspan=\"5\">" + escaped(rule.value("reason").toString()) + "</td></tr>";
+                    ruleRows += "<tr><td colspan=\"5\">" + escaped(reasonText(rule.value("reason").toString())) + "</td></tr>";
             }
+            if (!result.value("reason").toString().isEmpty())
+                detail += "<p class=\"notice\">" + escaped(reasonText(result.value("reason").toString())) + "</p>";
             if (!ruleRows.isEmpty())
                 detail += table({text("Profile metric", "Profil-Messwert"), text("Observed max.", "Beobachtetes Max."),
                     text("Limit", "Grenze"), text("Unit", "Einheit"), text("Result", "Ergebnis")}, ruleRows);
@@ -388,19 +479,19 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                 row({"Leq dB(C)", number(data.value("leqCDb"))}) +
                 row({"Leq dB(Z)", number(data.value("leqZDb"))}) +
                 row({"LAFmax dB(A)", number(data.value("fastMaximumADb"))}) +
-                row({text("C-weighted parabolic peak estimate", "C-bewertete parabolische Peak-Schaetzung"),
+                row({text("C-weighted parabolic peak estimate", "C-bewertete parabolische Peak-Schätzung"),
                      number(data.value("lcpeakInterpolatedEstimateDb"))}));
             detail += "<p class=\"muted\">" + escaped(text(
                 "The interpolated C peak is an estimate, not a certified true-peak instrument result. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.",
-                "Der interpolierte C-Peak ist eine Schaetzung, kein zertifiziertes True-Peak-Geraeteergebnis. Teilintervalle vergleichen nur beobachtete Samples; unbeobachtete Exposition oder angenommene Stille gehen nicht ein.")) + "</p>";
-            detail += "<h3>" + escaped(text("Recording quality", "Aufzeichnungsqualitaet")) + "</h3>";
+                "Der interpolierte C-Peak ist eine Schätzung, kein zertifiziertes True-Peak-Geräteergebnis. Teilintervalle vergleichen nur beobachtete Samples; unbeobachtete Exposition oder angenommene Stille gehen nicht ein.")) + "</p>";
+            detail += "<h3>" + escaped(text("Recording quality", "Aufzeichnungsqualität")) + "</h3>";
             detail += table({text("Recorded duration", "Aufgezeichnete Dauer"), text("Missing samples", "Fehlende Samples"),
-                text("Clipped samples", "Uebersteuerte Samples"), text("Invalid samples", "Ungueltige Samples"),
+                text("Clipped samples", "Übersteuerte Samples"), text("Invalid samples", "Ungültige Samples"),
                 text("Clock-uncertain intervals", "Zeitunsichere Intervalle")},
-                row({number(data.value("durationSeconds")) + " s", number(data.value("missingSamples")),
+                row({withUnit(data.value("durationSeconds"), " s"), number(data.value("missingSamples")),
                     number(data.value("clippedSamples")), number(data.value("invalidSamples")), number(data.value("uncertainIntervals"))}));
             detail += field(text("Sample rate / pressure scale", "Abtastrate / Druckskalierung"),
-                number(data.value("sampleRate"), 0) + " Hz | " + number(data.value("pascalsPerFullScale"), 6) + " Pa / full scale");
+                withUnit(data.value("sampleRate"), " Hz", 0) + " | " + withUnit(data.value("pascalsPerFullScale"), text(" Pa at full scale", " Pa bei Vollaussteuerung"), 6));
             if (!evidence.value("workerError").toString().isEmpty())
                 detail += field(text("Capture error", "Erfassungsfehler"), evidence.value("workerError").toString());
             detail += "<h2 class=\"page-start\">" + escaped(text("Level history", "Pegelverlauf") + " / " + name) + "</h2>";
@@ -410,32 +501,37 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             if (!timeline.value("available").toBool() || timelineRows.isEmpty()) {
                 detail += "<p class=\"notice\">" + escaped(text(
                     "Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.",
-                    "Detaillierter Zeitverlauf nicht verfuegbar. Fuer das Diagramm werden die Originalarchive benoetigt; die eingefrorenen Gesamtergebnisse oben bleiben erhalten.")) + "</p>";
+                    "Detaillierter Zeitverlauf nicht verfügbar. Für das Diagramm werden die Originalarchive benötigt; die eingefrorenen Gesamtergebnisse oben bleiben erhalten.")) + "</p>";
             } else {
                 const auto chart = trendImage(timelineRows, correctionA, correctionC, german, error);
+                bool clippedHistory = false;
+                for (const auto &value : timelineRows)
+                    clippedHistory |= clippedRow(value.toObject());
                 const auto legend = "<p><font color=\"#24658a\">LAeq</font> &nbsp; <font color=\"#637b38\">LCeq</font> &nbsp; <font color=\"#a74c37\">" +
-                    escaped(text("LC peak estimate", "LC-Peak-Schaetzung")) + "</font></p>";
+                    escaped(text("LC peak estimate", "LC-Peak-Schätzung")) + "</font>" + (clippedHistory ? " &nbsp; <font color=\"#b0503a\">" +
+                    escaped(text("Shaded: input clipped, levels are lower bounds", "Hinterlegt: Eingang übersteuert, Pegel sind Untergrenzen")) +
+                    "</font>" : QString()) + "</p>";
                 if (overviewChart.isEmpty() && !chart.isEmpty()) {
-                    overviewChart = "<h3>" + escaped(text("Level overview / ", "Pegelueberblick / ") + name) +
+                    overviewChart = "<h3>" + escaped(text("Level overview / ", "Pegelüberblick / ") + name) +
                         "</h3>" + chart + legend +
                         "<p class=\"muted\">" + escaped(audience ?
                             text("Audience reference levels. Corrections A / C: ", "Publikums-Referenzpegel. Korrekturen A / C: ") +
                                 number(correctionA) + " / " + number(correctionC) + " dB." :
                             text("Microphone levels, without location corrections.", "Mikrofonpegel ohne Ortskorrekturen.")) + " " +
                         escaped(text("Overview bins, not assessment windows. Details and input gaps follow.",
-                                     "Uebersichtsintervalle, keine Bewertungsintervalle. Details und Eingangsluecken folgen.")) + "</p>";
+                                     "Übersichtsintervalle, keine Bewertungsintervalle. Details und Eingangslücken folgen.")) + "</p>";
                 } else if (!chart.isEmpty()) {
                     detail += chart + legend;
                 } else {
                     detail += "<p>" + escaped(text(
                         "No finite levels to plot; silence and unavailable values are listed below.",
-                        "Keine endlichen Pegel fuer ein Diagramm; Stille und fehlende Werte stehen in der Tabelle.")) + "</p>";
+                        "Keine endlichen Pegel für ein Diagramm; Stille und fehlende Werte stehen in der Tabelle.")) + "</p>";
                 }
                 detail += "<p class=\"muted\">" + escaped(text(
-                    "Energy-weighted overview bins of at least ", "Energiegemittelte Uebersichtsintervalle von mindestens ") +
+                    "Energy-weighted overview bins of at least ", "Energiegemittelte Übersichtsintervalle von mindestens ") +
                     number(timeline.value("bucketSeconds"), 0) + text(
                     " s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile's assessment windows.",
-                    " s; ganze Archivintervalle bleiben erhalten. Luecken und ungueltige Daten werden nicht interpoliert. Dies sind nicht die Bewertungsintervalle des Profils.")) + "</p>";
+                    " s; ganze Archivintervalle bleiben erhalten. Lücken und ungültige Daten werden nicht interpoliert. Dies sind nicht die Bewertungsintervalle des Profils.")) + "</p>";
                 detail += field(text("Displayed location", "Dargestellter Ort"), audience ?
                     text("Audience references, with declared A/C corrections", "Publikumsorte mit deklarierten A-/C-Korrekturen") :
                     text("Microphone, no location correction", "Mikrofon, ohne Ortskorrektur"));
@@ -443,18 +539,41 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                 for (const auto &value : timelineRows) {
                     const auto entry = value.toObject();
                     const auto corrected = [&](const char *key, double correction) {
-                        if (!entry.value("inputClean").toBool())
-                            return text("unavailable", "nicht verfuegbar");
                         const auto level = entry.value(key);
-                        return finiteLevel(level) ? number(level.toDouble() + correction) : number(level);
+                        if (!finiteLevel(level))
+                            return number(level);
+                        return (clippedRow(entry) ? QString::fromUtf8("≥ ") : QString()) + number(level.toDouble() + correction);
                     };
                     historyRows += row({number(entry.value("startSeconds")) + " - " + number(entry.value("endSeconds")),
                         corrected("leqADb", correctionA), corrected("leqCDb", correctionC),
                         corrected("lcpeakInterpolatedEstimateDb", correctionC),
-                        entry.value("inputClean").toBool() ? text("Recorded", "Aufgezeichnet") : text("Input problem", "Eingangsfehler")});
+                        entry.value("inputClean").toBool() ? text("Recorded", "Aufgezeichnet") :
+                            clippedRow(entry) ? text("Clipped, lower bound", "Übersteuert, Untergrenze") :
+                            text("Input problem", "Eingangsfehler")});
                 }
                 detail += table({text("Seconds since start", "Sekunden seit Beginn"), "LAeq dB(A)", "LCeq dB(C)",
-                    text("LC peak est. dB(C)", "LC-Peak geschaetzt dB(C)"), text("Input", "Eingang")}, historyRows);
+                    text("LC peak est. dB(C)", "LC-Peak geschätzt dB(C)"), text("Input", "Eingang")}, historyRows);
+                QString clippingRows;
+                const auto clock = [](double seconds) {
+                    const auto whole = qint64(std::floor(std::max(0.0, seconds)));
+                    const auto rest = QString(":%1").arg(whole % 60, 2, 10, QChar('0'));
+                    return whole >= 3600 ? QString("%1:%2").arg(whole / 3600).arg(whole / 60 % 60, 2, 10, QChar('0')) + rest :
+                                           QString::number(whole / 60) + rest;
+                };
+                for (const auto &value : timeline.value("clipping").toArray()) {
+                    const auto event = value.toObject();
+                    clippingRows += row({clock(event.value("startSeconds").toDouble()) + " - " +
+                                             clock(event.value("endSeconds").toDouble()),
+                                         event.value("clippedSamples").toString()});
+                }
+                if (!clippingRows.isEmpty()) {
+                    detail += "<h3>" + escaped(text("Overloads", "Übersteuerungen")) + "</h3>";
+                    detail += "<p class=\"notice\">" + escaped(text(
+                        "The input clipped at these times. Levels that include them are lower bounds.",
+                        "Der Eingang war zu diesen Zeiten übersteuert. Pegel, die sie enthalten, sind Untergrenzen.")) + "</p>";
+                    detail += table({text("Time since start", "Zeit seit Beginn"),
+                                     text("Clipped samples", "Übersteuerte Samples")}, clippingRows);
+                }
             }
             QString windows;
             for (const auto &value : data.value("halfHourLeqA").toArray()) {
@@ -467,7 +586,7 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                     sampleRate > 0 ? number(recordedSamples / sampleRate) + " / " +
                         number(expectedSamples / sampleRate) + " s" : number(QJsonValue()),
                     window.value("complete").toBool() ?
-                        text("Complete", "Vollstaendig") :
+                        text("Complete", "Vollständig") :
                         text("Partial or uncertain interval", "Teilintervall oder unsichere Daten")});
             }
             if (!windows.isEmpty()) {
@@ -482,29 +601,28 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     const auto outcome = recorded ? status(assessment.value("status").toString()) :
         session.value("state") == "cancelled" ? text("Cancelled / no recording", "Abgebrochen / keine Aufzeichnung") :
         text("Preparation / no recording", "Vorbereitung / keine Aufzeichnung");
-    QString summary = "<h2>" + escaped(text("Measurement overview", "Messuebersicht")) + "</h2>" +
+    QString summary = "<h2>" + escaped(text("Measurement overview", "Messübersicht")) + "</h2>" +
         table({text("Point", "Messpunkt"), text("Sample duration", "Sampledauer"),
-            text("Recorded values / limits", "Messwerte / Grenzen"), text("Checks", "Pruefungen")}, summaryRows);
+            text("Recorded values / limits", "Messwerte / Grenzen"), text("Checks", "Prüfungen")}, summaryRows);
     summary += "<p class=\"notice\">" + escaped(text(
         "Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.",
-        "Ergebnisse gelten nur fuer die aufgezeichneten Daten und deklarierten Messorte. Pruefungen dokumentieren erfasste oder extern angegebene Beobachtungen; fehlende Pruefungen bleiben fehlend, eine Akzeptanz erfolgt nicht automatisch.")) + "</p>";
+        "Ergebnisse gelten nur für die aufgezeichneten Daten und deklarierten Messorte. Prüfungen dokumentieren erfasste oder extern angegebene Beobachtungen; fehlende Prüfungen bleiben fehlend, eine Akzeptanz erfolgt nicht automatisch.")) + "</p>";
     summary += overviewChart;
-    QString procedure = field(text("Scope", "Geltungsbereich"), profile.value("scope").toString()) +
-        field(text("Basis / source", "Grundlage / Quelle"), profile.value("basis").toString() + "\n" + profile.value("source").toString());
+    QString procedure = field(text("Scope", "Geltungsbereich"), profileText("scope").toString()) +
+        field(text("Basis / source", "Grundlage / Quelle"), profileText("basis").toString() + "\n" + profile.value("source").toString());
     if (audience) {
-        procedure += field(text("Legal status", "Rechtsstatus"), profile.value("legalStatus").toString());
-        for (const auto &instruction : profile.value("instructions").toArray())
+        procedure += field(text("Legal status", "Rechtsstatus"), profileText("legalStatus").toString());
+        for (const auto &instruction : profileText("instructions").toArray())
             procedure += "<p>" + escaped(instruction.toString()) + "</p>";
     }
     QString integrity = field(text("Report ID", "Berichts-ID"), snapshot.value("reportId").toString()) +
         field(text("Exported", "Exportiert"), stamp(snapshot.value("createdUtc"))) +
-        field(text("Session ID", "Session-ID"), session.value("id").toString()) +
         field("Snapshot SHA-256", QString::fromLatin1(snapshotDigest)) +
         field(text("Software / version", "Software / Version"), snapshot.value("software").toObject().value("name").toString() +
             " / " + snapshot.value("software").toObject().value("version").toString()) +
         "<p>" + escaped(text(
             "The complete source configuration, numerical evidence, check history and event journal are retained in snapshot.json, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.",
-            "Vollstaendige Quellenkonfiguration, numerische Nachweise, Pruefhistorie und Ereignisjournal stehen in snapshot.json, nicht als JSON-Rohtext im PDF. manifest.json bindet PDF und Snapshot per SHA-256. Pruefsummen sind keine digitale Signatur. Originalarchive und Audio sind nicht enthalten.")) + "</p>";
+            "Vollständige Quellenkonfiguration, numerische Nachweise, Prüfhistorie und Ereignisjournal stehen in snapshot.json, nicht als JSON-Rohtext im PDF. manifest.json bindet PDF und Snapshot per SHA-256. Prüfsummen sind keine digitale Signatur. Originalarchive und Audio sind nicht enthalten.")) + "</p>";
     html = render(source, {{"title", escaped(recorded ? text("Sound-level report", "Pegelprotokoll") :
         text("Measurement preparation", "Messvorbereitung"))}, {"outcome", escaped(outcome)}, {"metadata", metadata},
         {"summary", summary}, {"points", pointSections}, {"procedure", procedure},

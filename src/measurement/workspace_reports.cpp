@@ -60,6 +60,33 @@ QVariantMap Workspace::recordingTimeline(const QString &sessionId, const QString
     return {{"intervals", intervals.toVariantList()}, {"error", QString()}};
 }
 
+QVariantMap Workspace::clippingEvents(const QString &sessionId, const QString &pointId)
+{
+    clearError();
+    const auto session = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
+        return entry.toMap().value("id").toString() == sessionId;
+    });
+    const auto state = session == m_sessions.cend() ? QString() : session->toMap().value("state").toString();
+    if (!m_ready || (state != "recording-requested" && state != "recorded") ||
+        QUuid(pointId).isNull() || QUuid(pointId).toString(QUuid::WithoutBraces) != pointId) {
+        fail(tr("Select a recorded measurement point."));
+        return {{"error", m_lastError}};
+    }
+    const auto root = state == "recorded" ?
+        session->toMap().value("recordingEvidence").toMap().value("directory").toString() :
+        QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + sessionId);
+    const auto directory = QDir(root).filePath(pointId);
+    QJsonArray events;
+    QString error;
+    if (state == "recording-requested" && !QFileInfo::exists(directory))
+        return {{"events", QVariantList()}, {"error", QString()}};
+    if (!TimeSeriesArchive::clippingEvents(directory, events, error)) {
+        fail(tr("Cannot read the clipping events: %1").arg(error));
+        return {{"error", m_lastError}};
+    }
+    return {{"events", events.toVariantList()}, {"error", QString()}};
+}
+
 bool Workspace::preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,
                                           bool recorded)
 {
@@ -145,6 +172,10 @@ bool Workspace::preparationReportSnapshot(const QString &sessionId, const QStrin
                 QString error;
                 if (!archive.reportTimeline(timeline, error))
                     return fail(tr("Cannot calculate the report timeline: %1").arg(error));
+                QJsonArray clipping;
+                if (!TimeSeriesArchive::clippingEvents(path, clipping, error))
+                    return fail(tr("Cannot read the clipping events: %1").arg(error));
+                timeline["clipping"] = clipping;
                 timeline["id"] = id;
                 timeline["available"] = true;
                 timelines.append(timeline);

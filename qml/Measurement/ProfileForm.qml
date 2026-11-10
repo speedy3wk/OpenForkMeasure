@@ -173,6 +173,7 @@ ColumnLayout {
             id: removeButton
             visible: limit.removable
             text: "\u2212"
+            Accessible.name: qsTr("Remove limit")
             onClicked: limit.removeRequested()
         }
     }

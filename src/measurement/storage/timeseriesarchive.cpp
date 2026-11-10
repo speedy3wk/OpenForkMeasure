@@ -663,7 +663,7 @@ struct TimelineBucket
         }
         const bool missing = gap || start != end || (interval.quality & EnergyInterval::GapBefore);
         hasGap |= missing;
-        clean &= interval.invalidSampleCount == 0 && interval.clippedSampleCount == 0 &&
+        clean &= interval.invalidSampleCount == 0 &&
             !missing && !(interval.quality & EnergyInterval::DeviceDiscontinuity);
         utcValid &= interval.utcStartMs > 0 && !(interval.quality & EnergyInterval::ClockUncertain);
         aValid &= interval.a.available;
@@ -697,7 +697,7 @@ struct TimelineBucket
             {"startUtc", utcValid && utc > 0 ?
                 QJsonValue(QDateTime::fromMSecsSinceEpoch(utc, QTimeZone::UTC).toString(Qt::ISODateWithMs)) :
                 QJsonValue(QJsonValue::Null)},
-            {"inputClean", clean}, {"clockKnown", utcValid},
+            {"inputClean", clean && clipped == 0}, {"clockKnown", utcValid},
             {"gapBefore", gapBefore}, {"hasGap", hasGap}, {"quality", int(quality)},
             {"invalidSamples", QString::number(invalid)}, {"clippedSamples", QString::number(clipped)},
             {"aAvailable", aValid}, {"cAvailable", cValid},
@@ -875,7 +875,8 @@ struct TimeSeriesArchive::ProfileState
             const bool timingBad = intervalHasUncertainClock(
                 interval, previousInterval ? &*previousInterval : nullptr, format.sampleRate);
             const auto bad = [&](bool c) {
-                return timingBad || interval.invalidSampleCount || interval.clippedSampleCount ||
+                // Clipped intervals stay in the windows; assessments mark their levels as lower bounds.
+                return timingBad || interval.invalidSampleCount ||
                        !(c ? interval.c.available : interval.a.available);
             };
             const quint64 end = interval.firstSample + interval.sampleCount;
@@ -1372,6 +1373,59 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
     for (const auto &bucket : buckets)
         if (bucket.count)
             rows.append(bucket.row(initial.format));
+    return true;
+}
+
+bool TimeSeriesArchive::clippingEvents(const QString &directory, QJsonArray &events, QString &error)
+{
+    events = {};
+    error.clear();
+    const QDir dir(directory);
+    if (directory.isEmpty() || !dir.exists()) {
+        error = QStringLiteral("The time-series directory does not exist.");
+        return false;
+    }
+    struct Occurrence {
+        quint64 first = 0, end = 0, clipped = 0;
+        qint64 utcStartMs = 0;
+    };
+    std::optional<Occurrence> open;
+    quint32 sampleRate = 0;
+    const auto close = [&]() {
+        if (!open)
+            return;
+        events.append(QJsonObject{
+            {"startSeconds", double(open->first) / sampleRate}, {"endSeconds", double(open->end) / sampleRate},
+            {"startFrame", QString::number(open->first)}, {"clippedSamples", QString::number(open->clipped)},
+            {"startUtc", open->utcStartMs > 0 ? QJsonValue(QDateTime::fromMSecsSinceEpoch(
+                open->utcStartMs, QTimeZone::UTC).toString(Qt::ISODateWithMs)) : QJsonValue(QJsonValue::Null)}});
+        open.reset();
+    };
+    const auto files = dir.entryInfoList({"*.ofmts"}, QDir::Files | QDir::Hidden, QDir::Name);
+    for (qsizetype sequence = 0; sequence < files.size(); ++sequence) {
+        const auto &file = files.at(sequence);
+        TimeSeriesChunk chunk;
+        if (file.isSymLink() || file.fileName() != chunkName(quint64(sequence)) ||
+            !readChunk(file.absoluteFilePath(), chunk, error)) {
+            if (error.isEmpty())
+                error = QStringLiteral("Unexpected, missing or linked time-series chunk: %1").arg(file.fileName());
+            return false;
+        }
+        sampleRate = chunk.format.sampleRate;
+        for (const auto &interval : chunk.intervals) {
+            if (!interval.clippedSampleCount)
+                continue;
+            const auto end = interval.firstSample + interval.sampleCount;
+            if (open && interval.firstSample <= open->end + sampleRate) {
+                open->end = end;
+                open->clipped += interval.clippedSampleCount;
+                continue;
+            }
+            close();
+            open = Occurrence{interval.firstSample, end, interval.clippedSampleCount, interval.utcStartMs};
+        }
+    }
+    close();
     return true;
 }
 

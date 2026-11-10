@@ -83,19 +83,40 @@ QJsonValue jsonLevel(double value)
     return std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(value);
 }
 
+const QString clippedLowerBound = QStringLiteral(
+    "The input clipped, so this level is a lower bound and compliance cannot be confirmed.");
+const QString clippedOverLimit = QStringLiteral(
+    "The input clipped. The true level is at least this high and already exceeds the limit.");
+
+bool sampleCount(const QJsonValue &value)
+{
+    if (!value.isString())
+        return false;
+    bool ok = false;
+    value.toString().toULongLong(&ok);
+    return ok;
+}
+
+// Clipping is not an evidence problem: the measured energy and peaks remain valid lower bounds.
 QString evidenceProblem(const QJsonObject &point)
 {
     if (!point.value("inputComplete").isBool() || !point.value("inputComplete").toBool())
-        return "Incomplete or unknown input coverage.";
+        return "The recording does not cover the whole input.";
     const auto duration = point.value("durationSeconds");
     if (!duration.isDouble() || !std::isfinite(duration.toDouble()) || duration.toDouble() <= 0)
-        return "A positive finite actual sample duration is required.";
-    for (const auto *key : {"clippedSamples", "invalidSamples", "missingSamples"}) {
-        const auto value = point.value(key);
-        if (!value.isString() || value.toString() != "0")
-            return QString("Nonzero, invalid or unknown %1; evidence is not assessable.").arg(key);
-    }
+        return "The recording has no usable duration.";
+    if (!sampleCount(point.value("clippedSamples")))
+        return "The clipping count of the input is unknown.";
+    if (point.value("invalidSamples") != QJsonValue("0"))
+        return "The input delivered invalid samples.";
+    if (point.value("missingSamples") != QJsonValue("0"))
+        return "Parts of the input signal are missing.";
     return {};
+}
+
+bool clipped(const QJsonObject &point)
+{
+    return point.value("clippedSamples") != QJsonValue("0");
 }
 
 QJsonObject measuredMetrics(const QJsonObject &point, bool usable)
@@ -175,6 +196,7 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
     for (const auto &entry : points) {
         const auto point = entry.toObject();
         const auto problem = evidenceProblem(point);
+        const bool lowerBound = problem.isEmpty() && clipped(point);
         const auto corrections = point.value("audienceLocation").toObject();
         QJsonArray comparisons;
         bool pointUnknown = !problem.isEmpty();
@@ -199,10 +221,13 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
                 reason = locationProblem;
             if (reason.isEmpty() && windowMetric &&
                 (!window.value("valid").toBool() || !window.value("complete").toBool()))
-                reason = "The current clock-aligned window is incomplete or uncertain.";
+                reason = window.value("valid").toBool() ? "The 30-minute window is not complete yet." :
+                    "The 30-minute window has uncertain timing or input.";
             if (reason.isEmpty() && !level(observed, value))
                 reason = "Waiting for valid measured levels.";
             rule["observedDb"] = QJsonValue::Null;
+            if (lowerBound)
+                rule["lowerBound"] = true;
             rule["currentDb"] = QJsonValue::Null;
             rule["correctionDb"] = correctionValue;
             rule["status"] = "not-assessable";
@@ -217,7 +242,16 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
                 const auto exceeded = exceedsLimit(value, rule.value("limitDb").toDouble(),
                                                    rule.value("comparison").toString());
                 if (!exceeded) {
-                    reason = "The threshold comparison is invalid.";
+                    reason = "The limit comparison is invalid.";
+                } else if (lowerBound) {
+                    rule["observedDb"] = jsonLevel(value);
+                    if (*exceeded) {
+                        rule["status"] = "over-limit";
+                        rule["reason"] = clippedOverLimit;
+                        pointOver = true;
+                    } else {
+                        reason = clippedLowerBound;
+                    }
                 } else {
                     rule["observedDb"] = jsonLevel(value);
                     const bool nearLimit = rule.value("warningDb").isDouble() &&
@@ -239,7 +273,7 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
                     if (exceeded && *exceeded) {
                         rule["observedDb"] = jsonLevel(completedDb);
                         rule["status"] = "over-limit";
-                        rule["reason"] = "An earlier complete interval exceeded the limit. " + reason;
+                        rule["reason"] = "An earlier complete 30-minute window exceeded the limit. " + reason;
                         pointOver = true;
                     }
                 }
@@ -255,8 +289,9 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
             {"status", pointOver ? "over-limit" : pointUnknown ? "not-assessable" :
                        pointWarning ? "warning" : "under-limit"},
             {"rules", comparisons}, {"metrics", measuredMetrics(point, problem.isEmpty())},
-            {"audienceLocation", corrections},
-            {"reason", problem}});
+            {"audienceLocation", corrections}, {"lowerBound", lowerBound},
+            {"reason", !problem.isEmpty() ? problem : lowerBound ?
+                QStringLiteral("The input clipped. Levels are lower bounds; compliance cannot be confirmed.") : QString()}});
         unknown |= pointUnknown;
         over |= pointOver;
         warning |= pointWarning;
@@ -485,12 +520,11 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
             reason = "This metric is unavailable in the current live view.";
         else if (!observation &&
                  (point.value("levelsValid") == QJsonValue(false) ||
-                  point.value("clippedSamples").toString() != "0" ||
                   point.value("invalidSamples").toString() != "0" ||
                   point.value("droppedFrames").toString() != "0"))
-            reason = "Input quality is incomplete or uncertain.";
+            reason = "The input dropped or delivered invalid samples.";
         else if (!window.isEmpty() && !window.value("valid").toBool())
-            reason = "The measurement window has incomplete or uncertain input.";
+            reason = "The measurement window has uncertain timing or input.";
         else if (!level(reading, value))
             reason = "This metric is unavailable in the current live view.";
         else if (!curve.isEmpty() && (!correction.isDouble() || !std::isfinite(correction.toDouble())))
@@ -501,6 +535,9 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
         rule["correctionDb"] = curve.isEmpty() ? QJsonValue(0) :
             correction.isDouble() ? correction : QJsonValue(QJsonValue::Null);
         rule["status"] = "not-assessable";
+        const bool lowerBound = !observation && clipped(point);
+        if (lowerBound)
+            rule["lowerBound"] = true;
         if (!rule.contains("label"))
             rule["label"] = observation && (metric == "leqADb" || metric == "shortLeqADb") ?
                 QStringLiteral("LAeq 1 min") :
@@ -516,11 +553,13 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
                 exceedsLimit(value, rule.value("limitDb").toDouble(), rule.value("comparison").toString()) :
                 std::nullopt;
             if (!exceeded) {
-                reason = "The threshold comparison is invalid.";
+                reason = "The limit comparison is invalid.";
             } else {
                 rule["currentDb"] = jsonLevel(value);
                 rule["observedDb"] = jsonLevel(value);
-                rule["status"] = *exceeded ? "over-limit" : "under-limit";
+                rule["status"] = *exceeded ? "over-limit" : lowerBound ? "not-assessable" : "under-limit";
+                if (lowerBound)
+                    reason = *exceeded ? clippedOverLimit : clippedLowerBound;
             }
         }
         if (!reason.isEmpty())
@@ -528,6 +567,34 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
         result.append(rule);
     }
     return result;
+}
+
+QJsonObject measurementRange(const QJsonObject &profile, const QJsonObject &location,
+                             double pascalsPerFullScale)
+{
+    if (!std::isfinite(pascalsPerFullScale) || pascalsPerFullScale <= 0)
+        return {};
+    const double clipDb = 20.0 * std::log10(pascalsPerFullScale / 20e-6);
+    QJsonArray shortfalls;
+    for (const auto &entry : profile.value("assessmentRules").toArray()) {
+        const auto rule = entry.toObject();
+        const auto metric = rule.value("metric").toString();
+        const auto *descriptor = metricDescriptor(metric);
+        if (!descriptor || !rule.value("limitDb").isDouble())
+            continue;
+        const bool peak = metric.contains("Peak", Qt::CaseInsensitive);
+        const auto curve = rule.contains("correction") ? rule.value("correction").toString() :
+            QString::fromLatin1(descriptor->correction);
+        const auto correction = curve.isEmpty() ? QJsonValue(0) : locationCorrectionDb(location, curve);
+        const double requiredDb = rule.value("limitDb").toDouble() - correction.toDouble();
+        const double availableDb = peak ? clipDb : clipDb - 3.0;
+        if (availableDb < requiredDb)
+            shortfalls.append(QJsonObject{
+                {"label", rule.contains("label") ? rule.value("label").toString() : QString::fromLatin1(descriptor->label)},
+                {"unit", QString::fromLatin1(descriptor->unit)}, {"limitDb", rule.value("limitDb")},
+                {"requiredDb", requiredDb}, {"availableDb", availableDb}});
+    }
+    return {{"clipLevelDb", clipDb}, {"sufficient", shortfalls.isEmpty()}, {"shortfalls", shortfalls}};
 }
 
 QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
@@ -543,6 +610,7 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
     for (const auto &entry : points) {
         const auto point = entry.toObject();
         const auto evidence = evidenceProblem(point);
+        const bool lowerBound = evidence.isEmpty() && clipped(point);
         auto values = measuredMetrics(point, entry.isObject() && evidence.isEmpty());
         const auto location = point.value("audienceLocation").toObject();
         QString correctionProblem;
@@ -591,6 +659,8 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
                 comparison["coverageNote"] = "Partial windows are reference-only; limits require complete valid windows.";
             }
             comparison.insert("status", "not-assessable");
+            if (lowerBound)
+                comparison["lowerBound"] = true;
             QString reason = !problem.isEmpty() ? problem : !evidence.isEmpty() ? evidence : correctionProblem;
             if (reason.isEmpty() && metric == "shortLeqADb") {
                 const auto minutes = point.value("shortLeqWindowMinutes");
@@ -610,18 +680,25 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
             double value;
             if (reason.isEmpty() && windowMetric &&
                 (!window.value("valid").toBool() || !window.value("complete").toBool()))
-                reason = "The current clock-aligned window is incomplete or uncertain.";
+                reason = window.value("valid").toBool() ? "The 30-minute window is not complete yet." :
+                    "The 30-minute window has uncertain timing or input.";
             if (reason.isEmpty() && !level(observed, value))
-                reason = "Required metric is unavailable or invalid.";
+                reason = "This value is unavailable for the recording.";
             if (reason.isEmpty()) {
                 const auto exceeded = exceedsLimit(value, comparison.value("limitDb").toDouble(),
                                                     comparison.value("comparison").toString());
                 if (!exceeded) {
-                    reason = "The threshold comparison is invalid.";
+                    reason = "The limit comparison is invalid.";
                 } else {
                     comparison["observedDb"] = observed;
-                    comparison.insert("status", *exceeded ? "over-limit" : "under-limit");
-                    pointOver |= *exceeded;
+                    if (lowerBound && !*exceeded) {
+                        reason = clippedLowerBound;
+                    } else {
+                        comparison.insert("status", *exceeded ? "over-limit" : "under-limit");
+                        if (lowerBound)
+                            comparison.insert("reason", clippedOverLimit);
+                        pointOver |= *exceeded;
+                    }
                 }
             }
             if (!reason.isEmpty()) {
@@ -636,7 +713,7 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
                     if (exceeded && *exceeded) {
                         comparison["observedDb"] = jsonLevel(completeDb);
                         comparison["status"] = "over-limit";
-                        comparison["reason"] = "An earlier complete interval exceeded the limit. " + reason;
+                        comparison["reason"] = "An earlier complete 30-minute window exceeded the limit. " + reason;
                         pointOver = true;
                     }
                 }
@@ -647,11 +724,12 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
         anyOver |= pointOver;
         const QString status = pointUnknown ? "not-assessable" : pointOver ? "over-limit" : "under-limit";
         const QString pointReason = !problem.isEmpty() ? problem : !evidence.isEmpty() ? evidence
-            : pointUnknown ? "One or more required metrics are unavailable or invalid." : "";
+            : lowerBound ? QStringLiteral("The input clipped. Levels are lower bounds; compliance cannot be confirmed.")
+            : pointUnknown ? QStringLiteral("One or more values are unavailable for the recording.") : QString();
         results.append(QJsonObject{{"id", point.value("id")}, {"status", status},
                                    {"reason", pointReason},
                                    {"durationSeconds", point.value("durationSeconds")},
-                                   {"inputComplete", point.value("inputComplete")},
+                                   {"inputComplete", point.value("inputComplete")}, {"lowerBound", lowerBound},
                                    {"clippedSamples", point.value("clippedSamples")},
                                    {"invalidSamples", point.value("invalidSamples")},
                                    {"missingSamples", point.value("missingSamples")},

@@ -1,5 +1,6 @@
 #include <QtTest>
 
+#include "math/calibration.h"
 #include "measurement/assessment.h"
 
 #include <limits>
@@ -127,7 +128,43 @@ private slots:
         QCOMPARE(preview.value("status").toString(), "under-limit");
         observation["clippedSamples"] = "1";
         preview = Assessment::previewRules(definition, observation, true).first().toObject();
-        QVERIFY(preview.value("currentDb").isNull());
+        QCOMPARE(preview.value("currentDb").toDouble(), 80.0);
+        QVERIFY(preview.value("lowerBound").toBool());
+        QCOMPARE(preview.value("status").toString(), "not-assessable");
+        QVERIFY(!preview.value("reason").toString().isEmpty());
+    }
+    void clippedLevelsAreLowerBounds()
+    {
+        auto p = point();
+        p["clippedSamples"] = "2350";
+        const auto below = Assessment::evaluate(custom("leqADb", 85.0), {p});
+        QCOMPARE(below.value("status"), QJsonValue("not-assessable"));
+        QCOMPARE(ruleResult(below).value("observedDb").toDouble(), 80.0);
+        QVERIFY(ruleResult(below).value("lowerBound").toBool());
+        QVERIFY(pointResult(below).value("lowerBound").toBool());
+        QVERIFY(ruleResult(below).value("reason").toString().contains("lower bound"));
+        const auto above = Assessment::evaluate(custom("leqADb", 75.0), {p});
+        QCOMPARE(above.value("status"), QJsonValue("over-limit"));
+        QVERIFY(ruleResult(above).value("lowerBound").toBool());
+        p["clippedSamples"] = "0";
+        QVERIFY(!ruleResult(Assessment::evaluate(custom("leqADb", 85.0), {p})).value("lowerBound").toBool());
+    }
+    void measurementRange()
+    {
+        const auto din = profile("din15905-5-2022");
+        const QJsonObject location{{"correctionADb", 0}, {"correctionCDb", 0}};
+        const auto narrow = Assessment::measurementRange(
+            din, location, math::Calibration::pressureScaleFromGainDb(-26.5));
+        QCOMPARE(qRound(narrow.value("clipLevelDb").toDouble() * 10), 1135);
+        QVERIFY(!narrow.value("sufficient").toBool());
+        bool peak = false;
+        for (const auto &entry : narrow.value("shortfalls").toArray())
+            peak |= entry.toObject().value("requiredDb").toDouble() == 135.0;
+        QVERIFY(peak);
+        const auto wide = Assessment::measurementRange(
+            din, location, math::Calibration::pressureScaleFromGainDb(0.0));
+        QVERIFY(wide.value("sufficient").toBool());
+        QVERIFY(Assessment::measurementRange(din, location, 0.0).isEmpty());
     }
     void catalog();
     void customBoundaries();
@@ -355,7 +392,11 @@ void TestAssessment::audienceMissingDataAndHistory()
     QVERIFY(!Assessment::validateAudienceLocation(invalidLocation).isEmpty());
     p["clippedSamples"] = "1";
     QCOMPARE(Assessment::evaluate(profile("din15905-5-2022"), {p}).value("status"),
+             QJsonValue("over-limit"));
+    p["lcpeakInterpolatedEstimateDb"] = 120;
+    QCOMPARE(Assessment::evaluate(profile("din15905-5-2022"), {p}).value("status"),
              QJsonValue("not-assessable"));
+    p["lcpeakInterpolatedEstimateDb"] = 136;
     p["profileLevels"] = QJsonObject{{"clock30mA", QJsonObject{
         {"valid", false}, {"maximumCompleteDb", 100.0}, {"maximumDb", 100.0}}}};
     const auto history = Assessment::evaluate(profile("din15905-5-2022"), {p});
@@ -547,7 +588,8 @@ void TestAssessment::invalidEvidence_data()
     QTest::newRow("infinite duration") << QString("durationSeconds")
                                      << QJsonValue(std::numeric_limits<double>::infinity());
     for (const auto *key : {"clippedSamples", "invalidSamples", "missingSamples"}) {
-        QTest::newRow(qPrintable(QString(key) + " nonzero")) << QString(key) << QJsonValue("1");
+        if (QString(key) != "clippedSamples")
+            QTest::newRow(qPrintable(QString(key) + " nonzero")) << QString(key) << QJsonValue("1");
         QTest::newRow(qPrintable(QString(key) + " unknown")) << QString(key) << QJsonValue(QJsonValue::Null);
         QTest::newRow(qPrintable(QString(key) + " numeric")) << QString(key) << QJsonValue(0);
         QTest::newRow(qPrintable(QString(key) + " malformed")) << QString(key) << QJsonValue("garbage");

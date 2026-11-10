@@ -289,6 +289,14 @@ int main(int argc, char *argv[])
     QObject::connect(generator.get(), &Generator::channelsChanged, &measurementWorker, signalChanged);
     QObject::connect(generator.get(), &Generator::enabledChanged, &measurementWorker, signalChanged);
     QObject::connect(generator.get(), &Generator::evenPolarityChanged, &measurementWorker, signalChanged);
+    measurementWorkspace.setInputChannelNamer([audioClient](const QString &deviceName, int channel) {
+        for (const auto &device : audioClient->getDeviceList()) {
+            const auto channels = device.inputChannels();
+            if (device.name() == deviceName && channel < channels.size())
+                return channels.at(channel);
+        }
+        return QString();
+    });
     measurementWorkspace.setTestSignalReader([generator, signalRevision]() {
         auto channels = generator->channels().values();
         std::sort(channels.begin(), channels.end());

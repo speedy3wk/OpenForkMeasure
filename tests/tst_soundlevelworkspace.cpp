@@ -423,8 +423,20 @@ private slots:
         QVERIFY(std::abs(location.value("correctionADb").toDouble() - 3.5) < 1e-10);
         QVERIFY(std::abs(location.value("correctionCDb").toDouble() + 2.0) < 1e-10);
         QCOMPARE(source.value("gain"), originalSource.value("gain"));
-        QCOMPARE(workspace.sessions().first().toMap().value("points"), original.value("points"));
+        // The correction updates the same measurement and keeps its calibration pre-check.
+        QCOMPARE(workspace.sessions().size(), 1);
+        QCOMPARE(replacement.value("id"), original.value("id"));
+        QCOMPARE(replacement.value("state"), original.value("state"));
         const auto frozen = replacement.value("points").toList();
+        QCOMPARE(frozen.first().toMap().value("checks"), point.value("checks"));
+        const auto corrected = frozen.first().toMap().value("snapshot").toMap().value("chain").toMap();
+        QCOMPARE(corrected.value("audienceLocation").toMap().value("correctionADb").toDouble(), 3.5);
+        withDatabase(databasePath, [&](QSqlDatabase &db) {
+            QSqlQuery query(db);
+            QVERIFY(query.exec("SELECT COUNT(*) FROM events WHERE kind='location-correction-applied'"));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toInt(), 1);
+        });
         const auto replacementPoint = frozen.first().toMap().value("id").toString();
         QVERIFY(workspace.prepareRecording(replacement.value("id").toString(),
             {{replacementPoint, 200.0}}, 1, true).isEmpty());
@@ -436,7 +448,9 @@ private slots:
         const auto inactive = disabled.value("points").toList().first().toMap().value("snapshot").toMap()
             .value("chain").toMap().value("audienceLocation").toMap();
         QCOMPARE(inactive.value("correctionADb").toDouble(), 0.0);
-        QCOMPARE(workspace.sessions().at(1).toMap().value("points").toList(), frozen);
+        QCOMPARE(disabled.value("id"), original.value("id"));
+        QCOMPARE(workspace.sessions().size(), 1);
+        QCOMPARE(disabled.value("points").toList().first().toMap().value("checks"), point.value("checks"));
     }
 
     void savedProfilesRemainIndependentOfMeasurements()
@@ -1052,18 +1066,35 @@ private slots:
             return;
         }
         QCOMPARE(adjustments, 1);
-        QCOMPARE(workspace.sessions().size(), 2);
-        QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "cancelled");
-        QCOMPARE(workspace.sessions().first().toMap().value("points").toList().first().toMap().value("checks"), originalChecks);
+        QCOMPARE(workspace.sessions().size(), 1);
+        QCOMPARE(replacement.value("id").toString(), sessionId);
+        QCOMPARE(replacement.value("state").toString(), "preparing");
         const auto newPoint = replacement.value("points").toList().first().toMap();
-        QCOMPARE(newPoint.value("checks").toList().size(), 0);
+        QCOMPARE(newPoint.value("id").toString(), pointId);
+        const auto keptChecks = newPoint.value("checks").toList();
+        QCOMPARE(keptChecks.size(), originalChecks.toList().size());
+        for (const auto &check : keptChecks)
+            QVERIFY(check.toMap().value("outdated").toBool());
+        QCOMPARE(newPoint.value("preCheckStatus").toString(), "missing");
+        QVERIFY(workspace.applyCapturedGain(pointId, checkId, true).isEmpty());
+        QCOMPARE(adjustments, 1);
         const auto calibration = newPoint.value("snapshot").toMap().value("chain").toMap().value("acousticCalibration").toMap();
         const auto scale = calibration.value("pascalsPerFullScale").toDouble();
         const auto expectedScale = math::Calibration::referencePressurePa * std::pow(10.0, 94.0 / 20) / double(0.0025f);
         QVERIFY(std::abs(scale - expectedScale) < expectedScale * 1e-12);
         QCOMPARE(calibration.value("checkId").toString(), checkId);
-        const auto newSessionId = replacement.value("id").toString();
-        const auto newPointId = newPoint.value("id").toString();
+        withDatabase(dbPath, [&](QSqlDatabase database) {
+            QSqlQuery query(database);
+            QVERIFY(query.exec("SELECT payload FROM events WHERE kind='acoustic-gain-adjusted'"));
+            QVERIFY(query.next());
+            const auto payload = QJsonDocument::fromJson(query.value(0).toByteArray()).object();
+            QCOMPARE(payload.value("oldGainDb").toDouble(), originalSource.value("gain").toDouble());
+            QCOMPARE(payload.value("newGainDb").toDouble(), currentSource.value("gain").toDouble());
+            QCOMPARE(payload.value("outdatedCheckIds").toArray().size(), keptChecks.size());
+            QVERIFY(!query.next());
+        });
+        const auto newSessionId = sessionId;
+        const auto newPointId = pointId;
         QVERIFY(workspace.prepareRecording(newSessionId, {{newPointId, scale}}, true).isEmpty());
         const auto request = workspace.prepareAcousticCheck(newPointId, "pre", 94, 1, 3);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
@@ -1086,10 +1117,9 @@ private slots:
         QVERIFY(workspace.prepareRecording(newSessionId, {{newPointId, scale * 2}}, true).isEmpty());
         QVERIFY2(!workspace.prepareRecording(newSessionId, {{newPointId, scale}}, true).isEmpty(),
                  qPrintable(workspace.lastError()));
-        QVERIFY(workspace.applyCapturedGain(newPointId, checkId, true).isEmpty());
         Workspace reopened(dbPath);
         QVERIFY(reopened.initialize());
-        QCOMPARE(reopened.sessions().size(), 2);
+        QCOMPARE(reopened.sessions().size(), 1);
     }
 
     void unsupportedInputRatesDoNotFreezeOrImportEvidence()

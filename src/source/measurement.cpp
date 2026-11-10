@@ -411,7 +411,8 @@ QVariantMap Measurement::liveMeasurement() const
             QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs) : QString()},
         {"leqADb", db(a->second.sampleValue("  1 min"))}, {"shortLeqADb", db(a->second.sampleValue("  1 min"))},
         {"fastADb", db(level(Weighting::A, Meter::Fast))}, {"slowADb", db(level(Weighting::A, Meter::Slow))},
-        {"fastCDb", db(level(Weighting::C, Meter::Fast))}, {"shortLeqWindowMinutes", 1},
+        {"fastCDb", db(level(Weighting::C, Meter::Fast))}, {"slowCDb", db(level(Weighting::C, Meter::Slow))},
+        {"shortLeqWindowMinutes", 1},
         {"sampleRate", sampleRate()}, {"timeline", timeline}};
 }
 float Measurement::measurementPeak() const

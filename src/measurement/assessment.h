@@ -41,6 +41,11 @@ bool eventTriggerRules(const QJsonObject &profile, const QJsonObject &location,
                        QVector<EventTriggerRule> &rules, QStringList &unavailable, QString &error);
 QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points);
 QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bool current);
+// Compares the clip level of a pressure scale (Pa at digital full scale) with the
+// microphone levels the profile limits require. Peak rules use the clip level;
+// energy rules use the highest unclipped sine level, 3 dB below it.
+QJsonObject measurementRange(const QJsonObject &profile, const QJsonObject &location,
+                             double pascalsPerFullScale);
 
 } // namespace soundlevel::Assessment
 

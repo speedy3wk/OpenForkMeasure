@@ -34,6 +34,8 @@ ColumnLayout {
             spacing: 12
             ColumnLayout {
                 Layout.fillWidth: true
+                // Wide controls can widen the body column; keep the header readable within the visible sheet.
+                Layout.maximumWidth: body.width
                 Layout.bottomMargin: -4
                 spacing: 4
                 Design.Label {
@@ -41,7 +43,7 @@ ColumnLayout {
                     text: layout.title
                     font.pixelSize: Math.max(17, layout.baseFontSize * 1.15)
                     font.bold: true
-                    wrapMode: Text.WordWrap
+                    wrapMode: Text.Wrap
                     Accessible.role: Accessible.Heading
                 }
                 Design.Label {
@@ -49,7 +51,7 @@ ColumnLayout {
                     visible: text.length > 0
                     text: layout.subtitle
                     color: Design.Theme.secondary
-                    wrapMode: Text.WordWrap
+                    wrapMode: Text.Wrap
                 }
             }
         }

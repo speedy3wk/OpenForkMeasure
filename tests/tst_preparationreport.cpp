@@ -127,25 +127,28 @@ private slots:
                 {"recordingEvidence", QJsonObject{{"startedUtc", "2026-11-03T10:00:00.000Z"},
                     {"endedUtc", "2026-11-03T10:02:00.000Z"}, {"points", QJsonArray{data}}}}}},
             {"reportTimelines", QJsonArray{QJsonObject{{"id", "point-1"}, {"available", true},
-                {"bucketSeconds", 10}, {"rows", rows}}}},
+                {"bucketSeconds", 10}, {"rows", rows}, {"clipping", QJsonArray{QJsonObject{{"startSeconds", 65.0},
+                    {"endSeconds", 66.5}, {"clippedSamples", "37"}}}}}}},
             {"journal", QJsonArray{QJsonObject{{"payload", QJsonObject{{"rawPayload", "Not for PDF"}}}}}}};
         QString html, error;
         QVERIFY2(soundlevel::preparationReportHtml(snapshot, "fixture-sha256", html, error), qPrintable(error));
-        QVERIFY(html.contains(language == "de" ? "GRENZWERT UEBERSCHRITTEN" : "LIMIT EXCEEDED"));
+        QVERIFY(html.contains(language == "de" ? "GRENZWERT ÜBERSCHRITTEN" : "LIMIT EXCEEDED"));
         QVERIFY(html.indexOf("Event summary") < html.indexOf("FOH &lt;literal&gt;"));
-        QVERIFY(html.indexOf(language == "de" ? "Messuebersicht" : "Measurement overview") <
-                html.indexOf(language == "de" ? "Kalibrator-Funktionspruefungen" : "Calibrator checks"));
+        QVERIFY(html.indexOf(language == "de" ? "Messübersicht" : "Measurement overview") <
+                html.indexOf(language == "de" ? "Kalibrator-Funktionsprüfungen" : "Calibrator checks"));
         QVERIFY(html.contains("data:image/png;base64,"));
-        QVERIFY(html.contains(language == "de" ? "Luecken" : "Gaps"));
+        QVERIFY(html.contains(language == "de" ? "Lücken" : "Gaps"));
         QVERIFY(html.contains(language == "de" ? "118,0" : "118.0"));
         QVERIFY(html.contains(language == "de" ? "120,0 / 1.800,0 s" : "120.0 / 1,800.0 s"));
         QVERIFY(html.contains(language == "de" ? "Teilintervall oder unsichere Daten" : "Partial or uncertain interval"));
-        QVERIFY(html.contains(language == "de" ? "<td>Vollstaendig</td>" : "<td>Complete</td>"));
+        QVERIFY(html.contains(language == "de" ? "<td>Vollständig</td>" : "<td>Complete</td>"));
+        QVERIFY(html.contains(language == "de" ? "Übersteuerungen" : "Overloads"));
+        QVERIFY(html.contains("1:05"));
         QVERIFY(!html.contains("secretTestKey"));
         QVERIFY(!html.contains("rawPayload"));
         QVERIFY(html.contains("fixture-sha256"));
-        QCOMPARE(html.count(language == "de" ? "Pruefungen dokumentieren erfasste" : "Checks document measured"), 1);
-        QVERIFY(!html.contains(language == "de" ? "Konformitaetszertifikat" : "compliance certificate"));
+        QCOMPARE(html.count(language == "de" ? "Prüfungen dokumentieren erfasste" : "Checks document measured"), 1);
+        QVERIFY(!html.contains(language == "de" ? "Konformitätszertifikat" : "compliance certificate"));
         QByteArray pdf;
         QBuffer buffer(&pdf);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
@@ -258,7 +261,7 @@ private slots:
         QVERIFY(html.contains("&lt;b&gt;literal&lt;/b&gt;"));
         QVERIFY(html.contains("Mic &lt;test&gt; &amp; &quot;serial&quot;"));
         QVERIFY(html.contains(language == "de" ? "ERSETZT" : "SUPERSEDED"));
-        QVERIFY(html.contains(language == "de" ? "Nachpruefung: fehlt" : "Post-check: missing"));
+        QVERIFY(html.contains(language == "de" ? "Nachprüfung: fehlt" : "Post-check: missing"));
         QVERIFY(!html.contains("{{metadata}}"));
         QVERIFY(!html.contains("{{fields}}"));
         QTextDocument document;
@@ -281,7 +284,7 @@ private slots:
         auto adjustedPointSnapshot = adjustedPoint.value("snapshot").toObject();
         auto adjustedChain = adjustedPointSnapshot.value("chain").toObject();
         adjustedChain["acousticCalibration"] = QJsonObject{
-            {"pascalsPerFullScale", 2.0}, {"originalSessionId", sessionId},
+            {"pascalsPerFullScale", 2.0},
             {"checkId", "<original-check>"}, {"capturedDigest", QString(64, 'a')}};
         adjustedPointSnapshot["chain"] = adjustedChain;
         adjustedPoint["snapshot"] = adjustedPointSnapshot;
@@ -292,8 +295,8 @@ private slots:
         QVERIFY(soundlevel::preparationReportHtml(adjustedSnapshot, {}, adjustedHtml, error));
         QVERIFY(adjustedHtml.contains(language == "de" ? "Expliziter akustischer Gain-Abgleich" :
                                                        "Explicit acoustic gain adjustment"));
-        QVERIFY(adjustedHtml.contains("Pa / full scale"));
-        QVERIFY(adjustedHtml.contains("&lt;original-check&gt;"));
+        QVERIFY(adjustedHtml.contains(language == "de" ? "Schalldruck bei Vollaussteuerung" : "Pressure at full scale"));
+        QVERIFY(!adjustedHtml.contains("&lt;original-check&gt;"));
         QVERIFY(adjustedHtml.contains(QString(64, 'a')));
         // Optional local artefacts for independent PDF text/visual validation.
         const auto evidenceDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");

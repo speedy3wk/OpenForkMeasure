@@ -31,6 +31,8 @@ Item {
     property var verifiedClip: null
     property var selectedClips: []
     property var annotations: []
+    property var clippingEvents: []
+    property int noteSampleRate: 0
     property int annotationOffset: 0
     property bool moreAnnotations: false
     property string contextError: ""
@@ -67,6 +69,8 @@ Item {
             if (seconds !== null)
                 result.push({id: clip.id, kind: "clip", seconds: seconds});
         }
+        for (const clipping of clippingEvents)
+            result.push({id: "clipping-" + clipping.startFrame, kind: "clipping", seconds: clipping.startSeconds});
         for (const note of annotations) {
             const seconds = positionSeconds(note.sampleFrame, note.sampleRate);
             if (point && note.pointId === point.id && seconds !== null)
@@ -86,8 +90,9 @@ Item {
     }
     function positionText(frame, rate) {
         const seconds = positionSeconds(frame, rate);
-        if (seconds === null)
-            return qsTr("Sample %1").arg(frame);
+        return seconds === null ? qsTr("Unknown position") : clockText(seconds);
+    }
+    function clockText(seconds) {
         const whole = Math.floor(seconds);
         const minutes = String(Math.floor(whole / 60) % 60);
         const clock = (whole >= 3600 ? Math.floor(whole / 3600) + ":" + minutes.padStart(2, "0") : minutes) +
@@ -148,6 +153,8 @@ Item {
         annotationError = "";
         noteMessage = "";
         audioEnabled = false;
+        clippingEvents = [];
+        noteSampleRate = 0;
         noteFrame.text = "";
         noteAuthor.text = session ? session.operatorName || "" : "";
         noteCategory.text = "";
@@ -161,6 +168,9 @@ Item {
             return;
         }
         audioEnabled = !!request.eventAudio && request.eventAudio.enabled === true;
+        const requested = (request.points || []).find(function(p) { return p.id === point.id; });
+        noteSampleRate = requested ? Number(requested.sampleRate) || 0 : 0;
+        loadClipping();
         loadAnnotations(0);
         if (active && audioEnabled)
             loadClips(0);
@@ -174,6 +184,25 @@ Item {
         inspectionId = workspaceBackend.inspectEventAudioAsync(session.id, point.id, "", offset, pageSize);
         if (!inspectionId)
             clipError = workspaceBackend.lastError || qsTr("Event inspection could not be started.");
+    }
+    function loadClipping() {
+        if (!localRecording || !point || !workspaceBackend)
+            return;
+        const result = workspaceBackend.clippingEvents(session.id, point.id);
+        if (!result.error)
+            clippingEvents = result.events || [];
+    }
+    // Parses m:ss or h:mm:ss into a source frame; empty means "now".
+    function noteFrameText() {
+        const text = noteFrame.text.trim();
+        if (!text.length)
+            return "";
+        const match = /^(?:(\d+):([0-5]\d)|(\d+)):([0-5]\d)$/.exec(text);
+        if (!match || noteSampleRate <= 0)
+            return null;
+        const seconds = match[3] !== undefined ? Number(match[3]) * 60 + Number(match[4]) :
+            Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[4]);
+        return String(Math.round(seconds * noteSampleRate));
     }
     function loadAnnotations(offset) {
         if (!localRecording || !workspaceBackend)
@@ -197,7 +226,8 @@ Item {
         resetOutputs();
         if (!selectedClip)
             return;
-        noteFrame.text = selectedClip.triggerSample;
+        const triggerSeconds = positionSeconds(selectedClip.triggerSample, selectedClip.sampleRate);
+        noteFrame.text = triggerSeconds === null ? "" : clockText(triggerSeconds);
         Qt.callLater(function() {
             if (selectedDetails.visible) {
                 const y = selectedDetails.mapToItem(scroll.contentItem, 0, 0).y;
@@ -244,31 +274,17 @@ Item {
         secondChannel.currentIndex = 0;
         headphones.checked = false;
     }
-    function currentFrame() {
-        if (!localRecording || !point)
-            return "";
-        if (session.state === "recorded") {
-            const evidence = session.recordingEvidence || {};
-            const recorded = (evidence.points || []).find(function(p) { return p.id === point.id; });
-            if (!recorded)
-                return "";
-            const count = Number(recorded.sampleCount), missing = Number(recorded.missingSamples);
-            return Number.isSafeInteger(count) && count >= 0 && Number.isSafeInteger(missing) && missing >= 0 &&
-                Number.isSafeInteger(count + missing) ? String(count + missing) : "";
-        }
-        const recording = worker ? worker.recordingFor(session.id) : null;
-        const updated = recording && recording.lastUpdateUtc ? Date.parse(recording.lastUpdateUtc) : NaN;
-        if (!recording || recording.fresh !== true || !Number.isFinite(updated) ||
-            Date.now() - updated >= 5000)
-            return "";
-        const current = (recording.points || []).find(function(p) { return p.id === point.id; });
-        return current ? current.committedFrames || "" : "";
-    }
     function saveNote() {
         noteMessage = "";
-        if (workspaceBackend.recordOperatorAnnotation(session.id, point.id, noteFrame.text.trim(),
+        const frame = noteFrameText();
+        if (frame === null) {
+            noteMessage = qsTr("Enter the position as m:ss or h:mm:ss, or leave it empty for now.");
+            return;
+        }
+        if (workspaceBackend.recordOperatorAnnotation(session.id, point.id, frame,
                 noteAuthor.text, noteCategory.text, noteText.text)) {
             noteMessage = qsTr("Operator note saved.");
+            noteFrame.text = "";
             noteCategory.text = "";
             noteText.text = "";
         } else {
@@ -361,6 +377,12 @@ Item {
         running: review.active && review.localRecording && review.audioEnabled &&
                  review.session.state === "recording-requested"
         onTriggered: if (!review.inspectionId && review.clipOffset === 0) review.loadClips(0)
+    }
+    Timer {
+        interval: 5000
+        repeat: true
+        running: review.active && review.localRecording && review.session.state === "recording-requested"
+        onTriggered: review.loadClipping()
     }
 
     ScrollView {
@@ -692,6 +714,44 @@ Item {
 
             Design.SectionHeader {
                 Layout.topMargin: 4
+                visible: review.localRecording && review.clippingEvents.length > 0
+                text: qsTr("Clipping")
+            }
+            Design.Card {
+                objectName: "clippingEvents"
+                visible: review.localRecording && review.clippingEvents.length > 0
+                Design.Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 10
+                    wrapMode: Text.WordWrap
+                    color: Design.Theme.secondary
+                    font.pixelSize: 12
+                    text: qsTr("The input was overloaded at these times. Levels that include them are lower bounds.")
+                }
+                Repeater {
+                    model: review.clippingEvents
+                    delegate: ColumnLayout {
+                        id: clipping
+                        required property var modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Design.Divider { visible: clipping.index > 0 }
+                        Design.SettingRow {
+                            objectName: "clippingEvent_" + clipping.index
+                            readonly property real duration: clipping.modelData.endSeconds - clipping.modelData.startSeconds
+                            label: duration < 1.5 ? review.clockText(clipping.modelData.startSeconds) :
+                                qsTr("%1 – %2").arg(review.clockText(clipping.modelData.startSeconds))
+                                    .arg(review.clockText(clipping.modelData.endSeconds))
+                            value: Number(clipping.modelData.clippedSamples) === 1 ? qsTr("1 clipped sample") :
+                                qsTr("%1 clipped samples").arg(clipping.modelData.clippedSamples)
+                        }
+                    }
+                }
+            }
+
+            Design.SectionHeader {
+                Layout.topMargin: 4
                 visible: review.localRecording
                 text: qsTr("Operator notes")
                 Design.ToolButton {
@@ -754,20 +814,18 @@ Item {
                         objectName: "eventNoteFrame"
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        placeholderText: qsTr("Position (sample)")
-                        Accessible.name: qsTr("Position as source sample")
-                        inputMethodHints: Qt.ImhDigitsOnly
+                        placeholderText: review.session && review.session.state === "recorded" ?
+                            qsTr("End of recording") : qsTr("Now")
+                        Accessible.name: qsTr("Position in the recording")
+                        Accessible.description: qsTr("Enter m:ss or h:mm:ss. Leave empty for the current position.")
+                        inputMethodHints: Qt.ImhPreferNumbers
                     }
                     Design.Button {
+                        objectName: "eventNoteNow"
                         text: qsTr("Now")
-                        Accessible.name: qsTr("Use the latest recorded position")
-                        onClicked: {
-                            const frame = review.currentFrame();
-                            if (frame)
-                                noteFrame.text = frame;
-                            else
-                                review.noteMessage = qsTr("The current recorded position is unavailable.");
-                        }
+                        enabled: noteFrame.text.length > 0
+                        Accessible.name: qsTr("Use the current position")
+                        onClicked: noteFrame.text = ""
                     }
                 }
                 RowLayout {
@@ -815,7 +873,7 @@ Item {
                         objectName: "saveEventNote"
                         text: qsTr("Add Note")
                         highlighted: true
-                        enabled: noteAuthor.text.trim().length > 0 && /^(0|[1-9]\d*)$/.test(noteFrame.text.trim()) &&
+                        enabled: noteAuthor.text.trim().length > 0 && review.noteFrameText() !== null &&
                             (noteCategory.text.trim().length > 0 || noteText.text.trim().length > 0) &&
                             noteText.text.trim().length <= 4096
                         onClicked: review.saveNote()

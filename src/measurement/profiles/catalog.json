@@ -38,7 +38,21 @@
                 "comparison": "less-or-equal",
                 "correction": "C"
             }
-        ]
+        ],
+        "translations": {
+            "de": {
+                "name": "Deutschland – Publikum / DIN 15905-5:2022-07",
+                "scope": "Pegelüberwachung im Publikumsbereich: uhrzeitgebundener 30-Minuten-LAeq und C-bewerteter Spitzenpegel.",
+                "basis": "DIN 15905-5:2022-07; praktisches Messverfahren nach dem LevelCheck-Handbuch 2026.",
+                "legalStatus": "Technische Norm; keine automatische Veranstaltungsgenehmigung oder Gerätezertifizierung.",
+                "instructions": [
+                    "An den lautesten Publikumsorten für A und C messen oder getrennte Transferkorrekturen vom Messort dokumentieren.",
+                    "Eine geeignete, kalibrierte Messkette verwenden. Bei mobilem Einsatz Kalibrator-Funktionsprüfungen vor und nach der Messung dokumentieren.",
+                    "Das Publikum informieren, wenn Pegel über 85 dB(A) zu erwarten sind; über 95 dB(A) Gehörschutz empfehlen.",
+                    "Der Bezugswert von 99 dB(A) setzt eine typische Exposition von etwa zwei Stunden voraus; längere Veranstaltungen gesondert betrachten."
+                ]
+            }
+        }
     },
     {
         "id": "audience-at-vienna-2020",
@@ -76,6 +90,20 @@
                 "comparison": "less-or-equal",
                 "correction": "C"
             }
-        ]
+        ],
+        "translations": {
+            "de": {
+                "name": "Österreich – Wien / Wiener Veranstaltungsgesetz",
+                "scope": "Publikumspegel in Wien: A- und C-bewertete energieäquivalente Pegel in Halbstundenintervallen.",
+                "basis": "Wiener Veranstaltungsgesetz 2020, § 23; konsolidierte Fassung abgerufen am 03.11.2026.",
+                "legalStatus": "Wiener Landesrecht; kein österreichweiter Grenzwert. Einzelne Bescheidauflagen können niedrigere Grenzwerte vorschreiben.",
+                "instructions": [
+                    "Den Publikumsbereich überwachen; Mikrofonort und bei Bedarf unabhängige A-/C-Transferkorrekturen dokumentieren.",
+                    "Über 93 dB(A) oder 111 dB(C) vor der Veranstaltung kostenlos geeigneten Gehörschutz mit mindestens 15 dB Dämpfung bereitstellen; Besucher vor und während der Veranstaltung warnen.",
+                    "Bei Veranstaltungen überwiegend für Kinder unter 12 Jahren kann die Behörde niedrigere Grenzwerte vorschreiben; die tatsächlichen Bescheidauflagen verwenden.",
+                    "Ein Pegelprotokoll für die Behörde führen. Dieses Profil verwendet durchgehende, uhrzeitgebundene Halbstundenblöcke."
+                ]
+            }
+        }
     }
 ]

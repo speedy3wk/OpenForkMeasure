@@ -49,7 +49,6 @@ InlineEditor {
     readonly property bool guidedAvailable: !remoteHost || remoteHost.workspaceSnapshot.guidedCaptureWorkflows === true
     busy: captureActive || !!remoteCommandId
     title: phase === "post" ? qsTr("Final calibration check") : qsTr("Microphone calibration")
-    signal measurementSelected(string sessionId)
     function remoteSourceBlocked() {
         const status = remoteHost.workspaceSnapshot.workerStatus || {};
         return remoteHost.workspaceSnapshot.workerState !== "ready" ||
@@ -143,15 +142,15 @@ InlineEditor {
         else
             inspectionError = measurementWorkspace.lastError || worker.lastError;
     }
-    function finishAdjustment(replacement) {
-        if (!replacement.id) {
+    // The gain changes in place; the same point then needs a fresh calibration check.
+    function finishAdjustment(session) {
+        if (!session.id) {
             inspectionError = measurementWorkspace.lastError || qsTr("Calibration adjustment failed.");
             return;
         }
-        const nextPoint = replacement.points.find(function(p) { return p.pointId === editor.point.pointId; });
-        measurementSelected(replacement.id);
+        const nextPoint = session.points.find(function(p) { return p.id === editor.point.id; });
         if (!nextPoint) {
-            inspectionError = qsTr("The replacement measurement point is unavailable.");
+            inspectionError = qsTr("The measurement point is unavailable. Refresh this preparation.");
             return;
         }
         openFor(nextPoint);
@@ -249,7 +248,10 @@ InlineEditor {
     readonly property bool importing: importArchive.checked
     readonly property bool levelStable: !!preview && preview.stabilityAvailable === true &&
         preview.evidence.stabilityRangeDb <= 0.5
-    readonly property bool offersCorrection: guided && phase === "pre" && !!preview
+    // Deviations below the display resolution of the report need no gain change.
+    readonly property bool deviationNegligible: !!preview && preview.levelsAvailable === true &&
+        Math.abs(preview.evidence.deviationDb) < 0.1
+    readonly property bool offersCorrection: guided && phase === "pre" && !!preview && !deviationNegligible
     readonly property string captureStatus: {
         if (!capture)
             return "";
@@ -277,6 +279,8 @@ InlineEditor {
             return qsTr("No calibrator level was detected. Check that the calibrator is on and fitted.");
         if (preview.stabilityAvailable === true && !levelStable)
             return qsTr("The level was not stable enough. Check the calibrator fit and measure again.");
+        if (guided && phase === "pre" && deviationNegligible)
+            return qsTr("The input already matches the calibrator. Keep the check to document it for this measurement.");
         if (offersCorrection)
             return qsTr("Apply the correction to align the input with the calibrator. The check then runs again.");
         return qsTr("Keep the check to document it for this measurement.");

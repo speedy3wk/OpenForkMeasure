@@ -232,6 +232,10 @@ public:
     // Same row schema as timeline(); never rereads chunks on status queries.
     QJsonArray liveTimeline() const;
 
+    // Committed clipping occurrences in recording order. Clipped intervals closer
+    // than one second are merged; each row carries its first and last affected time.
+    static bool clippingEvents(const QString &directory, QJsonArray &events, QString &error);
+
     static bool readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error);
 
 private:

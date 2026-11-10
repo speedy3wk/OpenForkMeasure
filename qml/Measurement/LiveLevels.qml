@@ -18,7 +18,20 @@ Design.Frame {
     property int windowMinutes: 1
     property var profileRules: []
     property bool detailsVisible: false
-    readonly property bool inputProblem: Number(point.droppedFrames) > 0 || Number(point.invalidSamples) > 0 || Number(point.clippedSamples) > 0 || (point.finished === true && point.inputComplete !== true)
+    readonly property bool clipped: point.observation !== true && Number(point.clippedSamples) > 0
+    readonly property bool lostInput: Number(point.droppedFrames) > 0 || Number(point.invalidSamples) > 0
+    readonly property bool incomplete: point.finished === true && point.inputComplete !== true
+    readonly property bool inputProblem: clipped || lostInput || incomplete
+    readonly property string inputText: {
+        const sentences = [];
+        if (clipped)
+            sentences.push(qsTr("The input clipped. Values marked ≥ are lower bounds. Reduce the input gain and re-calibrate before the next measurement."));
+        if (lostInput)
+            sentences.push(qsTr("Some audio was lost or invalid, so affected levels are unavailable."));
+        if (incomplete)
+            sentences.push(qsTr("The recording is incomplete."));
+        return sentences.join(" ");
+    }
     readonly property var primaryMetrics: {
         if (profileRules.length)
             return profileRules.slice(0, 3);
@@ -37,10 +50,33 @@ Design.Frame {
     function corrected(value, offset) {
         return typeof value === "number" && Number.isFinite(value) ? value + offset : value;
     }
-    function reading(value) {
+    function reading(value, lowerBound) {
         if (value === "-inf")
             return "-inf";
-        return typeof value === "number" && Number.isFinite(value) ? value.toFixed(1) : "--";
+        if (typeof value !== "number" || !Number.isFinite(value))
+            return "--";
+        return (lowerBound ? "≥ " : "") + value.toFixed(1);
+    }
+    function clock(seconds) {
+        const whole = Math.max(0, Math.floor(seconds));
+        return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
+    }
+    function metricValue(metric) {
+        if (panel.history && metric.observedDb !== undefined && metric.observedDb !== null)
+            return metric.observedDb;
+        return metric.currentDb === undefined ? metric.observedDb : metric.currentDb;
+    }
+    function windowText(metric) {
+        const window = metric.window;
+        if (!window)
+            return metric.lowerBound ? qsTr("Lower bound because the input clipped.") : metric.reason || "";
+        if (window.complete === true && window.valid === true)
+            return metric.lowerBound ? qsTr("Lower bound because the input clipped.") : "";
+        if (window.valid !== true)
+            return qsTr("Unavailable because timing or input was uncertain.");
+        const seconds = window.currentObservedSeconds === undefined ? window.observedSeconds : window.currentObservedSeconds;
+        const text = qsTr("Provisional · %1 of 30:00").arg(clock(seconds || 0));
+        return metric.lowerBound ? text + " · " + qsTr("lower bound") : text;
     }
     padding: compact ? 8 : 16
     ColumnLayout {
@@ -82,8 +118,8 @@ Design.Frame {
                         Layout.minimumWidth: 0
                         Layout.preferredHeight: panel.compact ? 50 : panel.focusMode ? 100 : 65
                         objectName: panel.profileRules.length ? "profileMetricValue" : "liveMetricValue"
-                        text: panel.reading(panel.history && metric.modelData.observedDb !== undefined ? metric.modelData.observedDb :
-                            metric.modelData.currentDb === undefined ? metric.modelData.observedDb : metric.modelData.currentDb)
+                        text: panel.reading(panel.metricValue(metric.modelData), metric.modelData.lowerBound === true ||
+                            panel.profileRules.length === 0 && panel.clipped)
                         font.pixelSize: panel.compact ? 36 : panel.focusMode ? 80 : 52
                         font.weight: Font.DemiBold
                         font.features: { "tnum": 1 }
@@ -113,17 +149,12 @@ Design.Frame {
                     }
                     Design.Label {
                         Layout.fillWidth: true
-                        visible: !!metric.modelData.window || !!metric.modelData.reason
-                        color: Design.Theme.secondary
+                        objectName: "metricWindowNote"
+                        visible: text.length > 0
+                        color: metric.modelData.lowerBound === true ? Design.Theme.warning : Design.Theme.secondary
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
-                        text: {
-                            const window = metric.modelData.window;
-                            if (!window)
-                                return metric.modelData.reason || "";
-                            const seconds = window.currentObservedSeconds === undefined ? window.observedSeconds : window.currentObservedSeconds;
-                            return qsTr("%1 s observed · %2").arg(Number(seconds || 0).toFixed(seconds < 10 ? 1 : 0)).arg(metric.modelData.reason || qsTr("partial window"));
-                        }
+                        text: panel.windowText(metric.modelData)
                     }
                 }
             }
@@ -132,8 +163,8 @@ Design.Frame {
             objectName: "recordingInputHealth"
             Layout.fillWidth: true
             visible: panel.inputProblem
-            text: qsTr("Check input: %1 dropped frames, %2 clipped, %3 invalid samples.%4").arg(panel.point.droppedFrames || 0).arg(panel.point.clippedSamples || 0).arg(panel.point.invalidSamples || 0).arg(panel.point.finished && !panel.point.inputComplete ? qsTr(" Recording incomplete.") : "")
-            color: Design.Theme.danger
+            text: panel.inputText
+            color: panel.lostInput || panel.incomplete ? Design.Theme.danger : Design.Theme.warning
             wrapMode: Text.WordWrap
             Accessible.role: Accessible.AlertMessage
         }

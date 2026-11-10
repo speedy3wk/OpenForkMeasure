@@ -2,18 +2,24 @@ import QtQuick
 import QtQuick.Layouts
 
 // Label with secondary value on the left and optional controls on the right.
-RowLayout {
+// Controls move below the text when the row is too narrow to show them in full.
+GridLayout {
     id: row
     property string label: ""
     property string value: ""
     property string valueObjectName: ""
     default property alias trailing: rowActions.data
+    readonly property bool stacked: width > 0 && rowActions.implicitWidth > 0 &&
+                                    width < rowActions.implicitWidth + columnSpacing + 160
     Layout.fillWidth: true
     Layout.topMargin: 6
     Layout.bottomMargin: 6
-    spacing: 12
+    columns: stacked ? 1 : 2
+    columnSpacing: 12
+    rowSpacing: 8
     ColumnLayout {
         Layout.fillWidth: true
+        Layout.preferredWidth: 1
         spacing: 2
         Label {
             Layout.fillWidth: true
@@ -30,5 +36,10 @@ RowLayout {
             wrapMode: Text.WordWrap
         }
     }
-    RowLayout { id: rowActions; spacing: 8 }
+    RowLayout {
+        id: rowActions
+        Layout.minimumWidth: implicitWidth
+        Layout.maximumWidth: implicitWidth
+        spacing: 8
+    }
 }

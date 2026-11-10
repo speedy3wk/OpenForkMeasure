@@ -1733,8 +1733,15 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_VERIFY_WITH_TIMEOUT(!commandReplies.isEmpty(), 10000);
         QCOMPARE(commandReplies.first().at(0).toString(), stopLocationId);
         QCOMPARE(commandReplies.first().at(1).toMap().value("state").toString(), QString("pending"));
-        QVERIFY(location->property("error").toString().isEmpty());
+        // The early stop may already have been inspected; then only the short-capture message is acceptable.
+        const auto locationError = location->property("error").toString();
+        QVERIFY2(locationError.isEmpty() || locationError.contains("shorter than 20 seconds"), qPrintable(locationError));
         QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(locationId).value("state").toString(), QString("stopped"), 10000);
+        const auto locationScreenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (!locationScreenshots.isEmpty()) {
+            QTest::qWait(1500);
+            QVERIFY(quickWindow->grabWindow().save(QDir(locationScreenshots).filePath("location-check.png")));
+        }
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
     send(command("captureCheck", {{"pointId", pointId}, {"phase", "pre"}, {"referenceDb", 94},

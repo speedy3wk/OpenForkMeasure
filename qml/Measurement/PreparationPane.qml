@@ -498,14 +498,30 @@ Page {
                 microphone.text = previous.chain.microphone || "";
                 audioInterface.text = previous.chain.interface || "";
                 calibrator.text = previous.chain.calibrator || "";
+                inheritedInterface = "";
+                return;
             }
+            // Otherwise suggest the most recently documented equipment and the source's audio device.
+            const latest = points.length ? points[points.length - 1].chain || {} : {};
+            const selected = !workspace.remoteHost && source.currentIndex >= 0 ? sources.getShared(source.currentIndex) : null;
+            const device = selected && selected.data && typeof selected.data.toJSON === "function" ?
+                selected.data.toJSON().deviceName || "" : "";
+            if (!microphone.text.trim().length)
+                microphone.text = latest.microphone || "";
+            if (!audioInterface.text.trim().length || audioInterface.text === inheritedInterface)
+                audioInterface.text = device || latest.interface || "";
+            inheritedInterface = audioInterface.text;
+            if (!calibrator.text.trim().length)
+                calibrator.text = latest.calibrator || "";
         }
+        property string inheritedInterface: ""
         function openFor(proceed) {
             continueToMeasurement = !!proceed;
             pointName.text = "";
             microphone.text = "";
             audioInterface.text = "";
             calibrator.text = "";
+            inheritedInterface = "";
             pointError.text = "";
             inheritEquipment();
             open();
@@ -582,6 +598,12 @@ Page {
                         pointError.text = qsTr("Choose a live measurement, not a stored, calculated or remote source.");
                         return;
                     }
+                    // Name an unused default live measurement after its point so Analysis shows where it measures.
+                    const sourceUsed = workspace.measurementWorkspace.jobs.some(function(job) {
+                        return (job.points || []).some(function(point) { return selected && point.sourceId === String(selected.uuid).replace(/[{}]/g, ""); });
+                    });
+                    if (selected && !sourceUsed && /^Measurement( \d+)?$/.test(selected.name))
+                        selected.name = pointName.text.trim();
                     const chain = {
                         microphone: microphone.text.trim(),
                         interface: audioInterface.text.trim(),

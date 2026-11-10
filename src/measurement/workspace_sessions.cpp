@@ -61,6 +61,20 @@ bool finiteNumber(const QVariantMap &values, const QString &key, double &number)
 
 } // namespace
 
+namespace {
+
+QVariantMap measurementRange(const QJsonObject &profile, const QJsonObject &chain)
+{
+    const auto calibration = chain.value("acousticCalibration").toObject();
+    const auto gain = chain.value("sourceSnapshot").toObject().value("gain");
+    const double scale = calibration.value("pascalsPerFullScale").isDouble() ?
+        calibration.value("pascalsPerFullScale").toDouble() :
+        gain.isDouble() ? math::Calibration::pressureScaleFromGainDb(gain.toDouble()) : 0.0;
+    return Assessment::measurementRange(profile, chain.value("audienceLocation").toObject(), scale).toVariantMap();
+}
+
+} // namespace
+
 bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
 {
     QMap<QString, QString> displayNames;
@@ -114,18 +128,22 @@ bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
             checksQuery.addBindValue(pointsQuery.value(0));
             if (!checksQuery.exec())
                 return fail(tr("Cannot read session field checks: %1").arg(checksQuery.lastError().text()));
+            const auto outdated = snapshot.value("outdatedCheckIds").toArray();
             while (checksQuery.next()) {
                 QJsonObject observation;
                 if (!readObject(checksQuery.value(2), observation))
                     return fail(tr("A session field-check observation is damaged."));
                 checks.append(QVariantMap{{"id", checksQuery.value(0)}, {"recordedUtc", checksQuery.value(1)},
                                            {"observation", observation.toVariantMap()},
-                                           {"supersedesId", checksQuery.value(3)}, {"reason", checksQuery.value(4)}});
+                                           {"supersedesId", checksQuery.value(3)}, {"reason", checksQuery.value(4)},
+                                           {"outdated", outdated.contains(checksQuery.value(0).toString())}});
             }
             if (checksQuery.lastError().isValid())
                 return fail(tr("Cannot finish reading field checks: %1").arg(checksQuery.lastError().text()));
             bool pre = false, post = false;
             for (const auto &check : checks) {
+                if (check.toMap().value("outdated").toBool())
+                    continue;
                 const auto phase = check.toMap().value("observation").toMap().value("phase").toString();
                 pre |= phase == "pre";
                 post |= phase == "post";
@@ -133,7 +151,8 @@ bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
             points.append(QVariantMap{{"id", pointsQuery.value(0)}, {"pointId", pointsQuery.value(1)},
                                       {"snapshot", snapshot.toVariantMap()}, {"checks", checks},
                                       {"preCheckStatus", pre ? "unassessed" : "missing"},
-                                      {"postCheckStatus", post ? "unassessed" : "missing"}});
+                                      {"postCheckStatus", post ? "unassessed" : "missing"},
+                                      {"measurementRange", measurementRange(profile, snapshot.value("chain").toObject())}});
         }
         if (pointsQuery.lastError().isValid())
             return fail(tr("Cannot finish reading session points: %1").arg(pointsQuery.lastError().text()));

@@ -111,6 +111,10 @@ public:
     using TestSignalReader = std::function<QVariantMap()>;
     void setTestSignalReader(const TestSignalReader &reader);
     QVariantMap testSignalSettings() const;
+    using InputChannelNamer = std::function<QString(const QString &deviceName, int channel)>;
+    void setInputChannelNamer(const InputChannelNamer &namer);
+    // Human channel label of a source snapshot, e.g. "Mic 1 · USB Interface".
+    Q_INVOKABLE QString inputChannelName(const QVariantMap &sourceSnapshot) const;
     Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
                                              bool confirmedUnvalidated, int shortLeqWindowMinutes = 1,
                                              bool eventAudioEnabled = false, qint64 eventAudioBudgetBytes = 1073741824LL);
@@ -119,6 +123,8 @@ public:
     Q_INVOKABLE bool importRecordedSession(const QString &sessionId, const QString &directory);
     Q_INVOKABLE QVariantMap recordingTimeline(const QString &sessionId, const QString &pointId,
                                                double fromSeconds, double toSeconds, int maxBuckets);
+    Q_INVOKABLE void clearError();
+    Q_INVOKABLE QVariantMap clippingEvents(const QString &sessionId, const QString &pointId);
     Q_INVOKABLE QString inspectEventAudioAsync(const QString &sessionId, const QString &pointId,
                                                const QString &clipId = {}, int offset = 0, int limit = 50);
     Q_INVOKABLE bool recordOperatorAnnotation(const QString &sessionId, const QString &pointId,
@@ -141,13 +147,12 @@ signals:
 private:
     friend class EventAudioPlayer;
     static QJsonObject locationSnapshot(QJsonObject location, const QString &pointName);
-    QVariantMap replaceLocationPreparation(const QString &sessionPointId, const QJsonObject &location,
+    QVariantMap updateLocationCorrection(const QString &sessionPointId, const QJsonObject &location,
                                            const QJsonObject &expectedSource);
     bool selectProfile(const QString &profileId, const QVariantList &rules,
                        const QString &rationale, QVariantMap &profile);
     bool fail(const QString &message);
     bool resetSchema();
-    void clearError();
     bool transact(const std::function<bool()> &write);
     bool appendEvent(const QString &jobId, const QString &kind, const QJsonObject &payload);
     bool requireDraft(const QString &jobId);
@@ -190,6 +195,7 @@ private:
     SourceSnapshotReader m_sourceSnapshotReader;
     SourceActivityGuard m_sourceActivityGuard;
     TestSignalReader m_testSignalReader;
+    InputChannelNamer m_inputChannelNamer;
     AcousticGainAdjuster m_acousticGainAdjuster;
     LocationAdjuster m_locationAdjuster;
     SessionDeletionGuard m_sessionDeletionGuard;
