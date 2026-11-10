@@ -2,12 +2,11 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Dialogs as NativeDialogs
 import "../Design" as Design
 
-Dialog {
+Sheet {
     id: dialog
     objectName: "preparationReportDialog"
     property string sessionId: ""
@@ -20,17 +19,15 @@ Dialog {
     property string audioExportRequestId: ""
     property var selectedClips: []
     closePolicy: audioExportRequestId ? Popup.NoAutoClose : Popup.CloseOnEscape
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    modal: true
-    padding: 20
-    width: Math.min(parent.width - 48, 620)
-    height: Math.min(parent.height - 48, 540)
-    title: recorded ? qsTr("Export recording evidence") : qsTr("Export preparation evidence")
-    background: Rectangle {
-        color: Design.Theme.background
-        radius: 12
+    readonly property string destinationPath: {
+        const text = destination.toString();
+        return text.startsWith("file://") ? decodeURIComponent(text.substring(7)) : text;
     }
+    readonly property bool exporting: !!remoteRequestId || !!audioExportRequestId
+    preferredWidth: 560
+    scrollObjectName: "preparationReportScroll"
+    title: recorded ? qsTr("Export Recording Report") : qsTr("Export Preparation Report")
+    subtitle: qsTr("PDF with matching JSON data and a SHA-256 manifest")
 
     function openFor(id, recordedSession, backend, clips) {
         sessionId = id;
@@ -45,7 +42,7 @@ Dialog {
         destination = "";
         openError.visible = false;
         open();
-        scroll.contentItem.contentY = 0;
+        scrollToTop();
     }
 
     Connections {
@@ -86,154 +83,153 @@ Dialog {
         }
     }
 
-    ScrollView {
-        id: scroll
-        objectName: "preparationReportScroll"
-        anchors.fill: parent
-        clip: true
-        contentWidth: availableWidth
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-        ColumnLayout {
-            width: scroll.availableWidth
-            spacing: 12
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: dialog.recorded && includeAudio.checked ?
-                    qsTr("Export the recording report and selected clips. Each clip is verified before it is copied.") : dialog.recorded ?
-                    qsTr("Export the recorded levels, check history and archive references as a PDF, matching JSON file and SHA-256 manifest. Audio is not included.") :
-                    qsTr("Export this preparation and its check history as a PDF, matching JSON file and SHA-256 manifest. Missing information is shown in the report. Audio is not included.")
-            }
-            Design.CheckBox {
-                id: includeAudio
-                objectName: "includeSelectedEventAudio"
-                Layout.fillWidth: true
-                visible: dialog.recorded && !dialog.remoteBackend && dialog.selectedClips.length > 0
-                text: qsTr("Include %1 selected event clips").arg(dialog.selectedClips.length)
-                contentItem: Label {
-                    text: includeAudio.text
-                    font: includeAudio.font
-                    leftPadding: includeAudio.indicator.width + includeAudio.spacing
-                    wrapMode: Text.Wrap
-                }
-            }
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Export options")
-                font.bold: true
-                font.pixelSize: 16
-            }
+    Design.Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        color: Design.Theme.secondary
+        text: dialog.recorded && includeAudio.checked ?
+            qsTr("Contains the recorded levels, check history and the selected event clips. Each clip is verified before it is copied.") : dialog.recorded ?
+            qsTr("Contains the recorded levels, check history and archive references. Audio is not included.") :
+            qsTr("Contains this preparation and its check history. Missing information is listed in the report.")
+    }
+    Design.Card {
+        Design.SettingRow {
+            label: qsTr("Language")
             Design.ComboBox {
                 id: language
                 objectName: "preparationReportLanguage"
-                Layout.fillWidth: true
+                Layout.preferredWidth: 150
                 model: ["Deutsch", "English"]
                 Accessible.name: qsTr("Report language")
             }
+        }
+        Design.Divider {}
+        Design.SettingRow {
+            label: qsTr("Save to")
+            value: dialog.destinationPath || qsTr("No folder chosen")
             Design.Button {
-                id: chooseDirectoryAction
-                Layout.maximumWidth: scroll.availableWidth
-                text: qsTr("Choose export directory")
-                contentItem: Label {
-                    text: chooseDirectoryAction.text
-                    font: chooseDirectoryAction.font
-                    wrapMode: Text.Wrap
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
+                text: qsTr("Choose…")
+                enabled: !dialog.exporting
                 onClicked: folderPicker.open()
             }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WrapAnywhere
-                text: dialog.destination.toString() || qsTr("No directory selected.")
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: !dialog.exportResult && (dialog.remoteError.length > 0 ||
-                         (!dialog.remoteBackend && measurementWorkspace.lastError.length > 0))
-                text: dialog.remoteError || (!dialog.remoteBackend ? measurementWorkspace.lastError : "")
-                color: Design.Theme.danger
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: !!dialog.audioExportRequestId
-                text: qsTr("Verifying and exporting selected clips…")
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                objectName: "preparationReportResult"
-                Layout.fillWidth: true
-                visible: !!dialog.exportResult
-                wrapMode: Text.WrapAnywhere
-                text: dialog.exportResult && dialog.remoteBackend ? qsTr("Original report saved to %1").arg(dialog.exportResult.directory) :
-                    dialog.exportResult ? qsTr("Exported %1 pages.\nReport: %2\nDirectory: %3\nSnapshot SHA-256: %4")
-                    .arg(dialog.exportResult.pages).arg(dialog.exportResult.reportId)
-                    .arg(dialog.exportResult.directory).arg(dialog.exportResult.snapshotSha256) : ""
-            }
-            Design.Button {
-                objectName: "openPreparationPdf"
-                Layout.maximumWidth: scroll.availableWidth
-                visible: !!dialog.exportResult
-                text: qsTr("Open PDF")
-                onClicked: {
-                    if (!Qt.openUrlExternally(dialog.exportResult.pdf))
-                        openError.visible = true;
-                }
-            }
-            Label {
-                id: openError
-                Layout.fillWidth: true
-                visible: false
-                text: qsTr("The PDF viewer could not be opened. Open report.pdf in the exported directory.")
-                wrapMode: Text.WordWrap
-                color: Design.Theme.danger
-            }
-            Design.Button {
-                id: exportAction
-                objectName: "exportPreparationReport"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Layout.maximumWidth: scroll.availableWidth
-                text: qsTr("Export PDF + JSON")
-                contentItem: Label {
-                    text: exportAction.text
-                    font: exportAction.font
-                    wrapMode: Text.Wrap
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                enabled: !dialog.exportResult && !dialog.remoteRequestId && !dialog.audioExportRequestId && dialog.destination.toString().length > 0
-                onClicked: {
-                    if (dialog.remoteBackend) {
-                        dialog.remoteError = "";
-                        dialog.remoteRequestId = dialog.remoteBackend.exportReport(dialog.sessionId, dialog.destination,
-                            language.currentIndex === 0 ? "de" : "en", dialog.recorded);
-                        if (!dialog.remoteRequestId)
-                            dialog.remoteError = qsTr("The remote report request could not be started.");
-                        return;
-                    }
-                    if (includeAudio.checked) {
-                        dialog.remoteError = "";
-                        dialog.audioExportRequestId = measurementWorkspace.exportRecordedReportWithEventAudioAsync(
-                            dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en",
-                            dialog.selectedClips);
-                        if (!dialog.audioExportRequestId)
-                            dialog.remoteError = measurementWorkspace.lastError;
-                        return;
-                    }
-                    const exported = dialog.recorded ?
-                        measurementWorkspace.exportRecordedReport(dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en") :
-                        measurementWorkspace.exportPreparationReport(dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en");
-                    dialog.exportResult = exported.reportId ? exported : null;
-                }
-            }
-            Design.Button {
-                text: qsTr("Close")
-                enabled: !dialog.audioExportRequestId
-                onClicked: dialog.close()
+        }
+        Design.Divider { visible: includeAudio.visible }
+        Design.SettingRow {
+            visible: includeAudio.visible
+            label: qsTr("Event audio")
+            value: qsTr("Include %1 selected clips").arg(dialog.selectedClips.length)
+            Design.Switch {
+                id: includeAudio
+                objectName: "includeSelectedEventAudio"
+                visible: dialog.recorded && !dialog.remoteBackend && dialog.selectedClips.length > 0
+                enabled: !dialog.exporting && !dialog.exportResult
+                Accessible.name: qsTr("Include selected event clips")
             }
         }
     }
+    Design.Label {
+        Layout.fillWidth: true
+        visible: !dialog.exportResult && (dialog.remoteError.length > 0 ||
+                 (!dialog.remoteBackend && measurementWorkspace.lastError.length > 0))
+        text: dialog.remoteError || (!dialog.remoteBackend ? measurementWorkspace.lastError : "")
+        color: Design.Theme.danger
+        wrapMode: Text.WordWrap
+        Accessible.role: Accessible.AlertMessage
+    }
+    Design.Label {
+        Layout.fillWidth: true
+        visible: dialog.exporting
+        text: dialog.audioExportRequestId ? qsTr("Verifying and exporting selected clips…") : qsTr("Exporting…")
+        color: Design.Theme.secondary
+        wrapMode: Text.WordWrap
+    }
+    Design.Card {
+        visible: !!dialog.exportResult
+        verticalPadding: 10
+        Design.Label {
+            objectName: "preparationReportResult"
+            Layout.fillWidth: true
+            font.weight: Font.DemiBold
+            text: qsTr("Report exported")
+        }
+        Design.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Design.Theme.secondary
+            text: !dialog.exportResult ? "" : dialog.remoteBackend ? qsTr("The original report from the measurement computer was saved.") :
+                (Number(dialog.exportResult.pages) === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(dialog.exportResult.pages)) +
+                (dialog.exportResult.eventAudioIncluded ? qsTr(" · event audio included") : "") + " · " + dialog.destinationPath
+        }
+        Design.Disclosure {
+            id: resultDetails
+            text: qsTr("Details")
+        }
+        Design.Label {
+            Layout.fillWidth: true
+            Layout.bottomMargin: 4
+            visible: resultDetails.checked && !!dialog.exportResult
+            wrapMode: Text.WrapAnywhere
+            color: Design.Theme.secondary
+            font.pixelSize: 12
+            text: !dialog.exportResult ? "" : dialog.remoteBackend ? qsTr("Folder: %1").arg(dialog.exportResult.directory) :
+                qsTr("Report ID: %1\nFolder: %2\nSnapshot SHA-256: %3").arg(dialog.exportResult.reportId)
+                    .arg(dialog.exportResult.directory).arg(dialog.exportResult.snapshotSha256)
+        }
+    }
+    Design.Label {
+        id: openError
+        Layout.fillWidth: true
+        visible: false
+        text: qsTr("The PDF viewer could not be opened. Open report.pdf in the exported folder.")
+        wrapMode: Text.WordWrap
+        color: Design.Theme.danger
+    }
+    actions: [
+        Design.Button {
+            text: dialog.exportResult ? qsTr("Done") : qsTr("Cancel")
+            enabled: !dialog.audioExportRequestId
+            onClicked: dialog.close()
+        },
+        Design.Button {
+            objectName: "openPreparationPdf"
+            visible: !!dialog.exportResult
+            highlighted: true
+            text: qsTr("Open PDF")
+            onClicked: {
+                if (!Qt.openUrlExternally(dialog.exportResult.pdf))
+                    openError.visible = true;
+            }
+        },
+        Design.Button {
+            id: exportAction
+            objectName: "exportPreparationReport"
+            visible: !dialog.exportResult
+            highlighted: true
+            text: qsTr("Export")
+            enabled: !dialog.exportResult && !dialog.exporting && dialog.destination.toString().length > 0
+            onClicked: {
+                if (dialog.remoteBackend) {
+                    dialog.remoteError = "";
+                    dialog.remoteRequestId = dialog.remoteBackend.exportReport(dialog.sessionId, dialog.destination,
+                        language.currentIndex === 0 ? "de" : "en", dialog.recorded);
+                    if (!dialog.remoteRequestId)
+                        dialog.remoteError = qsTr("The remote report request could not be started.");
+                    return;
+                }
+                if (includeAudio.checked) {
+                    dialog.remoteError = "";
+                    dialog.audioExportRequestId = measurementWorkspace.exportRecordedReportWithEventAudioAsync(
+                        dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en",
+                        dialog.selectedClips);
+                    if (!dialog.audioExportRequestId)
+                        dialog.remoteError = measurementWorkspace.lastError;
+                    return;
+                }
+                const exported = dialog.recorded ?
+                    measurementWorkspace.exportRecordedReport(dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en") :
+                    measurementWorkspace.exportPreparationReport(dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en");
+                dialog.exportResult = exported.reportId ? exported : null;
+            }
+        }
+    ]
 }

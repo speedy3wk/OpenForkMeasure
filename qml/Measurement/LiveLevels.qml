@@ -71,8 +71,10 @@ Design.Frame {
                     spacing: 4
                     Design.Label {
                         Layout.fillWidth: true
-                        text: metric.modelData.label || metric.modelData.metric
+                        text: metric.modelData.label || qsTr("Level")
+                        color: Design.Theme.secondary
                         font.pixelSize: 12
+                        font.weight: Font.DemiBold
                         wrapMode: Text.WordWrap
                     }
                     Design.Label {
@@ -84,6 +86,7 @@ Design.Frame {
                             metric.modelData.currentDb === undefined ? metric.modelData.observedDb : metric.modelData.currentDb)
                         font.pixelSize: panel.compact ? 36 : panel.focusMode ? 80 : 52
                         font.weight: Font.DemiBold
+                        font.features: { "tnum": 1 }
                         fontSizeMode: Text.Fit
                         minimumPixelSize: 24
                         opacity: panel.current ? 1 : 0.5
@@ -97,7 +100,7 @@ Design.Frame {
                         wrapMode: Text.WordWrap
                         text: (metric.modelData.unit || "dB") + " · " + (panel.displayProfile ? qsTr("display reference") :
                             panel.profileRules.length || panel.correctionADb !== 0 || panel.correctionCDb !== 0 ?
-                                qsTr("corrected location") : metric.modelData.note || qsTr("microphone"))
+                                qsTr("at audience location") : metric.modelData.note || qsTr("microphone"))
                     }
                     Design.Label {
                         Layout.fillWidth: true
@@ -134,18 +137,22 @@ Design.Frame {
             wrapMode: Text.WordWrap
             Accessible.role: Accessible.AlertMessage
         }
-        Design.ToolButton {
+        Design.Disclosure {
             visible: !panel.compact
-            text: panel.detailsVisible ? qsTr("Hide additional values") : qsTr("Additional values")
-            onClicked: panel.detailsVisible = !panel.detailsVisible
+            text: qsTr("More values")
+            checked: panel.detailsVisible
+            onToggled: panel.detailsVisible = checked
         }
         ColumnLayout {
             visible: panel.detailsVisible && !panel.compact
             Layout.fillWidth: true
+            spacing: 4
             Design.Label {
                 objectName: "additionalMicrophoneValues"
                 Layout.fillWidth: true
-                text: qsTr("Microphone values · LAF %1 · LAS %2 · LC Fast %3 · LAFmax %4 · LZeq %5").arg(panel.reading(panel.point.fastADb)).arg(panel.reading(panel.point.slowADb)).arg(panel.reading(panel.point.fastCDb)).arg(panel.reading(panel.point.fastMaximumADb)).arg(panel.reading(panel.point.leqZDb))
+                text: qsTr("At the microphone · LAF %1 · LAS %2 · LC Fast %3 · LAFmax %4 · LZeq %5").arg(panel.reading(panel.point.fastADb)).arg(panel.reading(panel.point.slowADb)).arg(panel.reading(panel.point.fastCDb)).arg(panel.reading(panel.point.fastMaximumADb)).arg(panel.reading(panel.point.leqZDb))
+                color: Design.Theme.secondary
+                font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }
             Repeater {
@@ -154,7 +161,9 @@ Design.Frame {
                     required property var modelData
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: qsTr("%1 · limit %2 %3 · maximum %4 · correction %5 dB").arg(modelData.label).arg(modelData.limitDb).arg(modelData.unit).arg(panel.reading(modelData.observedDb)).arg(modelData.correctionDb)
+                    color: Design.Theme.secondary
+                    font.pixelSize: 12
+                    text: qsTr("%1 · maximum %2 · limit %3 %4 · correction %5 dB").arg(modelData.label).arg(panel.reading(modelData.observedDb)).arg(modelData.limitDb).arg(modelData.unit).arg(modelData.correctionDb)
                 }
             }
         }

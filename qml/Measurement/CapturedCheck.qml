@@ -20,7 +20,6 @@ InlineEditor {
     property string remoteAction: ""
     property bool adjusting: false
     property string savedCheckId: ""
-    property real maximumHeight: 460
     property bool captureInspected: false
     property double currentTimeMs: Date.now()
     readonly property string observerId: "guided-calibration-" + Date.now() + "-" + Math.random()
@@ -49,8 +48,6 @@ InlineEditor {
         typeof worker.sourceMayBeRecording === "function" ? worker.sourceMayBeRecording(point.snapshot.sourceId) : true
     readonly property bool guidedAvailable: !remoteHost || remoteHost.workspaceSnapshot.guidedCaptureWorkflows === true
     busy: captureActive || !!remoteCommandId
-    implicitHeight: Math.min(fields.implicitHeight + 32, maximumHeight)
-    height: implicitHeight
     title: phase === "post" ? qsTr("Final calibration check") : qsTr("Microphone calibration")
     signal measurementSelected(string sessionId)
     function remoteSourceBlocked() {
@@ -248,165 +245,316 @@ InlineEditor {
         running: editor.visible && !!editor.operationId
         onTriggered: editor.currentTimeMs = Date.now()
     }
-    ScrollView {
-        id: scroll
-        objectName: "capturedCheckScroll"
-        anchors.fill: parent
-        contentWidth: availableWidth
-        contentHeight: fields.implicitHeight
-        clip: true
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-        ColumnLayout {
-            id: fields
-            width: scroll.availableWidth
-            height: implicitHeight
-            spacing: 10
-            Design.Label { text: editor.title; font.bold: true; font.pixelSize: 17; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-            Design.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: editor.point ? qsTr("%1 · %2").arg(editor.point.snapshot.name).arg(editor.point.snapshot.chain.calibrator) : ""
-            }
-            Design.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                visible: !editor.preview && !editor.captureActive
-                text: qsTr("Fit the calibrator and switch it on. Select its known reference; the reading and timing are captured automatically.")
-            }
+    readonly property bool setupStep: !preview && !captureActive
+    readonly property bool importing: importArchive.checked
+    readonly property bool levelStable: !!preview && preview.stabilityAvailable === true &&
+        preview.evidence.stabilityRangeDb <= 0.5
+    readonly property bool offersCorrection: guided && phase === "pre" && !!preview
+    readonly property string captureStatus: {
+        if (!capture)
+            return "";
+        const state = capture.state === "starting" ? qsTr("Starting…") :
+            capture.state === "recording" ? qsTr("Measuring") :
+            capture.state === "stopped" ? qsTr("Measurement finished") :
+            capture.state === "persistence-error" ? qsTr("The measurement could not be saved") :
+            capture.state === "failed" || capture.state === "interrupted" ? qsTr("Measurement stopped unexpectedly") :
+            qsTr("Waiting for the recording engine");
+        const parts = [state];
+        if (liveCheck && capture.state === "recording")
+            parts.push(qsTr("%1 of %2 s").arg(Number(liveCheck.durationSeconds).toFixed(1)).arg(duration.value));
+        if (remoteRecordingCommand.busy === true && remoteRecordingCommand.message)
+            parts.push(remoteRecordingCommand.message);
+        if (!captureFresh)
+            parts.push(qsTr("reconnect to confirm the current state"));
+        return parts.join(" · ");
+    }
+    readonly property string verdict: {
+        if (!preview)
+            return "";
+        if (preview.inputComplete === false)
+            return qsTr("Parts of the input were missing during the measurement. Measure again.");
+        if (preview.levelsAvailable !== true)
+            return qsTr("No calibrator level was detected. Check that the calibrator is on and fitted.");
+        if (preview.stabilityAvailable === true && !levelStable)
+            return qsTr("The level was not stable enough. Check the calibrator fit and measure again.");
+        if (offersCorrection)
+            return qsTr("Apply the correction to align the input with the calibrator. The check then runs again.");
+        return qsTr("Keep the check to document it for this measurement.");
+    }
+    function formatDb(value) {
+        return Number(value).toFixed(2);
+    }
+    scrollObjectName: "capturedCheckScroll"
+    subtitle: point ? (point.snapshot.chain.calibrator ?
+        qsTr("%1 · %2").arg(point.snapshot.name).arg(point.snapshot.chain.calibrator) : point.snapshot.name) : ""
+
+    Design.Card {
+        visible: !editor.remoteHost && !!editor.worker && editor.worker.connectionState !== "ready"
+        Design.SettingRow {
+            label: qsTr("Recording engine not connected")
+            value: qsTr("Connect it to measure the calibrator.")
             Design.Button {
-                text: qsTr("Connect audio capture")
-                visible: !editor.remoteHost && editor.worker && editor.worker.connectionState !== "ready"
-                enabled: editor.worker && !editor.captureActive
+                text: qsTr("Connect")
+                enabled: !!editor.worker && !editor.captureActive
                 onClicked: editor.worker.connectToWorker(true)
             }
+        }
+    }
+    Design.Label {
+        Layout.fillWidth: true
+        visible: editor.setupStep && !editor.importing
+        text: qsTr("Fit the calibrator on the microphone and switch it on. Level and timing are captured automatically.")
+        color: Design.Theme.secondary
+        wrapMode: Text.WordWrap
+    }
+    Design.Card {
+        visible: editor.setupStep && !editor.importing
+        Design.SettingRow {
+            label: qsTr("Calibrator reference")
             Design.ComboBox {
-                Layout.fillWidth: true
-                visible: !editor.preview && !editor.captureActive && !importArchive.checked
-                model: [qsTr("94 dB · 1 kHz"), qsTr("114 dB · 1 kHz"), qsTr("Other calibrator reference")]
+                id: calibratorReference
+                implicitWidth: 200
+                model: [qsTr("94 dB · 1 kHz"), qsTr("114 dB · 1 kHz"), qsTr("Other…")]
                 onActivated: {
                     if (currentIndex < 2) {
                         referenceDb.text = currentIndex === 0 ? "94" : "114";
                         frequencyHz.text = "1000";
                     }
                 }
-                id: calibratorReference
-                Accessible.name: qsTr("Known calibrator reference, not inferred from input")
+                Accessible.name: qsTr("Known calibrator reference")
             }
-            Design.TextField { id: referenceDb; objectName: "acousticReferenceDb"; text: "94"; Layout.fillWidth: true; visible: calibratorReference.currentIndex === 2 && !editor.preview; placeholderText: qsTr("Reference dB SPL") }
-            Design.TextField { id: frequencyHz; objectName: "acousticFrequencyHz"; text: "1000"; Layout.fillWidth: true; visible: calibratorReference.currentIndex === 2 && !editor.preview; placeholderText: qsTr("Reference frequency Hz") }
-            SpinBox { id: duration; objectName: "acousticDuration"; from: 3; to: 300; value: 5; visible: calibratorReference.currentIndex === 2 && !editor.preview; Accessible.name: qsTr("Capture seconds") }
-            Design.Button {
-                objectName: "startAcousticCheck"
-                text: qsTr("Measure calibration")
-                Layout.fillWidth: true
-                visible: !editor.preview && !editor.captureActive && !importArchive.checked
-                enabled: editor.worker && editor.worker.connectionState === "ready" && !editor.busy &&
-                    editor.guidedAvailable && !editor.sourceBlocked
-                onClicked: editor.startCapture()
-            }
-            ProgressBar {
-                Layout.fillWidth: true
-                visible: editor.captureActive
-                indeterminate: !editor.liveCheck
-                value: editor.liveCheck ? editor.liveCheck.durationSeconds / duration.value : 0
-            }
-            Design.Label {
-                objectName: "acousticCaptureStatus"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                visible: !!editor.capture
-                text: editor.capture ? editor.capture.state + (editor.liveCheck ?
-                    qsTr(" · %1 s · %2 dB").arg(Number(editor.liveCheck.durationSeconds).toFixed(1))
-                        .arg(editor.liveCheck.levelsAvailable ? Number(editor.liveCheck.leqDb).toFixed(1) : qsTr("waiting for signal")) : "") +
-                    (editor.remoteRecordingCommand.busy === true ? " · " + editor.remoteRecordingCommand.message : "") +
-                    (!editor.captureFresh ? qsTr(" · reconnect to verify capture state") : "") : ""
-            }
-            Design.Button {
-                objectName: "stopAcousticCheck"
-                text: qsTr("Stop this check")
-                visible: editor.captureActive
-                enabled: editor.captureFresh && !editor.remoteCommandId && editor.remoteRecordingCommand.busy !== true
-                onClicked: editor.remoteHost ? editor.remoteCommand("stopRecording", {sessionId: editor.operationId, confirmed: true}) : editor.worker.stopRecording(editor.operationId)
-            }
-            Design.Label {
-                objectName: "capturedPreview"
-                Layout.fillWidth: true
-                visible: !!editor.preview
-                wrapMode: Text.WordWrap
-                text: editor.preview ? qsTr("Measured: %1 dB · deviation: %2 dB\nStability range: %3 dB · %4 s")
-                    .arg(editor.preview.levelsAvailable ? Number(editor.preview.evidence.leqDb).toFixed(2) : qsTr("unavailable"))
-                    .arg(editor.preview.levelsAvailable ? Number(editor.preview.evidence.deviationDb).toFixed(2) : qsTr("unavailable"))
-                    .arg(editor.preview.stabilityAvailable ? Number(editor.preview.evidence.stabilityRangeDb).toFixed(2) : qsTr("unavailable"))
-                    .arg(Number(editor.preview.durationSeconds).toFixed(1)) : ""
-            }
-            Design.Button {
-                objectName: "applyGuidedCalibration"
-                Layout.fillWidth: true
-                text: qsTr("Apply calibration and measure again")
-                visible: editor.guided && editor.phase === "pre" && !!editor.preview
-                enabled: !editor.busy && !!editor.preview && editor.preview.inputComplete === true &&
-                    editor.preview.stabilityAvailable === true && editor.preview.levelsAvailable === true &&
-                    editor.preview.evidence.stabilityRangeDb <= 0.5 && !editor.sourceBlocked
-                onClicked: editor.saveCheck(true)
-            }
-            Design.CheckBox {
-                id: importArchive
-                objectName: "importAcousticArchive"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                text: qsTr("Import external check evidence")
-                visible: !editor.remoteHost && !editor.captureActive && !editor.guided
-                contentItem: Design.Label { text: importArchive.text; wrapMode: Text.WordWrap; leftPadding: importArchive.indicator.width + importArchive.spacing }
-            }
-            Design.TextField {
-                id: archivePath
-                objectName: "capturedArchivePath"
-                Layout.fillWidth: true
-                visible: importArchive.checked && !editor.preview
-                placeholderText: qsTr("Check archive directory")
-                onTextChanged: {
-                    editor.preview = null;
-                    confirmation.checked = false;
-                }
-            }
-            Design.Button { objectName: "inspectCapturedCheck"; Layout.fillWidth: true; Layout.minimumWidth: 0; text: qsTr("Inspect archive"); visible: importArchive.checked && !editor.preview; onClicked: editor.inspect() }
-            Design.TextField { id: operatorName; objectName: "capturedOperator"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("Operator") }
-            Design.TextField { id: observedUtc; objectName: "capturedObservedUtc"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("Observation start, ISO 8601 with UTC offset") }
-            Design.TextField { id: protocol; objectName: "capturedProtocol"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("External protocol reference") }
-            Design.CheckBox {
-                id: confirmation
-                objectName: "confirmCapturedMeasurement"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                visible: !editor.guided && !!editor.preview
-                text: qsTr("This check was performed for this measurement.")
-                contentItem: Design.Label { text: confirmation.text; wrapMode: Text.WordWrap; leftPadding: confirmation.indicator.width + confirmation.spacing }
-            }
-            Design.Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Design.Theme.danger; text: editor.inspectionError || (editor.measurementWorkspace ? editor.measurementWorkspace.lastError : "") || (editor.capture ? editor.capture.lastError || editor.capture.error || "" : "") }
-            Design.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                visible: editor.guided && !!editor.preview && editor.sourceBlocked
-                text: qsTr("Waiting for the source stop to be confirmed before changing calibration.")
-            }
-            Design.Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; visible: !editor.guidedAvailable; text: qsTr("Update the host to use guided calibration.") }
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Design.Button { text: qsTr("Close"); Layout.fillWidth: true; Layout.minimumWidth: 0; enabled: !editor.busy; onClicked: editor.close() }
-                Design.Button {
-                    objectName: "saveCapturedCheck"
-                    text: qsTr("Keep measured check")
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    visible: !!editor.preview
-                    enabled: !editor.busy && !!editor.preview && (editor.guided ||
-                        confirmation.checked && !!operatorName.text && !!protocol.text && !!observedUtc.text)
-                    onClicked: editor.saveCheck(false)
-                }
-            }
-            Design.Button { text: qsTr("Measure again"); Layout.fillWidth: true; Layout.minimumWidth: 0; visible: !!editor.preview; enabled: !editor.busy; onClicked: { editor.preview = null; editor.operationId = ""; editor.captureInspected = false; } }
-            Design.Button { objectName: "retryCapturedInspection"; Layout.fillWidth: true; Layout.minimumWidth: 0; text: qsTr("Retry saved capture verification"); visible: !!editor.inspectionError && !editor.captureActive; onClicked: editor.inspect() }
+        }
+        Design.Divider { visible: calibratorReference.currentIndex === 2 }
+        Design.SettingRow {
+            visible: calibratorReference.currentIndex === 2
+            label: qsTr("Reference level")
+            Design.TextField { id: referenceDb; objectName: "acousticReferenceDb"; text: "94"; implicitWidth: 90; Accessible.name: qsTr("Reference level in dB SPL") }
+            Design.Label { text: qsTr("dB SPL"); color: Design.Theme.secondary }
+        }
+        Design.Divider { visible: calibratorReference.currentIndex === 2 }
+        Design.SettingRow {
+            visible: calibratorReference.currentIndex === 2
+            label: qsTr("Frequency")
+            Design.TextField { id: frequencyHz; objectName: "acousticFrequencyHz"; text: "1000"; implicitWidth: 90; Accessible.name: qsTr("Reference frequency in Hz") }
+            Design.Label { text: qsTr("Hz"); color: Design.Theme.secondary }
+        }
+        Design.Divider { visible: calibratorReference.currentIndex === 2 }
+        Design.SettingRow {
+            visible: calibratorReference.currentIndex === 2
+            label: qsTr("Duration")
+            Design.SpinBox { id: duration; objectName: "acousticDuration"; from: 3; to: 300; value: 5; Accessible.name: qsTr("Measurement duration in seconds") }
+            Design.Label { text: qsTr("s"); color: Design.Theme.secondary }
         }
     }
+    Design.Disclosure {
+        id: importArchive
+        objectName: "importAcousticArchive"
+        Layout.fillWidth: true
+        visible: !editor.remoteHost && !editor.captureActive && !editor.guided && !editor.preview
+        text: qsTr("Use a check recorded by another instrument")
+    }
+    Design.Card {
+        visible: editor.importing && !editor.preview
+        verticalPadding: 14
+        spacing: 6
+        Design.Label { text: qsTr("Check archive folder"); color: Design.Theme.secondary }
+        Design.TextField {
+            id: archivePath
+            objectName: "capturedArchivePath"
+            Layout.fillWidth: true
+            visible: editor.importing && !editor.preview
+            placeholderText: qsTr("Folder containing the check recording")
+            onTextChanged: {
+                editor.preview = null;
+                confirmation.checked = false;
+            }
+        }
+    }
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: editor.captureActive
+        spacing: 10
+        Design.Readout {
+            label: qsTr("Calibrator level")
+            value: editor.liveCheck && editor.liveCheck.levelsAvailable ? Number(editor.liveCheck.leqDb).toFixed(1) : "\u2014"
+            unit: qsTr("dB")
+            caption: editor.liveCheck && !editor.liveCheck.levelsAvailable ? qsTr("Waiting for signal") : ""
+            valueSize: 44
+        }
+        ProgressBar {
+            Layout.fillWidth: true
+            indeterminate: !editor.liveCheck
+            value: editor.liveCheck ? editor.liveCheck.durationSeconds / duration.value : 0
+        }
+    }
+    Design.Label {
+        objectName: "acousticCaptureStatus"
+        Layout.fillWidth: true
+        visible: !!editor.capture && !editor.preview
+        text: editor.captureStatus
+        color: Design.Theme.secondary
+        wrapMode: Text.WordWrap
+    }
+
+    Design.Card {
+        id: result
+        objectName: "capturedPreview"
+        readonly property string text: editor.preview ? qsTr("Measured: %1 dB · deviation: %2 dB · Stability range: %3 dB · %4 s")
+            .arg(editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.leqDb) : qsTr("unavailable"))
+            .arg(editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.deviationDb) : qsTr("unavailable"))
+            .arg(editor.preview.stabilityAvailable ? editor.formatDb(editor.preview.evidence.stabilityRangeDb) : qsTr("unavailable"))
+            .arg(Number(editor.preview.durationSeconds).toFixed(1)) : ""
+        visible: !!editor.preview
+        verticalPadding: 14
+        spacing: 10
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+        GridLayout {
+            Layout.fillWidth: true
+            columns: result.width > 440 ? 3 : 1
+            columnSpacing: 16
+            rowSpacing: 10
+            Design.Readout {
+                Layout.fillWidth: true
+                label: qsTr("Measured")
+                value: editor.preview && editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.leqDb) : "\u2014"
+                unit: qsTr("dB")
+                caption: editor.preview && editor.preview.durationSeconds > 0 ?
+                    qsTr("over %1 s").arg(Number(editor.preview.durationSeconds).toFixed(1)) : ""
+            }
+            Design.Readout {
+                Layout.fillWidth: true
+                label: qsTr("Deviation")
+                value: editor.preview && editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.deviationDb) : "\u2014"
+                unit: qsTr("dB")
+                caption: qsTr("from the reference")
+            }
+            Design.Readout {
+                Layout.fillWidth: true
+                label: qsTr("Stability")
+                value: editor.preview && editor.preview.stabilityAvailable ? editor.formatDb(editor.preview.evidence.stabilityRangeDb) : "\u2014"
+                unit: qsTr("dB")
+                valueColor: editor.preview && editor.preview.stabilityAvailable && !editor.levelStable ?
+                    Design.Theme.warning : Design.Theme.foreground
+                caption: editor.preview && editor.preview.stabilityAvailable ? qsTr("level range") : qsTr("not available")
+            }
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !!editor.preview
+        spacing: 12
+        Design.Label {
+            Layout.fillWidth: true
+            text: editor.verdict
+            wrapMode: Text.WordWrap
+        }
+        Design.Button {
+            text: editor.importing ? qsTr("Choose Another…") : qsTr("Measure Again")
+            enabled: !editor.busy
+            onClicked: {
+                editor.preview = null;
+                editor.operationId = "";
+                editor.captureInspected = false;
+            }
+        }
+    }
+    Design.Card {
+        visible: !editor.guided && !!editor.preview
+        verticalPadding: 14
+        spacing: 8
+        Design.Label { text: qsTr("Documentation"); font.bold: true }
+        Design.TextField { id: operatorName; objectName: "capturedOperator"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("Operator") }
+        Design.TextField { id: observedUtc; objectName: "capturedObservedUtc"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("Check started at (date, time and UTC offset)") }
+        Design.TextField { id: protocol; objectName: "capturedProtocol"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("Protocol or certificate reference") }
+        Design.CheckBox {
+            id: confirmation
+            objectName: "confirmCapturedMeasurement"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            visible: !editor.guided && !!editor.preview
+            text: qsTr("This check was performed for this measurement.")
+            contentItem: Design.Label { text: confirmation.text; wrapMode: Text.WordWrap; leftPadding: confirmation.indicator.width + confirmation.spacing }
+        }
+    }
+
+    Design.Label {
+        Layout.fillWidth: true
+        visible: text.length > 0
+        wrapMode: Text.WordWrap
+        color: Design.Theme.danger
+        text: editor.inspectionError || (editor.measurementWorkspace ? editor.measurementWorkspace.lastError : "") ||
+            (editor.capture ? editor.capture.lastError || editor.capture.error || "" : "")
+    }
+    Design.Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        color: Design.Theme.secondary
+        visible: editor.sourceBlocked && !editor.captureActive && !editor.busy &&
+            (editor.offersCorrection || editor.setupStep && !editor.importing && !!editor.worker && editor.worker.connectionState === "ready")
+        text: editor.offersCorrection ? qsTr("Waiting for the input to become free before changing calibration.") :
+            qsTr("This input is in use by a running recording.")
+    }
+    Design.Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        color: Design.Theme.secondary
+        visible: !editor.guidedAvailable
+        text: qsTr("Update the measurement host to use guided calibration.")
+    }
+
+    actions: [
+        Design.Button { text: qsTr("Close"); enabled: !editor.busy; onClicked: editor.close() },
+        Design.Button {
+            objectName: "retryCapturedInspection"
+            text: qsTr("Verify Again")
+            visible: !!editor.inspectionError && !editor.captureActive
+            onClicked: editor.inspect()
+        },
+        Design.Button {
+            objectName: "startAcousticCheck"
+            text: qsTr("Measure")
+            highlighted: true
+            visible: editor.setupStep && !editor.importing
+            enabled: !!editor.worker && editor.worker.connectionState === "ready" && !editor.busy &&
+                editor.guidedAvailable && !editor.sourceBlocked
+            onClicked: editor.startCapture()
+        },
+        Design.Button {
+            objectName: "inspectCapturedCheck"
+            text: qsTr("Inspect")
+            highlighted: true
+            visible: editor.importing && !editor.preview
+            enabled: archivePath.text.length > 0
+            onClicked: editor.inspect()
+        },
+        Design.Button {
+            objectName: "stopAcousticCheck"
+            text: qsTr("Stop")
+            visible: editor.captureActive
+            enabled: editor.captureFresh && !editor.remoteCommandId && editor.remoteRecordingCommand.busy !== true
+            onClicked: editor.remoteHost ? editor.remoteCommand("stopRecording", {sessionId: editor.operationId, confirmed: true}) :
+                editor.worker.stopRecording(editor.operationId)
+        },
+        Design.Button {
+            objectName: "saveCapturedCheck"
+            text: qsTr("Keep Check")
+            highlighted: !editor.offersCorrection
+            visible: !!editor.preview
+            enabled: !editor.busy && !!editor.preview && (editor.guided ||
+                confirmation.checked && !!operatorName.text && !!protocol.text && !!observedUtc.text)
+            onClicked: editor.saveCheck(false)
+        },
+        Design.Button {
+            objectName: "applyGuidedCalibration"
+            text: qsTr("Apply Correction")
+            highlighted: true
+            visible: editor.offersCorrection
+            enabled: !editor.busy && !!editor.preview && editor.preview.inputComplete === true &&
+                editor.preview.stabilityAvailable === true && editor.preview.levelsAvailable === true &&
+                editor.levelStable && !editor.sourceBlocked
+            onClicked: editor.saveCheck(true)
+        }
+    ]
 }

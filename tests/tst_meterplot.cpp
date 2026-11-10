@@ -582,15 +582,15 @@ private slots:
         auto *sidebar = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementSidebar"));
         auto *title = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementSidebarTitle"));
         auto *overview = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementOverview"));
-        auto *newMeasurement = qobject_cast<QQuickItem *>(window->findChild<QObject *>("newLocalMeasurement"));
-        QVERIFY(sidebar && title && overview && newMeasurement);
+        auto *setup = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementSetup"));
+        QVERIFY(sidebar && title && overview && setup);
         for (const int height : {540, 760}) {
             window->resize(1100, height);
             QTest::qWait(100);
             QVERIFY(title->mapToItem(sidebar, QPointF()).y() < 30);
             const auto overviewGap = overview->mapToItem(sidebar, QPointF()).y() -
                                      title->mapToItem(sidebar, QPointF()).y() - title->height();
-            const auto actionGap = newMeasurement->mapToItem(sidebar, QPointF()).y() -
+            const auto actionGap = setup->mapToItem(sidebar, QPointF()).y() -
                                    overview->mapToItem(sidebar, QPointF()).y() - overview->height();
             QVERIFY(overviewGap >= 0 && overviewGap <= 16);
             QVERIFY(actionGap >= 0 && actionGap <= 16);

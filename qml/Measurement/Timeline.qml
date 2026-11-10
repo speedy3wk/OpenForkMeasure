@@ -53,10 +53,6 @@ Design.Frame {
     }
     ColumnLayout {
         anchors.fill: parent
-        Design.Label {
-            text: qsTr("Level history")
-            font.bold: true
-        }
         Canvas {
             id: canvas
             objectName: "measurementTimeline"

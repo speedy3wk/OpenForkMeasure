@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Basic as Basic
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "../Design" as Design
 import "../elements" as Elements
@@ -17,10 +15,11 @@ Design.Pane {
     property string page: "overview"
     property bool focusMode: false
     property int sidebarWidth: 230
-    readonly property bool compactNavigation: width < Math.max(700,
-        Math.max(newLocalMeasurement.implicitWidth,
-                 remoteBackend && !remoteSessionId ? newRemoteMeasurement.implicitWidth : 0) +
-        sidebar.padding * 2 + 420)
+    FontMetrics {
+        id: navigationMetrics
+        font: workspace.font
+    }
+    readonly property bool compactNavigation: width < Math.max(700, navigationMetrics.height * 40)
     property string deletionId: ""
     property string deletionName: ""
     property int nowSeconds: Math.floor(Date.now() / 1000)
@@ -74,6 +73,20 @@ Design.Pane {
     readonly property var localJobSessions: measurementWorkspace.sessions.filter(function(session) {
         return session.jobId === workspace.selectedJobId;
     })
+    // One preparation per window and job; other windows or remote clients may prepare in parallel.
+    property string activePreparationId: ""
+    property var activeRemotePreparationHost: null
+    property string activeRemotePreparationId: ""
+    readonly property var localPreparation: localJobSessions.find(function(session) {
+        return session.id === workspace.activePreparationId && session.state === "preparing";
+    }) || null
+    readonly property bool localPreparing: !!localPreparation
+    onSelectedSessionIdChanged: rememberPreparation()
+    function rememberPreparation() {
+        const session = measurementWorkspace.sessions.find(function(s) { return s.id === workspace.selectedSessionId; });
+        if (session && session.state === "preparing")
+            activePreparationId = session.id;
+    }
     readonly property bool deletable: {
         if (!selectedSession)
             return false;
@@ -182,6 +195,10 @@ Design.Pane {
         selectedSessionId = "";
         const session = (host.workspaceSnapshot.sessions || []).find(function(s) { return s.id === id; });
         selectedRemoteJobId = session ? session.jobId : "";
+        if (!session || session.state === "preparing") {
+            activeRemotePreparationHost = host;
+            activeRemotePreparationId = id;
+        }
         page = sessionPage(session);
     }
     function initializeRemotePage() {
@@ -236,17 +253,21 @@ Design.Pane {
         selectedRemoteSessionId = "";
         selectedRemoteHost = null;
         remotePreparationContext = false;
-        page = "preparation";
-        selectedSessionId = "";
         selectFirstJob();
         if (selectedJob && selectedJob.state !== "draft") {
             const draft = measurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
             selectedJobId = draft ? draft.id : "";
         }
+        if (localPreparation) {
+            selectSession(localPreparation.id);
+            return;
+        }
+        selectedSessionId = "";
+        page = "setup";
         if (!selectedJob)
-            preparation.createJob();
-        else if (selectedJob && !selectedJob.points.length)
-            preparation.addPoint();
+            preparation.createJob(true);
+        else if (!selectedJob.points.length)
+            preparation.addPoint(true);
         else
             preparation.prepareNew();
     }
@@ -255,25 +276,76 @@ Design.Pane {
         if (!host || host.connectionState !== "connected" || !host.workspaceSnapshot.controlEnabled)
             return;
         const previousJobId = selectedRemoteHost === host ? selectedRemoteJobId : "";
+        const jobs = host.workspaceSnapshot.jobs || [];
+        const job = jobs.find(function(entry) { return entry.id === previousJobId && entry.state === "draft"; }) ||
+            jobs.find(function(entry) { return entry.state === "draft"; }) || null;
+        const pending = job && host === activeRemotePreparationHost ? (host.workspaceSnapshot.sessions || []).find(function(session) {
+            return session.id === workspace.activeRemotePreparationId && session.jobId === job.id &&
+                session.state === "preparing";
+        }) : null;
+        if (pending) {
+            selectRemoteSession(host, pending.id);
+            return;
+        }
         selectedRemoteHost = host;
         selectedRemoteSessionId = "";
         remotePreparationContext = true;
         selectedSessionId = "";
-        const jobs = host.workspaceSnapshot.jobs || [];
-        const job = jobs.find(function(entry) { return entry.id === previousJobId && entry.state === "draft"; }) ||
-            jobs.find(function(entry) { return entry.state === "draft"; }) || null;
         selectedRemoteJobId = job ? job.id : "";
-        page = "preparation";
+        page = "setup";
         Qt.callLater(function() {
             if (workspace.remoteBackend !== host || workspace.selectedRemoteJobId !== (job ? job.id : ""))
                 return;
             if (!job)
-                preparation.createJob();
+                preparation.createJob(true);
             else if (!job.points.length)
-                preparation.addPoint();
+                preparation.addPoint(true);
             else
                 preparation.prepareNew();
         });
+    }
+    function engineStatus() {
+        switch (measurementWorker.connectionState) {
+        case "ready": {
+            const active = (measurementWorker.status || {}).activeSessions || 0;
+            return active > 0 ? active === 1 ? qsTr("Recording engine ready · 1 recording") : qsTr("Recording engine ready · %1 recordings").arg(active) : qsTr("Recording engine ready");
+        }
+        case "connecting":
+        case "authenticating":
+            return qsTr("Recording engine starting…");
+        case "reconnecting":
+            return qsTr("Recording engine reconnecting…");
+        case "error":
+            return qsTr("Recording engine unavailable");
+        default:
+            return qsTr("Recording engine stopped");
+        }
+    }
+    function shortState(session) {
+        if (session.state === "preparing")
+            return qsTr("Preparing");
+        if (session.state === "recorded")
+            return qsTr("Recorded");
+        if (session.state === "cancelled")
+            return qsTr("Cancelled");
+        const recording = remoteSessionId || remoteContext ? null : measurementWorker.recordings[session.id];
+        if (!recording)
+            return qsTr("Starting");
+        switch (recording.state) {
+        case "recording": return qsTr("Recording");
+        case "stopped":
+        case "incomplete": return qsTr("Verifying");
+        case "failed": return qsTr("Failed");
+        default: return qsTr("Starting");
+        }
+    }
+    function stateColor(session) {
+        switch (session.state) {
+        case "preparing": return Design.Theme.warning;
+        case "recorded": return Design.Theme.positive;
+        case "cancelled": return Design.Theme.secondary;
+        default: return Design.Theme.danger;
+        }
     }
     onRemoteSelectedSessionChanged: {
         if (remoteSelectedSession) {
@@ -283,6 +355,12 @@ Design.Pane {
         selectFirstPoint();
     }
     onSelectedSessionChanged: selectFirstPoint()
+    // A selected measurement always belongs to the selected job.
+    onSelectedJobIdChanged: if (selectedSession && selectedSession.jobId !== selectedJobId) selectedSessionId = ""
+    onSelectedRemoteJobIdChanged: {
+        if (!remoteSessionId && remoteSelectedSession && remoteSelectedSession.jobId !== selectedRemoteJobId)
+            selectedRemoteSessionId = "";
+    }
     onCurrentRemoteSessionIdChanged: selectFirstPoint()
     onRemoteSessionIdChanged: {
         updateSubscriptions();
@@ -296,6 +374,7 @@ Design.Pane {
         if (measurementWorkspace.initialize() && !remoteSessionId)
             measurementWorkspace.ensureDefaultJob();
         selectFirstJob();
+        rememberPreparation();
         updateSubscriptions();
         if (selectedSessionId)
             selectSession(selectedSessionId);
@@ -346,80 +425,106 @@ Design.Pane {
             }
             ColumnLayout {
                 anchors.fill: parent
-                spacing: 12
+                spacing: 2
                 Design.Label {
                     objectName: "measurementSidebarTitle"
+                    Layout.leftMargin: 10
+                    Layout.bottomMargin: 6
                     text: qsTr("Measurements")
                     font.pixelSize: 18
                     font.bold: true
                 }
-                Design.Button {
-                    id: newRemoteMeasurement
-                    objectName: "newRemoteMeasurement"
-                    Layout.leftMargin: 16
-                    visible: !workspace.remoteSessionId && !!workspace.remoteBackend
-                    enabled: visible && !!workspace.remoteBackend && workspace.remoteBackend.connectionState === "connected" &&
-                             workspace.remoteSnapshot.controlEnabled === true
-                    text: qsTr("Prepare on selected host")
-                    onClicked: workspace.beginRemotePreparation()
-                }
-                Design.Button {
-                    Layout.fillWidth: true
-                    text: qsTr("Overview")
+                Design.SidebarRow {
                     objectName: "measurementOverview"
-                    highlighted: workspace.page === "overview"
+                    Layout.fillWidth: true
+                    title: qsTr("Overview")
+                    selected: workspace.page === "overview"
                     onClicked: workspace.page = "overview"
                 }
-                Design.Button {
-                    id: newLocalMeasurement
-                    objectName: "newLocalMeasurement"
+                Design.SidebarRow {
+                    objectName: "measurementSetup"
                     Layout.fillWidth: true
-                    text: qsTr("New measurement")
                     visible: !workspace.remoteSessionId
-                    enabled: measurementWorkspace.ready
-                    onClicked: workspace.beginPreparation()
+                    title: qsTr("Setup")
+                    detail: workspace.contextJob ? (workspace.contextJob.points || []).length === 1 ? qsTr("1 point") :
+                        qsTr("%1 points").arg((workspace.contextJob.points || []).length) : ""
+                    selected: workspace.page === "setup"
+                    onClicked: workspace.page = "setup"
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 14
+                    Layout.leftMargin: 10
+                    visible: !workspace.remoteSessionId
+                    Design.SectionHeader { text: qsTr("Measurements") }
+                    Design.ToolButton {
+                        id: newLocalMeasurement
+                        objectName: "newLocalMeasurement"
+                        text: "+"
+                        font.pixelSize: 17
+                        topPadding: 0
+                        bottomPadding: 0
+                        enabled: measurementWorkspace.ready && !workspace.localPreparing
+                        Accessible.name: qsTr("New measurement")
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: workspace.localPreparing ?
+                            qsTr("Finish or cancel the measurement in preparation first, or open a new window to prepare another in parallel.") :
+                            qsTr("New measurement")
+                        onClicked: workspace.beginPreparation()
+                    }
                 }
                 ListView {
                     id: sessionList
                     Layout.fillWidth: true
+                    Layout.fillHeight: count > 0
+                    Layout.preferredHeight: contentHeight
                     visible: count > 0
-                    Layout.fillHeight: visible
                     model: workspace.remoteSessionId ? [] : workspace.localJobSessions
-                    spacing: 4
+                    spacing: 1
                     clip: true
                     ScrollBar.vertical: ScrollBar {}
-                    delegate: ItemDelegate {
-                        id: entry
+                    delegate: Design.SidebarRow {
                         required property var modelData
                         width: sessionList.width
-                        highlighted: modelData.id === workspace.selectedSessionId && workspace.page !== "overview"
-                        background: Rectangle {
-                            radius: Design.Theme.radius
-                            color: entry.highlighted ? Design.Theme.selection : entry.hovered ? Design.Theme.raised : "transparent"
-                            border.color: entry.activeFocus ? Design.Theme.accent : "transparent"
-                        }
-                        contentItem: ColumnLayout {
-                            Design.Label {
-                                Layout.fillWidth: true
-                                text: entry.modelData.displayName || entry.modelData.name
-                                font.bold: true
-                                elide: Text.ElideRight
-                            }
-                            Design.Label {
-                                Layout.fillWidth: true
-                                font.pixelSize: 11
-                                color: Design.Theme.secondary
-                                text: workspace.sessionState(entry.modelData)
-                                elide: Text.ElideRight
-                            }
-                        }
+                        title: modelData.displayName || modelData.name
+                        detail: workspace.shortState(modelData)
+                        dotColor: workspace.stateColor(modelData)
+                        selected: modelData.id === workspace.selectedSessionId && workspace.page !== "overview" &&
+                                  workspace.page !== "setup"
                         onClicked: workspace.selectSession(modelData.id)
                     }
                 }
                 Design.Label {
-                    visible: workspace.remoteSidebarEntries.length > 0
-                    text: qsTr("Remote sessions")
-                    font.bold: true
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 10
+                    visible: !workspace.remoteSessionId && sessionList.count === 0
+                    text: qsTr("None yet")
+                    color: Design.Theme.secondary
+                    font.pixelSize: 12
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 14
+                    Layout.leftMargin: 10
+                    visible: workspace.remoteSidebarEntries.length > 0 || newRemoteMeasurement.visible
+                    Design.SectionHeader { text: qsTr("Remote") }
+                    Design.ToolButton {
+                        id: newRemoteMeasurement
+                        objectName: "newRemoteMeasurement"
+                        text: "+"
+                        font.pixelSize: 17
+                        topPadding: 0
+                        bottomPadding: 0
+                        visible: !workspace.remoteSessionId && !!workspace.remoteBackend
+                        enabled: visible && !!workspace.remoteBackend && workspace.remoteBackend.connectionState === "connected" &&
+                                 workspace.remoteSnapshot.controlEnabled === true
+                        Accessible.name: qsTr("New measurement on the selected host")
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: Accessible.name
+                        onClicked: workspace.beginRemotePreparation()
+                    }
                 }
                 ListView {
                     id: remoteSessionList
@@ -427,32 +532,20 @@ Design.Pane {
                     visible: workspace.remoteSidebarEntries.length > 0
                     Layout.fillWidth: true
                     Layout.fillHeight: visible
+                    Layout.preferredHeight: contentHeight
+                    spacing: 1
                     clip: true
                     model: workspace.remoteSidebarEntries
                     ScrollBar.vertical: ScrollBar {}
-                    delegate: ItemDelegate {
-                        id: remoteEntry
+                    delegate: Design.SidebarRow {
                         objectName: "remoteSidebarSession"
                         required property var modelData
                         width: remoteSessionList.width
-                        highlighted: modelData.host === workspace.remoteBackend &&
-                                     modelData.session.id === workspace.currentRemoteSessionId
-                        contentItem: ColumnLayout {
-                            Design.Label {
-                                Layout.fillWidth: true
-                                text: remoteEntry.modelData.session.displayName || remoteEntry.modelData.session.name
-                                font.bold: true
-                                elide: Text.ElideRight
-                            }
-                            Design.Label {
-                                Layout.fillWidth: true
-                                font.pixelSize: 11
-                                color: Design.Theme.secondary
-                                text: remoteEntry.modelData.host.peerHost + ":" + remoteEntry.modelData.host.peerPort +
-                                      " · " + remoteEntry.modelData.host.connectionState
-                                elide: Text.ElideRight
-                            }
-                        }
+                        title: modelData.session.displayName || modelData.session.name
+                        detail: modelData.host.peerHost
+                        dotColor: modelData.host.connectionState === "connected" ? workspace.stateColor(modelData.session) : Design.Theme.secondary
+                        selected: modelData.host === workspace.remoteBackend &&
+                                  modelData.session.id === workspace.currentRemoteSessionId && workspace.page !== "overview"
                         onClicked: workspace.selectRemoteSession(modelData.host, modelData.session.id)
                     }
                 }
@@ -460,16 +553,37 @@ Design.Pane {
                     Layout.fillHeight: true
                     visible: !sessionList.visible && !remoteSessionList.visible
                 }
-                Design.Label {
+                RowLayout {
+                    objectName: "recordingEngineStatus"
                     Layout.fillWidth: true
+                    Layout.leftMargin: 10
+                    Layout.topMargin: 8
                     visible: !workspace.remoteSessionId
-                    text: measurementWorker.connectionState === "ready" ? qsTr("Input connected") : measurementWorker.connectionState === "disconnected" ? qsTr("Input not connected") : qsTr("Input: %1").arg(measurementWorker.connectionState)
-                    color: Design.Theme.secondary
-                    wrapMode: Text.WordWrap
+                    spacing: 8
+                    Rectangle {
+                        implicitWidth: 8
+                        implicitHeight: 8
+                        radius: 4
+                        color: measurementWorker.connectionState === "ready" ? Design.Theme.positive :
+                            measurementWorker.connectionState === "error" ? Design.Theme.danger :
+                            measurementWorker.connectionState === "disconnected" ? Design.Theme.secondary : Design.Theme.warning
+                    }
+                    Design.Label {
+                        id: engineStatus
+                        Layout.fillWidth: true
+                        text: workspace.engineStatus()
+                        color: Design.Theme.secondary
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                        HoverHandler { id: engineHover }
+                        ToolTip.visible: engineHover.hovered && measurementWorker.lastError.length > 0
+                        ToolTip.text: measurementWorker.lastError
+                    }
                 }
                 Design.ToolButton {
-                    Layout.fillWidth: true
-                    text: qsTr("Measurement methods & limits")
+                    Layout.leftMargin: 4
+                    text: qsTr("About methods & limits")
+                    font.pixelSize: 12
                     onClicked: limits.open()
                 }
             }
@@ -478,89 +592,103 @@ Design.Pane {
             SplitView.fillWidth: true
             SplitView.minimumWidth: 320
             spacing: 0
-            Design.Pane {
+            Rectangle {
+                objectName: "measurementJobBar"
                 Layout.fillWidth: true
-                padding: 16
+                implicitHeight: jobBar.implicitHeight + 16
+                visible: !workspace.focusMode && !workspace.remoteSessionId
+                color: Design.Theme.surface
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 1
+                    color: Design.Theme.border
+                }
                 RowLayout {
+                    id: jobBar
                     anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 12
+                    spacing: 10
                     Design.ToolButton {
-                        text: qsTr("Overview")
-                        font.pixelSize: 14
-                        visible: workspace.compactNavigation && !workspace.focusMode
+                        text: qsTr("‹ Overview")
+                        visible: workspace.compactNavigation && workspace.page !== "overview"
                         onClicked: workspace.page = "overview"
                     }
                     Design.Label {
+                        text: qsTr("Job")
+                        color: Design.Theme.secondary
+                        visible: !workspace.compactNavigation
+                    }
+                    Design.ComboBox {
+                        objectName: "measurementJobSelector"
+                        Layout.preferredWidth: 260
+                        Layout.minimumWidth: 120
+                        Layout.fillWidth: workspace.compactNavigation
+                        model: workspace.contextJobs
+                        textRole: "name"
+                        currentIndex: workspace.contextJobs.findIndex(function(job) { return job.id === workspace.contextJobId; })
+                        Accessible.name: qsTr("Select measurement job")
+                        onActivated: function(index) { workspace.selectJob(workspace.contextJobs[index].id); }
+                    }
+                    Design.Label {
                         Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        text: workspace.page === "overview" ? qsTr("Overview") : workspace.remoteSelectedSession ?
-                              workspace.remoteSelectedSession.displayName || workspace.remoteSelectedSession.name :
-                              workspace.selectedSession ? workspace.selectedSession.displayName || workspace.selectedSession.name : qsTr("Preparation")
-                        font.pixelSize: 23
-                        font.bold: true
+                        visible: !workspace.compactNavigation
+                        text: workspace.contextJob ? (workspace.contextJob.state === "draft" ? "" : qsTr("Archived · ")) +
+                            workspace.contextJob.profile.name : ""
+                        color: Design.Theme.secondary
                         elide: Text.ElideRight
                     }
                     Design.ToolButton {
-                        objectName: "stopEventAudioGlobal"
-                        text: qsTr("Stop audio")
-                        font.pixelSize: 14
-                        visible: eventReview.playerBusy
-                        onClicked: workspace.audioPlayer.stop()
-                    }
-                    Design.ToolButton {
-                        objectName: "measurementFocus"
-                        font.pixelSize: 14
-                        text: workspace.focusMode ? qsTr("Leave focus") : qsTr("Focus")
-                        visible: workspace.page === "live"
-                        checked: workspace.focusMode
-                        onClicked: workspace.focusMode = !workspace.focusMode
-                    }
-                    Design.ToolButton {
-                        text: qsTr("Rename")
-                        font.pixelSize: 14
-                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode && workspace.width >= 800
-                        onClicked: {
-                            nameField.text = workspace.selectedSession.displayName || workspace.selectedSession.name;
-                            rename.open();
-                        }
-                    }
-                    Design.ToolButton {
-                        text: workspace.width < 800 ? qsTr("Window") : qsTr("Open in own window")
-                        font.pixelSize: 14
-                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode && workspace.width >= 800
-                        onClicked: workspace.newWindowRequested(workspace.selectedJobId, workspace.selectedSessionId)
-                    }
-                    Design.ToolButton {
-                        objectName: "deleteMeasurement"
-                        text: qsTr("Delete")
-                        font.pixelSize: 14
-                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode && workspace.width >= 800
-                        enabled: workspace.deletable
-                        onClicked: workspace.confirmDeletion()
-                    }
-                    Design.ToolButton {
-                        id: actionsButton
-                        text: qsTr("Actions")
-                        font.pixelSize: 14
-                        visible: !!workspace.selectedSession && workspace.page !== "overview" && !workspace.focusMode && workspace.width < 800
-                        onClicked: actions.open()
+                        id: jobActionsButton
+                        objectName: "measurementJobActions"
+                        text: "⋯"
+                        font.pixelSize: 17
+                        Accessible.name: qsTr("Job actions")
+                        onClicked: jobMenu.open()
                         Menu {
-                            id: actions
-                            y: actionsButton.height
+                            id: jobMenu
+                            y: jobActionsButton.height
                             MenuItem {
-                                text: qsTr("Rename")
+                                objectName: "newMeasurementJob"
+                                text: qsTr("New Job…")
+                                enabled: preparation.measurementWorkspace.ready
                                 onTriggered: {
-                                    nameField.text = workspace.selectedSession.displayName || workspace.selectedSession.name;
-                                    rename.open();
+                                    workspace.page = "setup";
+                                    preparation.createJob(false);
                                 }
                             }
                             MenuItem {
-                                text: qsTr("Open in own window")
-                                onTriggered: workspace.newWindowRequested(workspace.selectedJobId, workspace.selectedSessionId)
+                                objectName: "renameMeasurementJob"
+                                text: qsTr("Rename Job…")
+                                enabled: preparation.measurementWorkspace.ready && !!preparation.selectedJob
+                                onTriggered: preparation.renameCurrentJob()
+                            }
+                            MenuSeparator {}
+                            MenuItem {
+                                text: qsTr("Procedure & Limits…")
+                                enabled: preparation.jobEditable
+                                onTriggered: preparation.editProcedure()
                             }
                             MenuItem {
-                                text: qsTr("Delete measurement")
-                                enabled: workspace.deletable
-                                onTriggered: workspace.confirmDeletion()
+                                objectName: "manageMeasurementProfiles"
+                                text: qsTr("Profile Library…")
+                                enabled: preparation.measurementWorkspace.ready
+                                onTriggered: preparation.openProfileLibrary()
+                            }
+                            MenuSeparator {}
+                            MenuItem {
+                                objectName: "archiveMeasurementJob"
+                                text: qsTr("Archive Job…")
+                                enabled: preparation.jobEditable
+                                onTriggered: preparation.archiveCurrentJob()
+                            }
+                            MenuItem {
+                                objectName: "deleteMeasurementJob"
+                                text: qsTr("Delete Job…")
+                                enabled: !workspace.remoteContext && measurementWorkspace.ready && !!preparation.selectedJob
+                                onTriggered: preparation.deleteCurrentJob()
                             }
                         }
                     }
@@ -568,45 +696,95 @@ Design.Pane {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                Layout.bottomMargin: 8
-                visible: !workspace.focusMode && !workspace.remoteSessionId
-                Design.Label { text: qsTr("Job"); color: Design.Theme.secondary }
-                Design.ComboBox {
-                    objectName: "measurementJobSelector"
-                    Layout.fillWidth: true
-                    model: workspace.contextJobs
-                    textRole: "name"
-                    currentIndex: workspace.contextJobs.findIndex(function(job) { return job.id === workspace.contextJobId; })
-                    Accessible.name: qsTr("Select measurement job")
-                    onActivated: function(index) { workspace.selectJob(workspace.contextJobs[index].id); }
+                Layout.leftMargin: 20
+                Layout.rightMargin: 12
+                Layout.topMargin: 14
+                Layout.bottomMargin: 6
+                spacing: 8
+                Design.ToolButton {
+                    text: qsTr("‹ Overview")
+                    visible: workspace.compactNavigation && workspace.remoteSessionId.length > 0 && workspace.page !== "overview"
+                    onClicked: workspace.page = "overview"
                 }
-            }
-            Flow {
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                visible: workspace.page !== "overview" && !workspace.focusMode
-                spacing: 2
-                Repeater {
-                    model: [qsTr("Preparation"), qsTr("Live"), qsTr("Events"), qsTr("History")]
-                    delegate: Design.ToolButton {
-                        objectName: "measurementPage_" + targetPage
-                        font.pixelSize: 14
-                        required property string modelData
-                        required property int index
-                        readonly property string targetPage: ["preparation", "live", "events", "history"][index]
-                        text: modelData
-                        checkable: true
-                        checked: workspace.page === targetPage
-                        onClicked: workspace.page = targetPage
+                Design.Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: workspace.page === "overview" ? qsTr("Overview") : workspace.page === "setup" ? qsTr("Setup") :
+                          workspace.remoteSelectedSession ?
+                              workspace.remoteSelectedSession.displayName || workspace.remoteSelectedSession.name :
+                          workspace.selectedSession ? workspace.selectedSession.displayName || workspace.selectedSession.name :
+                          workspace.page === "live" ? qsTr("Live") : qsTr("Measurement")
+                    font.pixelSize: 22
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
+                Design.ToolButton {
+                    objectName: "stopEventAudioGlobal"
+                    text: qsTr("Stop Audio")
+                    visible: eventReview.playerBusy
+                    onClicked: workspace.audioPlayer.stop()
+                }
+                Design.ToolButton {
+                    objectName: "measurementFocus"
+                    text: workspace.focusMode ? qsTr("Leave Focus") : qsTr("Focus")
+                    visible: workspace.page === "live"
+                    checked: workspace.focusMode
+                    onClicked: workspace.focusMode = !workspace.focusMode
+                }
+                Design.ToolButton {
+                    id: measurementActionsButton
+                    objectName: "measurementActions"
+                    text: "⋯"
+                    font.pixelSize: 17
+                    visible: !!workspace.selectedSession && workspace.page !== "overview" && workspace.page !== "setup" &&
+                             !workspace.focusMode
+                    Accessible.name: qsTr("Measurement actions")
+                    onClicked: measurementMenu.open()
+                    Menu {
+                        id: measurementMenu
+                        y: measurementActionsButton.height
+                        MenuItem {
+                            objectName: "renameMeasurement"
+                            text: qsTr("Rename…")
+                            onTriggered: {
+                                nameField.text = workspace.selectedSession.displayName || workspace.selectedSession.name;
+                                rename.open();
+                            }
+                        }
+                        MenuItem {
+                            objectName: "measurementWindow"
+                            text: qsTr("Open in New Window")
+                            onTriggered: workspace.newWindowRequested(workspace.selectedJobId, workspace.selectedSessionId)
+                        }
+                        MenuSeparator {}
+                        MenuItem {
+                            objectName: "deleteMeasurement"
+                            text: qsTr("Delete Measurement…")
+                            enabled: workspace.deletable
+                            onTriggered: workspace.confirmDeletion()
+                        }
                     }
                 }
             }
+            Design.SegmentedControl {
+                objectName: "measurementPages"
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.bottomMargin: 8
+                visible: workspace.page !== "overview" && workspace.page !== "setup" && !workspace.focusMode
+                objectNamePrefix: "measurementPage_"
+                model: [{value: "preparation", text: qsTr("Preparation")}, {value: "live", text: qsTr("Live")},
+                        {value: "events", text: qsTr("Events")}, {value: "history", text: qsTr("History")}]
+                currentValue: workspace.page
+                onActivated: function(value) { workspace.page = value; }
+            }
             Design.Label {
                 Layout.fillWidth: true
-                Layout.margins: 12
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.bottomMargin: 6
                 visible: workspace.visibleError.length > 0
                 text: workspace.visibleError
                 color: Design.Theme.danger
@@ -615,7 +793,8 @@ Design.Pane {
             }
             Design.Label {
                 Layout.fillWidth: true
-                Layout.leftMargin: 16
+                Layout.leftMargin: 20
+                Layout.bottomMargin: 6
                 visible: !!workspace.audioPlayer && workspace.audioPlayer.state === "error" &&
                          workspace.page !== "events"
                 text: workspace.audioPlayer ? workspace.audioPlayer.lastError : ""
@@ -626,23 +805,26 @@ Design.Pane {
             Design.Label {
                 objectName: "remoteContextStatus"
                 Layout.fillWidth: true
-                Layout.leftMargin: 16
+                Layout.leftMargin: 20
+                Layout.bottomMargin: 6
                 visible: workspace.remoteContext && !!workspace.remoteBackend
-                text: workspace.remoteBackend ? qsTr("%1:%2 · %3 · %4 · last update %5")
-                    .arg(workspace.remoteBackend.peerHost).arg(workspace.remoteBackend.peerPort)
-                    .arg(workspace.remoteBackend.connectionState)
-                    .arg(workspace.remoteSnapshot.controlEnabled ? qsTr("control granted") : qsTr("read-only"))
+                text: workspace.remoteBackend ? qsTr("%1 · %2 · %3")
+                    .arg(workspace.remoteBackend.peerHost)
+                    .arg(workspace.remoteBackend.connectionState === "connected" ?
+                         (workspace.remoteSnapshot.controlEnabled ? qsTr("control granted") : qsTr("read-only")) :
+                         workspace.remoteBackend.connectionState)
                     .arg(workspace.remoteSnapshot.lastUpdateUtc ?
-                         Qt.formatDateTime(new Date(workspace.remoteSnapshot.lastUpdateUtc), Qt.DefaultLocaleShortDate) :
-                         qsTr("unavailable")) : ""
+                         qsTr("updated %1").arg(new Date(workspace.remoteSnapshot.lastUpdateUtc).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)) :
+                         qsTr("no data yet")) : ""
                 color: Design.Theme.secondary
-                wrapMode: Text.Wrap
+                font.pixelSize: 12
+                elide: Text.ElideRight
             }
             StackLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.fillHeight: true
-                currentIndex: workspace.page === "overview" ? 0 : workspace.page === "preparation" ? 1 :
+                currentIndex: workspace.page === "overview" ? 0 : workspace.page === "preparation" || workspace.page === "setup" ? 1 :
                               workspace.page === "events" ? 3 : 2
                 ScrollView {
                     id: overview
@@ -655,7 +837,8 @@ Design.Pane {
                         Design.Label {
                             objectName: "measurementJobSummary"
                             Layout.fillWidth: true
-                            Layout.margins: 16
+                            Layout.leftMargin: 20
+                            Layout.rightMargin: 20
                             visible: !!workspace.contextJob
                             text: workspace.contextJob ?
                                 qsTr("%1 · %2 · %3")
@@ -664,55 +847,79 @@ Design.Pane {
                                          qsTr("1 measurement point") :
                                          qsTr("%1 measurement points").arg((workspace.contextJob.points || []).length))
                                     .arg(workspace.contextJob.profile.name) : ""
-                            font.pixelSize: 18
-                            font.bold: true
+                            color: Design.Theme.secondary
                             wrapMode: Text.WordWrap
                         }
-                        Design.Button {
-                            Layout.margins: 16
-                            text: qsTr("New measurement")
+                        RowLayout {
+                            Layout.leftMargin: 20
                             visible: workspace.compactNavigation && !workspace.remoteSessionId
-                            enabled: measurementWorkspace.ready
-                            onClicked: workspace.beginPreparation()
-                        }
-                        Design.Button {
-                            objectName: "newRemoteMeasurementCompact"
-                            Layout.margins: 16
-                            text: qsTr("Prepare on selected host")
-                            visible: workspace.compactNavigation && !workspace.remoteSessionId && !!workspace.remoteBackend
-                            enabled: visible && !!workspace.remoteBackend && workspace.remoteBackend.connectionState === "connected" &&
-                                     workspace.remoteSnapshot.controlEnabled === true
-                            onClicked: workspace.beginRemotePreparation()
+                            spacing: 8
+                            Design.Button {
+                                objectName: "newLocalMeasurementCompact"
+                                text: workspace.localPreparing ? qsTr("Continue Preparation") : qsTr("New Measurement")
+                                highlighted: true
+                                enabled: measurementWorkspace.ready
+                                onClicked: workspace.beginPreparation()
+                            }
+                            Design.Button {
+                                objectName: "newRemoteMeasurementCompact"
+                                text: qsTr("New on Remote Host")
+                                visible: !!workspace.remoteBackend
+                                enabled: visible && !!workspace.remoteBackend && workspace.remoteBackend.connectionState === "connected" &&
+                                         workspace.remoteSnapshot.controlEnabled === true
+                                onClicked: workspace.beginRemotePreparation()
+                            }
                         }
                         Repeater {
                             model: workspace.remoteContext ? [] : workspace.localJobSessions
-                            delegate: Design.Frame {
+                            delegate: Rectangle {
                                 id: card
                                 objectName: "localSessionCard"
                                 required property var modelData
                                 Layout.fillWidth: true
-                                Layout.margins: 12
+                                Layout.leftMargin: 20
+                                Layout.rightMargin: 20
+                                implicitHeight: cardContent.implicitHeight + 28
+                                radius: 10
+                                color: cardHover.hovered ? Design.Theme.raised : Design.Theme.surface
+                                border.color: Design.Theme.border
+                                Accessible.role: Accessible.Button
+                                Accessible.name: (modelData.displayName || modelData.name) + ", " + workspace.sessionState(modelData)
+                                HoverHandler { id: cardHover; cursorShape: Qt.PointingHandCursor }
+                                TapHandler { onTapped: workspace.selectSession(card.modelData.id) }
                                 ColumnLayout {
-                                    width: parent.width
+                                    id: cardContent
+                                    x: 14
+                                    y: 14
+                                    width: parent.width - 28
+                                    spacing: 6
                                     RowLayout {
                                         Layout.fillWidth: true
+                                        spacing: 8
+                                        Rectangle {
+                                            implicitWidth: 8
+                                            implicitHeight: 8
+                                            radius: 4
+                                            color: workspace.stateColor(card.modelData)
+                                        }
                                         Design.Label {
                                             Layout.fillWidth: true
                                             text: card.modelData.displayName || card.modelData.name
-                                            font.pixelSize: 18
+                                            font.pixelSize: 16
                                             font.bold: true
                                             elide: Text.ElideRight
                                         }
-                                        Design.Button {
-                                            text: qsTr("Open")
-                                            onClicked: workspace.selectSession(card.modelData.id)
+                                        Design.Label {
+                                            text: workspace.sessionState(card.modelData)
+                                            color: Design.Theme.secondary
+                                            elide: Text.ElideRight
+                                            Layout.maximumWidth: card.width * 0.5
                                         }
-                                    }
-                                    Design.Label {
-                                        Layout.fillWidth: true
-                                        text: workspace.sessionState(card.modelData)
-                                        color: Design.Theme.secondary
-                                        wrapMode: Text.WordWrap
+                                        Design.Label {
+                                            text: "›"
+                                            font.pixelSize: 18
+                                            color: Design.Theme.secondary
+                                        }
                                     }
                                     Design.Label {
                                         Layout.fillWidth: true
@@ -748,7 +955,7 @@ Design.Pane {
                         }
                                     Design.Label {
                                         Layout.fillWidth: true
-                                        Layout.leftMargin: 16
+                                        Layout.leftMargin: 20
                                         visible: workspace.remoteContext && !!workspace.remoteSnapshot.sessions && workspace.remoteSnapshot.sessions.length > 0
                                         text: workspace.remoteBackend ? qsTr("Remote · %1:%2 · %3 · %4")
                                               .arg(workspace.remoteBackend.peerHost).arg(workspace.remoteBackend.peerPort).arg(workspace.remoteBackend.connectionState)
@@ -773,7 +980,8 @@ Design.Pane {
                                             readonly property bool waitingForWorker: command.busy === true
                                             property string commandFailure: ""
                                             Layout.fillWidth: true
-                                            Layout.margins: 12
+                                            Layout.leftMargin: 20
+                                            Layout.rightMargin: 20
                                             ConfirmationDialog {
                                                 id: remoteConfirm
                                                 objectName: "remoteRecordingConfirmation"
@@ -791,7 +999,8 @@ Design.Pane {
                                                     open();
                                                 }
                                                 title: targetAction === "startRecording" ? qsTr("Start remote recording?") : qsTr("Stop remote recording?")
-                                                confirmText: targetAction === "startRecording" ? qsTr("Start recording") : qsTr("Stop recording")
+                                                confirmText: targetAction === "startRecording" ? qsTr("Start Recording") : qsTr("Stop Recording")
+                                                destructive: targetAction === "stopRecording"
                                                 message: (targetAction === "startRecording" ? qsTr("Start %1 on the remote host?") :
                                                     qsTr("Stop %1 on the remote host? Other recordings continue.")).arg(targetName) +
                                                     (targetCommand.state === "acknowledged" ?
@@ -931,27 +1140,53 @@ Design.Pane {
                                             }
                                         }
                                     }
-                        Design.Label {
+                        ColumnLayout {
+                            objectName: "measurementEmptyState"
                             Layout.fillWidth: true
-                            Layout.margins: 24
-                            visible: !measurementWorkspace.sessions.length &&
-                                     !(workspace.remoteSnapshot.sessions && workspace.remoteSnapshot.sessions.length)
-                            text: qsTr("Prepare a measurement, or observe an existing source in Live without recording.")
-                            wrapMode: Text.WordWrap
-                        }
-                        Design.Button {
-                            Layout.margins: 16
-                            text: qsTr("Observe without recording")
-                            visible: !workspace.remoteSessionId
-                            onClicked: {
-                                workspace.selectSession("");
-                                workspace.page = "live";
+                            Layout.topMargin: 48
+                            visible: !workspace.remoteContext && !workspace.remoteSessionId && workspace.localJobSessions.length === 0
+                            spacing: 10
+                            Design.Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: qsTr("No measurements yet")
+                                font.pixelSize: 18
+                                font.bold: true
+                            }
+                            Design.Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.maximumWidth: 420
+                                horizontalAlignment: Text.AlignHCenter
+                                text: workspace.contextJob && (workspace.contextJob.points || []).length ?
+                                    qsTr("Start a measurement for “%1”. Calibration and location correction follow in the preparation.").arg(workspace.contextJob.name) :
+                                    qsTr("Add a measurement point and start your first measurement. Calibration and location correction follow in the preparation.")
+                                color: Design.Theme.secondary
+                                wrapMode: Text.WordWrap
+                            }
+                            Design.Button {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.topMargin: 6
+                                objectName: "emptyStateNewMeasurement"
+                                text: qsTr("New Measurement")
+                                highlighted: true
+                                enabled: measurementWorkspace.ready
+                                onClicked: workspace.beginPreparation()
+                            }
+                            Design.ToolButton {
+                                objectName: "observeWithoutRecording"
+                                Layout.alignment: Qt.AlignHCenter
+                                text: qsTr("Observe live without recording")
+                                onClicked: {
+                                    workspace.selectSession("");
+                                    workspace.page = "live";
+                                }
                             }
                         }
+                        Item { implicitHeight: 20 }
                     }
                 }
                 PreparationPane {
                     id: preparation
+                    mode: workspace.page === "setup" ? "setup" : "measurement"
                     workspaceBackend: workspace.remoteContext ? remoteWorkspace : workspace.localWorkspace
                     remoteHost: workspace.remoteContext ? workspace.remoteBackend : null
                     workerBackend: workspace.remoteContext ? remoteWorker : measurementWorker
@@ -1000,7 +1235,6 @@ Design.Pane {
                     selectedPointId: workspace.selectedPointId
                     eventMarkers: eventReview.point && point.id === eventReview.point.id ? eventReview.markers : []
                     markerCoverage: eventReview.markerCoverage
-                    onPreparationRequested: workspace.page = "preparation"
                     onVerificationRequested: workspace.retryVerification(workspace.selectedSessionId)
                     onHistoryRequested: workspace.page = "history"
                     onPointSelected: function(pointId) { workspace.selectedPointId = pointId; }
@@ -1055,83 +1289,81 @@ Design.Pane {
         deletionName = selectedSession.displayName || selectedSession.name;
         deletion.open();
     }
-    Basic.Dialog {
+    Sheet {
         id: deletion
         objectName: "deleteMeasurementConfirmation"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        title: qsTr("Permanently delete measurement?")
-        width: Math.min(parent.width - 32, 480)
-        height: Math.min(parent.height - 32, 250)
-        padding: 20
-        background: Rectangle {
-            color: Design.Theme.raised
-            radius: 14
-            border.color: Design.Theme.border
-        }
-        header: Design.Label {
-            text: deletion.title
-            padding: 20
-            font.pixelSize: 20
-            font.bold: true
+        title: qsTr("Delete “%1”?").arg(workspace.deletionName)
+        preferredWidth: 460
+        Design.Label {
+            Layout.fillWidth: true
             wrapMode: Text.WordWrap
+            text: qsTr("The measurement and its raw recordings are removed permanently. Exported reports and external protocols are kept. Running recordings cannot be deleted.")
         }
-        contentItem: Design.Label {
-            font.pixelSize: 14
-            wrapMode: Text.WordWrap
-            text: qsTr("Delete %1 and its raw recording archives? This cannot be undone. Exported reports and external protocols remain unchanged. Active or unconfirmed recordings cannot be deleted.").arg(workspace.deletionName)
-        }
-        footer: Item {
-            implicitHeight: 66
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 16
-                spacing: 8
-                Item { Layout.fillWidth: true }
-                Design.Button {
-                    objectName: "cancelMeasurementDeletion"
-                    text: qsTr("Cancel")
-                    font.pixelSize: 14
-                    onClicked: deletion.reject()
-                }
-                Design.Button {
-                    objectName: "confirmMeasurementDeletion"
-                    text: qsTr("Delete")
-                    font.pixelSize: 14
-                    onClicked: deletion.accept()
+        actions: [
+            Design.Button {
+                objectName: "cancelMeasurementDeletion"
+                text: qsTr("Cancel")
+                onClicked: deletion.close()
+            },
+            Design.Button {
+                objectName: "confirmMeasurementDeletion"
+                text: qsTr("Delete")
+                highlighted: true
+                destructive: true
+                onClicked: {
+                    deletion.close();
+                    measurementWorkspace.deleteSession(workspace.deletionId);
                 }
             }
-        }
-        onAccepted: measurementWorkspace.deleteSession(workspace.deletionId)
+        ]
     }
-    Dialog {
+    Sheet {
         id: rename
-        anchors.centerIn: parent
-        modal: true
+        objectName: "renameMeasurementDialog"
         title: qsTr("Rename measurement")
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        preferredWidth: 420
+        onOpened: {
+            nameField.forceActiveFocus();
+            nameField.selectAll();
+        }
         Design.TextField {
             id: nameField
-            width: 300
+            Layout.fillWidth: true
             maximumLength: 200
             Accessible.name: qsTr("Measurement name")
+            onAccepted: renameConfirm.clicked()
         }
-        onAccepted: measurementWorkspace.renameSession(workspace.selectedSessionId, nameField.text)
+        actions: [
+            Design.Button { text: qsTr("Cancel"); onClicked: rename.close() },
+            Design.Button {
+                id: renameConfirm
+                text: qsTr("Rename")
+                highlighted: true
+                enabled: nameField.text.trim().length > 0
+                onClicked: {
+                    if (enabled && measurementWorkspace.renameSession(workspace.selectedSessionId, nameField.text))
+                        rename.close();
+                }
+            }
+        ]
     }
-    Dialog {
+    Sheet {
         id: limits
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(workspace.width - 32, 560)
-        height: Math.min(parent.height - 32, 300)
-        modal: true
         title: qsTr("Measurement methods & limits")
-        standardButtons: Dialog.Close
+        preferredWidth: 540
         Design.Label {
-            width: parent.width
+            Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("OpenForkMeasure documents measured levels, checks and data quality; it does not certify instruments or regulatory compliance. Checks are documented observations, not automatic pass/fail results. LC peak is an interpolated estimate. Missing data and incomplete intervals remain unknown. Profile comparisons, input quality and recording state are separate. Recordings store level data; event audio is optional.")
+            text: qsTr("OpenForkMeasure documents measured levels, checks and data quality. It does not certify instruments or regulatory compliance.")
         }
+        Design.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Design.Theme.secondary
+            text: qsTr("Checks are documented observations, not automatic pass/fail results. LC peak is an interpolated estimate. Missing data and incomplete intervals remain unknown. Profile comparisons, input quality and recording state are reported separately. Recordings store level data; event audio is optional.")
+        }
+        actions: [
+            Design.Button { text: qsTr("Done"); highlighted: true; onClicked: limits.close() }
+        ]
     }
 }

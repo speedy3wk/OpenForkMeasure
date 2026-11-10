@@ -76,7 +76,6 @@ Design.Pane {
     readonly property real timelineEnd: history ? duration : intervals.length ? intervals[intervals.length - 1].endSeconds : 1
     readonly property real rangeEnd: history ? Math.max(1, timelineEnd - scrollBack.value) : Math.max(1, timelineEnd)
     readonly property real rangeStart: Math.max(0, rangeEnd - windowChoice.currentValue * 60)
-    signal preparationRequested
     signal verificationRequested
     signal historyRequested
     signal pointSelected(string pointId)
@@ -201,32 +200,44 @@ Design.Pane {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
+        spacing: 8
+        Rectangle {
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: 8
+            implicitHeight: 8
+            radius: 4
+            color: dashboard.history ? Design.Theme.positive :
+                   !dashboard.current ? Design.Theme.secondary :
+                   dashboard.session ? Design.Theme.danger : Design.Theme.positive
+        }
         Design.Label {
             objectName: "sessionRecordingStatus"
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            font.bold: true
+            font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
-            text: dashboard.history ? dashboard.archiveAvailable ? qsTr("History · verified archive") : qsTr("History · no verified recording selected") :
-                !dashboard.session ? dashboard.remoteHost ? qsTr("Remote session unavailable · reconnect") :
-                !dashboard.observing ? qsTr("Live · observation stopped") : dashboard.current ? qsTr("Observing · not recorded") : qsTr("Observing · waiting for current input") :
-                dashboard.session.state === "recorded" ? qsTr("Recording finished · review in History") : dashboard.session.state === "preparing" ? qsTr("Prepared · not recording") : !dashboard.recording || !dashboard.workerReady ? qsTr("Recording state unknown · reconnect") : dashboard.recording.state === "recording" ? dashboard.current ? qsTr("Recording") : qsTr("Recording · values outdated") : dashboard.recording.state || qsTr("Awaiting capture confirmation")
+            text: dashboard.history ? dashboard.archiveAvailable ? qsTr("Recorded measurement") : qsTr("No completed recording") :
+                !dashboard.session ? dashboard.remoteHost ? qsTr("Remote measurement unavailable · reconnect") :
+                !dashboard.observing ? qsTr("Not observing") : dashboard.current ? qsTr("Observing · not recorded") : qsTr("Observing · waiting for input") :
+                dashboard.session.state === "recorded" ? qsTr("Recording finished") : dashboard.session.state === "preparing" ? qsTr("Prepared · not recording") : !dashboard.recording || !dashboard.workerReady ? qsTr("Recording state unknown · reconnect") : dashboard.recording.state === "recording" ? dashboard.current ? qsTr("Recording") : qsTr("Recording · values outdated") : qsTr("Waiting for capture confirmation")
             color: dashboard.current || dashboard.history ? Design.Theme.foreground : Design.Theme.secondary
             Accessible.role: Accessible.StaticText
         }
         Design.Label {
             objectName: "recordingElapsed"
             visible: dashboard.showMeasurements && !!dashboard.session
-            font.pixelSize: 13
+            font.pixelSize: 15
+            font.weight: Font.DemiBold
+            font.features: { "tnum": 1 }
             text: {
                 const seconds = Math.floor(dashboard.duration);
                 return String(Math.floor(seconds / 3600)).padStart(2, "0") + ":" + String(Math.floor(seconds / 60) % 60).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
             }
-            color: Design.Theme.secondary
         }
         Design.Button {
             objectName: "stopSessionRecording"
-            text: qsTr("Stop recording")
+            text: qsTr("Stop Recording")
+            destructive: true
             font.pixelSize: Math.min(dashboard.font.pixelSize > 0 ? dashboard.font.pixelSize : 14, 18)
             enabled: dashboard.workerReady && !!dashboard.recording && dashboard.recording.fresh === true &&
                      (dashboard.remoteHost ? dashboard.remoteSnapshot.controlEnabled && dashboard.current &&
@@ -249,41 +260,58 @@ Design.Pane {
         contentWidth: availableWidth
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ColumnLayout {
+            id: body
             width: scroll.availableWidth
             spacing: 12
-            Design.Label {
-                objectName: "measurementViewPurpose"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
+            Design.Card {
                 visible: dashboard.history || !dashboard.session || dashboard.archiveAvailable
-                text: dashboard.history ? dashboard.archiveAvailable ?
-                    qsTr("Whole-recording levels and recorded maxima. Browse the verified timeline below.") :
-                    qsTr("Select a completed measurement. History becomes available after its recording has been stopped and verified.") :
-                    dashboard.session && dashboard.session.state === "recorded" ?
-                    qsTr("This measurement has finished. Open History to review its archived levels.") :
-                    qsTr("Current input and recent level changes. Observation does not start or stop a recording.")
-                color: Design.Theme.secondary
-            }
-            Design.Button {
-                objectName: "openMeasurementHistory"
-                text: qsTr("Open History")
-                visible: !dashboard.history && dashboard.archiveAvailable
-                onClicked: dashboard.historyRequested()
-            }
-            Design.Label {
-                Layout.fillWidth: true
-                visible: dashboard.history && dashboard.archiveAvailable
-                text: dashboard.session && dashboard.session.points.some(function(p) { return p.postCheckStatus === "missing"; }) ? qsTr("Next: document the post-check, then export the report. Missing checks remain visible in the report.") : qsTr("Post-check documented. Export the report when ready.")
-                color: Design.Theme.secondary
-                wrapMode: Text.WordWrap
+                verticalPadding: 12
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Design.Label {
+                            objectName: "measurementViewPurpose"
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: dashboard.history ? dashboard.archiveAvailable ?
+                                qsTr("Whole-recording levels and recorded maxima. Browse the timeline below.") :
+                                qsTr("Select a completed measurement. History becomes available after its recording has been stopped and verified.") :
+                                dashboard.session && dashboard.session.state === "recorded" ?
+                                qsTr("This measurement has finished. Its archived levels are in History.") :
+                                qsTr("Shows the current input and recent level changes. Observing does not record.")
+                            color: Design.Theme.secondary
+                        }
+                        Design.Label {
+                            Layout.fillWidth: true
+                            visible: dashboard.history && dashboard.archiveAvailable
+                            text: dashboard.session && dashboard.session.points.some(function(p) { return p.postCheckStatus === "missing"; }) ?
+                                qsTr("Next: document the post-check in Preparation, then export the report.") :
+                                qsTr("Post-check documented. The report is ready to export.")
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                    Design.Button {
+                        objectName: "openMeasurementHistory"
+                        Layout.alignment: Qt.AlignVCenter
+                        text: qsTr("Open History")
+                        highlighted: true
+                        visible: !dashboard.history && dashboard.archiveAvailable
+                        onClicked: dashboard.historyRequested()
+                    }
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
+                spacing: 8
                 visible: !dashboard.history && !dashboard.session && !dashboard.remoteHost
                 Design.ComboBox {
                     id: sourceChoice
                     objectName: "liveObservationSource"
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     model: SourceModel {
                         id: sourceModel
                         list: sourceList
@@ -301,7 +329,7 @@ Design.Pane {
                     text: dashboard.observing ? qsTr("Stop observing") : qsTr("Observe")
                     checkable: true
                     checked: dashboard.observing
-                    highlighted: dashboard.observing
+                    highlighted: !dashboard.observing
                     enabled: dashboard.observing || sourceChoice.currentIndex >= 0
                     onClicked: {
                         if (dashboard.observing)
@@ -311,22 +339,46 @@ Design.Pane {
                     }
                 }
             }
-            Design.ComboBox {
-                objectName: "liveDisplayProfile"
+            Flow {
+                id: viewOptions
                 Layout.fillWidth: true
-                visible: !dashboard.history && !dashboard.archiveAvailable && !dashboard.focusMode
-                model: dashboard.profileChoices
-                textRole: "name"
-                currentIndex: dashboard.profileChoices.findIndex(function(profile) { return profile.id === dashboard.displayProfileId; })
-                Accessible.name: qsTr("Live display profile")
-                onActivated: function(index) { dashboard.displayProfileId = dashboard.profileChoices[index].id; }
+                spacing: 8
+                visible: pointChoice.visible || profileChoice.visible
+                Design.ComboBox {
+                    id: pointChoice
+                    width: Math.min(220, viewOptions.width)
+                    visible: dashboard.points.length > 1
+                    model: dashboard.points.map(function(point) {
+                        const prepared = dashboard.session ? dashboard.session.points.find(function(p) { return p.id === point.id; }) : null;
+                        return prepared ? prepared.snapshot.name : qsTr("Measurement point");
+                    })
+                    currentIndex: dashboard.pointIndex
+                    Accessible.name: qsTr("Measurement point")
+                    onActivated: function(index) {
+                        dashboard.pointIndex = index;
+                        if (dashboard.point.id)
+                            dashboard.pointSelected(dashboard.point.id);
+                    }
+                }
+                Design.ComboBox {
+                    id: profileChoice
+                    objectName: "liveDisplayProfile"
+                    width: Math.min(320, viewOptions.width)
+                    visible: !dashboard.history && !dashboard.archiveAvailable && !dashboard.focusMode
+                    model: dashboard.profileChoices
+                    textRole: "name"
+                    currentIndex: dashboard.profileChoices.findIndex(function(profile) { return profile.id === dashboard.displayProfileId; })
+                    Accessible.name: qsTr("Limits shown")
+                    onActivated: function(index) { dashboard.displayProfileId = dashboard.profileChoices[index].id; }
+                }
             }
             Design.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 visible: !dashboard.history && dashboard.displayProfileId.length > 0
-                text: qsTr("Display references only. The job, recording profile and archived assessment are unchanged.")
+                text: qsTr("Shown for reference only. The recording and its assessment keep the measurement profile.")
                 color: Design.Theme.secondary
+                font.pixelSize: 12
             }
             Design.Label {
                 Layout.fillWidth: true
@@ -335,25 +387,10 @@ Design.Pane {
                 text: dashboard.displayPreview.error || ""
                 color: Design.Theme.danger
             }
-            Design.ComboBox {
-                Layout.fillWidth: true
-                visible: dashboard.points.length > 1
-                model: dashboard.points.map(function(point) {
-                    const prepared = dashboard.session ? dashboard.session.points.find(function(p) { return p.id === point.id; }) : null;
-                    return prepared ? prepared.snapshot.name : point.id;
-                })
-                currentIndex: dashboard.pointIndex
-                Accessible.name: qsTr("Measurement point")
-                onActivated: function(index) {
-                    dashboard.pointIndex = index;
-                    if (dashboard.point.id)
-                        dashboard.pointSelected(dashboard.point.id);
-                }
-            }
             Design.Label {
                 Layout.fillWidth: true
                 visible: !!dashboard.recording && !dashboard.current && !dashboard.history && !!dashboard.recording.lastUpdateUtc
-                text: dashboard.recording ? qsTr("Last update: %1").arg(Qt.formatDateTime(new Date(dashboard.recording.lastUpdateUtc), Qt.DefaultLocaleShortDate)) : ""
+                text: dashboard.recording ? qsTr("Last update %1").arg(Qt.formatDateTime(new Date(dashboard.recording.lastUpdateUtc), Qt.DefaultLocaleShortDate)) : ""
                 color: Design.Theme.secondary
                 wrapMode: Text.WordWrap
             }
@@ -369,20 +406,24 @@ Design.Pane {
                 text: dashboard.remoteCommandMessage
                 wrapMode: Text.Wrap
             }
-            Design.Button {
-                objectName: "reviewUnconfirmedRemoteCommand"
-                text: qsTr("Review unconfirmed request")
-                visible: dashboard.remoteRecordingCommand.state === "unknown"
-                enabled: dashboard.workerReady && dashboard.remoteRecordingCommand.reviewable === true
-                onClicked: { dashboard.remoteCommandMessage = ""; reviewRemoteCommand.openFor(dashboard.remoteHost, dashboard.session); }
-            }
-            Design.Label {
+            RowLayout {
                 Layout.fillWidth: true
-                visible: dashboard.remoteRecordingCommand.state === "unknown" &&
-                         dashboard.remoteRecordingCommand.reviewable !== true
-                text: qsTr("Waiting for an updated remote worker status before retrying.")
-                wrapMode: Text.Wrap
-                color: Design.Theme.secondary
+                spacing: 12
+                visible: dashboard.remoteRecordingCommand.state === "unknown"
+                Design.Label {
+                    Layout.fillWidth: true
+                    text: dashboard.remoteRecordingCommand.reviewable === true ?
+                        qsTr("A remote request was not confirmed.") :
+                        qsTr("Waiting for an updated remote status before retrying.")
+                    wrapMode: Text.Wrap
+                    color: Design.Theme.secondary
+                }
+                Design.Button {
+                    objectName: "reviewUnconfirmedRemoteCommand"
+                    text: qsTr("Review…")
+                    enabled: dashboard.workerReady && dashboard.remoteRecordingCommand.reviewable === true
+                    onClicked: { dashboard.remoteCommandMessage = ""; reviewRemoteCommand.openFor(dashboard.remoteHost, dashboard.session); }
+                }
             }
             Design.Label {
                 Layout.fillWidth: true
@@ -406,35 +447,33 @@ Design.Pane {
                 correctionADb: dashboard.appliedCorrectionADb
                 correctionCDb: dashboard.appliedCorrectionCDb
             }
-            RowLayout {
+            ColumnLayout {
                 id: rangeControls
                 Layout.fillWidth: true
+                Layout.topMargin: 4
                 visible: dashboard.showMeasurements
-                Design.ComboBox {
-                    id: windowChoice
-                    model: [{text: qsTr("5 min"), value: 5}, {text: qsTr("30 min"), value: 30},
-                        {text: dashboard.history ? qsTr("Full archive") : qsTr("Available live history"),
-                         value: Math.max(1, Math.ceil(dashboard.timelineEnd / 60))}]
-                    textRole: "text"
-                    valueRole: "value"
-                    currentIndex: 1
-                    Accessible.name: dashboard.history ? qsTr("History time range") : qsTr("Live time range")
-                    onActivated: timelineQuery.restart()
+                spacing: 6
+                Design.SectionHeader {
+                    text: dashboard.history ? qsTr("Recorded levels") : qsTr("Level history")
+                    Design.ComboBox {
+                        id: windowChoice
+                        model: [{text: qsTr("5 min"), value: 5}, {text: qsTr("30 min"), value: 30},
+                            {text: dashboard.history ? qsTr("Whole recording") : qsTr("Everything"),
+                             value: Math.max(1, Math.ceil(dashboard.timelineEnd / 60))}]
+                        textRole: "text"
+                        valueRole: "value"
+                        currentIndex: 1
+                        Accessible.name: dashboard.history ? qsTr("History time range") : qsTr("Live time range")
+                        onActivated: timelineQuery.restart()
+                    }
                 }
                 Slider {
                     id: scrollBack
                     Layout.fillWidth: true
-                    visible: dashboard.history
+                    visible: dashboard.history && to > 0
                     from: 0
                     to: Math.max(0, dashboard.timelineEnd - windowChoice.currentValue * 60)
-                    Accessible.name: qsTr("Scroll back in archive")
-                }
-                Design.Label {
-                    color: Design.Theme.secondary
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    text: dashboard.history ? qsTr("Verified archive") : dashboard.session ? qsTr("Committed level intervals") : qsTr("Display history only")
-                    font.pixelSize: 11
+                    Accessible.name: qsTr("Scroll back in recording")
                 }
             }
             Timeline {
@@ -460,28 +499,41 @@ Design.Pane {
             }
             Design.Label {
                 Layout.fillWidth: true
-                font.pixelSize: 11
+                font.pixelSize: 12
                 color: Design.Theme.secondary
                 visible: dashboard.showMeasurements
-                text: !dashboard.session ? qsTr("Observing the existing source · no archive or additional input. Data quality is not archived in this view.") : dashboard.preparedPoint ? qsTr("A correction %1 / C correction %2 dB · pre-check %3 · post-check %4").arg(dashboard.appliedCorrectionADb).arg(dashboard.appliedCorrectionCDb).arg(dashboard.preparedPoint.preCheckStatus === "missing" ? qsTr("missing") : qsTr("documented")).arg(dashboard.preparedPoint.postCheckStatus === "missing" ? qsTr("missing") : qsTr("documented")) : ""
                 wrapMode: Text.WordWrap
+                text: {
+                    if (!dashboard.session)
+                        return qsTr("Display only · nothing is archived in this view.");
+                    const prepared = dashboard.preparedPoint;
+                    if (!prepared)
+                        return "";
+                    const signedDb = function(value) { return (value > 0 ? "+" : "") + Number(value).toFixed(1); };
+                    const correction = dashboard.appliedCorrectionADb === 0 && dashboard.appliedCorrectionCDb === 0 ?
+                        qsTr("No location correction") :
+                        qsTr("Location correction A %1 dB · C %2 dB").arg(signedDb(dashboard.appliedCorrectionADb)).arg(signedDb(dashboard.appliedCorrectionCDb));
+                    return [correction,
+                        prepared.preCheckStatus === "missing" ? qsTr("Pre-check missing") : qsTr("Pre-check documented"),
+                        prepared.postCheckStatus === "missing" ? qsTr("Post-check missing") : qsTr("Post-check documented")].join(" · ");
+                }
             }
-            Flow {
-                Layout.fillWidth: true
-                spacing: 8
+            Design.ActionBar {
+                Layout.alignment: Qt.AlignRight
+                Layout.topMargin: 4
+                availableWidth: body.width
+                visible: reconnectInput.visible || retryVerification.visible || exportReport.visible
                 Design.Button {
-                    text: qsTr("Reconnect input")
+                    id: reconnectInput
+                    text: qsTr("Reconnect Input")
                     visible: !dashboard.remoteHost && !!dashboard.session && measurementWorker.connectionState !== "ready"
                     onClicked: measurementWorker.connectToWorker(true)
                 }
                 Design.Button {
-                    text: qsTr("Preparation & checks")
-                    visible: !!dashboard.session
-                    onClicked: dashboard.preparationRequested()
-                }
-                Design.Button {
+                    id: retryVerification
                     objectName: "importRecordedSession"
-                    text: qsTr("Retry archive verification")
+                    text: qsTr("Retry Verification")
+                    highlighted: true
                     visible: !!dashboard.session && dashboard.session.state === "recording-requested" && !!dashboard.recording && (dashboard.recording.state === "stopped" || dashboard.recording.state === "incomplete")
                     enabled: !dashboard.remoteHost || (dashboard.remoteSnapshot.controlEnabled === true && !dashboard.remoteCommandId)
                     onClicked: {
@@ -496,8 +548,10 @@ Design.Pane {
                     }
                 }
                 Design.Button {
+                    id: exportReport
                     objectName: "liveRecordingReport"
-                    text: qsTr("Export report")
+                    text: qsTr("Export Report…")
+                    highlighted: true
                     visible: !!dashboard.session && dashboard.session.state === "recorded"
                     onClicked: report.openFor(dashboard.session.id, true, dashboard.remoteHost)
                 }
@@ -521,7 +575,8 @@ Design.Pane {
             open();
         }
         title: qsTr("Stop this recording?")
-        confirmText: qsTr("Stop recording")
+        confirmText: qsTr("Stop Recording")
+        destructive: true
         message: qsTr("Stop %1 and save its remaining level data? Other recordings continue.").arg(targetName) +
             (targetCommand.state === "acknowledged" ?
                 "\n\n" + qsTr("The previous request was not confirmed. Check the current recording status before retrying.") : "")

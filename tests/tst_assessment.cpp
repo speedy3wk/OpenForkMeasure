@@ -71,6 +71,8 @@ private slots:
         QCOMPARE(preview.value("correction").toString(), "A");
         rule = ruleResult(Assessment::evaluate(custom("sampledPeakCDb", 130), {observed}));
         QCOMPARE(rule.value("observedDb").toDouble(), 128.0);
+        QCOMPARE(rule.value("label").toString(), "LC sampled peak");
+        QCOMPARE(rule.value("unit").toString(), "dB(C)");
         QCOMPARE(observed.value("leqADb").toDouble(), 80.0);
         auto disabled = location;
         disabled["enabled"] = false;

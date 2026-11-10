@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "../Design" as Design
 
@@ -15,8 +14,6 @@ Item {
     property string remoteCommandId: ""
     property string remoteAction: ""
     property string selectedSessionId: ""
-    readonly property var openEditorSlot: gainConfirmation.expanded ? gainEditorSlot :
-        prepareDialog.expanded ? preparationEditorSlot : null
     QtObject {
         id: emptyWorkspace
         property bool ready: false
@@ -26,7 +23,6 @@ Item {
     signal measurementSelected(string sessionId)
     signal liveRequested(string sessionId)
     signal historyRequested(string sessionId)
-    signal editorOpened(var item)
     function prepareNew() {
         measurementName.text = pane.job ? qsTr("Measurement %1").arg(
             pane.measurementWorkspace.sessions.filter(function(s) { return s.jobId === pane.job.id; }).length + 1) : "";
@@ -34,8 +30,6 @@ Item {
         if (!operatorName.text && previous.length)
             operatorName.text = previous[previous.length - 1].operatorName;
         prepareDialog.open();
-        pane.editorOpened(preparationEditorSlot);
-        measurementName.forceActiveFocus();
     }
     function remoteCommand(action, args) {
         if (!remoteHost || remoteCommandId)
@@ -93,6 +87,10 @@ Item {
         default:
             return status;
         }
+    }
+    function formatTime(iso) {
+        const date = new Date(iso);
+        return isNaN(date.getTime()) ? "" : date.toLocaleString(Qt.locale(), Locale.ShortFormat);
     }
     function levelText(value) {
         if (value === "-inf")
@@ -178,184 +176,173 @@ Item {
         }
     }
 
+
     ColumnLayout {
         id: content
         anchors.fill: parent
         spacing: 16
-
-        RowLayout {
-            Layout.fillWidth: true
-            visible: !pane.selectedSessionId
-            Design.Label {
-                visible: !pane.selectedSessionId
-                text: qsTr("Prepare a new measurement")
-                font.bold: true
-                font.pixelSize: 18
-                Layout.fillWidth: true
-            }
-            Design.Button {
-                objectName: "prepareMeasurement"
-                text: qsTr("New measurement")
-                visible: !pane.selectedSessionId
-                enabled: measurementWorkspace.ready && pane.job && pane.job.state === "draft"
-                onClicked: pane.prepareNew()
-            }
-        }
-        Item {
-            id: preparationEditorSlot
-            Layout.fillWidth: true
-            implicitHeight: prepareDialog.expanded ? prepareDialog.implicitHeight : 0
-            visible: prepareDialog.expanded
-        }
-        Item {
-            id: gainEditorSlot
-            Layout.fillWidth: true
-            implicitHeight: gainConfirmation.expanded ? gainConfirmation.implicitHeight : 0
-            visible: gainConfirmation.expanded
-        }
-        Design.Label {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            text: qsTr("Previous measurements remain in Overview and the sidebar. Preparing a new measurement freezes this job's current procedure and points.")
-            visible: !pane.selectedSessionId
-            opacity: 0.76
-        }
         Repeater {
             model: pane.sessions
-            delegate: Design.Frame {
+            delegate: ColumnLayout {
                 id: sessionFrame
                 required property var modelData
+                readonly property bool preparing: modelData.state === "preparing"
+                readonly property bool recorded: modelData.state === "recorded"
                 Layout.fillWidth: true
-                padding: 16
-                background: Rectangle {
-                    color: pane.surfaceColor
-                    radius: 10
-                    border.color: pane.surfaceBorderColor
-                }
-                ColumnLayout {
-                    width: parent.width
-                    spacing: 12
-                    Design.Label {
-                        text: sessionFrame.modelData.displayName || sessionFrame.modelData.name
-                        font.bold: true
-                        font.pixelSize: 16
+                spacing: 12
+                Design.Card {
+                    verticalPadding: 14
+                    RowLayout {
+                        id: summary
                         Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                    }
-                    Design.Button {
-                        objectName: "sessionRecording"
-                        Layout.fillWidth: true
-                        highlighted: true
-                        text: sessionFrame.modelData.state === "preparing" ? qsTr("Set up recording") :
-                            sessionFrame.modelData.state === "recorded" ? qsTr("Open history") : qsTr("Open live measurement")
-                        enabled: pane.worker && sessionFrame.modelData.state !== "cancelled"
-                        onClicked: {
-                            if (sessionFrame.modelData.state === "preparing")
-                                recordingDialog.openFor(sessionFrame.modelData);
-                            else if (sessionFrame.modelData.state === "recorded")
-                                pane.historyRequested(sessionFrame.modelData.id);
-                            else
-                                pane.liveRequested(sessionFrame.modelData.id);
+                        spacing: 16
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            RowLayout {
+                                spacing: 8
+                                Rectangle {
+                                    implicitWidth: 8
+                                    implicitHeight: 8
+                                    radius: 4
+                                    color: sessionFrame.preparing ? Design.Theme.warning :
+                                        sessionFrame.recorded ? Design.Theme.positive :
+                                        sessionFrame.modelData.state === "cancelled" ? Design.Theme.secondary : Design.Theme.danger
+                                }
+                                Design.Label {
+                                    Layout.fillWidth: true
+                                    text: pane.recordingStateText(sessionFrame.modelData)
+                                    font.bold: true
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                            Design.Label {
+                                objectName: "preparedMeasurementProfile"
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: qsTr("%1 · revision %2").arg(sessionFrame.modelData.profile.name)
+                                    .arg(sessionFrame.modelData.profile.revision) +
+                                    (sessionFrame.modelData.profile.templateId ?
+                                        qsTr(" · template version %1").arg(sessionFrame.modelData.profile.templateRevision) : "")
+                                color: Design.Theme.secondary
+                            }
+                            Design.Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: qsTr("%1 · prepared %2").arg(sessionFrame.modelData.operatorName)
+                                    .arg(pane.formatTime(sessionFrame.modelData.createdUtc))
+                                color: Design.Theme.secondary
+                            }
+                            Design.Label {
+                                objectName: "sessionAssessment"
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                visible: sessionFrame.recorded
+                                text: pane.assessmentStatus(sessionFrame.modelData.profileAssessment.status)
+                            }
+                        }
+                        Design.Button {
+                            objectName: "sessionRecording"
+                            Layout.alignment: Qt.AlignTop
+                            highlighted: true
+                            text: sessionFrame.preparing ? qsTr("Set Up Recording…") :
+                                sessionFrame.recorded ? qsTr("Open History") : qsTr("Open Live")
+                            enabled: !!pane.worker && sessionFrame.modelData.state !== "cancelled"
+                            onClicked: {
+                                if (sessionFrame.preparing)
+                                    recordingDialog.openFor(sessionFrame.modelData);
+                                else if (sessionFrame.recorded)
+                                    pane.historyRequested(sessionFrame.modelData.id);
+                                else
+                                    pane.liveRequested(sessionFrame.modelData.id);
+                            }
                         }
                     }
-                    Design.Label {
-                        objectName: "preparedMeasurementProfile"
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: qsTr("Frozen procedure: %1 / Revision %2").arg(sessionFrame.modelData.profile.name)
-                            .arg(sessionFrame.modelData.profile.revision) +
-                            (sessionFrame.modelData.profile.templateId ?
-                                qsTr(" / Template version %1").arg(sessionFrame.modelData.profile.templateRevision) : "")
-                        color: Design.Theme.secondary
-                    }
-                    Design.Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: pane.recordingStateText(sessionFrame.modelData) + "\n" +
-                            qsTr("Operator: %1 | Created: %2").arg(sessionFrame.modelData.operatorName).arg(sessionFrame.modelData.createdUtc)
-                        opacity: 0.76
-                    }
-                    Design.Label {
-                        objectName: "sessionAssessment"
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        visible: sessionFrame.modelData.state === "recorded"
-                        text: pane.assessmentStatus(sessionFrame.modelData.profileAssessment.status)
-                    }
-                    Repeater {
-                        model: sessionFrame.modelData.points
-                        delegate: Design.Frame {
-                            id: sessionPoint
-                            required property var modelData
+                }
+                Design.SectionHeader {
+                    Layout.topMargin: 8
+                    text: qsTr("Measurement points")
+                }
+                Repeater {
+                    model: sessionFrame.modelData.points
+                    delegate: Design.Card {
+                        id: sessionPoint
+                        required property var modelData
+                        readonly property var gainCheck: (modelData.checks || []).slice().reverse().find(function(check) {
+                            const o = check.observation;
+                            return o.kind === "captured-observation" && o.phase === "pre" && o.inputComplete &&
+                                o.levelsAvailable && o.stabilityAvailable && o.suggestedGainDb !== undefined &&
+                                !modelData.checks.some(function(other) { return other.supersedesId === check.id; });
+                        }) || null
+                        readonly property bool preparing: sessionFrame?.preparing ?? false
+                        readonly property bool recorded: sessionFrame?.recorded ?? false
+                        verticalPadding: 8
+                        ColumnLayout {
+                            id: pointRows
                             Layout.fillWidth: true
-                            padding: 12
-                            background: Rectangle {
-                                color: pane.surfaceColor
-                                radius: 8
-                                border.color: pane.surfaceBorderColor
+                            spacing: 0
+                            Design.Label {
+                                Layout.fillWidth: true
+                                Layout.topMargin: 6
+                                Layout.bottomMargin: 4
+                                text: sessionPoint.modelData.snapshot.name
+                                font.bold: true
+                                wrapMode: Text.WordWrap
                             }
-                            ColumnLayout {
-                                width: parent.width
-                                spacing: 8
-                                Design.Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: sessionPoint.modelData.snapshot.name
-                                    font.bold: true
-                                }
-                                Design.Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: qsTr("Pre-check: %1\nPost-check: %2")
-                                        .arg(pane.latestCheck(sessionPoint.modelData, "pre"))
-                                        .arg(pane.latestCheck(sessionPoint.modelData, "post"))
-                                    opacity: 0.78
-                                }
-                                Design.Label {
-                                    objectName: "measurementPointLocationStatus"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: pane.locationSummary(sessionPoint.modelData)
-                                    color: Design.Theme.secondary
+                            Design.Divider {}
+                            Design.SettingRow {
+                                label: qsTr("Calibration")
+                                value: pane.latestCheck(sessionPoint.modelData, "pre")
+                                Design.Button {
+                                    id: gainAction
+                                    objectName: "applyAcousticGain"
+                                    text: qsTr("Apply Gain…")
+                                    visible: sessionPoint.preparing && !!sessionPoint.gainCheck
+                                    onClicked: {
+                                        gainConfirmation.point = sessionPoint.modelData;
+                                        gainConfirmation.checkId = sessionPoint.gainCheck.id;
+                                        gainConfirmation.proposedGainDb = sessionPoint.gainCheck.observation.suggestedGainDb;
+                                        gainConfirmation.open();
+                                    }
                                 }
                                 Design.Button {
-                                    id: capturedPreAction
                                     objectName: "capturedPreCheck"
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    text: qsTr("Guided calibration / pre-check")
-                                    contentItem: Design.Label {
-                                        text: capturedPreAction.text
-                                        font: capturedPreAction.font
-                                        wrapMode: Text.Wrap
-                                        horizontalAlignment: Text.AlignHCenter
-                                    }
-                                    visible: !!sessionFrame && sessionFrame.modelData.state === "preparing"
-                                    enabled: !!sessionFrame && measurementWorkspace.ready && sessionFrame.modelData.state === "preparing" &&
-                                        !capturedDialog.busy && !locationDialog.busy
+                                    text: pane.latestCheck(sessionPoint.modelData, "pre") === qsTr("Not documented") ?
+                                        qsTr("Calibrate…") : qsTr("Check Again…")
+                                    visible: sessionPoint.preparing
+                                    enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
                                     onClicked: {
                                         locationDialog.close();
                                         capturedDialog.openFor(sessionPoint.modelData);
                                     }
                                 }
+                            }
+                            Design.Divider { visible: sessionPoint.recorded }
+                            Design.SettingRow {
+                                visible: sessionPoint.recorded
+                                label: qsTr("Post-check")
+                                value: pane.latestCheck(sessionPoint.modelData, "post")
                                 Design.Button {
-                                    objectName: "determineLocationCorrection"
-                                    Layout.fillWidth: true
-                                    text: qsTr("Determine location correction")
-                                    visible: !!sessionFrame && sessionFrame.modelData.state === "preparing"
+                                    objectName: "capturedPostCheck"
+                                    text: qsTr("Check…")
                                     enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
                                     onClicked: {
-                                        capturedDialog.close();
-                                        locationDialog.openFor(sessionPoint.modelData);
+                                        locationDialog.close();
+                                        capturedDialog.openFor(sessionPoint.modelData, "post");
                                     }
                                 }
-                                Design.CheckBox {
+                            }
+                            Design.Divider {}
+                            Design.SettingRow {
+                                label: qsTr("Location correction")
+                                value: pane.locationSummary(sessionPoint.modelData)
+                                valueObjectName: "measurementPointLocationStatus"
+                                Design.Switch {
                                     objectName: "useLocationCorrection"
-                                    Layout.fillWidth: true
-                                    text: qsTr("Use measured location correction")
                                     visible: (sessionPoint.modelData.snapshot.chain.audienceLocation || {}).enabled !== undefined
                                     checked: (sessionPoint.modelData.snapshot.chain.audienceLocation || {}).enabled === true
-                                    enabled: !!sessionFrame && sessionFrame.modelData.state === "preparing" && !capturedDialog.busy && !locationDialog.busy
+                                    enabled: sessionPoint.preparing && !capturedDialog.busy && !locationDialog.busy
+                                    Accessible.name: qsTr("Apply location correction")
                                     onClicked: {
                                         if (pane.remoteHost) {
                                             pane.remoteCommand("setLocationEnabled", {pointId: sessionPoint.modelData.id, enabled: checked});
@@ -367,50 +354,71 @@ Item {
                                     }
                                 }
                                 Design.Button {
-                                    id: capturedPostAction
-                                    objectName: "capturedPostCheck"
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    text: qsTr("Guided post-check")
-                                    contentItem: Design.Label {
-                                        text: capturedPostAction.text
-                                        font: capturedPostAction.font
-                                        wrapMode: Text.Wrap
-                                        horizontalAlignment: Text.AlignHCenter
-                                    }
-                                    visible: !!sessionFrame && sessionFrame.modelData.state === "recorded"
-                                    enabled: !!sessionFrame && measurementWorkspace.ready && sessionFrame.modelData.state === "recorded" &&
-                                        !capturedDialog.busy && !locationDialog.busy
+                                    objectName: "determineLocationCorrection"
+                                    text: qsTr("Determine…")
+                                    visible: sessionPoint.preparing
+                                    enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
                                     onClicked: {
-                                        locationDialog.close();
-                                        capturedDialog.openFor(sessionPoint.modelData, "post");
+                                        capturedDialog.close();
+                                        locationDialog.openFor(sessionPoint.modelData);
                                     }
                                 }
-                                Design.CheckBox {
+                            }
+                            Design.Divider {}
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.topMargin: 2
+                                Layout.bottomMargin: 2
+                                Design.Disclosure {
                                     id: externalChecks
                                     objectName: "showExternalChecks"
-                                    text: qsTr("Document a check from an external instrument instead")
-                                    Layout.fillWidth: true
-                                    contentItem: Design.Label {
-                                        text: externalChecks.text
-                                        wrapMode: Text.WordWrap
-                                        leftPadding: externalChecks.indicator.width + externalChecks.spacing
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
+                                    text: qsTr("External instrument")
+                                    visible: sessionPoint.preparing || sessionPoint.recorded
                                 }
-                                Design.CheckBox {
+                                Design.Disclosure {
                                     id: checkHistory
-                                    text: qsTr("Equipment, check history & technical evidence")
+                                    text: qsTr("Equipment & history")
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 18
+                                Layout.bottomMargin: 8
+                                visible: externalChecks.checked
+                                spacing: 8
+                                Design.Label {
                                     Layout.fillWidth: true
-                                    contentItem: Design.Label {
-                                        text: checkHistory.text
-                                        wrapMode: Text.WordWrap
-                                        leftPadding: checkHistory.indicator.width + checkHistory.spacing
-                                        verticalAlignment: Text.AlignVCenter
+                                    text: qsTr("Document a check that was made with a separate sound level meter.")
+                                    color: Design.Theme.secondary
+                                    wrapMode: Text.WordWrap
+                                }
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Design.Button {
+                                        objectName: "externalPreCheck"
+                                        visible: sessionPoint.preparing
+                                        text: qsTr("Document Pre-check…")
+                                        enabled: measurementWorkspace.ready && sessionPoint.preparing
+                                        onClicked: checkDialog.openFor(sessionPoint.modelData, null)
+                                    }
+                                    Design.Button {
+                                        objectName: "externalPostCheck"
+                                        visible: sessionPoint.recorded
+                                        text: qsTr("Document Post-check…")
+                                        enabled: measurementWorkspace.ready
+                                        onClicked: checkDialog.openFor(sessionPoint.modelData, null, "post")
                                     }
                                 }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 18
+                                Layout.bottomMargin: 8
+                                visible: checkHistory.checked
+                                spacing: 8
                                 Design.Label {
-                                    visible: checkHistory.checked
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     text: qsTr("Microphone: %1\nInterface: %2\nCalibrator: %3")
@@ -419,110 +427,67 @@ Item {
                                         .arg(sessionPoint.modelData.snapshot.chain.calibrator)
                                     color: Design.Theme.secondary
                                 }
-                                Design.Button {
-                                    objectName: "externalPreCheck"
-                                    visible: externalChecks.checked
-                                    text: qsTr("Document external pre-check")
-                                    enabled: !!sessionFrame && measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
-                                    onClicked: checkDialog.openFor(sessionPoint.modelData, null)
-                                }
-                                Design.Button {
-                                    id: postCheckAction
-                                    objectName: "externalPostCheck"
-                                    visible: externalChecks.checked
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    text: qsTr("Document external post-check")
-                                    contentItem: Design.Label {
-                                        text: postCheckAction.text
-                                        font: postCheckAction.font
-                                        wrapMode: Text.Wrap
-                                        horizontalAlignment: Text.AlignHCenter
-                                    }
-                                    enabled: !!sessionFrame && measurementWorkspace.ready && sessionFrame.modelData.state === "recorded"
-                                    onClicked: checkDialog.openFor(sessionPoint.modelData, null, "post")
-                                }
                                 Repeater {
                                     model: sessionPoint.modelData.checks
                                     delegate: ColumnLayout {
                                         id: checkRecord
                                         required property var modelData
+                                        readonly property var observation: modelData.observation
                                         readonly property bool superseded: sessionPoint.modelData.checks.some(function (check) {
                                             return check.supersedesId === checkRecord.modelData.id;
                                         })
                                         Layout.fillWidth: true
-                                        Design.Button {
-                                            id: gainAction
-                                            objectName: "applyAcousticGain"
+                                        spacing: 4
+                                        Design.Divider {}
+                                        Design.Label {
                                             Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            text: qsTr("Apply gain and repeat pre-check")
-                                            visible: checkRecord.modelData.observation.kind === "captured-observation" &&
-                                                checkRecord.modelData.observation.phase === "pre" &&
-                                                checkRecord.modelData.observation.inputComplete &&
-                                                checkRecord.modelData.observation.levelsAvailable &&
-                                                checkRecord.modelData.observation.stabilityAvailable &&
-                                                checkRecord.modelData.observation.suggestedGainDb !== undefined
-                                            enabled: sessionFrame.modelData.state === "preparing"
-                                            contentItem: Design.Label {
-                                                text: gainAction.text
-                                                font: gainAction.font
-                                                wrapMode: Text.Wrap
-                                                horizontalAlignment: Text.AlignHCenter
-                                            }
-                                            onClicked: {
-                                                gainConfirmation.point = sessionPoint.modelData;
-                                                gainConfirmation.checkId = checkRecord.modelData.id;
-                                                gainConfirmation.proposedGainDb = checkRecord.modelData.observation.suggestedGainDb;
-                                                gainConfirmation.open();
-                                            }
+                                            text: (observation.phase === "post" ? qsTr("Post-check") : qsTr("Pre-check")) + " · " +
+                                                (observation.kind === "captured-observation" ? qsTr("captured") : qsTr("external instrument")) +
+                                                " · " + pane.formatTime(observation.observedUtc) +
+                                                (checkRecord.superseded ? qsTr(" · corrected") : "")
+                                            font.bold: true
+                                            wrapMode: Text.WordWrap
                                         }
                                         Design.Label {
                                             Layout.fillWidth: true
                                             wrapMode: Text.WrapAnywhere
-                                            visible: checkHistory.checked
-                                            text: (checkRecord.modelData.observation.phase === "post" ? qsTr("Post-check") : qsTr("Pre-check")) + "\n" +
-                                                (checkRecord.modelData.observation.kind === "captured-observation" ?
-                                                qsTr("Captured Z observation - not assessed\nObserved (operator-declared): %1\nReference: %2 dB / reading: %3 dB\nDeviation: %4 dB / stability: %5 dB\nDuration: %6 s / samples: %7\nClipped samples: %8 / invalid samples: %9\nOperator: %10\nProtocol: %11\nInput coverage: %12\nDigest: %13\nCheck ID: %14")
-                                                    .arg(checkRecord.modelData.observation.observedUtc)
-                                                    .arg(checkRecord.modelData.observation.evidence.referenceDb)
-                                                    .arg(checkRecord.modelData.observation.levelsAvailable ? Number(checkRecord.modelData.observation.evidence.leqDb).toFixed(3) : qsTr("unavailable"))
-                                                    .arg(checkRecord.modelData.observation.levelsAvailable ? Number(checkRecord.modelData.observation.evidence.deviationDb).toFixed(3) : qsTr("unavailable"))
-                                                    .arg(checkRecord.modelData.observation.stabilityAvailable ? Number(checkRecord.modelData.observation.evidence.stabilityRangeDb).toFixed(3) : qsTr("unavailable"))
-                                                    .arg(checkRecord.modelData.observation.durationSeconds)
-                                                    .arg(checkRecord.modelData.observation.evidence.sampleCount)
-                                                    .arg(checkRecord.modelData.observation.evidence.clippedSampleCount)
-                                                    .arg(checkRecord.modelData.observation.evidence.invalidSampleCount)
-                                                    .arg(checkRecord.modelData.observation.operatorName)
-                                                    .arg(checkRecord.modelData.observation.evidenceReference)
-                                                    .arg(checkRecord.modelData.observation.inputComplete ? qsTr("complete, not a pass/fail result") : qsTr("incomplete"))
-                                                    .arg(checkRecord.modelData.observation.capturedDigest)
-                                                    .arg(checkRecord.modelData.id) :
-                                                qsTr("External observation - not assessed%1\nObserved: %2\nReference: %3 dB / reading: %4 dB\nDeviation: %5 dB / stability: %6 dB\nFrequency: %7 Hz / duration: %8 s\nOperator: %9\nProtocol: %10\nCheck ID: %11")
-                                                    .arg(checkRecord.superseded ? qsTr(" / superseded") : "")
-                                                    .arg(checkRecord.modelData.observation.observedUtc)
-                                                    .arg(checkRecord.modelData.observation.referenceDb)
-                                                    .arg(checkRecord.modelData.observation.measuredDb)
-                                                    .arg(Number(checkRecord.modelData.observation.deviationDb).toFixed(3))
-                                                    .arg(checkRecord.modelData.observation.stabilityDb)
-                                                    .arg(checkRecord.modelData.observation.frequencyHz)
-                                                    .arg(checkRecord.modelData.observation.durationSeconds)
-                                                    .arg(checkRecord.modelData.observation.operatorName)
-                                                    .arg(checkRecord.modelData.observation.evidenceReference)
-                                                    .arg(checkRecord.modelData.id))
+                                            color: Design.Theme.secondary
+                                            text: observation.kind === "captured-observation" ?
+                                                qsTr("Reference %1 dB · reading %2 dB · deviation %3 dB · stability %4 dB\n%5 s · %6 samples · clipped %7 · invalid %8\nOperator: %9 · protocol: %10\nInput: %11\nDigest: %12")
+                                                    .arg(observation.evidence.referenceDb)
+                                                    .arg(observation.levelsAvailable ? Number(observation.evidence.leqDb).toFixed(2) : qsTr("unavailable"))
+                                                    .arg(observation.levelsAvailable ? Number(observation.evidence.deviationDb).toFixed(2) : qsTr("unavailable"))
+                                                    .arg(observation.stabilityAvailable ? Number(observation.evidence.stabilityRangeDb).toFixed(2) : qsTr("unavailable"))
+                                                    .arg(observation.durationSeconds)
+                                                    .arg(observation.evidence.sampleCount)
+                                                    .arg(observation.evidence.clippedSampleCount)
+                                                    .arg(observation.evidence.invalidSampleCount)
+                                                    .arg(observation.operatorName)
+                                                    .arg(observation.evidenceReference)
+                                                    .arg(observation.inputComplete ? qsTr("complete (observation, not a pass/fail result)") : qsTr("incomplete"))
+                                                    .arg(observation.capturedDigest) :
+                                                qsTr("Reference %1 dB · reading %2 dB · deviation %3 dB · stability %4 dB\n%5 Hz · %6 s\nOperator: %7 · protocol: %8")
+                                                    .arg(observation.referenceDb)
+                                                    .arg(observation.measuredDb)
+                                                    .arg(Number(observation.deviationDb).toFixed(2))
+                                                    .arg(observation.stabilityDb)
+                                                    .arg(observation.frequencyHz)
+                                                    .arg(observation.durationSeconds)
+                                                    .arg(observation.operatorName)
+                                                    .arg(observation.evidenceReference)
                                         }
                                         Design.Label {
                                             Layout.fillWidth: true
-                                            visible: checkHistory.checked && !!checkRecord.modelData.supersedesId
-                                            text: qsTr("Corrects: %1\nReason: %2").arg(checkRecord.modelData.supersedesId || "").arg(checkRecord.modelData.reason)
-                                            wrapMode: Text.WrapAnywhere
+                                            visible: !!checkRecord.modelData.supersedesId
+                                            text: qsTr("Correction · reason: %1").arg(checkRecord.modelData.reason)
+                                            color: Design.Theme.secondary
+                                            wrapMode: Text.WordWrap
                                         }
                                         Design.Button {
-                                            text: qsTr("Append correction")
-                                            visible: checkHistory.checked && checkRecord.modelData.observation.kind === "external-observation"
-                                            enabled: !!sessionFrame && measurementWorkspace.ready && !checkRecord.superseded &&
-                                                (checkRecord.modelData.observation.phase === "post" ?
-                                                    sessionFrame.modelData.state === "recorded" : sessionFrame.modelData.state === "preparing")
+                                            text: qsTr("Correct…")
+                                            visible: observation.kind === "external-observation"
+                                            enabled: measurementWorkspace.ready && !checkRecord.superseded &&
+                                                (observation.phase === "post" ? sessionPoint.recorded : sessionPoint.preparing)
                                             onClicked: checkDialog.openFor(sessionPoint.modelData, checkRecord.modelData)
                                         }
                                     }
@@ -530,16 +495,23 @@ Item {
                             }
                         }
                     }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
                     Design.Button {
                         objectName: "prepareReport"
-                        text: sessionFrame.modelData.state === "recorded" ? qsTr("Export recording evidence") : qsTr("Export preparation evidence")
-                        enabled: (pane.remoteHost ? pane.remoteHost.connectionState === "connected" : measurementWorkspace.ready) && sessionFrame.modelData.state !== "recording-requested"
-                        onClicked: reportDialog.openFor(sessionFrame.modelData.id, sessionFrame.modelData.state === "recorded", pane.remoteHost)
+                        text: sessionFrame.recorded ? qsTr("Export Report…") : qsTr("Export Preparation…")
+                        enabled: (pane.remoteHost ? pane.remoteHost.connectionState === "connected" : measurementWorkspace.ready) &&
+                                 sessionFrame.modelData.state !== "recording-requested"
+                        onClicked: reportDialog.openFor(sessionFrame.modelData.id, sessionFrame.recorded, pane.remoteHost)
                     }
+                    Item { Layout.fillWidth: true }
                     Design.Button {
-                        text: qsTr("Cancel preparation")
-                        visible: sessionFrame.modelData.state === "preparing"
-                        enabled: measurementWorkspace.ready && sessionFrame.modelData.state === "preparing"
+                        text: qsTr("Cancel Measurement…")
+                        destructive: true
+                        visible: sessionFrame.preparing
+                        enabled: measurementWorkspace.ready
                         onClicked: {
                             cancelDialog.sessionId = sessionFrame.modelData.id;
                             cancelDialog.open();
@@ -555,18 +527,20 @@ Item {
         objectName: "calibrationSheet"
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(parent.width - 32, 620)
+        width: Math.min(parent.width - 32, 580)
         height: Math.min(parent.height - 32, capturedDialog.implicitHeight)
         modal: true
         padding: 0
         closePolicy: Popup.NoAutoClose
+        background: Rectangle { color: "transparent"; radius: 12 }
+        Overlay.modal: Rectangle { color: Design.Theme.dark ? "#99000000" : "#55000000" }
         contentItem: CapturedCheck {
             id: capturedDialog
             onMeasurementSelected: function(id) { pane.measurementSelected(id); }
             worker: pane.worker
             remoteHost: pane.remoteHost
             workspaceBackend: pane.measurementWorkspace
-            maximumHeight: Math.max(160, Math.min(640, calibrationSheet.parent.height - 32))
+            maximumHeight: Math.max(160, Math.min(680, calibrationSheet.parent.height - 32))
             onOpened: calibrationSheet.open()
             onClosed: calibrationSheet.close()
         }
@@ -577,17 +551,19 @@ Item {
         objectName: "locationCorrectionSheet"
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(parent.width - 32, 620)
+        width: Math.min(parent.width - 32, 580)
         height: Math.min(parent.height - 32, locationDialog.implicitHeight)
         modal: true
         padding: 0
         closePolicy: Popup.NoAutoClose
+        background: Rectangle { color: "transparent"; radius: 12 }
+        Overlay.modal: Rectangle { color: Design.Theme.dark ? "#99000000" : "#55000000" }
         contentItem: LocationCheck {
             id: locationDialog
             worker: pane.worker
             remoteHost: pane.remoteHost
             workspaceBackend: pane.measurementWorkspace
-            maximumHeight: Math.max(160, Math.min(640, locationSheet.parent.height - 32))
+            maximumHeight: Math.max(160, Math.min(680, locationSheet.parent.height - 32))
             onMeasurementSelected: function(id) { pane.measurementSelected(id); }
             onCalibrationRequested: function(point) { capturedDialog.openFor(point); }
             onOpened: locationSheet.open()
@@ -595,53 +571,44 @@ Item {
         }
     }
 
-    InlineEditor {
+    Sheet {
         id: gainConfirmation
         objectName: "acousticGainConfirmation"
         property var point: null
         property string checkId: ""
         property real proposedGainDb: 0
-        parent: gainEditorSlot
-        width: parent.width
-        implicitHeight: gainFields.implicitHeight + 40
-        height: implicitHeight
-        title: qsTr("Apply measured gain correction")
-        padding: 20
-        onOpened: pane.editorOpened(gainEditorSlot)
-        ColumnLayout {
-            id: gainFields
-            anchors.fill: parent
-            Design.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: qsTr("Measured calibration gain: %1 dB. Apply it to the shared source and repeat the calibration check. Earlier measurement snapshots stay unchanged.")
-                    .arg(gainConfirmation.proposedGainDb.toFixed(3))
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Design.Button { text: qsTr("Cancel"); onClicked: gainConfirmation.close() }
-                Design.Button {
-                    text: qsTr("Apply and recheck")
-                    Layout.fillWidth: true
-                    enabled: !pane.remoteCommandId && !capturedDialog.busy && !locationDialog.busy
-                    onClicked: {
-                        if (pane.remoteHost) {
-                            pane.remoteCommand("applyCapturedGain", {pointId: gainConfirmation.point.id,
-                                checkId: gainConfirmation.checkId, confirmed: true});
-                            gainConfirmation.close();
-                            return;
-                        }
-                        const replacement = pane.measurementWorkspace.applyCapturedGain(
-                            gainConfirmation.point.id, gainConfirmation.checkId, true);
-                        if (replacement.id) {
-                            gainConfirmation.close();
-                            capturedDialog.point = gainConfirmation.point;
-                            capturedDialog.finishAdjustment(replacement);
-                        }
+        title: qsTr("Apply gain correction?")
+        preferredWidth: 460
+        Design.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("The input gain changes by %1 dB and the calibration is checked again. Earlier measurements keep their values.")
+                .arg(gainConfirmation.proposedGainDb.toFixed(2))
+        }
+        actions: [
+            Design.Button { text: qsTr("Cancel"); onClicked: gainConfirmation.close() },
+            Design.Button {
+                objectName: "confirmAcousticGain"
+                text: qsTr("Apply and Recheck")
+                highlighted: true
+                enabled: !pane.remoteCommandId && !capturedDialog.busy && !locationDialog.busy
+                onClicked: {
+                    if (pane.remoteHost) {
+                        pane.remoteCommand("applyCapturedGain", {pointId: gainConfirmation.point.id,
+                            checkId: gainConfirmation.checkId, confirmed: true});
+                        gainConfirmation.close();
+                        return;
+                    }
+                    const replacement = pane.measurementWorkspace.applyCapturedGain(
+                        gainConfirmation.point.id, gainConfirmation.checkId, true);
+                    if (replacement.id) {
+                        gainConfirmation.close();
+                        capturedDialog.point = gainConfirmation.point;
+                        capturedDialog.finishAdjustment(replacement);
                     }
                 }
             }
-        }
+        ]
     }
     PreparationReport {
         id: reportDialog
@@ -651,145 +618,142 @@ Item {
         worker: pane.worker
         workspaceBackend: pane.measurementWorkspace
         remoteHost: pane.remoteHost
-        onReportRequested: function(sessionId) { reportDialog.openFor(sessionId, true, pane.remoteHost); }
         onRecordingStarted: function(sessionId) {
             recordingDialog.close();
             pane.liveRequested(sessionId);
         }
     }
 
-    InlineEditor {
+    Sheet {
         id: prepareDialog
         objectName: "prepareDialog"
-        parent: preparationEditorSlot
-        padding: 20
-        width: parent.width
-        title: qsTr("Prepare an individual measurement")
-        ColumnLayout {
-            width: parent.width
-            spacing: 12
-            Design.Label {
-                text: qsTr("The job profile and measurement points will be copied. Checks from earlier measurements are not carried over. This does not start recording.")
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
-            }
-            Design.TextField {
-                id: measurementName
-                objectName: "measurementName"
-                placeholderText: qsTr("Measurement name")
-                Accessible.name: placeholderText
-                Layout.fillWidth: true
-                maximumLength: 200
-            }
-            Design.TextField {
-                id: operatorName
-                objectName: "operatorName"
-                placeholderText: qsTr("Operator identification")
-                Accessible.name: placeholderText
-                Layout.fillWidth: true
-                maximumLength: 200
-            }
-            Design.Label {
-                text: measurementWorkspace.lastError
-                color: Material.color(Material.Red)
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                Design.Button {
-                    text: qsTr("Cancel")
-                    onClicked: prepareDialog.close()
-                }
-                Design.Button {
-                    objectName: "confirmPreparation"
-                    text: qsTr("Prepare")
-                    enabled: !pane.remoteCommandId && !!pane.job && measurementName.text.trim().length > 0 && operatorName.text.trim().length > 0
-                    onClicked: {
-                        if (pane.remoteHost) {
-                            pane.remoteCommand("prepareSession", {jobId: pane.job.id, name: measurementName.text,
-                                                                 operatorName: operatorName.text});
-                            return;
-                        }
-                        if (measurementWorkspace.prepareSession(pane.job.id, measurementName.text, operatorName.text)) {
-                            pane.measurementSelected(measurementWorkspace.sessions[measurementWorkspace.sessions.length - 1].id);
-                            measurementName.clear();
-                            prepareDialog.close();
-                        }
+        title: qsTr("New measurement")
+        subtitle: pane.job ? qsTr("Uses the procedure and the %n measurement point(s) of “%1”. Calibration is done per measurement; recording starts later.", "", (pane.job.points || []).length).arg(pane.job.name) : ""
+        preferredWidth: 480
+        onOpened: {
+            measurementName.forceActiveFocus();
+            measurementName.selectAll();
+        }
+        Design.SectionHeader { text: qsTr("Name") }
+        Design.TextField {
+            id: measurementName
+            objectName: "measurementName"
+            placeholderText: qsTr("Measurement name")
+            Accessible.name: placeholderText
+            Layout.fillWidth: true
+            maximumLength: 200
+        }
+        Design.SectionHeader { text: qsTr("Operator") }
+        Design.TextField {
+            id: operatorName
+            objectName: "operatorName"
+            placeholderText: qsTr("Name or initials")
+            Accessible.name: qsTr("Operator identification")
+            Layout.fillWidth: true
+            maximumLength: 200
+            onAccepted: confirmPreparation.clicked()
+        }
+        Design.Label {
+            text: measurementWorkspace.lastError
+            visible: text.length > 0
+            color: Design.Theme.danger
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+        }
+        actions: [
+            Design.Button {
+                text: qsTr("Cancel")
+                onClicked: prepareDialog.close()
+            },
+            Design.Button {
+                id: confirmPreparation
+                objectName: "confirmPreparation"
+                text: qsTr("Create")
+                highlighted: true
+                enabled: !pane.remoteCommandId && !!pane.job && measurementName.text.trim().length > 0 && operatorName.text.trim().length > 0
+                onClicked: {
+                    if (!enabled)
+                        return;
+                    if (pane.remoteHost) {
+                        pane.remoteCommand("prepareSession", {jobId: pane.job.id, name: measurementName.text,
+                                                             operatorName: operatorName.text});
+                        return;
+                    }
+                    if (measurementWorkspace.prepareSession(pane.job.id, measurementName.text, operatorName.text)) {
+                        pane.measurementSelected(measurementWorkspace.sessions[measurementWorkspace.sessions.length - 1].id);
+                        measurementName.clear();
+                        prepareDialog.close();
                     }
                 }
             }
-        }
+        ]
     }
 
-    Dialog {
+    Sheet {
         id: cancelDialog
+        objectName: "cancelPreparationDialog"
         property string sessionId: ""
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        padding: 20
-        width: Math.min(parent.width - 48, 540)
-        title: qsTr("Cancel measurement preparation")
-        ColumnLayout {
-            width: parent.width
-            spacing: 12
-            Design.Label {
-                text: qsTr("The preparation and all observations remain in the journal. Nothing is deleted.")
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-            }
-            Design.TextField {
-                id: cancellationReason
-                placeholderText: qsTr("Reason")
-                Accessible.name: placeholderText
-                Layout.fillWidth: true
-                maximumLength: 1000
-            }
-            Design.Label {
-                text: measurementWorkspace.lastError
-                color: Material.color(Material.Red)
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                Design.Button {
-                    text: qsTr("Keep preparation")
-                    onClicked: cancelDialog.close()
-                }
-                Design.Button {
-                    text: qsTr("Cancel preparation")
-                    enabled: cancellationReason.text.trim().length > 0
-                    onClicked: {
-                        if (pane.remoteHost) {
-                            pane.remoteCommand("cancelPreparation", {sessionId: cancelDialog.sessionId, reason: cancellationReason.text});
-                            return;
-                        }
-                        if (measurementWorkspace.cancelPreparation(cancelDialog.sessionId, cancellationReason.text)) {
-                            cancellationReason.clear();
-                            cancelDialog.close();
-                        }
+        title: qsTr("Cancel this measurement?")
+        subtitle: qsTr("The measurement stays in the list as cancelled, together with its checks. Nothing is deleted.")
+        preferredWidth: 460
+        onOpened: cancellationReason.forceActiveFocus()
+        Design.SectionHeader { text: qsTr("Reason") }
+        Design.TextField {
+            id: cancellationReason
+            placeholderText: qsTr("e.g. Show cancelled")
+            Accessible.name: qsTr("Reason")
+            Layout.fillWidth: true
+            maximumLength: 1000
+        }
+        Design.Label {
+            text: measurementWorkspace.lastError
+            visible: text.length > 0
+            color: Design.Theme.danger
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+        }
+        actions: [
+            Design.Button {
+                text: qsTr("Keep")
+                onClicked: cancelDialog.close()
+            },
+            Design.Button {
+                text: qsTr("Cancel Measurement")
+                highlighted: true
+                destructive: true
+                enabled: cancellationReason.text.trim().length > 0
+                onClicked: {
+                    if (pane.remoteHost) {
+                        pane.remoteCommand("cancelPreparation", {sessionId: cancelDialog.sessionId, reason: cancellationReason.text});
+                        return;
+                    }
+                    if (measurementWorkspace.cancelPreparation(cancelDialog.sessionId, cancellationReason.text)) {
+                        cancellationReason.clear();
+                        cancelDialog.close();
                     }
                 }
             }
-        }
+        ]
     }
 
-    Dialog {
+    component FieldLabel: Design.Label {
+        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+        color: Design.Theme.secondary
+    }
+
+    Sheet {
         id: checkDialog
         objectName: "checkDialog"
         property var point: null
         property string supersedesId: ""
         property string phase: "pre"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
-        padding: 20
-        width: Math.min(parent.width - 48, 580)
-        height: Math.min(parent.height - 48, 740)
-        title: supersedesId ? qsTr("Correct external observation") :
-            phase === "post" ? qsTr("Document external post-check") : qsTr("Document external pre-check")
+        preferredWidth: 560
+        title: supersedesId ? qsTr("Correct external check") :
+            phase === "post" ? qsTr("External post-check") : qsTr("External pre-check")
+        subtitle: (checkDialog.point ? qsTr("Calibrator: %1").arg(checkDialog.point.snapshot.chain.calibrator) + "\n" : "") +
+            (checkDialog.phase === "post" ?
+                qsTr("Only document a check made after this recording ended. It is an observation, not a pass/fail result.") :
+                qsTr("Only document a check made for this measurement. It is an observation, not a pass/fail result."))
 
         function openFor(point, earlier, selectedPhase) {
             checkDialog.point = point;
@@ -808,160 +772,138 @@ Item {
             open();
         }
 
-        ScrollView {
-            id: checkScroll
-            anchors.fill: parent
-            clip: true
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            ColumnLayout {
-                width: checkScroll.availableWidth
-                spacing: 12
-                Design.Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: checkDialog.phase === "post" ?
-                        qsTr("Record a post-check only if it was performed after this recording ended. It is an observation, not a pass/fail calibration result. Enter decimal values with a period.") :
-                        qsTr("Record a check only if it was performed for this measurement, after preparation. It is an observation, not a pass/fail calibration result. Enter decimal values with a period.")
-                }
-                Design.Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: checkDialog.point ? qsTr("Calibrator: %1").arg(checkDialog.point.snapshot.chain.calibrator) : ""
-                }
-                Design.TextField {
-                    id: checkOperator
-                    objectName: "checkOperator"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Operator identification")
-                    Accessible.name: placeholderText
-                    maximumLength: 200
-                }
-                Design.TextField {
-                    id: observedUtc
-                    objectName: "observedUtc"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Observation start (ISO 8601 with UTC offset)")
-                    Accessible.name: placeholderText
-                    maximumLength: 40
-                }
-                Design.TextField {
-                    id: reference
-                    objectName: "referenceDb"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Reference level (dB SPL)")
-                    Accessible.name: placeholderText
-                    validator: DoubleValidator {
-                        bottom: 0
-                        top: 200
-                        locale: "en_US"
-                    }
-                }
-                Design.TextField {
-                    id: reading
-                    objectName: "measuredDb"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Observed level (dB SPL)")
-                    Accessible.name: placeholderText
-                    validator: DoubleValidator {
-                        bottom: 0
-                        top: 200
-                        locale: "en_US"
-                    }
-                }
-                Design.TextField {
-                    id: frequency
-                    objectName: "frequencyHz"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Frequency (Hz)")
-                    Accessible.name: placeholderText
-                    validator: DoubleValidator {
-                        bottom: 0.000001
-                        top: 100000
-                        locale: "en_US"
-                    }
-                }
-                Design.TextField {
-                    id: duration
-                    objectName: "durationSeconds"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Observation duration (s)")
-                    Accessible.name: placeholderText
-                    validator: DoubleValidator {
-                        bottom: 0.000001
-                        locale: "en_US"
-                    }
-                }
-                Design.TextField {
-                    id: stability
-                    objectName: "stabilityDb"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Observed level range / stability (dB)")
-                    Accessible.name: placeholderText
-                    validator: DoubleValidator {
-                        bottom: 0
-                        locale: "en_US"
-                    }
-                }
-                Design.TextField {
-                    id: evidence
-                    objectName: "evidenceReference"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("External instrument protocol / evidence reference")
-                    Accessible.name: placeholderText
-                    maximumLength: 1000
-                }
-                Design.TextField {
-                    id: correctionReason
-                    visible: !!checkDialog.supersedesId
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Correction reason (original is retained)")
-                    Accessible.name: placeholderText
-                    maximumLength: 1000
-                }
-                Design.Label {
-                    Layout.fillWidth: true
-                    text: measurementWorkspace.lastError
-                    color: Material.color(Material.Red)
-                    wrapMode: Text.WordWrap
-                }
-                RowLayout {
-                    Layout.alignment: Qt.AlignRight
-                    Design.Button {
-                        text: qsTr("Cancel")
-                        onClicked: checkDialog.close()
-                    }
-                    Design.Button {
-                        objectName: "saveExternalCheck"
-                        text: qsTr("Save check record")
-                        enabled: !pane.remoteCommandId && checkOperator.text.trim().length > 0 && observedUtc.text.trim().length > 0 && reference.acceptableInput && reading.acceptableInput && frequency.acceptableInput && duration.acceptableInput && stability.acceptableInput && evidence.text.trim().length > 0 && (!checkDialog.supersedesId || correctionReason.text.trim().length > 0)
-                        onClicked: {
-                            const observation = {
-                                operatorName: checkOperator.text,
-                                observedUtc: observedUtc.text,
-                                calibrator: checkDialog.point.snapshot.chain.calibrator,
-                                referenceDb: Number(reference.text),
-                                measuredDb: Number(reading.text),
-                                frequencyHz: Number(frequency.text),
-                                durationSeconds: Number(duration.text),
-                                stabilityDb: Number(stability.text),
-                                evidenceReference: evidence.text,
-                                supersedesId: checkDialog.supersedesId,
-                                reason: correctionReason.text
-                            };
-                            if (pane.remoteHost) {
-                                pane.remoteCommand(checkDialog.phase === "post" ? "externalPostCheck" : "externalPreCheck",
-                                                   {pointId: checkDialog.point.id, observation: observation});
-                                return;
-                            }
-                            const saved = checkDialog.phase === "post" ?
-                                measurementWorkspace.recordExternalPostCheck(checkDialog.point.id, observation) :
-                                measurementWorkspace.recordExternalPreCheck(checkDialog.point.id, observation);
-                            if (saved)
-                                checkDialog.close();
-                        }
-                    }
-                }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            columnSpacing: 12
+            rowSpacing: 8
+            FieldLabel { text: qsTr("Operator") }
+            Design.TextField {
+                id: checkOperator
+                objectName: "checkOperator"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Name or initials")
+                Accessible.name: qsTr("Operator identification")
+                maximumLength: 200
+            }
+            FieldLabel { text: qsTr("Started") }
+            Design.TextField {
+                id: observedUtc
+                objectName: "observedUtc"
+                Layout.fillWidth: true
+                placeholderText: qsTr("ISO 8601 with UTC offset")
+                Accessible.name: qsTr("Observation start")
+                maximumLength: 40
+            }
+            FieldLabel { text: qsTr("Reference (dB SPL)") }
+            Design.TextField {
+                id: reference
+                objectName: "referenceDb"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Reference level (dB SPL)")
+                validator: DoubleValidator { bottom: 0; top: 200; locale: "en_US" }
+            }
+            FieldLabel { text: qsTr("Reading (dB SPL)") }
+            Design.TextField {
+                id: reading
+                objectName: "measuredDb"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Observed level (dB SPL)")
+                validator: DoubleValidator { bottom: 0; top: 200; locale: "en_US" }
+            }
+            FieldLabel { text: qsTr("Frequency (Hz)") }
+            Design.TextField {
+                id: frequency
+                objectName: "frequencyHz"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Frequency (Hz)")
+                validator: DoubleValidator { bottom: 0.000001; top: 100000; locale: "en_US" }
+            }
+            FieldLabel { text: qsTr("Duration (s)") }
+            Design.TextField {
+                id: duration
+                objectName: "durationSeconds"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Observation duration (s)")
+                validator: DoubleValidator { bottom: 0.000001; locale: "en_US" }
+            }
+            FieldLabel { text: qsTr("Stability (dB)") }
+            Design.TextField {
+                id: stability
+                objectName: "stabilityDb"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Observed level range")
+                Accessible.name: qsTr("Observed level range / stability (dB)")
+                validator: DoubleValidator { bottom: 0; locale: "en_US" }
+            }
+            FieldLabel { text: qsTr("Protocol") }
+            Design.TextField {
+                id: evidence
+                objectName: "evidenceReference"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Instrument protocol or reference")
+                Accessible.name: qsTr("External instrument protocol / evidence reference")
+                maximumLength: 1000
+            }
+            FieldLabel { text: qsTr("Reason"); visible: !!checkDialog.supersedesId }
+            Design.TextField {
+                id: correctionReason
+                visible: !!checkDialog.supersedesId
+                Layout.fillWidth: true
+                placeholderText: qsTr("Why is it corrected? The original is kept.")
+                Accessible.name: qsTr("Correction reason")
+                maximumLength: 1000
             }
         }
+        Design.Label {
+            Layout.fillWidth: true
+            text: qsTr("Use a period as decimal separator.")
+            color: Design.Theme.secondary
+            font.pixelSize: 12
+        }
+        Design.Label {
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: measurementWorkspace.lastError
+            color: Design.Theme.danger
+            wrapMode: Text.WordWrap
+        }
+        actions: [
+            Design.Button {
+                text: qsTr("Cancel")
+                onClicked: checkDialog.close()
+            },
+            Design.Button {
+                objectName: "saveExternalCheck"
+                text: qsTr("Save")
+                highlighted: true
+                enabled: !pane.remoteCommandId && checkOperator.text.trim().length > 0 && observedUtc.text.trim().length > 0 && reference.acceptableInput && reading.acceptableInput && frequency.acceptableInput && duration.acceptableInput && stability.acceptableInput && evidence.text.trim().length > 0 && (!checkDialog.supersedesId || correctionReason.text.trim().length > 0)
+                onClicked: {
+                    const observation = {
+                        operatorName: checkOperator.text,
+                        observedUtc: observedUtc.text,
+                        calibrator: checkDialog.point.snapshot.chain.calibrator,
+                        referenceDb: Number(reference.text),
+                        measuredDb: Number(reading.text),
+                        frequencyHz: Number(frequency.text),
+                        durationSeconds: Number(duration.text),
+                        stabilityDb: Number(stability.text),
+                        evidenceReference: evidence.text,
+                        supersedesId: checkDialog.supersedesId,
+                        reason: correctionReason.text
+                    };
+                    if (pane.remoteHost) {
+                        pane.remoteCommand(checkDialog.phase === "post" ? "externalPostCheck" : "externalPreCheck",
+                                           {pointId: checkDialog.point.id, observation: observation});
+                        return;
+                    }
+                    const saved = checkDialog.phase === "post" ?
+                        measurementWorkspace.recordExternalPostCheck(checkDialog.point.id, observation) :
+                        measurementWorkspace.recordExternalPreCheck(checkDialog.point.id, observation);
+                    if (saved)
+                        checkDialog.close();
+                }
+            }
+        ]
     }
 }

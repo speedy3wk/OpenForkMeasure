@@ -40,10 +40,7 @@ InlineEditor {
     readonly property string observer: "location-" + Date.now() + "-" + Math.random()
     property string observedId: ""
     property var observedWorker: null
-    property real maximumHeight: 460
     busy: activeCapture || !!remoteCommandId
-    height: implicitHeight
-    implicitHeight: Math.min(fields.implicitHeight + 32, maximumHeight)
     signal measurementSelected(string sessionId)
     signal calibrationRequested(var nextPoint)
 
@@ -157,149 +154,245 @@ InlineEditor {
             }
         }
     }
-    ScrollView {
-        id: scroll
-        anchors.fill: parent
-        contentWidth: availableWidth
-        contentHeight: fields.implicitHeight
-        clip: true
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-        ColumnLayout {
-            id: fields
-            width: scroll.availableWidth
-            spacing: 10
-            Design.Label { text: qsTr("Determine location correction"); font.bold: true; font.pixelSize: 17; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-            Design.Label {
+    readonly property int step: target ? 2 : measurementCapture ? 1 : 0
+    readonly property real progress: capture && capture.points && capture.points.length ?
+        Number(capture.points[0].committedFrames) / Number(capture.points[0].sampleRate) / 20 : 0
+    function signedDb(value) {
+        return (value >= 0 ? "+" : "\u2212") + Math.abs(value).toFixed(2);
+    }
+    title: qsTr("Location correction")
+    subtitle: point ? qsTr("%1 · from the monitoring location to where the audience listens").arg(point.snapshot.name) : ""
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 6
+        Repeater {
+            model: [qsTr("Monitoring location"), qsTr("Target location"), qsTr("Apply")]
+            delegate: RowLayout {
+                id: stepItem
+                required property string modelData
+                required property int index
+                readonly property bool done: stepItem.index < editor.step
+                readonly property bool current: stepItem.index === editor.step
                 Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: editor.target ? qsTr("3. Review the measured correction") : editor.measurementCapture ?
-                    qsTr("2. Move the microphone to the target. Keep the PA signal and all gains unchanged.") :
-                    qsTr("1. Place the microphone at its monitoring location. Run broadband pink noise through the PA, clearly above background noise.")
+                spacing: 6
+                Rectangle {
+                    implicitWidth: 22
+                    implicitHeight: 22
+                    radius: 11
+                    color: stepItem.current || stepItem.done ? Design.Theme.accent : "transparent"
+                    border.color: stepItem.current || stepItem.done ? Design.Theme.accent : Design.Theme.border
+                    Design.Label {
+                        anchors.centerIn: parent
+                        text: stepItem.done ? "\u2713" : String(stepItem.index + 1)
+                        font.pixelSize: 12
+                        font.bold: true
+                        color: stepItem.current || stepItem.done ? (Design.Theme.dark ? "#152540" : "#FFFFFF") : Design.Theme.secondary
+                    }
+                }
+                Design.Label {
+                    Layout.fillWidth: true
+                    text: stepItem.modelData
+                    elide: Text.ElideRight
+                    font.bold: stepItem.current
+                    color: stepItem.current ? Design.Theme.foreground : Design.Theme.secondary
+                }
             }
-            Design.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                visible: !editor.target
-                text: qsTr("Both positions use a 20-second A/C energy measurement. Noise is never started automatically.")
-            }
+        }
+        Accessible.role: Accessible.StaticText
+        Accessible.name: qsTr("Step %1 of 3").arg(editor.step + 1)
+    }
+
+    Design.Card {
+        visible: !editor.remoteHost && !!editor.worker && editor.worker.connectionState !== "ready"
+        Design.SettingRow {
+            label: qsTr("Recording engine not connected")
+            value: qsTr("Connect it to compare both locations.")
+            Design.Button { text: qsTr("Connect"); onClicked: editor.worker.connectToWorker(true) }
+        }
+    }
+    Design.Label {
+        Layout.fillWidth: true
+        visible: !editor.target && !editor.activeCapture
+        wrapMode: Text.WordWrap
+        text: editor.measurementCapture ?
+            qsTr("Move the microphone to the target location. Keep the test signal and all gains unchanged.") :
+            qsTr("Place the microphone at its monitoring location and play broadband pink noise through the system, clearly above the background noise.")
+    }
+    Design.Card {
+        visible: !editor.target && !editor.activeCapture && (!!editor.measurementCapture || !!editor.generator && !editor.remoteHost)
+        Design.SettingRow {
+            visible: !!editor.measurementCapture
+            label: qsTr("Target location")
             Design.TextField {
                 id: targetName
                 objectName: "locationCorrectionTarget"
-                Layout.fillWidth: true
+                implicitWidth: 220
                 visible: !!editor.measurementCapture && !editor.target
                 enabled: !editor.busy
-                placeholderText: qsTr("Target location, e.g. front of audience")
+                placeholderText: qsTr("e.g. Front of audience")
             }
-            Design.CheckBox {
+        }
+        Design.SettingRow {
+            visible: !!editor.generator && !editor.remoteHost && !editor.measurementCapture
+            label: qsTr("Use the built-in signal generator")
+            value: internalNoise.checked ? qsTr("Select pink noise and start it yourself. It never starts automatically.") : ""
+            Design.Switch {
                 id: internalNoise
                 objectName: "locationUseGenerator"
-                Layout.fillWidth: true
                 visible: !!editor.generator && !editor.remoteHost && !editor.target
                 enabled: !editor.measurementCapture && !editor.busy
-                text: qsTr("Use the existing signal generator")
-            }
-            Loader {
-                Layout.fillWidth: true
-                Layout.preferredHeight: active ? 240 : 0
-                active: internalNoise.checked && !editor.target
-                enabled: !editor.measurementCapture && !editor.busy
-                source: active ? "../GeneratorProperties.qml" : ""
-                onLoaded: item.currentGenerator = editor.generator
-            }
-            Design.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                visible: internalNoise.checked
-                text: qsTr("Select pink noise and start it explicitly in the generator. Keep its settings and PA gains unchanged until applying the correction.")
-            }
-            Design.CheckBox {
-                id: unchanged
-                objectName: "locationSignalUnchanged"
-                Layout.fillWidth: true
-                visible: !editor.target && !editor.activeCapture
-                text: editor.measurementCapture ? qsTr("Same test signal and unchanged PA / input gains") :
-                    qsTr("Broadband test noise is running above background noise")
-                contentItem: Design.Label { text: unchanged.text; wrapMode: Text.WordWrap; leftPadding: unchanged.indicator.width + unchanged.spacing }
-            }
-            Design.Button {
-                objectName: "startLocationCheck"
-                Layout.fillWidth: true
-                visible: !editor.target && !editor.activeCapture
-                text: editor.measurementCapture ? qsTr("Measure target location") : qsTr("Measure monitoring location")
-                enabled: editor.worker && editor.worker.connectionState === "ready" && !editor.busy &&
-                    unchanged.checked && editor.guidedAvailable && (!editor.measurementCapture || !!targetName.text.trim())
-                onClicked: editor.start()
-            }
-            ProgressBar {
-                Layout.fillWidth: true
-                visible: editor.activeCapture
-                indeterminate: !editor.capture || !editor.capture.points || !editor.capture.points.length
-                value: editor.capture && editor.capture.points && editor.capture.points.length ?
-                    Number(editor.capture.points[0].committedFrames) / Number(editor.capture.points[0].sampleRate) / 20 : 0
-            }
-            Design.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                visible: editor.activeCapture
-                text: editor.remoteRecordingCommand.busy === true ? editor.remoteRecordingCommand.message :
-                    editor.fresh ? qsTr("Measuring…") : qsTr("Waiting for confirmed capture state…")
-            }
-            Design.Button {
-                objectName: "stopLocationCheck"
-                text: qsTr("Stop this comparison")
-                visible: editor.activeCapture
-                enabled: editor.fresh && !editor.remoteCommandId && editor.remoteRecordingCommand.busy !== true
-                onClicked: editor.remoteHost ? editor.remoteCommand("stopRecording", {sessionId: editor.operationId, confirmed: true}) : editor.worker.stopRecording(editor.operationId)
-            }
-            Design.Label {
-                objectName: "measuredLocationOffsets"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                visible: !!editor.target
-                text: editor.target ? qsTr("A: %1 dB · C: %2 dB\nMonitoring location → %3")
-                    .arg((editor.target.leqADb - editor.measurementCapture.leqADb).toFixed(2))
-                    .arg((editor.target.leqCDb - editor.measurementCapture.leqCDb).toFixed(2)).arg(editor.target.locationName) : ""
-            }
-            Design.CheckBox {
-                id: returned
-                objectName: "microphoneReturnedToMonitoringLocation"
-                Layout.fillWidth: true
-                visible: !!editor.target
-                text: qsTr("Microphone is back at its monitoring location")
-                contentItem: Design.Label { text: returned.text; wrapMode: Text.WordWrap; leftPadding: returned.indicator.width + returned.spacing }
-            }
-            Design.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                visible: !!editor.target
-                text: qsTr("Applying creates a fresh preparation. Afterwards stop the test noise, fit the calibrator and repeat the calibration check.")
-            }
-            Design.Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Design.Theme.danger; text: editor.error || (editor.capture ? editor.capture.lastError || editor.capture.error || "" : "") }
-            Design.Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; visible: !editor.guidedAvailable; text: qsTr("Update the host to use guided location comparison.") }
-            Design.Button { text: qsTr("Connect audio capture"); visible: !editor.remoteHost && editor.worker && editor.worker.connectionState !== "ready"; onClicked: editor.worker.connectToWorker(true) }
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Design.Button { text: qsTr("Close"); Layout.fillWidth: true; Layout.minimumWidth: 0; enabled: !editor.busy; onClicked: editor.close() }
-                Design.Button {
-                    objectName: "applyMeasuredLocation"
-                    text: qsTr("Apply measured correction")
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    visible: !!editor.target
-                    enabled: !editor.busy && !!editor.target && returned.checked
-                    onClicked: editor.remoteHost ? editor.remoteCommand("applyLocation", {
-                        pointId: editor.point.id, baselineId: editor.measurementCapture.captureId, targetId: editor.target.captureId, confirmed: true}) :
-                        editor.finish(editor.workspaceBackend.applyCapturedLocation(editor.point.id,
-                            editor.measurementCapture.captureId, editor.target.captureId, true))
-                }
-            }
-            Design.Button {
-                text: qsTr("Repeat this position")
-                visible: !!editor.error || !!editor.target
-                enabled: !editor.busy
-                onClicked: { editor.target = null; editor.operationId = ""; editor.error = ""; editor.inspected = false; }
+                Accessible.name: qsTr("Use the built-in signal generator")
             }
         }
     }
+    Loader {
+        Layout.fillWidth: true
+        Layout.preferredHeight: active ? 240 : 0
+        active: internalNoise.checked && !editor.target
+        enabled: !editor.measurementCapture && !editor.busy
+        visible: active && !editor.activeCapture
+        source: active ? "../GeneratorProperties.qml" : ""
+        onLoaded: item.currentGenerator = editor.generator
+    }
+    Design.CheckBox {
+        id: unchanged
+        objectName: "locationSignalUnchanged"
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        visible: !editor.target && !editor.activeCapture
+        text: editor.measurementCapture ? qsTr("Same test signal, system and input gains unchanged") :
+            qsTr("Test noise is running clearly above the background noise")
+        contentItem: Design.Label { text: unchanged.text; wrapMode: Text.WordWrap; leftPadding: unchanged.indicator.width + unchanged.spacing }
+    }
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: editor.activeCapture
+        spacing: 10
+        Design.Label {
+            Layout.fillWidth: true
+            text: editor.measurementCapture ? qsTr("Measuring the target location") : qsTr("Measuring the monitoring location")
+            font.bold: true
+            wrapMode: Text.WordWrap
+        }
+        ProgressBar {
+            Layout.fillWidth: true
+            indeterminate: !editor.capture || !editor.capture.points || !editor.capture.points.length
+            value: editor.progress
+        }
+        Design.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Design.Theme.secondary
+            text: editor.remoteRecordingCommand.busy === true ? editor.remoteRecordingCommand.message :
+                editor.fresh ? qsTr("%1 of 20 s · keep the signal steady").arg(Math.min(20, editor.progress * 20).toFixed(0)) :
+                qsTr("Waiting for the recording engine to confirm…")
+        }
+    }
+
+    Design.Card {
+        id: offsets
+        objectName: "measuredLocationOffsets"
+        readonly property string text: editor.target ? qsTr("A: %1 dB · C: %2 dB · Monitoring location → %3")
+            .arg((editor.target.leqADb - editor.measurementCapture.leqADb).toFixed(2))
+            .arg((editor.target.leqCDb - editor.measurementCapture.leqCDb).toFixed(2)).arg(editor.target.locationName) : ""
+        visible: !!editor.target
+        verticalPadding: 14
+        spacing: 10
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+        GridLayout {
+            Layout.fillWidth: true
+            columns: offsets.width > 360 ? 2 : 1
+            columnSpacing: 16
+            rowSpacing: 10
+            Design.Readout {
+                Layout.fillWidth: true
+                label: qsTr("A-weighted correction")
+                value: editor.target ? editor.signedDb(editor.target.leqADb - editor.measurementCapture.leqADb) : "\u2014"
+                unit: qsTr("dB")
+            }
+            Design.Readout {
+                Layout.fillWidth: true
+                label: qsTr("C-weighted correction")
+                value: editor.target ? editor.signedDb(editor.target.leqCDb - editor.measurementCapture.leqCDb) : "\u2014"
+                unit: qsTr("dB")
+            }
+        }
+        Design.Label {
+            Layout.fillWidth: true
+            text: editor.target ? qsTr("Monitoring location → %1").arg(editor.target.locationName) : ""
+            color: Design.Theme.secondary
+            wrapMode: Text.WordWrap
+        }
+    }
+    Design.CheckBox {
+        id: returned
+        objectName: "microphoneReturnedToMonitoringLocation"
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        visible: !!editor.target
+        text: qsTr("The microphone is back at its monitoring location")
+        contentItem: Design.Label { text: returned.text; wrapMode: Text.WordWrap; leftPadding: returned.indicator.width + returned.spacing }
+    }
+    Design.Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        color: Design.Theme.secondary
+        visible: !!editor.target
+        text: qsTr("Applying starts a fresh preparation. Then stop the test noise and repeat the calibration check.")
+    }
+    Design.Label {
+        Layout.fillWidth: true
+        visible: text.length > 0
+        wrapMode: Text.WordWrap
+        color: Design.Theme.danger
+        text: editor.error || (editor.capture ? editor.capture.lastError || editor.capture.error || "" : "")
+    }
+    Design.Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        color: Design.Theme.secondary
+        visible: !editor.guidedAvailable
+        text: qsTr("Update the measurement host to use the guided location comparison.")
+    }
+
+    actions: [
+        Design.Button { text: qsTr("Close"); enabled: !editor.busy; onClicked: editor.close() },
+        Design.Button {
+            text: qsTr("Measure Again")
+            visible: !!editor.error || !!editor.target
+            enabled: !editor.busy
+            onClicked: { editor.target = null; editor.operationId = ""; editor.error = ""; editor.inspected = false; }
+        },
+        Design.Button {
+            objectName: "startLocationCheck"
+            highlighted: true
+            visible: !editor.target && !editor.activeCapture
+            text: qsTr("Measure")
+            enabled: !!editor.worker && editor.worker.connectionState === "ready" && !editor.busy &&
+                unchanged.checked && editor.guidedAvailable && (!editor.measurementCapture || !!targetName.text.trim())
+            onClicked: editor.start()
+        },
+        Design.Button {
+            objectName: "stopLocationCheck"
+            text: qsTr("Stop")
+            visible: editor.activeCapture
+            enabled: editor.fresh && !editor.remoteCommandId && editor.remoteRecordingCommand.busy !== true
+            onClicked: editor.remoteHost ? editor.remoteCommand("stopRecording", {sessionId: editor.operationId, confirmed: true}) :
+                editor.worker.stopRecording(editor.operationId)
+        },
+        Design.Button {
+            objectName: "applyMeasuredLocation"
+            text: qsTr("Apply Correction")
+            highlighted: true
+            visible: !!editor.target
+            enabled: !editor.busy && !!editor.target && returned.checked
+            onClicked: editor.remoteHost ? editor.remoteCommand("applyLocation", {
+                pointId: editor.point.id, baselineId: editor.measurementCapture.captureId, targetId: editor.target.captureId, confirmed: true}) :
+                editor.finish(editor.workspaceBackend.applyCapturedLocation(editor.point.id,
+                    editor.measurementCapture.captureId, editor.target.captureId, true))
+        }
+    ]
 }

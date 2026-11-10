@@ -2,11 +2,13 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "../Design" as Design
 
-Dialog {
+// Recording setup. Once started, the measurement continues in Live; this sheet only remains open
+// while the start has not been confirmed, so the frozen request can be sent again.
+Sheet {
     id: dialog
 
     readonly property string captureState: {
@@ -77,9 +79,7 @@ Dialog {
     property bool remoteStarting: false
     readonly property var remoteRecordingCommand: remoteHost && session ?
         (remoteHost.recordingCommands || {})[session.id] || ({}) : ({})
-    readonly property var profileAssessment: monitoring && session && session.profile.kind === "audience" && recording && recording.points ? remoteHost ? recording.assessment || ({}) : measurementWorkspace.assessRecording(session.id, recording.points, current) : ({})
 
-    signal reportRequested(string sessionId)
     signal recordingStarted(string sessionId)
     function remoteCommand(action, args) {
         if (!remoteHost || remoteCommandId)
@@ -157,7 +157,7 @@ Dialog {
             secondsSinceUpdate = Number.isFinite(age) ? Math.max(0, Math.floor(age)) : 5;
         }
         lastSessionUpdate = stamp;
-        if (remoteStarting && fresh && recording.state === "recording") {
+        if ((remoteStarting || !remoteHost && visible && monitoring) && fresh && recording.state === "recording") {
             remoteStarting = false;
             archiveError = "";
             recordingStarted(session.id);
@@ -174,17 +174,6 @@ Dialog {
         if (value === null || value === undefined)
             return qsTr("unavailable");
         return value === "-inf" ? qsTr("silence (-inf)") : Number(value).toFixed(2) + " dB(" + curve + ")";
-    }
-    function durationText() {
-        if (!recording || !recording.points || !recording.points.length)
-            return "--:--:--";
-        const durations = recording.points.map(function (point) {
-            return Number(point.committedFrames) / Number(point.sampleRate);
-        });
-        const seconds = Math.floor(Math.min.apply(null, durations));
-        if (!Number.isFinite(seconds) || seconds < 0)
-            return "--:--:--";
-        return String(Math.floor(seconds / 3600)).padStart(2, "0") + ":" + String(Math.floor(seconds / 60) % 60).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
     }
     function frozenScale(id) {
         const point = frozenRequest.points ? frozenRequest.points.find(function (p) {
@@ -236,7 +225,7 @@ Dialog {
         const selectedIndex = shortLeqChoices.indexOf(selectedWindow);
         shortLeqWindow.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
         open();
-        scroll.contentItem.contentY = 0;
+        scrollToTop();
         syncObservation();
         updateRecording();
     }
@@ -251,172 +240,18 @@ Dialog {
         return qsTr("\nCommitted %1 levels:\nLeq: %2%3\nFast: %4 / Slow: %5\nFast maximum: %6 / Slow maximum: %7").arg(curve).arg(db(point["leq" + curve + "Db"], curve)).arg(peak).arg(db(point["fast" + curve + "Db"], curve)).arg(db(point["slow" + curve + "Db"], curve)).arg(db(point["fastMaximum" + curve + "Db"], curve)).arg(db(point["slowMaximum" + curve + "Db"], curve));
     }
 
-    anchors.centerIn: parent
-    closePolicy: monitoring ? Popup.NoAutoClose : Popup.CloseOnEscape
-    dim: !monitoring
-    height: monitoring ? parent.height : Math.min(parent.height - 48, 700)
-    modal: !monitoring
+    function checkStatus(status) {
+        return status === "missing" ? qsTr("not documented") : qsTr("documented");
+    }
+
     objectName: "recordingDialog"
-    padding: monitoring ? 16 : 20
-    parent: Overlay.overlay
-    title: monitoring ? qsTr("Live measurement") : qsTr("Recording setup")
-    width: monitoring ? parent.width : Math.min(parent.width - 48, 620)
-
-    background: Rectangle {
-        color: Design.Theme.background
-        radius: dialog.monitoring ? 0 : 12
-    }
-    footer: Pane {
-        padding: 12
-
-        background: Rectangle {
-            color: Design.Theme.surface
-        }
-
-        ColumnLayout {
-            spacing: 6
-            width: parent.width
-
-            Label {
-                Accessible.role: Accessible.AlertMessage
-                Layout.fillWidth: true
-                color: Design.Theme.danger
-                text: dialog.archiveError || measurementWorkspace.lastError || (dialog.recording ? dialog.recording.lastError || dialog.recording.error || "" : dialog.worker ? dialog.worker.lastError : "") || dialog.remoteRecordingCommand.message || ""
-                visible: text.length > 0
-                wrapMode: Text.WordWrap
-            }
-            GridLayout {
-                Layout.fillWidth: true
-                columns: dialog.availableWidth >= 620 ? 3 : 1
-
-                ActionButton {
-                    Layout.fillWidth: true
-                    enabled: dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
-                    text: qsTr("Reconnect audio capture")
-                    visible: !dialog.remoteHost && dialog.monitoring && !dialog.connected
-
-                    onClicked: dialog.worker.connectToWorker(true)
-                }
-                ActionButton {
-                    id: startAction
-
-                    Layout.fillWidth: true
-                    enabled: !dialog.remoteCommandId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.acceptableInput) && shortLeqWindow.currentIndex >= 0 && shortLeqWindow.currentIndex < dialog.shortLeqChoices.length && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
-                        return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
-                    })
-                    highlighted: true
-                    objectName: "startSessionRecording"
-                    text: qsTr("Start recording")
-                    visible: !dialog.monitoring
-
-                    onClicked: {
-                        if (dialog.remoteHost) {
-                            dialog.remoteCommand("prepareRecording", {sessionId: dialog.session.id,
-                                pressureScales: dialog.scales, confirmedUnvalidated: true,
-                                shortLeqWindowMinutes: dialog.shortLeqChoices[shortLeqWindow.currentIndex],
-                                eventAudioEnabled: eventAudio.checked,
-                                eventAudioBudgetBytes: eventAudio.checked ? Number(eventBudget.text) * 1048576 : 1073741824});
-                            return;
-                        }
-                        const request = measurementWorkspace.prepareRecording(dialog.session.id, dialog.scales, true,
-                            dialog.shortLeqChoices[shortLeqWindow.currentIndex], eventAudio.checked,
-                            eventAudio.checked ? Number(eventBudget.text) * 1048576 : 1073741824);
-                        if (request.sessionId) {
-                            dialog.frozenRequest = request;
-                            dialog.session = Object.assign({}, dialog.session, {
-                                state: "recording-requested"
-                            });
-                            if (dialog.worker.startRecording(request))
-                                dialog.recordingStarted(request.sessionId);
-                        }
-                    }
-                }
-                ActionButton {
-                    Layout.fillWidth: true
-                    enabled: dialog.fresh && !!dialog.recording &&
-                             (!dialog.remoteHost || dialog.remoteRecordingCommand.busy !== true &&
-                              !["session-start", "session-stop"].includes(dialog.recording.pendingCommand)) &&
-                             (dialog.recording.state === "starting" || dialog.recording.state === "recording" || dialog.recording.state === "persistence-error")
-                    highlighted: true
-                    objectName: "stopSessionRecording"
-                    text: qsTr("Stop recording")
-                    visible: dialog.monitoring && !dialog.finished
-
-                    onClicked: stopConfirmation.open()
-                }
-                ActionButton {
-                    Layout.fillWidth: true
-                    enabled: dialog.fresh && !!dialog.recording && (dialog.recording.state === "stopped" || dialog.recording.state === "incomplete")
-                    highlighted: true
-                    objectName: "importRecordedSession"
-                    text: dialog.session && dialog.session.state === "recorded" ? qsTr("Checks & protocol") : dialog.archiveError ? qsTr("Retry archive verification") : qsTr("Review recording")
-                    visible: dialog.finished
-
-                    onClicked: {
-                        if (dialog.session.state === "recorded") {
-                            dialog.close();
-                        } else
-                            dialog.reviewArchive();
-                    }
-                }
-                ActionButton {
-                    Layout.fillWidth: true
-                    objectName: "liveRecordingReport"
-                    text: qsTr("Export protocol")
-                    visible: dialog.monitoring && dialog.session && dialog.session.state === "recorded"
-
-                    onClicked: dialog.reportRequested(dialog.session.id)
-                }
-                ActionButton {
-                    Layout.fillWidth: true
-                    objectName: "closeRecordingView"
-                    text: dialog.monitoring && !dialog.finished ? qsTr("Back (keep recording)") : qsTr("Close")
-
-                    onClicked: dialog.close()
-                }
-            }
-        }
-    }
-    header: Pane {
-        padding: 16
-
-        background: Rectangle {
-            color: Design.Theme.surface
-        }
-
-        ColumnLayout {
-            spacing: 6
-            width: parent.width
-
-            Label {
-                Layout.fillWidth: true
-                font.bold: true
-                font.pixelSize: 22
-                text: dialog.monitoring && dialog.session ? dialog.session.name : dialog.title
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                Accessible.role: Accessible.AlertMessage
-                Layout.fillWidth: true
-                color: dialog.current ? Design.Theme.accent : Design.Theme.foreground
-                font.bold: true
-                objectName: "sessionRecordingStatus"
-                text: dialog.captureState
-                visible: dialog.monitoring
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                Layout.fillWidth: true
-                objectName: "recordingElapsed"
-                text: qsTr("Recorded duration: %1").arg(dialog.durationText())
-                visible: dialog.monitoring
-                wrapMode: Text.WordWrap
-            }
-        }
-    }
+    scrollObjectName: "recordingScroll"
+    preferredWidth: 580
+    title: monitoring ? qsTr("Starting recording") : qsTr("Start recording")
+    subtitle: session ? qsTr("%1 · %2").arg(session.name).arg(session.profile.name) : ""
 
     onMonitoringChanged: Qt.callLater(function () {
-        scroll.contentItem.contentY = 0;
+        dialog.scrollToTop();
         dialog.syncObservation();
         dialog.updateRecording();
     })
@@ -450,357 +285,310 @@ Dialog {
 
         target: dialog.worker
     }
-    ScrollView {
-        id: scroll
 
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-        anchors.fill: parent
-        clip: true
-        contentWidth: availableWidth
-        objectName: "recordingScroll"
+    Design.Card {
+        visible: !dialog.remoteHost && !dialog.connected && !dialog.monitoring
+        Design.SettingRow {
+            label: qsTr("Audio capture not connected")
+            value: qsTr("Connect it to record levels.")
+            Design.Button {
+                text: qsTr("Connect")
+                enabled: !!dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
+                onClicked: dialog.worker.connectToWorker(true)
+            }
+        }
+    }
 
-        ColumnLayout {
-            spacing: 14
-            width: scroll.availableWidth
+    // Setup
+    Design.SectionHeader {
+        visible: !dialog.monitoring
+        text: qsTr("Measurement points")
+    }
+    Repeater {
+        model: dialog.session && !dialog.monitoring ? dialog.session.points : []
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 14
-                visible: !dialog.monitoring
+        delegate: Design.Card {
+            id: point
 
-                Label {
-                    Layout.fillWidth: true
-                    font.bold: true
-                    text: dialog.session ? dialog.session.profile.name : ""
-                    wrapMode: Text.WordWrap
-                }
-                Repeater {
-                    model: dialog.session ? dialog.session.profile.instructions || [] : []
-                    delegate: Label {
-                        required property string modelData
-                        Layout.fillWidth: true
-                        text: modelData
-                        wrapMode: Text.WordWrap
+            required property var modelData
+            readonly property var calibration: modelData.snapshot.chain.acousticCalibration || null
+            readonly property var suggestion: dialog.scaleSuggestions[modelData.id] || ({})
+            readonly property var source: modelData.snapshot.chain.sourceSnapshot || ({})
+
+            Design.SettingRow {
+                label: point.modelData.snapshot.name
+                value: [qsTr("Calibration %1").arg(dialog.checkStatus(point.modelData.preCheckStatus)),
+                    point.source.dataChanel === undefined ? "" : qsTr("Channel %1").arg(point.source.dataChanel),
+                    point.source.gain === undefined ? "" : qsTr("Gain %1 dB").arg(point.source.gain)]
+                    .filter(function(part) { return part.length > 0; }).join(" · ")
+            }
+            Design.Divider {}
+            Design.SettingRow {
+                label: qsTr("Pressure factor")
+                value: point.calibration ? qsTr("From the calibration check") :
+                    point.suggestion.provenance === "source-gain" ? qsTr("Derived from the input gain. Verify the microphone sensitivity.") :
+                    qsTr("Not available. Enter a verified sensitivity.")
+                Design.TextField {
+                    Accessible.name: qsTr("Pressure factor in pascals per full scale")
+                    implicitWidth: 120
+                    enabled: dialog.session.state === "preparing"
+                    readOnly: !!point.calibration || !manualFactor.checked
+                    objectName: "recordingPressureScale"
+                    placeholderText: qsTr("e.g. 2.0")
+                    text: dialog.frozenScale(point.modelData.id)
+
+                    validator: DoubleValidator {
+                        bottom: 0
+                        locale: "C"
+                        notation: DoubleValidator.ScientificNotation
                     }
-                }
 
-                Label {
-                    Layout.fillWidth: true
-                    opacity: 0.78
-                    text: qsTr("Shows live A/C/Z levels, equivalent levels and C-weighted peak estimates. Level data is recorded; event audio is optional.")
-                    wrapMode: Text.Wrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    opacity: 0.78
-                    text: qsTr("Use exponential Fast/Slow in the Measurement source settings. The pressure factor is taken from the retained acoustic calibration or derived from the prepared source gain. Verify its provenance below; a calibrator's reference level is not a sensitivity value.")
-                    wrapMode: Text.Wrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    font.bold: true
-                    font.pixelSize: 16
-                    text: qsTr("Recording setup")
-                }
-                ActionButton {
-                    enabled: dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
-                    text: qsTr("Connect audio capture")
-                    visible: !dialog.remoteHost && !dialog.connected
-
-                    onClicked: dialog.worker.connectToWorker(true)
-                }
-                Repeater {
-                    model: dialog.session ? dialog.session.points : []
-
-                    delegate: ColumnLayout {
-                        id: point
-
-                        required property var modelData
-                        readonly property var calibration: modelData.snapshot.chain.acousticCalibration || null
-                        readonly property var suggestion: dialog.scaleSuggestions[modelData.id] || ({})
-
-                        Layout.fillWidth: true
-
-                        Label {
-                            Layout.fillWidth: true
-                            font.bold: true
-                            text: point.modelData.snapshot.name + "\n" + qsTr("Pre-check: %1 | Post-check: %2").arg(point.modelData.preCheckStatus).arg(point.modelData.postCheckStatus)
-                            wrapMode: Text.WrapAnywhere
-                        }
-                        Design.Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WrapAnywhere
-                            text: qsTr("Source: %1 / input channel: %2 / prepared gain: %3 dB")
-                                .arg(point.modelData.snapshot.sourceId || qsTr("not documented"))
-                                .arg(point.modelData.snapshot.chain.sourceSnapshot.dataChanel === undefined ? qsTr("not documented") : point.modelData.snapshot.chain.sourceSnapshot.dataChanel)
-                                .arg(point.modelData.snapshot.chain.sourceSnapshot.gain === undefined ? qsTr("not documented") : point.modelData.snapshot.chain.sourceSnapshot.gain)
-                        }
-                        Design.Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: point.calibration ?
-                                qsTr("Retained acoustic factor from check %1. After applying gain, a new preparation and a repeated captured pre-check are mandatory; this factor must not be corrected again.").arg(point.calibration.checkId || qsTr("not documented")) :
-                                point.suggestion.provenance === "source-gain" ?
-                                    qsTr("Factor derived from the prepared source gain (%1 dB). Verify the microphone-chain sensitivity; use the manual fallback only if a different verified factor is required.").arg(point.suggestion.gainDb) :
-                                    qsTr("No pressure factor is available. Use the manual fallback to enter a verified microphone-chain sensitivity in Pa/full scale; no factor is assumed.")
-                        }
-                        Design.CheckBox {
-                            id: manualFactor
-                            Layout.fillWidth: true
-                            visible: !point.calibration
-                            enabled: dialog.session && dialog.session.state === "preparing"
-                            text: qsTr("Enter a verified factor manually")
-                            contentItem: Design.Label {
-                                text: manualFactor.text
-                                wrapMode: Text.Wrap
-                                leftPadding: manualFactor.indicator.width + manualFactor.spacing
-                            }
-                        }
-                        Design.TextField {
-                            Accessible.name: placeholderText
-                            Layout.fillWidth: true
-                            enabled: dialog.session.state === "preparing"
-                            readOnly: !!point.calibration || !manualFactor.checked
-                            objectName: "recordingPressureScale"
-                            placeholderText: qsTr("Pa / full scale (decimal point)")
-                            text: dialog.frozenScale(point.modelData.id)
-
-                            validator: DoubleValidator {
-                                bottom: 0
-                                locale: "C"
-                                notation: DoubleValidator.ScientificNotation
-                            }
-
-                            onTextChanged: {
-                                const values = Object.assign({}, dialog.scales);
-                                values[point.modelData.id] = acceptableInput && text.trim().length ? Number(text) : 0;
-                                dialog.scales = values;
-                            }
-                        }
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: dialog.session && dialog.session.state === "preparing"
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: qsTr("Short-term LAeq(A)")
-                    }
-                    Design.ComboBox {
-                        id: shortLeqWindow
-
-                        Accessible.name: qsTr("Short-term LAeq(A) window")
-                        model: dialog.shortLeqChoices.map(function(minutes) {
-                            return minutes === 1 ? qsTr("1 minute") : qsTr("%1 minutes").arg(minutes);
-                        })
-                        objectName: "shortLeqWindow"
+                    onTextChanged: {
+                        const values = Object.assign({}, dialog.scales);
+                        values[point.modelData.id] = acceptableInput && text.trim().length ? Number(text) : 0;
+                        dialog.scales = values;
                     }
                 }
                 Design.Label {
-                    Layout.fillWidth: true
-                    visible: !!dialog.session && dialog.session.state === "preparing" && dialog.shortLeqChoices.length === 0
-                    text: qsTr("Short-term measurement windows are unavailable. Reconnect the measurement host before recording.")
-                    color: Design.Theme.danger
-                    wrapMode: Text.WordWrap
-                }
-                Design.CheckBox {
-                    id: eventAudio
-                    objectName: "enableEventAudio"
-                    Layout.fillWidth: true
-                    visible: dialog.session && dialog.session.state === "preparing"
-                    enabled: dialog.eventAudioSupported && dialog.hasEventTrigger
-                    text: qsTr("Save audio around supported limit events")
-                    contentItem: Label {
-                        text: eventAudio.text
-                        font: eventAudio.font
-                        leftPadding: eventAudio.indicator.width + eventAudio.spacing
-                        wrapMode: Text.Wrap
-                    }
-                }
-                Design.Label {
-                    Layout.fillWidth: true
-                    visible: dialog.session && dialog.session.state === "preparing"
-                    text: !dialog.eventAudioSupported ? qsTr("The measurement host does not support event-audio recording.") :
-                        !dialog.hasEventTrigger ? qsTr("Choose a profile with a supported event threshold to enable audio clips.") :
-                        qsTr("Optional context only: 10 s before and after a trigger, up to 60 s per clip. Audio does not establish a cause.")
+                    text: qsTr("Pa/FS")
                     color: Design.Theme.secondary
-                    wrapMode: Text.WordWrap
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: eventAudio.checked && dialog.session && dialog.session.state === "preparing"
-                    Design.Label {
-                        text: qsTr("Audio budget (MiB)")
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                    }
-                    Design.TextField {
-                        id: eventBudget
-                        objectName: "eventAudioBudgetMiB"
-                        Layout.preferredWidth: 120
-                        text: "1024"
-                        Accessible.name: qsTr("Event audio budget in MiB")
-                        validator: IntValidator { bottom: 1; top: 1048576 }
-                        inputMethodHints: Qt.ImhDigitsOnly
-                    }
-                }
-                Design.CheckBox {
-                    id: confirmation
-
-                    Layout.fillWidth: true
-                    objectName: "confirmRecording"
-                    text: qsTr("I have checked the source, Fast/Slow setting and pressure factor. Starting will lock this preparation and its pre-check history.")
-                    visible: dialog.session && dialog.session.state === "preparing"
-
-                    contentItem: Label {
-                        font: confirmation.font
-                        leftPadding: confirmation.indicator.width + confirmation.spacing
-                        text: confirmation.text
-                        wrapMode: Text.Wrap
-                    }
                 }
             }
-            Label {
-                Layout.fillWidth: true
-                text: dialog.finished ? qsTr("Final recorded values. Review the archive, document the post-check, then export the protocol.") : qsTr("Levels are not live until capture is confirmed. A lost connection does not confirm that recording has stopped.")
-                visible: dialog.monitoring && !dialog.current
-                wrapMode: Text.WordWrap
+            Design.Disclosure {
+                id: manualFactor
+                Layout.bottomMargin: 6
+                visible: !point.calibration
+                enabled: dialog.session && dialog.session.state === "preparing"
+                text: qsTr("Enter factor manually")
             }
-            Repeater {
-                model: dialog.monitoring && dialog.recording && dialog.recording.points ? dialog.recording.points.length : 0
+        }
+    }
+    Design.SectionHeader {
+        visible: !dialog.monitoring
+        text: qsTr("Options")
+    }
+    Design.Card {
+        visible: !dialog.monitoring
+        Design.SettingRow {
+            label: qsTr("Short-term LAeq")
+            value: dialog.shortLeqChoices.length === 0 ?
+                qsTr("Unavailable. Reconnect the measurement host before recording.") : ""
+            Design.ComboBox {
+                id: shortLeqWindow
 
-                delegate: LiveLevels {
-                    required property int index
-
-                    Layout.fillWidth: true
-                    current: dialog.current
-                    objectName: "recordingLiveLevels"
-                    point: dialog.recording && dialog.recording.points[index] ? dialog.recording.points[index] : ({})
-                    pointName: dialog.pointName(point.id || "")
-                    profileRules: {
-                        const points = dialog.profileAssessment.points || [];
-                        const result = points.find(function (p) {
-                            return p.id === point.id;
-                        });
-                        return result ? result.rules : [];
-                    }
-                    windowMinutes: dialog.frozenRequest.shortLeqWindowMinutes || 1
-                }
+                Accessible.name: qsTr("Short-term LAeq(A) window")
+                implicitWidth: 150
+                model: dialog.shortLeqChoices.map(function(minutes) {
+                    return minutes === 1 ? qsTr("1 minute") : qsTr("%1 minutes").arg(minutes);
+                })
+                objectName: "shortLeqWindow"
             }
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Archive verified. Next: switch on the documented calibrator, record and save the post-check in the measurement history, then export the protocol. Missing checks remain visible.")
-                visible: dialog.monitoring && dialog.session && dialog.session.state === "recorded"
-                wrapMode: Text.WordWrap
-            }
+        }
+        Design.Divider {}
+        Design.SettingRow {
+            label: qsTr("Event audio")
+            value: !dialog.eventAudioSupported ? qsTr("Not supported by the measurement host.") :
+                !dialog.hasEventTrigger ? qsTr("Needs a profile with an event threshold.") :
+                qsTr("Saves 10 s before and after a limit event as context.")
             Design.Switch {
-                id: diagnostics
-
-                objectName: "recordingDiagnostics"
-                text: qsTr("Technical details")
-                visible: dialog.monitoring
+                id: eventAudio
+                objectName: "enableEventAudio"
+                enabled: dialog.eventAudioSupported && dialog.hasEventTrigger
+                Accessible.name: qsTr("Save audio around limit events")
             }
-            ColumnLayout {
+        }
+        Design.Divider { visible: eventAudio.checked }
+        Design.SettingRow {
+            visible: eventAudio.checked
+            label: qsTr("Audio budget")
+            Design.TextField {
+                id: eventBudget
+                objectName: "eventAudioBudgetMiB"
+                implicitWidth: 100
+                text: "1024"
+                Accessible.name: qsTr("Event audio budget in MiB")
+                validator: IntValidator { bottom: 1; top: 1048576 }
+                inputMethodHints: Qt.ImhDigitsOnly
+            }
+            Design.Label {
+                text: qsTr("MiB")
+                color: Design.Theme.secondary
+            }
+        }
+    }
+    Design.Disclosure {
+        id: notes
+        visible: !dialog.monitoring
+        text: qsTr("Notes on this procedure")
+    }
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.leftMargin: 18
+        visible: notes.visible && notes.checked
+        spacing: 6
+        Repeater {
+            model: dialog.session ? dialog.session.profile.instructions || [] : []
+            delegate: Design.Label {
+                required property string modelData
                 Layout.fillWidth: true
-                spacing: 12
-                visible: dialog.monitoring && diagnostics.checked
-
-                ActionButton {
-                    enabled: dialog.worker && dialog.worker.connectionState === "ready"
-                    objectName: "refreshSessionRecording"
-                    text: qsTr("Refresh recording state")
-                    visible: dialog.session && (dialog.session.state === "recording-requested" || dialog.session.state === "recorded")
-
-                    onClicked: {
-                        dialog.worker.observeRecording(dialog.session.id, dialog.observerId);
-                    }
-                }
-                ActionButton {
-                    enabled: dialog.worker && dialog.worker.connectionState === "ready"
-                    objectName: "retrySessionRecording"
-                    text: qsTr("Send frozen start request again")
-                    visible: !dialog.remoteHost && dialog.session && dialog.session.state === "recording-requested" &&
-                        (!dialog.recording || !dialog.recording.state && !dialog.recording.pendingCommand)
-
-                    onClicked: {
-                        const request = measurementWorkspace.recordingRequest(dialog.session.id);
-                        if (request.sessionId && dialog.worker.startRecording(request))
-                            dialog.recordingStarted(request.sessionId);
-                    }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: dialog.recording ? qsTr("State: %1\nArchive: %2\n%3").arg(dialog.recording.state).arg(dialog.recording.directory).arg(dialog.recording.error || "") : qsTr("Waiting for capture confirmation. A start request alone does not confirm that recording has begun.")
-                    wrapMode: Text.WrapAnywhere
-                }
-                Repeater {
-                    model: dialog.recording && dialog.recording.points ? dialog.recording.points : []
-
-                    delegate: Label {
-                        required property var modelData
-
-                        Layout.fillWidth: true
-                        objectName: "recordingPointLevels"
-                        text: qsTr("Point %1\nCommitted frames: %2 / dropped input frames: %3\nTechnical input complete: %4 (not calibration acceptance)\nSample rate: %5 Hz / pressure factor: %6 Pa/full scale").arg(modelData.id).arg(modelData.committedFrames).arg(modelData.droppedFrames).arg(modelData.inputComplete).arg(modelData.sampleRate).arg(modelData.pascalsPerFullScale) + "\n" + qsTr("Committed Z levels, reference 20 uPa:\nLeq: %1 / sampled peak: %2\nFast: %3 / Slow: %4\nFast maximum: %5 / Slow maximum: %6\nInvalid samples: %7 / clipped samples: %8").arg(dialog.db(modelData.leqZDb)).arg(dialog.db(modelData.sampledPeakZDb)).arg(dialog.db(modelData.fastZDb)).arg(dialog.db(modelData.slowZDb)).arg(dialog.db(modelData.fastMaximumZDb)).arg(dialog.db(modelData.slowMaximumZDb)).arg(modelData.invalidSamples).arg(modelData.clippedSamples) + "\n" + qsTr("Short-term LAeq(A), %1 min: %2\nC-weighted peak: sampled %3 / parabolic estimate %4\n%5").arg(modelData.shortLeqWindowMinutes || dialog.frozenRequest.shortLeqWindowMinutes || 1).arg(dialog.db(modelData.shortLeqADb, "A")).arg(dialog.db(modelData.lcpeakSampledEstimateDb, "C")).arg(dialog.db(modelData.lcpeakInterpolatedEstimateDb, "C")).arg(dialog.halfHourSummary(modelData)) + dialog.weightedLevels(modelData, "A") + dialog.weightedLevels(modelData, "C")
-                        wrapMode: Text.WrapAnywhere
-                    }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    opacity: 0.74
-                    text: qsTr("The archive stores measured levels, not audio. A/C/Z levels are calculated before source gain is applied again; clipping counts refer to raw input samples. Older Z-only archives show A/C as unavailable. Closing this dialog does not stop a recording.")
-                    wrapMode: Text.Wrap
-                }
+                text: modelData
+                wrapMode: Text.WordWrap
             }
         }
-    }
-    Dialog {
-        id: stopConfirmation
-
-        anchors.centerIn: parent
-        height: Math.min(parent.height - 48, 360)
-        modal: true
-        objectName: "recordingStopConfirmation"
-        parent: Overlay.overlay
-        standardButtons: Dialog.Cancel | Dialog.Ok
-        title: qsTr("Stop this measurement?")
-        width: Math.min(parent.width - 48, 480)
-
-        onAccepted: {
-            if (dialog.remoteHost)
-                dialog.remoteCommand("stopRecording", {sessionId: dialog.session.id, confirmed: true});
-            else
-                dialog.worker.stopRecording(dialog.session.id);
-        }
-
-        ScrollView {
-            id: stopScroll
-
-            anchors.fill: parent
-            clip: true
-            contentWidth: availableWidth
-
-            Label {
-                text: qsTr("The remaining level data will be saved and this recording will end. You can then review it, document the post-check and export the protocol. To record again, create a new measurement.")
-                width: stopScroll.availableWidth
-                wrapMode: Text.Wrap
-            }
+        Design.Label {
+            Layout.fillWidth: true
+            color: Design.Theme.secondary
+            text: qsTr("A, C and Z levels, equivalent levels and C-weighted peaks are recorded; audio only around events, if enabled. Fast/Slow follow the source settings. A calibrator's reference level is not a sensitivity value.")
+            wrapMode: Text.WordWrap
         }
     }
-
-    component ActionButton: Design.Button {
-        id: action
+    Design.CheckBox {
+        id: confirmation
 
         Layout.fillWidth: true
-        Layout.maximumWidth: scroll.availableWidth
-        Layout.minimumWidth: 0
+        objectName: "confirmRecording"
+        text: qsTr("Source, Fast/Slow and pressure factors are checked. Starting locks this setup.")
+        visible: !dialog.monitoring
 
-        contentItem: Label {
-            font: action.font
-            horizontalAlignment: Text.AlignHCenter
-            text: action.text
-            wrapMode: Text.Wrap
+        contentItem: Design.Label {
+            leftPadding: confirmation.indicator.width + confirmation.spacing
+            text: confirmation.text
+            wrapMode: Text.WordWrap
         }
     }
+
+    // Start not yet confirmed
+    Design.Card {
+        visible: dialog.monitoring
+        Design.SettingRow {
+            label: dialog.captureState
+            value: dialog.finished ? qsTr("Open the measurement from the list to review it.") :
+                qsTr("The setup is locked. Recording begins when the audio capture confirms the start; then Live opens.")
+            Basic.BusyIndicator {
+                implicitWidth: 28
+                implicitHeight: 28
+                running: visible
+                visible: dialog.connected && !dialog.finished && !(dialog.recording && dialog.recording.lastError)
+            }
+        }
+    }
+    Design.Label {
+        Accessible.role: Accessible.AlertMessage
+        Layout.fillWidth: true
+        color: Design.Theme.danger
+        text: dialog.archiveError || measurementWorkspace.lastError || (dialog.recording ? dialog.recording.lastError || dialog.recording.error || "" : dialog.worker ? dialog.worker.lastError : "") || dialog.remoteRecordingCommand.message || ""
+        visible: text.length > 0
+        wrapMode: Text.WordWrap
+    }
+    Design.Disclosure {
+        id: diagnostics
+
+        objectName: "recordingDiagnostics"
+        text: qsTr("Technical details")
+        visible: dialog.monitoring
+    }
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.leftMargin: 18
+        spacing: 10
+        visible: dialog.monitoring && diagnostics.checked
+
+        Design.Button {
+            enabled: dialog.worker && dialog.worker.connectionState === "ready"
+            objectName: "refreshSessionRecording"
+            text: qsTr("Refresh Status")
+            visible: dialog.session && (dialog.session.state === "recording-requested" || dialog.session.state === "recorded")
+
+            onClicked: dialog.worker.observeRecording(dialog.session.id, dialog.observerId)
+        }
+        Design.Label {
+            Layout.fillWidth: true
+            color: Design.Theme.secondary
+            font.pixelSize: 12
+            text: dialog.recording ? qsTr("State: %1\nArchive: %2\n%3").arg(dialog.recording.state).arg(dialog.recording.directory).arg(dialog.recording.error || "") : qsTr("Waiting for capture confirmation. A start request alone does not confirm that recording has begun.")
+            wrapMode: Text.WrapAnywhere
+        }
+        Repeater {
+            model: dialog.recording && dialog.recording.points ? dialog.recording.points : []
+
+            delegate: Design.Label {
+                required property var modelData
+
+                Layout.fillWidth: true
+                color: Design.Theme.secondary
+                font.pixelSize: 12
+                objectName: "recordingPointLevels"
+                text: qsTr("%1\nCommitted frames: %2 / dropped input frames: %3\nTechnical input complete: %4 (not calibration acceptance)\nSample rate: %5 Hz / pressure factor: %6 Pa/full scale").arg(dialog.pointName(modelData.id)).arg(modelData.committedFrames).arg(modelData.droppedFrames).arg(modelData.inputComplete).arg(modelData.sampleRate).arg(modelData.pascalsPerFullScale) + "\n" + qsTr("Committed Z levels, reference 20 uPa:\nLeq: %1 / sampled peak: %2\nFast: %3 / Slow: %4\nFast maximum: %5 / Slow maximum: %6\nInvalid samples: %7 / clipped samples: %8").arg(dialog.db(modelData.leqZDb)).arg(dialog.db(modelData.sampledPeakZDb)).arg(dialog.db(modelData.fastZDb)).arg(dialog.db(modelData.slowZDb)).arg(dialog.db(modelData.fastMaximumZDb)).arg(dialog.db(modelData.slowMaximumZDb)).arg(modelData.invalidSamples).arg(modelData.clippedSamples) + "\n" + qsTr("Short-term LAeq(A), %1 min: %2\nC-weighted peak: sampled %3 / parabolic estimate %4\n%5").arg(modelData.shortLeqWindowMinutes || dialog.frozenRequest.shortLeqWindowMinutes || 1).arg(dialog.db(modelData.shortLeqADb, "A")).arg(dialog.db(modelData.lcpeakSampledEstimateDb, "C")).arg(dialog.db(modelData.lcpeakInterpolatedEstimateDb, "C")).arg(dialog.halfHourSummary(modelData)) + dialog.weightedLevels(modelData, "A") + dialog.weightedLevels(modelData, "C")
+                wrapMode: Text.WrapAnywhere
+            }
+        }
+        Design.Label {
+            Layout.fillWidth: true
+            color: Design.Theme.secondary
+            font.pixelSize: 12
+            text: qsTr("The archive stores measured levels; audio only around events, if enabled. A/C/Z levels are calculated before source gain is applied again; clipping counts refer to raw input samples. Closing this sheet does not stop a recording.")
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    actions: [
+        Design.Button {
+            objectName: "closeRecordingView"
+            text: dialog.monitoring ? qsTr("Close") : qsTr("Cancel")
+            onClicked: dialog.close()
+        },
+        Design.Button {
+            text: qsTr("Reconnect")
+            visible: !dialog.remoteHost && dialog.monitoring && !dialog.connected
+            enabled: !!dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
+            onClicked: dialog.worker.connectToWorker(true)
+        },
+        Design.Button {
+            objectName: "retrySessionRecording"
+            highlighted: true
+            text: qsTr("Try Again")
+            enabled: !!dialog.worker && dialog.worker.connectionState === "ready"
+            visible: !dialog.remoteHost && !!dialog.session && dialog.session.state === "recording-requested" &&
+                (!dialog.recording || !dialog.recording.state && !dialog.recording.pendingCommand)
+
+            onClicked: {
+                const request = measurementWorkspace.recordingRequest(dialog.session.id);
+                if (request.sessionId && dialog.worker.startRecording(request))
+                    dialog.recordingStarted(request.sessionId);
+            }
+        },
+        Design.Button {
+            id: startAction
+
+            enabled: !dialog.remoteCommandId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.acceptableInput) && shortLeqWindow.currentIndex >= 0 && shortLeqWindow.currentIndex < dialog.shortLeqChoices.length && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
+                return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
+            })
+            highlighted: true
+            objectName: "startSessionRecording"
+            text: qsTr("Start Recording")
+            visible: !dialog.monitoring
+
+            onClicked: {
+                if (dialog.remoteHost) {
+                    dialog.remoteCommand("prepareRecording", {sessionId: dialog.session.id,
+                        pressureScales: dialog.scales, confirmedUnvalidated: true,
+                        shortLeqWindowMinutes: dialog.shortLeqChoices[shortLeqWindow.currentIndex],
+                        eventAudioEnabled: eventAudio.checked,
+                        eventAudioBudgetBytes: eventAudio.checked ? Number(eventBudget.text) * 1048576 : 1073741824});
+                    return;
+                }
+                const request = measurementWorkspace.prepareRecording(dialog.session.id, dialog.scales, true,
+                    dialog.shortLeqChoices[shortLeqWindow.currentIndex], eventAudio.checked,
+                    eventAudio.checked ? Number(eventBudget.text) * 1048576 : 1073741824);
+                if (request.sessionId) {
+                    dialog.frozenRequest = request;
+                    dialog.session = Object.assign({}, dialog.session, {
+                        state: "recording-requested"
+                    });
+                    if (dialog.worker.startRecording(request))
+                        dialog.recordingStarted(request.sessionId);
+                }
+            }
+        }
+    ]
 }

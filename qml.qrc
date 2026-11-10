@@ -11,6 +11,16 @@
         <file alias="Design/Switch.qml">qml/Design/Switch.qml</file>
         <file alias="Design/Frame.qml">qml/Design/Frame.qml</file>
         <file alias="Design/Pane.qml">qml/Design/Pane.qml</file>
+        <file alias="Design/SegmentedControl.qml">qml/Design/SegmentedControl.qml</file>
+        <file alias="Design/Disclosure.qml">qml/Design/Disclosure.qml</file>
+        <file alias="Design/SectionHeader.qml">qml/Design/SectionHeader.qml</file>
+        <file alias="Design/SidebarRow.qml">qml/Design/SidebarRow.qml</file>
+        <file alias="Design/Card.qml">qml/Design/Card.qml</file>
+        <file alias="Design/Divider.qml">qml/Design/Divider.qml</file>
+        <file alias="Design/SettingRow.qml">qml/Design/SettingRow.qml</file>
+        <file alias="Design/Readout.qml">qml/Design/Readout.qml</file>
+        <file alias="Design/ActionBar.qml">qml/Design/ActionBar.qml</file>
+        <file alias="Design/SpinBox.qml">qml/Design/SpinBox.qml</file>
         <file alias="main.qml">qml/main.qml</file>
         <file alias="Measurement/Workspace.qml">qml/Measurement/Workspace.qml</file>
         <file alias="Measurement/WorkspacePane.qml">qml/Measurement/WorkspacePane.qml</file>
@@ -25,6 +35,8 @@
         <file alias="Measurement/Sessions.qml">qml/Measurement/Sessions.qml</file>
         <file alias="Measurement/CapturedCheck.qml">qml/Measurement/CapturedCheck.qml</file>
         <file alias="Measurement/InlineEditor.qml">qml/Measurement/InlineEditor.qml</file>
+        <file alias="Measurement/Sheet.qml">qml/Measurement/Sheet.qml</file>
+        <file alias="Measurement/SheetLayout.qml">qml/Measurement/SheetLayout.qml</file>
         <file alias="Measurement/LocationCheck.qml">qml/Measurement/LocationCheck.qml</file>
         <file alias="Measurement/PreparationReport.qml">qml/Measurement/PreparationReport.qml</file>
         <file alias="Measurement/Recording.qml">qml/Measurement/Recording.qml</file>

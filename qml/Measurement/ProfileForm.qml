@@ -19,6 +19,7 @@ ColumnLayout {
         return metric.customRule === true && metric.recordingAvailable === true;
     })
     readonly property real comparisonTextWidth: Math.max(atOrBelowMetrics.width, belowMetrics.width)
+    readonly property var comparisonChoices: [qsTr("At or below"), qsTr("Below")]
     readonly property var selectedProfile: selector.currentIndex >= 0 && selector.currentIndex < choices.length ? choices[selector.currentIndex] : null
     readonly property string profileId: selectedProfile ? selectedProfile.id : ""
     readonly property bool custom: customOnly || !!selectedProfile && (selectedProfile.id === "custom" || selectedProfile.saved === true)
@@ -34,17 +35,17 @@ ColumnLayout {
                 limitDb: Number(entry.thresholdText), comparison: entry.comparison
             }));
         }
-        if (leq.text.length)
+        if (leqRow.threshold.text.length)
             result.push(Object.assign({}, leqRule || {id: uniqueId("custom-leq-a", result), metric: "leqADb"},
-                {limitDb: Number(leq.text), comparison: leqComparison.currentIndex === 1 ? "less-than" : "less-or-equal"}));
-        if (peak.text.length)
+                {limitDb: Number(leqRow.threshold.text), comparison: leqRow.comparison.currentIndex === 1 ? "less-than" : "less-or-equal"}));
+        if (peakRow.threshold.text.length)
             result.push(Object.assign({}, peakRule || {id: uniqueId("custom-peak-c", result), metric: "sampledPeakCDb"},
-                {limitDb: Number(peak.text), comparison: peakComparison.currentIndex === 1 ? "less-than" : "less-or-equal"}));
+                {limitDb: Number(peakRow.threshold.text), comparison: peakRow.comparison.currentIndex === 1 ? "less-than" : "less-or-equal"}));
         return result;
     }
     readonly property bool valid: !!selectedProfile && (!custom ||
-        ((!leq.text.length || (leq.acceptableInput && finiteNumber(leq.text))) &&
-         (!peak.text.length || (peak.acceptableInput && finiteNumber(peak.text))) &&
+        ((!leqRow.threshold.text.length || (leqRow.threshold.acceptableInput && finiteNumber(leqRow.threshold.text))) &&
+         (!peakRow.threshold.text.length || (peakRow.threshold.acceptableInput && finiteNumber(peakRow.threshold.text))) &&
          extraInputsValid() &&
          (rules.length ? reason.text.trim().length > 0 : reason.text.trim().length === 0)))
 
@@ -89,24 +90,24 @@ ColumnLayout {
         additionalRules.append({definition: definition, thresholdText: "", comparison: definition.comparison});
     }
     function loadRules(profile) {
-        leq.text = "";
-        peak.text = "";
+        leqRow.threshold.text = "";
+        peakRow.threshold.text = "";
         leqRule = null;
         peakRule = null;
-        leqComparison.currentIndex = 0;
-        peakComparison.currentIndex = 0;
+        leqRow.comparison.currentIndex = 0;
+        peakRow.comparison.currentIndex = 0;
         additionalRules.clear();
         const rules = profile ? profile.assessmentRules || [] : [];
         reason.text = profile && rules.length ? profile.source : "";
         for (const rule of rules) {
             if (rule.metric === "leqADb" && !leqRule) {
                 leqRule = rule;
-                leq.text = String(rule.limitDb);
-                leqComparison.currentIndex = rule.comparison === "less-than" ? 1 : 0;
+                leqRow.threshold.text = String(rule.limitDb);
+                leqRow.comparison.currentIndex = rule.comparison === "less-than" ? 1 : 0;
             } else if (rule.metric === "sampledPeakCDb" && !peakRule) {
                 peakRule = rule;
-                peak.text = String(rule.limitDb);
-                peakComparison.currentIndex = rule.comparison === "less-than" ? 1 : 0;
+                peakRow.threshold.text = String(rule.limitDb);
+                peakRow.comparison.currentIndex = rule.comparison === "less-than" ? 1 : 0;
             } else {
                 additionalRules.append({definition: rule, thresholdText: String(rule.limitDb),
                                         comparison: rule.comparison});
@@ -121,8 +122,66 @@ ColumnLayout {
         selector.currentIndex = index >= 0 ? index : customIndex >= 0 ? customIndex : 0;
         loadRules(profile && (profile.id === "custom" || profile.saved) ? profile : null);
     }
-    spacing: 10
-    Design.Label { text: qsTr("Procedure & limits"); font.bold: true }
+    component LimitRow: GridLayout {
+        id: limit
+        property string label: ""
+        property bool removable: false
+        property alias comparison: comparisonBox
+        property alias threshold: thresholdField
+        property alias remove: removeButton
+        signal comparisonActivated(int index)
+        signal thresholdEdited(string text)
+        signal removeRequested
+        readonly property real controlsWidth: comparisonBox.implicitWidth + 96 + columnSpacing +
+            (removable ? removeButton.implicitWidth + columnSpacing : 0)
+        readonly property bool inline: width >= labelText.implicitWidth + columnSpacing + controlsWidth
+        readonly property bool stacked: !inline && width < controlsWidth
+        Layout.fillWidth: true
+        Layout.topMargin: 6
+        Layout.bottomMargin: 6
+        columns: stacked ? 1 : removable ? (inline ? 4 : 3) : (inline ? 3 : 2)
+        columnSpacing: 8
+        rowSpacing: 6
+        Design.Label {
+            id: labelText
+            Layout.fillWidth: true
+            Layout.columnSpan: limit.inline ? 1 : limit.columns
+            text: limit.label
+            wrapMode: Text.WordWrap
+        }
+        Design.ComboBox {
+            id: comparisonBox
+            model: form.comparisonChoices
+            implicitWidth: Math.max(140, form.comparisonTextWidth + leftPadding + rightPadding +
+                                    (indicator ? indicator.width : 0) + 10)
+            Layout.fillWidth: limit.stacked
+            onActivated: function(index) { limit.comparisonActivated(index); }
+        }
+        Design.TextField {
+            id: thresholdField
+            Layout.preferredWidth: limit.stacked ? -1 : 96
+            Layout.fillWidth: limit.stacked || !limit.inline
+            Layout.minimumWidth: 0
+            horizontalAlignment: TextInput.AlignRight
+            font.features: { "tnum": 1 }
+            placeholderText: qsTr("No limit")
+            validator: DoubleValidator { locale: "C"; notation: DoubleValidator.ScientificNotation }
+            inputMethodHints: Qt.ImhFormattedNumbersOnly
+            onTextChanged: limit.thresholdEdited(text)
+        }
+        Design.ToolButton {
+            id: removeButton
+            visible: limit.removable
+            text: "\u2212"
+            onClicked: limit.removeRequested()
+        }
+    }
+
+    spacing: 8
+    Design.SectionHeader {
+        visible: !form.customOnly
+        text: qsTr("Procedure")
+    }
     Design.ComboBox {
         id: selector
         objectName: form.objectNamePrefix + "measurementJobProfile"
@@ -136,43 +195,34 @@ ColumnLayout {
     Design.Label {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        visible: !form.customOnly
+        visible: !form.customOnly && text.length > 0
         text: form.selectedProfile ? form.selectedProfile.scope : ""
         color: Design.Theme.secondary
+        font.pixelSize: 12
     }
-    ColumnLayout {
-        Layout.fillWidth: true
+    Design.SectionHeader {
+        Layout.topMargin: form.customOnly ? 0 : 6
         visible: form.custom
-        spacing: 8
-        Design.Label {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            color: Design.Theme.secondary
-            text: qsTr("Leave thresholds and rationale empty to record without limits. Set limits only with a documented source or rationale.")
+        text: qsTr("Limits")
+    }
+    Design.Card {
+        visible: form.custom
+        LimitRow {
+            id: leqRow
+            label: qsTr("Leq · dB(A)")
+            comparison.objectName: form.objectNamePrefix + "customLeqAComparison"
+            comparison.Accessible.name: qsTr("Leq threshold comparison")
+            threshold.objectName: form.objectNamePrefix + "customLeqAThreshold"
+            threshold.Accessible.name: qsTr("Maximum Leq dB(A)")
         }
-        Design.Label { text: qsTr("Maximum Leq dB(A)"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
-        GridLayout {
-            Layout.fillWidth: true
-            columns: width >= leqComparison.implicitWidth + 120 + columnSpacing ? 2 : 1
-            Design.ComboBox {
-                id: leqComparison
-                objectName: form.objectNamePrefix + "customLeqAComparison"
-                model: [qsTr("At or below"), qsTr("Below")]
-                implicitWidth: Math.max(140, form.comparisonTextWidth + leftPadding + rightPadding +
-                                        (indicator ? indicator.width : 0) + 10)
-                Layout.fillWidth: parent.columns === 1
-                Accessible.name: qsTr("Leq threshold comparison")
-            }
-            Design.TextField {
-                id: leq
-                objectName: form.objectNamePrefix + "customLeqAThreshold"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                placeholderText: qsTr("No limit")
-                Accessible.name: qsTr("Maximum Leq dB(A)")
-                validator: DoubleValidator { locale: "C"; notation: DoubleValidator.ScientificNotation }
-                inputMethodHints: Qt.ImhFormattedNumbersOnly
-            }
+        Design.Divider {}
+        LimitRow {
+            id: peakRow
+            label: qsTr("Sampled peak · dB(C)")
+            comparison.objectName: form.objectNamePrefix + "customPeakCComparison"
+            comparison.Accessible.name: qsTr("Peak threshold comparison")
+            threshold.objectName: form.objectNamePrefix + "customPeakCThreshold"
+            threshold.Accessible.name: qsTr("Maximum sampled peak dB(C)")
         }
         Repeater {
             model: additionalRules
@@ -184,54 +234,38 @@ ColumnLayout {
                 required property string comparison
                 readonly property var descriptor: form.metricFor(definition.metric)
                 Layout.fillWidth: true
-                spacing: 4
-                Design.Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: extra.descriptor ? extra.descriptor.label + " · " + extra.descriptor.unit +
+                spacing: 0
+                Design.Divider {}
+                LimitRow {
+                    removable: true
+                    label: extra.descriptor ? extra.descriptor.label + " · " + extra.descriptor.unit +
                         (extra.descriptor.recordingAvailable ? "" : qsTr(" · unavailable")) :
                         extra.definition.metric + qsTr(" · unavailable")
-                }
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: width >= extraComparison.implicitWidth + extraRemove.implicitWidth + 100 +
-                             2 * columnSpacing ? 3 : 1
-                    Design.ComboBox {
-                        id: extraComparison
-                        objectName: form.objectNamePrefix + "customComparison_" + extra.definition.id
-                        model: [qsTr("At or below"), qsTr("Below")]
-                        implicitWidth: Math.max(140, form.comparisonTextWidth + leftPadding + rightPadding +
-                                                (indicator ? indicator.width : 0) + 10)
-                        Layout.fillWidth: parent.columns === 1
-                        currentIndex: extra.comparison === "less-than" ? 1 : 0
-                        Accessible.name: qsTr("Threshold comparison")
-                        onActivated: function(index) {
-                            additionalRules.setProperty(extra.index, "comparison", index === 1 ? "less-than" : "less-or-equal");
-                        }
+                    comparison.objectName: form.objectNamePrefix + "customComparison_" + extra.definition.id
+                    comparison.currentIndex: extra.comparison === "less-than" ? 1 : 0
+                    comparison.Accessible.name: qsTr("Threshold comparison")
+                    threshold.objectName: form.objectNamePrefix + "customExtraThreshold_" + extra.definition.id
+                    threshold.text: extra.thresholdText
+                    threshold.placeholderText: qsTr("Limit")
+                    threshold.Accessible.name: extra.descriptor ? qsTr("%1 limit").arg(extra.descriptor.label) : qsTr("Limit")
+                    remove.Accessible.name: extra.descriptor ? qsTr("Remove %1 limit").arg(extra.descriptor.label) : qsTr("Remove limit")
+                    onComparisonActivated: function(index) {
+                        additionalRules.setProperty(extra.index, "comparison", index === 1 ? "less-than" : "less-or-equal");
                     }
-                    Design.TextField {
-                        objectName: form.objectNamePrefix + "customExtraThreshold_" + extra.definition.id
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        text: extra.thresholdText
-                        placeholderText: qsTr("Limit")
-                        Accessible.name: extra.descriptor ? qsTr("%1 limit").arg(extra.descriptor.label) : qsTr("Limit")
-                        validator: DoubleValidator { locale: "C"; notation: DoubleValidator.ScientificNotation }
-                        inputMethodHints: Qt.ImhFormattedNumbersOnly
-                        onTextChanged: if (text !== extra.thresholdText)
-                            additionalRules.setProperty(extra.index, "thresholdText", text)
+                    onThresholdEdited: function(text) {
+                        if (text !== extra.thresholdText)
+                            additionalRules.setProperty(extra.index, "thresholdText", text);
                     }
-                    Design.ToolButton {
-                        id: extraRemove
-                        text: qsTr("Remove")
-                        Accessible.name: extra.descriptor ? qsTr("Remove %1 limit").arg(extra.descriptor.label) : qsTr("Remove limit")
-                        onClicked: additionalRules.remove(extra.index)
-                    }
+                    onRemoveRequested: additionalRules.remove(extra.index)
                 }
             }
         }
+        Design.Divider {}
         RowLayout {
             Layout.fillWidth: true
+            Layout.topMargin: 6
+            Layout.bottomMargin: 6
+            spacing: 8
             Design.ComboBox {
                 id: additionalMetric
                 objectName: form.objectNamePrefix + "additionalThresholdMetric"
@@ -243,42 +277,33 @@ ColumnLayout {
             }
             Design.Button {
                 objectName: form.objectNamePrefix + "addMeasurementThreshold"
-                text: qsTr("Add limit")
+                text: qsTr("Add Limit")
                 enabled: additionalMetric.currentIndex >= 0 && additionalMetric.currentIndex < form.availableMetrics.length
                 onClicked: form.addRule()
             }
         }
-        Design.Label { text: qsTr("Maximum sampled peak dB(C)"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
-        GridLayout {
-            Layout.fillWidth: true
-            columns: width >= peakComparison.implicitWidth + 120 + columnSpacing ? 2 : 1
-            Design.ComboBox {
-                id: peakComparison
-                objectName: form.objectNamePrefix + "customPeakCComparison"
-                model: [qsTr("At or below"), qsTr("Below")]
-                implicitWidth: Math.max(140, form.comparisonTextWidth + leftPadding + rightPadding +
-                                        (indicator ? indicator.width : 0) + 10)
-                Layout.fillWidth: parent.columns === 1
-                Accessible.name: qsTr("Peak threshold comparison")
-            }
-            Design.TextField {
-                id: peak
-                objectName: form.objectNamePrefix + "customPeakCThreshold"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                placeholderText: qsTr("No limit")
-                Accessible.name: qsTr("Maximum sampled peak dB(C)")
-                validator: DoubleValidator { locale: "C"; notation: DoubleValidator.ScientificNotation }
-                inputMethodHints: Qt.ImhFormattedNumbersOnly
-            }
-        }
-        Design.Label { text: qsTr("Threshold rationale / source"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
-        Design.TextField {
-            id: reason
-            objectName: form.objectNamePrefix + "customThresholdRationale"
-            Layout.fillWidth: true
-            maximumLength: 1000
-            Accessible.name: qsTr("Threshold rationale / source")
-        }
+    }
+    Design.Label {
+        Layout.fillWidth: true
+        visible: form.custom
+        wrapMode: Text.WordWrap
+        color: Design.Theme.secondary
+        font.pixelSize: 12
+        text: qsTr("Leave all limits empty to record without limits.")
+    }
+    Design.SectionHeader {
+        Layout.topMargin: 6
+        visible: form.custom
+        text: qsTr("Source of the limits")
+    }
+    Design.TextField {
+        id: reason
+        objectName: form.objectNamePrefix + "customThresholdRationale"
+        Layout.fillWidth: true
+        visible: form.custom
+        maximumLength: 1000
+        placeholderText: form.rules.length ? qsTr("Required: standard, permit or agreement") :
+            qsTr("Only needed when limits are set")
+        Accessible.name: qsTr("Threshold rationale / source")
     }
 }

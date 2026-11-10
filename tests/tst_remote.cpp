@@ -1225,10 +1225,11 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(QMetaObject::invokeMethod(mainPane, "selectRemoteSession",
         Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(firstHost))), Q_ARG(QVariant, sessionId)));
     QVERIFY(QMetaObject::invokeMethod(remoteNew, "clicked"));
+    QTRY_COMPARE(mainPane->property("currentRemoteSessionId").toString(), sessionId);
+    QCOMPARE(mainWindow->property("page").toString(), QString("preparation"));
     auto *prepareDialog = mainWindow->findChild<QObject *>("prepareDialog");
     QVERIFY(prepareDialog);
-    QTRY_VERIFY(prepareDialog->property("visible").toBool());
-    QVERIFY(QMetaObject::invokeMethod(prepareDialog, "close"));
+    QVERIFY(!prepareDialog->property("visible").toBool());
     auto *newJobButton = mainWindow->findChild<QObject *>("newMeasurementJob");
     QVERIFY(newJobButton && QMetaObject::invokeMethod(newJobButton, "clicked"));
     auto *jobDialog = mainWindow->findChild<QObject *>("newMeasurementJobDialog");
@@ -1262,6 +1263,16 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_VERIFY(savePoint && savePoint->property("enabled").toBool());
     QVERIFY(QMetaObject::invokeMethod(savePoint, "clicked"));
     QTRY_VERIFY_WITH_TIMEOUT(!pointDialog->property("visible").toBool(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT([&] {
+        for (const auto &job : firstHost->workspaceSnapshot().value("jobs").toList())
+            if (job.toMap().value("name").toString() == "Remote UI job")
+                return job.toMap().value("points").toList().size() == 1;
+        return false;
+    }(), 10000);
+    QCOMPARE(mainWindow->property("page").toString(), QString("setup"));
+    QVERIFY(!prepareDialog->property("visible").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(remoteNew->isEnabled(), 10000);
+    QVERIFY(QMetaObject::invokeMethod(remoteNew, "clicked"));
     QTRY_VERIFY_WITH_TIMEOUT(prepareDialog->property("visible").toBool(), 10000);
     QVERIFY(mainWindow->findChild<QObject *>("measurementName")->setProperty("text", "Remote UI session"));
     QVERIFY(mainWindow->findChild<QObject *>("operatorName")->setProperty("text", "Operator"));
@@ -2136,7 +2147,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QQuickItem *openHistory = nullptr;
         QTRY_VERIFY((openHistory = findVisual(historyQuickWindow->contentItem(), "sessionRecording")) &&
                     openHistory->isVisible());
-        QCOMPARE(openHistory->property("text").toString(), QString("Open history"));
+        QCOMPARE(openHistory->property("text").toString(), QString("Open History"));
         QVERIFY(QMetaObject::invokeMethod(openHistory, "clicked"));
         QTRY_COMPARE(historyWindow->property("page").toString(), QString("history"));
         historyWindow.reset();

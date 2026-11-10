@@ -569,6 +569,10 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
             comparison.insert("profileSource", profile.value("source"));
             const auto metric = comparison.value("metric").toString();
             const auto *descriptor = metricDescriptor(metric);
+            if (descriptor && !comparison.contains("label"))
+                comparison["label"] = QString::fromLatin1(descriptor->label);
+            if (descriptor && !comparison.contains("unit"))
+                comparison["unit"] = QString::fromLatin1(descriptor->unit);
             const bool windowMetric = descriptor && QLatin1StringView(descriptor->basis) == "clock-30-minute";
             const auto window = point.value("profileLevels").toObject().value(metric).toObject();
             const auto corrected = [&](double value) {
