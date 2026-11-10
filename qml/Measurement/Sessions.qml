@@ -792,6 +792,8 @@ Item {
             reference.text = observation ? String(observation.referenceDb) : "94";
             reading.text = observation ? String(observation.measuredDb) : "";
             frequency.text = observation ? String(observation.frequencyHz) : "1000";
+            frequencyPreset.currentIndex = frequency.text === "250" ? 0 :
+                frequency.text === "1000" ? 1 : 2;
             duration.text = observation ? String(observation.durationSeconds) : "";
             stability.text = observation ? String(observation.stabilityDb) : "";
             evidence.text = observation ? observation.evidenceReference : "";
@@ -814,13 +816,11 @@ Item {
                 maximumLength: 200
             }
             FieldLabel { text: qsTr("Started") }
-            Design.TextField {
+            ObservationTimeField {
                 id: observedUtc
                 objectName: "observedUtc"
                 Layout.fillWidth: true
-                placeholderText: qsTr("ISO 8601 with UTC offset")
                 Accessible.name: qsTr("Observation start")
-                maximumLength: 40
             }
             FieldLabel { text: qsTr("Reference (dB SPL)") }
             Design.TextField {
@@ -829,6 +829,8 @@ Item {
                 Layout.fillWidth: true
                 Accessible.name: qsTr("Reference level (dB SPL)")
                 validator: DoubleValidator { bottom: 0; top: 200; locale: "en_US" }
+                placeholderText: qsTr("dB SPL")
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
             FieldLabel { text: qsTr("Reading (dB SPL)") }
             Design.TextField {
@@ -837,14 +839,34 @@ Item {
                 Layout.fillWidth: true
                 Accessible.name: qsTr("Observed level (dB SPL)")
                 validator: DoubleValidator { bottom: 0; top: 200; locale: "en_US" }
+                placeholderText: qsTr("dB SPL")
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
             FieldLabel { text: qsTr("Frequency (Hz)") }
-            Design.TextField {
-                id: frequency
-                objectName: "frequencyHz"
+            RowLayout {
                 Layout.fillWidth: true
-                Accessible.name: qsTr("Frequency (Hz)")
-                validator: DoubleValidator { bottom: 0.000001; top: 100000; locale: "en_US" }
+                Design.ComboBox {
+                    id: frequencyPreset
+                    Layout.preferredWidth: 150
+                    model: [qsTr("250 Hz"), qsTr("1 kHz"), qsTr("Other…")]
+                    Accessible.name: qsTr("Common check frequency")
+                    onActivated: function(index) {
+                        if (index === 0)
+                            frequency.text = "250";
+                        else if (index === 1)
+                            frequency.text = "1000";
+                    }
+                }
+                Design.TextField {
+                    id: frequency
+                    objectName: "frequencyHz"
+                    visible: frequencyPreset.currentIndex === 2
+                    Layout.fillWidth: true
+                    Accessible.name: qsTr("Frequency (Hz)")
+                    validator: DoubleValidator { bottom: 0.000001; top: 100000; locale: "en_US" }
+                    placeholderText: qsTr("Hz")
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                }
             }
             FieldLabel { text: qsTr("Duration (s)") }
             Design.TextField {
@@ -853,6 +875,8 @@ Item {
                 Layout.fillWidth: true
                 Accessible.name: qsTr("Observation duration (s)")
                 validator: DoubleValidator { bottom: 0.000001; locale: "en_US" }
+                placeholderText: qsTr("seconds")
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
             FieldLabel { text: qsTr("Stability (dB)") }
             Design.TextField {
@@ -862,6 +886,7 @@ Item {
                 placeholderText: qsTr("Observed level range")
                 Accessible.name: qsTr("Observed level range / stability (dB)")
                 validator: DoubleValidator { bottom: 0; locale: "en_US" }
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
             }
             FieldLabel { text: qsTr("Protocol") }
             Design.TextField {

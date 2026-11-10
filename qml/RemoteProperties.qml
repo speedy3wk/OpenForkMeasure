@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "Design" as Design
+import "elements" as Elements
 
 Item {
     id: remoteProperties
@@ -138,13 +139,27 @@ Item {
             text: qsTr("Share this pairing code privately. Pairings remain valid until revoked here.")
             wrapMode: Text.Wrap
         }
-        TextArea {
+        RowLayout {
             Layout.fillWidth: true
             visible: remoteServer.active
-            readOnly: true
-            selectByMouse: true
-            wrapMode: Text.WrapAnywhere
-            text: remoteServer.pairingCode
+            TextArea {
+                id: pairingCode
+                Layout.fillWidth: true
+                readOnly: true
+                selectByMouse: true
+                wrapMode: Text.WrapAnywhere
+                text: remoteServer.pairingCode
+                Accessible.name: qsTr("Pairing code")
+            }
+            Design.Button {
+                text: qsTr("Copy")
+                enabled: pairingCode.text.length > 0
+                onClicked: {
+                    pairingCode.selectAll();
+                    pairingCode.copy();
+                    pairingCode.deselect();
+                }
+            }
         }
         Design.Button {
             objectName: "revokeRemotePairings"
@@ -179,12 +194,32 @@ Item {
                 Layout.fillWidth: true
                 text: remoteClient.discoveredHosts.length ? qsTr("Discovered: %1").arg(remoteClient.discoveredHosts) : qsTr("No host discovered yet")
             }
+            Design.Button {
+                visible: remoteClient.discoveredHosts.length > 0
+                text: qsTr("Use discovered host")
+                onClicked: {
+                    const endpoint = remoteClient.discoveredHosts;
+                    const separator = endpoint.lastIndexOf(":");
+                    if (separator <= 0)
+                        return;
+                    hostField.text = endpoint.substring(0, separator);
+                    portField.text = endpoint.substring(separator + 1);
+                    manualHost.checked = true;
+                }
+            }
+        }
+        Design.Disclosure {
+            id: manualHost
+            text: qsTr("Other host…")
+            checked: remoteClient.discoveredHosts.length === 0
         }
         RowLayout {
+            visible: manualHost.checked
             TextField {
                 id: hostField
                 Layout.fillWidth: true
                 placeholderText: qsTr("Host or IP address")
+                Accessible.name: qsTr("Host or IP address")
             }
             TextField {
                 id: portField
@@ -259,17 +294,20 @@ Item {
                     generatorConfirmation.open();
                 }
             }
-            Design.TextField {
+            Elements.FloatSpinBox {
                 id: remoteGeneratorGain
-                Layout.preferredWidth: 75
-                text: parent.generator.gain === undefined ? "" : parent.generator.gain
-                validator: DoubleValidator { bottom: -140; top: 0 }
+                Layout.preferredWidth: 130
+                from: -140
+                to: 0
+                step: 0.1
+                decimals: 1
+                units: " dB"
+                value: parent.generator.gain === undefined ? 0 : parent.generator.gain
                 Accessible.name: qsTr("Generator gain in dB")
             }
             Design.Button {
                 text: qsTr("Set gain")
-                enabled: remoteGeneratorGain.acceptableInput
-                onClicked: remoteProperties.confirmGenerator("gain", Number(remoteGeneratorGain.text), parent.host)
+                onClicked: remoteProperties.confirmGenerator("gain", remoteGeneratorGain.value, parent.host)
             }
         }
         RowLayout {
@@ -351,17 +389,19 @@ Item {
                 readonly property var generator: host && host.workspaceSnapshot.generator || ({})
                 visible: !!host && generator.enabled !== undefined
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
-                Design.TextField {
+                Design.SpinBox {
                     id: remoteFrequency
-                    Layout.fillWidth: true
-                    text: parent.generator.frequency === undefined ? "" : parent.generator.frequency
-                    validator: IntValidator { bottom: 0; top: 192000 }
+                    from: 0
+                    to: 192000
+                    value: parent.generator.frequency === undefined ? 0 : parent.generator.frequency
+                    Layout.preferredWidth: 150
+                    editable: true
+                    inputMethodHints: Qt.ImhDigitsOnly
                     Accessible.name: qsTr("Remote generator frequency in hertz")
                 }
                 Design.Button {
                     text: qsTr("Set frequency")
-                    enabled: remoteFrequency.acceptableInput
-                    onClicked: remoteProperties.confirmGenerator("frequency", Number(remoteFrequency.text), parent.host)
+                    onClicked: remoteProperties.confirmGenerator("frequency", remoteFrequency.value, parent.host)
                 }
             }
             RowLayout {
@@ -369,26 +409,31 @@ Item {
                 readonly property var generator: host && host.workspaceSnapshot.generator || ({})
                 visible: !!host && generator.enabled !== undefined
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
-                Design.TextField {
+                Design.SpinBox {
                     id: remoteSweepStart
+                    from: 20
+                    to: 19999
+                    value: parent.generator.startFrequency === undefined ? 20 : parent.generator.startFrequency
                     Layout.fillWidth: true
-                    text: parent.generator.startFrequency === undefined ? "" : parent.generator.startFrequency
-                    validator: IntValidator { bottom: 20; top: 19999 }
+                    editable: true
+                    inputMethodHints: Qt.ImhDigitsOnly
                     Accessible.name: qsTr("Sweep start frequency in hertz")
                 }
-                Design.TextField {
+                Design.SpinBox {
                     id: remoteSweepEnd
+                    from: 21
+                    to: 20000
+                    value: parent.generator.endFrequency === undefined ? 20000 : parent.generator.endFrequency
                     Layout.fillWidth: true
-                    text: parent.generator.endFrequency === undefined ? "" : parent.generator.endFrequency
-                    validator: IntValidator { bottom: 21; top: 20000 }
+                    editable: true
+                    inputMethodHints: Qt.ImhDigitsOnly
                     Accessible.name: qsTr("Sweep end frequency in hertz")
                 }
                 Design.Button {
                     text: qsTr("Set sweep")
-                    enabled: remoteSweepStart.acceptableInput && remoteSweepEnd.acceptableInput &&
-                             Number(remoteSweepStart.text) < Number(remoteSweepEnd.text)
-                    onClicked: remoteProperties.confirmGenerator("sweep", {start: Number(remoteSweepStart.text),
-                        end: Number(remoteSweepEnd.text)}, parent.host)
+                    enabled: remoteSweepStart.value < remoteSweepEnd.value
+                    onClicked: remoteProperties.confirmGenerator("sweep", {start: remoteSweepStart.value,
+                        end: remoteSweepEnd.value}, parent.host)
                 }
             }
             RowLayout {
@@ -396,17 +441,20 @@ Item {
                 readonly property var generator: host && host.workspaceSnapshot.generator || ({})
                 visible: !!host && generator.enabled !== undefined
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
-                Design.TextField {
+                Elements.FloatSpinBox {
                     id: remoteSweepDuration
-                    Layout.fillWidth: true
-                    text: parent.generator.duration === undefined ? "" : parent.generator.duration
-                    validator: DoubleValidator { bottom: 0.5; top: 60 }
+                    from: 0.5
+                    to: 60
+                    value: parent.generator.duration === undefined ? 0.5 : parent.generator.duration
+                    step: 0.5
+                    decimals: 1
+                    units: " s"
+                    Layout.preferredWidth: 130
                     Accessible.name: qsTr("Sweep duration in seconds")
                 }
                 Design.Button {
                     text: qsTr("Set duration")
-                    enabled: remoteSweepDuration.acceptableInput
-                    onClicked: remoteProperties.confirmGenerator("duration", Number(remoteSweepDuration.text), parent.host)
+                    onClicked: remoteProperties.confirmGenerator("duration", remoteSweepDuration.value, parent.host)
                 }
             }
         Design.Label {

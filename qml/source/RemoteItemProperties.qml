@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import "../Design" as Design
+import "../elements" as Elements
 
 Item {
     id: pane
@@ -27,9 +29,10 @@ Item {
                                      snapshot.controlEnabled === true && !commandId
     property string commandId: ""
     property string message: ""
+    property color selectedColor: "white"
     readonly property var controls: !source ? [] : [
         {key: "name", label: qsTr("Name"), type: "text"},
-        {key: "color", label: qsTr("Color (#AARRGGBB)"), type: "text"},
+        {key: "color", label: qsTr("Color"), type: "color"},
         {key: "active", label: qsTr("Source active"), type: "bool"}
     ].concat(source.kind === "stored" ? [
         {key: "gain", label: qsTr("Gain (dB, -30…30)"), type: "number"},
@@ -78,7 +81,7 @@ Item {
         {key: "sampleRate", label: qsTr("Sample rate"), type: "values", choices: [44100, 48000, 96000, 192000]},
         {key: "active", label: qsTr("Band active"), type: "bool", band: true},
         {key: "name", label: qsTr("Band name"), type: "text", band: true},
-        {key: "color", label: qsTr("Band color"), type: "text", band: true},
+        {key: "color", label: qsTr("Band color"), type: "color", band: true},
         {key: "autoName", label: qsTr("Band automatic name"), type: "bool", band: true},
         {key: "type", label: qsTr("Band filter type"), type: "choice", band: true, choicesKey: "types"},
         {key: "order", label: qsTr("Band order"), type: "values", band: true, choicesKey: "orders"},
@@ -115,10 +118,54 @@ Item {
         !(source.kind === "union" && selected.key === "type" && source.operation === 6) &&
         !(selected.band && (slot.currentIndex < 0 || !(source.bands || []).length)) &&
         !(selected.type === "unionInput" && slot.currentIndex < 0)
+    readonly property var numericRange: {
+        if (!selected || selected.type !== "number")
+            return {min: 0, max: 1, step: 0.1, decimals: 2};
+        const key = selected.key;
+        if (key === "gain")
+            return source.kind === "stored" ? {min: -30, max: 30, step: 0.1, decimals: 1} :
+                {min: -90, max: 90, step: 0.1, decimals: 1};
+        if (key === "delay")
+            return source.kind === "measurement" ? {min: -96000, max: 96000, step: 1, decimals: 0} :
+                {min: -100, max: 100, step: 0.1, decimals: 2};
+        if (key === "offset")
+            return source.kind === "windowing" ? {min: -2000, max: 2000, step: 0.1, decimals: 2} :
+                {min: -90, max: 90, step: 0.1, decimals: 1};
+        if (key === "cornerFrequency")
+            return {min: 1, max: 96000, step: 1, decimals: 0};
+        if (key === "q")
+            return {min: 0.1, max: 20, step: 0.01, decimals: 2};
+        if (key === "count")
+            return {min: 2, max: 10, step: 1, decimals: 0};
+        if (key === "wide")
+            return {min: 0.1, max: 10000, step: 0.1, decimals: 1};
+        if (key === "minFrequency")
+            return {min: 0, max: Number(source.maxFrequency || 96000), step: 1, decimals: 0};
+        if (key === "maxFrequency")
+            return {min: Number(source.minFrequency || 0), max: 96000, step: 1, decimals: 0};
+        if (key === "loudness")
+            return {min: 20, max: 100, step: 0.1, decimals: 1};
+        if (key === "size")
+            return {min: 1, max: 32, step: 1, decimals: 0};
+        if (key === "average")
+            return {min: 1, max: 100, step: 1, decimals: 0};
+        return {min: 0, max: 192000, step: 1, decimals: 0};
+    }
+
+    ColorDialog {
+        id: colorDialog
+        title: qsTr("Choose source color")
+        onAccepted: pane.selectedColor = selectedColor
+    }
+
     function syncValue() {
         if (!selected || !source)
             return;
-        value.text = selectedData[selected.key] === undefined ? "" : String(selectedData[selected.key]);
+        sourceValue.text = selectedData[selected.key] === undefined ? "" : String(selectedData[selected.key]);
+        if (selected.type === "number")
+            numberValue.value = Number(selectedData[selected.key] || 0);
+        else if (selected.type === "color")
+            pane.selectedColor = selectedData[selected.key] || "white";
         if (selected.type === "device")
             choices.currentIndex = inputDevices.findIndex(function(device) { return device.id === source.deviceId; });
         else if (selected.type === "source" || selected.type === "unionInput") {
@@ -204,14 +251,48 @@ Item {
                     id: slot
                     visible: !!pane.selected && (pane.selected.type === "unionInput" || !!pane.selected.band)
                     model: pane.source ? Array.from({length: pane.selected && pane.selected.band ?
-                        (pane.source.bands || []).length : (pane.source.count || 0)}, function(_, i) { return String(i); }) : []
+                        (pane.source.bands || []).length : (pane.source.count || 0)}, function(_, i) {
+                            return pane.selected.band ? qsTr("Band %1").arg(i + 1) : qsTr("Input %1").arg(i + 1);
+                        }) : []
                     onCurrentIndexChanged: if (visible) pane.syncValue()
-                    Accessible.name: qsTr("Host input or equalizer band (zero-based)")
+                    Accessible.name: pane.selected && pane.selected.band ? qsTr("Equalizer band") : qsTr("Host input")
+                }
+                RowLayout {
+                    id: colorValue
+                    visible: !!pane.selected && pane.selected.type === "color"
+                    Design.Button {
+                        text: qsTr("Choose color…")
+                        onClicked: {
+                            colorDialog.selectedColor = pane.selectedColor;
+                            colorDialog.open();
+                        }
+                    }
+                    Rectangle {
+                        Layout.preferredWidth: 28
+                        Layout.preferredHeight: 28
+                        radius: 4
+                        color: pane.selectedColor
+                        border.color: Design.Theme.border
+                        Accessible.name: qsTr("Selected color")
+                    }
+                }
+                Elements.FloatSpinBox {
+                    id: numberValue
+                    objectName: "remoteSourceNumber"
+                    visible: !!pane.selected && pane.selected.type === "number"
+                    enabled: pane.writable && pane.available
+                    Layout.preferredWidth: 150
+                    from: pane.numericRange.min
+                    to: pane.numericRange.max
+                    step: pane.numericRange.step
+                    decimals: pane.numericRange.decimals
+                    onValueChanged: if (visible) sourceValue.text = String(numberValue.value)
+                    Accessible.name: pane.selected ? pane.selected.label : qsTr("Source value")
                 }
                 Design.TextField {
-                    id: value
+                    id: sourceValue
                     objectName: "remoteSourceValue"
-                    visible: !!pane.selected && (pane.selected.type === "number" || pane.selected.type === "text")
+                    visible: !!pane.selected && pane.selected.type === "text"
                     enabled: pane.writable && pane.available
                     Layout.preferredWidth: 140
                 }
@@ -221,7 +302,8 @@ Item {
                     enabled: pane.writable && pane.available &&
                              (pane.source.controls || []).indexOf(pane.selected.band ? "band" : pane.selected.key) >= 0 &&
                              (!choices.visible || choices.currentIndex >= 0) &&
-                             (!value.visible || value.text.trim().length > 0)
+                             (!sourceValue.visible || sourceValue.text.trim().length > 0) &&
+                             (!numberValue.visible || Number.isFinite(numberValue.value))
                     onClicked: {
                         confirmation.field = pane.selected.key;
                         confirmation.bandIndex = pane.selected.band ? slot.currentIndex : -1;
@@ -232,7 +314,8 @@ Item {
                             pane.selected.type === "unionInput" ? {index: slot.currentIndex, sourceId: pane.sourceOptions[choices.currentIndex].uuid} :
                             pane.selected.type === "values" ? pane.selectedChoices[choices.currentIndex] :
                             pane.selected.type === "channel" || pane.selected.type === "choice" ? choices.currentIndex :
-                            pane.selected.type === "number" ? Number(value.text) : value.text;
+                            pane.selected.type === "number" ? numberValue.value :
+                            pane.selected.type === "color" ? pane.selectedColor.toString() : sourceValue.text;
                         confirmation.open();
                     }
                 }

@@ -2324,9 +2324,9 @@ private slots:
         QCOMPARE(audio->property("enabled").toBool(), eventAudio);
         if (eventAudio) {
             QVERIFY(audio->setProperty("checked", true));
-            QVERIFY(budget->setProperty("text", ""));
+            QVERIFY(budget->setProperty("currentIndex", -1));
             QVERIFY(!dialog->findChild<QObject *>("startSessionRecording")->property("enabled").toBool());
-            QVERIFY(budget->setProperty("text", "64"));
+            QVERIFY(budget->setProperty("currentIndex", 0));
         }
         auto *start = dialog->findChild<QObject *>("startSessionRecording");
         QVERIFY(start);
@@ -2338,7 +2338,7 @@ private slots:
         const auto audioRequest = worker.rejectedRequest.value("eventAudio").toMap();
         QCOMPARE(audioRequest.value("enabled").toBool(), eventAudio);
         if (eventAudio)
-            QCOMPARE(audioRequest.value("budgetBytes").toString(), QString("67108864"));
+            QCOMPARE(audioRequest.value("budgetBytes").toString(), QString("268435456"));
         QVERIFY(dialog->property("visible").toBool());
         QVERIFY(dialog->property("monitoring").toBool());
         QTRY_VERIFY(!worker.owners.value(id).isEmpty());
@@ -2530,6 +2530,13 @@ private slots:
         }
         QVERIFY(QMetaObject::invokeMethod(find("externalPreCheck"), "clicked"));
         QTRY_VERIFY(find("checkDialog")->property("visible").toBool());
+        const auto enteredStart = QDateTime::currentDateTimeUtc().addMSecs(-100);
+        auto *observationTime = find("observedUtc");
+        QVERIFY(observationTime->setProperty("text", enteredStart.toString(Qt::ISODateWithMs)));
+        QCOMPARE(find("observationSecond")->property("value").toInt(), enteredStart.time().second());
+        QVERIFY(QMetaObject::invokeMethod(observationTime, "commit"));
+        QCOMPARE(QDateTime::fromString(observationTime->property("text").toString(), Qt::ISODateWithMs)
+                     .toMSecsSinceEpoch(), enteredStart.toMSecsSinceEpoch());
         QVERIFY(find("checkOperator")->setProperty("text", "Operator"));
         QVERIFY(find("measuredDb")->setProperty("text", "94.2"));
         QVERIFY(find("durationSeconds")->setProperty("text", "0.001"));
@@ -2585,6 +2592,10 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("capturedPreCheck"), "clicked"));
         QTRY_VERIFY(find("capturedCheckDialog")->property("visible").toBool());
         QVERIFY(find("calibrationSheet")->property("modal").toBool());
+        QVERIFY(!find("capturedObservedUtc")->property("hasValue").toBool());
+        auto *observationDateButton = find("capturedObservedUtc")->findChild<QObject *>("observationDateButton");
+        QVERIFY(observationDateButton);
+        QCOMPARE(observationDateButton->property("text").toString(), QString("Choose date…"));
         QVERIFY(!find("importAcousticArchive")->property("checked").toBool());
         QVERIFY(!find("capturedArchivePath")->property("visible").toBool());
         QVERIFY(!find("capturedOperator")->property("visible").toBool());
@@ -2592,7 +2603,7 @@ private slots:
         QVERIFY(find("importAcousticArchive")->setProperty("checked", true));
         QVERIFY(find("capturedArchivePath")->property("visible").toBool());
         QVERIFY(!find("saveCapturedCheck")->property("enabled").toBool());
-        QVERIFY(find("capturedArchivePath")->setProperty("text", archivePath));
+        QVERIFY(find("capturedArchivePath")->setProperty("directory", archivePath));
         QVERIFY(QMetaObject::invokeMethod(find("inspectCapturedCheck"), "clicked"));
         QTRY_VERIFY(find("capturedPreview")->property("text").toString().contains("Measured"));
         QVERIFY(find("capturedPreview")->property("text").toString().contains("87.96 dB"));
@@ -2641,9 +2652,9 @@ private slots:
         QCOMPARE(allChecks.last().toMap().value("observation").toMap().value("kind").toString(), "captured-observation");
         QVERIFY(QMetaObject::invokeMethod(find("capturedPreCheck"), "clicked"));
         QVERIFY(find("importAcousticArchive")->setProperty("checked", true));
-        QVERIFY(find("capturedArchivePath")->setProperty("text", archivePath));
+        QVERIFY(find("capturedArchivePath")->setProperty("directory", archivePath));
         QVERIFY(QMetaObject::invokeMethod(find("inspectCapturedCheck"), "clicked"));
-        QVERIFY(find("capturedArchivePath")->setProperty("text", directory.filePath("different")));
+        QVERIFY(find("capturedArchivePath")->setProperty("directory", directory.filePath("different")));
         QVERIFY(find("confirmCapturedMeasurement")->setProperty("checked", true));
         QVERIFY(!find("saveCapturedCheck")->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("capturedCheckDialog"), "close"));
@@ -3006,7 +3017,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(worker.recording().value("state").toString(), QString("stopped"), 12000);
         QTRY_VERIFY(find("capturedCheckDialog")->property("preview").toMap().contains("digest"));
         const auto postPreview = find("capturedCheckDialog")->property("preview").toMap();
-        const auto postArchivePath = find("capturedArchivePath")->property("text").toString();
+        const auto postArchivePath = find("capturedArchivePath")->property("directory").toString();
         QVERIFY(workspace.inspectCapturedPreCheck(sessionPointId, postArchivePath).isEmpty());
         auto earlyCaptured = QVariantMap{
             {"operatorName", "Early"}, {"calibrator", "Calibrator / 789"}, {"evidenceReference", "Invalid timing"},

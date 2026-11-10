@@ -1,8 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs as NativeDialogs
+import QtCore as Core
 import QtQuick.Layouts
 import "../Design" as Design
+import "../elements" as Elements
 
 InlineEditor {
     id: editor
@@ -74,8 +77,8 @@ InlineEditor {
         observedUtc.text = "";
         const known = nextPoint.snapshot.chain.acousticCalibration || {};
         if (Number.isFinite(known.referenceDb) && Number.isFinite(known.frequencyHz)) {
-            referenceDb.text = String(known.referenceDb);
-            frequencyHz.text = String(known.frequencyHz);
+            referenceDb.value = known.referenceDb;
+            frequencyHz.value = known.frequencyHz;
             calibratorReference.currentIndex = known.frequencyHz === 1000 && known.referenceDb === 94 ? 0 :
                 known.frequencyHz === 1000 && known.referenceDb === 114 ? 1 : 2;
         }
@@ -101,15 +104,28 @@ InlineEditor {
         if (!remoteCommandId)
             inspectionError = qsTr("Remote control is unavailable.");
     }
+    function localFolderPath(folderUrl) {
+        const url = folderUrl.toString();
+        if (!url.startsWith("file://"))
+            return url;
+        let path = decodeURIComponent(url.substring(7));
+        if (Qt.platform.os === "windows") {
+            if (/^\/[A-Za-z]:\//.test(path))
+                path = path.substring(1);
+            else if (!path.startsWith("/"))
+                path = "//" + path;
+        }
+        return path;
+    }
     function inspect() {
         inspectionError = "";
         if (remoteHost) {
             remoteCommand("inspectCapturedCheck", {pointId: point.id, checkSessionId: operationId});
             return;
         }
-        preview = guided ? measurementWorkspace.inspectGuidedCheck(point.id, archivePath.text, phase === "post") :
-            phase === "post" ? measurementWorkspace.inspectCapturedPostCheck(point.id, archivePath.text) :
-                               measurementWorkspace.inspectCapturedPreCheck(point.id, archivePath.text);
+        preview = guided ? measurementWorkspace.inspectGuidedCheck(point.id, archivePath.directory, phase === "post") :
+            phase === "post" ? measurementWorkspace.inspectCapturedPostCheck(point.id, archivePath.directory) :
+                               measurementWorkspace.inspectCapturedPreCheck(point.id, archivePath.directory);
         if (!preview.digest) {
             preview = null;
             inspectionError = measurementWorkspace.lastError;
@@ -120,7 +136,7 @@ InlineEditor {
             return;
         captureInspected = true;
         if (!remoteHost)
-            archivePath.text = capture.directory + "/" + point.id;
+            archivePath.directory = capture.directory + "/" + point.id;
         inspect();
     }
     function startCapture() {
@@ -131,12 +147,12 @@ InlineEditor {
         captureInspected = false;
         if (remoteHost) {
             remoteCommand("captureCheck", {pointId: point.id, phase: phase,
-                referenceDb: Number(referenceDb.text), frequencyHz: Number(frequencyHz.text),
+                referenceDb: referenceDb.value, frequencyHz: frequencyHz.value,
                 durationSeconds: duration.value, confirmed: true});
             return;
         }
         const request = measurementWorkspace.prepareAcousticCheck(point.id, phase,
-            Number(referenceDb.text), Number(frequencyHz.text), duration.value);
+            referenceDb.value, frequencyHz.value, duration.value);
         if (request.sessionId && worker.startRecording(request))
             operationId = request.sessionId;
         else
@@ -170,11 +186,11 @@ InlineEditor {
                 expectedDigest: preview.digest, guided: true});
             return;
         }
-        const saved = guided ? measurementWorkspace.recordGuidedCheck(point.id, archivePath.text, preview.digest, phase === "post") :
-            phase === "post" ? measurementWorkspace.recordCapturedPostCheck(point.id, archivePath.text, preview.digest, {
+        const saved = guided ? measurementWorkspace.recordGuidedCheck(point.id, archivePath.directory, preview.digest, phase === "post") :
+            phase === "post" ? measurementWorkspace.recordCapturedPostCheck(point.id, archivePath.directory, preview.digest, {
                 operatorName: operatorName.text, observedUtc: observedUtc.text, calibrator: point.snapshot.chain.calibrator,
                 evidenceReference: protocol.text, confirmedForThisMeasurement: confirmation.checked}) :
-            measurementWorkspace.recordCapturedPreCheck(point.id, archivePath.text, preview.digest, {
+            measurementWorkspace.recordCapturedPreCheck(point.id, archivePath.directory, preview.digest, {
                 operatorName: operatorName.text, observedUtc: observedUtc.text, calibrator: point.snapshot.chain.calibrator,
                 evidenceReference: protocol.text, confirmedForThisMeasurement: confirmation.checked});
         if (!saved) {
@@ -321,8 +337,8 @@ InlineEditor {
                 model: [qsTr("94 dB · 1 kHz"), qsTr("114 dB · 1 kHz"), qsTr("Other…")]
                 onActivated: {
                     if (currentIndex < 2) {
-                        referenceDb.text = currentIndex === 0 ? "94" : "114";
-                        frequencyHz.text = "1000";
+                        referenceDb.value = currentIndex === 0 ? 94 : 114;
+                        frequencyHz.value = 1000;
                     }
                 }
                 Accessible.name: qsTr("Known calibrator reference")
@@ -332,14 +348,35 @@ InlineEditor {
         Design.SettingRow {
             visible: calibratorReference.currentIndex === 2
             label: qsTr("Reference level")
-            Design.TextField { id: referenceDb; objectName: "acousticReferenceDb"; text: "94"; implicitWidth: 90; Accessible.name: qsTr("Reference level in dB SPL") }
+            Elements.FloatSpinBox {
+                id: referenceDb
+                objectName: "acousticReferenceDb"
+                from: 60
+                to: 150
+                value: 94
+                step: 0.1
+                decimals: 1
+                implicitWidth: 130
+                Accessible.name: qsTr("Reference level in dB SPL")
+            }
             Design.Label { text: qsTr("dB SPL"); color: Design.Theme.secondary }
         }
         Design.Divider { visible: calibratorReference.currentIndex === 2 }
         Design.SettingRow {
             visible: calibratorReference.currentIndex === 2
             label: qsTr("Frequency")
-            Design.TextField { id: frequencyHz; objectName: "acousticFrequencyHz"; text: "1000"; implicitWidth: 90; Accessible.name: qsTr("Reference frequency in Hz") }
+            Design.SpinBox {
+                id: frequencyHz
+                objectName: "acousticFrequencyHz"
+                from: 20
+                to: 20000
+                value: 1000
+                stepSize: 10
+                editable: true
+                inputMethodHints: Qt.ImhDigitsOnly
+                implicitWidth: 130
+                Accessible.name: qsTr("Reference frequency in Hz")
+            }
             Design.Label { text: qsTr("Hz"); color: Design.Theme.secondary }
         }
         Design.Divider { visible: calibratorReference.currentIndex === 2 }
@@ -362,15 +399,33 @@ InlineEditor {
         verticalPadding: 14
         spacing: 6
         Design.Label { text: qsTr("Check archive folder"); color: Design.Theme.secondary }
-        Design.TextField {
-            id: archivePath
-            objectName: "capturedArchivePath"
+        RowLayout {
             Layout.fillWidth: true
-            visible: editor.importing && !editor.preview
-            placeholderText: qsTr("Folder containing the check recording")
-            onTextChanged: {
-                editor.preview = null;
-                confirmation.checked = false;
+            Design.Label {
+                id: archivePath
+                objectName: "capturedArchivePath"
+                Layout.fillWidth: true
+                visible: editor.importing && !editor.preview
+                property string directory: ""
+                text: directory || qsTr("No folder chosen")
+                elide: Text.ElideMiddle
+                color: Design.Theme.secondary
+                onDirectoryChanged: {
+                    editor.preview = null;
+                    confirmation.checked = false;
+                }
+            }
+            Design.Button {
+                text: qsTr("Choose…")
+                onClicked: archiveFolderDialog.open()
+            }
+        }
+        NativeDialogs.FolderDialog {
+            id: archiveFolderDialog
+            title: qsTr("Choose check archive folder")
+            currentFolder: Core.StandardPaths.standardLocations(Core.StandardPaths.HomeLocation)[0]
+            onAccepted: {
+                archivePath.directory = editor.localFolderPath(selectedFolder);
             }
         }
     }
@@ -470,7 +525,13 @@ InlineEditor {
         spacing: 8
         Design.Label { text: qsTr("Documentation"); font.bold: true }
         Design.TextField { id: operatorName; objectName: "capturedOperator"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("Operator") }
-        Design.TextField { id: observedUtc; objectName: "capturedObservedUtc"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("Check started at (date, time and UTC offset)") }
+        ObservationTimeField {
+            id: observedUtc
+            objectName: "capturedObservedUtc"
+            Layout.fillWidth: true
+            visible: !editor.guided && !!editor.preview
+            Accessible.name: qsTr("Check observation date and time")
+        }
         Design.TextField { id: protocol; objectName: "capturedProtocol"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("Protocol or certificate reference") }
         Design.CheckBox {
             id: confirmation
@@ -530,7 +591,7 @@ InlineEditor {
             text: qsTr("Inspect")
             highlighted: true
             visible: editor.importing && !editor.preview
-            enabled: archivePath.text.length > 0
+            enabled: archivePath.directory.length > 0
             onClicked: editor.inspect()
         },
         Design.Button {

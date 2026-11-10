@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "../Design" as Design
@@ -214,7 +213,7 @@ Sheet {
         scales = initialScales;
         confirmation.checked = false;
         eventAudio.checked = false;
-        eventBudget.text = "1024";
+        eventBudget.currentIndex = 1;
         diagnostics.checked = false;
         secondsSinceUpdate = 5;
         lastSessionUpdate = "";
@@ -427,18 +426,14 @@ Sheet {
         Design.SettingRow {
             visible: eventAudio.checked
             label: qsTr("Audio budget")
-            Design.TextField {
+            Design.ComboBox {
                 id: eventBudget
                 objectName: "eventAudioBudgetMiB"
-                implicitWidth: 100
-                text: "1024"
+                implicitWidth: 150
+                model: [qsTr("256 MiB"), qsTr("1 GiB"), qsTr("4 GiB"), qsTr("16 GiB")]
+                currentIndex: 1
                 Accessible.name: qsTr("Event audio budget in MiB")
-                validator: IntValidator { bottom: 1; top: 1048576 }
-                inputMethodHints: Qt.ImhDigitsOnly
-            }
-            Design.Label {
-                text: qsTr("MiB")
-                color: Design.Theme.secondary
+                readonly property var budgetMiB: [256, 1024, 4096, 16384]
             }
         }
     }
@@ -585,7 +580,7 @@ Sheet {
         },
         Design.Button {
 
-            enabled: !dialog.remoteCommandId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.acceptableInput) && shortLeqWindow.currentIndex >= 0 && shortLeqWindow.currentIndex < dialog.shortLeqChoices.length && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
+            enabled: !dialog.remoteCommandId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.currentIndex >= 0) && shortLeqWindow.currentIndex >= 0 && shortLeqWindow.currentIndex < dialog.shortLeqChoices.length && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
                 return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
             })
             highlighted: true
@@ -599,12 +594,12 @@ Sheet {
                         pressureScales: dialog.scales, confirmedUnvalidated: true,
                         shortLeqWindowMinutes: dialog.shortLeqChoices[shortLeqWindow.currentIndex],
                         eventAudioEnabled: eventAudio.checked,
-                        eventAudioBudgetBytes: eventAudio.checked ? Number(eventBudget.text) * 1048576 : 1073741824});
+                        eventAudioBudgetBytes: eventAudio.checked ? eventBudget.budgetMiB[eventBudget.currentIndex] * 1048576 : 1073741824});
                     return;
                 }
                 const request = measurementWorkspace.prepareRecording(dialog.session.id, dialog.scales, true,
                     dialog.shortLeqChoices[shortLeqWindow.currentIndex], eventAudio.checked,
-                    eventAudio.checked ? Number(eventBudget.text) * 1048576 : 1073741824);
+                    eventAudio.checked ? eventBudget.budgetMiB[eventBudget.currentIndex] * 1048576 : 1073741824);
                 if (request.sessionId) {
                     dialog.frozenRequest = request;
                     dialog.session = Object.assign({}, dialog.session, {
