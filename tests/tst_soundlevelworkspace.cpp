@@ -339,23 +339,28 @@ private slots:
             const auto began = QDateTime::currentDateTimeUtc().addSecs(target ?
                 scenario == "overlapping" ? -59 : -30 : -60);
             const auto seconds = target && scenario == "too-short" ? 14 : 15;
-            for (int second = 0; second < seconds; ++second) {
+            // Device buffers rarely divide one second evenly.
+            constexpr quint32 buffer = 683;
+            const quint64 total = quint64(seconds) * rate;
+            for (quint64 first = 0; first < total; first += buffer) {
+                const auto count = quint32(std::min<quint64>(buffer, total - first));
+                const auto second = int(first / rate);
                 EnergyInterval interval;
-                interval.firstSample = second * rate;
-                interval.sampleCount = rate;
-                interval.sumSquaredFullScale = 0.001 * rate;
+                interval.firstSample = first;
+                interval.sampleCount = count;
+                interval.sumSquaredFullScale = 0.001 * count;
                 interval.peakFullScale = std::sqrt(0.001);
-                interval.utcStartMs = began.addSecs(second).toMSecsSinceEpoch();
-                interval.monotonicStartNs = qint64(second) * 1000000000;
+                interval.utcStartMs = began.addMSecs(qint64(first * 1000 / rate)).toMSecsSinceEpoch();
+                interval.monotonicStartNs = qint64(first * 1000000000 / rate);
                 if (target && scenario == "clock-uncertain" && second == 2)
                     interval.quality = EnergyInterval::ClockUncertain;
                 const auto aMean = 0.00001 * (target ? std::pow(10.0, 3.5 / 10) : 1.0);
                 const auto cMean = 0.00002 * (target ? std::pow(10.0, -2.0 / 10) : 1.0);
-                interval.a = {true, aMean * rate, std::sqrt(aMean), 0, 0, 0, 0};
-                interval.c = {true, cMean * rate, std::sqrt(cMean), 0, 0, 0, 0};
+                interval.a = {true, aMean * count, std::sqrt(aMean), 0, 0, 0, 0};
+                interval.c = {true, cMean * count, std::sqrt(cMean), 0, 0, 0, 0};
                 if (target && scenario == "clipped" && second == 2) {
                     interval.clippedSampleCount = 1;
-                    interval.sumSquaredFullScale = 1.0 + 0.001 * (rate - 1);
+                    interval.sumSquaredFullScale = 1.0 + 0.001 * (count - 1);
                     interval.peakFullScale = 1;
                 }
                 if (target && scenario == "unstable" && second == 5) {

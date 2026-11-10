@@ -16,6 +16,7 @@
 #include <QUuid>
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 
 namespace soundlevel {
 
@@ -201,6 +202,31 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
     double minimumA = std::numeric_limits<double>::infinity(), maximumA = -minimumA;
     double minimumC = minimumA, maximumC = maximumA;
     int stabilityWindows = 0;
+    const quint32 rate = archive.format().sampleRate;
+    // Intervals follow the device buffer size, so stability windows aggregate consecutive
+    // intervals until they span at least one second; the first second is settling time.
+    quint64 windowSamples = 0, nextSample = 0;
+    double windowA = 0, windowC = 0, windowPeakA = 0, windowPeakC = 0;
+    bool windowUsable = true;
+    const auto closeWindow = [&]() {
+        if (windowUsable && windowSamples >= rate) try {
+            const auto a = EnergyAccumulator::resultFromTotals(rate, archive.format().pascalsPerFullScale,
+                windowSamples, 0, 0, windowA, windowPeakA);
+            const auto c = EnergyAccumulator::resultFromTotals(rate, archive.format().pascalsPerFullScale,
+                windowSamples, 0, 0, windowC, windowPeakC);
+            if (std::isfinite(a.leqDb) && std::isfinite(c.leqDb)) {
+                minimumA = std::min(minimumA, a.leqDb);
+                maximumA = std::max(maximumA, a.leqDb);
+                minimumC = std::min(minimumC, c.leqDb);
+                maximumC = std::max(maximumC, c.leqDb);
+                ++stabilityWindows;
+            }
+        } catch (const std::invalid_argument &) {
+        }
+        windowSamples = 0;
+        windowA = windowC = windowPeakA = windowPeakC = 0;
+        windowUsable = true;
+    };
     for (quint64 sequence = 0; sequence < recovery.chunkCount; ++sequence) {
         TimeSeriesChunk chunk;
         QString error;
@@ -210,22 +236,19 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
             return {};
         }
         for (const auto &interval : chunk.intervals) {
-            if (interval.firstSample < archive.format().sampleRate ||
-                interval.sampleCount != archive.format().sampleRate || !interval.a.available || !interval.c.available)
+            if (interval.firstSample != nextSample)
+                closeWindow();
+            nextSample = interval.firstSample + interval.sampleCount;
+            if (interval.firstSample < rate)
                 continue;
-            const auto a = EnergyAccumulator::resultFromTotals(archive.format().sampleRate,
-                archive.format().pascalsPerFullScale, interval.sampleCount, 0, 0,
-                interval.a.sumSquaredFullScale, interval.a.peakFullScale);
-            const auto c = EnergyAccumulator::resultFromTotals(archive.format().sampleRate,
-                archive.format().pascalsPerFullScale, interval.sampleCount, 0, 0,
-                interval.c.sumSquaredFullScale, interval.c.peakFullScale);
-            if (std::isfinite(a.leqDb) && std::isfinite(c.leqDb)) {
-                minimumA = std::min(minimumA, a.leqDb);
-                maximumA = std::max(maximumA, a.leqDb);
-                minimumC = std::min(minimumC, c.leqDb);
-                maximumC = std::max(maximumC, c.leqDb);
-                ++stabilityWindows;
-            }
+            windowUsable = windowUsable && interval.a.available && interval.c.available;
+            windowSamples += interval.sampleCount;
+            windowA += interval.a.sumSquaredFullScale;
+            windowC += interval.c.sumSquaredFullScale;
+            windowPeakA = std::max(windowPeakA, double(interval.a.peakFullScale));
+            windowPeakC = std::max(windowPeakC, double(interval.c.peakFullScale));
+            if (windowSamples >= rate)
+                closeWindow();
         }
     }
     if (stabilityWindows < 2 || maximumA - minimumA > 1.5 || maximumC - minimumC > 1.5) {

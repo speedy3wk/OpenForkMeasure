@@ -52,6 +52,9 @@ public:
     };
     static constexpr std::int64_t MaximumObservationSpanNs = 1000000;
     static constexpr std::int64_t ClockStepToleranceNs = 5000000;
+    // Host and wall clocks drift apart by tens of ppm, and NTP slews the wall
+    // clock by at most 500 ppm. Only deviations beyond that rate are steps.
+    static constexpr long double MaximumClockSlewRate = 500e-6L;
 
     static Observation observe()
     {
@@ -85,12 +88,16 @@ public:
             m_utcNs = observation.utcNs;
             m_uncertaintyNs = (after - before + 1) / 2;
             m_anchored = true;
+        } else if (host <= m_lastObservationNs) {
+            m_uncertain = true;
         } else {
             const long double drift = static_cast<long double>(observation.utcNs - m_utcNs) -
                                       (host - m_hostNs);
-            if (host <= m_lastObservationNs ||
-                std::abs(drift) > ClockStepToleranceNs + m_uncertaintyNs + (after - before + 1) / 2)
+            const long double jitter = ClockStepToleranceNs + m_uncertaintyNs + (after - before + 1) / 2;
+            if (std::abs(drift) > jitter + MaximumClockSlewRate * (host - m_hostNs) ||
+                std::abs(drift - m_lastDriftNs) > jitter + MaximumClockSlewRate * (host - m_lastObservationNs))
                 m_uncertain = true;
+            m_lastDriftNs = drift;
         }
         m_lastObservationNs = host;
         if (m_uncertain || !(timing.flags & InputTiming::MonotonicTimeValid) ||
@@ -122,6 +129,7 @@ private:
     std::int64_t m_utcNs = 0;
     std::int64_t m_uncertaintyNs = 0;
     std::int64_t m_lastObservationNs = 0;
+    long double m_lastDriftNs = 0;
 };
 
 } // namespace audio

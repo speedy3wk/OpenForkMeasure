@@ -1459,6 +1459,28 @@ private slots:
         QVERIFY(!(restored.flags & audio::InputTiming::UtcTimeValid));
     }
 
+    void coreAudioUtcMappingToleratesClockRateDriftButLatchesLaterSteps()
+    {
+        audio::CoreAudioUtcClock clock;
+        const qint64 utc = 1735689605000000000;
+        AudioTimeStamp timestamp{};
+        timestamp.mFlags = kAudioTimeStampHostTimeValid | kAudioTimeStampSampleTimeValid;
+        qint64 host = 10000000000;
+        // A typical host/wall-clock rate difference of 20 ppm must not expire UTC after minutes.
+        for (int second = 0; second <= 3600; second += 10) {
+            host = 10000000000 + qint64(second) * 1000000000;
+            timestamp.mHostTime = AudioConvertNanosToHostTime(host - 1000000);
+            const auto drifted = utc + qint64(second) * 1000000000 - qint64(second) * 20000;
+            const auto timing = clock.map(&timestamp, {host, drifted, host});
+            QVERIFY2(timing.flags & audio::InputTiming::UtcTimeValid, qPrintable(QString::number(second)));
+        }
+        host += 10000000000;
+        timestamp.mHostTime = AudioConvertNanosToHostTime(host - 1000000);
+        const auto stepped = clock.map(&timestamp, {host, utc + 3610000000000 - 72200000 + 20000000, host});
+        QVERIFY(stepped.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(stepped.flags & audio::InputTiming::UtcTimeValid));
+    }
+
     void coreAudioUtcMappingRejectsUnboundedCorrelationAndHostRegression()
     {
         audio::CoreAudioUtcClock clock;
