@@ -1,11 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" rx="224" fill="#172126"/>
-  <path d="M150 524 C218 524 243 354 350 354 C477 354 468 654 550 654 C624 654 646 434 742 434 C823 434 828 524 874 524 L874 596 C776 596 775 506 742 506 C705 506 672 726 550 726 C409 726 421 426 350 426 C303 426 280 596 150 596 Z" fill="#5DE2C2"/>
-  <rect x="658" y="190" width="64" height="230" rx="32" fill="#F7C948"/>
-  <rect x="810" y="190" width="64" height="230" rx="32" fill="#F7C948"/>
-  <rect x="690" y="268" width="152" height="64" rx="32" fill="#F7C948"/>
-  <rect x="734" y="390" width="64" height="434" rx="32" fill="#F7C948"/>
-  <circle cx="766" cy="824" r="50" fill="#F7C948"/>
-  <circle cx="242" cy="560" r="30" fill="#F4F7F8"/>
-  <circle cx="550" cy="690" r="30" fill="#F4F7F8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Icon Background -->
+  <rect width="512" height="512" rx="110" fill="#1B2226" />
+  
+  <!-- Outer Audio Phase Ring / Polar Scale -->
+  <circle cx="256" cy="256" r="170" fill="none" stroke="#4DE0B2" stroke-width="4" stroke-dasharray="8 8" opacity="0.6" />
+  <circle cx="256" cy="256" r="140" fill="none" stroke="#4DE0B2" stroke-width="6" />
+  <circle cx="256" cy="256" r="100" fill="none" stroke="#4DE0B2" stroke-width="2" opacity="0.4" />
+
+  <!-- Measurement Ticks -->
+  <g stroke="#4DE0B2" stroke-width="3" opacity="0.8">
+    <line x1="256" y1="76" x2="256" y2="90" />
+    <line x1="256" y1="422" x2="256" y2="436" />
+    <line x1="76" y1="256" x2="90" y2="256" />
+    <line x1="422" y1="256" x2="436" y2="256" />
+    <line x1="128" y1="128" x2="140" y2="140" />
+    <line x1="384" y1="384" x2="372" y2="372" />
+    <line x1="128" y1="384" x2="140" y2="372" />
+    <line x1="384" y1="128" x2="372" y2="140" />
+  </g>
+
+  <!-- Sound Wave Traces / FFT Lines -->
+  <path d="M 90 280 Q 140 200 200 256 T 310 256 T 422 230" fill="none" stroke="#4DE0B2" stroke-width="3" opacity="0.5" />
+  <path d="M 100 230 Q 170 320 256 256 T 412 280" fill="none" stroke="#4DE0B2" stroke-width="2" opacity="0.3" />
+
+  <!-- Center Tuning Fork (Stimmgabel) -->
+  <!-- Base Stem -->
+  <rect x="244" y="310" width="24" height="110" rx="12" fill="#F4C746" />
+  <circle cx="256" cy="420" r="18" fill="#F4C746" />
+  <!-- Fork Base Arc -->
+  <path d="M 216 230 A 40 40 0 0 0 296 230 L 296 320 L 216 320 Z" fill="#F4C746" />
+  <!-- Left & Right Tines -->
+  <rect x="216" y="110" width="24" height="130" rx="12" fill="#F4C746" />
+  <rect x="272" y="110" width="24" height="130" rx="12" fill="#F4C746" />
+  
+  <!-- DIN Limit / Calibration Dot -->
+  <circle cx="256" cy="104" r="7" fill="#FFFFFF" />
+  <line x1="256" y1="90" x2="256" y2="118" stroke="#F4C746" stroke-width="3" />
 </svg>
