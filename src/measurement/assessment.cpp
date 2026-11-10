@@ -1,4 +1,5 @@
 #include "assessment.h"
+#include "math/dose.h"
 #include "math/leq.h"
 
 #include <QSet>
@@ -39,8 +40,65 @@ constexpr MetricDescriptor metricDescriptors[] = {
     {"clock30mA", "LAeq 30 min", "dB(A)", "A", "clock-30-minute", true, true, true, false, EventTriggerMetric::ClockLeqA},
     {"clock30mC", "LCeq 30 min", "dB(C)", "C", "clock-30-minute", true, true, true, false, EventTriggerMetric::ClockLeqC},
     {"lcpeakInterpolatedEstimateDb", "LC peak estimate", "dB(C)", "C", "recording-maximum", true, true, true, false, EventTriggerMetric::InterpolatedPeakC},
-    {"shortLeqADb", "Short LAeq", "dB(A)", "A", "sliding", true, false, true, true, EventTriggerMetric::SlidingLeqA}
+    {"shortLeqADb", "Short LAeq", "dB(A)", "A", "sliding", true, false, true, true, EventTriggerMetric::SlidingLeqA},
+    {"twaDb", "TWA (dosimeter)", "dB(A)", "A", "recording-dose", false, false, true, false}
 };
+
+bool occupationalMetric(const QString &metric)
+{
+    return metric == QLatin1StringView("twaDb") || metric == QLatin1StringView("lex8hDb") ||
+        metric == QLatin1StringView("lcpeakInterpolatedEstimateDb");
+}
+
+bool occupationalProfile(const QJsonObject &profile)
+{
+    return profile.value("kind") == QJsonValue("occupational");
+}
+
+double occupationalLimitDb(const QJsonObject &rule)
+{
+    return rule.contains("thresholdPa") ? 20.0 * std::log10(rule.value("thresholdPa").toDouble() / 20e-6) :
+        rule.value("limitDb").toDouble();
+}
+
+bool dosimeterSettings(const QJsonValue &value, math::DosimeterSettings &settings)
+{
+    const auto object = value.toObject();
+    const auto number = [&](const char *key, double &target) {
+        const auto entry = object.value(QLatin1StringView(key));
+        target = entry.toDouble();
+        return entry.isDouble() && std::isfinite(target);
+    };
+    return value.isObject() && number("criterionLevelDb", settings.criterionLevelDb) &&
+        number("criterionHours", settings.criterionHours) && number("exchangeRateDb", settings.exchangeRateDb) &&
+        number("thresholdDb", settings.thresholdDb) && number("twaLog10FactorDb", settings.twaLog10FactorDb) &&
+        settings.valid();
+}
+
+QString doseId(const math::DosimeterSettings &settings)
+{
+    for (std::size_t i = 0; i < math::occupationalDosimeters.size(); ++i) {
+        const auto &supported = math::occupationalDosimeters[i];
+        if (settings.criterionLevelDb == supported.criterionLevelDb &&
+            settings.criterionHours == supported.criterionHours &&
+            settings.exchangeRateDb == supported.exchangeRateDb && settings.thresholdDb == supported.thresholdDb &&
+            settings.twaLog10FactorDb == supported.twaLog10FactorDb)
+            return QString::fromLatin1(math::occupationalDoseIds[i]);
+    }
+    return {};
+}
+
+QJsonValue lex8hContribution(const QJsonObject &point)
+{
+    const auto leq = point.value("leqADb");
+    const double seconds = point.value("durationSeconds").isDouble() ? point.value("durationSeconds").toDouble() :
+        point.value("weightedASamples").toString().toDouble() / point.value("sampleRate").toDouble();
+    if (leq == QJsonValue("-inf"))
+        return leq;
+    if (!leq.isDouble() || !std::isfinite(leq.toDouble()) || !(seconds > 0) || !std::isfinite(seconds))
+        return QJsonValue::Null;
+    return leq.toDouble() + 10.0 * (std::log10(seconds) - std::log10(28800.0));
+}
 
 const MetricDescriptor *metricDescriptor(const QString &id)
 {
@@ -303,6 +361,126 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
         {"durationBasis", "Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage."}};
 }
 
+// Occupational rules assess the level at the microphone position over the recorded samples only.
+// Dose, TWA, LEX,8h and peak values cannot decrease when more of the shift is recorded, so exceeding a rule is
+// definitive while an undershoot only states the recorded contribution.
+QJsonObject occupationalRuleResult(const QJsonObject &profile, QJsonObject rule, const QJsonObject &point,
+                                   const QString &problem, bool lowerBound, bool &over, bool &warning,
+                                   bool &unknown)
+{
+    const auto metric = rule.value("metric").toString();
+    QString reason = problem;
+    std::optional<double> value;
+    rule["limitDb"] = occupationalLimitDb(rule);
+    rule["observedDb"] = QJsonValue::Null;
+    rule["correctionDb"] = 0;
+    rule["occupational"] = true;
+    rule["status"] = "not-assessable";
+    rule["profileRevision"] = profile.value("revision");
+    rule["profileSource"] = profile.value("source");
+    if (lowerBound)
+        rule["lowerBound"] = true;
+    if (reason.isEmpty()) {
+        double measured;
+        if (metric == "twaDb") {
+            math::DosimeterSettings settings;
+            const auto id = dosimeterSettings(rule.value("dosimeter"), settings) ? doseId(settings) : QString();
+            const auto percent = point.value("noiseDosePercent").toObject().value(id);
+            if (!id.isEmpty() && percent.isDouble() && std::isfinite(percent.toDouble()) && percent.toDouble() >= 0) {
+                rule["dosePercent"] = percent;
+                value = percent.toDouble() > 0 ? settings.criterionLevelDb +
+                    settings.twaLog10FactorDb * std::log10(percent.toDouble() / 100.0) :
+                    -std::numeric_limits<double>::infinity();
+            } else {
+                reason = "The integrated noise dose is unavailable for this recording.";
+            }
+        } else if (level(metric == "lex8hDb" ? lex8hContribution(point) : point.value(metric), measured)) {
+            value = measured;
+        } else {
+            reason = "Waiting for valid measured levels.";
+        }
+    }
+    if (value) {
+        rule["observedDb"] = jsonLevel(*value);
+        rule["currentDb"] = jsonLevel(*value);
+        if (rule.value("requiresHearingProtectionAttenuation").toBool()) {
+            reason = "This exposure limit includes hearing-protector attenuation, which was not supplied.";
+        } else {
+            const bool doseRule = metric == "twaDb";
+            const auto exceeded = exceedsLimit(doseRule ? rule.value("dosePercent").toDouble() : *value,
+                                               rule.value(doseRule ? "doseLimitPercent" : "limitDb").toDouble(),
+                                               rule.value("comparison").toString());
+            if (!exceeded) {
+                reason = "The limit comparison is invalid.";
+            } else if (lowerBound) {
+                if (*exceeded) {
+                    const bool action = rule.value("action").toBool();
+                    rule["status"] = action ? "warning" : "over-limit";
+                    rule["reason"] = clippedOverLimit;
+                    (action ? warning : over) = true;
+                } else {
+                    reason = clippedLowerBound;
+                }
+            } else {
+                const bool action = rule.value("action").toBool();
+                if (*exceeded) {
+                    rule["status"] = action ? "warning" : "over-limit";
+                    (action ? warning : over) = true;
+                } else {
+                    rule["status"] = "under-limit";
+                }
+            }
+        }
+    }
+    if (!reason.isEmpty()) {
+        rule["reason"] = reason;
+        unknown = true;
+    }
+    return rule;
+}
+
+QJsonObject evaluateOccupational(const QJsonObject &profile, const QJsonArray &points)
+{
+    QJsonArray results;
+    bool unknown = points.isEmpty();
+    bool over = false;
+    bool warning = false;
+    for (const auto &entry : points) {
+        const auto point = entry.toObject();
+        const auto problem = evidenceProblem(point);
+        const bool lowerBound = problem.isEmpty() && clipped(point);
+        QJsonArray comparisons;
+        bool pointUnknown = !problem.isEmpty();
+        bool pointOver = false;
+        bool pointWarning = false;
+        for (const auto &rule : profile.value("assessmentRules").toArray())
+            comparisons.append(occupationalRuleResult(profile, rule.toObject(), point, problem, lowerBound,
+                                                      pointOver, pointWarning, pointUnknown));
+        results.append(QJsonObject{
+            {"id", point.value("id")},
+            {"status", pointOver ? "over-limit" : pointUnknown ? "not-assessable" :
+                       pointWarning ? "warning" : "under-limit"},
+            {"rules", comparisons}, {"metrics", measuredMetrics(point, problem.isEmpty())},
+            {"lowerBound", lowerBound},
+            {"reason", !problem.isEmpty() ? problem : lowerBound ?
+                QStringLiteral("The input clipped. Levels are lower bounds; compliance cannot be confirmed.") : QString()}});
+        unknown |= pointUnknown;
+        over |= pointOver;
+        warning |= pointWarning;
+    }
+    const bool euExposureLimits = profile.value("id") == "eu-2003-10-ec";
+    return {{"profile", profile}, {"points", results},
+        {"status", over ? "over-limit" : unknown ? "not-assessable" : warning ? "warning" : "under-limit"},
+        {"incompleteEvidence", unknown},
+        {"scope", euExposureLimits ?
+            "Area noise level at the microphone position during the recorded period; not a personal exposure "
+            "measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector "
+            "attenuation are not assessable without attenuation data." :
+            "Area noise level at the microphone position during the recorded period; not a personal exposure "
+            "measurement. Exceedances are definitive; results below a limit cover only the recorded period."},
+        {"durationBasis", "Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed."}};
+}
+
 } // namespace
 
 namespace {
@@ -326,7 +504,8 @@ QJsonArray embeddedProfiles()
             const auto key = id + "/" + QString::number(revision);
             if (id.isEmpty() || ids.contains(key) || !p.value("revision").isDouble() ||
                 revision < 3 || revision > 100000 || std::floor(revision) != revision ||
-                p.value("kind") != "audience" || p.value("name").toString().isEmpty() ||
+                (p.value("kind") != "audience" && p.value("kind") != "occupational") ||
+                p.value("name").toString().isEmpty() ||
                 p.value("source").toString().isEmpty() || p.value("assessmentRules").toArray().isEmpty())
                 qFatal("The measurement profile catalog contains an invalid procedure.");
             ids.insert(key);
@@ -336,6 +515,32 @@ QJsonArray embeddedProfiles()
                 const auto ruleId = rule.value("id").toString();
                 const auto curve = rule.value("correction").toString();
                 const auto *metric = metricDescriptor(rule.value("metric").toString());
+                if (occupationalProfile(p)) {
+                    math::DosimeterSettings settings;
+                    const bool dose = rule.value("metric") == "twaDb";
+                    if (ruleId.isEmpty() || ruleIds.contains(ruleId) || !metric ||
+                        !occupationalMetric(rule.value("metric").toString()) ||
+                        !rule.value("limitDb").isDouble() || !std::isfinite(rule.value("limitDb").toDouble()) ||
+                        (rule.value("comparison") != "less-or-equal" && rule.value("comparison") != "less-than") ||
+                        rule.contains("correction") || rule.contains("warningDb") ||
+                        (rule.contains("action") && !rule.value("action").isBool()) ||
+                        (rule.contains("requiresHearingProtectionAttenuation") &&
+                         !rule.value("requiresHearingProtectionAttenuation").isBool()) ||
+                        (rule.contains("thresholdPa") && (!rule.value("thresholdPa").isDouble() ||
+                            !(rule.value("thresholdPa").toDouble() > 0) ||
+                            std::abs(20.0 * std::log10(rule.value("thresholdPa").toDouble() / 20e-6) -
+                                     rule.value("limitDb").toDouble()) > 0.0005)) ||
+                        dose != rule.contains("dosimeter") ||
+                        (dose && (!rule.value("doseLimitPercent").isDouble() ||
+                                  !(rule.value("doseLimitPercent").toDouble() > 0))) ||
+                        (dose && (!dosimeterSettings(rule.value("dosimeter"), settings) || doseId(settings).isEmpty() ||
+                                  (settings.criterionLevelDb != rule.value("limitDb").toDouble() &&
+                                   !rule.value("action").toBool()))) ||
+                        rule.value("label").toString().isEmpty() || rule.value("unit").toString().isEmpty())
+                        qFatal("The measurement profile catalog contains an invalid occupational rule.");
+                    ruleIds.insert(ruleId);
+                    continue;
+                }
                 if (ruleId.isEmpty() || ruleIds.contains(ruleId) ||
                     !metric || !metric->audienceRule ||
                     !rule.value("limitDb").isDouble() || !std::isfinite(rule.value("limitDb").toDouble()) ||
@@ -426,7 +631,7 @@ bool eventTriggerRules(const QJsonObject &profile, const QJsonObject &location,
     error = profileProblem(profile, custom, savedRules);
     if (!error.isEmpty())
         return false;
-    const bool corrected = !custom || location.value("enabled") == QJsonValue(true);
+    const bool corrected = !occupationalProfile(profile) && (!custom || location.value("enabled") == QJsonValue(true));
     if (corrected && !(error = validateAudienceLocation(location)).isEmpty())
         return false;
     for (const auto &entry : savedRules) {
@@ -440,7 +645,8 @@ bool eventTriggerRules(const QJsonObject &profile, const QJsonObject &location,
         const auto correction = corrected ?
             locationCorrectionDb(location, QString::fromLatin1(descriptor->correction)).toDouble() : 0.0;
         rules.append({rule.value("id").toString(), metric, descriptor->eventTrigger,
-                      rule.value("limitDb").toDouble(), rule.value("comparison").toString(), correction});
+                      occupationalProfile(profile) ? occupationalLimitDb(rule) : rule.value("limitDb").toDouble(),
+                      rule.value("comparison").toString(), correction});
     }
     return true;
 }
@@ -500,8 +706,29 @@ QString validateAudienceLocation(const QJsonObject &location)
 QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bool current)
 {
     QJsonArray result;
+    const bool occupational = occupationalProfile(profile);
     for (const auto &entry : profile.value("assessmentRules").toArray()) {
         auto rule = entry.toObject();
+        if (occupational) {
+            const bool observation = point.value("observation").toBool();
+            QString reason;
+            if (!current)
+                reason = "Waiting for current input.";
+            else if (observation)
+                reason = "Occupational exposure requires a recording.";
+            else if (point.value("levelsValid") == QJsonValue(false) ||
+                     point.value("invalidSamples").toString() != "0" ||
+                     point.value("droppedFrames").toString() != "0")
+                reason = "The input dropped or delivered invalid samples.";
+            bool over = false, warning = false, unknown = false;
+            auto preview = occupationalRuleResult(profile, rule, point, reason, clipped(point),
+                                                  over, warning, unknown);
+            preview["referenceOnly"] = true;
+            if (const auto *descriptor = metricDescriptor(preview.value("metric").toString()))
+                preview["basis"] = QString::fromLatin1(descriptor->basis);
+            result.append(preview);
+            continue;
+        }
         const auto metric = rule.value("metric").toString();
         const auto window = point.value("profileLevels").toObject().value(metric).toObject();
         const auto reading = window.isEmpty() ? point.value(metric) : window.value("currentDb");
@@ -583,10 +810,11 @@ QJsonObject measurementRange(const QJsonObject &profile, const QJsonObject &loca
         if (!descriptor || !rule.value("limitDb").isDouble())
             continue;
         const bool peak = metric.contains("Peak", Qt::CaseInsensitive);
-        const auto curve = rule.contains("correction") ? rule.value("correction").toString() :
-            QString::fromLatin1(descriptor->correction);
+        const auto curve = occupationalProfile(profile) ? QString() : rule.contains("correction") ?
+            rule.value("correction").toString() : QString::fromLatin1(descriptor->correction);
         const auto correction = curve.isEmpty() ? QJsonValue(0) : locationCorrectionDb(location, curve);
-        const double requiredDb = rule.value("limitDb").toDouble() - correction.toDouble();
+        const double requiredDb = (occupationalProfile(profile) ? occupationalLimitDb(rule) :
+                                   rule.value("limitDb").toDouble()) - correction.toDouble();
         const double availableDb = peak ? clipDb : clipDb - 3.0;
         if (availableDb < requiredDb)
             shortfalls.append(QJsonObject{
@@ -603,7 +831,8 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
     QJsonArray rules;
     const auto problem = profileProblem(profile, custom, rules);
     if (problem.isEmpty() && profile.value("revision").toDouble() >= 3)
-        return evaluateAudience(profile, points);
+        return occupationalProfile(profile) ? evaluateOccupational(profile, points) :
+            evaluateAudience(profile, points);
     QJsonArray results;
     bool anyUnknown = points.isEmpty() || !problem.isEmpty();
     bool anyOver = false;

@@ -47,6 +47,10 @@ Design.Frame {
             {label: qsTr("LAeq %1 min").arg(point.shortLeqWindowMinutes || windowMinutes), unit: "dB(A)", currentDb: corrected(point.shortLeqADb, correctionADb), note: qsTr("rolling")},
             {label: qsTr("LC peak estimate"), unit: "dB(C)", currentDb: corrected(point.lcpeakInterpolatedEstimateDb, correctionCDb), note: qsTr("interpolated, since start")}];
     }
+    readonly property var triggeredRules: profileRules.filter(function(rule) {
+        return rule.status === "over-limit" || rule.status === "warning";
+    })
+    readonly property bool profileOverLimit: triggeredRules.some(function(rule) { return rule.status === "over-limit"; })
     function corrected(value, offset) {
         return typeof value === "number" && Number.isFinite(value) ? value + offset : value;
     }
@@ -90,6 +94,21 @@ Design.Frame {
             font.bold: true
             elide: Text.ElideRight
         }
+        Design.Label {
+            objectName: "profileAssessmentAlert"
+            Layout.fillWidth: true
+            visible: panel.triggeredRules.length > 0
+            wrapMode: Text.WordWrap
+            color: panel.profileOverLimit ? Design.Theme.danger : Design.Theme.warning
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+            text: (panel.profileOverLimit ? panel.displayProfile ? qsTr("Above display reference: ") :
+                qsTr("Above profile limit: ") : qsTr("Profile warning: ")) +
+                panel.triggeredRules.map(function(rule) {
+                    return rule.label + ": " + panel.reading(panel.metricValue(rule), rule.lowerBound) +
+                        " / " + Number(rule.limitDb).toFixed(1) + " " + rule.unit;
+                }).join(" · ")
+        }
         GridLayout {
             objectName: "primaryMeasurementMetrics"
             Layout.fillWidth: true
@@ -130,13 +149,19 @@ Design.Frame {
                         Accessible.name: metric.modelData.label + ": " + text + " " + metric.modelData.unit
                     }
                     Design.Label {
+                        objectName: "profileMetricDetail"
                         Layout.fillWidth: true
                         color: Design.Theme.secondary
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
-                        text: (metric.modelData.unit || "dB") + " · " + (panel.displayProfile ? qsTr("display reference") :
+                        text: (metric.modelData.unit || "dB") + " · " + (metric.modelData.occupational ?
+                            qsTr("microphone position") : panel.displayProfile ? qsTr("display reference") :
                             panel.profileRules.length || panel.correctionADb !== 0 || panel.correctionCDb !== 0 ?
-                                qsTr("at audience location") : metric.modelData.note || qsTr("microphone"))
+                                qsTr("at audience location") : metric.modelData.note || qsTr("microphone")) +
+                            (typeof metric.modelData.dosePercent === "number" ?
+                                " · " + (metric.modelData.lowerBound === true ? "≥ " : "") +
+                                    qsTr("dose %1 %").arg(metric.modelData.dosePercent.toFixed(1)) : "")
+                        Accessible.name: text
                     }
                     Design.Label {
                         Layout.fillWidth: true
@@ -194,7 +219,7 @@ Design.Frame {
                     wrapMode: Text.WordWrap
                     color: Design.Theme.secondary
                     font.pixelSize: 12
-                    text: qsTr("%1 · maximum %2 · limit %3 %4 · correction %5 dB").arg(modelData.label).arg(panel.reading(modelData.observedDb)).arg(modelData.limitDb).arg(modelData.unit).arg(modelData.correctionDb)
+                    text: qsTr("%1 · maximum %2 · limit %3 %4 · correction %5 dB").arg(modelData.label).arg(panel.reading(modelData.observedDb)).arg(Number(modelData.limitDb).toFixed(1)).arg(modelData.unit).arg(modelData.correctionDb)
                 }
             }
         }

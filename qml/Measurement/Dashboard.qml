@@ -66,9 +66,10 @@ Design.Pane {
         const result = (assessment.points || []).find(function(p) { return p.id === point.id; });
         return result ? result.rules || [] : [];
     }
-    readonly property real appliedCorrectionADb: location.enabled !== false && (location.enabled === true || rules.some(function(rule) { return rule.correction === "A"; })) ?
+    readonly property bool occupational: (displayProfileId && !history ? displayProfile : session ? session.profile : null)?.kind === "occupational"
+    readonly property real appliedCorrectionADb: !occupational && location.enabled !== false && (location.enabled === true || rules.some(function(rule) { return rule.correction === "A"; })) ?
         Number(location.correctionADb || 0) : 0
-    readonly property real appliedCorrectionCDb: location.enabled !== false && (location.enabled === true || rules.some(function(rule) { return rule.correction === "C"; })) ?
+    readonly property real appliedCorrectionCDb: !occupational && location.enabled !== false && (location.enabled === true || rules.some(function(rule) { return rule.correction === "C"; })) ?
         Number(location.correctionCDb || 0) : 0
     readonly property real duration: history ? Number(point.durationSeconds || 0) :
                                      Number(point.committedFrames || 0) / Math.max(1, Number(point.sampleRate || 1))
@@ -509,7 +510,7 @@ Design.Pane {
                 correctionCDb: dashboard.appliedCorrectionCDb
                 limitDb: {
                     const rule = dashboard.rules.find(function(r) {
-                        return r.unit === "dB(A)" && (!dashboard.displayProfileId || dashboard.history || r.status !== "not-assessable");
+                        return !r.occupational && r.unit === "dB(A)" && (!dashboard.displayProfileId || dashboard.history || r.status !== "not-assessable");
                     });
                     return rule ? Number(rule.limitDb) : NaN;
                 }

@@ -1,5 +1,7 @@
 #include "timeseriesarchive.h"
 #include "math/leq.h"
+#include "math/dose.h"
+#include "measurement/dsp/energyaccumulator.h"
 
 #include <QCryptographicHash>
 #include <QDataStream>
@@ -22,9 +24,9 @@
 namespace soundlevel {
 namespace {
 
-constexpr quint16 SchemaVersion = 9;
+constexpr quint16 SchemaVersion = 10;
 constexpr qsizetype HeaderSize = 98;
-constexpr qsizetype IntervalSize = 248;
+constexpr qsizetype IntervalSize = 276;
 constexpr qsizetype DigestSize = 32;
 constexpr char Magic[] = "OFMSLTS";
 constexpr qsizetype MaximumClosureBytes = 1024 * 1024;
@@ -162,6 +164,22 @@ bool advanceWeighted(const WeightedInterval &interval, const EnergyInterval &raw
     return true;
 }
 
+void accumulateDose(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state)
+{
+    for (const auto &interval : intervals) {
+        if (!interval.doseAvailable) {
+            state.doseComplete = false;
+            continue;
+        }
+        for (std::size_t i = 0; i < state.dosePercent.size(); ++i) {
+            const double corrected = interval.dosePercent[i] - state.doseCompensation[i];
+            const double sum = state.dosePercent[i] + corrected;
+            state.doseCompensation[i] = (sum - state.dosePercent[i]) - corrected;
+            state.dosePercent[i] = sum;
+        }
+    }
+}
+
 bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state, QString &error,
              bool isolatedChunk = false)
 {
@@ -187,6 +205,13 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
         if (!validShortLeq(interval)) {
             error = QStringLiteral("Invalid short-term A-weighted Leq values.");
             return false;
+        }
+        for (const auto dose : interval.dosePercent) {
+            if (!std::isfinite(dose) || dose < 0 || (!interval.doseAvailable && dose != 0) ||
+                (interval.doseAvailable && !interval.a.available)) {
+                error = QStringLiteral("Invalid or unavailable integrated noise dose.");
+                return false;
+            }
         }
         if (!state.shortLeqConfigured) {
             state.shortLeqConfigured = true;
@@ -296,6 +321,9 @@ QByteArray encode(const TimeSeriesFormat &format, const TimeSeriesRecovery &stat
         out << interval.shortLeqWindowSeconds
             << quint32((interval.shortLeqAvailable ? 1 : 0) | (interval.shortLeqMaximumAvailable ? 2 : 0))
             << interval.shortLeqADb << interval.shortLeqMaximumADb;
+        out << quint32(interval.doseAvailable ? 1 : 0);
+        for (const auto dose : interval.dosePercent)
+            out << dose;
     }
     if (out.status() != QDataStream::Ok)
         return {};
@@ -1045,6 +1073,7 @@ bool TimeSeriesArchive::recover()
             return fail(QStringLiteral("Time-series chain, sequence or measurement configuration does not match."));
         if (!advance(chunk.intervals, state, error))
             return fail(error);
+        accumulateDose(chunk.intervals, state);
         m_profile->consume(chunk.intervals, m_format, QTimeZone());
         m_timeline->consume(chunk.intervals, m_format);
         state.lastDigest = chunk.digest;
@@ -1127,6 +1156,7 @@ bool TimeSeriesArchive::append(const QVector<EnergyInterval> &intervals,
     QString error;
     if (!advance(intervals, next, error))
         return fail(error);
+    accumulateDose(intervals, next);
     const auto path = QDir(m_directory).filePath(chunkName(m_recovery.chunkCount));
     if (QFileInfo::exists(path))
         return fail(QStringLiteral("Refusing to overwrite an existing time-series chunk."));
@@ -1517,6 +1547,14 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
         }
         interval.shortLeqAvailable = (flags & 1U) != 0;
         interval.shortLeqMaximumAvailable = (flags & 2U) != 0;
+        in >> flags;
+        if (flags > 1) {
+            error = QStringLiteral("Unsupported dosimeter flags.");
+            return false;
+        }
+        interval.doseAvailable = flags == 1;
+        for (auto &dose : interval.dosePercent)
+            in >> dose;
         decoded.intervals.append(interval);
     }
     if (in.status() != QDataStream::Ok || !in.atEnd()) {
@@ -1581,6 +1619,12 @@ QJsonObject TimeSeriesArchive::levelMetrics(bool requireClosure) const
         result["fastMaximum" + entry.first + "Db"] = level(weighted.fastMaximumSquaredFullScale, valid);
         result["slowMaximum" + entry.first + "Db"] = level(weighted.slowMaximumSquaredFullScale, valid);
     }
+    QJsonObject doses;
+    for (std::size_t i = 0; i < math::occupationalDoseIds.size(); ++i)
+        doses[QLatin1StringView(math::occupationalDoseIds[i])] =
+            complete && m_recovery.a.complete && m_recovery.doseComplete ?
+            QJsonValue(m_recovery.dosePercent[i]) : QJsonValue(QJsonValue::Null);
+    result["noiseDosePercent"] = doses;
     return result;
 }
 

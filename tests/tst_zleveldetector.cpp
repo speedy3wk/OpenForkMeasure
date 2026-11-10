@@ -16,6 +16,42 @@ class ZLevelDetectorTest : public QObject
     Q_OBJECT
 
 private slots:
+    void doseIntegratesEverySlowSampleIndependentlyOfBlockSize()
+    {
+        constexpr unsigned rate = 8000;
+        ZLevelDetector whole(rate, 2.0, Weighting::A), split(rate, 2.0, Weighting::A);
+        Weighting filter(Weighting::A, rate);
+        Meter slow(Weighting::Z, Meter::Slow, Meter::Exponential);
+        slow.setSampleRate(rate);
+        std::array<math::NoiseDose, 3> reference{{
+            math::NoiseDose(math::occupationalDosimeters[0]),
+            math::NoiseDose(math::occupationalDosimeters[1]),
+            math::NoiseDose(math::occupationalDosimeters[2])
+        }};
+        std::vector<float> samples(rate * 4);
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            samples[i] = float((i < rate ? 0.04 : 0.8) * std::sin(i * 2 * std::acos(-1.0) * 1000 / rate));
+            slow.addWeighted(filter(samples[i]));
+            const auto las = EnergyAccumulator::levelFromMeanSquare(slow.value(), 2.0);
+            for (auto &dose : reference)
+                dose.add(las, 1.0 / rate);
+        }
+        whole.addSamples(samples.data(), samples.size());
+        std::array<double, 3> totals{};
+        for (std::size_t i = 0; i < samples.size();) {
+            const auto count = std::min<std::size_t>(997, samples.size() - i);
+            split.addSamples(samples.data() + i, count);
+            for (std::size_t j = 0; j < totals.size(); ++j)
+                totals[j] += split.result().blockDosePercent[j];
+            i += count;
+        }
+        for (std::size_t j = 0; j < totals.size(); ++j) {
+            QVERIFY(reference[j].percent() > 0);
+            QVERIFY(std::abs(totals[j] - reference[j].percent()) < 1e-10);
+            QVERIFY(std::abs(whole.result().blockDosePercent[j] - totals[j]) < 1e-10);
+        }
+    }
+
     void weightedRecordingReusesOsmFilters_data()
     {
         QTest::addColumn<unsigned int>("rate");

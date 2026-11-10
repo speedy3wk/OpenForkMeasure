@@ -76,6 +76,10 @@ private slots:
             QVERIFY(expected.value("shortLeqMaximumADb").toDouble() >
                     expected.value("shortLeqADb").toDouble() + 15.0);
             const auto saved = readChunk(directory.path()).intervals.first();
+            QVERIFY(saved.doseAvailable);
+            QCOMPARE(saved.dosePercent[0], 0.0);
+            QCOMPARE(expected.value("noiseDosePercent").toObject().value("niosh").toDouble(),
+                     saved.dosePercent[0]);
             QVERIFY(saved.shortLeqMaximumAvailable);
             QCOMPARE(saved.shortLeqMaximumADb, expected.value("shortLeqMaximumADb").toDouble());
         }

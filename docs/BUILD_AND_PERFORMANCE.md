@@ -351,7 +351,8 @@ synchronous commits; this is not a power-loss certification or a tamper-proof
 evidence archive.
 
 The selectable profile catalog contains the versioned German audience,
-Vienna audience and custom procedures described in the README. Obsolete
+Vienna audience, NIOSH/OSHA/EU occupational references and custom procedures
+described in the README. Obsolete
 development profiles are explicitly rejected, not reinterpreted. Site-specific
 immission and personal occupational-exposure procedures remain unsupported.
 Referenced public pages do not prove that a complete normative method is implemented.
@@ -1097,7 +1098,8 @@ so session views and reports use the same result after reopening.
 
 Custom LAE and LEX,8h metrics use only the recorded sample duration; they do
 not establish personal occupational exposure or extrapolate a whole shift.
-Unsupported environmental and occupational procedures remain not assessable.
+Unsupported environmental and occupational procedures remain not assessable;
+the supported occupational references are described below.
 Missing evidence, discontinuities, clipping and unsupported revisions cannot
 yield an under-limit result. These comparisons do not prove an IEC instrument
 class. Event-triggered audio capture exists in the in-progress backend but is
@@ -1112,21 +1114,22 @@ using `QSaveFile` without direct-write fallback; existing chunks are never
 overwritten by the archive API. Encoding, hashing, locking and storage belong on
 the worker/consumer side, never in the realtime audio callback.
 
-New chunks use schema 9 with little-endian fixed-width integers and IEEE-754 binary64 values
+New chunks use schema 10 with little-endian fixed-width integers and IEEE-754 binary64 values
 (Qt data stream version 6.8, double precision):
 
 | Section | Fields | Bytes |
 | --- | --- | --- |
-| Header | `OFMSLTS` plus NUL; uint16 schema 9; uint32 sample rate; float64 Pa/full-scale; session UUID and session-point UUID as 16 RFC-4122 bytes each; uint64 chunk sequence; previous SHA-256 (32 zero bytes for the first chunk); uint32 interval count | 98 |
+| Header | `OFMSLTS` plus NUL; uint16 schema 10; uint32 sample rate; float64 Pa/full-scale; session UUID and session-point UUID as 16 RFC-4122 bytes each; uint64 chunk sequence; previous SHA-256 (32 zero bytes for the first chunk); uint32 interval count | 98 |
 | Interval base | uint64 first sample, sample count, invalid count, clipped count; float64 sum of squared raw full-scale samples and absolute sampled peak; int64 UTC start (ms since Unix epoch), monotonic start (ns); uint32 quality flags | 68 each |
 | Interval Z extension | uint32 availability flags (bit 0 only); float64 Fast mean square, Slow mean square, Fast maximum mean square, Slow maximum mean square, all in squared full-scale units | 36 each |
 | Interval A extension, then C extension | uint32 availability flags (bit 0: weighted values, bit 1: interpolated peak); float64 energy sum, sampled absolute peak, Fast mean square, Slow mean square, Fast maximum mean square, Slow maximum mean square, interpolated peak | 60 each per curve |
 | Short Leq extension | uint32 window seconds, uint32 availability flags (current and maximum), float64 current and historical maximum A-weighted levels | 24 each |
+| Dose extension | uint32 availability (bit 0); three float64 interval dose percentages: NIOSH REL, OSHA PEL, OSHA HCA | 28 each |
 | Trailer | SHA-256 of header and all interval bytes | 32 |
 
-Each schema-9 interval is 248 bytes. The detector stores time-response
+Each schema-10 interval is 276 bytes. The detector stores time-response
 state at the interval's exclusive sample end, with Fast/Slow maxima over the
-entire uninterrupted detector segment. Interpolated peaks in schema 9 are
+entire uninterrupted detector segment. Interpolated peaks in schema 10 are
 attributed to the subsequent sample that resolves the peak; the interpolated
 vertex can be up to 1.5 samples earlier and may fall in the preceding interval. Values
 are calibration-independent; pressure levels follow
@@ -1208,7 +1211,7 @@ a successful retry processes a new block exactly once. Automatic chunk flushes
 do not reset detector history. These are **in-memory summaries of inputs**, not
 a claim that schema-1 chunks store Fast/Slow values or allow reconstructing them
 from aggregate energy. The consumer now also stores the corresponding
-per-interval detector states/maxima and A/C energy in new schema-9 chunks. Runtime cumulative
+per-interval detector states/maxima and A/C energy in new schema-10 chunks. Runtime cumulative
 energy summaries are not reconstructed automatically when reopening an archive.
 
 Queue gaps, native discontinuities, rejected input and recovered-archive
@@ -1407,12 +1410,30 @@ These figures are regression baselines, not universal performance guarantees. Co
 
 ## Bounded recording assessment profiles
 
-`soundlevel::Assessment::profileCatalog()` supplies the four workspace profiles.
+`soundlevel::Assessment::profileCatalog()` supplies six workspace profiles:
+two audience procedures, three occupational references and custom thresholds.
 `Assessment::evaluate(profile, points)` is a pure JSON assessment of the immutable
 session profile, not a standards/conformity engine. Profile revision 2 adds saved
 `assessmentRules`; revision 1 and unknown revisions are not assessable rather than
-silently reinterpreted. DIN 15905-5 audience and site-specific German immission
-procedures are not implemented and always return `not-assessable`.
+silently reinterpreted. Supported built-in procedures use revision 3 and must
+match the embedded catalog exactly. Site-specific German immission procedures
+are not implemented.
+
+NIOSH REL (85 dB(A), 8 h, 3 dB exchange, 80 dB(A) threshold) and OSHA PEL
+(90 dB(A), 8 h, 5 dB exchange, 90 dB(A) threshold) / HCA (80 dB(A) threshold)
+integrate calibrated A-weighted SLOW levels **at every sample** in the existing
+`LevelDetector`. Dose is `100 * sum(dt / T(L))`, with
+`T(L) = 8 h / 2^((L - criterion)/exchange)`. No overall-Leq approximation,
+block-end sampling or level quantization is used. The shared archive persists
+interval contributions, recovers their compensated sums and supplies the same
+values to live displays and reports. NIOSH TWA is `85 + 10 log10(D/100)`;
+OSHA TWA is `90 + 16.61 log10(D/100)`. Decisions compare dose directly:
+NIOSH flags 100%, OSHA PEL allows 100%, HCA flags 50% as an action warning.
+This avoids rounding the HCA boundary through the approximate 16.61 coefficient.
+Values above the tabulated range continue to add dose, not disappear from it;
+the NIOSH ceiling and OSHA impulsive peak advice are documented, not automatically
+assessed. Sources: [NIOSH 98-126](https://www.cdc.gov/niosh/docs/98-126/pdfs/CriteriaDoc_98-126.pdf)
+and [OSHA 29 CFR 1910.95](https://www.ecfr.gov/current/title-29/subtitle-B/chapter-XVII/part-1910/subpart-G/section-1910.95).
 
 Public occupational references (retrieved 2026-11-02):
 
@@ -1428,14 +1449,17 @@ Public occupational references (retrieved 2026-11-02):
 
 The six EU rules remain distinct, retaining source, article, rule revision and
 original pressure thresholds. C-peak reference dB values are computed as
-`20 log10(pressurePa / 0.00002)` without rounding to the directive's explanatory
+`20 log10(pressurePa / 0.00002)` directly from the pressure threshold, not the directive's explanatory
 135/137/140 dB footnotes. Action reference comparisons flag equality; exposure
 limit reference comparisons allow equality. These are diagnostic comparisons
 only: fixed measurement points cannot establish a worker's personal exposure,
 and sampled C peaks are not certified instantaneous peaks. National
 implementation, measurement uncertainty, protector attenuation, weekly exposure
 and normative instrument/procedure validation are outside this core. Accordingly
-the EU profile never returns a regulatory pass or an `under-limit` assessment.
+no occupational profile returns a regulatory pass. `under-limit` means only
+below the reference in the recorded data. EU exposure-limit comparisons are
+explicitly before hearing-protector attenuation; action values produce warnings.
+Audience transfer corrections are never applied to occupational rules.
 
 Per-point `laeDb = leqADb + 10 log10(durationSeconds / 1 second)` and
 `lex8hDb = leqADb + 10 log10(durationSeconds / 28800 seconds)` use only actual

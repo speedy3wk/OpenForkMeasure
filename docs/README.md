@@ -174,6 +174,15 @@ XML files. The catalog currently offers:
   100 dB(A) / 118 dB(C) equivalent levels in half-hour intervals. This profile
   uses clock-aligned blocks; the law itself specifies half-hour intervals.
 - Custom: editable operator-defined thresholds, or recording without thresholds.
+- Occupational references: NIOSH REL, OSHA PEL / HCA, and EU 2003/10/EC.
+  NIOSH/OSHA dose is integrated from calibrated A-weighted SLOW at every sample
+  in the existing capture pipeline, not estimated from overall Leq. Live tiles
+  and reports show the same persisted dose percentages. EU uses LEX,8h and
+  C-peak, not an invented EU dose. These are microphone-position contributions
+  over the recorded period, not proof of personal full-shift exposure. EU
+  action values are compared to unattenuated levels; its exposure limit values
+  are not assessed without hearing-protector attenuation data. Interpolated
+  EU C-peak values are estimates.
 
 Each built-in includes its source, scope, operator instructions and limits.
 It is a usable numerical monitoring procedure, not equipment certification or

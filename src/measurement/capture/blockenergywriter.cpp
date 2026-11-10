@@ -186,6 +186,9 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
         };
         interval.a = weighted(m_a);
         interval.c = weighted(m_c);
+        interval.doseAvailable = interval.a.available;
+        if (interval.doseAvailable)
+            interval.dosePercent = m_a.result().blockDosePercent;
         interval.shortLeqWindowSeconds = m_a.shortLeqWindowMinutes() * 60;
         interval.shortLeqADb = m_a.shortLeqDb();
         interval.shortLeqAvailable = std::isfinite(interval.shortLeqADb) ||

@@ -12,6 +12,7 @@
 #include <QUuid>
 
 #include "measurement/workspace.h"
+#include "measurement/assessment.h"
 #include "measurement/report/preparationreport.h"
 #include "measurement/storage/timeseriesarchive.h"
 
@@ -81,6 +82,47 @@ class PreparationReportTest : public QObject
     Q_OBJECT
 
 private slots:
+    void occupationalReportExplainsScopeAndLimits_data()
+    {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QString>("profileId");
+        for (const auto &language : {QString("en"), QString("de")})
+            for (const auto &id : {QString("niosh-98-126"), QString("osha-1910-95"), QString("eu-2003-10-ec")})
+                QTest::newRow(qPrintable(language + "-" + id)) << language << id;
+    }
+
+    void occupationalReportExplainsScopeAndLimits()
+    {
+        QFETCH(QString, language);
+        QFETCH(QString, profileId);
+        QJsonObject profile;
+        for (const auto &entry : soundlevel::Assessment::profileCatalog())
+            if (entry.toObject().value("id") == profileId)
+                profile = entry.toObject();
+        QVERIFY(!profile.isEmpty());
+        const QJsonObject point{{"id", "point"}, {"inputComplete", true}, {"durationSeconds", 28800},
+            {"leqADb", 85.0}, {"lcpeakInterpolatedEstimateDb", 120.0},
+            {"clippedSamples", "0"}, {"invalidSamples", "0"}, {"missingSamples", "0"},
+            {"noiseDosePercent", QJsonObject{{"niosh", 100.0}, {"oshaPel", 0.0}, {"oshaHca", 50.0}}}};
+        const auto assessment = soundlevel::Assessment::evaluate(profile, {point});
+        const QJsonObject preparedPoint{{"id", "point"}, {"snapshot", QJsonObject{{"name", "Microphone"}}}};
+        const QJsonObject session{{"profile", profile}, {"profileAssessment", assessment},
+            {"points", QJsonArray{preparedPoint}},
+            {"recordingEvidence", QJsonObject{{"points", QJsonArray{point}}}}};
+        const QJsonObject snapshot{{"language", language}, {"measurementDataAvailable", true}, {"session", session}};
+        QString html, error;
+        QVERIFY2(soundlevel::preparationReportHtml(snapshot, {}, html, error), qPrintable(error));
+        QVERIFY(html.contains(language == "de" ? "Rechtsstatus" : "Legal status"));
+        QVERIFY(html.contains(language == "de" ? "keine personenbezogene Expositionsmessung" : "not a personal exposure measurement"));
+        QVERIFY(html.contains(language == "de" ? "nicht aufgezeichnete Schichtrest" : "unrecorded remainder of the shift"));
+        if (profileId == "eu-2003-10-ec")
+            QVERIFY(html.contains(language == "de" ? "Dämmwirkung" : "hearing-protector attenuation"));
+        else {
+            QVERIFY(html.contains(language == "de" ? "automatisch bewertet" : "evaluated automatically"));
+            QVERIFY(html.contains(language == "de" ? "Integrierte Dosis" : "Integrated dose"));
+        }
+    }
+
     void recordedReportOverviewAndTimeline_data()
     {
         QTest::addColumn<QString>("language");

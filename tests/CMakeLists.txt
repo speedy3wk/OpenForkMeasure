@@ -3,6 +3,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test)
 add_executable(tst_assessment
     tst_assessment.cpp
     ../src/measurement/assessment.cpp
+    ../src/math/dose.cpp
     ../src/measurement/profiles/catalog.qrc
 )
 target_include_directories(tst_assessment PRIVATE ../src)
@@ -47,8 +48,17 @@ add_executable(tst_energyaccumulator
 target_include_directories(tst_energyaccumulator PRIVATE ../src)
 target_link_libraries(tst_energyaccumulator PRIVATE Qt6::Core Qt6::Test)
 
+add_executable(tst_dosecalculator
+    tst_dosecalculator.cpp
+    ../src/math/dose.cpp
+)
+target_include_directories(tst_dosecalculator PRIVATE ../src)
+target_link_libraries(tst_dosecalculator PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME dosecalculator COMMAND tst_dosecalculator)
+
 add_executable(tst_zleveldetector
     tst_zleveldetector.cpp
+    ../src/math/dose.cpp
     ../src/measurement/dsp/zleveldetector.cpp
     ../src/measurement/dsp/energyaccumulator.cpp
 )
@@ -65,6 +75,7 @@ target_link_libraries(tst_fieldcheckaccumulator PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_soundlevelworkspace
     ../src/measurement/assessment.cpp
+    ../src/math/dose.cpp
     ../src/measurement/profiles/catalog.qrc
     tst_soundlevelworkspace.cpp
     ../src/measurement/report/templates.qrc
@@ -109,6 +120,7 @@ endif()
 
 add_executable(tst_sessionui
     ../src/measurement/assessment.cpp
+    ../src/math/dose.cpp
     ../src/measurement/profiles/catalog.qrc
     tst_sessionui.cpp
     ../src/measurement/report/templates.qrc
@@ -139,6 +151,7 @@ target_link_libraries(tst_sessionui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::
 
 add_executable(tst_preparationreport
     ../src/measurement/assessment.cpp
+    ../src/math/dose.cpp
     ../src/measurement/profiles/catalog.qrc
     tst_preparationreport.cpp
     ../src/measurement/workspace.cpp
@@ -172,6 +185,7 @@ target_include_directories(tst_sampleblockqueue PRIVATE ../src)
 target_link_libraries(tst_sampleblockqueue PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_blockenergywriter
+    ../src/math/dose.cpp
     tst_blockenergywriter.cpp
     ../src/measurement/capture/blockenergywriter.cpp
     ../src/measurement/capture/sampleblockqueue.cpp
@@ -187,6 +201,7 @@ add_executable(tst_eventaudio
     tst_eventaudio.cpp
     ../src/common/wavfile.cpp
     ../src/measurement/assessment.cpp
+    ../src/math/dose.cpp
     ../src/measurement/profiles/catalog.qrc
     ../src/measurement/capture/eventaudiorecorder.cpp
     ../src/measurement/dsp/energyaccumulator.cpp
@@ -200,6 +215,7 @@ add_executable(tst_sourcecapture
     tst_sourcecapture.cpp
     ../src/common/wavfile.cpp
     ../src/measurement/assessment.cpp
+    ../src/math/dose.cpp
     ../src/measurement/profiles/catalog.qrc
     ../src/audio/inputstreamregistry.cpp
     ../src/audio/stream.cpp
@@ -243,6 +259,7 @@ endif()
 add_executable(tst_measurementworker
     tst_measurementworker.cpp
     ../src/measurement/assessment.cpp
+    ../src/math/dose.cpp
     ../src/measurement/profiles/catalog.qrc
     ../src/measurement/worker/workerserver.cpp
     ../src/measurement/worker/workerserver.h
@@ -254,6 +271,7 @@ target_link_libraries(tst_measurementworker PRIVATE Qt6::Core Qt6::Network Qt6::
 add_executable(tst_workerclient
     tst_workerclient.cpp
     ../src/measurement/assessment.cpp
+    ../src/math/dose.cpp
     ../src/measurement/profiles/catalog.qrc
     ../src/measurement/worker/workerserver.cpp
     ../src/measurement/worker/workerserver.h
@@ -267,6 +285,7 @@ target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 add_executable(tst_workerinput
     tst_workerinput.cpp
     ../src/measurement/assessment.cpp
+    ../src/math/dose.cpp
     ../src/measurement/profiles/catalog.qrc
     ../src/measurement/worker/workerserver.cpp
     ../src/measurement/worker/workerclient.cpp
@@ -332,7 +351,7 @@ if(APPLE AND NOT IOS)
 endif()
 
 set(OPENFORKMEASURE_TEST_TARGETS
-    tst_assessment tst_math tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
+    tst_assessment tst_math tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
     tst_meterplot tst_remote

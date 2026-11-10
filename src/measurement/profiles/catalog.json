@@ -105,5 +105,210 @@
                 ]
             }
         }
+    },
+    {
+        "id": "niosh-98-126",
+        "name": "USA - occupational / NIOSH REL (98-126)",
+        "revision": 3,
+        "kind": "occupational",
+        "scope": "Occupational noise dosimetry at the microphone position: NIOSH recommended exposure limit, 85 dB(A) 8-hour TWA with 3 dB exchange rate.",
+        "source": "https://www.cdc.gov/niosh/docs/98-126/pdfs/CriteriaDoc_98-126.pdf",
+        "sources": [
+            "https://www.cdc.gov/niosh/docs/98-126/pdfs/CriteriaDoc_98-126.pdf"
+        ],
+        "basis": "NIOSH Criteria for a Recommended Standard: Occupational Noise Exposure, Revised Criteria 1998 (DHHS/NIOSH 98-126): A-weighted SLOW, 80 dB(A) threshold, 3 dB exchange rate, TWA = 10 log10(D/100) + 85.",
+        "legalStatus": "Recommendation of a US federal research agency; not an enforceable regulation.",
+        "instructions": [
+            "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
+            "Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.",
+            "NIOSH also recommends that exposure never exceeds 140 dB(A); this ceiling is not evaluated automatically."
+        ],
+        "assessmentRules": [
+            {
+                "id": "niosh-rel",
+                "doseLimitPercent": 100,
+                "metric": "twaDb",
+                "label": "TWA (NIOSH REL)",
+                "unit": "dB(A)",
+                "limitDb": 85,
+                "comparison": "less-than",
+                "dosimeter": {
+                    "criterionLevelDb": 85,
+                    "criterionHours": 8,
+                    "exchangeRateDb": 3,
+                    "thresholdDb": 80,
+                    "twaLog10FactorDb": 10
+                }
+            }
+        ],
+        "translations": {
+            "de": {
+                "name": "USA – Arbeitsplatz / NIOSH REL (98-126)",
+                "scope": "Lärmdosimetrie am Mikrofonort: NIOSH-Expositionsempfehlung, 85 dB(A) 8-Stunden-TWA mit 3-dB-Halbierungsparameter.",
+                "basis": "NIOSH Criteria for a Recommended Standard: Occupational Noise Exposure, Revised Criteria 1998 (DHHS/NIOSH 98-126): A-bewertet SLOW, Schwelle 80 dB(A), Halbierungsparameter 3 dB, TWA = 10 log10(D/100) + 85.",
+                "legalStatus": "Empfehlung einer US-Bundesforschungsbehörde; keine verbindliche Vorschrift.",
+                "instructions": [
+                    "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",
+                    "Die ganze Schicht aufzeichnen. Nicht aufgezeichnete Zeit trägt annahmegemäß keine Dosis bei; Ergebnisse unter dem Grenzwert gelten nur für den aufgezeichneten Zeitraum.",
+                    "NIOSH empfiehlt zusätzlich, dass 140 dB(A) nie überschritten werden; diese Obergrenze wird nicht automatisch bewertet."
+                ]
+            }
+        }
+    },
+    {
+        "id": "osha-1910-95",
+        "name": "USA - occupational / OSHA 29 CFR 1910.95",
+        "revision": 3,
+        "kind": "occupational",
+        "scope": "Occupational noise dosimetry at the microphone position: OSHA permissible exposure limit (90 dB(A) TWA) and hearing conservation action level (85 dB(A) TWA), 5 dB exchange rate.",
+        "source": "https://www.ecfr.gov/current/title-29/subtitle-B/chapter-XVII/part-1910/subpart-G/section-1910.95",
+        "sources": [
+            "https://www.ecfr.gov/current/title-29/subtitle-B/chapter-XVII/part-1910/subpart-G/section-1910.95"
+        ],
+        "basis": "29 CFR 1910.95 (b) and Table G-16; Appendix A: A-weighted SLOW, T = 8/2^((L-90)/5) h, TWA = 16.61 log10(D/100) + 90. PEL integrates 90-140 dB(A); the action level of paragraph (c) integrates 80-130 dB(A).",
+        "legalStatus": "US federal regulation for general industry.",
+        "instructions": [
+            "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
+            "Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.",
+            "Impulsive or impact noise should not exceed 140 dB peak sound pressure level; this is not evaluated automatically."
+        ],
+        "assessmentRules": [
+            {
+                "id": "osha-pel",
+                "doseLimitPercent": 100,
+                "metric": "twaDb",
+                "label": "TWA (OSHA PEL)",
+                "unit": "dB(A)",
+                "limitDb": 90,
+                "comparison": "less-or-equal",
+                "dosimeter": {
+                    "criterionLevelDb": 90,
+                    "criterionHours": 8,
+                    "exchangeRateDb": 5,
+                    "thresholdDb": 90,
+                    "twaLog10FactorDb": 16.61
+                }
+            },
+            {
+                "id": "osha-action-level",
+                "doseLimitPercent": 50,
+                "metric": "twaDb",
+                "label": "TWA (OSHA action level)",
+                "unit": "dB(A)",
+                "limitDb": 85,
+                "comparison": "less-than",
+                "action": true,
+                "dosimeter": {
+                    "criterionLevelDb": 90,
+                    "criterionHours": 8,
+                    "exchangeRateDb": 5,
+                    "thresholdDb": 80,
+                    "twaLog10FactorDb": 16.61
+                }
+            }
+        ],
+        "translations": {
+            "de": {
+                "name": "USA – Arbeitsplatz / OSHA 29 CFR 1910.95",
+                "scope": "Lärmdosimetrie am Mikrofonort: OSHA-Expositionsgrenzwert (90 dB(A) TWA) und Auslösewert des Gehörschutzprogramms (85 dB(A) TWA), Halbierungsparameter 5 dB.",
+                "basis": "29 CFR 1910.95 (b) und Tabelle G-16; Anhang A: A-bewertet SLOW, T = 8/2^((L-90)/5) h, TWA = 16,61 log10(D/100) + 90. Der Grenzwert integriert 90–140 dB(A), der Auslösewert nach Absatz (c) 80–130 dB(A).",
+                "legalStatus": "US-Bundesvorschrift für die allgemeine Industrie.",
+                "instructions": [
+                    "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",
+                    "Die ganze Schicht aufzeichnen. Nicht aufgezeichnete Zeit trägt annahmegemäß keine Dosis bei; Ergebnisse unter dem Grenzwert gelten nur für den aufgezeichneten Zeitraum.",
+                    "Impuls- oder Schlaglärm soll 140 dB Spitzenschalldruckpegel nicht überschreiten; dies wird nicht automatisch bewertet."
+                ]
+            }
+        }
+    },
+    {
+        "id": "eu-2003-10-ec",
+        "name": "EU - occupational / Directive 2003/10/EC",
+        "revision": 4,
+        "kind": "occupational",
+        "scope": "Workplace noise at the microphone position: daily exposure LEX,8h and C-weighted peak against the lower and upper exposure action values and the exposure limit values.",
+        "source": "https://eur-lex.europa.eu/eli/dir/2003/10/oj",
+        "sources": [
+            "https://eur-lex.europa.eu/eli/dir/2003/10/oj"
+        ],
+        "basis": "Directive 2003/10/EC, Article 3: lower action values 80 dB(A) / 112 Pa, upper action values 85 dB(A) / 140 Pa, exposure limit values 87 dB(A) / 200 Pa (20 µPa reference).",
+        "legalStatus": "EU directive implemented by national law (in Germany: LärmVibrationsArbSchV).",
+        "instructions": [
+            "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
+            "LEX,8h is the recorded contribution normalized to eight hours; unrecorded time is assumed to contribute nothing.",
+            "Action values are compared to unattenuated levels. Exposure limit values include hearing-protector attenuation and are not assessable without attenuation data."
+        ],
+        "assessmentRules": [
+            {
+                "id": "eu-lex-lower",
+                "metric": "lex8hDb",
+                "label": "LEX,8h lower action value",
+                "unit": "dB(A)",
+                "limitDb": 80,
+                "comparison": "less-than",
+                "action": true
+            },
+            {
+                "id": "eu-lex-upper",
+                "metric": "lex8hDb",
+                "label": "LEX,8h upper action value",
+                "unit": "dB(A)",
+                "limitDb": 85,
+                "comparison": "less-than",
+                "action": true
+            },
+            {
+                "id": "eu-lex-limit",
+                "metric": "lex8hDb",
+                "label": "LEX,8h exposure limit value (after hearing protection; attenuation unknown)",
+                "unit": "dB(A)",
+                "limitDb": 87,
+                "comparison": "less-or-equal",
+                "requiresHearingProtectionAttenuation": true
+            },
+            {
+                "id": "eu-peak-lower",
+                "metric": "lcpeakInterpolatedEstimateDb",
+                "label": "LC peak lower action value (estimate)",
+                "unit": "dB(C)",
+                "limitDb": 134.96376054012399,
+                "thresholdPa": 112,
+                "comparison": "less-than",
+                "action": true
+            },
+            {
+                "id": "eu-peak-upper",
+                "metric": "lcpeakInterpolatedEstimateDb",
+                "label": "LC peak upper action value (estimate)",
+                "unit": "dB(C)",
+                "limitDb": 136.90196080028514,
+                "thresholdPa": 140,
+                "comparison": "less-than",
+                "action": true
+            },
+            {
+                "id": "eu-peak-limit",
+                "metric": "lcpeakInterpolatedEstimateDb",
+                "label": "LC peak exposure limit value (estimate; after hearing protection; attenuation unknown)",
+                "unit": "dB(C)",
+                "limitDb": 140,
+                "thresholdPa": 200,
+                "comparison": "less-or-equal",
+                "requiresHearingProtectionAttenuation": true
+            }
+        ],
+        "translations": {
+            "de": {
+                "name": "EU – Arbeitsplatz / Richtlinie 2003/10/EG",
+                "scope": "Lärm am Arbeitsplatz am Mikrofonort: Tages-Lärmexpositionspegel LEX,8h und C-bewerteter Spitzenschalldruckpegel gegen unteren und oberen Auslösewert sowie Expositionsgrenzwert.",
+                "basis": "Richtlinie 2003/10/EG, Artikel 3: untere Auslösewerte 80 dB(A) / 112 Pa, obere Auslösewerte 85 dB(A) / 140 Pa, Expositionsgrenzwerte 87 dB(A) / 200 Pa (Bezug 20 µPa).",
+                "legalStatus": "EU-Richtlinie, umgesetzt in nationales Recht (in Deutschland: LärmVibrationsArbSchV).",
+                "instructions": [
+                    "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",
+                    "LEX,8h ist der auf acht Stunden normierte Beitrag der Aufzeichnung; nicht aufgezeichnete Zeit trägt annahmegemäß nichts bei.",
+                    "Auslösewerte werden mit ungedämpften Pegeln verglichen. Expositionsgrenzwerte berücksichtigen die Dämmwirkung von Gehörschutz und sind ohne Dämpfungsdaten nicht bewertbar."
+                ]
+            }
+        }
     }
 ]

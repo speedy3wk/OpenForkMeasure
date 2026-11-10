@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QTimeZone>
+#include <array>
 #include <memory>
 #include <optional>
 #include "measurement/dsp/fieldcheckaccumulator.h"
@@ -69,6 +70,8 @@ struct EnergyInterval
     double shortLeqMaximumADb = 0;
     WeightedInterval a;
     WeightedInterval c;
+    bool doseAvailable = false;
+    std::array<double, 3> dosePercent{};
 };
 
 bool intervalHasUncertainClock(const EnergyInterval &interval, const EnergyInterval *previous,
@@ -132,6 +135,9 @@ struct TimeSeriesRecovery
     double shortLeqMaximumADb = 0;
     WeightedRecovery a;
     WeightedRecovery c;
+    bool doseComplete = true;
+    std::array<double, 3> dosePercent{};
+    std::array<double, 3> doseCompensation{};
 };
 
 struct SourceArchiveStart

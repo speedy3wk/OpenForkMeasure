@@ -79,10 +79,32 @@ class TimeSeriesArchiveTest : public QObject
     Q_OBJECT
 
 private slots:
+    void doseSurvivesArchiveRecoveryAndRejectsInvalidEvidence()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.path();
+        auto data = profileInterval(48000, 0, 48000, 1700000000000);
+        data.doseAvailable = true;
+        data.dosePercent = {1.0, 2.0, 3.0};
+        {
+            TimeSeriesArchive archive(path, format());
+            QVERIFY(archive.open());
+            QVERIFY(archive.append({data}));
+            QCOMPARE(archive.levelMetrics(false).value("noiseDosePercent").toObject().value("oshaHca").toDouble(), 3.0);
+            auto invalid = data;
+            invalid.firstSample = 48000;
+            invalid.dosePercent[0] = -1;
+            QVERIFY(!archive.append({invalid}));
+        }
+        TimeSeriesArchive recovered(path, format());
+        QVERIFY(recovered.open());
+        QCOMPARE(recovered.levelMetrics(false).value("noiseDosePercent").toObject().value("niosh").toDouble(), 1.0);
+    }
+
     void unsupportedChunkSchemaIsRejected_data()
     {
         QTest::addColumn<int>("version");
-        for (const int version : {1, 2, 3, 4, 5, 6, 7, 8, 10})
+        for (const int version : {1, 2, 3, 4, 5, 6, 7, 8, 9, 11})
             QTest::newRow(qPrintable(QString::number(version))) << version;
     }
 
@@ -900,7 +922,7 @@ private slots:
             TimeSeriesChunk read;
             QString error;
             QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
-            QCOMPARE(read.schemaVersion, quint16(9));
+            QCOMPARE(read.schemaVersion, quint16(10));
             QCOMPARE(read.intervals.first().a.sumSquaredFullScale, first.a.sumSquaredFullScale);
             QCOMPARE(read.intervals.first().c.fastMaximumSquaredFullScale, first.c.fastMaximumSquaredFullScale);
             QCOMPARE(read.intervals.first().c.interpolatedPeakFullScale, 0.55);
@@ -1695,14 +1717,14 @@ private slots:
         TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QVERIFY(archive.append({interval()}));
-        QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), 98 + 248 + 32);
+        QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), 98 + 276 + 32);
         QFile bytes(chunkPath(directory.path()));
         QVERIFY(bytes.open(QIODevice::ReadOnly));
-        QCOMPARE(bytes.read(10).toHex(), QByteArray("4f464d534c5453000900"));
+        QCOMPARE(bytes.read(10).toHex(), QByteArray("4f464d534c5453000a00"));
         TimeSeriesChunk read;
         QString error;
         QVERIFY2(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error), qPrintable(error));
-        QCOMPARE(read.schemaVersion, quint16(9));
+        QCOMPARE(read.schemaVersion, quint16(10));
         QCOMPARE(read.sequence, 0);
         QCOMPARE(read.previousDigest, QByteArray(32, '\0'));
         QCOMPARE(read.format.sessionId, format().sessionId);
@@ -2141,7 +2163,7 @@ private slots:
         const auto path = directory.filePath("oversized.ofmts");
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        QVERIFY(file.resize(98 + 248LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 33));
+        QVERIFY(file.resize(98 + 276LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 33));
         file.close();
         TimeSeriesChunk chunk;
         chunk.sequence = 123;
@@ -2161,7 +2183,7 @@ private slots:
         for (quint32 index = 0; index < TimeSeriesArchive::MaximumIntervalsPerChunk; ++index)
             values.append(interval(quint64(index) * 48000));
         QVERIFY(archive.append(values));
-        const auto size = 98 + 248LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 32;
+        const auto size = 98 + 276LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 32;
         QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), size);
         TimeSeriesChunk read;
         QString error;

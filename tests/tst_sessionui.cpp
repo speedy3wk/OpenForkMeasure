@@ -2224,6 +2224,7 @@ private slots:
                     profileRules: [{
                         label: "LAeq 30 min", currentDb: 98.7, observedDb: 99.1,
                         status: "over-limit", limitDb: 99, unit: 'dB(A)', correctionDb: 3.5,
+                        lowerBound: true, dosePercent: 12.3,
                         window: {currentObservedSeconds: 30,
                             currentStartUtc: "2026-11-03T08:00:00Z",
                             currentEndUtc: "2026-11-03T08:30:00Z"}
@@ -2247,7 +2248,13 @@ private slots:
         QVERIFY(panel);
         auto *value = qobject_cast<QQuickItem *>(findVisual(panel, "profileMetricValue"));
         QVERIFY(value);
-        QCOMPARE(value->property("text").toString(), "98.7");
+        QCOMPARE(value->property("text").toString(), QString::fromUtf8("≥ 98.7"));
+        auto *doseDetail = qobject_cast<QQuickItem *>(findVisual(panel, "profileMetricDetail", true));
+        QVERIFY(doseDetail);
+        QVERIFY(doseDetail->property("text").toString().contains(QString::fromUtf8("≥ dose 12.3 %")));
+        auto *doseAccessible = QAccessible::queryAccessibleInterface(doseDetail);
+        QVERIFY(doseAccessible);
+        QVERIFY(doseAccessible->text(QAccessible::Name).contains(QString::fromUtf8("≥ dose 12.3 %")));
         QVERIFY(value->width() <= width);
         QVERIFY(value->property("contentWidth").toDouble() <= value->width() + 1);
         QVERIFY(value->property("opacity").toDouble() < 1);
@@ -2267,6 +2274,25 @@ private slots:
         if (!screenshotDirectory.isEmpty())
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("profile-levels-%1-%2.png").arg(width).arg(dark))));
+        QVariantList occupationalRules;
+        for (int i = 0; i < 6; ++i)
+            occupationalRules.append(QVariantMap{
+                {"label", i < 3 ? QString("LEX,8h") : QString("LC peak")},
+                {"currentDb", i < 3 ? 70.0 : 141.0}, {"observedDb", i < 3 ? 70.0 : 141.0},
+                {"limitDb", i < 3 ? 87.0 : 140.0}, {"unit", i < 3 ? "dB(A)" : "dB(C)"},
+                {"status", i < 3 ? "under-limit" : "over-limit"}, {"occupational", true}});
+        QVERIFY(panel->setProperty("profileRules", occupationalRules));
+        QVERIFY(panel->setProperty("detailsVisible", false));
+        for (const auto *mode : {"compact", "focusMode", "history"}) {
+            QVERIFY(panel->setProperty(mode, true));
+            auto *alarm = qobject_cast<QQuickItem *>(findVisual(panel, "profileAssessmentAlert", true));
+            QVERIFY(alarm);
+            QVERIFY(alarm->property("text").toString().contains("LC peak: 141.0"));
+            QVERIFY(alarm->width() <= width);
+            QVERIFY(alarm->property("contentWidth").toDouble() <= alarm->width() + 1);
+            QCOMPARE(panel->property("primaryMetrics").toList().size(), 3);
+            QVERIFY(panel->setProperty(mode, false));
+        }
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 

@@ -54,6 +54,78 @@ class TestAssessment : public QObject
     Q_OBJECT
 
 private slots:
+    void occupationalDoseUsesItsOwnThresholdAndNoLocationCorrection()
+    {
+        auto observed = point();
+        observed["noiseDosePercent"] = QJsonObject{{"niosh", 200.0}, {"oshaPel", 0.0}, {"oshaHca", 50.0}};
+        observed["audienceLocation"] = QJsonObject{{"enabled", true}, {"correctionADb", 30.0}};
+        observed["droppedFrames"] = "0";
+        const auto niosh = profile("niosh-98-126");
+        QVERIFY(Assessment::validateProfile(niosh).isEmpty());
+        auto rule = ruleResult(Assessment::evaluate(niosh, {observed}));
+        QCOMPARE(rule.value("status"), QJsonValue("over-limit"));
+        QCOMPARE(rule.value("dosePercent").toDouble(), 200.0);
+        QVERIFY(std::abs(rule.value("observedDb").toDouble() - 88.0103) < 0.0001);
+        QCOMPARE(rule.value("correctionDb").toDouble(), 0.0);
+        auto preview = Assessment::previewRules(niosh, observed, true).first().toObject();
+        QCOMPARE(preview.value("observedDb"), rule.value("observedDb"));
+        QCOMPARE(preview.value("dosePercent"), rule.value("dosePercent"));
+        const auto osha = Assessment::evaluate(profile("osha-1910-95"), {observed});
+        QCOMPARE(ruleResult(osha).value("observedDb"), QJsonValue("-inf"));
+        QCOMPARE(ruleResult(osha).value("status"), QJsonValue("under-limit"));
+        QCOMPARE(ruleResult(osha, 1).value("status"), QJsonValue("warning"));
+        observed["clippedSamples"] = "1";
+        QCOMPARE(ruleResult(Assessment::evaluate(niosh, {observed})).value("status"), QJsonValue("over-limit"));
+        QCOMPARE(ruleResult(Assessment::evaluate(profile("osha-1910-95"), {observed})).value("status"),
+                 QJsonValue("not-assessable"));
+        observed.remove("noiseDosePercent");
+        QCOMPARE(ruleResult(Assessment::evaluate(niosh, {observed})).value("status"), QJsonValue("not-assessable"));
+    }
+
+    void occupationalEuActionAndLimitEquality()
+    {
+        auto observed = point();
+        observed["durationSeconds"] = 28800;
+        observed["lcpeakInterpolatedEstimateDb"] = 120.0;
+        const auto eu = profile("eu-2003-10-ec");
+        const auto initial = Assessment::evaluate(eu, {observed});
+        QCOMPARE(initial.value("status"), QJsonValue("not-assessable"));
+        QCOMPARE(ruleResult(initial, 0).value("status"), QJsonValue("warning"));
+        observed["leqADb"] = 87.0;
+        QCOMPARE(ruleResult(Assessment::evaluate(eu, {observed}), 2).value("status"), QJsonValue("not-assessable"));
+        observed["leqADb"] = 87.01;
+        const auto evaluated = Assessment::evaluate(eu, {observed});
+        QCOMPARE(ruleResult(evaluated, 2).value("status"), QJsonValue("not-assessable"));
+        QVERIFY(ruleResult(evaluated, 2).value("reason").toString().contains("attenuation"));
+        QCOMPARE(evaluated.value("status"), QJsonValue("not-assessable"));
+        QVERIFY(ruleResult(Assessment::evaluate(eu, {observed}), 3).value("label").toString().contains("estimate"));
+        QVERIFY(ruleResult(Assessment::evaluate(eu, {observed}), 4).value("label").toString().contains("estimate"));
+        QVERIFY(ruleResult(Assessment::evaluate(eu, {observed}), 5).value("label").toString().contains("estimate"));
+        QVERIFY(ruleResult(Assessment::evaluate(eu, {observed}), 5).value("reason").toString().contains("attenuation"));
+    }
+
+    void occupationalPressureBoundariesUseExactThresholds()
+    {
+        const auto definition = profile("eu-2003-10-ec");
+        auto observed = point();
+        observed["droppedFrames"] = "0";
+        const double pressures[] = {112, 140, 200};
+        for (int i = 0; i < 3; ++i) {
+            const auto threshold = 20.0 * std::log10(pressures[i] / 20e-6);
+            for (int direction : {-1, 0, 1}) {
+                observed["lcpeakInterpolatedEstimateDb"] = direction == 0 ? threshold :
+                    std::nextafter(threshold, direction < 0 ? -std::numeric_limits<double>::infinity() :
+                                                              std::numeric_limits<double>::infinity());
+                const auto expected = i < 2 ? direction >= 0 ? "warning" : "under-limit" : "not-assessable";
+                const auto evaluated = ruleResult(Assessment::evaluate(definition, {observed}), i + 3);
+                const auto preview = Assessment::previewRules(definition, observed, true).at(i + 3).toObject();
+                QCOMPARE(evaluated.value("status").toString(), QString(expected));
+                QCOMPARE(preview.value("status"), evaluated.value("status"));
+                QCOMPARE(evaluated.value("limitDb").toDouble(), threshold);
+            }
+        }
+    }
+
     void sharedLocationCorrectionIsAppliedOnce()
     {
         auto observed = point();

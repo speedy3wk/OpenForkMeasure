@@ -1664,7 +1664,7 @@ private slots:
         QCOMPARE(profiles.value("utcProvenance").toString(), "host-clock-mapped-system-utc");
         TimeSeriesChunk chunk;
         QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), chunk, error));
-        QCOMPARE(chunk.schemaVersion, quint16(9));
+        QCOMPARE(chunk.schemaVersion, quint16(10));
         for (const auto &interval : chunk.intervals)
             QCOMPARE(interval.quality, quint32(EnergyInterval::UtcFromHostClock));
         AudioTimeStamp native{};

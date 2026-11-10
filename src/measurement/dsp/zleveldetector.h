@@ -3,6 +3,7 @@
 #include "energyaccumulator.h"
 #include "math/meter.h"
 #include "math/leq.h"
+#include "math/dose.h"
 
 namespace soundlevel {
 
@@ -22,6 +23,7 @@ struct LevelResult
     double interpolatedPeakFullScale;
     // Attributed to the look-ahead sample; its estimated peak may be 1.5 samples earlier.
     double blockInterpolatedPeakFullScale;
+    std::array<double, 3> blockDosePercent{};
 };
 
 // Shared OSM weighting and sampled pressure; no instrument-class claim.
@@ -60,6 +62,8 @@ private:
     float m_previousPeakSample = 0.0f;
     float m_lastPeakSample = 0.0f;
     unsigned int m_peakHistorySize = 0;
+    double m_sampleSeconds;
+    std::array<double, 3> m_blockDosePercent{};
 
     void addPeakSample(float sample);
 };

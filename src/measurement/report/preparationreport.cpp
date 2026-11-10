@@ -105,6 +105,15 @@ QString germanReason(const QString &reason)
         {"The 30-minute window has uncertain timing or input.", "Das 30-Minuten-Intervall hat eine unsichere Zeitbasis oder unsichere Eingangsdaten."},
         {"The measurement window has uncertain timing or input.", "Das Messintervall hat eine unsichere Zeitbasis oder unsichere Eingangsdaten."},
         {"Waiting for valid measured levels.", "Es liegen noch keine gültigen Messwerte vor."},
+        {"The integrated noise dose is unavailable for this recording.", "Die integrierte Lärmdosis ist für diese Aufzeichnung nicht verfügbar."},
+        {"Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Exceedances are definitive; results below a limit cover only the recorded period.",
+         "Arbeitsbereichspegel am Mikrofonort im aufgezeichneten Zeitraum; keine personenbezogene Expositionsmessung. Überschreitungen der Referenzwerte stehen fest; Unterschreitungen gelten nur für den aufgezeichneten Zeitraum."},
+        {"Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector attenuation are not assessable without attenuation data.",
+         "Arbeitsbereichspegel am Mikrofonort im aufgezeichneten Zeitraum; keine personenbezogene Expositionsmessung. Auslösewerte werden mit ungedämpften Pegeln verglichen; Expositionsgrenzwerte, die die Dämmung von Gehörschutz berücksichtigen, sind ohne Dämpfungsdaten nicht bewertbar."},
+        {"This exposure limit includes hearing-protector attenuation, which was not supplied.",
+         "Dieser Expositionsgrenzwert berücksichtigt die Dämmung durch Gehörschutz, für die keine Daten vorliegen."},
+        {"Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.",
+         "Nur aufgezeichnete Samples; keine Hochrechnung auf eine Schicht. Der nicht aufgezeichnete Schichtrest wird nicht bewertet."},
         {"The limit comparison is invalid.", "Der Grenzwertvergleich ist ungültig."},
         {"The recording does not cover the whole input.", "Die Aufzeichnung deckt den Eingang nicht vollständig ab."},
         {"The recording has no usable duration.", "Die Aufzeichnung hat keine verwertbare Dauer."},
@@ -282,7 +291,7 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             {"sampledPeakCDb", text("C sample peak", "C-Sample-Peak")},
             {"lcpeakInterpolatedEstimateDb", text("LC peak estimate", "LC-Peak-Schätzung")},
             {"fastMaximumADb", "LAFmax"}, {"slowMaximumADb", "LASmax"},
-            {"laeDb", "LAE"}, {"lex8hDb", "LEX,8h"}};
+            {"laeDb", "LAE"}, {"lex8hDb", "LEX,8h"}, {"twaDb", "TWA"}};
         return names.value(metric, metric);
     };
     const auto session = snapshot.value("session").toObject();
@@ -339,10 +348,14 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         for (const auto &ruleValue : result.value("rules").toArray()) {
             const auto rule = ruleValue.toObject();
             if (!values.isEmpty()) values += "\n";
-            values += metricName(rule.value("metric").toString()) + ": " +
+            values += rule.value("label").toString(metricName(rule.value("metric").toString())) + ": " +
                 (rule.value("lowerBound").toBool() && finiteLevel(rule.value("observedDb")) ? QString::fromUtf8("≥ ") : QString()) +
                 number(rule.value("observedDb")) +
                 " / " + number(rule.value("limitDb")) + " " + rule.value("unit").toString("dB");
+            if (rule.value("dosePercent").isDouble())
+                values += text(" / dose ", " / Dosis ") +
+                    (rule.value("lowerBound").toBool() ? QString::fromUtf8("≥ ") : QString()) +
+                    number(rule.value("dosePercent")) + " %";
         }
         if (values.isEmpty() && recorded)
             values = "LAeq: " + number(data.value("leqADb")) + " dB(A)\n" +
@@ -459,11 +472,16 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             QString ruleRows;
             for (const auto &ruleValue : result.value("rules").toArray()) {
                 const auto rule = ruleValue.toObject();
-                ruleRows += row({metricName(rule.value("metric").toString()),
+                ruleRows += row({rule.value("label").toString(metricName(rule.value("metric").toString())),
                     (rule.value("lowerBound").toBool() && finiteLevel(rule.value("observedDb")) ? QString::fromUtf8("≥ ") : QString()) +
                         number(rule.value("observedDb")),
                     number(rule.value("limitDb")), rule.value("unit").toString("dB"),
                     status(rule.value("status").toString())});
+                if (rule.value("dosePercent").isDouble())
+                    ruleRows += "<tr><td colspan=\"5\">" +
+                        escaped(text("Integrated dose: ", "Integrierte Dosis: ") +
+                                (rule.value("lowerBound").toBool() ? QString::fromUtf8("≥ ") : QString()) +
+                                number(rule.value("dosePercent")) + " %") + "</td></tr>";
                 if (!rule.value("reason").toString().isEmpty())
                     ruleRows += "<tr><td colspan=\"5\">" + escaped(reasonText(rule.value("reason").toString())) + "</td></tr>";
             }
@@ -610,10 +628,14 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     summary += overviewChart;
     QString procedure = field(text("Scope", "Geltungsbereich"), profileText("scope").toString()) +
         field(text("Basis / source", "Grundlage / Quelle"), profileText("basis").toString() + "\n" + profile.value("source").toString());
-    if (audience) {
+    if (audience || profile.value("kind") == "occupational") {
         procedure += field(text("Legal status", "Rechtsstatus"), profileText("legalStatus").toString());
         for (const auto &instruction : profileText("instructions").toArray())
             procedure += "<p>" + escaped(instruction.toString()) + "</p>";
+    }
+    if (profile.value("kind") == "occupational" && recorded) {
+        procedure += field(text("Assessment scope", "Bewertungsumfang"), reasonText(assessment.value("scope").toString()));
+        procedure += field(text("Duration basis", "Dauerbezug"), reasonText(assessment.value("durationBasis").toString()));
     }
     QString integrity = field(text("Report ID", "Berichts-ID"), snapshot.value("reportId").toString()) +
         field(text("Exported", "Exportiert"), stamp(snapshot.value("createdUtc"))) +
