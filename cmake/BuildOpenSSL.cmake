@@ -35,6 +35,8 @@ else()
 endif()
 if(OPENSSL_TARGET STREQUAL "ios64-xcrun")
     list(APPEND options -miphoneos-version-min=18.0)
+elseif(OPENSSL_TARGET STREQUAL "iossimulator-arm64-xcrun")
+    list(APPEND options -mios-simulator-version-min=18.0)
 endif()
 execute_process(
     COMMAND "${PERL_EXECUTABLE}" Configure ${options}

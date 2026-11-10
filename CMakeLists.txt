@@ -285,6 +285,11 @@ if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "METAL")
 
     set(OPENFORKMEASURE_METAL_AIR "${CMAKE_CURRENT_BINARY_DIR}/shaders.air")
     set(OPENFORKMEASURE_METAL_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/lib.metallib")
+    if(IOS)
+        set(OPENFORKMEASURE_METAL_RESOURCE_DIR "$<TARGET_BUNDLE_CONTENT_DIR:OpenForkMeasure>")
+    else()
+        set(OPENFORKMEASURE_METAL_RESOURCE_DIR "$<TARGET_BUNDLE_CONTENT_DIR:OpenForkMeasure>/Resources")
+    endif()
     add_custom_command(
         OUTPUT "${OPENFORKMEASURE_METAL_LIBRARY}"
         COMMAND "${XCRUN_EXECUTABLE}" -sdk "${OPENFORKMEASURE_METAL_SDK}" metal
@@ -299,10 +304,10 @@ if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "METAL")
     add_custom_target(OpenForkMeasureMetalShaders DEPENDS "${OPENFORKMEASURE_METAL_LIBRARY}")
     add_dependencies(OpenForkMeasure OpenForkMeasureMetalShaders)
     add_custom_command(TARGET OpenForkMeasure POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:OpenForkMeasure>/Resources"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${OPENFORKMEASURE_METAL_RESOURCE_DIR}"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${OPENFORKMEASURE_METAL_LIBRARY}"
-            "$<TARGET_BUNDLE_CONTENT_DIR:OpenForkMeasure>/Resources/lib.metallib"
+            "${OPENFORKMEASURE_METAL_RESOURCE_DIR}/lib.metallib"
     )
 endif()
 
