@@ -141,13 +141,35 @@ env -u OPENFORKMEASURE_TEST_AUDIO_DEVICE -u OPENFORKMEASURE_TEST_SCREENSHOTS \
 /usr/bin/time -l build-cmake/tests/tst_workerinput boundedConcurrentRecording
 ```
 
-Before release, validate sustained real-device input/DSP/clip I/O at supported
-sample rates and the four-session/eight-point limit, including slow or full
-filesystems and long-duration operation. The synthetic budget and queue tests
-do not establish physical filesystem behavior. Protect the existing bounded
-queues (32 blocks, at most 4096 frames per block), 10 ms drain scheduling and
-128-interval writer buffer. Compare numerical results, missed frames and
-resource bounds; a faster but incomplete recording is not an improvement.
+### Pre-release qualification TODO
+
+These checks are separate from the completed Measurement modernization and the
+synthetic baselines above. Record the equipment, operating conditions, expected
+tolerances, results and failures. The existing software tests do not establish
+an IEC instrument class or legal acceptance.
+
+- [ ] Check real microphone, interface and calibrator combinations against an
+  independent reference. Compare levels, Leq and peaks with matching weighting,
+  averaging, calibration and correction settings.
+- [ ] In a safe setup, verify that the explicitly selected playback output is
+  physically routed to headphones, not the PA or measurement input. Device
+  names alone do not prove isolation.
+- [ ] Run multi-hour capture and event-clip I/O with real devices at relevant
+  supported sample rates and up to the four-session/eight-point limit. Check
+  missed frames, numerical results and resource bounds.
+- [ ] Exercise slow and full test storage, device disconnects and recovery;
+  verify that failures and incomplete recordings remain visible.
+- [ ] Test the affected Linux and Windows audio backends with real devices,
+  including explicit rejection of unsupported input/output combinations.
+- [ ] Decide which measurement-standard or instrument-class claims, if any,
+  are intended. Validate the complete measurement chain against the applicable
+  requirements and arrange independent assessment where required before making
+  such claims.
+
+The synthetic budget and queue tests do not establish physical filesystem
+behavior. Protect the existing bounded queues (32 blocks, at most 4096 frames
+per block), 10 ms drain scheduling and 128-interval writer buffer. A faster
+but incomplete recording is not an improvement.
 
 Open **View > Sound level & protocol** (also available from the side drawer).
 Each invocation opens an independent window; **New window** opens another view
