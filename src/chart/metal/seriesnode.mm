@@ -105,7 +105,7 @@ QSGRendererInterface::GraphicsApi SeriesNode::chooseRhi()
             return m_backend;
         }
 
-        if ([device supportsFamily:MTLGPUFamilyMac2]) {
+        if ([device supportsFamily:MTLGPUFamilyApple7]) {
             m_backend = QSGRendererInterface::MetalRhi;
             qDebug() << "Metal chosen";
             [device release];

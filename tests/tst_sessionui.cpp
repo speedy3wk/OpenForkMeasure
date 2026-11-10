@@ -2530,7 +2530,10 @@ private slots:
         }
         QVERIFY(QMetaObject::invokeMethod(find("externalPreCheck"), "clicked"));
         QTRY_VERIFY(find("checkDialog")->property("visible").toBool());
-        const auto enteredStart = QDateTime::currentDateTimeUtc().addMSecs(-100);
+        const auto preparedUtc = QDateTime::fromString(
+            workspace.sessions().first().toMap().value("createdUtc").toString(), Qt::ISODateWithMs);
+        QVERIFY(preparedUtc.isValid());
+        const auto enteredStart = preparedUtc.addMSecs(10);
         auto *observationTime = find("observedUtc");
         QVERIFY(observationTime->setProperty("text", enteredStart.toString(Qt::ISODateWithMs)));
         QCOMPARE(find("observationSecond")->property("value").toInt(), enteredStart.time().second());
@@ -2544,7 +2547,7 @@ private slots:
         QVERIFY(find("evidenceReference")->setProperty("text", "External protocol 123"));
         QTRY_VERIFY(find("saveExternalCheck")->property("enabled").toBool());
         const auto externalStart = QDateTime::fromString(find("observedUtc")->property("text").toString(), Qt::ISODateWithMs);
-        QTRY_VERIFY(QDateTime::currentDateTimeUtc() >= externalStart.addMSecs(1));
+        QTRY_VERIFY(QDateTime::currentDateTimeUtc() >= externalStart.addMSecs(2));
         QVERIFY(QMetaObject::invokeMethod(find("saveExternalCheck"), "clicked"));
         QTRY_VERIFY(!find("checkDialog")->property("visible").toBool());
         const auto point = workspace.sessions().first().toMap().value("points").toList().first().toMap();

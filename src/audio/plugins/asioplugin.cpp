@@ -17,11 +17,32 @@
  */
 
 #include "asioplugin.h"
+#include <algorithm>
+#include <array>
+#include <cstring>
 #include <future>
 #include <limits>
+#include <vector>
 #include <QMetaType>
 
 namespace audio {
+
+static_assert(ASIOSTInt16MSB == 0 && ASIOSTInt24MSB == 1 && ASIOSTInt32MSB == 2 && ASIOSTFloat32MSB == 3 &&
+              ASIOSTFloat64MSB == 4 && ASIOSTInt32MSB16 == 8 && ASIOSTInt32MSB24 == 11 &&
+              ASIOSTInt16LSB == 16 && ASIOSTInt24LSB == 17 && ASIOSTInt32LSB == 18 && ASIOSTFloat32LSB == 19 &&
+              ASIOSTFloat64LSB == 20 && ASIOSTInt32LSB16 == 24 && ASIOSTInt32LSB24 == 27,
+              "asioSampleFormat() mirrors the ASIO SDK sample type values");
+
+namespace {
+
+QString channelName(const ASIOChannelInfo &info, long index)
+{
+    // Drivers may fill all 32 name bytes without a terminator.
+    const auto length = qstrnlen(info.name, sizeof(info.name));
+    return length ? QString::fromLocal8Bit(info.name, qsizetype(length)) : QString::number(index);
+}
+
+} // namespace
 
 namespace asioCallbacks {
 static ASIOPlugin *currentPlugin = nullptr;
@@ -83,14 +104,17 @@ void ASIOPlugin::loadDeviceList()
     CoInitialize(NULL);
     DeviceInfo::List list = {};
     auto that = const_cast<ASIOPlugin *>(this);
-    char **names = (char **)malloc(m_drivers.numdrv * sizeof(char *));
-
-    for (int i = 0; i < m_drivers.numdrv; ++i) {
-        names[i] = (char *)malloc(32 * sizeof(char));
+    // AsioDrivers::getDriverNames copies at most 32 bytes per name without a guaranteed
+    // terminator; the zeroed extra byte keeps every name terminated.
+    const long driverCount = (std::max)(0L, long(m_drivers.numdrv));
+    std::vector<std::array<char, 33>> nameStorage(std::size_t(driverCount), std::array<char, 33>{});
+    std::vector<char *> names(static_cast<std::size_t>(driverCount));
+    for (long i = 0; i < driverCount; ++i) {
+        names[std::size_t(i)] = nameStorage[std::size_t(i)].data();
     }
 
-    auto l = that->m_drivers.getDriverNames(names, 256);
-    for (int i = 0; i < l; ++i) {
+    const auto l = driverCount ? (std::min)(driverCount, that->m_drivers.getDriverNames(names.data(), driverCount)) : 0L;
+    for (long i = 0; i < l; ++i) {
         if (!that->m_drivers.loadDriver(names[i])) {
             qDebug() << "load" << names[i] << "failed";
             continue;
@@ -134,7 +158,7 @@ void ASIOPlugin::loadDeviceList()
             channelInfo.isInput = ASIOTrue;
             channelInfo.type = ASIOSTFloat32LSB;
             ASIOGetChannelInfo(&channelInfo);
-            inputs << (channelInfo.name[0] != '\0' ? channelInfo.name : QString::number(j));
+            inputs << channelName(channelInfo, j);
         }
         info.setInputChannels(inputs);
         for (long j = 0; j < outputCount; ++j) {
@@ -143,7 +167,7 @@ void ASIOPlugin::loadDeviceList()
             channelInfo.isInput = ASIOFalse;
             channelInfo.name[0] = '\0';
             ASIOGetChannelInfo(&channelInfo);
-            outputs << (channelInfo.name[0] != '\0' ? channelInfo.name : QString::number(j));
+            outputs << channelName(channelInfo, j);
         }
         info.setOutputChannels(outputs);
         list << info;
@@ -151,11 +175,6 @@ void ASIOPlugin::loadDeviceList()
         that->m_drivers.removeCurrentDriver();
         ASIOExit();
     }
-
-    for (int i = 0; i < m_drivers.numdrv; ++i) {
-        free(names[i]);
-    }
-    free(names);
 
     if (m_deviceList != list) {
         m_deviceList = list;
@@ -290,6 +309,18 @@ bool ASIOPlugin::startDevice(const DeviceInfo::Id &id)
         ASIOGetChannelInfo(&m_currentChannelInfo[i]);
     }
 
+    m_channelFormats.resize(channelCount);
+    for (int i = 0; i < channelCount; ++i) {
+        m_channelFormats[i] = asioSampleFormat(m_currentChannelInfo[i].type);
+        if (!m_channelFormats[i].supported()) {
+            qCritical() << "ASIO device" << m_currentDevice << "uses unsupported sample type"
+                        << m_currentChannelInfo[i].type << "on"
+                        << (m_currentChannelInfo[i].isInput == ASIOTrue ? "input" : "output") << "channel"
+                        << m_currentChannelInfo[i].channel;
+            return false;
+        }
+    }
+
     static ASIOCallbacks callbacks;
     callbacks.bufferSwitch          = &asioCallbacks::bufferSwitch;
     callbacks.sampleRateDidChange   = &asioCallbacks::sampleRateDidChange;
@@ -317,12 +348,31 @@ void ASIOPlugin::stopCurrentDevice()
 
 void ASIOPlugin::stopAllStreams()
 {
-    for (auto &&stream : m_inputCallbacks.keys()) {
+    const auto inputs = m_inputCallbacks.keys();
+    const auto outputs = m_outputCallbacks.keys();
+    m_inputCallbacks.clear();
+    m_outputCallbacks.clear();
+    for (auto *stream : inputs) {
         stream->close();
+        stream->deleteLater();
     }
-    for (auto &&stream : m_outputCallbacks.keys()) {
+    for (auto *stream : outputs) {
         stream->close();
+        stream->deleteLater();
     }
+}
+
+void ASIOPlugin::resetDriver()
+{
+    if (m_currentDevice.isNull()) {
+        return;
+    }
+    // The driver changed its configuration (buffer size, channel layout or sample format);
+    // the open buffers are no longer valid. Report the loss through the stream close path and
+    // re-read the driver so a reopen uses its new configuration.
+    qWarning() << "ASIO driver" << m_currentDevice << "requested a reset; closing its streams";
+    stopCurrentDevice();
+    loadDeviceList();
 }
 
 void ASIOPlugin::processInputStreams(const QVector<float> &buffer)
@@ -365,150 +415,28 @@ void ASIOPlugin::sampleRateDidChange(ASIOSampleRate sampleRate)
     }
 }
 
-struct INT24 {
-    unsigned char m_data[3] = {0, 0, 0};
-    INT24() {}
-    INT24(const double &from)
-    {
-        INT32 iFrom = static_cast<INT32>(from);
-        m_data[0] = reinterpret_cast<unsigned char *>(&iFrom)[0];
-        m_data[1] = reinterpret_cast<unsigned char *>(&iFrom)[1];
-        m_data[2] = reinterpret_cast<unsigned char *>(&iFrom)[2];
-    }
-
-    operator double()
-    {
-        INT32 to = 0;
-        memcpy(&to, m_data, 3);
-        return to;
-    }
-};
-
-constexpr unsigned long cpow(unsigned int b, unsigned int e)
-{
-    unsigned long r = 1;
-    while (e > 0) {
-        r *= b;
-        --e;
-    }
-    return r;
-}
-template<typename T> inline void setSample(void *data, const float *value, size_t channelNumber, size_t sampleNumber,
-                                           size_t channelsPerFrame)
-{
-    constexpr unsigned long bound = cpow(2, sizeof(T) * 8 - 1) - 1;
-    double v = *(value + channelNumber + sampleNumber * channelsPerFrame);
-    T *pData = reinterpret_cast<T *>(data) + sampleNumber;
-    T sample = static_cast<T>(v * bound);
-    memmove(pData, &sample, sizeof(T));
-}
-template<> inline void setSample<float>(void *data, const float *value, size_t channelNumber, size_t sampleNumber,
-                                        size_t channelsPerFrame)
-{
-    const float *sample = value + channelNumber + sampleNumber * channelsPerFrame;
-    float *pData = reinterpret_cast<float *>(data) + sampleNumber;
-    memmove(pData, sample, sizeof(float));
-}
-template<> inline void setSample<double>(void *data, const float *value, size_t channelNumber, size_t sampleNumber,
-                                         size_t channelsPerFrame)
-{
-    double sample = *(value + channelNumber + sampleNumber * channelsPerFrame);
-    float *pData = reinterpret_cast<float *>(data) + sampleNumber;
-    memmove(pData, &sample, sizeof(float));
-}
-template<typename T> inline void getSample(void *data, float *value, size_t channelNumber, size_t sampleNumber,
-                                           size_t channelsPerFrame)
-{
-    constexpr unsigned long bound = cpow(2, sizeof(T) * 8 - 1) - 1;
-    T *pData = reinterpret_cast<T *>(data) + sampleNumber;
-    float v = static_cast<double>(*pData) / static_cast<double>(bound);
-    if (v > 1) {
-        v -= 2;
-    }
-    memmove(value + channelNumber + sampleNumber * channelsPerFrame, &v, sizeof(float));
-}
-template<> inline void getSample<float>(void *data, float *value, size_t channelNumber, size_t sampleNumber,
-                                        size_t channelsPerFrame)
-{
-    float *pData = reinterpret_cast<float *>(data) + sampleNumber;
-    memcpy(value + channelNumber + sampleNumber * channelsPerFrame, pData, sizeof(float));
-}
-template<> inline void getSample<double>(void *data, float *value, size_t channelNumber, size_t sampleNumber,
-                                         size_t channelsPerFrame)
-{
-    double *pData = reinterpret_cast<double *>(data) + sampleNumber;
-    float v = static_cast<float>(*pData);
-    memmove(value + channelNumber + sampleNumber * channelsPerFrame, &v, sizeof(float));
-}
 ASIOTime *ASIOPlugin::processBuffers(ASIOTime *params, long doubleBufferIndex, ASIOBool directProcess)
 {
-    if (!directProcess) {
-        return nullptr;
-    }
-
-    if (!(params->timeInfo.flags & (kSystemTimeValid | kSamplePositionValid | kSampleRateValid | kSpeedValid))) {
-        return params;
-    }
+    // directProcess == ASIOFalse only means the driver calls from a context where it would
+    // prefer deferred processing; skipping the buffer would drop audio, so it is ignored like
+    // PortAudio and RtAudio do. Missing time flags do not invalidate the samples either.
+    Q_UNUSED(directProcess)
 
     processOutputStreams();
-    auto outputCount = m_outputBuffer.size() / m_bufferSize;
-    auto inputCount  = m_inputBuffer.size()  / m_bufferSize;
+    const auto outputCount = std::size_t(m_outputBuffer.size()) / m_bufferSize;
+    const auto inputCount  = std::size_t(m_inputBuffer.size())  / m_bufferSize;
     for (int i = 0; i < m_bufferInfo.size(); ++i) {
         void *pASIOBuffer = m_bufferInfo[i].buffers[doubleBufferIndex];
-        for (size_t j = 0; j < m_bufferSize; ++j) {
-            switch (m_currentChannelInfo[i].isInput) {
-            case ASIOTrue:
-                switch (m_currentChannelInfo[i].type) {
-                case ASIOSTInt16LSB:
-                    getSample<INT16>(pASIOBuffer, m_inputBuffer.data(), m_bufferInfo[i].channelNum, j, inputCount);
-                    break;
-                case ASIOSTInt24LSB:
-                    getSample<INT24>(pASIOBuffer, m_inputBuffer.data(), m_bufferInfo[i].channelNum, j, inputCount);
-                    break;
-                case ASIOSTInt32LSB:
-                    getSample<INT32>(pASIOBuffer, m_inputBuffer.data(), m_bufferInfo[i].channelNum, j, inputCount);
-                    break;
-                case ASIOSTFloat32LSB:
-                    getSample<float>(pASIOBuffer, m_inputBuffer.data(), m_bufferInfo[i].channelNum, j, inputCount);
-                    break;
-                case ASIOSTFloat64LSB:
-                    getSample<double>(pASIOBuffer, m_inputBuffer.data(), m_bufferInfo[i].channelNum, j, inputCount);
-                    break;
-                default:
-                    qFatal("unknown sample type");
-                    ASIOStop();
-                }
-                break;
-
-            case ASIOFalse:
-                switch (m_currentChannelInfo[i].type) {
-                case ASIOSTInt16LSB:
-                    setSample<INT16>(pASIOBuffer, m_outputBuffer.data(), m_bufferInfo[i].channelNum, j, outputCount);
-                    break;
-                case ASIOSTInt24LSB:
-                    setSample<INT24>(pASIOBuffer, m_outputBuffer.data(), m_bufferInfo[i].channelNum, j, outputCount);
-                    break;
-                case ASIOSTInt32LSB:
-                    setSample<INT32>(pASIOBuffer, m_outputBuffer.data(), m_bufferInfo[i].channelNum, j, outputCount);
-                    break;
-                case ASIOSTFloat32LSB:
-                    setSample<float>(pASIOBuffer, m_outputBuffer.data(), m_bufferInfo[i].channelNum, j, outputCount);
-                    break;
-                case ASIOSTFloat64LSB: {
-                    setSample<double>(pASIOBuffer, m_outputBuffer.data(), m_bufferInfo[i].channelNum, j, outputCount);
-                    break;
-                }
-                break;
-                default:
-                    qFatal("unknown sample type %d", m_currentChannelInfo[i].type);
-                    ASIOStop();
-                }
-                break;
-            }
+        const auto channel = std::size_t(m_bufferInfo[i].channelNum);
+        if (m_bufferInfo[i].isInput == ASIOTrue) {
+            readAsioChannel(pASIOBuffer, m_channelFormats[i], m_bufferSize, m_inputBuffer.data() + channel, inputCount);
+        } else {
+            writeAsioChannel(pASIOBuffer, m_channelFormats[i], m_bufferSize, m_outputBuffer.constData() + channel,
+                             outputCount);
         }
     }
     ASIOOutputReady();
-    emit runInputProcessing(m_inputBuffer, {});
+    emit runInputProcessing(m_inputBuffer, QPrivateSignal());
     return params;
 }
 
@@ -552,8 +480,11 @@ long asioMessage(long selector, long value, void *message, double *opt)
         break;
     }
     case kAsioResetRequest:
+        // The SDK forbids reinitialising the driver from inside its callback.
         if (currentPlugin) {
-            currentPlugin->stopAllStreams();
+            QMetaObject::invokeMethod(currentPlugin, [plugin = currentPlugin]() {
+                plugin->resetDriver();
+            }, Qt::QueuedConnection);
         }
         return 1;
     case kAsioResyncRequest:

@@ -19,6 +19,10 @@
 #define AUDIO_MACOS_H
 
 #include "../plugin.h"
+#include <CoreAudio/AudioHardware.h>
+#include <mutex>
+#include <set>
+#include <tuple>
 
 namespace audio {
 
@@ -28,7 +32,7 @@ class CoreaudioPlugin : public Plugin
 
 public:
     CoreaudioPlugin();
-    ~CoreaudioPlugin();
+    ~CoreaudioPlugin() override;
 
     QString name() const override;
     DeviceInfo::List getDeviceInfoList() const override;
@@ -45,6 +49,13 @@ private:
     unsigned int getDeviceDefaultSampleRate(const int &deviceID) const;
     unsigned int getDeviceChannelCount(const int &deviceID, const Direction &direction) const;
     QStringList getDeviceChannelNames(const int &deviceID, const Direction &direction) const;
+    void watchDeviceProperty(AudioObjectID device, const AudioObjectPropertyAddress &address) const;
+
+    using ListenerKey = std::tuple<AudioObjectID, AudioObjectPropertySelector, AudioObjectPropertyScope,
+                                   AudioObjectPropertyElement>;
+    // Per-device change listeners, registered once and removed with the plugin.
+    mutable std::mutex m_listenerMutex;
+    mutable std::set<ListenerKey> m_listeners;
 };
 
 } // namespace audio

@@ -23,13 +23,32 @@
 
 namespace audio {
 
+class WasapiNotificationClient;
+
+// Balances CoInitializeEx on the current thread. A thread already initialised in the
+// other apartment model (RPC_E_CHANGED_MODE) can still use COM and is left untouched.
+class ComScope
+{
+public:
+    explicit ComScope(DWORD model);
+    ~ComScope();
+    ComScope(const ComScope &) = delete;
+    ComScope &operator=(const ComScope &) = delete;
+
+    bool usable() const { return m_usable; }
+
+private:
+    bool m_uninitialize = false;
+    bool m_usable = false;
+};
+
 class WasapiPlugin : public audio::Plugin
 {
     Q_OBJECT
 
 public:
     WasapiPlugin();
-    ~WasapiPlugin();
+    ~WasapiPlugin() override;
 
     QString name() const override;
     DeviceInfo::List getDeviceInfoList() const override;
@@ -38,8 +57,13 @@ public:
     Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
     Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) override;
 
+signals:
+    void stopStreams(QPrivateSignal);
+
 private:
+    ComScope m_com;
     IMMDeviceEnumerator *m_enumerator = nullptr;
+    WasapiNotificationClient *m_notifications = nullptr;
 };
 
 } // namespace audio

@@ -25,15 +25,15 @@
 #undef ALSA_PCM_NEW_SW_PARAMS_API
 
 #include "../plugin.h"
-#include <QThread>
+#include <mutex>
 namespace audio {
-class AlsaPCMDevice;
 class AlsaPlugin : public Plugin
 {
     Q_OBJECT
 
 public:
     AlsaPlugin();
+    ~AlsaPlugin() override;
 
     QString name() const override;
     DeviceInfo::List getDeviceInfoList() const override;
@@ -42,49 +42,16 @@ public:
     Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
     Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) override;
 
+signals:
+    void stopStreams(QPrivateSignal);
+
 private:
+    // Guards only the cached list; never held while waiting for audio threads.
+    mutable std::mutex m_listMutex;
     mutable DeviceInfo::List m_list;
     mutable QMap<Direction, DeviceInfo::Id> m_default;
-    QHash<std::pair<Direction, DeviceInfo::Id>, AlsaPCMDevice *> m_devices;
-    std::mutex m_deviceListMutex;
 };
 
-class AlsaPCMDevice : public QObject
-{
-    Q_OBJECT
-
-public:
-    using Callback = std::function<void(float *, size_t)>;
-    AlsaPCMDevice(const DeviceInfo::Id &id, const Plugin::Direction &mode, const Format &format, std::mutex &mutex);
-    ~AlsaPCMDevice();
-
-    bool start();
-    void stop();
-
-    Format format() const;
-    bool active() const;
-
-    void setKeepAlive();
-
-public slots:
-    void addCallback(Stream *stream, audio::AlsaPCMDevice::Callback callback);
-    void removeCallback(Stream *stream);
-
-signals:
-    void closed();
-
-private:
-    QThread *m_thread;
-    QHash<Stream *, Callback> m_callbacks;
-    std::vector<float> m_buffer;
-    DeviceInfo::Id m_id;
-    Plugin::Direction m_mode;
-    Format m_format;
-    snd_pcm_t *m_handle = nullptr;
-    std::mutex &m_mutex;
-    std::atomic<bool> m_keepAlive, m_threadActive;
-};
 } // namespace audio
 
-Q_DECLARE_METATYPE(audio::AlsaPCMDevice::Callback)
 #endif // AUDIO_ALSAPLUGIN_H

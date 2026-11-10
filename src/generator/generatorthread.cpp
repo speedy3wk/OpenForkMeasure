@@ -56,6 +56,7 @@ GeneratorThread::GeneratorThread(QObject *parent) :
 GeneratorThread::~GeneratorThread()
 {
     if (m_audioStream) {
+        disconnect(m_audioStream, nullptr, this, nullptr);
         m_audioStream->close();
         m_audioStream = nullptr;
     }
@@ -150,7 +151,9 @@ void GeneratorThread::setType(int type)
 }
 void GeneratorThread::updateAudio()
 {
+    ++m_audioStreamGeneration;
     if (m_audioStream) {
+        disconnect(m_audioStream, nullptr, this, nullptr);
         m_audioStream->close();
     }
     m_audioStream = nullptr;
@@ -166,8 +169,19 @@ void GeneratorThread::updateAudio()
         if (m_audioStream) {
             m_sources[m_type]->setSamplerate(m_audioStream->format().sampleRate);
             connect(m_audioStream, &audio::Stream::sampleRateChanged, this, [this]() {
+                if (!m_audioStream) {
+                    return;
+                }
                 for (auto &&source : m_sources) {
                     source->setSamplerate(m_audioStream->format().sampleRate);
+                }
+            });
+            // Backends free the stream themselves when the device disappears; intentional closes
+            // disconnect first, so only an unexpected loss reaches this handler.
+            connect(m_audioStream, &QObject::destroyed, this, [this, generation = ++m_audioStreamGeneration]() {
+                if (generation == m_audioStreamGeneration) {
+                    m_audioStream = nullptr;
+                    emit deviceError();
                 }
             });
         } else {

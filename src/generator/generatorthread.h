@@ -18,6 +18,7 @@
 #ifndef GENERATORTHREAD_H
 #define GENERATORTHREAD_H
 
+#include <QPointer>
 #include <QThread>
 #include <QVariant>
 
@@ -110,7 +111,8 @@ private:
 
     static GeneratorThread *s_instance;
     audio::DeviceInfo::Id m_deviceId;
-    audio::Stream *m_audioStream;
+    QPointer<audio::Stream> m_audioStream;
+    quint64 m_audioStreamGeneration = 0;
     QList<OutputDevice *> m_sources;
     QSet<int> m_channels;
     mutable std::mutex m_channelsMutex;

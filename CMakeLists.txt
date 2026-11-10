@@ -57,6 +57,7 @@ find_file(OPENFORKMEASURE_OPENSSL_LICENSE
     HINTS "${OPENSSL_ROOT_DIR}" "${OPENFORKMEASURE_OPENSSL_PREFIX}"
     PATH_SUFFIXES share/licenses/OpenSSL share/doc/openssl share/openssl
     NO_DEFAULT_PATH
+    CMAKE_FIND_ROOT_PATH_BOTH
     REQUIRED
 )
 qt_standard_project_setup(REQUIRES 6.8)
@@ -178,8 +179,13 @@ if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")
 endif()
 
 if(APPLE)
+    if(IOS)
+        set(OPENFORKMEASURE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.ios.plist")
+    else()
+        set(OPENFORKMEASURE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist")
+    endif()
     set_target_properties(OpenForkMeasure PROPERTIES
-        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist"
+        MACOSX_BUNDLE_INFO_PLIST "${OPENFORKMEASURE_INFO_PLIST}"
         MACOSX_BUNDLE_ICON_FILE openforkmeasure.icns
     )
     target_sources(OpenForkMeasure PRIVATE icons/openforkmeasure.icns info.entitlements)
@@ -239,7 +245,7 @@ if(APPLE AND NOT IOS)
         VERBATIM
     )
 elseif(IOS)
-    target_link_libraries(OpenForkMeasure PRIVATE "-framework AVFoundation")
+    target_link_libraries(OpenForkMeasure PRIVATE "-framework AVFoundation" "-framework UniformTypeIdentifiers")
     set_target_properties(OpenForkMeasure PROPERTIES
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "${CMAKE_OSX_DEPLOYMENT_TARGET}"
@@ -248,7 +254,7 @@ endif()
 
 if(WIN32)
     target_sources(OpenForkMeasure PRIVATE icons/openforkmeasure.rc)
-    target_link_libraries(OpenForkMeasure PRIVATE ole32)
+    target_link_libraries(OpenForkMeasure PRIVATE ole32 avrt)
     if(OPENFORKMEASURE_USE_ASIO)
         target_compile_definitions(OpenForkMeasure PRIVATE USE_ASIO)
         target_include_directories(OpenForkMeasure PRIVATE

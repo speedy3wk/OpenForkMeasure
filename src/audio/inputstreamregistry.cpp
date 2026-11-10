@@ -26,16 +26,16 @@ InputTiming offsetTiming(InputTiming timing, quint64 frames, unsigned int sample
             timing.devicePosition += frames;
         }
     }
-    const auto shift = [&](qint64 &time, quint32 flag, quint64 unitsPerSecond) {
+    const auto shift = [&](std::int64_t &time, quint32 flag, quint64 unitsPerSecond) {
         if (!(timing.flags & flag))
             return;
-        const auto maximum = quint64(std::numeric_limits<qint64>::max());
+        const auto maximum = quint64(std::numeric_limits<std::int64_t>::max());
         if (time < 0 || frames > maximum / unitsPerSecond ||
             frames * unitsPerSecond / sampleRate > maximum - quint64(time)) {
             timing.flags &= ~flag;
             timing.flags |= InputTiming::TimestampError;
         } else {
-            time += qint64(frames * unitsPerSecond / sampleRate);
+            time += std::int64_t(frames * unitsPerSecond / sampleRate);
         }
     };
     shift(timing.monotonicStartNs, InputTiming::MonotonicTimeValid, 1000000000);

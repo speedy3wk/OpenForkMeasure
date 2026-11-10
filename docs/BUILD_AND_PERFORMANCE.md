@@ -788,8 +788,9 @@ writes, queue-loss flag composition, native-position discontinuity and binary
 archive timing readback. macOS tests also exercise the real host-time conversion
 and native validity/position boundaries. They do not establish device latency,
 physical input continuity, timestamp accuracy or long-duration performance.
-ASIO/ALSA/iOS timing transport and complete backend error provenance remain
-pending; their byte-only paths continue to report timing as unavailable.
+ASIO/iOS timing transport and complete backend error provenance remain
+pending; their byte-only paths continue to report timing as unavailable. ALSA
+timing is described in "Native backend robustness" below.
 
 ### Native timing and silent packets on Windows
 
@@ -814,6 +815,52 @@ existing input, analysis callback and archive readback. The Windows-specific
 capture loop additionally requires hosted compilation and physical-device
 validation; a successful CI build is not a hardware continuity test.
 API semantics: [Microsoft GetBuffer documentation](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudiocaptureclient-getbuffer).
+
+### Native backend robustness
+
+The inherited native backends were audited and corrected without adding a
+parallel engine; every backend still delivers through the existing `Stream`,
+shared input registry and `InputTiming` contract. A lost device ends its stream
+through the existing `Stream::close()` path, so consumers observe explicit
+source loss instead of a silently stalled input.
+
+- ALSA transfers one 1024-frame period per call from a four-period buffer and
+  delivers only the frames actually read. Read errors deliver nothing; they are
+  recovered with `snd_pcm_recover()` and the next packet carries
+  `DeviceDiscontinuity`. Capture packets report the delivered frame position and,
+  when the PCM supports it, a `CLOCK_MONOTONIC` start derived from
+  `snd_pcm_htimestamp()` minus the buffered backlog. Unrecoverable errors or a
+  two-second stall close the stream. Enumeration offers the `default`,
+  `pipewire` and `pulse` PCMs when present, plus `plughw:` cards, without
+  holding the device-list lock while probing. Stop uses `snd_pcm_drop()`.
+- WASAPI opens the device at its mix-format channel count and selects the
+  requested channels itself; requesting more channels than the mix format
+  provides is rejected instead of up/down-mixed by Windows. Device invalidation,
+  a two-second event timeout or any capture/render error closes the stream. An
+  `IMMNotificationClient` refreshes the device list. Audio threads join COM as
+  MTA and register with MMCSS (`Pro Audio`, link library `avrt`); close stops and
+  joins the thread before releasing the client or closing its endpoint.
+- CoreAudio always re-enqueues input buffers, falls back to numbered channel
+  names, uses `kAudioObjectPropertyName`/`kAudioObjectPropertyElementName`,
+  removes every property listener it registers, and closes the stream when
+  `kAudioDevicePropertyDeviceIsAlive` or `kAudioQueueProperty_IsRunning`
+  reports device loss.
+- iOS configures `AVAudioSessionModeMeasurement`, checks session errors, reads
+  back the actual session sample rate, primes input queues without delivering
+  unfilled buffers, honours `ShouldResume` after interruptions (otherwise the
+  stream closes), rebuilds queues after a media-services reset, and flags the
+  first packet after a restart as `DeviceDiscontinuity`. Queue stop/dispose
+  happens exactly once and before the endpoint closes.
+- ASIO converts every standard PCM sample type, including 16/18/20/24-bit
+  samples in 32-bit containers and both byte orders; Float64 buffers receive
+  8-byte doubles. Unsupported (DSD) types reject the device instead of
+  terminating the application. A driver reset request stops the current driver
+  and re-enumerates.
+
+The ALSA timing arithmetic and ASIO sample conversion are portable headers
+covered by `tst_sourcecapture`. Linux, Windows and iOS backends still require
+hosted compilation and physical-device validation; CoreAudio is exercised by
+the optional BlackHole smoke test in `tests/README.md`.
 
 ### Draining an attached source to its archive
 

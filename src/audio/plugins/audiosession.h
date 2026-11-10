@@ -19,21 +19,24 @@
 #define AUDIO_AUDIOSESSIONPLUGIN_H
 
 #include "../plugin.h"
+#include <atomic>
+#include <memory>
 
 namespace audio {
 
 class AudioSessionPlugin : public Plugin
 {
     Q_OBJECT
-    friend void audioInterruptHandler(void *userData, unsigned int state);
+    friend void audioInterruptHandler(void *userData, unsigned int state, bool shouldResume);
     friend void backgroundModeHandler(void *userData, const bool &background);
     friend void routeChangedHandler(void *userData);
+    friend void mediaServicesResetHandler(void *userData);
     const static DeviceInfo::Id OUTPUT_DEVICE_ID;
     const static DeviceInfo::Id INPUT_DEVICE_ID;
 
 public:
     AudioSessionPlugin();
-    ~AudioSessionPlugin();
+    ~AudioSessionPlugin() override;
 
     QString name() const override;
     DeviceInfo::List getDeviceInfoList() const override;
@@ -48,16 +51,20 @@ public:
 signals:
     void stopStreams(QPrivateSignal);
     void restoreStreams(QPrivateSignal);
+    void recreateStreams(QPrivateSignal);
 
 private:
+    bool configureSession();
     void beginIterrupt();
-    void endInterrupt();
+    void endInterrupt(bool shouldResume);
+    void resetMediaServices();
 
     void beginBackground();
     void endBackground();
 
     void stopQueues();
-    bool m_permission, m_inInterrupt, m_inBackground;
+    std::shared_ptr<std::atomic<bool>> m_permission;
+    bool m_inInterrupt, m_inBackground;
     mutable DeviceInfo::List m_deviceList;
 };
 

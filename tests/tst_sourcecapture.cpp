@@ -22,6 +22,8 @@
 #include "measurement/capture/blockenergywriter.h"
 #include "measurement/capture/sourcearchiveconsumer.h"
 #include "audio/plugins/wasapiinputtiming.h"
+#include "audio/plugins/alsainputtiming.h"
+#include "audio/plugins/asiosampleformat.h"
 #ifdef Q_OS_MACOS
 #include "audio/plugins/coreaudiotiming.h"
 #endif
@@ -1183,6 +1185,83 @@ private slots:
         QCOMPARE(unreliable.flags, quint32(audio::InputTiming::DeviceDiscontinuity | audio::InputTiming::TimestampError));
         QCOMPARE(unreliable.devicePosition, quint64(0));
         QCOMPARE(unreliable.monotonicStartNs, qint64(0));
+    }
+
+    void alsaTimingDatesFirstFrameFromHtimestampBacklog()
+    {
+        // 480 frames read + 960 still buffered at 48 kHz: the first frame is 30 ms older than the timestamp.
+        const auto timing = audio::alsaInputTiming(96000, 480, 960, 48000, std::int64_t(5000000000), false, false);
+        QCOMPARE(timing.devicePosition, quint64(96000));
+        QCOMPARE(timing.monotonicStartNs, qint64(4970000000));
+        QCOMPARE(timing.flags, quint32(audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid));
+
+        const auto recovered = audio::alsaInputTiming(96000, 480, 0, 48000, std::nullopt, false, true);
+        QCOMPARE(recovered.flags, quint32(audio::InputTiming::DevicePositionValid | audio::InputTiming::DeviceDiscontinuity));
+
+        const auto failed = audio::alsaInputTiming(96000, 480, 0, 48000, std::int64_t(5000000000), true, false);
+        QVERIFY(failed.flags & audio::InputTiming::TimestampError);
+        QVERIFY(!(failed.flags & audio::InputTiming::MonotonicTimeValid));
+    }
+
+    void alsaTimingRejectsTimestampsOlderThanTheBacklog()
+    {
+        // A timestamp earlier than the buffered audio (e.g. tstamp not yet running) must not underflow.
+        const auto early = audio::alsaInputTiming(0, 480, 480, 48000, std::int64_t(1000), false, false);
+        QVERIFY(early.flags & audio::InputTiming::TimestampError);
+        QCOMPARE(early.monotonicStartNs, qint64(0));
+        const auto overflow = audio::alsaInputTiming(0, std::numeric_limits<std::uint64_t>::max(), 1, 48000,
+                                                     std::int64_t(5000000000), false, false);
+        QVERIFY(overflow.flags & audio::InputTiming::TimestampError);
+        QVERIFY(overflow.flags & audio::InputTiming::DevicePositionValid);
+    }
+
+    void asioIntegerFormatsSignExtendFromValidBits()
+    {
+        float out[2] = {};
+        // ASIOSTInt24LSB negative full scale and +0.5.
+        const unsigned char int24[] = {0x00, 0x00, 0x80, 0x00, 0x00, 0x40};
+        audio::readAsioChannel(int24, audio::asioSampleFormat(17), 2, out, 1);
+        QCOMPARE(out[0], -1.f);
+        QCOMPARE(out[1], 0.5f);
+
+        // ASIOSTInt32LSB16: drivers may leave the upper container bits unextended.
+        const unsigned char lsb16[] = {0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0xff, 0xff};
+        audio::readAsioChannel(lsb16, audio::asioSampleFormat(24), 2, out, 1);
+        QCOMPARE(out[0], -1.f);
+        QCOMPARE(out[1], -1.f);
+
+        // ASIOSTInt16MSB.
+        const unsigned char msb16[] = {0x40, 0x00, 0xc0, 0x00};
+        audio::readAsioChannel(msb16, audio::asioSampleFormat(0), 2, out, 1);
+        QCOMPARE(out[0], 0.5f);
+        QCOMPARE(out[1], -0.5f);
+    }
+
+    void asioWriteUsesContainerSizeAndClipsIntegers()
+    {
+        // ASIOSTFloat64LSB writes 8-byte doubles and leaves the following memory untouched.
+        unsigned char float64[24];
+        std::memset(float64, 0xaa, sizeof(float64));
+        const float source[] = {0.25f, -0.75f};
+        audio::writeAsioChannel(float64, audio::asioSampleFormat(20), 2, source, 1);
+        double first = 0, second = 0;
+        std::memcpy(&first, float64, sizeof(double));
+        std::memcpy(&second, float64 + sizeof(double), sizeof(double));
+        QCOMPARE(first, 0.25);
+        QCOMPARE(second, -0.75);
+        for (std::size_t i = 2 * sizeof(double); i < sizeof(float64); ++i)
+            QCOMPARE(float64[i], static_cast<unsigned char>(0xaa));
+
+        // ASIOSTInt32LSB24: clipped to full scale and sign-extended into the 32-bit container.
+        std::int32_t int24[3] = {};
+        const float loud[] = {2.f, -2.f, std::numeric_limits<float>::quiet_NaN()};
+        audio::writeAsioChannel(int24, audio::asioSampleFormat(27), 3, loud, 1);
+        QCOMPARE(int24[0], 0x7fffff);
+        QCOMPARE(int24[1], -0x800000);
+        QCOMPARE(int24[2], 0);
+
+        QVERIFY(!audio::asioSampleFormat(32).supported()); // ASIOSTDSDInt8LSB1
+        QVERIFY(!audio::asioSampleFormat(5).supported());
     }
 
     void wasapiMonotonicConversionChecksExactOverflowBoundary()

@@ -19,6 +19,7 @@
 #define AUDIO_ASIOPLUGIN_H
 
 #include "../plugin.h"
+#include "asiosampleformat.h"
 #include <QVector>
 #include <QThread>
 #include <ginclude.h>
@@ -60,6 +61,7 @@ private:
     bool startDevice(const DeviceInfo::Id &id);
     void stopCurrentDevice();
     void stopAllStreams();
+    void resetDriver();
     DeviceInfo deviceInfo(const DeviceInfo::Id &id) const;
 
     ASIOTime *processBuffers(ASIOTime *params, long doubleBufferIndex, ASIOBool directProcess);
@@ -76,6 +78,7 @@ private:
     QHash<Stream *, std::function<void(const QVector<float> &)>> m_inputCallbacks;
     QVector<ASIOBufferInfo> m_bufferInfo;
     QVector<ASIOChannelInfo> m_currentChannelInfo;
+    QVector<AsioSampleFormat> m_channelFormats;
     QVector<float> m_inputBuffer, m_outputBuffer;
 };
 } // namespace audio

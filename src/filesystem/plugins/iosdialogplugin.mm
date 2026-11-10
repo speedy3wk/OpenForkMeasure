@@ -17,7 +17,7 @@
  */
 #include "iosdialogplugin.h"
 #import <UIKit/UIKit.h>
-#import <MobileCoreServices/MobileCoreServices.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <QQuickWindow>
 #include <QDir>
@@ -63,13 +63,8 @@ void IosDialogPlugin::open(const QQuickWindow *window)
 
 - (instancetype)initWithPluginForOpen:(filesystem::IosDialogPlugin *)dialogPlugin
 {
-    UIDocumentPickerMode importMode = UIDocumentPickerModeImport;
-
-    NSMutableArray <NSString *> *docTypes = [[[NSMutableArray alloc] init] autorelease];
-    [docTypes addObject:(__bridge NSString *)kUTTypeContent];
-    [docTypes addObject:(__bridge NSString *)kUTTypeItem];
-    [docTypes addObject:(__bridge NSString *)kUTTypeData];
-    self = [super initWithDocumentTypes:docTypes inMode:importMode];
+    NSArray<UTType *> *contentTypes = @[UTTypeContent, UTTypeItem, UTTypeData];
+    self = [super initForOpeningContentTypes:contentTypes asCopy:YES];
     if (self) {
         m_dialogPlugin = dialogPlugin;
         self.modalPresentationStyle = UIModalPresentationFormSheet;
@@ -89,7 +84,12 @@ void IosDialogPlugin::open(const QQuickWindow *window)
 - (instancetype)initWithPluginForSave:(filesystem::IosDialogPlugin *)dialogPlugin
 {
     m_tempFile = new QFile(QDir::tempPath() + "/untitled." + dialogPlugin->defaultSuffix());
-    m_tempFile->open(QFile::WriteOnly);
+    if (!m_tempFile->open(QFile::WriteOnly)) {
+        qCritical() << "Document wasn't created" << m_tempFile->errorString();
+        delete m_tempFile;
+        m_tempFile = nullptr;
+        return nullptr;
+    }
     m_tempFile->write("\0", 1);
     m_tempFile->close();
 
@@ -97,10 +97,7 @@ void IosDialogPlugin::open(const QQuickWindow *window)
     QList urls = {url};
     emit dialogPlugin->accepted(urls, {});
     if (QFile::exists(m_tempFile->fileName())) {
-        NSURL *URL = url.toNSURL();
-        UIDocumentPickerMode mode = UIDocumentPickerModeExportToService;
-
-        self = [super initWithURL:URL inMode:mode];
+        self = [super initForExportingURLs:@[url.toNSURL()] asCopy:YES];
     } else {
         qCritical() << "Document wasn't created";
         return nullptr;

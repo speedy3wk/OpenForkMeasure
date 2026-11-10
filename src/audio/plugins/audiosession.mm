@@ -16,18 +16,122 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "audiosession.h"
+#include "../../inputdevice.h"
 #import <AVFoundation/AVFoundation.h>
 
 namespace audio {
 
 bool checkStatus(OSStatus status, QString message = "", std::list<OSStatus> goodStatuses = {noErr});
 
-# define checkCall(foo, returnval, message) \
-    if (!checkStatus(foo, message)) {\
-    return returnval;\
+namespace {
+
+QString errorText(NSError *error)
+{
+    return error ? QString::fromNSString(error.localizedDescription) : QStringLiteral("unknown error");
+}
+
+void inputCallback(void *inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer,
+                   const AudioTimeStamp *, UInt32, const AudioStreamPacketDescription *);
+void outputCallback(void *inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer);
+
+// Single owner of one stream's audio queue; dispose() is idempotent so stop, failed
+// restarts and media-service resets never stop or dispose the same queue twice.
+struct AudioSessionQueue {
+    static constexpr int BufferCount = 3;
+
+    bool create()
+    {
+        const auto status = mode == Plugin::Output ?
+            AudioQueueNewOutput(&format, outputCallback, this, nullptr, nullptr, 0, &queue) :
+            AudioQueueNewInput(&format, inputCallback, this, nullptr, nullptr, 0, &queue);
+        if (!checkStatus(status, mode == Plugin::Output ? "AudioQueueNewOutput" : "AudioQueueNewInput")) {
+            queue = nullptr;
+            return false;
+        }
+        for (int i = 0; i < BufferCount; ++i) {
+            AudioQueueBufferRef buffer = nullptr;
+            if (!checkStatus(AudioQueueAllocateBuffer(queue, bufferSize, &buffer), "AudioQueueAllocateBuffer")) {
+                dispose();
+                return false;
+            }
+            if (mode == Plugin::Output) {
+                buffer->mAudioDataByteSize = bufferSize;
+                outputCallback(this, queue, buffer);
+            } else if (!checkStatus(AudioQueueEnqueueBuffer(queue, buffer, 0, nullptr), "AudioQueueEnqueueBuffer")) {
+                // Input buffers are only handed to the queue; they hold no samples yet.
+                dispose();
+                return false;
+            }
+        }
+        if (!checkStatus(AudioQueueStart(queue, nullptr), "AudioQueueStart")) {
+            dispose();
+            return false;
+        }
+        return true;
+    }
+
+    bool restart()
+    {
+        if (!queue)
+            return false;
+        UInt32 running = 0;
+        UInt32 size = sizeof(running);
+        if (AudioQueueGetProperty(queue, kAudioQueueProperty_IsRunning, &running, &size) != noErr || !running)
+            discontinuity = true;
+        return checkStatus(AudioQueueStart(queue, nullptr), "restart stream");
+    }
+
+    void dispose()
+    {
+        if (!queue)
+            return;
+        AudioQueueStop(queue, true);
+        AudioQueueDispose(queue, true);
+        queue = nullptr;
+    }
+
+    QIODevice *endpoint = nullptr;
+    Plugin::Direction mode = Plugin::Input;
+    AudioStreamBasicDescription format{};
+    UInt32 bufferSize = 0;
+    AudioQueueRef queue = nullptr;
+    // The first packet after an interruption or reset does not continue the previous one.
+    std::atomic<bool> discontinuity{false};
 };
 
-void audioInterruptHandler(void *userData, unsigned int state)
+void outputCallback(void *inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer)
+{
+    auto *state = static_cast<AudioSessionQueue *>(inUserData);
+    std::memset(inBuffer->mAudioData, 0, inBuffer->mAudioDataByteSize);
+    if (state->endpoint && state->endpoint->isReadable())
+        state->endpoint->read(reinterpret_cast<char *>(inBuffer->mAudioData), inBuffer->mAudioDataByteSize);
+    checkStatus(AudioQueueEnqueueBuffer(queue, inBuffer, 0, nullptr), "AudioQueueEnqueueBuffer",
+                {noErr, kAudioQueueErr_EnqueueDuringReset, kAudioQueueErr_DisposalPending});
+}
+
+void inputCallback(void *inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer,
+                   const AudioTimeStamp *, UInt32, const AudioStreamPacketDescription *)
+{
+    auto *state = static_cast<AudioSessionQueue *>(inUserData);
+    auto *endpoint = state->endpoint;
+    if (endpoint && endpoint->isWritable() && inBuffer->mAudioDataByteSize > 0) {
+        const auto *bytes = reinterpret_cast<const char *>(inBuffer->mAudioData);
+        if (auto *input = qobject_cast<InputDevice *>(endpoint)) {
+            InputTiming timing;
+            if (state->discontinuity.exchange(false))
+                timing.flags |= InputTiming::DeviceDiscontinuity;
+            input->writePacket(bytes, inBuffer->mAudioDataByteSize, timing);
+        } else {
+            endpoint->write(bytes, inBuffer->mAudioDataByteSize);
+        }
+    }
+    checkStatus(AudioQueueEnqueueBuffer(queue, inBuffer, 0, nullptr), "AudioQueueEnqueueBuffer",
+                {noErr, kAudioQueueErr_EnqueueDuringReset, kAudioQueueErr_DisposalPending});
+}
+
+} // namespace
+
+void audioInterruptHandler(void *userData, unsigned int state, bool shouldResume)
 {
     auto plugin = reinterpret_cast<AudioSessionPlugin *>(userData);
     switch (state) {
@@ -35,7 +139,7 @@ void audioInterruptHandler(void *userData, unsigned int state)
         plugin->beginIterrupt();
         break;
     case AVAudioSessionInterruptionTypeEnded:
-        plugin->endInterrupt();
+        plugin->endInterrupt(shouldResume);
         break;
     }
 }
@@ -57,111 +161,106 @@ void routeChangedHandler(void *userData)
     }
 }
 
+void mediaServicesResetHandler(void *userData)
+{
+    reinterpret_cast<AudioSessionPlugin *>(userData)->resetMediaServices();
+}
+
 void notificationHandler(CFNotificationCenterRef, void *userData, CFStringRef CFName, const void *,
                          CFDictionaryRef dictionaryRef)
 {
-    auto name = QString::fromCFString(CFName);
+    auto *plugin = reinterpret_cast<AudioSessionPlugin *>(userData);
+    NSString *name = (__bridge NSString *)CFName;
+    std::function<void()> handler;
 
-    if (name == "AVAudioSessionRouteChangeNotification") {
-        routeChangedHandler(userData);
-        return;
-    }
-
-    if (name == "AVAudioSessionInterruptionNotification") {
-        CFNumberRef interruptionTypeRef = NULL;
-        interruptionTypeRef = (CFNumberRef)CFDictionaryGetValue(dictionaryRef, AVAudioSessionInterruptionTypeKey);
-        int interruptionType;
-        if (CFNumberGetValue(interruptionTypeRef, kCFNumberSInt32Type, &interruptionType)) {
-            audioInterruptHandler(userData, interruptionType);
-        } else {
-            audioInterruptHandler(userData, 0);
+    if ([name isEqualToString:AVAudioSessionRouteChangeNotification]) {
+        handler = [plugin]() { routeChangedHandler(plugin); };
+    } else if ([name isEqualToString:AVAudioSessionInterruptionNotification]) {
+        NSDictionary *info = (__bridge NSDictionary *)dictionaryRef;
+        id type = info[AVAudioSessionInterruptionTypeKey];
+        if (![type isKindOfClass:[NSNumber class]]) {
+            qWarning() << "AudioSession interruption without a type";
+            return;
         }
-        return;
+        id options = info[AVAudioSessionInterruptionOptionKey];
+        const bool shouldResume = [options isKindOfClass:[NSNumber class]] &&
+            ([options unsignedIntegerValue] & AVAudioSessionInterruptionOptionShouldResume);
+        const auto interruptionType = static_cast<unsigned int>([type unsignedIntegerValue]);
+        handler = [plugin, interruptionType, shouldResume]() {
+            audioInterruptHandler(plugin, interruptionType, shouldResume);
+        };
+    } else if ([name isEqualToString:AVAudioSessionMediaServicesWereResetNotification]) {
+        handler = [plugin]() { mediaServicesResetHandler(plugin); };
+    } else if ([name isEqualToString:@"UIApplicationDidEnterBackgroundNotification"]) {
+        handler = [plugin]() { backgroundModeHandler(plugin, true); };
+    } else if ([name isEqualToString:@"UIApplicationWillEnterForegroundNotification"]) {
+        handler = [plugin]() { backgroundModeHandler(plugin, false); };
     }
-
-    if (name == "UIApplicationDidEnterBackgroundNotification") {
-        backgroundModeHandler(userData, true);
-        return;
-    }
-
-    if (name == "UIApplicationWillEnterForegroundNotification") {
-        backgroundModeHandler(userData, false);
-        return;
-    }
+    // AVAudioSession may post from a secondary thread; streams are owned by the plugin thread.
+    if (handler)
+        QMetaObject::invokeMethod(plugin, handler, Qt::AutoConnection);
 }
 
 const DeviceInfo::Id AudioSessionPlugin::OUTPUT_DEVICE_ID = "output";
 const DeviceInfo::Id AudioSessionPlugin::INPUT_DEVICE_ID = "input";
 
-AudioSessionPlugin::AudioSessionPlugin() : m_permission(false), m_inInterrupt(false), m_inBackground(false),
-    m_deviceList()
+AudioSessionPlugin::AudioSessionPlugin() : m_permission(std::make_shared<std::atomic<bool>>(false)),
+    m_inInterrupt(false), m_inBackground(false), m_deviceList()
 {
-    [[AVAudioSession sharedInstance] requestRecordPermission: [this] (bool permission) {
-                                        m_permission = permission;
-                                    }];
+    auto permission = m_permission;
+    [AVAudioApplication requestRecordPermissionWithCompletionHandler:^(BOOL granted) {
+        permission->store(granted);
+    }];
 
-    @try {
-        qDebug() << "AudioSession setCategory" <<
-                 [[AVAudioSession sharedInstance]
-                  setCategory: AVAudioSessionCategoryPlayAndRecord
-                  withOptions: AVAudioSessionCategoryOptionMixWithOthers | AVAudioSessionCategoryOptionAllowBluetooth |
-                  AVAudioSessionCategoryOptionAllowBluetoothA2DP | AVAudioSessionCategoryOptionAllowAirPlay
-                  error: nil];
-    }
-    @catch (NSException *exception) {
-        qDebug() << [exception reason];
-        m_error = QString::fromNSString([exception reason]);
-        qDebug() << "ERROR: " << m_error;
-    }
+    configureSession();
 
-    [[AVAudioSession sharedInstance] setActive:true error:nil];
-
-    CFNotificationCenterAddObserver(
-        CFNotificationCenterGetLocalCenter(),
-        this,
-        &notificationHandler,
-        CFSTR("AVAudioSessionRouteChangeNotification"),
-        NULL,
-        CFNotificationSuspensionBehaviorDrop
-    );
-
-    CFNotificationCenterAddObserver(
-        CFNotificationCenterGetLocalCenter(),
-        this,
-        &notificationHandler,
-        CFSTR("AVAudioSessionInterruptionNotification"),
-        NULL,
-        CFNotificationSuspensionBehaviorDeliverImmediately
-    );
-
-    CFNotificationCenterAddObserver(
-        CFNotificationCenterGetLocalCenter(),
-        this,
-        &notificationHandler,
-        CFSTR("UIApplicationDidEnterBackgroundNotification"),
-        NULL,
-        CFNotificationSuspensionBehaviorDeliverImmediately
-    );
-
-    CFNotificationCenterAddObserver(
-        CFNotificationCenterGetLocalCenter(),
-        this,
-        &notificationHandler,
-        CFSTR("UIApplicationWillEnterForegroundNotification"),
-        NULL,
-        CFNotificationSuspensionBehaviorDeliverImmediately
-    );
+    const auto observe = [this](CFStringRef name, CFNotificationSuspensionBehavior behavior) {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetLocalCenter(), this, &notificationHandler,
+                                        name, nullptr, behavior);
+    };
+    observe((__bridge CFStringRef)AVAudioSessionRouteChangeNotification, CFNotificationSuspensionBehaviorDrop);
+    observe((__bridge CFStringRef)AVAudioSessionInterruptionNotification,
+            CFNotificationSuspensionBehaviorDeliverImmediately);
+    observe((__bridge CFStringRef)AVAudioSessionMediaServicesWereResetNotification,
+            CFNotificationSuspensionBehaviorDeliverImmediately);
+    observe(CFSTR("UIApplicationDidEnterBackgroundNotification"), CFNotificationSuspensionBehaviorDeliverImmediately);
+    observe(CFSTR("UIApplicationWillEnterForegroundNotification"), CFNotificationSuspensionBehaviorDeliverImmediately);
 
     connect(this, &Plugin::deviceListChanged, this, [this]() {
         emit restoreStreams(QPrivateSignal{});
     });
-
 }
 
 AudioSessionPlugin::~AudioSessionPlugin()
 {
+    CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetLocalCenter(), this);
     emit stopStreams(QPrivateSignal {});
-    [[AVAudioSession sharedInstance] setActive:false error:nil];
+    [[AVAudioSession sharedInstance] setActive:NO error:nil];
+}
+
+bool AudioSessionPlugin::configureSession()
+{
+    AVAudioSession *session = [AVAudioSession sharedInstance];
+    NSError *error = nil;
+    // Measurement mode minimises system signal processing such as AGC and voice filtering.
+    if (![session setCategory:AVAudioSessionCategoryPlayAndRecord
+                         mode:AVAudioSessionModeMeasurement
+                      options:AVAudioSessionCategoryOptionMixWithOthers |
+                              AVAudioSessionCategoryOptionAllowBluetoothHFP |
+                              AVAudioSessionCategoryOptionAllowBluetoothA2DP |
+                              AVAudioSessionCategoryOptionAllowAirPlay
+                        error:&error]) {
+        m_error = QStringLiteral("Cannot configure the audio session for measurement: ") + errorText(error);
+        qWarning() << m_error;
+        return false;
+    }
+    error = nil;
+    if (![session setActive:YES error:&error]) {
+        m_error = QStringLiteral("Cannot activate the audio session: ") + errorText(error);
+        qWarning() << m_error;
+        return false;
+    }
+    return true;
 }
 
 QString AudioSessionPlugin::name() const
@@ -250,93 +349,41 @@ Format AudioSessionPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::
 Stream *AudioSessionPlugin::open(const DeviceInfo::Id &, const Plugin::Direction &mode, const Format &format,
                                  QIODevice *endpoint)
 {
-    AudioStreamBasicDescription streamFormat;
-    streamFormat.mSampleRate          = format.sampleRate;
-    streamFormat.mFormatID            = kAudioFormatLinearPCM;
-    streamFormat.mFormatFlags         = kAudioFormatFlagIsFloat;
-    streamFormat.mChannelsPerFrame    = format.channelCount;
-    streamFormat.mBitsPerChannel      = 32;
-    streamFormat.mReserved            = 0;
-    streamFormat.mBytesPerFrame       = streamFormat.mChannelsPerFrame * streamFormat.mBitsPerChannel / 8;
-    streamFormat.mFramesPerPacket     = 1;
-    streamFormat.mBytesPerPacket      = streamFormat.mBytesPerFrame;
-    auto bufferSize                   = streamFormat.mChannelsPerFrame * 8192 * sizeof(float);
+    AVAudioSession *session = [AVAudioSession sharedInstance];
+    NSError *error = nil;
+    if (![session setPreferredSampleRate:format.sampleRate error:&error])
+        qWarning() << "AudioSession setPreferredSampleRate" << format.sampleRate << "failed:" << errorText(error);
+    const double sessionRate = session.sampleRate;
+    if (sessionRate != format.sampleRate)
+        qWarning() << "AudioSession runs at" << sessionRate << "Hz; the audio queue converts to" << format.sampleRate;
 
-    AudioQueueRef queue;
-    AudioQueueBufferRef buffers[3];
+    auto state = std::make_shared<AudioSessionQueue>();
+    state->endpoint = endpoint;
+    state->mode = mode;
+    state->format.mSampleRate          = format.sampleRate;
+    state->format.mFormatID            = kAudioFormatLinearPCM;
+    state->format.mFormatFlags         = kAudioFormatFlagIsFloat;
+    state->format.mChannelsPerFrame    = format.channelCount;
+    state->format.mBitsPerChannel      = 32;
+    state->format.mReserved            = 0;
+    state->format.mBytesPerFrame       = state->format.mChannelsPerFrame * state->format.mBitsPerChannel / 8;
+    state->format.mFramesPerPacket     = 1;
+    state->format.mBytesPerPacket      = state->format.mBytesPerFrame;
+    state->bufferSize                  = state->format.mChannelsPerFrame * 8192 * sizeof(float);
 
-    auto outputCallback = [](void *inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer) -> void {
-        auto endpoint = reinterpret_cast<QIODevice *>(inUserData);
-        if (endpoint && endpoint->isReadable())
-        {
-            endpoint->read(reinterpret_cast<char *>(inBuffer->mAudioData), inBuffer->mAudioDataByteSize);
-            checkStatus(AudioQueueEnqueueBuffer(queue, inBuffer, 0, NULL), "AudioQueueEnqueueBuffer", {noErr, kAudioQueueErr_EnqueueDuringReset});
-        }
-    };
-
-    auto inputCallback = [](void *inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer,
-                            const AudioTimeStamp *, UInt32, const AudioStreamPacketDescription *)
-    -> void {
-        auto endpoint = reinterpret_cast<QIODevice *>(inUserData);
-        if (endpoint && endpoint->isWritable())
-        {
-            endpoint->write(reinterpret_cast<char *>(inBuffer->mAudioData), inBuffer->mAudioDataByteSize);
-            checkStatus(AudioQueueEnqueueBuffer(queue, inBuffer, 0, NULL), "AudioQueueEnqueueBuffer", {noErr, kAudioQueueErr_EnqueueDuringReset});
-        }
-    };
-
-    switch (mode) {
-    case Output: {
-        if (endpoint->openMode() == QIODevice::NotOpen) {
-            endpoint->open(QIODevice::ReadOnly);
-        }
-        checkCall(AudioQueueNewOutput(&streamFormat, outputCallback, endpoint, NULL, NULL, 0, &queue),
-                  nullptr,
-                  "AudioQueueNewOutput");
-        break;
-    }
-    case Input:
-        if (endpoint->openMode() == QIODevice::NotOpen) {
-            endpoint->open(QIODevice::WriteOnly);
-        }
-        checkCall(AudioQueueNewInput(&streamFormat, inputCallback, endpoint, NULL, NULL, 0, &queue),
-                  nullptr,
-                  "AudioQueueNewInput");
-        break;
-    }
-
-    for (int i = 0; i < 3; i++) {
-        checkCall(AudioQueueAllocateBuffer(queue, bufferSize, &buffers[i]),
-                  nullptr,
-                  "AudioQueueAllocateBuffer");
-        buffers[i]->mAudioDataByteSize = bufferSize;
-        switch (mode) {
-
-        case Output:
-            outputCallback(endpoint, queue, buffers[i]);
-            break;
-        case Input:
-            inputCallback(endpoint, queue, buffers[i], nullptr, 0, nullptr);
-            break;
-        }
-    }
-
-    [[AVAudioSession sharedInstance] setPreferredSampleRate:format.sampleRate error:nil];
-
-    auto res = AudioQueueStart(queue, NULL);
-    if (!checkStatus(res, "start output")) {
-        AudioQueueDispose(queue, true);
+    if (endpoint->openMode() == QIODevice::NotOpen)
+        endpoint->open(mode == Output ? QIODevice::ReadOnly : QIODevice::WriteOnly);
+    if (!state->create())
         return nullptr;
-    }
 
     auto stream = new Stream(format);
-    stream->setDepth(std::size(buffers));
-    connect(stream, &Stream::closeMe, this, [queue, endpoint, stream]() {
+    stream->setDepth(AudioSessionQueue::BufferCount);
+    connect(stream, &Stream::closeMe, this, [state, endpoint, stream]() {
+        // Stop the queue before its endpoint goes away.
+        state->dispose();
         if (endpoint) {
             endpoint->close();
         }
-        AudioQueueStop(queue, true);
-        AudioQueueDispose(queue, false);
         delete stream;
     }, Qt::DirectConnection);
 
@@ -344,12 +391,17 @@ Stream *AudioSessionPlugin::open(const DeviceInfo::Id &, const Plugin::Direction
         stream->close();
     }, Qt::DirectConnection);
 
-    connect(this, &AudioSessionPlugin::restoreStreams, stream, [queue, stream]() {
-        auto res = AudioQueueStart(queue, NULL);
-        if (!checkStatus(res, "restart stream")) {
-            AudioQueueDispose(queue, true);
+    connect(this, &AudioSessionPlugin::restoreStreams, stream, [state, stream]() {
+        if (!state->restart())
             stream->close();
-        }
+    }, Qt::DirectConnection);
+
+    connect(this, &AudioSessionPlugin::recreateStreams, stream, [state, stream]() {
+        // Queues from before a media-services reset are invalid and must be rebuilt.
+        state->dispose();
+        state->discontinuity = true;
+        if (!state->create())
+            stream->close();
     }, Qt::DirectConnection);
     return stream;
 }
@@ -359,10 +411,31 @@ void AudioSessionPlugin::beginIterrupt()
     m_inInterrupt = true;
 }
 
-void AudioSessionPlugin::endInterrupt()
+void AudioSessionPlugin::endInterrupt(bool shouldResume)
 {
     m_inInterrupt = false;
+    if (!shouldResume) {
+        qWarning() << "AudioSession interruption ended without permission to resume; closing streams";
+        emit stopStreams(QPrivateSignal{});
+        return;
+    }
+    NSError *error = nil;
+    if (![[AVAudioSession sharedInstance] setActive:YES error:&error]) {
+        qWarning() << "Cannot reactivate the audio session after an interruption:" << errorText(error);
+        emit stopStreams(QPrivateSignal{});
+        return;
+    }
     emit restoreStreams(QPrivateSignal{});
+}
+
+void AudioSessionPlugin::resetMediaServices()
+{
+    qWarning() << "AudioSession media services were reset; rebuilding audio queues";
+    if (!configureSession()) {
+        emit stopStreams(QPrivateSignal{});
+        return;
+    }
+    emit recreateStreams(QPrivateSignal{});
 }
 
 bool AudioSessionPlugin::inInterrupt() const
@@ -378,7 +451,9 @@ void AudioSessionPlugin::beginBackground()
 void AudioSessionPlugin::endBackground()
 {
     m_inBackground = false;
-    [[AVAudioSession sharedInstance] setActive:true error:NULL];
+    NSError *error = nil;
+    if (![[AVAudioSession sharedInstance] setActive:YES error:&error])
+        qWarning() << "Cannot reactivate the audio session in the foreground:" << errorText(error);
 }
 
 bool AudioSessionPlugin::inBackground() const

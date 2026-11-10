@@ -16,51 +16,218 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "alsa.h"
+#include "alsainputtiming.h"
+#include "../../inputdevice.h"
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdlib>
 #include <cstring>
-#include <QCoreApplication>
-#define ALSA_BUFFER_SIZE 1024
-#define ALSA_PERIOD_SIZE 64
+#include <limits>
+#include <memory>
+#include <optional>
+#include <vector>
+#include <QThread>
 
-struct pcm_guard {
-    explicit pcm_guard() {};
+namespace audio {
 
-    int open(const char *name, snd_pcm_stream_t stream, int mode)
+namespace {
+
+// Each transfer moves one period; the ring buffer holds several so a late wake-up
+// does not overrun the device.
+constexpr snd_pcm_uframes_t AlsaPeriodFrames = 1024;
+constexpr unsigned int AlsaPeriodsPerBuffer = 4;
+constexpr int AlsaWaitTimeoutMs = 100;
+constexpr std::chrono::seconds AlsaStallTimeout{2};
+// Sound-server PCMs accept almost any channel count; offer stereo unless the PCM restricts it.
+constexpr unsigned int AlsaServerPcmChannels = 2;
+
+struct PcmGuard {
+    ~PcmGuard()
     {
-        return snd_pcm_open(&handle, name, stream, mode);
-    }
-
-    void release()
-    {
-        handle = nullptr;
-    }
-
-    ~pcm_guard()
-    {
-        if (handle) {
+        if (handle)
             snd_pcm_close(handle);
-        }
+    }
+    snd_pcm_t *release()
+    {
+        auto *result = handle;
+        handle = nullptr;
+        return result;
     }
     snd_pcm_t *handle = nullptr;
 };
 
-namespace audio {
-
-bool checkStatus(int errorCode, QString message = "", std::list<int> goodStatuses = {0});
-
-# define checkCall(foo, returnval) \
-    if (!checkStatus(foo, QString::number(__LINE__))) {\
-        return returnval;\
+struct HintString {
+    explicit HintString(char *value) : value(value) {}
+    ~HintString() { free(value); }
+    HintString(const HintString &) = delete;
+    HintString &operator=(const HintString &) = delete;
+    char *value;
 };
 
-# define checkContinue(foo) \
-    if (!checkStatus(foo, QString::number(__LINE__))) {\
-        continue;\
+bool checkStatus(int errorCode, const char *message)
+{
+    if (errorCode >= 0)
+        return true;
+    qCritical() << "ALSA error:" << errorCode << snd_strerror(errorCode) << message;
+    return false;
+}
+
+QStringList channelNames(unsigned int count)
+{
+    QStringList names;
+    names.reserve(int(count));
+    for (unsigned int channel = 1; channel <= count; ++channel)
+        names.push_back(QString::number(channel));
+    return names;
+}
+
+unsigned int probeRate(snd_pcm_t *pcm, snd_pcm_hw_params_t *hw)
+{
+    if (snd_pcm_hw_params_test_rate(pcm, hw, 48000, 0) == 0)
+        return 48000;
+    unsigned int sampleRate = 48000;
+    if (snd_pcm_hw_params_set_rate_near(pcm, hw, &sampleRate, nullptr) < 0)
+        return 0;
+    return sampleRate;
+}
+
+struct AlsaStreamState {
+    snd_pcm_t *handle = nullptr;
+    QIODevice *endpoint = nullptr;
+    Stream *stream = nullptr;
+    QThread *thread = nullptr;
+    Plugin::Direction mode = Plugin::Input;
+    unsigned int channels = 0;
+    unsigned int sampleRate = 0;
+    snd_pcm_uframes_t period = 0;
+    bool timestamps = false;
+    std::vector<float> buffer;
+    std::atomic<bool> stopping{false};
 };
+
+int64_t timespecNs(const snd_htimestamp_t &value)
+{
+    if (value.tv_sec < 0 || value.tv_sec > (std::numeric_limits<int64_t>::max() - value.tv_nsec) / 1000000000)
+        return -1;
+    return int64_t(value.tv_sec) * 1000000000 + value.tv_nsec;
+}
+
+// Returns false when the stream cannot continue; the caller reports the loss.
+bool recoverPcm(AlsaStreamState &state, int error)
+{
+    const auto result = snd_pcm_recover(state.handle, error, 1);
+    if (result < 0) {
+        qWarning() << "ALSA stream lost:" << snd_strerror(error) << "- recovery failed:" << snd_strerror(result);
+        return false;
+    }
+    if (state.mode == Plugin::Input && snd_pcm_state(state.handle) == SND_PCM_STATE_PREPARED) {
+        const auto started = snd_pcm_start(state.handle);
+        if (started < 0) {
+            qWarning() << "ALSA capture restart failed:" << snd_strerror(started);
+            return false;
+        }
+    }
+    return true;
+}
+
+void runPcm(AlsaStreamState &state)
+{
+    const auto frameBytes = qint64(state.channels * sizeof(float));
+    auto *input = state.mode == Plugin::Input ? qobject_cast<InputDevice *>(state.endpoint) : nullptr;
+    std::uint64_t position = 0;
+    bool discontinuity = false;
+    snd_pcm_uframes_t pending = 0, offset = 0;
+    auto lastProgress = std::chrono::steady_clock::now();
+    bool failed = false;
+
+    if (state.mode == Plugin::Input && !checkStatus(snd_pcm_start(state.handle), "snd_pcm_start"))
+        failed = true;
+
+    while (!failed && !state.stopping.load(std::memory_order_acquire)) {
+        const auto ready = snd_pcm_wait(state.handle, AlsaWaitTimeoutMs);
+        if (ready < 0) {
+            failed = !recoverPcm(state, ready);
+            discontinuity = true;
+            continue;
+        }
+        if (ready == 0) {
+            if (std::chrono::steady_clock::now() - lastProgress > AlsaStallTimeout) {
+                qWarning() << "ALSA stream stalled: no audio for" << AlsaStallTimeout.count() << "seconds";
+                failed = true;
+            }
+            continue;
+        }
+
+        snd_pcm_sframes_t frames = 0;
+        if (state.mode == Plugin::Input) {
+            frames = snd_pcm_readi(state.handle, state.buffer.data(), state.period);
+            if (frames > 0) {
+                std::optional<int64_t> timestamp;
+                bool timestampError = false;
+                snd_pcm_uframes_t available = 0;
+                if (state.timestamps) {
+                    snd_htimestamp_t stamp{};
+                    if (snd_pcm_htimestamp(state.handle, &available, &stamp) == 0 && timespecNs(stamp) > 0)
+                        timestamp = timespecNs(stamp);
+                    else
+                        timestampError = true;
+                }
+                const auto *bytes = reinterpret_cast<const char *>(state.buffer.data());
+                const auto size = qint64(frames) * frameBytes;
+                if (input) {
+                    if (input->isWritable())
+                        input->writePacket(bytes, size, alsaInputTiming(position, std::uint64_t(frames), available,
+                                                                        state.sampleRate, timestamp,
+                                                                        timestampError, discontinuity));
+                } else if (state.endpoint->isWritable()) {
+                    state.endpoint->write(bytes, size);
+                }
+                position += std::uint64_t(frames);
+                discontinuity = false;
+            }
+        } else {
+            if (pending == 0) {
+                std::fill(state.buffer.begin(), state.buffer.end(), 0.f);
+                if (state.endpoint->isReadable())
+                    state.endpoint->read(reinterpret_cast<char *>(state.buffer.data()), qint64(state.period) * frameBytes);
+                pending = state.period;
+                offset = 0;
+            }
+            frames = snd_pcm_writei(state.handle, state.buffer.data() + offset * state.channels, pending);
+            if (frames > 0) {
+                offset += snd_pcm_uframes_t(frames);
+                pending -= snd_pcm_uframes_t(frames);
+            }
+        }
+
+        if (frames > 0) {
+            lastProgress = std::chrono::steady_clock::now();
+        } else if (frames < 0 && frames != -EAGAIN) {
+            failed = !recoverPcm(state, int(frames));
+            discontinuity = true;
+        }
+    }
+
+    if (failed && !state.stopping.load(std::memory_order_acquire)) {
+        // Explicit device loss: close through the regular stream path so subscribers see it.
+        QMetaObject::invokeMethod(state.stream, [stream = state.stream]() {
+            stream->close();
+        }, Qt::QueuedConnection);
+    }
+}
+
+} // namespace
 
 AlsaPlugin::AlsaPlugin() : m_list()
 {
     m_default[Direction::Input] = DeviceInfo::Id();
     m_default[Direction::Output] = DeviceInfo::Id();
+}
+
+AlsaPlugin::~AlsaPlugin()
+{
+    emit stopStreams(QPrivateSignal{});
 }
 
 QString AlsaPlugin::name() const
@@ -71,103 +238,138 @@ QString AlsaPlugin::name() const
 DeviceInfo::List AlsaPlugin::getDeviceInfoList() const
 {
     DeviceInfo::List list = {};
-    int cardIndex = -1, deviceIndex = -1;
-    char *cardName = nullptr;
+    QMap<Direction, DeviceInfo::Id> defaults;
     snd_pcm_t *pcm = nullptr;
-    snd_ctl_t *ctl = nullptr;
 
-    while (checkStatus(snd_card_next(&cardIndex), "snd_ctl_open") && (cardIndex > -1 )) {
-        char cardId[127];
+    void **hints = nullptr;
+    if (snd_device_name_hint(-1, "pcm", &hints) == 0) {
+        for (void **hint = hints; *hint; ++hint) {
+            HintString pcmName(snd_device_name_get_hint(*hint, "NAME"));
+            if (!pcmName.value)
+                continue;
+            const QString id = QString::fromLocal8Bit(pcmName.value);
+            if ((id != QLatin1String("default") && id != QLatin1String("pipewire") && id != QLatin1String("pulse")) ||
+                std::any_of(list.cbegin(), list.cend(), [&id](const auto &device) { return device.id() == id; }))
+                continue;
+            HintString direction(snd_device_name_get_hint(*hint, "IOID"));
+            HintString description(snd_device_name_get_hint(*hint, "DESC"));
+
+            DeviceInfo deviceInfo(id, name());
+            const auto label = description.value ?
+                QString::fromLocal8Bit(description.value).section(QLatin1Char('\n'), 0, 0).trimmed() : QString();
+            deviceInfo.setName(label.isEmpty() ? id : label);
+
+            const auto probe = [&](snd_pcm_stream_t stream, Direction mode) {
+                if (direction.value && std::strcmp(direction.value, mode == Input ? "Input" : "Output") != 0)
+                    return;
+                if (snd_pcm_open(&pcm, pcmName.value, stream, SND_PCM_NONBLOCK) != 0)
+                    return;
+                snd_pcm_hw_params_t *hw;
+                snd_pcm_hw_params_alloca(&hw);
+                unsigned int minimum = 0, maximum = 0;
+                if (snd_pcm_hw_params_any(pcm, hw) >= 0 &&
+                    snd_pcm_hw_params_get_channels_min(hw, &minimum) >= 0 &&
+                    snd_pcm_hw_params_get_channels_max(hw, &maximum) >= 0 && maximum > 0) {
+                    const auto channels = std::max(minimum, std::min(AlsaServerPcmChannels, maximum));
+                    if (mode == Input)
+                        deviceInfo.setInputChannels(channelNames(channels));
+                    else
+                        deviceInfo.setOutputChannels(channelNames(channels));
+                    if (const auto rate = probeRate(pcm, hw))
+                        deviceInfo.setDefaultSampleRate(rate);
+                    if (defaults[mode].isNull() || id == QLatin1String("default"))
+                        defaults[mode] = id;
+                }
+                snd_pcm_close(pcm);
+            };
+            probe(SND_PCM_STREAM_CAPTURE, Input);
+            probe(SND_PCM_STREAM_PLAYBACK, Output);
+            if (!deviceInfo.inputChannels().isEmpty() || !deviceInfo.outputChannels().isEmpty())
+                list << deviceInfo;
+        }
+        snd_device_name_free_hint(hints);
+    }
+
+    int cardIndex = -1;
+    while (checkStatus(snd_card_next(&cardIndex), "snd_card_next") && cardIndex > -1) {
+        char cardId[32];
         snprintf(cardId, sizeof(cardId), "hw:%d", cardIndex);
-        checkContinue(snd_card_get_name(cardIndex, &cardName));
-        checkContinue(snd_ctl_open(&ctl, cardId, 0));
+        char *rawCardName = nullptr;
+        if (!checkStatus(snd_card_get_name(cardIndex, &rawCardName), "snd_card_get_name"))
+            continue;
+        HintString cardName(rawCardName);
+        snd_ctl_t *ctl = nullptr;
+        if (!checkStatus(snd_ctl_open(&ctl, cardId, 0), "snd_ctl_open"))
+            continue;
 
-        deviceIndex = -1;
-        while (checkStatus(snd_ctl_pcm_next_device(ctl, &deviceIndex), "snd_ctl_pcm_next_device") && (deviceIndex > -1 )) {
-            char plugId[127], hwId[127];
+        int deviceIndex = -1;
+        while (checkStatus(snd_ctl_pcm_next_device(ctl, &deviceIndex), "snd_ctl_pcm_next_device") && deviceIndex > -1) {
+            char plugId[64], hwId[64];
             snprintf(hwId, sizeof(hwId), "hw:%d,%d", cardIndex, deviceIndex);
             snprintf(plugId, sizeof(plugId), "plughw:%d,%d", cardIndex, deviceIndex);
 
             DeviceInfo deviceInfo(plugId, name());
-            QString deviceName(cardName);
-            deviceName += " #" + QString::number(deviceIndex);
-            deviceInfo.setName(deviceName);
+            deviceInfo.setName(QString::fromLocal8Bit(cardName.value) + " #" + QString::number(deviceIndex));
 
             if (snd_pcm_open(&pcm, plugId, SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) == 0) {
                 snd_pcm_hw_params_t *hw;
                 snd_pcm_hw_params_alloca(&hw);
-                snd_pcm_hw_params_any(pcm, hw);
-                if (snd_pcm_hw_params_test_rate(pcm, hw, 48000, 0) == 0) {
-                    deviceInfo.setDefaultSampleRate(48000);
-                } else {
-                    unsigned int sampleRate = 1;
-                    snd_pcm_hw_params_get_rate(hw, &sampleRate, 0);
-                    deviceInfo.setDefaultSampleRate(sampleRate);
+                if (snd_pcm_hw_params_any(pcm, hw) >= 0) {
+                    if (const auto rate = probeRate(pcm, hw))
+                        deviceInfo.setDefaultSampleRate(rate);
                 }
                 snd_pcm_close(pcm);
             }
 
-            if (snd_pcm_open(&pcm, hwId, SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK) == 0) {
+            const auto probe = [&](snd_pcm_stream_t stream, Direction mode) {
+                if (snd_pcm_open(&pcm, hwId, stream, SND_PCM_NONBLOCK) != 0)
+                    return;
                 snd_pcm_hw_params_t *hw;
                 snd_pcm_hw_params_alloca(&hw);
-                snd_pcm_hw_params_any(pcm, hw);
                 unsigned int channels = 0;
-                snd_pcm_hw_params_get_channels_max(hw, &channels);
-                QStringList channelNames = {};
-                channelNames.reserve(channels);
-                for (unsigned int currentChannel = 1; currentChannel <= channels; ++currentChannel) {
-                    channelNames.push_back(QString::number(currentChannel));
-                }
-                deviceInfo.setInputChannels(channelNames);
-                if (m_default[Direction::Input].isNull()) {
-                    m_default[Direction::Input] = QString(plugId);
+                if (snd_pcm_hw_params_any(pcm, hw) >= 0 && snd_pcm_hw_params_get_channels_max(hw, &channels) >= 0) {
+                    if (mode == Input)
+                        deviceInfo.setInputChannels(channelNames(channels));
+                    else
+                        deviceInfo.setOutputChannels(channelNames(channels));
+                    if (defaults[mode].isNull())
+                        defaults[mode] = QString(plugId);
                 }
                 snd_pcm_close(pcm);
-            }
-
-            if (snd_pcm_open(&pcm, hwId, SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) == 0) {
-                snd_pcm_hw_params_t *hw;
-                snd_pcm_hw_params_alloca(&hw);
-                snd_pcm_hw_params_any(pcm, hw);
-                unsigned int channels = 0;
-                snd_pcm_hw_params_get_channels_max(hw, &channels);
-                QStringList channelNames = {};
-                channelNames.reserve(channels);
-                for (unsigned int currentChannel = 1; currentChannel <= channels; ++currentChannel) {
-                    channelNames.push_back(QString::number(currentChannel));
-                }
-                deviceInfo.setOutputChannels(channelNames);
-                if (m_default[Direction::Output].isNull()) {
-                    m_default[Direction::Output] = QString(plugId);
-                }
-                snd_pcm_close(pcm);
-            }
+            };
+            probe(SND_PCM_STREAM_CAPTURE, Input);
+            probe(SND_PCM_STREAM_PLAYBACK, Output);
 
             list << deviceInfo;
         }
         snd_ctl_close(ctl);
     }
+
+    std::lock_guard<std::mutex> lock(m_listMutex);
     m_list = list;
+    m_default[Input] = defaults.value(Input);
+    m_default[Output] = defaults.value(Output);
     return m_list;
 }
 
 DeviceInfo::Id AlsaPlugin::defaultDeviceId(const Plugin::Direction &mode) const
 {
-    return m_default[mode];
+    std::lock_guard<std::mutex> lock(m_listMutex);
+    return m_default.value(mode);
 }
 
 Format AlsaPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Direction &mode) const
 {
-    auto deviceIt = std::find_if(m_list.cbegin(), m_list.cend(), [&id](auto d) {
+    std::lock_guard<std::mutex> lock(m_listMutex);
+    auto deviceIt = std::find_if(m_list.cbegin(), m_list.cend(), [&id](const auto &d) {
         return d.id() == id;
     });
     if (deviceIt == m_list.cend()) {
         return {1, 0};
     }
-    auto device = *deviceIt;
-    unsigned int count = (mode == Input ? device.inputChannels().count() : device.outputChannels().count());
+    unsigned int count = (mode == Input ? deviceIt->inputChannels().count() : deviceIt->outputChannels().count());
     return {
-        device.defaultSampleRate(),
+        deviceIt->defaultSampleRate(),
         count
     };
 }
@@ -175,231 +377,102 @@ Format AlsaPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Directio
 Stream *AlsaPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mode, const Format &format,
                          QIODevice *endpoint)
 {
-    std::lock_guard<std::mutex> lock(m_deviceListMutex);
-    if (id.isNull()) {
+    if (id.isNull() || format.channelCount == 0 || !endpoint) {
         return nullptr;
     }
 
-    AlsaPCMDevice *device = m_devices[ {mode, id}];
-    if (!device) {
-        device = new AlsaPCMDevice(id, mode, format, m_deviceListMutex);
-        connect (device, &AlsaPCMDevice::closed, this, [this, mode, id, device]() {
-            //mutex is locked here by device
-            m_devices[ {mode, id}] = nullptr;
-            device->deleteLater();
-            m_deviceListMutex.unlock();
-        }, Qt::DirectConnection);
-
-        m_devices[ {mode, id}] = device;
-    }
-    if (!device->start()) {
+    const auto direction = (mode == Plugin::Input ? SND_PCM_STREAM_CAPTURE : SND_PCM_STREAM_PLAYBACK);
+    PcmGuard pcm;
+    if (!checkStatus(snd_pcm_open(&pcm.handle, id.toLocal8Bit().constData(), direction, SND_PCM_NONBLOCK),
+                     "snd_pcm_open")) {
         return nullptr;
     }
-    device->setKeepAlive();
 
-    auto stream = new Stream(device->format());
+    unsigned int sampleRate = format.sampleRate;
+    snd_pcm_uframes_t periodSize = AlsaPeriodFrames;
+    snd_pcm_uframes_t bufferSize = AlsaPeriodFrames * AlsaPeriodsPerBuffer;
+    snd_pcm_hw_params_t *hw;
+    snd_pcm_hw_params_alloca(&hw);
+    if (!checkStatus(snd_pcm_hw_params_any(pcm.handle, hw), "snd_pcm_hw_params_any") ||
+        !checkStatus(snd_pcm_hw_params_set_rate_resample(pcm.handle, hw, 1), "set_rate_resample") ||
+        !checkStatus(snd_pcm_hw_params_set_access(pcm.handle, hw, SND_PCM_ACCESS_RW_INTERLEAVED), "set_access") ||
+        !checkStatus(snd_pcm_hw_params_set_format(pcm.handle, hw, SND_PCM_FORMAT_FLOAT_LE), "set_format") ||
+        !checkStatus(snd_pcm_hw_params_set_channels(pcm.handle, hw, format.channelCount), "set_channels") ||
+        !checkStatus(snd_pcm_hw_params_set_rate_near(pcm.handle, hw, &sampleRate, nullptr), "set_rate_near") ||
+        !checkStatus(snd_pcm_hw_params_set_period_size_near(pcm.handle, hw, &periodSize, nullptr), "set_period_size") ||
+        !checkStatus(snd_pcm_hw_params_set_buffer_size_near(pcm.handle, hw, &bufferSize), "set_buffer_size") ||
+        !checkStatus(snd_pcm_hw_params(pcm.handle, hw), "snd_pcm_hw_params") ||
+        !checkStatus(snd_pcm_hw_params_get_period_size(hw, &periodSize, nullptr), "get_period_size") ||
+        !checkStatus(snd_pcm_hw_params_get_buffer_size(hw, &bufferSize), "get_buffer_size")) {
+        return nullptr;
+    }
+    if (periodSize == 0 || periodSize > MaximumInputFramesPerPacket) {
+        qCritical() << "ALSA device" << id << "chose an unsupported period of" << periodSize << "frames";
+        return nullptr;
+    }
+
+    snd_pcm_sw_params_t *sw;
+    snd_pcm_sw_params_alloca(&sw);
+    if (!checkStatus(snd_pcm_sw_params_current(pcm.handle, sw), "sw_params_current") ||
+        !checkStatus(snd_pcm_sw_params_set_avail_min(pcm.handle, sw, periodSize), "set_avail_min") ||
+        // Capture is started explicitly; playback starts once the ring buffer is full.
+        !checkStatus(snd_pcm_sw_params_set_start_threshold(pcm.handle, sw,
+                     mode == Input ? bufferSize * 2 : bufferSize), "set_start_threshold")) {
+        return nullptr;
+    }
+    bool timestamps = mode == Input &&
+        snd_pcm_sw_params_set_tstamp_mode(pcm.handle, sw, SND_PCM_TSTAMP_ENABLE) == 0;
+    if (timestamps && snd_pcm_sw_params_set_tstamp_type(pcm.handle, sw, SND_PCM_TSTAMP_TYPE_MONOTONIC) != 0) {
+        snd_pcm_sw_params_set_tstamp_mode(pcm.handle, sw, SND_PCM_TSTAMP_NONE);
+        timestamps = false;
+    }
+    if (!checkStatus(snd_pcm_sw_params(pcm.handle, sw), "snd_pcm_sw_params")) {
+        return nullptr;
+    }
+
+    auto state = std::make_shared<AlsaStreamState>();
+    state->endpoint = endpoint;
+    state->mode = mode;
+    state->channels = format.channelCount;
+    state->sampleRate = sampleRate;
+    state->period = periodSize;
+    state->timestamps = timestamps;
+    state->buffer.resize(std::size_t(periodSize) * format.channelCount);
+
+    Format streamFormat;
+    streamFormat.sampleRate = sampleRate;
+    streamFormat.channelCount = format.channelCount;
+    auto *stream = new Stream(streamFormat);
+    state->stream = stream;
     if (endpoint->openMode() == QIODevice::NotOpen)
         endpoint->open(mode == Input ? QIODevice::WriteOnly : QIODevice::ReadOnly);
-    connect(stream, &Stream::closeMe, device, [endpoint, stream, device]() {
-        if (QThread::currentThread() == device->thread())
-            device->removeCallback(stream);
-        else
-            QMetaObject::invokeMethod(device, "removeCallback", Qt::BlockingQueuedConnection, Q_ARG(Stream *, stream));
+
+    state->thread = QThread::create([state]() {
+        runPcm(*state);
+    });
+    state->thread->setObjectName("ALSA " + id);
+    state->handle = pcm.release();
+
+    connect(stream, &Stream::closeMe, this, [state, endpoint, stream]() {
+        state->stopping.store(true, std::memory_order_release);
+        if (state->thread) {
+            state->thread->wait();
+            delete state->thread;
+            state->thread = nullptr;
+        }
+        if (state->handle) {
+            snd_pcm_drop(state->handle);
+            snd_pcm_close(state->handle);
+            state->handle = nullptr;
+        }
         if (endpoint->isOpen())
             endpoint->close();
         stream->deleteLater();
     }, Qt::DirectConnection);
+    connect(this, &AlsaPlugin::stopStreams, stream, &Stream::close, Qt::DirectConnection);
 
-    AlsaPCMDevice::Callback endpointCallback;
-    switch (mode) {
-    case Input:
-        endpointCallback = [endpoint](float * buffer, size_t size) {
-            if (endpoint->isWritable()) {
-                endpoint->write(reinterpret_cast<char *>(buffer), size * sizeof(float));
-            }
-        };
-        break;
-    case Output:
-        endpointCallback = [endpoint](float * buffer, size_t size) {
-            if (endpoint->isReadable()) {
-                endpoint->read(reinterpret_cast<char *>(buffer), size * sizeof(float));
-            }
-        };
-        break;
-    }
-
-    QMetaObject::invokeMethod(device, "addCallback", Qt::QueuedConnection,
-                              Q_ARG(Stream *, stream),
-                              Q_ARG(audio::AlsaPCMDevice::Callback, endpointCallback));
-
-    while (!device->active()) {
-        usleep(10'000);
-    }
+    state->thread->start(QThread::TimeCriticalPriority);
     return stream;
-}
-
-bool checkStatus(int errorCode, QString message, std::list<int> goodCodes)
-{
-    if (std::find(goodCodes.begin(), goodCodes.end(), errorCode) != goodCodes.end()) {
-        return true;
-    }
-    qCritical() << "ALSA error: " << errorCode << snd_strerror(errorCode) << message;
-    return false;
-}
-
-AlsaPCMDevice::AlsaPCMDevice(const DeviceInfo::Id &id, const Plugin::Direction &mode,
-                             const Format &format, std::mutex &mutex) : QObject(), m_thread(nullptr), m_callbacks(),
-    m_buffer(), m_id(id), m_mode(mode), m_format(format), m_mutex(mutex), m_keepAlive(false), m_threadActive(false)
-{
-    m_buffer.resize(ALSA_BUFFER_SIZE * format.channelCount);
-}
-
-AlsaPCMDevice::~AlsaPCMDevice()
-{
-    if (m_thread->isRunning()) {
-        m_thread->quit();
-        m_thread->wait();
-    }
-}
-
-void AlsaPCMDevice::setKeepAlive()
-{
-    m_keepAlive = true;
-}
-
-bool AlsaPCMDevice::start()
-{
-    if (m_handle) {
-        return true;
-    }
-    auto streamFormat = m_format;
-    unsigned int sr = m_format.sampleRate;
-    pcm_guard pcm;
-    snd_pcm_hw_params_t *hw;
-    snd_pcm_stream_t direction = (m_mode == Plugin::Input ? SND_PCM_STREAM_CAPTURE : SND_PCM_STREAM_PLAYBACK);
-    snd_pcm_hw_params_alloca(&hw);
-    checkCall(pcm.open(m_id.toLocal8Bit().data(), direction, 0), false);
-
-    checkCall(snd_pcm_hw_params_any(pcm.handle, hw), false);
-    checkCall(snd_pcm_hw_params_set_rate_resample(pcm.handle, hw, 1), false);
-    checkCall(snd_pcm_hw_params_set_access(pcm.handle, hw, SND_PCM_ACCESS_RW_INTERLEAVED), false);
-    checkCall(snd_pcm_hw_params_set_format(pcm.handle, hw, SND_PCM_FORMAT_FLOAT_LE), false);
-    checkCall(snd_pcm_hw_params_set_channels(pcm.handle, hw, streamFormat.channelCount), false);
-    checkCall(snd_pcm_hw_params_set_rate_near(pcm.handle, hw, &sr, 0), false);
-
-    snd_pcm_uframes_t bufferSize = ALSA_BUFFER_SIZE;
-    snd_pcm_uframes_t periodSize = ALSA_PERIOD_SIZE;
-    checkCall(snd_pcm_hw_params_set_buffer_size_near(pcm.handle, hw, &bufferSize), false);
-    checkCall(snd_pcm_hw_params_set_period_size_near(pcm.handle, hw, &periodSize, 0), false);
-
-    checkCall(snd_pcm_hw_params_get_buffer_size(hw, &bufferSize), false);
-    checkCall(snd_pcm_hw_params_get_period_size(hw, &periodSize, 0), false);
-
-    checkCall(snd_pcm_hw_params(pcm.handle, hw), false);
-
-    streamFormat.sampleRate = sr;
-    snd_pcm_sw_params_t *sw;
-    snd_pcm_sw_params_alloca(&sw);
-    checkCall(snd_pcm_sw_params_current(pcm.handle, sw), false);
-    checkCall(snd_pcm_sw_params_set_avail_min(pcm.handle, sw, periodSize), false);
-    checkCall(snd_pcm_sw_params_set_start_threshold(pcm.handle, sw, periodSize), false);
-    checkCall(snd_pcm_sw_params(pcm.handle, sw), false);
-
-    m_format = streamFormat;
-    m_thread = QThread::create(
-    [handle = pcm.handle, samples = m_buffer.data(), this]() {
-        while (true) {
-            snd_pcm_sframes_t frameCount = 0;
-            if (m_mode == Plugin::Input) {
-                frameCount = snd_pcm_readi(handle, samples, ALSA_BUFFER_SIZE);
-            } else {
-                std::fill(m_buffer.begin(), m_buffer.end(), 0.f);
-            }
-            for (auto &callback : m_callbacks) {
-                callback(m_buffer.data(), m_buffer.size());
-            }
-            if (m_mode == Plugin::Output) {
-                frameCount = snd_pcm_writei(handle, samples, ALSA_BUFFER_SIZE);
-            }
-            if (frameCount < 0) {
-                switch (-frameCount) {
-                case EPIPE:
-                    snd_pcm_prepare(handle);
-                    break;
-                case ESTRPIPE:
-                    while (snd_pcm_resume(handle) == -EAGAIN) {
-                        sleep(1);
-                        if (snd_pcm_prepare(handle) < 0) {
-                            qCritical("can't resume");
-                            break;
-                        }
-                    }
-                }
-            }
-            QCoreApplication::processEvents();
-            if (m_callbacks.empty()) {
-                m_mutex.lock();
-                if (m_keepAlive) {
-                    QCoreApplication::processEvents();
-                } else {
-                    m_threadActive = false;
-                    break;
-                }
-                m_mutex.unlock();
-            }
-            m_threadActive = true;
-            m_keepAlive = false;
-        }
-    });
-
-    if (!m_thread) {
-        return false;
-    }
-    connect(m_thread, &QThread::finished, this, [this]() {
-        stop();
-    });
-    m_handle = pcm.handle;
-    pcm.release();
-
-    moveToThread(m_thread);
-    m_thread->start(QThread::TimeCriticalPriority);
-
-    return true;
-}
-
-void AlsaPCMDevice::stop()
-{
-    if (m_handle) {
-        snd_pcm_drain(m_handle);
-        snd_pcm_close(m_handle);
-        m_handle = nullptr;
-        emit closed();
-    }
-}
-
-Format AlsaPCMDevice::format() const
-{
-    return m_format;
-}
-
-bool AlsaPCMDevice::active() const
-{
-    return m_threadActive;
-}
-
-void AlsaPCMDevice::addCallback(Stream *stream, Callback callback)
-{
-    m_callbacks[stream] = callback;
-}
-
-void AlsaPCMDevice::removeCallback(Stream *stream)
-{
-    for (auto it = m_callbacks.begin(); it != m_callbacks.end();) {
-        if (it.key() == stream) {
-            it = m_callbacks.erase(it);
-            return;
-        }
-    }
 }
 
 } // namespace audio
