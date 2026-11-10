@@ -14,8 +14,8 @@ This inventory distinguishes active functionality from work in progress.
 The Measurements workflow combines jobs, measurement points, preparation,
 live recording, history, reports and local event review. Opt-in event audio,
 verification, playback, annotations and selected-clip export use the same
-recording and archive owners. Hardware and measurement qualification remain
-separate from the synthetic software tests.
+recording and archive owners. The tests verify the software's processing;
+qualifying a user's measurement chain is outside the project scope.
 
 ### Capability ownership and disposition
 
@@ -155,8 +155,8 @@ API is shared infrastructure, not permission to hijack generator settings.
   before guided sound checks. Never change measurement gain or generator
   settings. The current backend permits CoreAudio and WASAPI output; other
   output backends are blocked, and WASAPI refuses a mismatched opened sample
-  rate rather than resampling. Hardware/output isolation remains a validation
-  requirement.
+  rate rather than resampling. Physical output isolation is the operator's
+  responsibility, confirmed explicitly before playback.
 - Optional categories plus free text are timestamped, human-authored operator
   assessments, separate from measurements and audio. No automatic attribution
   or claim that applause, a shout or the PA has been proven responsible.

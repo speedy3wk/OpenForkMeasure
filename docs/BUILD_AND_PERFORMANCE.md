@@ -141,30 +141,24 @@ env -u OPENFORKMEASURE_TEST_AUDIO_DEVICE -u OPENFORKMEASURE_TEST_SCREENSHOTS \
 /usr/bin/time -l build-cmake/tests/tst_workerinput boundedConcurrentRecording
 ```
 
-### Pre-release qualification TODO
+### Pre-release software verification TODO
 
-These checks are separate from the completed Measurement modernization and the
-synthetic baselines above. Record the equipment, operating conditions, expected
-tolerances, results and failures. The existing software tests do not establish
-an IEC instrument class or legal acceptance.
+OpenForkMeasure verifies its own processing, not the user's measurement chain.
+Microphone, interface and calibrator vary per user; they are recorded in the
+report, and the in-app limits note states that instruments and regulatory
+compliance are not certified. Hardware qualification is therefore out of scope.
+The remaining checks cover behavior of this software that the synthetic suites
+do not yet exercise; none of them needs specific measurement hardware.
 
-- [ ] Check real microphone, interface and calibrator combinations against an
-  independent reference. Compare levels, Leq and peaks with matching weighting,
-  averaging, calibration and correction settings.
-- [ ] In a safe setup, verify that the explicitly selected playback output is
-  physically routed to headphones, not the PA or measurement input. Device
-  names alone do not prove isolation.
-- [ ] Run multi-hour capture and event-clip I/O with real devices at relevant
-  supported sample rates and up to the four-session/eight-point limit. Check
-  missed frames, numerical results and resource bounds.
-- [ ] Exercise slow and full test storage, device disconnects and recovery;
-  verify that failures and incomplete recordings remain visible.
-- [ ] Test the affected Linux and Windows audio backends with real devices,
-  including explicit rejection of unsupported input/output combinations.
-- [ ] Decide which measurement-standard or instrument-class claims, if any,
-  are intended. Validate the complete measurement chain against the applicable
-  requirements and arrange independent assessment where required before making
-  such claims.
+- [ ] Run the changed Linux and Windows audio input/output backends (for
+  example in CI or with a virtual/loopback device). Verify capture, explicit
+  rejection of unsupported formats and mismatched output rates.
+- [ ] Run a multi-hour real-time capture with event audio up to the
+  four-session/eight-point limit. Verify no missed frames, unchanged numerical
+  results and bounded CPU/memory use.
+- [ ] Record onto a genuinely slow and a genuinely full filesystem (for example
+  a throttled or size-limited RAM disk). Verify explicit failure states and that
+  completed level evidence is retained.
 
 The synthetic budget and queue tests do not establish physical filesystem
 behavior. Protect the existing bounded queues (32 blocks, at most 4096 frames
