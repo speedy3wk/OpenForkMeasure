@@ -2819,6 +2819,22 @@ private slots:
         const auto comparison = sealed.value("profileAssessment").toMap();
         QVERIFY2(comparison.value("status").toString() == (audience ? "not-assessable" : "under-limit"),
                  qPrintable(QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(comparison)).toJson())));
+        QVERIFY(root->setProperty("page", "history"));
+        QTRY_VERIFY(find("historyTimeRange") && find("historyTimeRange")->property("visible").toBool());
+        auto *historyRange = find("historyTimeRange");
+        QVERIFY(historyRange->setProperty("currentIndex", 2));
+        QTRY_COMPARE(historyRange->property("currentText").toString(), QString("Whole recording"));
+        auto *rangeText = qvariant_cast<QObject *>(historyRange->property("contentItem"));
+        QVERIFY(rangeText);
+        const auto textWidth = QFontMetricsF(historyRange->property("font").value<QFont>())
+                                   .horizontalAdvance(historyRange->property("currentText").toString());
+        QTRY_VERIFY_WITH_TIMEOUT(
+            rangeText->property("width").toDouble() - rangeText->property("leftPadding").toDouble() -
+                rangeText->property("rightPadding").toDouble() >= textWidth, 5000);
+        if (!screenshotDirectory.isEmpty()) {
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("history-range-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+        }
         QVERIFY(root->setProperty("page", "preparation"));
         if (audience) {
             QCOMPARE(comparison.value("status"), finalProfileAssessment.value("status"));
@@ -2828,6 +2844,40 @@ private slots:
             QVERIFY(summary.contains("Assessment unavailable"));
             QVERIFY(!summary.contains("clock30mA"));
             QVERIFY(!summary.contains(sessionPointId));
+
+            const QVariantMap windowRule{{"metric", "clock30mA"}, {"status", "not-assessable"},
+                {"reason", "The 30-minute window is not complete yet."},
+                {"window", QVariantMap{{"complete", false}}}};
+            const QVariantMap recordedAssessment{{"status", "not-assessable"},
+                {"points", QVariantList{QVariantMap{
+                    {"reason", "Nonzero, invalid or unknown clippedSamples; evidence is not assessable."},
+                    {"rules", QVariantList{windowRule}}}}}};
+            auto recordedPoint = QVariantMap{{"inputComplete", true}, {"clippedSamples", "2350"},
+                {"invalidSamples", "0"}, {"missingSamples", "0"}};
+            const auto detailFor = [&](const QVariantMap &assessment, const QVariantMap &evidence) {
+                QVariant detail;
+                if (!QMetaObject::invokeMethod(find("measurementSessions"), "assessmentDetail",
+                        Q_RETURN_ARG(QVariant, detail), Q_ARG(QVariant, QVariant(assessment)),
+                        Q_ARG(QVariant, QVariant(evidence))))
+                    return QString();
+                return detail.toString();
+            };
+            const auto detail = detailFor(recordedAssessment, {{"points", QVariantList{recordedPoint}}});
+            QVERIFY(detail.contains("clipped", Qt::CaseInsensitive));
+            QVERIFY(detail.contains("30-minute"));
+            QVERIFY(detail.contains("calibrat", Qt::CaseInsensitive));
+            QVERIFY(!detail.contains("clippedSamples"));
+            recordedPoint["invalidSamples"] = "2";
+            const auto incompleteDetail = detailFor(recordedAssessment, {{"points", QVariantList{recordedPoint}}});
+            QVERIFY(incompleteDetail.contains("invalid", Qt::CaseInsensitive));
+            recordedPoint["clippedSamples"] = "0";
+            recordedPoint["invalidSamples"] = "0";
+            const QVariantMap shortAssessment{{"status", "not-assessable"},
+                {"points", QVariantList{QVariantMap{{"rules", QVariantList{windowRule}}}}}};
+            const auto shortDetail = detailFor(shortAssessment, {{"points", QVariantList{recordedPoint}}});
+            QVERIFY(shortDetail.contains("30-minute window"));
+            QVERIFY(shortDetail.contains("Next: record"));
+            QVERIFY(!shortDetail.contains("gain", Qt::CaseInsensitive));
         }
         QCOMPARE(workspace.sessions().first().toMap().value("profileAssessment").toMap(), comparison);
         QVERIFY(!sealed.value("manifestSha256").toString().isEmpty());
@@ -2857,8 +2907,17 @@ private slots:
         QVERIFY(!find("externalPreCheck")->property("enabled").toBool());
         QVERIFY(find("externalPostCheck")->property("enabled").toBool());
         QVERIFY(find("capturedPostCheck")->property("enabled").toBool());
+        workspace.clearError();
+        QVERIFY(flickable->setProperty("contentY", 60));
+        QCOMPARE(flickable->property("contentY").toDouble(), 60.0);
         QVERIFY(QMetaObject::invokeMethod(find("capturedPostCheck"), "clicked"));
         QCOMPARE(find("capturedCheckDialog")->property("phase").toString(), "post");
+        QTRY_COMPARE(flickable->property("contentY").toDouble(), 0.0);
+        if (!screenshotDirectory.isEmpty()) {
+            QTest::qWait(150);
+            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
+                QString("post-check-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+        }
         QVERIFY(QMetaObject::invokeMethod(find("startAcousticCheck"), "clicked"));
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
         QTRY_COMPARE_WITH_TIMEOUT(worker.recording().value("state").toString(), QString("stopped"), 12000);

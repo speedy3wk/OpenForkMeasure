@@ -23,7 +23,7 @@ ColumnLayout {
         Layout.fillHeight: true
         Layout.preferredHeight: contentHeight
         contentWidth: availableWidth
-        contentHeight: body.implicitHeight + 28
+        contentHeight: body.implicitHeight + 40
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ColumnLayout {

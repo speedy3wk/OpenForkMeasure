@@ -457,6 +457,10 @@ Design.Pane {
                     text: dashboard.history ? qsTr("Recorded levels") : qsTr("Level history")
                     Design.ComboBox {
                         id: windowChoice
+                        objectName: "historyTimeRange"
+                        implicitContentWidthPolicy: ComboBox.WidestText
+                        implicitWidth: Math.max(140, implicitContentWidth + leftPadding + rightPadding +
+                            (contentItem ? contentItem.leftPadding + contentItem.rightPadding : 0))
                         model: [{text: qsTr("5 min"), value: 5}, {text: qsTr("30 min"), value: 30},
                             {text: dashboard.history ? qsTr("Whole recording") : qsTr("Everything"),
                              value: Math.max(1, Math.ceil(dashboard.timelineEnd / 60))}]

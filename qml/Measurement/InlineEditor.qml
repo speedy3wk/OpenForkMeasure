@@ -23,6 +23,7 @@ Design.Frame {
     function open() {
         expanded = true;
         opened();
+        layout.scrollToTop();
     }
     function close() {
         if (!busy) {

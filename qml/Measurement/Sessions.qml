@@ -87,10 +87,31 @@ Item {
         }
     }
     // Reason and next step for an unavailable assessment.
-    function assessmentDetail(assessment) {
+    function assessmentDetail(assessment, recordingEvidence) {
         if (!assessment || assessment.status !== "not-assessable")
             return "";
         const points = assessment.points || [];
+        const recordedPoints = (recordingEvidence || {}).points || [];
+        const clipped = points.some(function(point) { return point.lowerBound === true; }) ||
+            recordedPoints.some(function(point) { return Number(point.clippedSamples) > 0; });
+        const incompleteWindow = points.some(function(point) {
+            return (point.rules || []).some(function(rule) {
+                return (rule.metric === "clock30mA" || rule.metric === "clock30mC") &&
+                    rule.window && rule.window.complete === false;
+            });
+        });
+        if (clipped) {
+            const details = [qsTr("The input clipped; compliance cannot be confirmed.")];
+            if (recordedPoints.some(function(point) {
+                    return point.inputComplete === false || Number(point.missingSamples) > 0 ||
+                        Number(point.invalidSamples) > 0;
+                }))
+                details.push(qsTr("Some input data is missing or invalid."));
+            if (incompleteWindow)
+                details.push(qsTr("The current 30-minute interval is incomplete."));
+            details.push(qsTr("Next: reduce the input gain, calibrate again and repeat the measurement."));
+            return details.join(" ");
+        }
         let reason = "";
         for (const point of points) {
             reason = reason || point.reason || "";
@@ -98,10 +119,8 @@ Item {
                 reason = reason || (rule.status === "not-assessable" ? rule.reason || "" : "");
         }
         reason = reason || assessment.reason || qsTr("Some required values are unavailable.");
-        const clipped = points.some(function(point) { return point.lowerBound === true; });
-        const window = reason.indexOf("30-minute window is not complete") >= 0;
-        const next = clipped ? qsTr("Next: reduce the input gain, calibrate again and repeat the measurement.") :
-            window ? qsTr("Next: record a complete clock-aligned 30-minute window to assess this limit.") :
+        const next = reason.indexOf("30-minute window is not complete") >= 0 ?
+            qsTr("Next: record a complete clock-aligned 30-minute window to assess this limit.") :
             qsTr("Next: check the input and measurement chain, then record again.");
         return reason + " " + next;
     }
@@ -251,7 +270,8 @@ Item {
                                 wrapMode: Text.WordWrap
                                 visible: sessionFrame.recorded && text.length > 0
                                 color: Design.Theme.secondary
-                                text: sessionFrame.recorded ? pane.assessmentDetail(sessionFrame.modelData.profileAssessment) : ""
+                                text: sessionFrame.recorded ? pane.assessmentDetail(
+                                    sessionFrame.modelData.profileAssessment, sessionFrame.modelData.recordingEvidence) : ""
                             }
                         }
                         Design.Button {
