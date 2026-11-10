@@ -26,7 +26,6 @@ MenuItem {
     property color checkedColor : Material.primaryColor;
 
     Rectangle {
-        id: coloredRect
         x: text ? (control.mirrored ? control.width - width - control.rightPadding : control.leftPadding) : control.leftPadding + (control.availableWidth - width) / 2
         y: control.topPadding + (control.availableHeight - height) / 2
         z: 2

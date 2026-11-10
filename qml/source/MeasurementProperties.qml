@@ -170,7 +170,6 @@ Item {
             }
 
             Item {
-                id: calibartionGroup
                 width: 140
                 height: controlHeight
 
@@ -244,7 +243,6 @@ Item {
             }
 
             ColorPicker {
-                id: colorPicker
                 width: 32
                 height: 32
 
@@ -260,7 +258,6 @@ Item {
             }
 
             NameField {
-                id:titleField
                 target: dataObject
                 width: 150
                 height: controlHeight
@@ -380,7 +377,6 @@ Item {
             }
 
             DropDown {
-                id: inputFilterSelect
                 model: dataObjectData.inputFilters
                 currentIndex: dataObjectData.inputFilter
                 onCurrentIndexChanged: dataObjectData.inputFilter = currentIndex

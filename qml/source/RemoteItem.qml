@@ -26,7 +26,6 @@ Item {
     id: item
     property var dataModel;
     property var dataModelData : dataModel.data
-    property bool chartable : true;
     property bool highlight : false;
     property string propertiesQml: "qrc:/source/RemoteItemProperties.qml"
     height: 50

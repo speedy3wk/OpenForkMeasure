@@ -26,7 +26,6 @@ Item {
 
     property var dataModel : [];
     property var dataModelData : dataModel.data
-    property bool chartable : true;
     property bool highlight : false;
     property string propertiesQml: "qrc:/source/WindowingProperties.qml"
     height: 50

@@ -13,7 +13,6 @@ Basic.Popup {
     default property alias content: layout.content
     property alias actions: layout.actions
     property alias scrollObjectName: layout.scrollObjectName
-    readonly property bool expanded: visible
     readonly property real maximumHeight: Math.max(120, (parent ? parent.height : 600) - 48)
     function scrollToTop() {
         layout.scrollToTop();

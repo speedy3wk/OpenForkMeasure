@@ -40,7 +40,6 @@ Item {
             Layout.preferredHeight: 40
 
             Design.Switch {
-                id: onoff
                 Layout.alignment: Qt.AlignCenter
 
                 checked: currentGenerator.enabled

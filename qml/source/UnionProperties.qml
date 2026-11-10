@@ -27,7 +27,6 @@ import "qrc:/elements"
 import "../Design" as Design
 
 Item {
-    id: unionProperties
     property var dataObject
     property var dataObjectData : dataObject.data
 
@@ -88,7 +87,6 @@ Item {
             }
 
             ColorPicker {
-                id: colorPicker
                 Layout.preferredWidth: 25
                 Layout.preferredHeight: 25
                 Layout.margins: 0
@@ -105,7 +103,6 @@ Item {
             }
 
             NameField {
-                id:titleField
                 target: dataObject
                 implicitWidth: 120
                 Layout.alignment: Qt.AlignVCenter
@@ -127,7 +124,6 @@ Item {
         ResponsiveFlow {
 
             Repeater {
-                id: repeater
                 model: count.currentValue
 
                 DropDown {

@@ -38,7 +38,6 @@ import "Design" as Design
  */
 Item {
     property Item list : sideList
-    property int colorIndex: 6;
 
     Rectangle {
         anchors.fill: parent
@@ -239,7 +238,6 @@ Item {
                     }
 
                     Image {
-                        id: logoImage
                         source: "qrc:/images/icons/openforkmeasure-80.png"
                         Layout.preferredHeight: 30
                         Layout.preferredWidth: 30

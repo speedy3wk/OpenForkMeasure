@@ -22,7 +22,6 @@ import QtQuick.Controls.Material 2.1
 import "elements"
 
 Item {
-    id: targetTraceProperties
     readonly property int elementWidth: width / (targetTraceModel.size() * 2)
 
     ScrollView {

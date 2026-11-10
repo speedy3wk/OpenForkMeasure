@@ -41,8 +41,6 @@ ApplicationWindow {
     property alias sideMenu: sideMenu
     property string backgroundColor: Design.Theme.background
     property string accentColor: Design.Theme.accent
-    property string foregroundColor: Design.Theme.foreground
-    readonly property bool narrowWindow: width < 1024
     readonly property url homeFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
     property bool layoutPersistenceReady: false
     property var soundLevelWindows: []

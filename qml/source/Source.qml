@@ -23,7 +23,6 @@ import "qrc:/"
 Item {
     id: control
     property var dataModel
-    property bool chartable
     property bool highlight
     property string propertiesQml
     height: 50

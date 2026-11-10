@@ -49,7 +49,6 @@
         <file alias="GeneratorProperties.qml">qml/GeneratorProperties.qml</file>
         <file alias="PropetiesBar.qml">qml/PropetiesBar.qml</file>
         <file alias="PropertiesOpener.qml">qml/PropertiesOpener.qml</file>
-        <file alias="ChartProperties.qml">qml/ChartProperties.qml</file>
         <file alias="source/MeasurementProperties.qml">qml/source/MeasurementProperties.qml</file>
         <file alias="MulticolorCheckBox.qml">qml/MulticolorCheckBox.qml</file>
         <file alias="source/Stored.qml">qml/source/Stored.qml</file>

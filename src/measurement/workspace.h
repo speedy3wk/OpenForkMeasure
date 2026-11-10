@@ -110,7 +110,7 @@ public:
     void setSourceActivityGuard(const SourceActivityGuard &guard);
     using TestSignalReader = std::function<QVariantMap()>;
     void setTestSignalReader(const TestSignalReader &reader);
-    Q_INVOKABLE QVariantMap testSignalSettings() const;
+    QVariantMap testSignalSettings() const;
     Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
                                              bool confirmedUnvalidated, int shortLeqWindowMinutes = 1,
                                              bool eventAudioEnabled = false, qint64 eventAudioBudgetBytes = 1073741824LL);

@@ -7,7 +7,6 @@ Controls.MenuItem {
     property var shortcut
 
     Shortcut {
-        id: shortcutHandler
         enabled: control.enabled
         context: Qt.ApplicationShortcut
         sequences: control.shortcut ? [control.shortcut] : []

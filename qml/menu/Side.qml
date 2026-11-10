@@ -22,7 +22,6 @@ import QtQml.Models 2.15
 
 Drawer {
     id: drawer
-    property bool darkMode: false
 
     width: righttab.width
     height: applicationWindow.height

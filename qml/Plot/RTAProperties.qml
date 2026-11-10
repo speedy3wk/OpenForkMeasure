@@ -221,7 +221,6 @@ Item {
             }
 
             Select {
-                id: selectFilter
                 tooltip: qsTr("show only selected sources")
                 sources: sourceList
                 dataObject: chartProperties.dataObject

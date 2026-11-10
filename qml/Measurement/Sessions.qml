@@ -67,8 +67,6 @@ Item {
             }
         }
     }
-    readonly property color surfaceColor: Design.Theme.surface
-    readonly property color surfaceBorderColor: Design.Theme.border
     readonly property var sessions: measurementWorkspace.sessions.filter(function (session) {
         return pane.job && session.jobId === pane.job.id && session.id === pane.selectedSessionId;
     })
@@ -124,30 +122,6 @@ Item {
         return qsTr("Applied correction · A %1 dB · C %2 dB")
             .arg(levelText(location.correctionADb)).arg(levelText(location.correctionCDb));
     }
-    function assessmentText(result, session) {
-        const audience = result.profile.kind === "audience";
-        let text = qsTr("Profile comparison: %1\n%2").arg(assessmentStatus(result.status)).arg(result.reason || "") +
-            "\n" + (result.scope || "") + "\n" + (result.lex8hScope || "") +
-            "\n" + qsTr("Profile revision: %1\nSource: %2").arg(result.profile.revision).arg(result.profile.source);
-        for (const point of result.points || []) {
-            const prepared = session.points.find(function (p) { return p.id === point.id; });
-            text += "\n\n" + (prepared ? prepared.snapshot.name : point.id) + ": " + assessmentStatus(point.status);
-            if (!audience)
-               text += "\nLAE: " + levelText(point.metrics.laeDb) +
-                   " dB(A)\nLEX,8h: " + levelText(point.metrics.lex8hDb) + " dB(A)";
-            for (const rule of point.rules || []) {
-               text += "\n" + (rule.label || rule.metric) + ": " + levelText(rule.observedDb) +
-                   " / " + rule.limitDb + " " + (rule.unit || "dB") + ": " + assessmentStatus(rule.referenceStatus || rule.status);
-               if (rule.reason)
-                   text += "\n" + rule.reason;
-            }
-            if (point.reason)
-               text += "\n" + point.reason;
-        }
-        if (audience)
-            text += "\n\n" + (result.durationBasis || "");
-        return text;
-    }
     function sessionStateText(state) {
         switch (state) {
         case "preparing": return qsTr("Preparation - not recording");
@@ -193,7 +167,6 @@ Item {
                 Design.Card {
                     verticalPadding: 14
                     RowLayout {
-                        id: summary
                         Layout.fillWidth: true
                         spacing: 16
                         ColumnLayout {
@@ -278,7 +251,6 @@ Item {
                         readonly property bool recorded: sessionFrame?.recorded ?? false
                         verticalPadding: 8
                         ColumnLayout {
-                            id: pointRows
                             Layout.fillWidth: true
                             spacing: 0
                             Design.Label {
@@ -294,7 +266,6 @@ Item {
                                 label: qsTr("Calibration")
                                 value: pane.latestCheck(sessionPoint.modelData, "pre")
                                 Design.Button {
-                                    id: gainAction
                                     objectName: "applyAcousticGain"
                                     text: qsTr("Apply Gain…")
                                     visible: sessionPoint.preparing && !!sessionPoint.gainCheck

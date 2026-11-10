@@ -124,7 +124,6 @@ Item {
                 }
 
                 SelectableSpinBox {
-                    id: airSpeed
                     Layout.alignment: Qt.AlignVCenter
                     implicitWidth: 170
                     value: calculator.speed * 10
@@ -148,7 +147,6 @@ Item {
                 spacing: 0
 
                 SelectableSpinBox {
-                    id: wavelength
                     property int decimals: 1000
                     editable: true
                     stepSize: 10

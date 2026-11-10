@@ -56,7 +56,6 @@ ProgressBar {
               }
 
               Rectangle {
-                  id: peakInd
                   anchors.left: green.left
                   anchors.leftMargin: meter.peakValue * parent.width
                   width: 2

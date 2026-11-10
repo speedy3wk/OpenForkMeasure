@@ -111,7 +111,6 @@ Item {
         spacing: 0
 
         FloatSpinBox {
-            id: zeroPoinntFloatSpinBox
             min: dataObject.xLowLimit
             max: dataObject.xHighLimit
             value: dataObject.zero
@@ -126,7 +125,6 @@ Item {
         }
 
         Select {
-            id: selectFilter
             tooltip: qsTr("show only selected sources")
             sources: sourceList
             dataObject: chartProperties.dataObject

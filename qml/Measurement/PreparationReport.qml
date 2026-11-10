@@ -201,7 +201,6 @@ Sheet {
             }
         },
         Design.Button {
-            id: exportAction
             objectName: "exportPreparationReport"
             visible: !dialog.exportResult
             highlighted: true

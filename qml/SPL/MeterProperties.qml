@@ -26,7 +26,6 @@ import SourceModel 1.0
 import OpenForkMeasure 1.0
 
 Item {
-    id: meterProperties
     property var dataObject
     readonly property int wideWidth: 220
     readonly property int middleWidth: 160

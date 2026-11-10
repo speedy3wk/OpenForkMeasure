@@ -26,5 +26,4 @@ QtObject {
     readonly property color danger: palette.danger
     readonly property color positive: palette.positive
     readonly property int radius: 8
-    readonly property int spacing: 8
 }

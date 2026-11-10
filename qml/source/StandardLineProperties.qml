@@ -68,7 +68,6 @@ Item {
             }
 
             ColorPicker {
-                id: colorPicker
                 Layout.preferredWidth: 25
                 Layout.preferredHeight: 25
                 Layout.margins: 0
@@ -85,7 +84,6 @@ Item {
             }
 
             NameField {
-                id:titleField
                 target: dataObject
                 implicitWidth: 100
                 Layout.alignment: Qt.AlignVCenter

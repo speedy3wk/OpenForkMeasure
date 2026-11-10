@@ -21,7 +21,6 @@ import QtQuick.Controls.Material 2.12
 import "Design" as Design
 
 Item {
-    property alias stack: propertiesStack
     property var currentObject : null
     property var currentQml : null
 
@@ -98,11 +97,5 @@ Item {
 
     function clear() {
         reset();
-    }
-
-    function check() {
-        if (!currentObject) {
-            reset();
-        }
     }
 }

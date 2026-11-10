@@ -38,7 +38,6 @@ Item {
         ResponsiveFlow {
 
             DropDown {
-                id: domainSelect
                 model: ["Time", "Frequency"]
                 currentIndex: dataObjectData.domain
                 ToolTip.visible: hovered

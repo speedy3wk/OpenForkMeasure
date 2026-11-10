@@ -164,7 +164,6 @@ Item {
             }
 
             Design.Button {
-                id: octaveDown
                 width: 128
                 height: controlHeight
                 text: qsTr("Octave Down")
@@ -174,7 +173,6 @@ Item {
             }
 
             Design.Button {
-                id:octaveUp
                 width: 128
                 height: controlHeight
                 text: qsTr("Octave Up")

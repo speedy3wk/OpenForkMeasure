@@ -39,7 +39,6 @@ Sheet {
     }
     readonly property bool connected: !!worker && worker.connectionState === "ready"
     readonly property bool fresh: connected && !!recording && recording.fresh === true && secondsSinceUpdate < 5
-    readonly property bool current: fresh && recording.state === "recording"
     readonly property bool finished: !!recording && (recording.state === "stopped" || recording.state === "incomplete" || recording.state === "failed" || recording.state === "interrupted")
     property var frozenRequest: ({})
     readonly property bool monitoring: !!session && session.state !== "preparing"
@@ -558,7 +557,6 @@ Sheet {
             }
         },
         Design.Button {
-            id: startAction
 
             enabled: !dialog.remoteCommandId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.acceptableInput) && shortLeqWindow.currentIndex >= 0 && shortLeqWindow.currentIndex < dialog.shortLeqChoices.length && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
                 return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;

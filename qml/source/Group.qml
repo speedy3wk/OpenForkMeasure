@@ -26,7 +26,6 @@ Item {
 
     property var dataModel : [];
     property var sharedGroup : dataModel.data
-    property bool chartable : false;
     property bool highlight : false;
     property string propertiesQml: "qrc:/source/GroupProperties.qml"
 
