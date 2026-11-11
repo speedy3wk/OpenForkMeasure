@@ -843,11 +843,7 @@ void Measurement::averaging()
         }
 
         float magnitude = calibratedA / calibratedB;
-#ifdef WIN64
-        if (magnitude / 0.f == magnitude) {
-#else
-        if (std::isnan(magnitude) || std::isinf(magnitude)) {
-#endif
+        if (!std::isfinite(magnitude)) {
             magnitude = 0.f;
         }
 

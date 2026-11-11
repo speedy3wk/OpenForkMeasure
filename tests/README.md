@@ -5,6 +5,9 @@ The current suite freezes existing, standards-independent DSP behavior before th
 Covered behavior:
 
 - Leq constant-level and energetic averaging
+- FIFO float/complex averaging excludes NaN and infinity on insertion and
+  eviction; transfer magnitude and phase recover after a silent reference
+  without resetting the average
 - Z-weighting pass-through
 - A- and C-weighting response points at 48 kHz
 - RMS, peak, and rolling-window metering
@@ -16,6 +19,12 @@ Covered behavior:
   with string and named-role models and real mouse selection after rendering
 
 These checks are regression baselines, not a statement of DIN or IEC certification.
+
+The analysis recovery test runs Off, low-pass and FIFO averaging through the
+existing Measurement with synthetic input. Silence retains the existing zero
+transfer-magnitude fallback; undefined phase samples cannot poison the FIFO
+running sum. These cases do not open native audio devices. The same finite-value
+guards are compiled on every platform, including Windows.
 
 ## Remote integration
 

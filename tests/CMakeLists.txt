@@ -13,6 +13,7 @@ add_test(NAME assessment COMMAND tst_assessment)
 add_executable(tst_math
     tst_math.cpp
     ../src/common/wavfile.cpp
+    ../src/math/averaging.cpp
     ../src/math/biquad.cpp
     ../src/math/calibration.cpp
     ../src/math/integration_tree.cpp

@@ -21,16 +21,21 @@
 template <> void Averaging<Complex>::checkDepth(unsigned int i)
 {
     while (m_data.pat(i)->size() > m_depth) {
-        m_value[i] -= m_data.pat(i)->front();
+        const auto value = m_data.pat(i)->front();
+        if (std::isfinite(value.real) && std::isfinite(value.imag)) {
+            m_value[i] -= value;
+            m_collected[i]--;
+        }
         m_data.pat(i)->pop();
-        m_collected[i]--;
     }
 };
 template<> void Averaging<Complex>::append(unsigned int i, const Complex &value)
 {
     m_data.pat(i)->push(value);
-    m_value[i] += value;
-    m_collected[i]++;
+    if (std::isfinite(value.real) && std::isfinite(value.imag)) {
+        m_value[i] += value;
+        m_collected[i]++;
+    }
     checkDepth(i);
 };
 template <> Complex Averaging<Complex>::value(unsigned int i)
@@ -45,11 +50,7 @@ template <> void Averaging<float>::checkDepth(unsigned int i)
 {
     while (m_data.pat(i)->size() > m_depth) {
         float value = m_data.pat(i)->front();
-#ifdef WIN64
-        if (value / 0.f != value) {
-#else
-        if (!std::isnan(value)) {
-#endif
+        if (std::isfinite(value)) {
             m_value[i] -= value;
             m_collected[i]--;
         }
@@ -59,11 +60,7 @@ template <> void Averaging<float>::checkDepth(unsigned int i)
 template<> void Averaging<float>::append(unsigned int i, const float &value)
 {
     m_data.pat(i)->push(value);
-#ifdef WIN64
-    if (value / 0.f != value) {
-#else
-    if (!std::isnan(value)) {
-#endif
+    if (std::isfinite(value)) {
         m_value[i] += value;
         m_collected[i]++;
     }

@@ -187,6 +187,39 @@ class MeterPlotTest : public QObject
     }
 
 private slots:
+    void analysisRecoversAfterSilentReference_data()
+    {
+        QTest::addColumn<int>("averageType");
+        QTest::newRow("off") << int(Meta::Measurement::Off);
+        QTest::newRow("low-pass") << int(Meta::Measurement::LPF);
+        QTest::newRow("fifo") << int(Meta::Measurement::FIFO);
+    }
+
+    void analysisRecoversAfterSilentReference()
+    {
+        QFETCH(int, averageType);
+        SourceList list(nullptr, false);
+        audio::Stream stream({48000, 2});
+        auto source = autoShotSource(list, stream);
+        source->setAverage(8);
+        source->setAverageType(static_cast<Meta::Measurement::AverageType>(averageType));
+        feedAutoShot(*source, 4, 0.f);
+        for (unsigned i = 0; i < source->frequencyDomainSize(); ++i)
+            QCOMPARE(source->magnitudeRaw(i), 0.f);
+
+        feedAutoShot(*source, 12, 0.1f, 2.f);
+        const unsigned bin = 21;
+        const auto phase = source->phase(bin);
+        QVERIFY(std::isfinite(source->magnitudeRaw(bin)));
+        QVERIFY(source->magnitudeRaw(bin) > 0.f);
+        QVERIFY(std::isfinite(phase.real));
+        QVERIFY(std::isfinite(phase.imag));
+        QVERIFY(phase.real > 0.f);
+        QVERIFY(std::abs(phase.imag) < 1e-5f);
+        if (averageType != Meta::Measurement::LPF)
+            QVERIFY(std::abs(source->magnitudeRaw(bin) - 2.f) < 1e-5f);
+    }
+
     void analysisCalibrationPropertiesWithoutPreparation()
     {
         QTemporaryDir directory;

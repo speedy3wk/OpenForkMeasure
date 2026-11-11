@@ -10,6 +10,7 @@
 #include <limits>
 
 #include "common/wavfile.h"
+#include "math/averaging.h"
 #include "math/leq.h"
 #include "math/calibration.h"
 #include "math/meter.h"
@@ -71,6 +72,10 @@ class MathTest : public QObject
     Q_OBJECT
 
 private slots:
+    void fifoFloatAverageRejectsNonFiniteValues_data();
+    void fifoFloatAverageRejectsNonFiniteValues();
+    void fifoPhaseAverageRejectsNonFiniteValues_data();
+    void fifoPhaseAverageRejectsNonFiniteValues();
     void leqPreservesConstantLevel();
     void leqUsesEnergeticMean();
     void liveLeqStartsWithPartialSampleEnergy();
@@ -129,6 +134,66 @@ private slots:
     void eqProposalRejectsIncoherentData();
     void eqProposalExcludesIncoherentMagnitudeOutliers();
 };
+
+void MathTest::fifoFloatAverageRejectsNonFiniteValues_data()
+{
+    QTest::addColumn<float>("invalid");
+    QTest::newRow("nan") << std::numeric_limits<float>::quiet_NaN();
+    QTest::newRow("positive-infinity") << std::numeric_limits<float>::infinity();
+    QTest::newRow("negative-infinity") << -std::numeric_limits<float>::infinity();
+}
+
+void MathTest::fifoFloatAverageRejectsNonFiniteValues()
+{
+    QFETCH(float, invalid);
+    Averaging<float> average;
+    average.setSize(1);
+    average.setDepth(3);
+    average.append(0, 2.f);
+    average.append(0, invalid);
+    average.append(0, 4.f);
+    QCOMPARE(average.value(0), 3.f);
+    average.append(0, 8.f);
+    QCOMPARE(average.value(0), 6.f);
+    average.append(0, 12.f);
+    QCOMPARE(average.value(0), 8.f);
+    average.append(0, 16.f);
+    QCOMPARE(average.value(0), 12.f);
+}
+
+void MathTest::fifoPhaseAverageRejectsNonFiniteValues_data()
+{
+    QTest::addColumn<float>("real");
+    QTest::addColumn<float>("imag");
+    const auto nan = std::numeric_limits<float>::quiet_NaN();
+    const auto infinity = std::numeric_limits<float>::infinity();
+    QTest::newRow("nan-real") << nan << 0.f;
+    QTest::newRow("nan-imag") << 0.f << nan;
+    QTest::newRow("positive-infinity-real") << infinity << 0.f;
+    QTest::newRow("negative-infinity-real") << -infinity << 0.f;
+    QTest::newRow("positive-infinity-imag") << 0.f << infinity;
+    QTest::newRow("negative-infinity-imag") << 0.f << -infinity;
+}
+
+void MathTest::fifoPhaseAverageRejectsNonFiniteValues()
+{
+    QFETCH(float, real);
+    QFETCH(float, imag);
+    Averaging<Complex> average;
+    average.setSize(1);
+    average.setDepth(3);
+    average.append(0, {1.f, 0.f});
+    average.append(0, {real, imag});
+    average.append(0, {0.f, 1.f});
+    QCOMPARE(average.value(0).real, 0.5f);
+    QCOMPARE(average.value(0).imag, 0.5f);
+    average.append(0, {-1.f, 0.f});
+    QCOMPARE(average.value(0).real, -0.5f);
+    QCOMPARE(average.value(0).imag, 0.5f);
+    average.append(0, {1.f, -1.f});
+    QCOMPARE(average.value(0).real, 0.f);
+    QCOMPARE(average.value(0).imag, 0.f);
+}
 
 void MathTest::leqPreservesConstantLevel()
 {
