@@ -316,6 +316,16 @@ float Stored::magnitude(unsigned int i) const noexcept
     return (inverse() ? -1 : 1) * (::Abstract::Source::magnitude(i) + gain());
 }
 
+float Stored::peakSquared(unsigned int i) const noexcept
+{
+    return ::Abstract::Source::peakSquared(i) * std::pow(10.f, gain() / 10.f);
+}
+
+float Stored::meanSquared(unsigned int i) const noexcept
+{
+    return ::Abstract::Source::meanSquared(i) * std::pow(10.f, gain() / 10.f);
+}
+
 Complex Stored::phase(unsigned int i) const noexcept
 {
     auto alpha = (polarity() ? M_PI : 0) - 2 * M_PI * delay() * frequency(i) / 1000.f;

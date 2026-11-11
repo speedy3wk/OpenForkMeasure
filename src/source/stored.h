@@ -51,6 +51,8 @@ public:
     float module(unsigned int i) const noexcept override;
     float magnitudeRaw(unsigned int i) const noexcept override;
     float magnitude(unsigned int i) const noexcept override;
+    float peakSquared(unsigned int i) const noexcept override;
+    float meanSquared(unsigned int i) const noexcept override;
     Complex phase(unsigned int i) const noexcept override;
     float coherence(unsigned int i) const noexcept override;
 

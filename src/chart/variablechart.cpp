@@ -26,10 +26,13 @@
 #include "phasedelayplot.h"
 #include "spectrogramplot.h"
 #include "crestfactorplot.h"
+#include "pianonotes.h"
 #include "nyquistplot.h"
 #include "levelplot.h"
 #include "src/sourcelist.h"
 #include "source/group.h"
+
+#include <cmath>
 
 using namespace Chart;
 
@@ -181,6 +184,20 @@ void VariableChart::setSettings(Settings *settings) noexcept
         return;
     }
     m_settings = settings;
+    if (m_settings) {
+        bool positionOk = false;
+        bool pitchOk = false;
+        const int position = m_settings->value("keyboardPosition", KeyboardOff).toInt(&positionOk);
+        const double pitch = m_settings->value("referencePitch", 440.0).toDouble(&pitchOk);
+        if (positionOk)
+            setKeyboardPosition(position);
+        else
+            qWarning("Invalid saved piano keyboard position.");
+        if (pitchOk)
+            setReferencePitch(pitch);
+        else
+            qWarning("Invalid saved piano reference pitch.");
+    }
     if (m_plot) {
         m_plot->setSettings(m_settings);
     }
@@ -244,6 +261,49 @@ void VariableChart::persistPlotSettings()
 {
     if (m_plot)
         m_plot->storeSettings();
+}
+
+QString VariableChart::frequencyNote(double frequency, double referencePitch) const
+{
+    return Piano::label(frequency, referencePitch);
+}
+
+int VariableChart::keyboardPosition() const noexcept
+{
+    return m_keyboardPosition;
+}
+
+void VariableChart::setKeyboardPosition(int position)
+{
+    if (position < KeyboardOff || position > KeyboardBelow) {
+        qWarning() << "Invalid piano keyboard position:" << position;
+        return;
+    }
+    if (m_keyboardPosition == position)
+        return;
+    m_keyboardPosition = position;
+    if (m_settings)
+        m_settings->setValue("keyboardPosition", position);
+    emit keyboardPositionChanged(position);
+}
+
+double VariableChart::referencePitch() const noexcept
+{
+    return m_referencePitch;
+}
+
+void VariableChart::setReferencePitch(double frequency)
+{
+    if (!std::isfinite(frequency) || frequency < 1.0 || frequency > 20000.0) {
+        qWarning() << "Piano reference pitch must be between 1 and 20000 Hz:" << frequency;
+        return;
+    }
+    if (m_referencePitch == frequency)
+        return;
+    m_referencePitch = frequency;
+    if (m_settings)
+        m_settings->setValue("referencePitch", frequency);
+    emit referencePitchChanged(frequency);
 }
 
 SourceList *VariableChart::sources() const noexcept

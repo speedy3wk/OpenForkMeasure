@@ -28,6 +28,13 @@ later edits, split sizes, trace selections and numeric meter sources survive
 without overwriting the selected preset. The tests use isolated settings and
 synthetic data.
 
+Piano-keyboard tests cover equal-tempered note/cents conversion and tuning,
+semitone-bin aggregation, unavailable data, multiple selected traces and group
+visibility, stored-trace gain, chart-type changes, and settings/preset restoration.
+The opt-in native analysis rendering test also feeds synthetic tones through the
+existing Measurement and can capture light/dark screenshots. No audio device is
+opened.
+
 The analysis recovery test runs Off, low-pass and FIFO averaging through the
 existing Measurement with synthetic input. Silence retains the existing zero
 transfer-magnitude fallback; undefined phase samples cannot poison the FIFO

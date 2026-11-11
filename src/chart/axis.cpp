@@ -126,7 +126,11 @@ float Axis::helperValue() const
 
 void Axis::setHelperValue(float helperValue)
 {
+    const bool changed = m_helperValue != helperValue &&
+        !(std::isnan(m_helperValue) && std::isnan(helperValue));
     m_helperValue = helperValue;
+    if (changed)
+        emit helperValueChanged();
     update();
 }
 

@@ -6,6 +6,7 @@
 #include <thread>
 #include <QScopeGuard>
 #include <QAbstractItemModelTester>
+#include <QFontDatabase>
 #include <QStandardPaths>
 #include <QSurfaceFormat>
 #include <QQmlComponent>
@@ -22,6 +23,8 @@
 #include "chart/seriesesitem.h"
 #include "chart/meterplot.h"
 #include "chart/variablechart.h"
+#include "chart/pianokeyboard.h"
+#include "chart/pianonotes.h"
 #include "chart/viewlayout.h"
 #include "chart/phaseplot.h"
 #include "chart/impulseplot.h"
@@ -1608,6 +1611,12 @@ private slots:
     void initTestCase()
     {
         QCoreApplication::setOrganizationName("OpenForkMeasureTests");
+        if (qEnvironmentVariableIsSet("OPENFORKMEASURE_TEST_ANALYSIS_GPU")) {
+            for (const auto *font : {":/fonts/osm.ttf", ":/fonts/Roboto/Regular.ttf",
+                                     ":/fonts/Roboto/Bold.ttf", ":/fonts/Roboto/BoldItalic.ttf",
+                                     ":/fonts/Roboto/Italic.ttf"})
+                QVERIFY(QFontDatabase::addApplicationFont(QString::fromLatin1(font)) >= 0);
+        }
         const auto restartName = qEnvironmentVariable("OPENFORKMEASURE_RESTART_TEST_NAME");
         QCoreApplication::setApplicationName(restartName.isEmpty()
             ? "ChartTests-" + QUuid::createUuid().toString(QUuid::WithoutBraces) : restartName);
@@ -1628,6 +1637,7 @@ private slots:
         qmlRegisterType<SourceModel>("SourceModel", 1, 0, "SourceModel");
         qmlRegisterUncreatableType<SourceList>("SourceModel", 1, 0, "SourceList", "Fixture only");
         qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");
+        qmlRegisterType<Chart::PianoKeyboard>("OpenForkMeasure", 1, 0, "PianoKeyboard");
         qmlRegisterType<Chart::ViewLayout>("OpenForkMeasure", 1, 0, "AnalysisViewLayout");
         qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
         qmlRegisterType<Measurement>("Measurement", 1, 0, "Measurement");
@@ -1646,6 +1656,167 @@ private slots:
         qmlRegisterType<MeterTableModel>("OpenForkMeasureModule", 1, 0, "MeterTableModel");
         qmlRegisterType<FilterSource>("OpenForkMeasureModule", 1, 0, "FilterSource");
         qmlRegisterType<Windowing>("OpenForkMeasureModule", 1, 0, "Windowing");
+    }
+
+    void pianoNotesAndSpectralBands()
+    {
+        using namespace Chart::Piano;
+        const auto a4 = pitch(440, 440);
+        QVERIFY(a4);
+        QCOMPARE(name(a4->note), QString("A4"));
+        QVERIFY(std::abs(a4->cents) < 0.001);
+        QCOMPARE(name(pitch(261.625565, 440)->note), QString("C4"));
+        QCOMPARE(name(pitch(155.563492, 440)->note), QString("D#3"));
+        QCOMPARE(name(pitch(442, 442)->note), QString("A4"));
+        QVERIFY(std::abs(pitch(442, 442)->cents) < 0.001);
+        QCOMPARE(name(-1), QString("B-2"));
+        QVERIFY(!pitch(0, 440));
+        QVERIFY(!pitch(std::numeric_limits<double>::quiet_NaN(), 440));
+        QVERIFY(!pitch(440, 0));
+        const auto below = pitch(440 * std::exp2(49.9 / 1200), 440);
+        const auto above = pitch(440 * std::exp2(50.1 / 1200), 440);
+        QVERIFY(below && above);
+        QCOMPARE(name(below->note), QString("A4"));
+        QCOMPARE(name(above->note), QString("A#4"));
+        QVERIFY(below->cents > 49 && above->cents < -49);
+
+        MeterSource source;
+        const auto bin = [](float frequency, float mean, float peak) {
+            Abstract::Data::FTData value;
+            value.frequency = frequency;
+            value.meanSquared = mean;
+            value.peakSquared = peak;
+            return value;
+        };
+        source.setFrequencyDomainData({
+            bin(0, 0, 0),
+            bin(220, 0, 0),
+            bin(440, 0.04f, 0.16f),
+            bin(445, 0.09f, 0.36f),
+            bin(466.16f, 0.25f, 0.64f),
+            bin(493.88f, std::numeric_limits<float>::quiet_NaN(), 0.81f),
+            bin(523.25f, 0.5f, 0)
+        });
+        const auto bands = collect(source, 440, 57, 73);
+        QVERIFY(bands.validFrequencyAxis);
+        const auto &silent = bands.values.at(57 - bands.firstNote);
+        QVERIFY(silent.bins && silent.meanAvailable && silent.peakAvailable);
+        QCOMPARE(silent.meanSquared, 0.0);
+        const auto &a = bands.values.at(69 - bands.firstNote);
+        QCOMPARE(a.bins, 2u);
+        QVERIFY(a.meanAvailable && a.peakAvailable);
+        QVERIFY(std::abs(a.meanSquared - 0.13) < 1e-6);
+        QVERIFY(std::abs(a.peakSquared - 0.36) < 1e-6);
+        const auto &b = bands.values.at(71 - bands.firstNote);
+        QVERIFY(!b.meanAvailable && b.peakAvailable);
+        const auto &c = bands.values.at(72 - bands.firstNote);
+        QVERIFY(c.meanAvailable && !c.peakAvailable);
+        QCOMPARE(bands.values.at(73 - bands.firstNote).bins, 0u);
+
+        source.setFrequencyDomainData({bin(std::numeric_limits<float>::quiet_NaN(), 1, 1)});
+        QVERIFY(!collect(source, 440, 69, 70).validFrequencyAxis);
+    }
+
+    void pianoKeyboardTracksVisibleSources()
+    {
+        QQuickItem root;
+        root.setSize(QSizeF(1000, 500));
+        Chart::VariableChart chart(&root);
+        chart.setSize(root.size());
+        chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+        SourceList sources(nullptr, false);
+        const auto makeSource = [](const QString &name, const QColor &color, float mean, float peak) {
+            auto source = std::make_shared<MeterSource>();
+            source->setName(name);
+            source->setColor(color);
+            Abstract::Data::FTData bin;
+            bin.frequency = 440;
+            bin.meanSquared = mean;
+            bin.peakSquared = peak;
+            source->setFrequencyDomainData({bin});
+            return source;
+        };
+        auto first = makeSource("First", Qt::red, 0.1f, 0.25f);
+        auto second = makeSource("Second", Qt::cyan, 0.25f, 0.64f);
+        sources.appendItem(Shared::Source(first));
+        auto group = std::dynamic_pointer_cast<Source::Group>(sources.addGroup());
+        QVERIFY(group);
+        group->add(Shared::Source(second));
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({first->uuid().toString(), second->uuid().toString()}));
+
+        Chart::PianoKeyboard keyboard(&root);
+        keyboard.setSize(QSizeF(1000, 64));
+        keyboard.setChart(&chart);
+        const qreal x = chart.plot()->v2x(440);
+        QTRY_VERIFY(keyboard.descriptionAt(x).contains("First: RMS -10.0 dBFS, bin peak -6.0 dBFS"));
+        QTRY_VERIFY(keyboard.descriptionAt(x).contains("Second: RMS -6.0 dBFS, bin peak -1.9 dBFS"));
+
+        QImage image(1000, 64, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        keyboard.paint(&painter);
+        painter.end();
+        int red = 0, cyan = 0;
+        for (int y = 0; y < image.height(); ++y)
+            for (int px = 0; px < image.width(); ++px) {
+                red += image.pixelColor(px, y) == QColor(Qt::red);
+                cyan += image.pixelColor(px, y) == QColor(Qt::cyan);
+            }
+        QVERIFY(red > 0);
+        QVERIFY(cyan > 0);
+
+        auto stored = std::make_shared<Stored>();
+        stored->setName("Stored");
+        stored->setColor(Qt::yellow);
+        Abstract::Data::FTData storedBin;
+        storedBin.frequency = 440;
+        storedBin.meanSquared = 0.1f;
+        storedBin.peakSquared = 0.25f;
+        stored->setFrequencyDomainData({storedBin});
+        stored->setGain(10);
+        stored->setActive(true);
+        sources.appendItem(Shared::Source(stored));
+        QVERIFY(chart.setSelectedSourceIds(
+            {first->uuid().toString(), second->uuid().toString(), stored->uuid().toString()}));
+        QTRY_VERIFY(keyboard.descriptionAt(x).contains("Stored: RMS 0.0 dBFS, bin peak 4.0 dBFS"));
+        stored->setGain(0);
+        QTRY_VERIFY(keyboard.descriptionAt(x).contains("Stored: RMS -10.0 dBFS, bin peak -6.0 dBFS"));
+
+        group->setActive(false);
+        QTRY_VERIFY(!keyboard.descriptionAt(x).contains("Second:"));
+        group->setActive(true);
+        QTRY_VERIFY(keyboard.descriptionAt(x).contains("Second:"));
+        QVERIFY(chart.setSelectedSourceIds({second->uuid().toString()}));
+        QTRY_VERIFY(!keyboard.descriptionAt(x).contains("First:"));
+        QTRY_VERIFY(keyboard.descriptionAt(x).contains("Second:"));
+        second->setActive(false);
+        QTRY_VERIFY(!keyboard.descriptionAt(x).contains("Second:"));
+        second->setActive(true);
+        QTRY_VERIFY(keyboard.descriptionAt(x).contains("Second:"));
+        group->remove(second->uuid(), false);
+        QTRY_VERIFY(!keyboard.descriptionAt(x).contains("Second:"));
+    }
+
+    void pianoSettingsSurviveChartTypeChanges()
+    {
+        Settings settings("piano-settings-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        settings.setValue("type", "Spectrum");
+        Chart::VariableChart chart;
+        chart.setSettings(&settings);
+        chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+        chart.setReferencePitch(442.5);
+        chart.setTypeByString("Magnitude");
+        chart.setTypeByString("Numeric");
+        chart.setTypeByString("Spectrum");
+        QCOMPARE(chart.keyboardPosition(), int(Chart::VariableChart::KeyboardBelow));
+        QCOMPARE(chart.referencePitch(), 442.5);
+        QCOMPARE(chart.frequencyNote(442.5, chart.referencePitch()), QString("A4 +0.0 c"));
+
+        Chart::VariableChart restored;
+        restored.setSettings(&settings);
+        QCOMPARE(restored.keyboardPosition(), int(Chart::VariableChart::KeyboardBelow));
+        QCOMPARE(restored.referencePitch(), 442.5);
     }
 
     void analysisLayoutSplitsMovesAndRestores()
@@ -2422,6 +2593,8 @@ private slots:
             sources->appendItem(Shared::Source(firstSource));
             sources->appendItem(Shared::Source(secondSource));
             firstChart->setTypeByString("Magnitude");
+            firstChart->setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+            firstChart->setReferencePitch(442.5);
             QVERIFY(firstChart->plot()->setProperty("invert", true));
             QVERIFY(firstChart->setSelectedSourceIds({firstSource->uuid().toString()}));
             secondChart->setTypeByString("Spectrogram");
@@ -2476,6 +2649,8 @@ private slots:
             auto *thirdChart = thirdPanel->findChild<Chart::VariableChart *>();
             QVERIFY(firstChart && secondChart && thirdChart);
             QCOMPARE(firstChart->typeString(), QString("Magnitude"));
+            QCOMPARE(firstChart->keyboardPosition(), int(Chart::VariableChart::KeyboardBelow));
+            QCOMPARE(firstChart->referencePitch(), 442.5);
             QCOMPARE(firstChart->plot()->property("invert").toBool(), true);
             QCOMPARE(firstChart->selectedSourceIds(), QStringList({sources->get(0).uuid().toString()}));
             QCOMPARE(secondChart->typeString(), QString("Spectrogram"));
@@ -2537,6 +2712,10 @@ private slots:
             QCOMPARE(layout->chartIds(), ids.mid(0, 2));
             QCOMPARE(settings.groupValues("analysis/charts/" + ids.first())
                          .value("type").toString(), QString("Spectrum"));
+            QCOMPARE(settings.groupValues("analysis/charts/" + ids.first())
+                         .value("keyboardPosition").toInt(), int(Chart::VariableChart::KeyboardOff));
+            QCOMPARE(settings.groupValues("analysis/charts/" + ids.first())
+                         .value("referencePitch").toDouble(), 440.0);
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             auto *presetSplit = window->findChild<QQuickItem *>(
                 "analysisSplit-" + layout->layout().value("id").toString());
@@ -2952,6 +3131,7 @@ private slots:
         settings.setValue("layout/measurements/sidebarWidth", 280);
         Appearance appearance(&settings);
         appearance.setDarkMode(dark);
+        std::unique_ptr<audio::Stream> mockStream;
         auto list = std::make_shared<SourceList>(nullptr, false);
         if (!m_navigationGenerator)
             m_navigationGenerator = std::make_shared<Generator>(nullptr);
@@ -3055,6 +3235,7 @@ private slots:
         auto *firstChart = firstPanel->findChild<Chart::VariableChart *>();
         QVERIFY(firstChart);
         std::shared_ptr<Stored> nativeTrace;
+        std::shared_ptr<Measurement> mockAudio;
         const auto tracePixels = [window](QQuickItem *panel) {
             const auto image = window->grabWindow();
             if (image.isNull())
@@ -3086,13 +3267,146 @@ private slots:
             nativeTrace->setActive(true);
             list->appendItem(Shared::Source(nativeTrace));
             emit nativeTrace->readyRead();
+            mockStream = std::make_unique<audio::Stream>(audio::Format{48000, 2});
+            mockAudio = autoShotSource(*list, *mockStream, Meta::Measurement::FFT14);
+            mockAudio->setName("Synthetic audio");
+            mockAudio->setColor(QColor(0, 200, 255));
+            std::vector<float> samples(4096);
+            const double twoPi = 2 * std::acos(-1.0);
+            for (int block = 0; block < 12; ++block) {
+                for (std::size_t i = 0; i < samples.size() / 2; ++i) {
+                    const double time = double(block * (samples.size() / 2) + i) / 48000;
+                    const float value = float(0.12 * std::sin(twoPi * 220 * time) +
+                                              0.25 * std::sin(twoPi * 440 * time) +
+                                              0.10 * std::sin(twoPi * 659.255 * time) +
+                                              0.05 * std::sin(twoPi * 1000 * time));
+                    samples[i * 2] = value;
+                    samples[i * 2 + 1] = value;
+                }
+                mockAudio->writeData(reinterpret_cast<const char *>(samples.data()),
+                                     qint64(samples.size() * sizeof(float)));
+                mockAudio->transform();
+            }
             QTRY_VERIFY(firstChart->plot()->selected().contains(nativeTrace->uuid()));
+            QTRY_VERIFY(firstChart->plot()->selected().contains(mockAudio->uuid()));
             QTRY_VERIFY_WITH_TIMEOUT(tracePixels(firstPanel) > 40, 10000);
             QVERIFY2(firstChart->plot()->rendererError().isEmpty(),
                      qPrintable(firstChart->plot()->rendererError()));
         }
+        auto *keyboard = firstPanel->findChild<Chart::PianoKeyboard *>("analysisPianoKeyboard");
         auto *chartActions = window->findChild<QQuickItem *>("analysisChartActions-" + firstId);
-        QVERIFY(chartActions);
+        auto *chartMenu = firstPanel->findChild<QObject *>("analysisChartMenu-" + firstId);
+        auto *pianoAction = firstPanel->findChild<QQuickItem *>("analysisPianoSettingsAction-" + firstId);
+        auto *pianoPopup = firstPanel->findChild<QObject *>("analysisPianoSettingsPopup-" + firstId);
+        auto *plotPropertiesBar = window->property("properiesbar").value<QObject *>();
+        QVERIFY(keyboard && chartActions && chartMenu && pianoAction && pianoPopup && plotPropertiesBar);
+        QVERIFY(!keyboard->isVisible());
+        QVERIFY(!plotPropertiesBar->findChild<QObject *>("pianoKeyboardSettings"));
+        const auto clickPianoItem = [window](QQuickItem *item) {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        const std::function<QQuickItem *(QQuickItem *, const QString &)> findVisibleItem =
+            [&](QQuickItem *parent, const QString &name) -> QQuickItem * {
+                if (!parent || !parent->isVisible())
+                    return nullptr;
+                if (parent->objectName() == name)
+                    return parent;
+                for (auto *child : parent->childItems())
+                    if (auto *found = findVisibleItem(child, name))
+                        return found;
+                return nullptr;
+            };
+        clickPianoItem(chartActions);
+        QTRY_VERIFY(pianoAction->isVisible());
+        clickPianoItem(pianoAction);
+        QTRY_VERIFY(pianoPopup->property("opened").toBool());
+        QVERIFY(!window->grabWindow().isNull());
+        auto *keyboardSettings = pianoPopup->findChild<QQuickItem *>("pianoKeyboardSettings");
+        auto *keyboardPosition = pianoPopup->findChild<QQuickItem *>("pianoPosition");
+        QVERIFY(keyboardSettings && keyboardPosition);
+        QTRY_VERIFY(keyboardSettings->isVisible());
+        auto *positionPopup = keyboardPosition->property("popup").value<QObject *>();
+        QVERIFY(positionPopup);
+        clickPianoItem(keyboardPosition);
+        QTRY_VERIFY(positionPopup->property("opened").toBool());
+        QQuickItem *option = nullptr;
+        QTRY_VERIFY((option = findVisibleItem(window->contentItem(), "comboBoxOption-2")));
+        QCOMPARE(option->property("text").toString(), QString("Below"));
+        const auto menuImage = window->grabWindow();
+        QVERIFY(!menuImage.isNull());
+        if (!screenshots.isEmpty())
+            QVERIFY(menuImage.save(QDir(screenshots).filePath(
+                QString("piano-menu-%1.png").arg(dark ? "dark" : "light"))));
+        clickPianoItem(option);
+        QTRY_COMPARE(keyboardPosition->property("currentIndex").toInt(), 2);
+        QTRY_VERIFY(keyboard->isVisible());
+        QTRY_COMPARE(firstChart->keyboardPosition(), int(Chart::VariableChart::KeyboardBelow));
+        QTRY_VERIFY(std::abs(keyboard->y() + keyboard->height() - firstPanel->height()) < 1);
+        auto *tuning = pianoPopup->findChild<QObject *>("pianoTuning");
+        QVERIFY(tuning && tuning->setProperty("value", 442.5));
+        QTRY_COMPARE(firstChart->referencePitch(), 442.5);
+        if (mockAudio) {
+            const auto x = firstChart->plot()->v2x(440);
+            QTRY_VERIFY(keyboard->descriptionAt(x).contains("Synthetic audio: RMS"));
+            QTRY_VERIFY(!keyboard->descriptionAt(x).contains("Synthetic audio: RMS unavailable"));
+        }
+        QVERIFY(QMetaObject::invokeMethod(pianoPopup, "close"));
+        QTest::qWait(100);
+        if (!screenshots.isEmpty())
+            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(
+                QString("piano-below-%1.png").arg(dark ? "dark" : "light"))));
+        clickPianoItem(chartActions);
+        QTRY_VERIFY(pianoAction->isVisible());
+        clickPianoItem(pianoAction);
+        QTRY_VERIFY(pianoPopup->property("opened").toBool());
+        QVERIFY(!window->grabWindow().isNull());
+        clickPianoItem(keyboardPosition);
+        QTRY_VERIFY(positionPopup->property("opened").toBool());
+        QTRY_VERIFY((option = findVisibleItem(window->contentItem(), "comboBoxOption-1")));
+        QVERIFY(!window->grabWindow().isNull());
+        clickPianoItem(option);
+        QTRY_COMPARE(firstChart->keyboardPosition(), int(Chart::VariableChart::KeyboardAbove));
+        QTRY_VERIFY(std::abs(firstChart->y() - (keyboard->y() + keyboard->height())) < 1);
+        QVERIFY(QMetaObject::invokeMethod(pianoPopup, "close"));
+        const auto cursorPoint = firstChart->mapToScene(
+            QPointF(firstChart->plot()->v2x(442.5), firstChart->height() / 2)).toPoint();
+        QTest::mouseMove(window, cursorPoint);
+        auto *cursor = firstPanel->findChild<QObject *>("analysisCursor");
+        QVERIFY(cursor);
+        QTRY_VERIFY(cursor->property("text").toString().contains("A4"));
+        const auto originalCursorText = cursor->property("text").toString();
+        firstChart->setReferencePitch(432);
+        QTRY_VERIFY(cursor->property("text").toString() != originalCursorText);
+        const auto cursorFrequency = firstChart->plot()->x2v(cursor->property("cursorX").toInt());
+        QVERIFY(cursor->property("text").toString().contains(firstChart->frequencyNote(cursorFrequency, 432)));
+        firstChart->setReferencePitch(442.5);
+        QTest::qWait(100);
+        if (!screenshots.isEmpty())
+            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(
+                QString("piano-above-%1.png").arg(dark ? "dark" : "light"))));
+        clickPianoItem(chartActions);
+        QTRY_VERIFY(pianoAction->isVisible());
+        clickPianoItem(pianoAction);
+        QTRY_VERIFY(pianoPopup->property("opened").toBool());
+        firstChart->setTypeByString("Nyquist");
+        QTRY_VERIFY(!keyboard->isVisible());
+        QTRY_VERIFY(!pianoPopup->property("visible").toBool());
+        clickPianoItem(chartActions);
+        QTRY_VERIFY(chartMenu->property("opened").toBool());
+        QVERIFY(!pianoAction->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(chartMenu, "close"));
+        firstChart->setTypeByString("Magnitude");
+        QTRY_VERIFY(keyboard->isVisible());
+        QCOMPARE(firstChart->referencePitch(), 442.5);
+        clickPianoItem(chartActions);
+        QTRY_VERIFY(pianoAction->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(chartMenu, "close"));
+        firstChart->setKeyboardPosition(Chart::VariableChart::KeyboardOff);
+        firstChart->setReferencePitch(440);
+        firstChart->setTypeByString("Spectrum");
+        QTRY_VERIFY(!keyboard->isVisible());
+
         auto *actionsBackground = chartActions->property("background").value<QQuickItem *>();
         QVERIFY(actionsBackground);
         QTest::mouseMove(window, QPoint(window->width() - 20, window->height() - 20));
@@ -3139,6 +3453,7 @@ private slots:
             QVERIFY2(firstChart->plot()->rendererError().isEmpty(),
                      qPrintable(firstChart->plot()->rendererError()));
             list->removeItem(Shared::Source(nativeTrace));
+            list->removeItem(Shared::Source(mockAudio));
         }
 
         firstChart->setTypeByString("Magnitude");

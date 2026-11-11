@@ -35,6 +35,7 @@
 #include "generator.h"
 #include "audio/devicemodel.h"
 #include "chart/variablechart.h"
+#include "chart/pianokeyboard.h"
 #include "chart/viewlayout.h"
 #include "common/settings.h"
 #include "common/appearance.h"
@@ -481,6 +482,7 @@ void RemoteIdentityTest::initTestCase()
     qmlRegisterType<SourceModel>("SourceModel", 1, 0, "SourceModel");
     qmlRegisterUncreatableType<SourceList>("SourceModel", 1, 0, "SourceList", "Fixture only");
     qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");
+    qmlRegisterType<Chart::PianoKeyboard>("OpenForkMeasure", 1, 0, "PianoKeyboard");
     qmlRegisterType<Chart::ViewLayout>("OpenForkMeasure", 1, 0, "AnalysisViewLayout");
     qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
     qmlRegisterType<Measurement>("Measurement", 1, 0, "Measurement");

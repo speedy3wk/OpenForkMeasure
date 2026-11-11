@@ -34,8 +34,13 @@ class VariableChart : public QQuickItem
     Q_PROPERTY(QQuickItem *plot READ plot() NOTIFY typeChanged)
     Q_PROPERTY(SourceList *sources READ sources WRITE setSources NOTIFY sourcesChanged)
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
+    Q_PROPERTY(int keyboardPosition READ keyboardPosition WRITE setKeyboardPosition NOTIFY keyboardPositionChanged)
+    Q_PROPERTY(double referencePitch READ referencePitch WRITE setReferencePitch NOTIFY referencePitchChanged)
 
 public:
+    enum KeyboardPosition { KeyboardOff, KeyboardAbove, KeyboardBelow };
+    Q_ENUM(KeyboardPosition)
+
     VariableChart(QQuickItem *parent = Q_NULLPTR);
     QString typeString() const;
     void setType(const Type &type);
@@ -50,6 +55,12 @@ public:
     Q_INVOKABLE QStringList selectedSourceIds() const;
     Q_INVOKABLE bool setSelectedSourceIds(const QStringList &ids);
     Q_INVOKABLE void persistPlotSettings();
+    Q_INVOKABLE QString frequencyNote(double frequency, double referencePitch) const;
+
+    int keyboardPosition() const noexcept;
+    void setKeyboardPosition(int position);
+    double referencePitch() const noexcept;
+    void setReferencePitch(double frequency);
 
     Plot *plot() const noexcept;
     SourceList *sources() const noexcept;
@@ -66,6 +77,8 @@ signals:
     void settingsChanged();
     void sourcesChanged();
     void darkModeChanged();
+    void keyboardPositionChanged(int);
+    void referencePitchChanged(double);
 
 protected:
     void initType();
@@ -77,6 +90,8 @@ private:
     Settings *m_settings;
     Type m_selected;
     bool m_darkMode;
+    int m_keyboardPosition = KeyboardOff;
+    double m_referencePitch = 440.0;
 
 };
 

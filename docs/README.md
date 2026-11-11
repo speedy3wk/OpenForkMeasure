@@ -198,6 +198,20 @@ averages do not provide an impulse response. Peak and crest information cannot
 be reconstructed from the input traces' separate histories and remains
 unavailable for these averages.
 
+The chart's "..." menu can show a piano keyboard above or below a frequency plot.
+The keyboard follows the logarithmic frequency axis; the cursor shows the
+nearest equal-tempered note and its cent offset. A4 is adjustable per chart
+(440 Hz by default), and these settings are included in view presets.
+In Spectrum, colored strips show every visible active trace: RMS is the sum
+of available FFT-bin mean-square values in each semitone band, and the peak
+marker is the largest stored bin peak in that band. Both use the Spectrum's
+display scale and range. Hover a key for individual values and availability.
+These are spectral indicators, not detected fundamentals, chords, calibrated
+band RMS or time-domain true peaks. The sum is not corrected for window
+equivalent noise bandwidth; LTW bins can overlap. Windowing, FFT resolution and
+partial frequency coverage affect the result. Bands without bins or usable
+source values are marked unavailable rather than treated as silence.
+
 ## Calibration in Analysis
 
 The Measurement properties distinguish three independent settings:

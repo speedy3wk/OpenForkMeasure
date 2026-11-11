@@ -2,6 +2,7 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.3
 import "Design" as Design
+import "elements" as Elements
 
 Item {
     id: panel
@@ -155,6 +156,7 @@ Item {
             }
             Menu {
                 id: chartMenu
+                objectName: "analysisChartMenu-" + panel.chartId
                 y: chartActions.height
                 MenuItem {
                     text: qsTr("Add chart to the right")
@@ -164,6 +166,13 @@ Item {
                     text: qsTr("Add chart below")
                     onTriggered: panel.workspace.splitChart(panel.chartId, "below")
                 }
+                MenuSeparator { visible: view.supportsKeyboard }
+                MenuItem {
+                    objectName: "analysisPianoSettingsAction-" + panel.chartId
+                    text: qsTr("Piano keyboard…")
+                    visible: view.supportsKeyboard
+                    onTriggered: pianoSettingsPopup.open()
+                }
                 MenuSeparator {}
                 MenuItem {
                     text: qsTr("Remove chart")
@@ -171,6 +180,33 @@ Item {
                     onTriggered: panel.workspace.removeChart(panel.chartId)
                 }
             }
+            Popup {
+                id: pianoSettingsPopup
+                objectName: "analysisPianoSettingsPopup-" + panel.chartId
+                x: 0
+                y: chartActions.height
+                width: 260
+                padding: 12
+                focus: true
+                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                background: Rectangle {
+                    radius: Design.Theme.radius
+                    color: Design.Theme.raised
+                    border.color: Design.Theme.border
+                }
+                contentItem: Elements.PianoKeyboardSettings {
+                    objectName: "pianoKeyboardSettings"
+                    chart: panel.variableChart
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: view
+        function onSupportsKeyboardChanged() {
+            if (!view.supportsKeyboard)
+                pianoSettingsPopup.close();
         }
     }
 }

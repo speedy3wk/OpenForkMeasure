@@ -29,6 +29,13 @@ Item {
     property alias type: chart.type
     property alias settings: chart.settings
     property alias variableChart: chart
+    readonly property bool supportsKeyboard: !!chart.plot && chart.plot.xLabel === "Hz"
+    readonly property bool showKeyboard: supportsKeyboard && chart.keyboardPosition !== 0
+    readonly property real keyboardHeaderHeight: showKeyboard && chart.keyboardPosition === 1 ? 36 : 0
+    readonly property real keyboardHeight: showKeyboard
+        ? Math.max(0, Math.min(chart.type === "Spectrum" ? 64 : 40,
+                              height - keyboardHeaderHeight - 90))
+        : 0
 
     function ownsProperties(object) {
         return object && (object === chart.plot || numericGrid.ownsProperties(object));
@@ -37,6 +44,10 @@ Item {
     VariableChart {
         id: chart
         anchors.fill: parent
+        anchors.topMargin: chartview.showKeyboard && chart.keyboardPosition === 1
+                           ? chartview.keyboardHeaderHeight + chartview.keyboardHeight : 0
+        anchors.bottomMargin: chartview.showKeyboard && chart.keyboardPosition === 2
+                              ? chartview.keyboardHeight : 0
         sources: sourceList
         darkMode: applicationAppearance.darkMode
         function applyTheme() {
@@ -145,9 +156,37 @@ Item {
         }
     }
 
+    PianoKeyboard {
+        id: piano
+        objectName: "analysisPianoKeyboard"
+        chart: chartview.variableChart
+        x: 0
+        y: chart.keyboardPosition === 1 ? chartview.keyboardHeaderHeight : chartview.height - height
+        width: chartview.width
+        height: chartview.keyboardHeight
+        visible: chartview.showKeyboard && height > 0
+        Accessible.name: qsTr("Frequency piano keyboard")
+        Accessible.description: qsTr("RMS bands and spectral bin peaks use the visible Spectrum traces")
+
+        MouseArea {
+            id: pianoHover
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.NoButton
+            onPositionChanged: function(mouse) { piano.hoverX = mouse.x; }
+            onExited: piano.hoverX = -1
+        }
+        ToolTip.visible: pianoHover.containsMouse && piano.descriptionAt(pianoHover.mouseX) !== ""
+        ToolTip.delay: 350
+        ToolTip.text: {
+            piano.revision;
+            return piano.descriptionAt(pianoHover.mouseX);
+        }
+    }
+
     MultiPointTouchArea {
         id: touchArea
-        anchors.fill: parent
+        anchors.fill: chart
         mouseEnabled: false
 
         readonly property int gestureNone  : 0;
@@ -331,6 +370,7 @@ Item {
     }
     Label {
         id: cursor
+        objectName: "analysisCursor"
         property int xRight;
         property int xLeft;
         property int yTop;
@@ -338,12 +378,20 @@ Item {
         property int cursorX : 0
         property int cursorY : 0
 
-        text: (chart.plot ? "%1".arg(chart.plot.y2v(cursor.cursorY).toFixed(2)) + chart.plot.yLabel + "\n" +
-              "%1".arg(chart.plot.x2v(cursor.cursorX).toFixed(2)) + chart.plot.xLabel : "");
-        xRight:  cursorX + applicationAppearance.cursorOffset + cursor.fontInfo.pixelSize / 2
-        xLeft:   cursorX - applicationAppearance.cursorOffset - cursor.width - cursor.fontInfo.pixelSize / 2
-        yTop:    cursorY - applicationAppearance.cursorOffset - cursor.height / 2
-        yBottom: cursorY + applicationAppearance.cursorOffset + cursor.height / 2
+        text: {
+            if (!chart.plot)
+                return "";
+            const frequency = chart.plot.x2v(cursor.cursorX);
+            let result = "%1".arg(chart.plot.y2v(cursor.cursorY).toFixed(2)) + chart.plot.yLabel + "\n" +
+                         "%1".arg(frequency.toFixed(2)) + chart.plot.xLabel;
+            if (chartview.showKeyboard && frequency >= chart.plot.xmin && frequency <= chart.plot.xmax)
+                result += "  " + chart.frequencyNote(frequency, chart.referencePitch);
+            return result;
+        }
+        xRight:  chart.x + cursorX + applicationAppearance.cursorOffset + cursor.fontInfo.pixelSize / 2
+        xLeft:   chart.x + cursorX - applicationAppearance.cursorOffset - cursor.width - cursor.fontInfo.pixelSize / 2
+        yTop:    chart.y + cursorY - applicationAppearance.cursorOffset - cursor.height / 2
+        yBottom: chart.y + cursorY + applicationAppearance.cursorOffset + cursor.height / 2
         x: xRight < parent.width  - width  - 50 ? xRight : xLeft
         y: yTop   < 2 * height ? yBottom : yTop + 30 + height / 2 > parent.height ? yTop - height : yTop
         visible: chart.plot && opener.containsMouse
@@ -386,7 +434,7 @@ Item {
     }
     Loader {
         id: helper;
-        anchors.fill: parent
+        anchors.fill: chart
     }
 
     SPL.Grid {

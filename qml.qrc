@@ -82,6 +82,7 @@
         <file alias="Plot/StepProperties.qml">qml/Plot/StepProperties.qml</file>
         <file alias="elements/SelectableSpinBox.qml">qml/elements/SelectableSpinBox.qml</file>
         <file alias="elements/FloatSpinBox.qml">qml/elements/FloatSpinBox.qml</file>
+        <file alias="elements/PianoKeyboardSettings.qml">qml/elements/PianoKeyboardSettings.qml</file>
         <file alias="elements/TitledCombo.qml">qml/elements/TitledCombo.qml</file>
         <file alias="elements/ColorPicker.qml">qml/elements/ColorPicker.qml</file>
         <file alias="elements/NameField.qml">qml/elements/NameField.qml</file>
