@@ -17,7 +17,7 @@
  */
 import QtQuick
 import QtQuick.Controls
-import "../Design" as Design
+import OpenForkMeasure.Design as Design
 
 // Analysis spin fields share the measurement design, sized to the 44 px analysis dropdown rows.
 Design.SpinBox {

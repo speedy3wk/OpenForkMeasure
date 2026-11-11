@@ -1,0 +1,1 @@
+openforkmeasure_add_qml_module(OpenForkMeasurePlot OpenForkMeasure.Plot DEPENDS OpenForkMeasureDesign OpenForkMeasureElements)

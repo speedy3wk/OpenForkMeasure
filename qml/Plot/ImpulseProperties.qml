@@ -15,15 +15,14 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.9
-import QtQuick.Controls 2.2
-import QtQuick.Layouts 1.3
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import QtQuick.Dialogs
 
-import "../elements"
-import SourceModel 1.0
-import OpenForkMeasure 1.0
-import "../Design" as Design
+import OpenForkMeasure.Elements
+import OpenForkMeasure
+import OpenForkMeasure.Design as Design
 
 Item {
     id: chartProperties

@@ -18,6 +18,7 @@
 #ifndef STORED_H
 #define STORED_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QJsonObject>
 #include "abstract/source.h"
 #include "meta/metastored.h"
@@ -25,6 +26,7 @@
 class Stored: public Abstract::Source, public Meta::Stored
 {
     Q_OBJECT
+    QML_ELEMENT
     Q_PROPERTY(QString notes READ notes WRITE setNotes NOTIFY notesChanged)
     Q_PROPERTY(bool polarity READ polarity WRITE setPolarity NOTIFY polarityChanged)
     Q_PROPERTY(bool inverse READ inverse WRITE setInverse NOTIFY inverseChanged)

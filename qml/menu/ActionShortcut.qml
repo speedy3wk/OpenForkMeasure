@@ -1,5 +1,5 @@
 import QtQuick
-import OpenForkMeasureModule
+import OpenForkMeasure
 
 // Keyboard shortcut whose key sequence is configured in the ShortcutRegistry.
 Shortcut {

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
-import "../Design" as Design
+import OpenForkMeasure.Design as Design
 
 // Modal sheet for short forms. Content goes into the scrollable body; actions into `actions`.
 Basic.Popup {

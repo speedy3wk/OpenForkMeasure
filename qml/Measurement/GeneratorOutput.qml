@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import Audio 1.0
-import "elements"
-import "Design" as Design
+import OpenForkMeasure
+import OpenForkMeasure.Elements
+import OpenForkMeasure.Design as Design
 
 // Output device and channels of the local signal generator, shown as optional detail.
 ColumnLayout {

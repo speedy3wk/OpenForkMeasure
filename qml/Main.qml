@@ -15,20 +15,19 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.7
+import QtQuick
 import QtCore
-import QtQuick.Controls 2.15
-import QtQuick.Controls.Material 2.1
-import QtQuick.Layouts 1.1
-import QtQuick.Window 2.2
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import QtQuick.Window
 import QtQuick.Dialogs
-import SourceModel 1.0
-import OpenForkMeasure 1.0
+import OpenForkMeasure
 
-import "menu" as Menu
-import "elements" as Elements
-import "Measurement" as SoundLevel
-import "Design" as Design
+import OpenForkMeasure.Menu as Menu
+import OpenForkMeasure.Elements as Elements
+import OpenForkMeasure.Measurement as SoundLevel
+import OpenForkMeasure.Design as Design
 
 ApplicationWindow {
     id:applicationWindow
@@ -158,7 +157,7 @@ ApplicationWindow {
         id:sideMenu
         interactive: applicationAppearance.showMenuBar ? false : true
     }
-    Menu.AppActions {
+    AppActions {
         id: appActions
     }
     Menu.Top {

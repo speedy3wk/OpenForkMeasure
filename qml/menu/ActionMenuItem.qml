@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import OpenForkMeasureModule
+import OpenForkMeasure
 
 // Native menus (macOS) render the shortcut from the action; this content item shows it elsewhere.
 Controls.MenuItem {

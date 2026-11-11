@@ -1,4 +1,4 @@
-foreach(required MACDEPLOYQT_EXECUTABLE BUNDLE_DIRECTORY BUNDLE_EXECUTABLE QML_DIRECTORY QT_LIBRARY_DIRECTORY)
+foreach(required MACDEPLOYQT_EXECUTABLE BUNDLE_DIRECTORY BUNDLE_EXECUTABLE QML_DIRECTORY QML_IMPORT_DIRECTORY QT_LIBRARY_DIRECTORY)
     if(NOT DEFINED ${required} OR "${${required}}" STREQUAL "")
         message(FATAL_ERROR "${required} is required")
     endif()
@@ -45,6 +45,7 @@ endforeach()
 execute_process(
     COMMAND "${MACDEPLOYQT_EXECUTABLE}" "${BUNDLE_DIRECTORY}"
         "-qmldir=${QML_DIRECTORY}"
+        "-qmlimport=${QML_IMPORT_DIRECTORY}"
         "-libpath=${QT_LIBRARY_DIRECTORY}"
         -always-overwrite -no-codesign
     RESULT_VARIABLE deploy_result

@@ -18,6 +18,7 @@
 #ifndef CHART_METERPLOT_H
 #define CHART_METERPLOT_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QTimer>
 #include "levelobject.h"
 #include "abstract/source.h"
@@ -43,6 +44,7 @@ public:
         LeqRaster = 0x08,
     };
     Q_OBJECT
+    QML_ELEMENT
     Q_ENUM(Type);
 
     Q_PROPERTY(QVariant availableCurves READ getAvailableCurves CONSTANT)

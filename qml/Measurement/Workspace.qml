@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
-import "../Design" as Design
-import "../menu" as Menu
+import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Menu as Menu
 
 ApplicationWindow {
     id: window

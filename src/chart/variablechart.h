@@ -17,6 +17,7 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+#include <QtQml/qqmlregistration.h>
 #include <QtQuick/QQuickItem>
 #include "type.h"
 #include "abstract/source.h"
@@ -29,6 +30,7 @@ namespace Chart {
 class VariableChart : public QQuickItem
 {
     Q_OBJECT
+    QML_ELEMENT
     Q_PROPERTY(QString type READ typeString WRITE setTypeByString NOTIFY typeChanged)
     Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
     Q_PROPERTY(QQuickItem *plot READ plot() NOTIFY typeChanged)

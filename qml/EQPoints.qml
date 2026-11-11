@@ -15,14 +15,14 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.15
-import QtQuick.Controls 2.1
-import QtQuick.Window 2.15
-import QtQuick.Layouts 1.15
-import QtQuick.Controls.Material 2.1
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Window
+import QtQuick.Layouts
+import QtQuick.Controls.Material
 
-import SourceModel 1.0
-import OpenForkMeasure 1.0
+import OpenForkMeasure
+import OpenForkMeasure.Source as SourceUI
 
 Item {
     id: control
@@ -156,7 +156,7 @@ Item {
                     eqpoint.beginDrag = Qt.point(eqpoint.x, eqpoint.y);
                     mouseArea.cursorShape = Qt.ClosedHandCursor
 
-                    applicationWindow.properiesbar.open(filterData, "qrc:/source/FilterProperties.qml");
+                    applicationWindow.properiesbar.open(filterData, filterProperties);
                 }
                 onReleased:{
                     responseTimer.stop()
@@ -201,5 +201,6 @@ Item {
         onEntered: drag.source.caught = true;
         onExited: drag.source.caught = false;
     }
-}
 
+    Component { id: filterProperties; SourceUI.FilterProperties {} }
+}

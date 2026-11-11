@@ -15,9 +15,9 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.15
-import QtQuick.Controls 2.15
-import OpenForkMeasureModule 1.0
+import QtQuick
+import QtQuick.Controls
+import OpenForkMeasure
 
 DropDown {
     id: control

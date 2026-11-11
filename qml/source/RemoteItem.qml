@@ -15,19 +15,19 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.7
-import QtQuick.Controls 2.1
-import QtQuick.Layouts 1.3
-import QtQuick.Controls.Material 2.2
-import "qrc:/"
-import "../Design" as Design
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Controls.Material
+import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Elements
 
 Item {
     id: item
     property var dataModel;
     property var dataModelData : dataModel.data
     property bool highlight : false;
-    property string propertiesQml: "qrc:/source/RemoteItemProperties.qml"
+    property Component propertiesComponent: RemoteItemProperties {}
     height: 50
     width: parent.width
 
@@ -124,9 +124,5 @@ Item {
         ToolTip.text: qsTr("refresh data")
 
         onClicked: dataModelData.refresh();
-    }
-
-    Component.onCompleted: {
-        propertiesQml = "qrc:/source/RemoteItemProperties.qml";
     }
 }

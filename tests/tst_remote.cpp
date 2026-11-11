@@ -480,31 +480,8 @@ void RemoteIdentityTest::initTestCase()
     QCoreApplication::setOrganizationName("OpenForkMeasureTests");
     QCoreApplication::setApplicationName("RemoteTests-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
     QStandardPaths::setTestModeEnabled(true);
-    qmlRegisterType<SourceModel>("SourceModel", 1, 0, "SourceModel");
-    qmlRegisterUncreatableType<SourceList>("SourceModel", 1, 0, "SourceList", "Fixture only");
-    qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");
-    qmlRegisterType<Chart::PianoKeyboard>("OpenForkMeasure", 1, 0, "PianoKeyboard");
-    qmlRegisterType<Chart::ViewLayout>("OpenForkMeasure", 1, 0, "AnalysisViewLayout");
-    qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
-    qmlRegisterType<Measurement>("Measurement", 1, 0, "Measurement");
-    qmlRegisterUncreatableMetaObject(Filter::staticMetaObject, "Measurement", 1, 0, "FilterFrequency", "Enums only");
-    qmlRegisterType<Union>("OpenForkMeasure", 1, 0, "UnionSource");
-    qmlRegisterType<Stored>("Stored", 1, 0, "Stored");
-    qmlRegisterType<StandardLine>("StandardLine", 1, 0, "StandardLine");
-    qmlRegisterUncreatableType<Shared::Source>("OpenForkMeasure", 1, 0, "sourceShared", "Fixture only");
-    qmlRegisterType<Settings>("Settings", 1, 0, "Settings");
-    qmlRegisterType<Appearance>("OpenForkMeasure", 1, 0, "Appearance");
-    qmlRegisterType<Notifier>("OpenForkMeasure", 1, 0, "Notifier");
-    qmlRegisterType<Chart::MeterPlot>("OpenForkMeasure", 1, 0, "MeterPlot");
-    qmlRegisterType<Source::Group>("OpenForkMeasure", 1, 0, "SourceGroup");
-    qmlRegisterType<RecentFilesModel>("OpenForkMeasureModule", 1, 0, "RecentFilesModel");
-    qmlRegisterType<GeneratorChannelModel>("OpenForkMeasureModule", 1, 0, "GeneratorChannelModel");
-    qmlRegisterType<MeterTableModel>("OpenForkMeasureModule", 1, 0, "MeterTableModel");
-    qmlRegisterType<FilterSource>("OpenForkMeasureModule", 1, 0, "FilterSource");
-    qmlRegisterType<Windowing>("OpenForkMeasureModule", 1, 0, "Windowing");
     static ShortcutRegistry shortcutRegistry(nullptr);
     ShortcutRegistry::setInstance(&shortcutRegistry);
-    qmlRegisterSingletonType<ShortcutRegistry>("OpenForkMeasureModule", 1, 0, "ShortcutRegistry", &ShortcutRegistry::create);
 }
 
 void RemoteIdentityTest::cleanupTestCase()
@@ -1016,7 +993,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     engine.rootContext()->setContextProperty("targetTraceModel", TargetTrace::getInstance());
     engine.rootContext()->setContextProperty("notifier", Notifier::getInstance());
     engine.rootContext()->setContextProperty("autoSaver", &autoSaver);
-    QQmlComponent remotePane(&engine, QUrl("qrc:/RemoteProperties.qml"));
+    QQmlComponent remotePane(&engine, "OpenForkMeasure.App", "RemoteProperties");
     QVERIFY2(remotePane.isReady(), qPrintable(remotePane.errorString()));
     std::unique_ptr<QObject> remoteView(remotePane.create());
     QVERIFY2(remoteView, qPrintable(remotePane.errorString()));
@@ -1038,7 +1015,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_COMPARE_WITH_TIMEOUT(firstHost->workspaceSnapshot().value("generator").toMap()
         .value("devices").toList().first().toMap().value("name").toString(), QStringLiteral("Synthetic host output"), 10000);
 
-    QQmlComponent windowComponent(&engine, QUrl("qrc:/Measurement/Workspace.qml"));
+    QQmlComponent windowComponent(&engine, "OpenForkMeasure.Measurement", "Workspace");
     QVERIFY2(windowComponent.isReady(), qPrintable(windowComponent.errorString()));
     std::unique_ptr<QObject> firstWindow(windowComponent.createWithInitialProperties(
         {{"remoteHostContext", QVariant::fromValue(static_cast<QObject *>(firstHost))}, {"remoteSessionId", sessionId}}));
@@ -1074,7 +1051,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
             remoteMeasurement = item;
     }
     QVERIFY(remoteMeasurement);
-    QQmlComponent sourceComponent(&engine, QUrl("qrc:/source/RemoteItemProperties.qml"));
+    QQmlComponent sourceComponent(&engine, "OpenForkMeasure.Source", "RemoteItemProperties");
     QVERIFY2(sourceComponent.isReady(), qPrintable(sourceComponent.errorString()));
     std::unique_ptr<QObject> sourceView(sourceComponent.createWithInitialProperties(
         {{"dataObject", QVariant::fromValue(Shared::Source(remoteMeasurement))}}));
@@ -1326,7 +1303,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_COMPARE_WITH_TIMEOUT(secondHost->workspaceSnapshot().value("sessions").toList().first().toMap().value("id").toString(),
                               sessionId, 10000);
     engine.rootContext()->setContextProperty("applicationAppearance", &appearance);
-    QQmlComponent appComponent(&engine, QUrl("qrc:/main.qml"));
+    QQmlComponent appComponent(&engine, "OpenForkMeasure.App", "Main");
     QVERIFY2(appComponent.isReady(), qPrintable(appComponent.errorString()));
     // The offscreen software renderer cannot render Metal series from the remote sources.
     SourceList analysisSources(nullptr, false);
@@ -1674,7 +1651,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
         engine.rootContext()->setContextProperty("sourceList", clientSources.get());
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        QQmlComponent component(&engine, QUrl("qrc:/Measurement/Workspace.qml"));
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> window(component.createWithInitialProperties(
             {{"remoteHostContext", QVariant::fromValue(static_cast<QObject *>(host))},
@@ -1821,7 +1798,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
         engine.rootContext()->setContextProperty("sourceList", clientSources.get());
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        QQmlComponent component(&engine, QUrl("qrc:/Measurement/Workspace.qml"));
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> window(component.createWithInitialProperties(
             {{"remoteHostContext", QVariant::fromValue(static_cast<QObject *>(host))},
@@ -2152,7 +2129,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        QQmlComponent standalone(&engine, QUrl("qrc:/Measurement/Workspace.qml"));
+        QQmlComponent standalone(&engine, "OpenForkMeasure.Measurement", "Workspace");
         QVERIFY2(standalone.isReady(), qPrintable(standalone.errorString()));
         std::unique_ptr<QObject> historyWindow(standalone.createWithInitialProperties(
             {{"remoteHostContext", QVariant::fromValue(static_cast<QObject *>(host))},
@@ -2170,7 +2147,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(QMetaObject::invokeMethod(openHistory, "clicked"));
         QTRY_COMPARE(historyWindow->property("page").toString(), QString("history"));
         historyWindow.reset();
-        QQmlComponent component(&engine, QUrl("qrc:/main.qml"));
+        QQmlComponent component(&engine, "OpenForkMeasure.App", "Main");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> window(component.create());
         QVERIFY2(window, qPrintable(component.errorString()));

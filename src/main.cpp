@@ -53,7 +53,6 @@
 #include "common/appearance.h"
 #include "common/shortcutregistry.h"
 #include "common/autosaver.h"
-#include "filesystem/dialog.h"
 #include "remote/server.h"
 #include "remote/remoteclient.h"
 #include "chart/meterplot.h"
@@ -425,32 +424,6 @@ int main(int argc, char *argv[])
     server.setSourceList(sourceList);
     server.setMeasurementServices(&measurementWorkspace, &measurementWorker);
 
-    qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
-    qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");
-    qmlRegisterType<Chart::PianoKeyboard>("OpenForkMeasure", 1, 0, "PianoKeyboard");
-    qmlRegisterType<Chart::ViewLayout>("OpenForkMeasure", 1, 0, "AnalysisViewLayout");
-    qmlRegisterUncreatableMetaObject(Filter::staticMetaObject, "Measurement", 1, 0, "FilterFrequency",
-                                     "Error: only enums");
-    qmlRegisterType<Measurement>("Measurement", 1, 0, "Measurement");
-    qmlRegisterType<Union>("OpenForkMeasure", 1, 0, "UnionSource");
-    qmlRegisterType<Stored>("Stored", 1, 0, "Stored");
-    qmlRegisterType<StandardLine>("StandardLine", 1, 0, "StandardLine");
-    qmlRegisterType<SourceModel>("SourceModel", 1, 0, "SourceModel");
-    qmlRegisterUncreatableType<SourceList>("SourceModel", 1, 0, "SourceList",
-                                           QStringLiteral("SourceList should not be created in QML"));
-    qmlRegisterUncreatableType<Shared::Source>("OpenForkMeasure", 1, 0, "sourceShared",
-                                               QStringLiteral("sourceShared should not be created in QML"));
-    qmlRegisterType<Settings>("Settings", 1, 0, "Settings");
-    qmlRegisterType<Appearance>("OpenForkMeasure", 1, 0, "Appearance");
-    qmlRegisterType<Notifier>("OpenForkMeasure", 1, 0, "Notifier");
-    qmlRegisterType<Chart::MeterPlot>("OpenForkMeasure", 1, 0, "MeterPlot");
-    qmlRegisterType<Source::Group>("OpenForkMeasure", 1, 0, "SourceGroup");
-#ifdef Q_OS_IOS
-    //replace for QQuickControls2 FileDialog:
-    qmlRegisterUncreatableMetaObject(filesystem::staticMetaObject, "OpenForkMeasure", 1, 0, "Filesystem",
-                                     "Access to enums & flags only");
-    qmlRegisterType<filesystem::Dialog>("OpenForkMeasure", 1, 0, "FileDialog");
-#endif
     QQmlApplicationEngine engine;
 
     engine.rootContext()->setContextProperty("appVersion", QString(APP_GIT_VERSION));
@@ -468,7 +441,7 @@ int main(int argc, char *argv[])
 
     engine.rootContext()->setContextProperty("remoteServer", &server);
     engine.rootContext()->setContextProperty("remoteClient", &client);
-    engine.load(QUrl(QStringLiteral("qrc:/main.qml")));
+    engine.loadFromModule("OpenForkMeasure.App", "Main");
 
     if (engine.rootObjects().isEmpty())
         return -1;

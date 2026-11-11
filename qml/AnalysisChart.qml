@@ -1,8 +1,8 @@
-import QtQuick 2.15
-import QtQuick.Controls 2.15
-import QtQuick.Layouts 1.3
-import "Design" as Design
-import "elements" as Elements
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Elements as Elements
 
 Item {
     id: panel

@@ -15,15 +15,14 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.7
-import QtQuick.Controls 2.2
-import QtQuick.Layouts 1.13
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import QtQuick.Dialogs
 
-import OpenForkMeasure 1.0
-import SourceModel 1.0
-import "qrc:/elements"
-import "../Design" as Design
+import OpenForkMeasure
+import OpenForkMeasure.Elements
+import OpenForkMeasure.Design as Design
 
 Item {
     property var dataObject

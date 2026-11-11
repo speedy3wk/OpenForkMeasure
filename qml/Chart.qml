@@ -15,14 +15,15 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.12
-import QtQuick.Controls 2.2
-import QtQuick.Controls.Material 2.2
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
 import QtQuick.Effects
-import OpenForkMeasure 1.0
-import "elements"
-import "SPL" as SPL;
-import "Design" as Design
+import OpenForkMeasure
+import OpenForkMeasure.Elements
+import OpenForkMeasure.Plot as Plot
+import OpenForkMeasure.Spl as SPL
+import OpenForkMeasure.Design as Design
 
 Item {
     id: chartview
@@ -105,52 +106,51 @@ Item {
                 case "Magnitude":
                     let selectedSource = sourceList.selected;
                     if (selectedSource && selectedSource.objectName === "Equalizer") {
-                        let helperQml = "qrc:/EQPoints.qml";
-                        helper.setSource(helperQml, {plot: chart.plot, dataObject: selectedSource });
-                        helper.active=true;
+                        helper.equalizer = selectedSource;
+                        helper.active = true;
                     }
                 break;
             }
         }
 
         function initOpener() {
-            opener.propertiesQml = null;
+            opener.propertiesComponent = null;
             switch(type) {
             case "Spectrum":
-                opener.propertiesQml = "qrc:/Plot/RTAProperties.qml";
+                opener.propertiesComponent = rtaProperties;
                 break;
             case "Magnitude":
-                opener.propertiesQml = "qrc:/Plot/MagnitudeProperties.qml";
+                opener.propertiesComponent = magnitudeProperties;
                 break;
             case "Phase":
-                opener.propertiesQml = "qrc:/Plot/PhaseProperties.qml";
+                opener.propertiesComponent = phaseProperties;
                 break;
             case "Group Delay":
-                opener.propertiesQml = "qrc:/Plot/GroupDelayProperties.qml";
+                opener.propertiesComponent = groupDelayProperties;
                 break;
             case "Phase Delay":
-                opener.propertiesQml = "qrc:/Plot/PhaseDelayProperties.qml";
+                opener.propertiesComponent = phaseDelayProperties;
                 break;
             case "Impulse":
-                opener.propertiesQml = "qrc:/Plot/ImpulseProperties.qml";
+                opener.propertiesComponent = impulseProperties;
                 break;
             case "Step":
-                opener.propertiesQml = "qrc:/Plot/StepProperties.qml";
+                opener.propertiesComponent = stepProperties;
                 break;
             case "Coherence":
-                opener.propertiesQml = "qrc:/Plot/CoherenceProperties.qml";
+                opener.propertiesComponent = coherenceProperties;
                 break;
             case "Spectrogram":
-                opener.propertiesQml = "qrc:/Plot/SpectrogramProperties.qml";
+                opener.propertiesComponent = spectrogramProperties;
                 break;
             case "Crest Factor":
-                opener.propertiesQml = "qrc:/Plot/CrestFactorProperties.qml";
+                opener.propertiesComponent = crestFactorProperties;
                 break;
             case "Nyquist":
-                opener.propertiesQml = "qrc:/Plot/NyquistProperties.qml";
+                opener.propertiesComponent = nyquistProperties;
                 break;
             case "Level":
-                opener.propertiesQml = "qrc:/Plot/LevelProperties.qml";
+                opener.propertiesComponent = levelProperties;
                 break;
             }
         }
@@ -364,7 +364,7 @@ Item {
                     case "Level":
                         return;
                 }
-                applicationWindow.properiesbar.open(obj, "qrc:/Calculator.qml");
+                applicationWindow.properiesbar.open(obj, calculatorProperties);
             }
         }
     }
@@ -433,8 +433,14 @@ Item {
         }
     }
     Loader {
-        id: helper;
+        id: helper
+        property var equalizer
         anchors.fill: chart
+        active: false
+        sourceComponent: EQPoints {
+            plot: chart.plot
+            dataObject: helper.equalizer
+        }
     }
 
     SPL.Grid {
@@ -465,8 +471,22 @@ Item {
                 chart.plot.selected = [sourceList.first];
             }
             if (chart.plot && reopen) {
-                pb.open(chart.plot, opener.propertiesQml);
+                pb.open(chart.plot, opener.propertiesComponent);
             }
         }
     }
+
+    Component { id: rtaProperties; Plot.RTAProperties {} }
+    Component { id: magnitudeProperties; Plot.MagnitudeProperties {} }
+    Component { id: phaseProperties; Plot.PhaseProperties {} }
+    Component { id: groupDelayProperties; Plot.GroupDelayProperties {} }
+    Component { id: phaseDelayProperties; Plot.PhaseDelayProperties {} }
+    Component { id: impulseProperties; Plot.ImpulseProperties {} }
+    Component { id: stepProperties; Plot.StepProperties {} }
+    Component { id: coherenceProperties; Plot.CoherenceProperties {} }
+    Component { id: spectrogramProperties; Plot.SpectrogramProperties {} }
+    Component { id: crestFactorProperties; Plot.CrestFactorProperties {} }
+    Component { id: nyquistProperties; Plot.NyquistProperties {} }
+    Component { id: levelProperties; Plot.LevelProperties {} }
+    Component { id: calculatorProperties; Calculator {} }
 }

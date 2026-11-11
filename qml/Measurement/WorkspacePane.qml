@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../Design" as Design
-import "../elements" as Elements
+import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Elements as Elements
 
 Design.Pane {
     id: workspace

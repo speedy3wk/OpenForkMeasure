@@ -72,6 +72,7 @@ find_file(OPENFORKMEASURE_OPENSSL_LICENSE
     REQUIRED
 )
 qt_standard_project_setup(REQUIRES 6.8)
+set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 
 file(GLOB_RECURSE OPENFORKMEASURE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
@@ -79,9 +80,9 @@ file(GLOB_RECURSE OPENFORKMEASURE_SOURCES CONFIGURE_DEPENDS
 )
 
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/audio/plugins/(alsa|androidoboe|asioplugin|audiosession|coreaudio|wasapi)\\.(cpp|mm)$")
+list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/src/main\\.cpp$")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/measurement/worker/androidservice\\.cpp$")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/chart/(metal|opengl)/")
-list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/filesystem/plugins/iosdialogplugin\\.mm$")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/common/macosmenu\\.mm$")
 
 if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i.86)$")
@@ -91,10 +92,7 @@ endif()
 if(APPLE AND NOT IOS)
     list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/coreaudio.cpp src/common/macosmenu.mm)
 elseif(IOS)
-    list(APPEND OPENFORKMEASURE_SOURCES
-        src/audio/plugins/audiosession.mm
-        src/filesystem/plugins/iosdialogplugin.mm
-    )
+    list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/audiosession.mm)
 elseif(WIN32)
     list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/wasapi.cpp)
     if(EXISTS "${OPENFORKMEASURE_ASIO_SDK_ROOT}/common/asio.cpp")
@@ -137,25 +135,9 @@ else()
     message(FATAL_ERROR "Unsupported graphics backend: ${OPENFORKMEASURE_GRAPHICS_BACKEND}")
 endif()
 
-set(OPENFORKMEASURE_TARGET_SOURCES
-    ${OPENFORKMEASURE_SOURCES}
-    src/math/bessellpf.h
-    qml.qrc
-    audio/noises.qrc
-    fonts/fonts.qrc
-    images.qrc
-    shaders/shaders.qrc
-    src/measurement/report/templates.qrc
-    src/measurement/profiles/catalog.qrc
-)
-
-qt_add_executable(OpenForkMeasure MACOSX_BUNDLE ${OPENFORKMEASURE_TARGET_SOURCES})
-
-set_target_properties(OpenForkMeasure PROPERTIES OUTPUT_NAME OpenForkMeasure)
-
-qt_add_qml_module(OpenForkMeasure
-    URI OpenForkMeasureModule
-    VERSION 1.0
+qt_add_library(OpenForkMeasureCore STATIC ${OPENFORKMEASURE_SOURCES} src/math/bessellpf.h)
+qt_add_qml_module(OpenForkMeasureCore
+    URI OpenForkMeasure
     SOURCES
         src/common/recentfilesmodel.h
         src/common/shortcutregistry.h
@@ -163,10 +145,9 @@ qt_add_qml_module(OpenForkMeasure
         src/model/metertablemodel.h
         src/source/filtersource.h
         src/source/sourcewindowing.h
-    NO_RESOURCE_TARGET_PATH
 )
 
-target_include_directories(OpenForkMeasure PRIVATE
+target_include_directories(OpenForkMeasureCore PUBLIC
     src
     src/meta
     src/chart
@@ -175,16 +156,18 @@ target_include_directories(OpenForkMeasure PRIVATE
     src/generator
     src/source
     src/model
+    src/audio
+    src/shared
     "src/chart/${OPENFORKMEASURE_GRAPHICS_DIRECTORY}"
 )
 
-target_compile_definitions(OpenForkMeasure PRIVATE
+target_compile_definitions(OpenForkMeasureCore PUBLIC
     APP_GIT_VERSION="${PROJECT_VERSION}-dev"
     QT_MESSAGELOGCONTEXT
     ${OPENFORKMEASURE_GRAPHICS_DEFINE}
 )
 
-target_link_libraries(OpenForkMeasure PRIVATE
+target_link_libraries(OpenForkMeasureCore PUBLIC
     Qt6::Core
     Qt6::Gui
     Qt6::Network
@@ -196,8 +179,23 @@ target_link_libraries(OpenForkMeasure PRIVATE
     OpenSSL::Crypto
 )
 
+add_subdirectory(qml)
+
+set(OPENFORKMEASURE_RESOURCES
+    audio/noises.qrc
+    fonts/fonts.qrc
+    images.qrc
+    shaders/shaders.qrc
+    src/measurement/report/templates.qrc
+    src/measurement/profiles/catalog.qrc
+)
+
+qt_add_executable(OpenForkMeasure MACOSX_BUNDLE src/main.cpp ${OPENFORKMEASURE_RESOURCES})
+set_target_properties(OpenForkMeasure PROPERTIES OUTPUT_NAME OpenForkMeasure)
+target_link_libraries(OpenForkMeasure PRIVATE OpenForkMeasureQmlPlugins)
+
 if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")
-    target_link_libraries(OpenForkMeasure PRIVATE Qt6::OpenGL)
+    target_link_libraries(OpenForkMeasureCore PUBLIC Qt6::OpenGL)
 endif()
 
 if(ANDROID)
@@ -262,7 +260,7 @@ if(ANDROID)
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
     FetchContent_MakeAvailable(openforkmeasure_oboe)
-    target_link_libraries(OpenForkMeasure PRIVATE oboe Qt6::CorePrivate)
+    target_link_libraries(OpenForkMeasureCore PUBLIC oboe Qt6::CorePrivate)
     set_target_properties(OpenForkMeasure PROPERTIES
         QT_ANDROID_PACKAGE_NAME "io.github.speedy3wk.openforkmeasure"
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
@@ -300,7 +298,7 @@ if(APPLE)
 endif()
 
 if(APPLE AND NOT IOS)
-    target_link_libraries(OpenForkMeasure PRIVATE
+    target_link_libraries(OpenForkMeasureCore PUBLIC
         "-framework AudioToolbox"
         "-framework CoreAudio"
         "-framework CoreFoundation"
@@ -334,6 +332,7 @@ if(APPLE AND NOT IOS)
             "-DBUNDLE_DIRECTORY=${OPENFORKMEASURE_DEPLOY_BUNDLE}"
             "-DBUNDLE_EXECUTABLE=${OPENFORKMEASURE_DEPLOY_BUNDLE}/Contents/MacOS/OpenForkMeasure"
             "-DQML_DIRECTORY=${CMAKE_CURRENT_SOURCE_DIR}/qml"
+            "-DQML_IMPORT_DIRECTORY=${QT_QML_OUTPUT_DIRECTORY}"
             "-DQT_LIBRARY_DIRECTORY=${OPENFORKMEASURE_QT_LIB_DIR}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/DeployMacOSBundle.cmake"
         COMMAND "${CMAKE_COMMAND}"
@@ -349,7 +348,7 @@ if(APPLE AND NOT IOS)
         VERBATIM
     )
 elseif(IOS)
-    target_link_libraries(OpenForkMeasure PRIVATE "-framework AVFoundation" "-framework UniformTypeIdentifiers")
+    target_link_libraries(OpenForkMeasureCore PUBLIC "-framework AVFoundation" "-framework UniformTypeIdentifiers")
     set_target_properties(OpenForkMeasure PROPERTIES
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "${CMAKE_OSX_DEPLOYMENT_TARGET}"
@@ -358,21 +357,21 @@ endif()
 
 if(WIN32)
     target_sources(OpenForkMeasure PRIVATE icons/openforkmeasure.rc)
-    target_link_libraries(OpenForkMeasure PRIVATE ole32 avrt)
+    target_link_libraries(OpenForkMeasureCore PUBLIC ole32 avrt)
     if(OPENFORKMEASURE_USE_ASIO)
-        target_compile_definitions(OpenForkMeasure PRIVATE USE_ASIO)
-        target_include_directories(OpenForkMeasure PRIVATE
+        target_compile_definitions(OpenForkMeasureCore PUBLIC USE_ASIO)
+        target_include_directories(OpenForkMeasureCore PUBLIC
             "${OPENFORKMEASURE_ASIO_SDK_ROOT}/common"
             "${OPENFORKMEASURE_ASIO_SDK_ROOT}/host"
             "${OPENFORKMEASURE_ASIO_SDK_ROOT}/host/pc"
         )
-        target_link_libraries(OpenForkMeasure PRIVATE Advapi32)
+        target_link_libraries(OpenForkMeasureCore PUBLIC Advapi32)
     endif()
 endif()
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     find_package(ALSA REQUIRED)
-    target_link_libraries(OpenForkMeasure PRIVATE ALSA::ALSA)
+    target_link_libraries(OpenForkMeasureCore PUBLIC ALSA::ALSA)
 endif()
 
 if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "METAL")
@@ -416,8 +415,8 @@ if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "METAL")
 endif()
 
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
-    target_compile_options(OpenForkMeasure PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-    target_link_options(OpenForkMeasure PRIVATE -fsanitize=address,undefined)
+    target_compile_options(OpenForkMeasureCore PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(OpenForkMeasureCore PUBLIC -fsanitize=address,undefined)
 endif()
 
 if(OPENFORKMEASURE_BUILD_TESTS)

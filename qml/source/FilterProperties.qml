@@ -16,14 +16,13 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import QtQuick 2.13
-import QtQuick.Controls 2.13
-import QtQuick.Layouts 1.3
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 
-import OpenForkMeasure 1.0
-import Measurement 1.0
-import "qrc:/elements"
-import "../Design" as Design
+import OpenForkMeasure
+import OpenForkMeasure.Elements
+import OpenForkMeasure.Design as Design
 
 Item {
     property var dataObject

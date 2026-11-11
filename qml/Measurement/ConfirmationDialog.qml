@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "../Design" as Design
+import OpenForkMeasure.Design as Design
 
 // Short yes/no question on the shared sheet.
 Sheet {

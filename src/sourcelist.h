@@ -18,6 +18,7 @@
 #ifndef SOURCELIST_H
 #define SOURCELIST_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QObject>
 #include <QHash>
 #include <QVector>
@@ -38,6 +39,8 @@ class Windowing;
 class SourceList : public QObject
 {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("SourceList should not be created in QML")
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(QUrl currentFile READ currentFile)
     Q_PROPERTY(QUuid first READ firstSource)

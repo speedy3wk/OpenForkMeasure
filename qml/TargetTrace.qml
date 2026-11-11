@@ -15,11 +15,11 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.7
-import QtQuick.Window 2.2
-import QtQuick.Controls 2.2
-import QtQuick.Layouts 1.12
-import "elements"
+import QtQuick
+import QtQuick.Window
+import QtQuick.Controls
+import QtQuick.Layouts
+import OpenForkMeasure.Elements
 
 Item {
     height: 50
@@ -50,7 +50,7 @@ Item {
                 text: qsTr("Target Trace")
 
                 PropertiesOpener {
-                   propertiesQml: "qrc:/TargetTraceProperties.qml"
+                   propertiesComponent: TargetTraceProperties {}
                    onClicked: {
                        open();
                    }

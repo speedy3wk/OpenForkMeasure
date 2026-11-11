@@ -18,6 +18,7 @@
 #ifndef SOURCE_GROUP_H
 #define SOURCE_GROUP_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QObject>
 #include <QColor>
 #include <QUuid>
@@ -31,6 +32,7 @@ namespace Source {
 class Group : public Abstract::Source, public Meta::Group
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(SourceGroup)
     Q_PROPERTY(unsigned size READ size  NOTIFY sizeChanged)
     Q_PROPERTY(SourceList *sourceList READ sourceList CONSTANT)
 

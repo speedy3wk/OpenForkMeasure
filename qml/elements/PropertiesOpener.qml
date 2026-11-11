@@ -1,6 +1,6 @@
 /**
  *  OSM
- *  Copyright (C) 2021  Pavel Smokotnin
+ *  Copyright (C) 2018  Pavel Smokotnin
 
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -15,22 +15,13 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#ifndef FILESYSTEM_QTPLUGIN_H
-#define FILESYSTEM_QTPLUGIN_H
+import QtQuick
 
-#include "../dialogPlugin.h"
-
-namespace filesystem {
-
-class WidgetDialogPlugin : public DialogPlugin
-{
-    Q_OBJECT
-
-public:
-    WidgetDialogPlugin(QObject *parent = nullptr);
-    void open(const QQuickWindow *window) override;
-};
-
-} // namespace filesystem
-
-#endif // FILESYSTEM_QTPLUGIN_H
+MouseArea {
+    property Component propertiesComponent
+    property var pushObject
+    anchors.fill: parent
+    function open() {
+        applicationWindow.properiesbar.open(pushObject, propertiesComponent);
+    }
+}

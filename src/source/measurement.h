@@ -18,6 +18,7 @@
 #ifndef MEASUREMENT_H
 #define MEASUREMENT_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QObject>
 #include <QTimer>
 #include <QElapsedTimer>
@@ -47,6 +48,7 @@
 class Measurement : public Abstract::Source, public Meta::Measurement
 {
     Q_OBJECT
+    QML_ELEMENT
 
     Q_PROPERTY(bool polarity READ polarity WRITE setPolarity NOTIFY polarityChanged)
     //meta properties

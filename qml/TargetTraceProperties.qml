@@ -15,11 +15,11 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.7
-import QtQuick.Layouts 1.3
-import "Design" as Design
-import QtQuick.Controls 2.15
-import "elements"
+import QtQuick
+import QtQuick.Layouts
+import OpenForkMeasure.Design as Design
+import QtQuick.Controls
+import OpenForkMeasure.Elements
 
 Item {
     readonly property int elementWidth: width / (targetTraceModel.size() * 2)

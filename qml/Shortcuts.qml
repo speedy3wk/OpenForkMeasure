@@ -19,8 +19,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import OpenForkMeasureModule
-import "Design" as Design
+import OpenForkMeasure
+import OpenForkMeasure.Design as Design
 
 // Keyboard shortcut editor. All bindings come from, and are stored in, the ShortcutRegistry.
 Popup {

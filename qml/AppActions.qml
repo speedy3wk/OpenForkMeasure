@@ -16,7 +16,7 @@
  */
 import QtQuick
 import QtQuick.Controls
-import OpenForkMeasureModule
+import OpenForkMeasure
 
 // Application-wide commands shared by the menu bar, the drawer menu and keyboard shortcuts.
 // Living inside the main window keeps the shortcuts working when no menu bar is shown (iOS).
@@ -269,7 +269,7 @@ Item {
         text: qsTr("Wavelength &Calculator")
         shortcut: root.sequence("analysis.calculator")
         enabled: root.analysis
-        onTriggered: applicationWindow.properiesbar.open(null, "qrc:/Calculator.qml")
+        onTriggered: applicationWindow.properiesbar.open(null, calculatorProperties)
     }
 
     Action {
@@ -286,4 +286,6 @@ Item {
         enabled: root.measurements
         onTriggered: applicationWindow.openMeasurementWindow(measurementPane.selectedJobId, "")
     }
+
+    Component { id: calculatorProperties; Calculator {} }
 }

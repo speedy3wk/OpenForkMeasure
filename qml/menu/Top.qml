@@ -15,20 +15,19 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.15
-import QtQuick.Controls 2.15
-import QtQml.Models 2.12
-import QtQuick.Controls.Material 2.1
-import OpenForkMeasureModule 1.0
-import "." as Compat
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
+import QtQuick.Controls.Material
+import OpenForkMeasure
 
 MenuBar {
     id: menuBar;
 
     Menu {
         title: qsTr("&File")
-        Compat.MenuItem { action: appActions.newProject }
-        Compat.MenuItem { action: appActions.openProject }
+        ActionMenuItem { action: appActions.newProject }
+        ActionMenuItem { action: appActions.openProject }
 
         Menu {
             title: qsTr("Recent Projects")
@@ -69,7 +68,7 @@ MenuBar {
 
             Instantiator {
                 model: recentFilesModel
-                Compat.MenuItem {
+                ActionMenuItem {
                     text: model.fileName
                     onTriggered: sourceList.load(model.url)
                 }
@@ -81,55 +80,55 @@ MenuBar {
                 visible: recentFilesModel.count > 0
             }
 
-            Compat.MenuItem {
+            ActionMenuItem {
                 text: qsTr("Clear Menu")
                 enabled: recentFilesModel.count > 0
                 onTriggered: recentFilesModel.clear()
             }
         }
-        Compat.MenuItem { action: appActions.saveProject }
-        Compat.MenuItem { action: appActions.importData }
+        ActionMenuItem { action: appActions.saveProject }
+        ActionMenuItem { action: appActions.importData }
         MenuSeparator {}
-        Compat.MenuItem { action: appActions.settings }
-        Compat.MenuItem { action: appActions.quit }
+        ActionMenuItem { action: appActions.settings }
+        ActionMenuItem { action: appActions.quit }
     }
     Menu {
         title: qsTr("&Analysis")
-        Compat.MenuItem { action: appActions.addMeasurement }
-        Compat.MenuItem { action: appActions.addMath }
-        Compat.MenuItem { action: appActions.addStandardLine }
-        Compat.MenuItem { action: appActions.addFilter }
-        Compat.MenuItem { action: appActions.addEqualizer }
-        Compat.MenuItem { action: appActions.addWindowing }
-        Compat.MenuItem { action: appActions.addGroup }
+        ActionMenuItem { action: appActions.addMeasurement }
+        ActionMenuItem { action: appActions.addMath }
+        ActionMenuItem { action: appActions.addStandardLine }
+        ActionMenuItem { action: appActions.addFilter }
+        ActionMenuItem { action: appActions.addEqualizer }
+        ActionMenuItem { action: appActions.addWindowing }
+        ActionMenuItem { action: appActions.addGroup }
         MenuSeparator {}
-        Compat.MenuItem { action: appActions.storeAll }
-        Compat.MenuItem { action: appActions.resetAverages }
+        ActionMenuItem { action: appActions.storeAll }
+        ActionMenuItem { action: appActions.resetAverages }
         MenuSeparator {}
-        Compat.MenuItem { action: appActions.toggleTarget }
-        Compat.MenuItem { action: appActions.layout1 }
-        Compat.MenuItem { action: appActions.layout2 }
-        Compat.MenuItem { action: appActions.layout3 }
-        Compat.MenuItem { action: appActions.equalHeights }
+        ActionMenuItem { action: appActions.toggleTarget }
+        ActionMenuItem { action: appActions.layout1 }
+        ActionMenuItem { action: appActions.layout2 }
+        ActionMenuItem { action: appActions.layout3 }
+        ActionMenuItem { action: appActions.equalHeights }
         MenuSeparator {}
-        Compat.MenuItem { action: appActions.calculator }
+        ActionMenuItem { action: appActions.calculator }
     }
     Menu {
         title: qsTr("&Measurements")
-        Compat.MenuItem { action: appActions.recording }
-        Compat.MenuItem { action: appActions.newWindow }
+        ActionMenuItem { action: appActions.recording }
+        ActionMenuItem { action: appActions.newWindow }
     }
     Menu {
         title: qsTr("&View")
-        Compat.MenuItem {
+        ActionMenuItem {
             objectName: "workspaceModeToggle"
             action: appActions.toggleMode
         }
-        Compat.MenuItem {
+        ActionMenuItem {
             objectName: "appearanceToggle"
             action: appActions.toggleAppearance
         }
-        Compat.MenuItem {
+        ActionMenuItem {
             action: appActions.fullScreen
             visible: appActions.fullScreenSupported
         }
@@ -137,9 +136,9 @@ MenuBar {
 
     Menu {
         title: qsTr("&Help")
-        Compat.MenuItem { action: appActions.shortcuts }
-        Compat.MenuItem { action: appActions.about }
-        Compat.MenuItem {
+        ActionMenuItem { action: appActions.shortcuts }
+        ActionMenuItem { action: appActions.about }
+        ActionMenuItem {
             text: qsTr("Check for Update")
             enabled: false
         }

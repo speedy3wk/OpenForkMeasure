@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../Design" as Design
+import OpenForkMeasure.Design as Design
 
 // Sheet-styled assistant that can be embedded inline or hosted in a modal dialog.
 Design.Frame {

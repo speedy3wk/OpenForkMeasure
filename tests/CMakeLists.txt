@@ -120,39 +120,14 @@ if(ANDROID)
     )
 endif()
 
-add_executable(tst_sessionui
-    ../src/measurement/assessment.cpp
-    ../src/math/dose.cpp
-    ../src/measurement/profiles/catalog.qrc
-    tst_sessionui.cpp
-    ../src/measurement/report/templates.qrc
-    ../src/measurement/workspace.cpp
-    ../src/measurement/workspace_sessions.cpp
-    ../src/measurement/workspace_capturedchecks.cpp
-    ../src/measurement/workspace_reports.cpp
-    ../src/measurement/workspace_recording.cpp
-    ../src/measurement/eventaudioplayer.cpp
-    ../src/measurement/report/preparationreport.cpp
-    ../src/measurement/storage/timeseriesarchive.cpp
-    ../src/measurement/dsp/fieldcheckaccumulator.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
-    ../src/measurement/workspace.h
-    ../src/measurement/worker/workerclient.cpp
-    ../src/measurement/worker/workerclient.h
-    ../src/measurement/worker/workerserver.cpp
-    ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
-    ../src/measurement/worker/workerserver.h
-    ../src/audio/deviceinfo.cpp
-    ../src/audio/outputstreamregistry.cpp
-    ../src/common/shortcutregistry.cpp
-    ../src/common/settings.cpp
-    ../src/common/workingfolder.cpp
-)
-target_include_directories(tst_sessionui PRIVATE ../src)
-target_compile_definitions(tst_sessionui PRIVATE
-    SOUNDLEVEL_QML_DIRECTORY="${PROJECT_SOURCE_DIR}/qml/Measurement/"
-)
-target_link_libraries(tst_sessionui PRIVATE Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Sql Qt6::Test)
+set(OPENFORKMEASURE_APP_TEST_RESOURCES ${OPENFORKMEASURE_RESOURCES})
+list(TRANSFORM OPENFORKMEASURE_APP_TEST_RESOURCES PREPEND "${PROJECT_SOURCE_DIR}/")
+function(openforkmeasure_add_app_test target)
+    add_executable(${target} ${target}.cpp ${OPENFORKMEASURE_APP_TEST_RESOURCES})
+    target_link_libraries(${target} PRIVATE OpenForkMeasureQmlPlugins Qt6::Test)
+endfunction()
+
+openforkmeasure_add_app_test(tst_sessionui)
 
 add_executable(tst_preparationreport
     ../src/measurement/assessment.cpp
@@ -300,7 +275,7 @@ add_executable(tst_workerinput
 target_include_directories(tst_workerinput PRIVATE ../src)
 target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 if(ANDROID)
-    foreach(target tst_sessionui tst_measurementworker tst_workerclient tst_workerinput)
+    foreach(target tst_measurementworker tst_workerclient tst_workerinput)
         target_link_libraries(${target} PRIVATE Qt6::CorePrivate)
     endforeach()
 endif()
@@ -315,32 +290,11 @@ if(APPLE AND NOT IOS)
     target_link_libraries(tst_workerinput PRIVATE "-framework CoreAudio" "-framework AudioToolbox")
 endif()
 
-set(OPENFORKMEASURE_METER_TEST_SOURCES ${OPENFORKMEASURE_TARGET_SOURCES})
-list(FILTER OPENFORKMEASURE_METER_TEST_SOURCES EXCLUDE REGEX "/main\\.cpp$")
-foreach(source IN LISTS OPENFORKMEASURE_METER_TEST_SOURCES)
-    get_filename_component(absolute_source "${source}" ABSOLUTE BASE_DIR "${PROJECT_SOURCE_DIR}")
-    list(APPEND OPENFORKMEASURE_METER_TEST_ABSOLUTE_SOURCES "${absolute_source}")
-endforeach()
-add_executable(tst_meterplot
-    tst_meterplot.cpp
-    ${OPENFORKMEASURE_METER_TEST_ABSOLUTE_SOURCES}
-)
-get_target_property(OPENFORKMEASURE_APP_INCLUDE_DIRECTORIES OpenForkMeasure INCLUDE_DIRECTORIES)
-get_target_property(OPENFORKMEASURE_APP_LIBRARIES OpenForkMeasure LINK_LIBRARIES)
-get_target_property(OPENFORKMEASURE_APP_DEFINITIONS OpenForkMeasure COMPILE_DEFINITIONS)
-target_include_directories(tst_meterplot PRIVATE ${OPENFORKMEASURE_APP_INCLUDE_DIRECTORIES})
-target_compile_definitions(tst_meterplot PRIVATE ${OPENFORKMEASURE_APP_DEFINITIONS})
-target_link_libraries(tst_meterplot PRIVATE ${OPENFORKMEASURE_APP_LIBRARIES} Qt6::Test)
+openforkmeasure_add_app_test(tst_meterplot)
 add_test(NAME meterplot COMMAND tst_meterplot)
 set_tests_properties(meterplot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
-add_executable(tst_remote
-    tst_remote.cpp
-    ${OPENFORKMEASURE_METER_TEST_ABSOLUTE_SOURCES}
-)
-target_include_directories(tst_remote PRIVATE ${OPENFORKMEASURE_APP_INCLUDE_DIRECTORIES})
-target_compile_definitions(tst_remote PRIVATE ${OPENFORKMEASURE_APP_DEFINITIONS})
-target_link_libraries(tst_remote PRIVATE ${OPENFORKMEASURE_APP_LIBRARIES} Qt6::Test)
+openforkmeasure_add_app_test(tst_remote)
 add_test(NAME remote COMMAND tst_remote)
 set_tests_properties(remote PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 
@@ -373,7 +327,7 @@ set(OPENFORKMEASURE_TEST_TARGETS
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
     tst_meterplot tst_remote tst_shortcutregistry
 )
-foreach(test_target tst_eventaudio tst_sourcecapture tst_sessionui
+foreach(test_target tst_eventaudio tst_sourcecapture
         tst_measurementworker tst_workerclient tst_workerinput tst_soundlevelworkspace tst_preparationreport)
     target_sources(${test_target} PRIVATE ../src/measurement/storage/eventaudioarchive.cpp)
 endforeach()
@@ -382,7 +336,7 @@ foreach(test_target tst_soundlevelworkspace tst_preparationreport)
 endforeach()
 target_sources(tst_soundlevelworkspace PRIVATE ../src/measurement/capture/eventaudiorecorder.cpp)
 foreach(test_target tst_zleveldetector tst_blockenergywriter tst_sourcecapture
-        tst_sessionui tst_measurementworker tst_workerclient tst_workerinput)
+        tst_measurementworker tst_workerclient tst_workerinput)
     target_sources(${test_target} PRIVATE
         ../src/math/integration_tree.cpp
         ../src/math/leq.cpp
@@ -425,7 +379,6 @@ set_tests_properties(preparationreport PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=o
 if(WIN32)
     target_link_libraries(tst_measurementworker PRIVATE ole32)
     target_link_libraries(tst_workerclient PRIVATE ole32)
-    target_link_libraries(tst_sessionui PRIVATE ole32)
     target_link_libraries(tst_workerinput PRIVATE ole32)
     # Keep Qt Test diagnostics in CTest pipes rather than the Windows debugger.
     foreach(test_target IN LISTS OPENFORKMEASURE_TEST_TARGETS)

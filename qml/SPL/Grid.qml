@@ -15,12 +15,9 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.15
-import QtQuick.Layouts 1.12
-import "../" as Root
-import "../SPL" as SPL
-import OpenForkMeasure 1.0
-import OpenForkMeasureModule 1.0
+import QtQuick
+import QtQuick.Layouts
+import OpenForkMeasure
 
 Item {
     id: control
@@ -55,7 +52,7 @@ Item {
         Component.onCompleted: {
             model.sourceList = sourceList;
         }
-        delegate: SPL.Meter {
+        delegate: Meter {
             gridRef: view
             gridRow: row
             gridColumn: column

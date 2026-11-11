@@ -15,16 +15,15 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.7
-import QtQuick.Controls 2.12
-import QtQuick.Controls.Material 2.12
-import "Design" as Design
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import OpenForkMeasure.Design as Design
 
 Item {
     id: propertiesBar
     property var currentObject : null
-    property var currentQml : null
-    property int loadRequest: 0
+    property Component currentComponent: null
     property string errorMessage: ""
 
     Rectangle {
@@ -70,45 +69,28 @@ Item {
         }
     }
 
-    function open(pushObject, propertiesQml) {
-        if (currentObject === pushObject && currentQml === propertiesQml)
+    function open(pushObject, propertiesComponent) {
+        if (currentObject === pushObject && currentComponent === propertiesComponent)
             return;
-        if (!propertiesQml) {
+        if (!propertiesComponent) {
             failToOpen(qsTr("Properties are unavailable for this item."));
-            console.error("qml not set for ", pushObject);
+            console.error("properties component not set for ", pushObject);
+            return;
+        }
+        if (propertiesComponent.status !== Component.Ready) {
+            failToOpen(propertiesComponent.errorString() || qsTr("Could not load properties."));
             return;
         }
 
-        const request = ++loadRequest;
-        const component = Qt.createComponent(propertiesQml, Component.PreferSynchronous);
-        if (component.status === Component.Loading) {
-            component.statusChanged.connect(function() {
-                if (component.status !== Component.Loading)
-                    finishOpen(component, pushObject, propertiesQml, request);
-            });
-            return;
-        }
-        finishOpen(component, pushObject, propertiesQml, request);
-    }
-
-    function finishOpen(component, pushObject, propertiesQml, request) {
-        if (request !== loadRequest)
-            return;
-        if (component.status !== Component.Ready) {
-            failToOpen(component.errorString() || qsTr("Could not load properties."));
-            return;
-        }
-
-        const initialProperties = {dataObject: pushObject};
-        const item = propertiesStack.replace(component, initialProperties);
+        const item = propertiesStack.replace(propertiesComponent, {dataObject: pushObject});
         if (!item) {
-            failToOpen(component.errorString() || qsTr("Could not create the properties panel."));
+            failToOpen(propertiesComponent.errorString() || qsTr("Could not create the properties panel."));
             return;
         }
 
         errorMessage = "";
         currentObject = pushObject;
-        currentQml = propertiesQml;
+        currentComponent = propertiesComponent;
     }
 
     function failToOpen(message) {
@@ -120,9 +102,8 @@ Item {
     function reset() {
         propertiesStack.clear();
         currentObject = null;
-        currentQml = null;
+        currentComponent = null;
         errorMessage = "";
-        ++loadRequest;
     }
 
     function clear() {

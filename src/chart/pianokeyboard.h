@@ -1,6 +1,7 @@
 #ifndef CHART_PIANOKEYBOARD_H
 #define CHART_PIANOKEYBOARD_H
 
+#include <QtQml/qqmlregistration.h>
 #include "chart/pianonotes.h"
 #include "shared/source_shared.h"
 
@@ -23,6 +24,7 @@ class VariableChart;
 class PianoKeyboard : public QQuickPaintedItem
 {
     Q_OBJECT
+    QML_ELEMENT
     Q_PROPERTY(Chart::VariableChart *chart READ chart WRITE setChart NOTIFY chartChanged)
     Q_PROPERTY(qreal hoverX READ hoverX WRITE setHoverX NOTIFY hoverXChanged)
     Q_PROPERTY(quint64 revision READ revision NOTIFY dataChanged)

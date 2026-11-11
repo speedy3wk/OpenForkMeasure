@@ -1,0 +1,2 @@
+set_source_files_properties(Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+openforkmeasure_add_qml_module(OpenForkMeasureDesign OpenForkMeasure.Design)

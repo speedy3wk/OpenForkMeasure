@@ -18,12 +18,14 @@
 #ifndef SETTINGS_H
 #define SETTINGS_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QSettings>
 #include <QCoreApplication>
 
 class Settings : public QObject
 {
     Q_OBJECT
+    QML_ELEMENT
 
 public:
     explicit Settings(const QString &group = "", QObject *parent = nullptr);

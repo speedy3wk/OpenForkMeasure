@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import "../Design" as Design
+import OpenForkMeasure.Design as Design
 
 // Recording setup. Once started, the measurement continues in Live; this sheet only remains open
 // while the start has not been confirmed, so the frozen request can be sent again.

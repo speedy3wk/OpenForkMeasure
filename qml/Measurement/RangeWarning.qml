@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
-import "../Design" as Design
+import OpenForkMeasure.Design as Design
 
 // Warns when the calibrated input clips below the levels the profile limits require.
 Design.Label {

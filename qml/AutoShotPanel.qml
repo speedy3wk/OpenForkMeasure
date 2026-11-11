@@ -2,8 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../Design" as Design
-import "../Measurement" as MeasureUI
+import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Measurement as MeasureUI
+import OpenForkMeasure.Elements
 
 // Controls for the generator automation (AutoShotStateMachine).
 ColumnLayout {

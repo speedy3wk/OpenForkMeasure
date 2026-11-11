@@ -18,11 +18,13 @@
 #ifndef NOTIFIER_H
 #define NOTIFIER_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QObject>
 
 class Notifier : public QObject
 {
     Q_OBJECT
+    QML_ELEMENT
 
 public:
     static Notifier *getInstance();

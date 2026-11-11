@@ -18,6 +18,7 @@
 #ifndef STANDARDLINE_H
 #define STANDARDLINE_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QObject>
 #include "abstract/source.h"
 #include "meta/metameasurement.h"
@@ -35,6 +36,7 @@ public:
     };
 
     Q_OBJECT
+    QML_ELEMENT
     Q_ENUM(Mode);
     Q_PROPERTY(float loudness READ loudness WRITE setLoudness NOTIFY loudnessChanged)
     Q_PROPERTY(StandardLine::Mode mode READ mode WRITE setMode NOTIFY modeChanged)

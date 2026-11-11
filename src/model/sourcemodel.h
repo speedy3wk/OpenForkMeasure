@@ -18,6 +18,7 @@
 #ifndef SOURCEMODEL_H
 #define SOURCEMODEL_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QAbstractListModel>
 #include "abstract/source.h"
 #include "sourcelist.h"
@@ -25,6 +26,7 @@
 class SourceModel : public QAbstractListModel
 {
     Q_OBJECT
+    QML_ELEMENT
     Q_PROPERTY(SourceList *list READ list WRITE setList NOTIFY listChanged)
     Q_PROPERTY(QList<QUuid> checked READ checked WRITE setChecked NOTIFY checkedChanged)
     Q_PROPERTY(QUuid filter READ filter WRITE setFilter NOTIFY filterChanged)

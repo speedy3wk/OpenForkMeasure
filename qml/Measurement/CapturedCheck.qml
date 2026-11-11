@@ -4,8 +4,8 @@ import QtQuick.Controls
 import QtQuick.Dialogs as NativeDialogs
 import QtCore as Core
 import QtQuick.Layouts
-import "../Design" as Design
-import "../elements" as Elements
+import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Elements as Elements
 
 InlineEditor {
     id: editor

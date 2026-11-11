@@ -18,6 +18,7 @@
 #ifndef SHARED_SOURCE_H
 #define SHARED_SOURCE_H
 
+#include <QtQml/qqmlregistration.h>
 #include <memory>
 
 #include <QObject>
@@ -34,6 +35,8 @@ namespace Shared {
 class Source : public std::shared_ptr<Abstract::Source>
 {
     Q_GADGET
+    QML_VALUE_TYPE(sourceShared)
+    QML_UNCREATABLE("sourceShared should not be created in QML")
     Q_PROPERTY(Abstract::Source *data READ get CONSTANT)
     Q_PROPERTY(QUuid uuid READ uuid CONSTANT)
     Q_PROPERTY(QString objectName READ objectName CONSTANT)

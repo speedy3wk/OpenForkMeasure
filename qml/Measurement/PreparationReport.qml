@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs as NativeDialogs
-import "../Design" as Design
+import OpenForkMeasure.Design as Design
 
 Sheet {
     id: dialog

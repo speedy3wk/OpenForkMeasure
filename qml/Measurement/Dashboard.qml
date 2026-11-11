@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import SourceModel 1.0
-import "../Design" as Design
+import OpenForkMeasure
+import OpenForkMeasure.Design as Design
 
 Design.Pane {
     id: dashboard

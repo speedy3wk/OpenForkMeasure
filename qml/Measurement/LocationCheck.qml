@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../Design" as Design
+import OpenForkMeasure.Design as Design
 
 InlineEditor {
     id: editor
@@ -365,8 +365,9 @@ InlineEditor {
             active: editor.localGenerator && generatorDetails.checked
             visible: active
             enabled: !editor.measurementCapture && !editor.busy
-            source: active ? "../GeneratorOutput.qml" : ""
-            onLoaded: item.generator = editor.generator
+            sourceComponent: GeneratorOutput {
+                generator: editor.generator
+            }
         }
     }
     Design.Card {

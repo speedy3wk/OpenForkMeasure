@@ -18,6 +18,7 @@
 #ifndef UNION_H
 #define UNION_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -29,6 +30,7 @@
 class Union : public Abstract::Source
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(UnionSource)
 
     Q_PROPERTY(int count READ count WRITE setCount NOTIFY countChanged)
     Q_PROPERTY(bool autoName READ autoName WRITE setAutoName NOTIFY autoNameChanged)

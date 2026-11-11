@@ -26,6 +26,7 @@ function(check_deployment name output exit_code expect_failure)
             "-DBUNDLE_DIRECTORY=${fixture_bundle}"
             "-DBUNDLE_EXECUTABLE=${fixture_executable}"
             "-DQML_DIRECTORY=${TEST_DIRECTORY}"
+            "-DQML_IMPORT_DIRECTORY=${TEST_DIRECTORY}"
             "-DQT_LIBRARY_DIRECTORY=${TEST_DIRECTORY}"
             -P "${DEPLOY_SCRIPT}"
         RESULT_VARIABLE result

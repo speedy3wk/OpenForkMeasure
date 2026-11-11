@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import "Design" as Design
-import "elements" as Elements
+import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Elements as Elements
 
 Item {
     id: remoteProperties

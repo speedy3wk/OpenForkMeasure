@@ -479,7 +479,7 @@ private slots:
         engine.rootContext()->setContextProperty("applicationWindow",
             QVariantMap{{"homeFolder", QUrl::fromLocalFile(directory.path())}});
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        QQmlComponent component(&engine, QUrl("qrc:/source/MeasurementProperties.qml"));
+        QQmlComponent component(&engine, "OpenForkMeasure.Source", "MeasurementProperties");
         QTRY_VERIFY(!component.isLoading());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.createWithInitialProperties(
@@ -1218,7 +1218,7 @@ private slots:
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
         engine.rootContext()->setContextProperty("applicationWindow", &window);
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        QQmlComponent component(&engine, QUrl("qrc:/GeneratorProperties.qml"));
+        QQmlComponent component(&engine, "OpenForkMeasure.App", "GeneratorProperties");
         QTRY_VERIFY(!component.isLoading());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.create());
@@ -1635,31 +1635,8 @@ private slots:
                 });
                 return stream;
             }));
-        qmlRegisterType<SourceModel>("SourceModel", 1, 0, "SourceModel");
-        qmlRegisterUncreatableType<SourceList>("SourceModel", 1, 0, "SourceList", "Fixture only");
-        qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");
-        qmlRegisterType<Chart::PianoKeyboard>("OpenForkMeasure", 1, 0, "PianoKeyboard");
-        qmlRegisterType<Chart::ViewLayout>("OpenForkMeasure", 1, 0, "AnalysisViewLayout");
-        qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
-        qmlRegisterType<Measurement>("Measurement", 1, 0, "Measurement");
-        qmlRegisterUncreatableMetaObject(Filter::staticMetaObject, "Measurement", 1, 0, "FilterFrequency", "Enums only");
-        qmlRegisterType<Union>("OpenForkMeasure", 1, 0, "UnionSource");
-        qmlRegisterType<Stored>("Stored", 1, 0, "Stored");
-        qmlRegisterType<StandardLine>("StandardLine", 1, 0, "StandardLine");
-        qmlRegisterUncreatableType<Shared::Source>("OpenForkMeasure", 1, 0, "sourceShared", "Fixture only");
-        qmlRegisterType<Settings>("Settings", 1, 0, "Settings");
-        qmlRegisterType<Appearance>("OpenForkMeasure", 1, 0, "Appearance");
-        qmlRegisterType<Notifier>("OpenForkMeasure", 1, 0, "Notifier");
-        qmlRegisterType<Chart::MeterPlot>("OpenForkMeasure", 1, 0, "MeterPlot");
-        qmlRegisterType<Source::Group>("OpenForkMeasure", 1, 0, "SourceGroup");
-        qmlRegisterType<RecentFilesModel>("OpenForkMeasureModule", 1, 0, "RecentFilesModel");
-        qmlRegisterType<GeneratorChannelModel>("OpenForkMeasureModule", 1, 0, "GeneratorChannelModel");
-        qmlRegisterType<MeterTableModel>("OpenForkMeasureModule", 1, 0, "MeterTableModel");
-        qmlRegisterType<FilterSource>("OpenForkMeasureModule", 1, 0, "FilterSource");
-        qmlRegisterType<Windowing>("OpenForkMeasureModule", 1, 0, "Windowing");
         static ShortcutRegistry shortcutRegistry(nullptr);
         ShortcutRegistry::setInstance(&shortcutRegistry);
-        qmlRegisterSingletonType<ShortcutRegistry>("OpenForkMeasureModule", 1, 0, "ShortcutRegistry", &ShortcutRegistry::create);
     }
 
     void pianoNotesAndSpectralBands()
@@ -2506,7 +2483,7 @@ private slots:
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.load(QUrl("qrc:/main.qml"));
+        engine.loadFromModule("OpenForkMeasure.App", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -2841,7 +2818,7 @@ private slots:
             QVariantMap{{"homeFolder", QUrl::fromLocalFile(QDir::tempPath())}});
         Chart::VariableChart chart;
         chart.setTypeByString("Level");
-        QQmlComponent component(&engine, QUrl("qrc:/Plot/LevelProperties.qml"));
+        QQmlComponent component(&engine, "OpenForkMeasure.Plot", "LevelProperties");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
@@ -2930,7 +2907,7 @@ private slots:
         Chart::VariableChart chart;
         chart.setSources(&list);
         chart.setTypeByString(type);
-        QQmlComponent component(&engine, QUrl("qrc:/Plot/" + panel + "Properties.qml"));
+        QQmlComponent component(&engine, "OpenForkMeasure.Plot", panel + "Properties");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.createWithInitialProperties({
@@ -3094,7 +3071,7 @@ private slots:
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        QQmlComponent component(&engine, QUrl("qrc:/source/" + panel + "Properties.qml"));
+        QQmlComponent component(&engine, "OpenForkMeasure.Source", panel + "Properties");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.createWithInitialProperties({
@@ -3165,7 +3142,7 @@ private slots:
         context->setContextProperty("remoteClient", &remoteClient);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.load(QUrl("qrc:/main.qml"));
+        engine.loadFromModule("OpenForkMeasure.App", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -3513,7 +3490,7 @@ private slots:
         window->hide();
         delete window;
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        engine.load(QUrl("qrc:/main.qml"));
+        engine.loadFromModule("OpenForkMeasure.App", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().last());
         QVERIFY(window);

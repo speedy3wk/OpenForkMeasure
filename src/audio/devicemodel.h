@@ -18,6 +18,7 @@
 #ifndef AUDIO_DEVICEMODEL_H
 #define AUDIO_DEVICEMODEL_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QSharedPointer>
 #include <QAbstractListModel>
 
@@ -32,6 +33,7 @@ public:
 
 private:
     Q_OBJECT
+    QML_ELEMENT
     Q_ENUM(DeviceScope)
     Q_PROPERTY(DeviceScope scope READ scope WRITE setScope NOTIFY scopeChanged)
 

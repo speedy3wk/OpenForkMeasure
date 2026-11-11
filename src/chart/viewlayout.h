@@ -1,6 +1,7 @@
 #ifndef CHART_VIEWLAYOUT_H
 #define CHART_VIEWLAYOUT_H
 
+#include <QtQml/qqmlregistration.h>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
@@ -16,6 +17,7 @@ namespace Chart {
 class ViewLayout : public QObject
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(AnalysisViewLayout)
     Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
     Q_PROPERTY(SourceList *sources READ sources WRITE setSources NOTIFY sourcesChanged)
     Q_PROPERTY(QVariantMap layout READ layout NOTIFY layoutChanged)

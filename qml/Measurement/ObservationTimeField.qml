@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../Design" as Design
+import OpenForkMeasure.Design as Design
 
 RowLayout {
     id: field

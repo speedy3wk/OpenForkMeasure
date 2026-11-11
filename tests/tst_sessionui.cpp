@@ -40,6 +40,8 @@
 #include "measurement/worker/workerserver.h"
 #include "audio/stream.h"
 #include "common/shortcutregistry.h"
+#include "remote/items/measurementitem.h"
+#include "sourcelist.h"
 
 namespace {
 
@@ -56,48 +58,30 @@ QObject *findVisual(QQuickItem *item, const QString &name, bool visibleOnly = fa
 
 } // namespace
 
-class EmptySourceModel : public QAbstractListModel
+static QUrl inlineUrl(const QString &name)
 {
-    Q_OBJECT
-    Q_PROPERTY(QVariant list MEMBER m_list)
-    Q_PROPERTY(bool unrollGroups MEMBER m_unrollGroups)
-public:
-    using QAbstractListModel::QAbstractListModel;
-    int rowCount(const QModelIndex & = {}) const override { return m_list.value<QObject *>() ? 1 : 0; }
-    QVariant data(const QModelIndex &index, int role) const override {
-        return index.isValid() && role == Qt::UserRole ? QVariant("Observation fixture") : QVariant();
-    }
-    QHash<int, QByteArray> roleNames() const override { return {{Qt::UserRole, "title"}}; }
-    Q_INVOKABLE QVariantMap getShared(int index) const {
-        return index == 0 && m_list.value<QObject *>() ? QVariantMap{{"data", m_list}} : QVariantMap{};
-    }
-    Q_INVOKABLE QString get(int index) const {
-        const auto *source = m_list.value<QObject *>();
-        return index == 0 && source ? source->property("uuid").toString() : QString();
-    }
-private:
-    QVariant m_list;
-    bool m_unrollGroups = false;
-};
+    return QUrl(QStringLiteral("qrc:/tst_sessionui/") + name);
+}
 
-class ObservationSource : public QObject
+// Real source list with a remote Measurement item whose live snapshot the tests control.
+class ObservationSources
 {
-    Q_OBJECT
-    Q_PROPERTY(QString uuid READ uuid CONSTANT)
 public:
-    int reads = 0;
-    QString uuid() const { return m_uuid; }
-    Q_INVOKABLE QVariantMap toJSON() const {
-        return {{"uuid", m_uuid}, {"name", "Observation fixture"}, {"gain", 0.0}};
+    ObservationSources(const QString &name = QStringLiteral("Observation fixture"))
+        : list(nullptr, false), item(std::make_shared<remote::MeasurementItem>())
+    {
+        item->setName(name);
+        refresh();
+        list.appendItem(Shared::Source(item));
     }
-    Q_INVOKABLE QVariantMap liveMeasurement() {
-        ++reads;
-        return {{"available", true}, {"observation", true}, {"sourceName", "Observation fixture"},
-                {"updatedUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-                {"leqADb", 80.0}, {"shortLeqADb", 80.0}, {"fastADb", 81.0}, {"slowADb", 79.0}};
+    void refresh()
+    {
+        item->setLiveMeasurement({{"available", true}, {"observation", true}, {"sourceName", item->name()},
+            {"updatedUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+            {"leqADb", 80.0}, {"shortLeqADb", 80.0}, {"fastADb", 81.0}, {"slowADb", 79.0}});
     }
-private:
-    const QString m_uuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    SourceList list;
+    std::shared_ptr<remote::MeasurementItem> item;
 };
 
 class NumericMeterFixture : public QObject
@@ -205,6 +189,8 @@ signals:
 class SessionUiTest : public QObject
 {
     Q_OBJECT
+
+    SourceList m_noSources {nullptr, false};
 
 private slots:
     void eventAudioSurvivesWorkerImportAndIdentityCheckedDeletion_data()
@@ -629,12 +615,11 @@ private slots:
             engine.rootContext()->setContextProperty("measurementWorker", &viewWorker);
             engine.rootContext()->setContextProperty("eventAudioPlayer", &player);
             engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-            engine.rootContext()->setContextProperty("sourceList", QVariant());
+            engine.rootContext()->setContextProperty("sourceList", &m_noSources);
             QList<QQmlError> warnings;
             connect(&engine, &QQmlEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-            QQmlComponent component(&engine, QUrl::fromLocalFile(
-                QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+            QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
             std::unique_ptr<QObject> root(component.createWithInitialProperties({{"selectedSessionId", sessionId}}));
             QVERIFY2(root, qPrintable(component.errorString()));
             auto *window = qobject_cast<QQuickWindow *>(root.get());
@@ -972,8 +957,7 @@ private slots:
             QVariantMap{{"id", "point-b"}, {"snapshot", QVariantMap{{"name", "B"}}}}};
         const QVariantMap session{{"id", "session"}, {"state", "recorded"},
                                   {"operatorName", "Operator"}, {"points", points}};
-        QQmlComponent component(&engine, QUrl::fromLocalFile(
-            QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("EventReview.qml")));
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "EventReview");
         std::unique_ptr<QObject> root(component.createWithInitialProperties(
             {{"session", session}, {"pointId", "point-a"}, {"active", true},
              {"workspaceBackend", QVariant::fromValue(static_cast<QObject *>(&backend))}}));
@@ -1031,15 +1015,15 @@ private slots:
         QVERIFY(workspace.saveProfile("Display reference", {QVariantMap{{"id", "leq"},
             {"metric", "leqADb"}, {"comparison", "less-or-equal"}, {"limitDb", 75.0}}}, "Display test"));
         const auto saved = workspace.profiles().last().toMap();
-        ObservationSource source;
+        ObservationSources sources;
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        engine.rootContext()->setContextProperty("sourceList", &source);
+        engine.rootContext()->setContextProperty("sourceList", &sources.list);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.load(QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -1064,9 +1048,8 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
         QVERIFY(!dashboard->property("observing").toBool());
         QVERIFY(!toggle->property("checked").toBool());
-        const auto reads = source.reads;
+        sources.refresh();
         QTest::qWait(1100);
-        QCOMPARE(source.reads, reads);
         QVERIFY(dashboard->property("observation").toMap().isEmpty());
         QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
         QVERIFY(dashboard->property("observing").toBool());
@@ -1113,10 +1096,10 @@ private slots:
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
-        engine.rootContext()->setContextProperty("sourceList", QVariant());
+        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.load(QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -1243,19 +1226,6 @@ private slots:
 
     void switchingPropertiesReplacesPlaceholder()
     {
-        QTemporaryDir directory;
-        QFile panelFile(directory.filePath("Properties.qml"));
-        QVERIFY(panelFile.open(QIODevice::WriteOnly));
-        const QByteArray panelQml = R"(
-            import QtQuick
-            Item {
-                property var dataObject
-                objectName: (dataObject ? dataObject.objectName : "calculator") + "Properties"
-            }
-        )";
-        QCOMPARE(panelFile.write(panelQml), panelQml.size());
-        panelFile.close();
-        const auto panelUrl = QUrl::fromLocalFile(panelFile.fileName()).toString();
         QObject plot;
         plot.setObjectName("plot");
         QObject measurement;
@@ -1265,11 +1235,20 @@ private slots:
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent panel(&engine);
+        panel.setData(R"(
+            import QtQuick
+            Item {
+                property var dataObject
+                objectName: (dataObject ? dataObject.objectName : "calculator") + "Properties"
+            }
+        )", inlineUrl("Properties.qml"));
+        QVERIFY2(panel.isReady(), qPrintable(panel.errorString()));
         QQmlComponent component(&engine);
         component.setData(R"(
             import QtQuick
             import QtQuick.Controls
-            import ".." as App
+            import OpenForkMeasure.App as App
             ApplicationWindow {
                 width: 900; height: 200
                 App.PropetiesBar {
@@ -1277,7 +1256,7 @@ private slots:
                     anchors.fill: parent
                 }
             }
-        )", QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("PropertiesBarTest.qml")));
+        )", inlineUrl("PropertiesBarTest.qml"));
         std::unique_ptr<QObject> root(component.create());
         QVERIFY2(root, qPrintable(component.errorString()));
         auto *window = qobject_cast<QQuickWindow *>(root.get());
@@ -1291,7 +1270,7 @@ private slots:
         QTRY_VERIFY(placeholder->isVisible());
         const auto open = [&](QObject *source) {
             return QMetaObject::invokeMethod(bar, "open",
-                Q_ARG(QVariant, QVariant::fromValue(source)), Q_ARG(QVariant, panelUrl));
+                Q_ARG(QVariant, QVariant::fromValue(source)), Q_ARG(QVariant, QVariant::fromValue<QObject *>(&panel)));
         };
         QVERIFY(open(&plot));
         QTRY_VERIFY(findVisual(window->contentItem(), "plotProperties", true));
@@ -1346,7 +1325,7 @@ private slots:
         component.setData(R"(
             import QtQuick
             import QtQuick.Controls
-            import "../Design" as Design
+            import OpenForkMeasure.Design as Design
             ApplicationWindow {
                 id: testWindow
                 width: 400; height: 300
@@ -1361,7 +1340,7 @@ private slots:
                     currentIndex: 1
                 }
             }
-        )", QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("DropdownTest.qml")));
+        )", inlineUrl("DropdownTest.qml"));
         QVariant options = QStringList{"5 min", "30 min", "Full archive"};
         if (roleModel)
             options = QVariantList{QVariantMap{{"title", "5 min"}}, QVariantMap{{"title", "30 min"}},
@@ -1432,10 +1411,10 @@ private slots:
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        engine.rootContext()->setContextProperty("sourceList", QVariant());
+        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        QQmlComponent component(&engine, QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
         std::unique_ptr<QObject> first(component.createWithInitialProperties({{"selectedSessionId", firstId}}));
         std::unique_ptr<QObject> second(component.createWithInitialProperties({{"selectedSessionId", secondId}}));
         std::unique_ptr<QObject> linked(component.createWithInitialProperties({{"selectedSessionId", firstId}}));
@@ -1564,10 +1543,10 @@ private slots:
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
-        engine.rootContext()->setContextProperty("sourceList", QVariant());
+        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        QQmlComponent component(&engine, QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> first(component.createWithInitialProperties({{"selectedSessionId", ids[0]}}));
         std::unique_ptr<QObject> second(component.createWithInitialProperties({{"selectedSessionId", ids[1]}}));
@@ -1637,12 +1616,12 @@ private slots:
         QQmlComponent factory(&engine);
         factory.setData(R"(
             import QtQuick
-            import "." as Measurement
+            import OpenForkMeasure.Measurement as Measurement
             QtObject {
                 property Component view: Measurement.Workspace {}
                 function open(id) { return view.createObject(null, {selectedSessionId: id}); }
             }
-        )", QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("ViewFactory.qml")));
+        )", inlineUrl("ViewFactory.qml"));
         QVERIFY2(factory.isReady(), qPrintable(factory.errorString()));
         std::unique_ptr<QObject> windowFactory(factory.create());
         QVERIFY(windowFactory);
@@ -1725,11 +1704,8 @@ private slots:
 
     void initTestCase()
     {
-        qmlRegisterType<EmptySourceModel>("SourceModel", 1, 0, "SourceModel");
-        qmlRegisterUncreatableType<NumericMeterFixture>("OpenForkMeasure", 1, 0, "MeterPlot", "Test fixture");
         static ShortcutRegistry shortcutRegistry(nullptr);
         ShortcutRegistry::setInstance(&shortcutRegistry);
-        qmlRegisterSingletonType<ShortcutRegistry>("OpenForkMeasureModule", 1, 0, "ShortcutRegistry", &ShortcutRegistry::create);
     }
 
     void numericLeqFitsTile_data()
@@ -1778,16 +1754,22 @@ private slots:
             import QtQuick
             import QtQuick.Window
             import QtQuick.Controls.Material
-            import "../SPL" as SPL
+            import OpenForkMeasure.Spl as SPL
             Window {
                 Material.theme: testDark ? Material.Dark : Material.Light
-                SPL.Meter {
+                SPL.MeterTile {
                     objectName: "testTile"
                     anchors.fill: parent
-                    dataSource: testMeter
+                    title: testMeter.title
+                    value: testMeter.value
+                    statusText: testMeter.statusText
+                    previewText: testMeter.previewText
+                    indication: testMeter.indication
+                    sourceName: testMeter.sourceName
+                    threshold: testMeter.threshold
                 }
             }
-        )", QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("NumericMeterTest.qml")));
+        )", inlineUrl("NumericMeterTest.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.create());
         QVERIFY2(object, qPrintable(component.errorString()));
@@ -1839,17 +1821,17 @@ private slots:
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
         soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
-        ObservationSource locationSource;
-        locationSource.setObjectName("Measurement");
+        ObservationSources locationSources(QStringLiteral("Measurement"));
+        locationSources.item->setObjectName(QStringLiteral("Measurement"));
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", theme == "Dark"}});
-        engine.rootContext()->setContextProperty("sourceList", &locationSource);
+        engine.rootContext()->setContextProperty("sourceList", &locationSources.list);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.load(QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *root = engine.rootObjects().first();
         auto *window = qobject_cast<QQuickWindow *>(root);
@@ -1988,11 +1970,11 @@ private slots:
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        engine.rootContext()->setContextProperty("sourceList", QVariant());
+        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.load(QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -2097,12 +2079,11 @@ private slots:
         QTemporaryDir directory;
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        const auto elements = QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("../elements")).toString();
         const auto qml = QString(
-            "import QtQuick\nimport QtQuick.Controls\nimport \"%1\" as Elements\n"
+            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure.Elements as Elements\n"
             "ApplicationWindow { id: root; visible: true; width: 400; height: 300; property real gain: 6.041199826\n"
             " Elements.FloatSpinBox { objectName: \"gain\"; from: -90; to: 90; decimals: 1;"
-            " value: root.gain; onValueChanged: root.gain = value }\n}").arg(elements);
+            " value: root.gain; onValueChanged: root.gain = value }\n}");
         engine.loadData(qml.toUtf8(), QUrl::fromLocalFile(directory.filePath("gain.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *root = engine.rootObjects().first();
@@ -2131,8 +2112,8 @@ private slots:
         engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
         engine.rootContext()->setContextProperty("measurementWorker", &worker);
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", true}});
-        engine.rootContext()->setContextProperty("sourceList", QVariant());
-        engine.load(QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
+        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -2157,8 +2138,7 @@ private slots:
     {
         QQmlEngine engine;
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        QQmlComponent component(&engine,
-            QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("LiveLevels.qml")));
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "LiveLevels");
         QVariantMap point{{"leqADb", 93.24}, {"droppedFrames", "0"}, {"invalidSamples", "0"},
             {"clippedSamples", "0"}, {"finished", false}, {"inputComplete", false}};
         std::unique_ptr<QObject> panel(component.createWithInitialProperties(
@@ -2217,7 +2197,7 @@ private slots:
             import QtQuick
             import QtQuick.Window
             import QtQuick.Controls.Material
-            import "." as Measurement
+            import OpenForkMeasure.Measurement as Measurement
             Window {
                 Material.theme: testDark ? Material.Dark : Material.Light
                 Measurement.LiveLevels {
@@ -2239,7 +2219,7 @@ private slots:
                     }]
                 }
             }
-        )", QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("ProfileLevelsTest.qml")));
+        )", inlineUrl("ProfileLevelsTest.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.create());
         QVERIFY2(object, qPrintable(component.errorString()));
@@ -2337,13 +2317,12 @@ private slots:
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        const auto componentUrl = QUrl::fromLocalFile(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).toString();
         engine.loadData(QString(
-            "import QtQuick\nimport QtQuick.Controls\nimport \"%1\" as Measurement\n"
+            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure.Measurement as Measurement\n"
             "ApplicationWindow { id: harness; width: 900; height: 700; visible: true;"
             " property var backend: measurementWorkspace\n"
             " Measurement.Recording { objectName: \"recordingSetup\"; worker: measurementWorker;"
-            " workspaceBackend: harness.backend }\n}\n").arg(componentUrl).toUtf8(),
+            " workspaceBackend: harness.backend }\n}\n").toUtf8(),
             QUrl::fromLocalFile(directory.filePath("recording-recovery.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *dialog = engine.rootObjects().first()->findChild<QObject *>("recordingSetup");
@@ -2531,7 +2510,7 @@ private slots:
         component.setData(R"(
             import QtQuick
             import QtQuick.Controls
-            import "." as MeasureUI
+            import OpenForkMeasure.Measurement as MeasureUI
             ApplicationWindow {
                 id: testWindow
                 property var backend: measurementWorkspace
@@ -2542,7 +2521,7 @@ private slots:
                     workspaceBackend: testWindow.backend
                 }
             }
-        )", QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("SourceCalibrationTest.qml")));
+        )", inlineUrl("SourceCalibrationTest.qml"));
         std::unique_ptr<QObject> root(component.create());
         QVERIFY2(root, qPrintable(component.errorString()));
         auto *assistant = root->findChild<QObject *>("capturedCheckDialog");
@@ -2691,8 +2670,8 @@ private slots:
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", theme == "Dark"}});
-        engine.rootContext()->setContextProperty("sourceList", QVariant());
-        engine.load(QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("Workspace.qml")));
+        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
+        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *root = engine.rootObjects().first();
         auto *window = qobject_cast<QQuickWindow *>(root);

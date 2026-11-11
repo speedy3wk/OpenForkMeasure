@@ -18,12 +18,14 @@
 #ifndef APPEARANCE_H
 #define APPEARANCE_H
 
+#include <QtQml/qqmlregistration.h>
 #include "settings.h"
 #include <QWindow>
 
 class Appearance : public QObject
 {
     Q_OBJECT
+    QML_ELEMENT
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
     Q_PROPERTY(bool showAboutOnStartup READ showAboutOnStartup CONSTANT)
     Q_PROPERTY(bool experimentFunctions READ experimentFunctions WRITE setExperimentFunctions NOTIFY

@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
-import "../Design" as Design
+import OpenForkMeasure.Design as Design
 
 ColumnLayout {
     id: panel

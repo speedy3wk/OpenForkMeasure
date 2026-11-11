@@ -15,9 +15,9 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.0
-import QtQuick.Controls 2.13
-import "../Design" as Design
+import QtQuick
+import QtQuick.Controls
+import OpenForkMeasure.Design as Design
 
 Design.TextField {
     implicitHeight: 44
