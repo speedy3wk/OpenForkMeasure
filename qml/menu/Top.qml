@@ -170,18 +170,15 @@ MenuBar {
     Menu {
         title: qsTr("&View")
         Compat.MenuItem {
-            text: qsTr("Measurements")
-            onTriggered: applicationWindow.openSoundLevelWorkspace()
+            objectName: "workspaceModeToggle"
+            text: applicationWindow.measurementMode ? qsTr("&Analysis") : qsTr("&Measurements")
+            onTriggered: applicationWindow.measurementMode = !applicationWindow.measurementMode
         }
         Compat.MenuItem {
-            id: darkModeSelect
-            text: qsTr("&Dark Mode")
+            objectName: "appearanceToggle"
+            text: applicationAppearance.darkMode ? qsTr("&Light Mode") : qsTr("&Dark Mode")
             shortcut: "Ctrl+D"
-            checkable: true
-            checked: applicationAppearance.darkMode
-            onCheckedChanged: {
-                applicationAppearance.darkMode = darkModeSelect.checked;
-            }
+            onTriggered: applicationAppearance.darkMode = !applicationAppearance.darkMode
         }
         Compat.MenuItem {
             id: calculator
