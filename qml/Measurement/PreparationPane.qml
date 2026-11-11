@@ -30,6 +30,7 @@ Page {
     function createJob(continueToMeasurement) { newJob.openFor(!!continueToMeasurement); }
     function addPoint(continueToMeasurement) { pointDialog.openFor(!!continueToMeasurement); }
     function prepareNew() { sessionPreparation.prepareNew(); }
+    function setUpRecording(session) { sessionPreparation.setUpRecording(session); }
     function renameCurrentJob() { if (selectedJob) renameJob.openFor(selectedJob); }
     function archiveCurrentJob() { if (selectedJob) archiveDialog.open(); }
     function deleteCurrentJob() { if (selectedJob) jobDeletion.openFor(selectedJob); }

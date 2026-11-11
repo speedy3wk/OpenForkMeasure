@@ -22,6 +22,7 @@ import QtQuick.Layouts 1.12
 import QtQuick.Controls.Material 2.2
 import "elements"
 import "Design" as Design
+import "menu" as Menu
 
 Item {
     property bool remoteControlled : remoteClient.controlledGenerator && remoteClient.controlledGenerator.data
@@ -103,8 +104,9 @@ Item {
                 }
             }
 
-            Shortcut {
-                sequence: "Ctrl+G"
+            Menu.ActionShortcut {
+                actionId: "analysis.toggleGenerator"
+                enabled: !applicationWindow.measurementMode
                 onActivated: {
                     if (!remoteControlled && generatorModel.autoShot.busy)
                         generatorModel.autoShot.stop();

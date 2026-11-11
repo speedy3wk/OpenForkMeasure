@@ -27,38 +27,11 @@ MenuBar {
 
     Menu {
         title: qsTr("&File")
-        Compat.MenuItem {
-            text: qsTr("&New")
-            shortcut: StandardKey.New
-            onTriggered: {
-                dialog.title = qsTr("Create new workspace?")
-                dialog.accepted.connect(closeAccepted);
-                dialog.rejected.connect(closeRejected);
-                dialog.open();
-            }
-            function closeAccepted() {
-                applicationWindow.properiesbar.clear();
-                sourceList.reset();
-                closeRejected();
-            }
-            function closeRejected() {
-                applicationWindow.dialog.accepted.disconnect(closeAccepted);
-                applicationWindow.dialog.rejected.disconnect(closeRejected);
-            }
-        }
-        Compat.MenuItem {
-            text: qsTr("&Save")
-            shortcut: StandardKey.Save
-            onTriggered: saveDialog.open();
-        }
-        Compat.MenuItem {
-            text: qsTr("&Open")
-            shortcut: StandardKey.Open
-            onTriggered: openDialog.open()
-        }
+        Compat.MenuItem { action: appActions.newProject }
+        Compat.MenuItem { action: appActions.openProject }
 
         Menu {
-            title: qsTr("Recent projects")
+            title: qsTr("Recent Projects")
             id: recentFilesMenu
 
             RecentFilesModel {
@@ -109,106 +82,66 @@ MenuBar {
             }
 
             Compat.MenuItem {
-                text: "Clear menu"
+                text: qsTr("Clear Menu")
                 enabled: recentFilesModel.count > 0
                 onTriggered: recentFilesModel.clear()
             }
         }
-        Compat.MenuItem {
-            text: qsTr("&Import")
-            shortcut: "Ctrl+I"
-            onTriggered: importDialog.open()
-        }
-        Compat.MenuItem {
-            text: qsTr("&Add measurement")
-            shortcut: "Ctrl+A"
-            onTriggered: sourceList.addMeasurement();
-        }
-        Compat.MenuItem {
-            text: qsTr("&Add math source")
-            shortcut: "Ctrl+M"
-            onTriggered: sourceList.addUnion();
-        }
-        Compat.MenuItem {
-            text: qsTr("&Add standard line")
-            shortcut: "Ctrl+L"
-            onTriggered: sourceList.addStandardLine();
-        }
-        Compat.MenuItem {
-            text: qsTr("&Add filter")
-            shortcut: "Ctrl+F"
-            onTriggered: sourceList.addFilter();
-        }
-        Compat.MenuItem {
-            text: qsTr("&Add equalizer")
-            shortcut: "Ctrl+E"
-            onTriggered: sourceList.addEqualizer();
-        }
-        Compat.MenuItem {
-            text: qsTr("&Add windowing")
-            shortcut: "Ctrl+W"
-            onTriggered: sourceList.addWindowing();
-        }
-        Compat.MenuItem {
-            text: qsTr("&Add Group")
-            shortcut: "Ctrl+0"
-            onTriggered: sourceList.addGroup();
-        }
-        Compat.MenuItem {
-            text: qsTr("&Show target")
-            shortcut: "Ctrl+T"
-            checkable: true
-            checked: targetTraceModel.show
-            onCheckedChanged: targetTraceModel.show = checked
-        }
-        Compat.MenuItem {
-            text: qsTr("Quit")
-            shortcut: StandardKey.Quit
-            onTriggered: applicationWindow.close();
-        }
+        Compat.MenuItem { action: appActions.saveProject }
+        Compat.MenuItem { action: appActions.importData }
+        MenuSeparator {}
+        Compat.MenuItem { action: appActions.settings }
+        Compat.MenuItem { action: appActions.quit }
+    }
+    Menu {
+        title: qsTr("&Analysis")
+        Compat.MenuItem { action: appActions.addMeasurement }
+        Compat.MenuItem { action: appActions.addMath }
+        Compat.MenuItem { action: appActions.addStandardLine }
+        Compat.MenuItem { action: appActions.addFilter }
+        Compat.MenuItem { action: appActions.addEqualizer }
+        Compat.MenuItem { action: appActions.addWindowing }
+        Compat.MenuItem { action: appActions.addGroup }
+        MenuSeparator {}
+        Compat.MenuItem { action: appActions.storeAll }
+        Compat.MenuItem { action: appActions.resetAverages }
+        MenuSeparator {}
+        Compat.MenuItem { action: appActions.toggleTarget }
+        Compat.MenuItem { action: appActions.layout1 }
+        Compat.MenuItem { action: appActions.layout2 }
+        Compat.MenuItem { action: appActions.layout3 }
+        Compat.MenuItem { action: appActions.equalHeights }
+        MenuSeparator {}
+        Compat.MenuItem { action: appActions.calculator }
+    }
+    Menu {
+        title: qsTr("&Measurements")
+        Compat.MenuItem { action: appActions.recording }
+        Compat.MenuItem { action: appActions.newWindow }
     }
     Menu {
         title: qsTr("&View")
         Compat.MenuItem {
             objectName: "workspaceModeToggle"
-            text: applicationWindow.measurementMode ? qsTr("&Analysis") : qsTr("&Measurements")
-            onTriggered: applicationWindow.measurementMode = !applicationWindow.measurementMode
+            action: appActions.toggleMode
         }
         Compat.MenuItem {
             objectName: "appearanceToggle"
-            text: applicationAppearance.darkMode ? qsTr("&Light Mode") : qsTr("&Dark Mode")
-            shortcut: "Ctrl+D"
-            onTriggered: applicationAppearance.darkMode = !applicationAppearance.darkMode
+            action: appActions.toggleAppearance
         }
         Compat.MenuItem {
-            id: calculator
-            text: qsTr("&Calculator")
-            shortcut: "Ctrl+K"
-            checkable: false
-            onTriggered: {
-                applicationWindow.properiesbar.open(null, "qrc:/Calculator.qml");
-            }
+            action: appActions.fullScreen
+            visible: appActions.fullScreenSupported
         }
     }
 
     Menu {
         title: qsTr("&Help")
+        Compat.MenuItem { action: appActions.shortcuts }
+        Compat.MenuItem { action: appActions.about }
         Compat.MenuItem {
-            text: qsTr("&Shortcuts")
-            shortcut: "F1"
-            checkable: false
-            onTriggered: shortcutsPopup.open();
-        }
-        Compat.MenuItem {
-            text: qsTr("About")
-            onTriggered: aboutpopup.open();
-            shortcut: "F2"
-        }
-        Compat.MenuItem {
-            text: qsTr("Check for update")
-            shortcut: "F3"
+            text: qsTr("Check for Update")
             enabled: false
-            // onTriggered: update.show();
         }
     }
 }

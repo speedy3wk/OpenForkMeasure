@@ -29,98 +29,26 @@ Drawer {
     interactive: true
     edge: Qt.RightEdge
 
-    function closeAccepted() {
-        applicationWindow.properiesbar.clear();
-        sourceList.reset();
-        closeRejected();
-    }
-    function closeRejected() {
-        applicationWindow.dialog.accepted.disconnect(closeAccepted);
-        applicationWindow.dialog.rejected.disconnect(closeRejected);
-    }
-
-    ListModel {
-        id: actions
-        ListElement {
-            name: qsTr("Measurements")
-            onclick: function() { applicationWindow.openSoundLevelWorkspace(); }
-            separator: true
-        }
-        ListElement {
-            name: qsTr("New")
-            onclick: function() {
-                dialog.title = qsTr("Create new workspace?")
-                dialog.accepted.connect(drawer.closeAccepted);
-                dialog.rejected.connect(drawer.closeRejected);
-                dialog.open();
-            }
-        }
-        ListElement {
-            name: qsTr("Save")
-            onclick: function() {saveDialog.open();}
-        }
-        ListElement {
-            name: qsTr("Open")
-            onclick: function() {openDialog.open();}
-        }
-        ListElement {
-            name: qsTr("Import")
-            onclick: function() {importDialog.open();}
-            separator: true
-        }
-
-        ListElement {
-            name: qsTr("Add measurement")
-            onclick: function() {sourceList.addMeasurement();}
-        }
-        ListElement {
-            name: qsTr("Add math source")
-            onclick: function() {sourceList.addUnion();}
-        }
-        ListElement {
-            name: qsTr("Add standard line")
-            onclick: function() {sourceList.addStandardLine();}
-        }
-        ListElement {
-            name: qsTr("Add filter")
-            onclick: function() {sourceList.addFilter();}
-        }
-        ListElement {
-            name: qsTr("Add windowing")
-            onclick: function() {sourceList.addWindowing();}
-            separator: true
-        }
-        ListElement {
-            name: qsTr("Add group")
-            onclick: function() {sourceList.addGroup();}
-            separator: true
-        }
-        ListElement {
-            name: qsTr("Show target");
-            onclick: function(button) {
-               targetTraceModel.show = ! targetTraceModel.show;
-               button.text = (targetTraceModel.show ? "✓" : "") + qsTr("Show target");
-           }
-            oncompleted: function(button) {
-                button.text = (targetTraceModel.show ? "✓" : "") + qsTr("Show target");
-            }
-        }
-
-        ListElement {
-            name: qsTr("Calculator")
-            onclick: function() {
-                applicationWindow.properiesbar.open(null, "qrc:/Calculator.qml");
-            }
-            separator: true
-        }
-
-        ListElement {
-            name: qsTr("Check for update")
-            onclick: function() {
-                // update.show();
-            }
-        }
-    }
+    readonly property var entries: [
+        { action: appActions.toggleMode, separator: true },
+        { action: appActions.newProject },
+        { action: appActions.saveProject },
+        { action: appActions.openProject },
+        { action: appActions.importData, separator: true },
+        { action: appActions.addMeasurement },
+        { action: appActions.addMath },
+        { action: appActions.addStandardLine },
+        { action: appActions.addFilter },
+        { action: appActions.addEqualizer },
+        { action: appActions.addWindowing },
+        { action: appActions.addGroup, separator: true },
+        { action: appActions.toggleTarget },
+        { action: appActions.calculator, separator: true },
+        { action: appActions.recording },
+        { action: appActions.toggleAppearance, separator: true },
+        { action: appActions.shortcuts },
+        { action: appActions.about }
+    ]
 
     ColumnLayout {
         id: content
@@ -144,25 +72,24 @@ Drawer {
             ScrollIndicator.vertical: ScrollIndicator {}
 
             delegate: ColumnLayout {
+                required property var modelData
                 anchors.left: parent.left
                 anchors.right: parent.right
+                visible: modelData.action.enabled
+                height: visible ? implicitHeight : 0
                 Button {
-                    text: name
-                    onClicked: {
-                        onclick(this);
-                        drawer.close();
-                    }
+                    action: modelData.action
+                    onClicked: drawer.close()
                     flat: true
                     Layout.fillWidth: true
-                    Component.onCompleted: oncompleted ? oncompleted(this) : {};
                 }
                 ToolSeparator {
-                    visible: separator
+                    visible: !!modelData.separator
                     orientation: Qt.Horizontal
                     Layout.fillWidth: true
                 }
             }
-            model: actions
+            model: drawer.entries
         }
     }
 }

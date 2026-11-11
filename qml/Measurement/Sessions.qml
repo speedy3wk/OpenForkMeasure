@@ -72,6 +72,10 @@ Item {
     })
     implicitHeight: content.implicitHeight
     implicitWidth: content.implicitWidth
+    function setUpRecording(session) {
+        if (pane.worker && session && session.state === "preparing")
+            recordingDialog.openFor(session);
+    }
     function assessmentStatus(status) {
         switch (status) {
         case "under-limit":

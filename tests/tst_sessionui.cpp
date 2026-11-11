@@ -39,6 +39,7 @@
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
 #include "audio/stream.h"
+#include "common/shortcutregistry.h"
 
 namespace {
 
@@ -1726,6 +1727,9 @@ private slots:
     {
         qmlRegisterType<EmptySourceModel>("SourceModel", 1, 0, "SourceModel");
         qmlRegisterUncreatableType<NumericMeterFixture>("OpenForkMeasure", 1, 0, "MeterPlot", "Test fixture");
+        static ShortcutRegistry shortcutRegistry(nullptr);
+        ShortcutRegistry::setInstance(&shortcutRegistry);
+        qmlRegisterSingletonType<ShortcutRegistry>("OpenForkMeasureModule", 1, 0, "ShortcutRegistry", &ShortcutRegistry::create);
     }
 
     void numericLeqFitsTile_data()

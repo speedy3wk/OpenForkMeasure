@@ -97,6 +97,19 @@ Design.Pane {
             (data.state === "stopped" || data.state === "incomplete" || data.state === "failed");
     }
     signal newWindowRequested(string jobId, string sessionId)
+    readonly property var recordingSession: currentRemoteSessionId ? remoteSelectedSession : selectedSession
+    readonly property bool recordingActionAvailable: dashboard.stopAvailable ||
+                                                     (!!recordingSession && recordingSession.state === "preparing")
+    readonly property string recordingActionText: dashboard.stopAvailable ? qsTr("Stop Recording…") : qsTr("Set Up Recording…")
+    // Starting and stopping always go through the confirmation sheets used by the buttons.
+    function triggerRecordingAction() {
+        if (dashboard.stopAvailable) {
+            dashboard.requestStop();
+        } else if (recordingSession && recordingSession.state === "preparing") {
+            page = "preparation";
+            preparation.setUpRecording(recordingSession);
+        }
+    }
     signal newRemoteWindowRequested(var host, string sessionId)
     QtObject {
         id: remoteWorkspace

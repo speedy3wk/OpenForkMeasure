@@ -51,11 +51,15 @@
 #include "audio/client.h"
 #include "audio/devicemodel.h"
 #include "common/appearance.h"
+#include "common/shortcutregistry.h"
 #include "common/autosaver.h"
 #include "filesystem/dialog.h"
 #include "remote/server.h"
 #include "remote/remoteclient.h"
 #include "chart/meterplot.h"
+#ifdef Q_OS_MACOS
+#include "common/macosmenu.h"
+#endif
 
 #ifdef GRAPH_METAL
 #include "src/chart/metal/seriesnode.h"
@@ -102,6 +106,9 @@ int main(int argc, char *argv[])
 #endif
 #endif
 
+#ifdef Q_OS_MACOS
+    macosmenu::disableSystemFullScreenItem();
+#endif
     QApplication app(argc, argv);
     QQuickStyle::setStyle("Material");
     QFontDatabase::addApplicationFont(":/fonts/Roboto/Regular.ttf");
@@ -116,6 +123,8 @@ int main(int argc, char *argv[])
 
     Settings settings;
     Appearance appearence(&settings);
+    ShortcutRegistry shortcuts(settings.getGroup("shortcuts"));
+    ShortcutRegistry::setInstance(&shortcuts);
     const auto audioClient = audio::Client::getInstance();
     const auto workerDirectory = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
                                      .filePath("soundlevel/worker");

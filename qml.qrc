@@ -79,6 +79,8 @@
         <file alias="menu/Top.qml">qml/menu/Top.qml</file>
         <file alias="menu/Side.qml">qml/menu/Side.qml</file>
         <file alias="menu/MenuItem.qml">qml/menu/MenuItem.qml</file>
+        <file alias="menu/ActionShortcut.qml">qml/menu/ActionShortcut.qml</file>
+        <file alias="menu/AppActions.qml">qml/menu/AppActions.qml</file>
         <file alias="Plot/StepProperties.qml">qml/Plot/StepProperties.qml</file>
         <file alias="elements/SelectableSpinBox.qml">qml/elements/SelectableSpinBox.qml</file>
         <file alias="elements/FloatSpinBox.qml">qml/elements/FloatSpinBox.qml</file>

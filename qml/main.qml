@@ -158,6 +158,9 @@ ApplicationWindow {
         id:sideMenu
         interactive: applicationAppearance.showMenuBar ? false : true
     }
+    Menu.AppActions {
+        id: appActions
+    }
     Menu.Top {
         id: topMenu;
     }

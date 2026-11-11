@@ -52,6 +52,7 @@
 #include "measurement/workspace.h"
 #include "measurement/worker/workerclient.h"
 #include "common/recentfilesmodel.h"
+#include "common/shortcutregistry.h"
 #include "generator/channelmodel.h"
 #include "model/metertablemodel.h"
 #include "source/equalizer.h"
@@ -1656,6 +1657,9 @@ private slots:
         qmlRegisterType<MeterTableModel>("OpenForkMeasureModule", 1, 0, "MeterTableModel");
         qmlRegisterType<FilterSource>("OpenForkMeasureModule", 1, 0, "FilterSource");
         qmlRegisterType<Windowing>("OpenForkMeasureModule", 1, 0, "Windowing");
+        static ShortcutRegistry shortcutRegistry(nullptr);
+        ShortcutRegistry::setInstance(&shortcutRegistry);
+        qmlRegisterSingletonType<ShortcutRegistry>("OpenForkMeasureModule", 1, 0, "ShortcutRegistry", &ShortcutRegistry::create);
     }
 
     void pianoNotesAndSpectralBands()

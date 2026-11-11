@@ -27,6 +27,7 @@ import Audio 1.0
 import "qrc:/elements"
 import "../Design" as Design
 import "../Measurement" as MeasureUI
+import "../menu" as Menu
 
 Item {
     id: measurementProperties
@@ -364,14 +365,15 @@ Item {
                 implicitWidth: 75
             }
 
-            Shortcut {
-                sequence: "Ctrl+C"
+            Menu.ActionShortcut {
+                actionId: "analysis.storeCurrent"
+                enabled: !applicationWindow.measurementMode
                 onActivated: measurementProperties.store()
             }
 
-            Shortcut {
-                sequence: "Ctrl+9"
-                enabled: !measurementProperties.autoShotLocked && !calibrationAssistant.busy
+            Menu.ActionShortcut {
+                actionId: "analysis.applyDelay"
+                enabled: !applicationWindow.measurementMode && !measurementProperties.autoShotLocked && !calibrationAssistant.busy
                 onActivated: {
                     delaySpin.value = dataObjectData.estimated;
                 }

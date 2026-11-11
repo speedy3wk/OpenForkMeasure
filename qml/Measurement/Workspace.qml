@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import "../Design" as Design
+import "../menu" as Menu
 
 ApplicationWindow {
     id: window
@@ -41,5 +42,24 @@ ApplicationWindow {
         anchors.fill: parent
         onNewWindowRequested: function(jobId, sessionId) { window.newWindowRequested(jobId, sessionId); }
         onNewRemoteWindowRequested: function(host, sessionId) { window.newRemoteWindowRequested(host, sessionId); }
+    }
+    // Secondary windows have no menu bar, so the commands that act on this window are bound here.
+    Menu.ActionShortcut {
+        actionId: "measurements.recording"
+        enabled: workspace.recordingActionAvailable
+        onActivated: workspace.triggerRecordingAction()
+    }
+    Menu.ActionShortcut {
+        actionId: "measurements.newWindow"
+        onActivated: window.newWindowRequested(workspace.selectedJobId, "")
+    }
+    Menu.ActionShortcut {
+        actionId: "view.toggleAppearance"
+        onActivated: applicationAppearance.darkMode = !applicationAppearance.darkMode
+    }
+    Menu.ActionShortcut {
+        actionId: "view.fullScreen"
+        enabled: Qt.platform.os !== "ios" && Qt.platform.os !== "android"
+        onActivated: window.visibility === Window.FullScreen ? window.showNormal() : window.showFullScreen()
     }
 }

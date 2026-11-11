@@ -28,6 +28,7 @@ import OpenForkMeasure 1.0
 import "elements"
 import "source"
 import "Design" as Design
+import "menu" as Menu
 
 ListView {
     id: sideList
@@ -496,8 +497,9 @@ ListView {
         }
     }
 
-    Shortcut {
-        sequence: "Ctrl+5"
+    Menu.ActionShortcut {
+        actionId: "analysis.refreshTraces"
+        enabled: !applicationWindow.measurementMode
         onActivated: {
             sourceModel.layoutChanged();
         }

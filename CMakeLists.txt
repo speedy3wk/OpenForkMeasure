@@ -78,13 +78,14 @@ list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/audio/plugins/(alsa|androido
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/measurement/worker/androidservice\\.cpp$")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/chart/(metal|opengl)/")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/filesystem/plugins/iosdialogplugin\\.mm$")
+list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/common/macosmenu\\.mm$")
 
 if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i.86)$")
     list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/math/ssemath\\.cpp$")
 endif()
 
 if(APPLE AND NOT IOS)
-    list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/coreaudio.cpp)
+    list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/coreaudio.cpp src/common/macosmenu.mm)
 elseif(IOS)
     list(APPEND OPENFORKMEASURE_SOURCES
         src/audio/plugins/audiosession.mm
@@ -153,6 +154,7 @@ qt_add_qml_module(OpenForkMeasure
     VERSION 1.0
     SOURCES
         src/common/recentfilesmodel.h
+        src/common/shortcutregistry.h
         src/generator/channelmodel.h
         src/model/metertablemodel.h
         src/source/filtersource.h

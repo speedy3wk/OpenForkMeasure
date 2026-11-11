@@ -187,27 +187,6 @@ Item {
             }
         }
 
-        Shortcut {
-            sequence: "Ctrl+1"
-            enabled: !applicationWindow.measurementMode
-            onActivated: applicationWindow.charts.quickLayout(1)
-        }
-        Shortcut {
-            sequence: "Ctrl+2"
-            enabled: !applicationWindow.measurementMode
-            onActivated: applicationWindow.charts.quickLayout(2)
-        }
-        Shortcut {
-            sequence: "Ctrl+3"
-            enabled: !applicationWindow.measurementMode
-            onActivated: applicationWindow.charts.quickLayout(3)
-        }
-        Shortcut {
-            sequence: "Ctrl+4"
-            enabled: !applicationWindow.measurementMode
-            onActivated: applicationWindow.charts.autoHeight()
-        }
-
         Generator {}
 
         TargetTrace {
@@ -485,37 +464,6 @@ Item {
                     Layout.fillHeight: true
                     Layout.fillWidth: true
                     sources: group ? group.data.sourceList : sourceList
-                }
-            }
-        }
-
-        Shortcut {
-            sequence: "Ctrl+X"
-            context: Qt.ApplicationShortcut
-            onActivated: {
-                for (var i = 0; i < sourceList.count; i++) {
-                    let source = sourceList.get(i).data;
-                    if ( source && source.active ) {
-                        var stored = source.store();
-                        if (stored && stored.data) {
-                            stored.data.autoName(source.name);
-                            stored.data.active = true;
-                            sourceList.appendItem(stored, true);
-                        }
-                    }
-                }
-            }
-        }
-
-        Shortcut {
-            sequence: "Ctrl+R"
-            context: Qt.ApplicationShortcut
-            onActivated: {
-                for (var i = 0; i < sourceList.count; i++) {
-                    let source = sourceList.get(i).data;
-                    if (source && source.objectName === "Measurement"){
-                        source.resetAverage();
-                    }
                 }
             }
         }

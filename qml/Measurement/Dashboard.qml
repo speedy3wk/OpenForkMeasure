@@ -51,6 +51,20 @@ Design.Pane {
         const stamp = session ? recording ? recording.lastUpdateUtc : "" : observation.updatedUtc;
         return stamp ? Math.max(0, nowSeconds - Math.floor(new Date(stamp).getTime() / 1000)) : 999;
     }
+    readonly property bool stopVisible: !!session && session.state === "recording-requested" &&
+                                        (!recording || !["stopped", "incomplete", "failed", "interrupted"].includes(recording.state))
+    readonly property bool stopEnabled: workerReady && !!recording && recording.fresh === true &&
+                                        (remoteHost ? remoteSnapshot.controlEnabled && current &&
+                                         remoteRecordingCommand.busy !== true && !remoteCommandId &&
+                                         !["session-start", "session-stop"].includes(recording.pendingCommand) :
+                                         (recording.state === "recording" || recording.state === "starting" || recording.state === "persistence-error"))
+    readonly property bool stopAvailable: stopVisible && stopEnabled
+    function requestStop() {
+        if (!stopAvailable)
+            return;
+        remoteCommandMessage = "";
+        stop.openFor(session, remoteHost);
+    }
     readonly property bool current: session ? !!recording && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
     readonly property var assessment: session ? session.state === "recorded" ? session.profileAssessment : recording ? remoteHost ? recording.assessment || ({}) : measurementWorkspace.assessRecording(session.id, recording.points || [], current) : ({}) : ({})
     readonly property var availableProfiles: remoteHost ? remoteSnapshot.profiles || [] : measurementWorkspace.profiles
@@ -255,14 +269,9 @@ Design.Pane {
             text: qsTr("Stop Recording")
             destructive: true
             font.pixelSize: Math.min(dashboard.font.pixelSize > 0 ? dashboard.font.pixelSize : 14, 18)
-            enabled: dashboard.workerReady && !!dashboard.recording && dashboard.recording.fresh === true &&
-                     (dashboard.remoteHost ? dashboard.remoteSnapshot.controlEnabled && dashboard.current &&
-                      dashboard.remoteRecordingCommand.busy !== true && !dashboard.remoteCommandId &&
-                      !["session-start", "session-stop"].includes(dashboard.recording.pendingCommand) :
-                      (dashboard.recording.state === "recording" || dashboard.recording.state === "starting" || dashboard.recording.state === "persistence-error"))
-            visible: !!dashboard.session && dashboard.session.state === "recording-requested" &&
-                     (!dashboard.recording || !["stopped", "incomplete", "failed", "interrupted"].includes(dashboard.recording.state))
-            onClicked: { dashboard.remoteCommandMessage = ""; stop.openFor(dashboard.session, dashboard.remoteHost); }
+            enabled: dashboard.stopEnabled
+            visible: dashboard.stopVisible
+            onClicked: dashboard.requestStop()
         }
     }
     ScrollView {

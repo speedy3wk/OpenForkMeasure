@@ -144,12 +144,15 @@ add_executable(tst_sessionui
     ../src/measurement/worker/workerserver.h
     ../src/audio/deviceinfo.cpp
     ../src/audio/outputstreamregistry.cpp
+    ../src/common/shortcutregistry.cpp
+    ../src/common/settings.cpp
+    ../src/common/workingfolder.cpp
 )
 target_include_directories(tst_sessionui PRIVATE ../src)
 target_compile_definitions(tst_sessionui PRIVATE
     SOUNDLEVEL_QML_DIRECTORY="${PROJECT_SOURCE_DIR}/qml/Measurement/"
 )
-target_link_libraries(tst_sessionui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Sql Qt6::Test)
+target_link_libraries(tst_sessionui PRIVATE Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Sql Qt6::Test)
 
 add_executable(tst_preparationreport
     ../src/measurement/assessment.cpp
@@ -352,11 +355,23 @@ if(APPLE AND NOT IOS)
     set_tests_properties(macosdeployment PROPERTIES TIMEOUT 30)
 endif()
 
+add_executable(tst_shortcutregistry
+    tst_shortcutregistry.cpp
+    ../src/common/shortcutregistry.cpp
+    ../src/common/shortcutregistry.h
+    ../src/common/settings.cpp
+    ../src/common/workingfolder.cpp
+)
+target_include_directories(tst_shortcutregistry PRIVATE ../src)
+target_link_libraries(tst_shortcutregistry PRIVATE Qt6::Widgets Qt6::Qml Qt6::Test)
+add_test(NAME shortcutregistry COMMAND tst_shortcutregistry)
+set_tests_properties(shortcutregistry PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
-    tst_meterplot tst_remote
+    tst_meterplot tst_remote tst_shortcutregistry
 )
 foreach(test_target tst_eventaudio tst_sourcecapture tst_sessionui
         tst_measurementworker tst_workerclient tst_workerinput tst_soundlevelworkspace tst_preparationreport)

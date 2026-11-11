@@ -52,6 +52,7 @@
 #include "source/sourcewindowing.h"
 #include "source/equalizer.h"
 #include "targettrace.h"
+#include "common/shortcutregistry.h"
 
 class TestRemoteSource : public Abstract::Source
 {
@@ -501,6 +502,9 @@ void RemoteIdentityTest::initTestCase()
     qmlRegisterType<MeterTableModel>("OpenForkMeasureModule", 1, 0, "MeterTableModel");
     qmlRegisterType<FilterSource>("OpenForkMeasureModule", 1, 0, "FilterSource");
     qmlRegisterType<Windowing>("OpenForkMeasureModule", 1, 0, "Windowing");
+    static ShortcutRegistry shortcutRegistry(nullptr);
+    ShortcutRegistry::setInstance(&shortcutRegistry);
+    qmlRegisterSingletonType<ShortcutRegistry>("OpenForkMeasureModule", 1, 0, "ShortcutRegistry", &ShortcutRegistry::create);
 }
 
 void RemoteIdentityTest::cleanupTestCase()

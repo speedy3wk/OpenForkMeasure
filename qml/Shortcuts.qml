@@ -15,82 +15,260 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.3
-import QtQuick.Controls.Material 2.1
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import OpenForkMeasureModule
+import "Design" as Design
 
+// Keyboard shortcut editor. All bindings come from, and are stored in, the ShortcutRegistry.
 Popup {
     id: popup
+    objectName: "shortcutEditor"
     modal: true
     focus: true
-    padding: 25
+    padding: 20
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    width: text.paintedWidth + popup.padding * 2
-    height: applicationWindow.height - popup.padding * 2
+    width: Math.min(680, (parent ? parent.width : 680) - 40)
+    height: Math.min(720, (parent ? parent.height : 720) - 40)
+
+    property string recordingId: ""
+    property string pendingId: ""
+    property string pendingSequence: ""
+    property string message: ""
+    property bool messageIsError: false
+
+    readonly property var filteredActions: {
+        const query = search.text.trim().toLowerCase();
+        return ShortcutRegistry.actions.filter(function(action) {
+            return !query || action.title.toLowerCase().includes(query) || action.group.toLowerCase().includes(query) ||
+                   action.text.toLowerCase().includes(query);
+        });
+    }
+
+    function startRecording(id) {
+        recordingId = id;
+        pendingId = "";
+        pendingSequence = "";
+        messageIsError = false;
+        message = qsTr("Press the new shortcut for “%1”. Esc cancels.").arg(ShortcutRegistry.title(id));
+        capture.forceActiveFocus();
+    }
+    function stopRecording() {
+        recordingId = "";
+        list.forceActiveFocus();
+    }
+    function apply(id, sequence) {
+        ShortcutRegistry.assign(id, sequence);
+        pendingId = "";
+        pendingSequence = "";
+        messageIsError = false;
+        message = qsTr("“%1” now uses %2.").arg(ShortcutRegistry.title(id)).arg(ShortcutRegistry.displayText(sequence));
+        stopRecording();
+    }
+    function record(sequence) {
+        const id = recordingId;
+        const error = ShortcutRegistry.validate(sequence);
+        if (error) {
+            messageIsError = true;
+            message = error;
+            return;
+        }
+        const other = ShortcutRegistry.conflict(id, sequence);
+        if (other) {
+            pendingId = id;
+            pendingSequence = sequence;
+            messageIsError = true;
+            message = qsTr("%1 is already used by “%2”.").arg(ShortcutRegistry.displayText(sequence)).arg(ShortcutRegistry.title(other));
+            stopRecording();
+            return;
+        }
+        apply(id, sequence);
+    }
+
+    onOpened: {
+        message = "";
+        search.text = "";
+        list.forceActiveFocus();
+    }
+    onClosed: {
+        recordingId = "";
+        pendingId = "";
+    }
+
+    background: Rectangle {
+        color: Design.Theme.surface
+        border.color: Design.Theme.border
+        radius: Design.Theme.radius
+    }
+
+    Item {
+        id: capture
+        objectName: "shortcutCapture"
+        // Accepting the override delivers the key here instead of triggering an application shortcut.
+        Keys.onShortcutOverride: function(event) { event.accepted = popup.recordingId !== ""; }
+        Keys.onPressed: function(event) {
+            if (!popup.recordingId)
+                return;
+            event.accepted = true;
+            if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier) {
+                popup.message = "";
+                popup.stopRecording();
+                return;
+            }
+            const sequence = ShortcutRegistry.sequenceFromKey(event.key, event.modifiers);
+            if (sequence)
+                popup.record(sequence);
+        }
+    }
 
     ColumnLayout {
-        id: content
         anchors.fill: parent
+        spacing: 12
 
-        Flickable {
-            contentWidth: text.width
-            contentHeight: text.height
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+            Design.Label {
+                text: qsTr("Keyboard Shortcuts")
+                font.pixelSize: 18
+                font.bold: true
+                color: Design.Theme.foreground
+            }
+            Item { Layout.fillWidth: true }
+            Design.Button {
+                objectName: "resetAllShortcuts"
+                text: qsTr("Reset All")
+                onClicked: {
+                    ShortcutRegistry.resetAll();
+                    popup.pendingId = "";
+                    popup.messageIsError = false;
+                    popup.message = qsTr("All shortcuts were reset to their defaults.");
+                }
+            }
+            Design.Button {
+                text: qsTr("Close")
+                onClicked: popup.close()
+            }
+        }
+
+        Design.TextField {
+            id: search
+            objectName: "shortcutSearch"
+            Layout.fillWidth: true
+            placeholderText: qsTr("Search actions or keys")
+        }
+
+        ListView {
+            id: list
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-
-            Label {
-                id:text
-                horizontalAlignment: Text.AlignHCenter
-                textFormat: Text.RichText
-                text: qsTr("
-                    <style>
-                    td {padding:2px;}
-                    th {padding-top:20px;}
-                    </style>
-                    <table>
-                    <tr><th colspan='2' style='padding-top:0px;'>Project</th></tr>
-                    <tr><td width='200'>%1+N</td><td>new project</td></tr>
-                    <tr><td>%1+S</td><td>save current measurements and stores</td></tr>
-                    <tr><td>%1+O</td><td>open saved project</td></tr>
-                    <tr><td>%1+I</td><td>import data</td></tr>
-
-                    <tr><th colspan='2'>Measurements</th></tr>
-                    <tr><td>%1+A</td><td>append new measurement</td></tr>
-                    <tr><td>%1+M</td><td>append new math source</td></tr>
-                    <tr><td>%1+L</td><td>append new equal Loudness contour</td></tr>
-                    <tr><td>%1+F</td><td>append new filter</td></tr>
-                    <tr><td>%1+E</td><td>append new equalizer</td></tr>
-                    <tr><td>%1+X</td><td>store all measurements</td></tr>
-                    <tr><td>%1+R</td><td>reset aveverages</td></tr>
-                    <tr><td>%1+C</td><td>store current measurement</td></tr>
-                    <tr><td>%1+9</td><td>apply estimated delay for current measuremts</td></tr>
-
-                    <tr><th colspan='2'>Generator</th></tr>
-                    <tr><td>%1+G</td><td>enable/disable generator</td></tr>
-
-                    <tr><th colspan='2'>Charts</th></tr>
-                    <tr><td>%1+1</td><td>show 1 chart</td></tr>
-                    <tr><td>%1+2</td><td>show 2 charts</td></tr>
-                    <tr><td>%1+3</td><td>show 3 charts</td></tr>
-                    <tr><td>%1+4</td><td>equal heights</td></tr>
-                    <tr><td>%1+5</td><td>show hidden sources</td></tr>
-                    <tr><td>right click</td><td>open wavelength calculator for current frequency (time for impulse)</td></tr>
-
-                    <tr><th colspan='2'>Tools</th></tr>
-                    <tr><td>%1+W</td><td>show wavelength calculator</td></tr>
-                    <tr><td>%1+D</td><td>toggle dark mode</td></tr>
-                    <tr><td>%1+T</td><td>show target trace</td></tr>
-                    <tr><td>%1+0</td><td>add group</td></tr>
-                    <tr><td>F1</td><td>show keys combinations</td></tr>
-                    <tr><td>F2</td><td>show info</td></tr>
-                    <tr><td>F3</td><td>check for update</td></tr>
-                    </table>
-                ").arg((Qt.platform.os == "osx" ? "⌘" : "Ctrl"));
+            model: popup.filteredActions
+            spacing: 2
+            ScrollBar.vertical: ScrollBar {}
+            section.property: "group"
+            section.delegate: Design.Label {
+                required property string section
+                width: ListView.view.width
+                topPadding: 12
+                bottomPadding: 4
+                text: section
+                font.bold: true
+                color: Design.Theme.secondary
             }
+            delegate: Rectangle {
+                id: row
+                required property var modelData
+                readonly property bool recording: popup.recordingId === modelData.id
+                width: ListView.view.width
+                implicitHeight: rowLayout.implicitHeight + 8
+                radius: 5
+                color: recording ? Design.Theme.selection : "transparent"
 
-            ScrollIndicator.vertical: ScrollIndicator {}
+                RowLayout {
+                    id: rowLayout
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 4
+                    spacing: 8
+                    Design.Label {
+                        Layout.fillWidth: true
+                        text: row.modelData.title
+                        elide: Text.ElideRight
+                        color: Design.Theme.foreground
+                    }
+                    Design.Button {
+                        objectName: "shortcut_" + row.modelData.id
+                        Layout.preferredWidth: 150
+                        checkable: false
+                        checked: row.recording
+                        text: row.recording ? qsTr("Press keys…") : row.modelData.text || qsTr("None")
+                        font.italic: !row.recording && !row.modelData.text
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Click to record a new shortcut")
+                        onClicked: row.recording ? popup.stopRecording() : popup.startRecording(row.modelData.id)
+                    }
+                    Design.ToolButton {
+                        text: "\u2715"
+                        enabled: row.modelData.sequences.length > 0
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Remove shortcut")
+                        onClicked: {
+                            ShortcutRegistry.clear(row.modelData.id);
+                            popup.stopRecording();
+                        }
+                    }
+                    Design.ToolButton {
+                        text: "\u21BA"
+                        enabled: row.modelData.overridden
+                        ToolTip.visible: hovered
+                        ToolTip.text: row.modelData.defaultText ? qsTr("Reset to %1").arg(row.modelData.defaultText) :
+                                                                   qsTr("Reset to no shortcut")
+                        onClicked: {
+                            ShortcutRegistry.reset(row.modelData.id);
+                            popup.stopRecording();
+                        }
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: popup.message.length > 0
+            spacing: 12
+            Design.Label {
+                objectName: "shortcutMessage"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: popup.message
+                color: popup.messageIsError ? Design.Theme.danger : Design.Theme.secondary
+            }
+            Design.Button {
+                objectName: "replaceShortcut"
+                visible: popup.pendingId !== ""
+                highlighted: true
+                text: qsTr("Replace")
+                onClicked: popup.apply(popup.pendingId, popup.pendingSequence)
+            }
+            Design.Button {
+                visible: popup.pendingId !== ""
+                text: qsTr("Cancel")
+                onClicked: {
+                    popup.pendingId = "";
+                    popup.message = "";
+                }
+            }
+        }
+
+        Design.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            font.pixelSize: 11
+            color: Design.Theme.secondary
+            text: qsTr("Analysis shortcuts only work in Analysis, measurement shortcuts only in Measurements. Starting or stopping a recording always asks for confirmation.")
         }
     }
 }
