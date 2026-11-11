@@ -20,8 +20,10 @@
 
 #include "xyseriesnode.h"
 #include "../frequencybasedserieshelper.h"
+#include "../spectrogramhistory.h"
 #include <QElapsedTimer>
-#include <deque>
+#include <atomic>
+#include <memory>
 
 namespace Chart {
 
@@ -40,20 +42,11 @@ protected:
     void updateMatrix() override;
     const Shared::Source &source() const override;
 
-private slots:
-    void updateHistory();
-
 private:
-    typedef std::array<float, 5> historyPoint;
-    typedef std::vector<historyPoint> historyRowData;
-    struct historyRow {
-        int time;
-        historyRowData data;
-    };
-    static const unsigned int MAX_HISTORY = 52;
-    std::deque<historyRow> m_history;
-    bool m_refreshBuffers, m_plotActive;
-    int m_min, m_mid, m_max;
+    SpectrogramHistory m_history;
+    std::shared_ptr<std::atomic_bool> m_dataReady = std::make_shared<std::atomic_bool>(true);
+    bool m_plotActive = true;
+    int m_min, m_mid, m_max, m_floor;
     unsigned int m_pointsPerOctave;
     unsigned int m_sourceSize;
     QElapsedTimer m_timer;

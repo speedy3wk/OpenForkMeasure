@@ -18,39 +18,42 @@
 #ifndef SPECTROGRAMSERIESRENDERER_H
 #define SPECTROGRAMSERIESRENDERER_H
 
-#include <deque>
-#include <array>
+#include <atomic>
+#include <memory>
 #include <QQuickFramebufferObject>
 #include <QOpenGLShaderProgram>
+#include <QOpenGLBuffer>
+#include <QOpenGLVertexArrayObject>
 #include <QElapsedTimer>
 
 #include "frequencybasedseriesrenderer.h"
+#include "../spectrogramhistory.h"
 
 namespace Chart {
 class SpectrogramSeriesRenderer : public FrequencyBasedSeriesRenderer
 {
 public:
     explicit SpectrogramSeriesRenderer();
+    ~SpectrogramSeriesRenderer() override;
     void init() override;
     void renderSeries() override;
     void synchronize(QQuickFramebufferObject *item) override;
 
 protected:
     virtual void updateMatrix() override;
-    typedef std::array<float, 5> historyPoint;
-    typedef std::vector<historyPoint> historyRowData;
-    struct historyRow {
-        int time;
-        historyRowData data;
-    };
-    std::deque<historyRow> history;
 
 private:
-    int m_min, m_mid, m_max;
+    SpectrogramHistory m_history;
+    std::shared_ptr<std::atomic_bool> m_dataReady = std::make_shared<std::atomic_bool>(true);
+    QMetaObject::Connection m_readConnection;
+    int m_min, m_mid, m_max, m_floor;
     unsigned int m_pointsPerOctave;
     QElapsedTimer m_timer;
 
-    unsigned int m_indexBufferId, m_sourceSize;
+    QOpenGLBuffer m_gpuVertices;
+    QOpenGLBuffer m_gpuIndices{QOpenGLBuffer::IndexBuffer};
+    QOpenGLVertexArrayObject m_vertexArray;
+    unsigned int m_sourceSize;
     std::vector<unsigned int> m_indices;
     bool m_active;
 };

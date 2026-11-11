@@ -683,6 +683,22 @@ in linear mode; logarithmic silence is drawn at the chart's lower display limit.
 Magnitude inversion, Coherence threshold visibility, Crest Factor/Nyquist
 resolution and Level RMS/Leq selection are restored with chart settings.
 Spectrogram pause remains temporary: a newly opened plot starts active.
+Spectrogram history is selectable from 1 to 60 seconds (default 4 seconds).
+OpenGL and Metal share timestamp-based retention, a maximum of 512 spectral
+rows and the same color/mesh calculation. Longer windows group updates into
+time bins using their mean linear spectral power, not a mean of dB values;
+this is display-only downsampling, not recorded Leq or an archive.
+Increasing the window preserves and re-bins available history; it cannot
+recover already expired data. Reducing the window trims old rows.
+One real row before the retention boundary is kept to interpolate the edge
+without a jumping blank strip; no unavailable startup history is invented.
+The history control is always shown. Optional "View range" controls select
+an interval within that history without changing its duration.
+Pause freezes history without counting paused time on resume.
+The floor is independently adjustable from -200 dB up to below the blue
+color point (default -140 dB); values at or below it are transparent.
+Floor and color changes recolor retained data immediately. History duration,
+floor, color points and the visible axis range are saved with chart settings.
 
 Phase Delay, Crest Factor and Nyquist are now offered in the standard chart menu.
 The experimental-features menu switch has been removed; no chart was removed.

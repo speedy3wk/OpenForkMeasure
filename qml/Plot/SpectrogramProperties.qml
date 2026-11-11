@@ -45,6 +45,25 @@ Item {
             spacing: 8
 
             SelectableSpinBox {
+                objectName: "spectrogramHistory"
+                value: dataObject.historySeconds
+                onValueModified: dataObject.historySeconds = value
+                from: 1
+                to: 60
+                editable: true
+                implicitWidth: 170
+                Accessible.name: qsTr("Spectrogram history")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("History duration; longer windows average spectral power within time bins")
+                textFromValue: function(value, locale) {
+                    return qsTr("%1 s history").arg(value)
+                }
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+            }
+
+            SelectableSpinBox {
                 value: dataObject.xmin
                 onValueChanged: dataObject.xmin = value
                 from: dataObject.xLowLimit
@@ -86,48 +105,6 @@ Item {
                 }
             }
 
-            SelectableSpinBox {
-                value: dataObject.ymin
-                onValueChanged: dataObject.ymin = value
-                from: dataObject.yLowLimit
-                to: dataObject.yHighLimit
-                editable: true
-                implicitWidth: 170
-                Layout.fillWidth: true
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("y from")
-
-                textFromValue: function(value, locale) {
-                    return Number(value) + "s"
-                }
-
-                valueFromText: function(text, locale) {
-                    return parseInt(text)
-                }
-            }
-
-            SelectableSpinBox {
-                value: dataObject.ymax
-                onValueChanged: dataObject.ymax = value
-                from: dataObject.yLowLimit
-                to: dataObject.yHighLimit
-                editable: true
-                implicitWidth: 170
-                Layout.fillWidth: true
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("y to")
-
-                textFromValue: function(value, locale) {
-                    return Number(value) + "s"
-                }
-
-                valueFromText: function(text, locale) {
-                    return parseInt(text)
-                }
-            }
-
             Design.Button {
                 implicitHeight: 44
                 font.family: "Osm"
@@ -155,8 +132,58 @@ Item {
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("save chart as an image")
             }
+
+            Design.Button {
+                id: timeRangeButton
+                objectName: "spectrogramRangeToggle"
+                implicitHeight: 44
+                text: qsTr("View range")
+                checkable: true
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Show controls for a selected part of the history")
+            }
         }
         ResponsiveFlow {
+            SelectableSpinBox {
+                objectName: "spectrogramYMin"
+                visible: timeRangeButton.checked
+                value: Math.min(dataObject.ymin, to)
+                onValueModified: dataObject.ymin = value
+                from: dataObject.yLowLimit
+                to: Math.min(dataObject.historySeconds, Math.max(from, Math.ceil(dataObject.ymax) - 1))
+                editable: true
+                implicitWidth: 170
+                Accessible.name: qsTr("View range from")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Visible range starts this many seconds ago")
+                textFromValue: function(value, locale) {
+                    return qsTr("%1 s from").arg(value)
+                }
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+            }
+
+            SelectableSpinBox {
+                objectName: "spectrogramYMax"
+                visible: timeRangeButton.checked
+                value: Math.max(from, Math.min(dataObject.ymax, to))
+                onValueModified: dataObject.ymax = value
+                from: Math.min(to, Math.max(dataObject.yLowLimit, Math.floor(dataObject.ymin) + 1))
+                to: dataObject.historySeconds
+                editable: true
+                implicitWidth: 170
+                Accessible.name: qsTr("View range to")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Visible range ends this many seconds ago")
+                textFromValue: function(value, locale) {
+                    return qsTr("%1 s to").arg(value)
+                }
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+            }
+
             TitledCombo {
                 title: qsTr("ppo")
                 tooltip: qsTr("points per octave")
@@ -170,9 +197,28 @@ Item {
             }
 
             SelectableSpinBox {
+                objectName: "spectrogramFloor"
+                value: dataObject.floor
+                onValueModified: dataObject.floor = value
+                from: -200
+                to: dataObject.min - 1
+                editable: true
+                implicitWidth: 170
+                Accessible.name: qsTr("Spectrogram floor")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Levels at or below this threshold are transparent")
+                textFromValue: function(value, locale) {
+                    return qsTr("%1 dB floor").arg(value)
+                }
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+            }
+
+            SelectableSpinBox {
                 value: dataObject.min
                 onValueChanged: dataObject.min = value
-                from: -140
+                from: dataObject.floor + 1
                 to: dataObject.mid - 1
                 editable: true
                 Layout.fillWidth: true

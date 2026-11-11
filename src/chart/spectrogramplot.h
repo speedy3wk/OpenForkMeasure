@@ -27,6 +27,8 @@ class SpectrogramPlot : public FrequencyBasedPlot
     Q_PROPERTY(int min READ min WRITE setMin NOTIFY minChanged)
     Q_PROPERTY(int mid READ mid WRITE setMid NOTIFY midChanged)
     Q_PROPERTY(int max READ max WRITE setMax NOTIFY maxChanged)
+    Q_PROPERTY(int floor READ floor WRITE setFloor NOTIFY floorChanged)
+    Q_PROPERTY(int historySeconds READ historySeconds WRITE setHistorySeconds NOTIFY historySecondsChanged)
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
 
 public:
@@ -43,6 +45,12 @@ public:
     int max() const;
     void setMax(int max);
 
+    int floor() const;
+    void setFloor(int floor);
+
+    int historySeconds() const;
+    void setHistorySeconds(int seconds);
+
     bool active() const;
     void setActive(bool active);
 
@@ -50,12 +58,16 @@ signals:
     void minChanged(int);
     void midChanged(int);
     void maxChanged(int);
+    void floorChanged(int);
+    void historySecondsChanged(int);
     void activeChanged(bool);
 
 protected:
     virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
 
     int m_min, m_mid, m_max;
+    int m_floor = -140;
+    int m_historySeconds = 4;
     bool m_active;
 };
 }

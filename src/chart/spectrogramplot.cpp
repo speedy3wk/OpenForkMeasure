@@ -32,10 +32,14 @@ SpectrogramPlot::SpectrogramPlot(Settings *settings, QQuickItem *parent): Freque
 
 void SpectrogramPlot::setSettings(Settings *settings) noexcept
 {
-    if (settings && (settings->value("type") == "Spectrogram")) {
-        FrequencyBasedPlot::setSettings(settings);
-    }
+    if (!settings || settings->value("type") != "Spectrogram")
+        return;
 
+    setHistorySeconds(settings->reactValue<SpectrogramPlot, int>(
+        "historySeconds", this, &SpectrogramPlot::historySecondsChanged, m_historySeconds).toInt());
+    FrequencyBasedPlot::setSettings(settings);
+    setFloor(m_settings->reactValue<SpectrogramPlot, int>("floor", this, &SpectrogramPlot::floorChanged,
+                                                        m_floor).toInt());
     setMin(m_settings->reactValue<SpectrogramPlot, int>("dBMin", this, &SpectrogramPlot::minChanged,
                                                         m_min).toInt());
     setMid(m_settings->reactValue<SpectrogramPlot, int>("dBMid", this, &SpectrogramPlot::midChanged,
@@ -54,6 +58,8 @@ void SpectrogramPlot::storeSettings() noexcept
     m_settings->setValue("dBMin", m_min);
     m_settings->setValue("dBMid", m_mid);
     m_settings->setValue("dBMax", m_max);
+    m_settings->setValue("floor", m_floor);
+    m_settings->setValue("historySeconds", m_historySeconds);
 }
 
 int SpectrogramPlot::max() const
@@ -63,9 +69,46 @@ int SpectrogramPlot::max() const
 
 void SpectrogramPlot::setMax(int max)
 {
+    max = qBound(-197, max, 20);
+    if (max <= m_mid)
+        setMid(max - 1);
     if (m_max != max) {
         m_max = max;
         emit maxChanged(m_max);
+        update();
+    }
+}
+
+int SpectrogramPlot::floor() const
+{
+    return m_floor;
+}
+
+void SpectrogramPlot::setFloor(int floor)
+{
+    floor = qBound(-200, floor, 17);
+    if (floor >= m_min)
+        setMin(floor + 1);
+    if (m_floor != floor) {
+        m_floor = floor;
+        emit floorChanged(m_floor);
+        update();
+    }
+}
+
+int SpectrogramPlot::historySeconds() const
+{
+    return m_historySeconds;
+}
+
+void SpectrogramPlot::setHistorySeconds(int seconds)
+{
+    seconds = qBound(1, seconds, 60);
+    if (m_historySeconds != seconds) {
+        m_historySeconds = seconds;
+        m_y.configure(AxisType::Linear, 0.f, static_cast<float>(seconds), 4);
+        emit historySecondsChanged(seconds);
+        update();
     }
 }
 
@@ -79,6 +122,7 @@ void SpectrogramPlot::setActive(bool active)
     if (m_active != active) {
         m_active = active;
         emit activeChanged(m_active);
+        update();
     }
 }
 
@@ -89,9 +133,15 @@ int SpectrogramPlot::mid() const
 
 void SpectrogramPlot::setMid(int mid)
 {
+    mid = qBound(-198, mid, 19);
+    if (mid <= m_min)
+        setMin(mid - 1);
+    if (mid >= m_max)
+        setMax(mid + 1);
     if (m_mid != mid) {
         m_mid = mid;
         emit midChanged(m_mid);
+        update();
     }
 }
 
@@ -102,8 +152,14 @@ int SpectrogramPlot::min() const
 
 void SpectrogramPlot::setMin(int min)
 {
+    min = qBound(-199, min, 18);
+    if (min <= m_floor)
+        setFloor(min - 1);
+    if (min >= m_mid)
+        setMid(min + 1);
     if (m_min != min) {
         m_min = min;
         emit minChanged(m_min);
+        update();
     }
 }

@@ -26,6 +26,21 @@ transfer-magnitude fallback; undefined phase samples cannot poison the FIFO
 running sum. These cases do not open native audio devices. The same finite-value
 guards are compiled on every platform, including Windows.
 
+Spectrogram tests exercise the shared OpenGL/Metal history and mesh with
+1/4/60-second windows at different update rates, bounded retention, covered
+time boundaries without invented startup data, valid triangle-strip indices,
+linear-power aggregation, recoloring, pause/resume and frequency-grid changes.
+Chart settings and the real QML controls cover history/floor persistence,
+editing and the optional view range. These checks do not replace native GPU
+rendering tests.
+The opt-in `spectrogramNativeRendering` case checks actual chart pixels with
+synthetic spectra, a continuously filled history edge, pause, a 60-second view
+and recoloring after floor changes:
+run `OPENFORKMEASURE_TEST_GPU=1 ./build/tests/tst_meterplot spectrogramNativeRendering`
+on a native display (without the offscreen platform). A Metal test executable
+must run inside an app bundle with the generated `lib.metallib` in Resources.
+It opens no physical audio device.
+
 ## Remote integration
 
 The `remote` suite uses temporary identities/workspaces and loopback endpoints.

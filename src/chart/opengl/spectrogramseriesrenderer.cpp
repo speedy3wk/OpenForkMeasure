@@ -26,10 +26,18 @@
 using namespace Chart;
 
 SpectrogramSeriesRenderer::SpectrogramSeriesRenderer() : FrequencyBasedSeriesRenderer(),
-    m_min(0), m_mid(0), m_max(0),
+    m_min(0), m_mid(0), m_max(0), m_floor(-140),
     m_pointsPerOctave(0), m_timer(),
-    m_indexBufferId(0), m_sourceSize(0)
+    m_sourceSize(0), m_active(true)
 {
+    m_timer.start();
+    m_gpuVertices.setUsagePattern(QOpenGLBuffer::DynamicDraw);
+    m_gpuIndices.setUsagePattern(QOpenGLBuffer::DynamicDraw);
+}
+
+SpectrogramSeriesRenderer::~SpectrogramSeriesRenderer()
+{
+    QObject::disconnect(m_readConnection);
 }
 
 void SpectrogramSeriesRenderer::init()
@@ -52,13 +60,21 @@ void SpectrogramSeriesRenderer::init()
 void SpectrogramSeriesRenderer::synchronize(QQuickFramebufferObject *item)
 {
     XYSeriesRenderer::synchronize(item);
+    if (!m_source)
+        return;
+
+    if (!m_readConnection) {
+        m_readConnection = QObject::connect(m_source.get(), &Abstract::Source::readyRead, item,
+            [pending = m_dataReady]() { pending->store(true); }, Qt::DirectConnection);
+    }
     if (auto *plot = dynamic_cast<SpectrogramPlot *>(m_item ? m_item->parent() : nullptr)) {
         if (
             m_pointsPerOctave != plot->pointsPerOctave() ||
             m_sourceSize != m_source->frequencyDomainSize()
         ) {
             m_refreshBuffers = true;
-            history.clear();
+            m_history.clear();
+            m_dataReady->store(true);
             m_vertices.clear();
         }
         m_sourceSize = m_source->frequencyDomainSize();
@@ -66,7 +82,10 @@ void SpectrogramSeriesRenderer::synchronize(QQuickFramebufferObject *item)
         m_min = plot->min();
         m_mid = plot->mid();
         m_max = plot->max();
-        m_active = plot->active();
+        m_floor = plot->floor();
+        m_active = plot->active() && m_source->active();
+        m_history.setDuration(plot->historySeconds());
+        m_history.setActive(m_active, m_timer.elapsed());
     }
 }
 
@@ -79,162 +98,73 @@ void SpectrogramSeriesRenderer::updateMatrix()
 }
 void SpectrogramSeriesRenderer::renderSeries()
 {
-    if (!m_source->active() || !m_source->frequencyDomainSize())
+    if (!m_source->active() || !m_source->frequencyDomainSize() || !m_pointsPerOctave)
         return;
 
-    float floor = -140.f;
-    float alpha;
-
-    historyRowData rowData;
-    historyRow row;
-    row.time = static_cast<int>(m_timer.restart());
-    row.data.reserve(m_pointsPerOctave * 11);
-    float value = 0.f;
-    static const QColor qred("#F44336"), qgreen("#8BC34A"), qblue("#2196F3");
-    QColor pointColor;
-
-    auto mix = [] (const QColor & first, const QColor & second, qreal k) {
-        QColor mixedColor;
-        mixedColor.setRedF(  k * (second.redF()   - first.redF())   + first.redF());
-        mixedColor.setBlueF( k * (second.blueF()  - first.blueF())  + first.blueF());
-        mixedColor.setGreenF(k * (second.greenF() - first.greenF()) + first.greenF());
-        return mixedColor;
-    };
-    auto accumalte = [m_source = m_source, &value] (const unsigned int &i) {
-        if (i == 0) {
-            return ;
-        }
-
-        value += m_source->module(i) * m_source->module(i);
-    };
-    auto collected = [&] (const float & start, const float & end, const unsigned int &) {
-
-        value = 10 * log10f(value) + LEVEL_NORMALIZATION;
-
-        alpha = 1.0f;
-        if (!std::isnormal(value) || value < floor) {
-            value = floor;
-        }
-        if (value > m_max) {
-            value = m_max;
-        }
-
-        if (value < m_min) {
-            // transparent -> blue
-            pointColor = qblue;
-            alpha = (value - floor) / (m_min   - floor);
-        } else if (value < m_mid) {
-            // blue -> green
-            pointColor = mix(qblue, qgreen, static_cast<qreal>((value - m_min) / (m_mid - m_min)));
-        } else  {
-            // green -> red
-            pointColor = mix(qgreen, qred, static_cast<qreal>((value - m_mid) / (m_max - m_mid)));
-        }
-
-        historyPoint rgb;
-        rgb[0] = (start + end) / 2.f;
-        rgb[1] = static_cast<float>(pointColor.redF());
-        rgb[2] = static_cast<float>(pointColor.greenF());
-        rgb[3] = static_cast<float>(pointColor.blueF());
-        rgb[4] = alpha;
-        row.data.push_back(rgb);
-
-        value = 0;
-    };
-
-    if (m_active) {
-        iterate(m_pointsPerOctave, accumalte, collected);
-
-        //TODO: change to fifo instead of deque
-        history.push_back(std::move(row));
-        if (history.size() > 51) {
-            history.pop_front();
-        }
+    if (m_dataReady->exchange(false) && m_active) {
+        SpectrogramHistory::Data data;
+        data.reserve(m_pointsPerOctave * 11);
+        float power = 0;
+        iterate(m_pointsPerOctave, [&](const unsigned int &i) {
+            power += m_source->module(i) * m_source->module(i);
+        }, [&](const float &start, const float &end, const unsigned int &) {
+            data.push_back({(start + end) / 2.f, power});
+            power = 0;
+        });
+        m_history.append(std::move(data), m_timer.elapsed());
     }
 
-    unsigned int maxBufferSize = 51 * (m_pointsPerOctave * 12 + 4) * 6,
-                 verticiesCount = 0, maxIndicesCount = 0, indicesCount = 0;
+    if (!m_history.vertexCount())
+        return;
+
+    const auto maxBufferSize = m_history.vertexCapacity();
+    const auto maxIndicesCount = m_history.indexCapacity();
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
         m_refreshBuffers = true;
     }
 
-    auto rowSize = history[0].data.size();
-    maxIndicesCount = 51 * (2 * rowSize + 2);
     if (m_indices.size() != maxIndicesCount) {
         m_indices.resize(maxIndicesCount);
         m_refreshBuffers = true;
     }
 
-    float t(0), tStep(0);
-    unsigned int j = 0, index = 0;
-    auto addPoint = [&](const historyPoint & data, const float & time) {
-        if (j + 6 > maxBufferSize) {
-            return;
-        }
-        m_vertices[j + 0] = data[0];
-        m_vertices[j + 1] = time;
-        m_vertices[j + 2] = data[1];
-        m_vertices[j + 3] = data[2];
-        m_vertices[j + 4] = data[3];
-        m_vertices[j + 5] = data[4];
-        j += 6;
-        verticiesCount ++;
-    };
-
-    for (auto row = history.crbegin(); row != history.crend(); ++row) {
-
-        const historyRowData *rowData = &(row->data);
-        tStep = row->time / 1000.f;
-
-        if (rowData->size() != rowSize) {
-            t += tStep;
-            continue;
-        }
-        unsigned int i = 0;
-        m_indices[indicesCount++] = index + i;
-        for (; i < rowData->size(); ++i) {
-            addPoint(rowData->at(i), t);
-            m_indices[indicesCount++] = index + i;
-            m_indices[indicesCount++] = index + i + rowSize;
-        }
-        m_indices[indicesCount++] = index + (i - 1) + rowSize;
-        t += tStep;
-        index += rowSize;
-    }
-    indicesCount--;
+    m_history.writeMesh(m_vertices.data(), m_indices.data(), m_floor, m_min, m_mid, m_max);
+    const auto indicesCount = static_cast<GLsizei>(m_history.indexCount());
 
     m_program.setUniformValue(m_matrixUniform, m_matrix);
 
     if (m_openGL33CoreFunctions) {
-        if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glGenBuffers(1, &m_vertexBufferId);
-            m_openGL33CoreFunctions->glGenVertexArrays(1, &m_vertexArrayId);
-            m_openGL33CoreFunctions->glGenBuffers(1, &m_indexBufferId);
+        if ((!m_gpuVertices.isCreated() && !m_gpuVertices.create()) ||
+            (!m_gpuIndices.isCreated() && !m_gpuIndices.create()) ||
+            (!m_vertexArray.isCreated() && !m_vertexArray.create())) {
+            plot()->setRendererError("Cannot create spectrogram buffers");
+            return;
         }
 
-        m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);
-        m_openGL33CoreFunctions->glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferId);
-        m_openGL33CoreFunctions->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_indexBufferId);
+        m_vertexArray.bind();
+        if (!m_gpuVertices.bind() || !m_gpuIndices.bind()) {
+            plot()->setRendererError("Cannot bind spectrogram buffers");
+            return;
+        }
 
         if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(GLfloat) * maxIndicesCount, nullptr,
-                                                  GL_DYNAMIC_DRAW);
-            m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr, GL_DYNAMIC_DRAW);
+            m_gpuIndices.allocate(static_cast<int>(sizeof(unsigned int) * maxIndicesCount));
+            m_gpuVertices.allocate(static_cast<int>(sizeof(GLfloat) * maxBufferSize));
             m_openGL33CoreFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat),
                                                            reinterpret_cast<const void *>(0));
             m_openGL33CoreFunctions->glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat),
                                                            reinterpret_cast<const void *>(2 * sizeof(GLfloat)));
         }
-        m_openGL33CoreFunctions->glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, sizeof(GLfloat) * maxIndicesCount,
-                                                 m_indices.data());
-        m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 6 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
+        m_gpuIndices.write(0, m_indices.data(), static_cast<int>(sizeof(unsigned int) * m_history.indexCount()));
+        m_gpuVertices.write(0, m_vertices.data(), static_cast<int>(6 * sizeof(GLfloat) * m_history.vertexCount()));
 
         m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
         m_openGL33CoreFunctions->glEnableVertexAttribArray(1);
         m_openGL33CoreFunctions->glDrawElements(GL_TRIANGLE_STRIP, indicesCount, GL_UNSIGNED_INT, 0);
         m_openGL33CoreFunctions->glDisableVertexAttribArray(1);
         m_openGL33CoreFunctions->glDisableVertexAttribArray(0);
+        m_vertexArray.release();
 
         m_refreshBuffers = false;
     } else {

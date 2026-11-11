@@ -1,10 +1,12 @@
 #include <QtTest>
+#include <climits>
 #include <cmath>
 #include <limits>
 #include <memory>
 #include <thread>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <QSurfaceFormat>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -18,6 +20,8 @@
 #include "chart/variablechart.h"
 #include "chart/phaseplot.h"
 #include "chart/impulseplot.h"
+#include "chart/spectrogramplot.h"
+#include "chart/spectrogramhistory.h"
 #include "common/settings.h"
 #include "common/workingfolder.h"
 #include "model/sourcemodel.h"
@@ -187,6 +191,218 @@ class MeterPlotTest : public QObject
     }
 
 private slots:
+    void spectrogramHistoryCoversSelectedDuration_data()
+    {
+        QTest::addColumn<int>("seconds");
+        QTest::addColumn<int>("cadenceMs");
+        for (const int seconds : {1, 4, 60})
+            for (const int cadence : {1, 20, 333})
+                QTest::newRow(qPrintable(QString("%1s-%2ms").arg(seconds).arg(cadence))) << seconds << cadence;
+    }
+
+    void spectrogramHistoryCoversSelectedDuration()
+    {
+        QFETCH(int, seconds);
+        QFETCH(int, cadenceMs);
+        Chart::SpectrogramHistory history;
+        history.setDuration(seconds);
+        for (qint64 now = 0; now <= seconds * 2000; now += cadenceMs)
+            history.append({{1000, 0.1f}, {2000, 1.f}}, now);
+
+        QVERIFY(history.size() <= Chart::SpectrogramHistory::MAX_ROWS);
+        if (seconds == 60 && cadenceMs <= 20)
+            QVERIFY(history.size() > 51);
+        std::vector<float> vertices(history.vertexCapacity() + 1, -999.f);
+        std::vector<unsigned int> indices(history.indexCapacity() + 1, UINT_MAX);
+        history.writeMesh(vertices.data(), indices.data(), -140, -90, -50, 10);
+        QCOMPARE(vertices[history.vertexCount() * 6], -999.f);
+        QCOMPARE(indices[history.indexCount()], UINT_MAX);
+        QCOMPARE(vertices[1], 0.f);
+        const auto oldestAge = vertices[(history.vertexCount() - 1) * 6 + 1];
+        const auto intervals = static_cast<int>(Chart::SpectrogramHistory::MAX_ROWS - 2);
+        const auto binMs = (seconds * 1000 + intervals - 1) / intervals;
+        const float maxAge = seconds + (cadenceMs + binMs) / 1000.f;
+        QVERIFY(oldestAge >= seconds);
+        QVERIFY(oldestAge <= maxAge);
+        for (std::size_t i = 0; i < history.vertexCount(); ++i) {
+            QVERIFY(vertices[i * 6 + 1] >= 0 && vertices[i * 6 + 1] <= maxAge);
+            for (std::size_t component = 2; component < 6; ++component)
+                QVERIFY(vertices[i * 6 + component] >= 0 && vertices[i * 6 + component] <= 1);
+        }
+        for (std::size_t i = 0; i < history.indexCount(); ++i)
+            QVERIFY(indices[i] < history.vertexCount());
+    }
+
+    void spectrogramHistoryKeepsBoundaryCovered()
+    {
+        Chart::SpectrogramHistory history;
+        history.setDuration(1);
+        auto oldestAge = [&history]() {
+            std::vector<float> vertices(history.vertexCapacity());
+            std::vector<unsigned int> indices(history.indexCapacity());
+            history.writeMesh(vertices.data(), indices.data(), -140, -90, -50, 10);
+            return vertices[(history.vertexCount() - 1) * 6 + 1];
+        };
+        for (qint64 now = 0; now <= 910; now += 130)
+            history.append({{1000, 0.1f}, {2000, 1.f}}, now);
+        QVERIFY(oldestAge() < 1.f);
+
+        for (qint64 now = 1040; now <= 5200; now += 130) {
+            history.append({{1000, 0.1f}, {2000, 1.f}}, now);
+            QVERIFY2(oldestAge() >= 1.f, qPrintable(QString("history ends at %1 s").arg(oldestAge())));
+            QVERIFY(oldestAge() <= 1.13f);
+        }
+    }
+
+    void spectrogramHistoryRebinsPowerAndRecolorsStoredData()
+    {
+        Chart::SpectrogramHistory history;
+        history.append({{1000, 1e-4f}, {2000, 1e-4f}}, 0);
+        history.append({{1000, 1e-2f}, {2000, 1e-2f}}, 100);
+        history.append({{1000, 1.f}, {2000, 1.f}}, 200);
+        history.setDuration(60);
+        std::vector<float> vertices(history.vertexCapacity());
+        std::vector<unsigned int> indices(history.indexCapacity());
+        history.writeMesh(vertices.data(), indices.data(), -40, 0, 10, 20);
+        QCOMPARE(history.vertexCount(), std::size_t(4));
+        QCOMPARE(history.indexCount(), std::size_t(4));
+        const float expectedAlpha = (10.f * std::log10((1e-4f + 1e-2f) / 2.f) + 40.f) / 40.f;
+        QVERIFY(std::abs(vertices[17] - expectedAlpha) < 1e-6f);
+        QCOMPARE(vertices[5], 1.f);
+        history.writeMesh(vertices.data(), indices.data(), -20, 0, 10, 20);
+        QCOMPARE(vertices[17], 0.f);
+        QCOMPARE(vertices[5], 1.f);
+        QVERIFY(std::abs(vertices[2] - 33.f / 255) < 1e-6f);
+        QCOMPARE(history.size(), std::size_t(2));
+    }
+
+    void spectrogramHistoryPauseResizeAndFrequencyChange()
+    {
+        Chart::SpectrogramHistory history;
+        history.append({{1000, 1}, {2000, 1}}, 0);
+        QCOMPARE(history.indexCount(), std::size_t(0));
+        history.append({{1000, 1}, {2000, 1}}, 100);
+        history.setActive(false, 100);
+        history.append({{1000, 1}, {2000, 1}}, 5000);
+        history.setActive(true, 10000);
+        history.append({{1000, 1}, {2000, 1}}, 10100);
+        std::vector<float> vertices(history.vertexCapacity());
+        std::vector<unsigned int> indices(history.indexCapacity());
+        history.writeMesh(vertices.data(), indices.data(), -140, -90, -50, 10);
+        QVERIFY(std::abs(vertices[(history.vertexCount() - 1) * 6 + 1] - 0.2f) < 1e-6f);
+
+        history.setDuration(1);
+        for (qint64 now = 10200; now <= 11500; now += 100)
+            history.append({{1000, 1}, {2000, 1}}, now);
+        vertices.resize(history.vertexCapacity());
+        indices.resize(history.indexCapacity());
+        history.writeMesh(vertices.data(), indices.data(), -140, -90, -50, 10);
+        QCOMPARE(vertices[(history.vertexCount() - 1) * 6 + 1], 1.f);
+
+        history.append({{500, 1}, {1000, 1}}, 11600);
+        QCOMPARE(history.indexCount(), std::size_t(0));
+        history.append({{500, 1}, {1000, 1}}, 11700);
+        history.writeMesh(vertices.data(), indices.data(), -140, -90, -50, 10);
+        QCOMPARE(vertices[0], 500.f);
+        QCOMPARE(vertices[12], 500.f);
+    }
+
+    void spectrogramLimitsRemainRenderable()
+    {
+        QQuickItem parent;
+        parent.setSize(QSizeF(1000, 430));
+        Chart::SpectrogramPlot plot(nullptr, &parent);
+        QCOMPARE(plot.historySeconds(), 4);
+        QCOMPARE(plot.property("ymax").toFloat(), 4.f);
+        for (const int requested : {0, 1, 16, 60, 61}) {
+            plot.setHistorySeconds(requested);
+            QCOMPARE(plot.historySeconds(), qBound(1, requested, 60));
+            QCOMPARE(plot.property("ymax").toFloat(), float(plot.historySeconds()));
+            QVERIFY(std::isfinite(plot.v2y(0)));
+        }
+        for (const int requested : {INT_MIN, -140, 0, 20, INT_MAX}) {
+            plot.setFloor(requested);
+            plot.setMin(requested);
+            plot.setMid(requested);
+            plot.setMax(requested);
+            QVERIFY(plot.floor() < plot.min() && plot.min() < plot.mid() && plot.mid() < plot.max());
+        }
+    }
+
+    void spectrogramNativeRendering()
+    {
+        if (!qEnvironmentVariableIsSet("OPENFORKMEASURE_TEST_GPU"))
+            QSKIP("Opt-in native GPU test; requires a display and Metal resources when using Metal.");
+#ifdef GRAPH_OPENGL
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+#endif
+        SourceList list(nullptr, false);
+        auto source = std::make_shared<MeterSource>();
+        std::vector<Abstract::Data::FTData> bins(1025);
+        for (std::size_t i = 0; i < bins.size(); ++i) {
+            bins[i].frequency = float(i) * 48000.f / 2048.f;
+            bins[i].module = 0.001f;
+        }
+        source->setFrequencyDomainData(std::move(bins));
+        list.appendItem(Shared::Source(source));
+        QQuickWindow window;
+#ifdef GRAPH_OPENGL
+        QSurfaceFormat format;
+        format.setVersion(3, 3);
+        format.setProfile(QSurfaceFormat::CoreProfile);
+        window.setFormat(format);
+#endif
+        window.resize(640, 360);
+        Chart::VariableChart chart(window.contentItem());
+        chart.setSize(window.size());
+        chart.setSources(&list);
+        chart.setTypeByString("Spectrogram");
+        auto *plot = qobject_cast<Chart::SpectrogramPlot *>(chart.plot());
+        QVERIFY(plot);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        plot->setHistorySeconds(1);
+        for (int i = 0; i < 16; ++i) {
+            emit source->readyRead();
+            QTest::qWait(130);
+            if (i >= 10) {
+                const auto image = window.grabWindow();
+                const float scale = float(image.width()) / window.width();
+                const int y = int(13 * scale);
+                const int first = int(100 * scale);
+                const int last = int(500 * scale);
+                int colored = 0;
+                for (int x = first; x < last; ++x) {
+                    const auto pixel = image.pixelColor(x, y);
+                    if (std::max({pixel.red(), pixel.green(), pixel.blue()}) -
+                        std::min({pixel.red(), pixel.green(), pixel.blue()}) > 60)
+                        ++colored;
+                }
+                QVERIFY2(colored > (last - first) * 3 / 4, "Spectrogram history does not reach the time boundary");
+            }
+        }
+        QVERIFY2(plot->rendererError().isEmpty(), qPrintable(plot->rendererError()));
+        auto coloredPixels = [&window]() {
+            const auto image = window.grabWindow();
+            int count = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x) {
+                    const auto pixel = image.pixelColor(x, y);
+                    if (std::max({pixel.red(), pixel.green(), pixel.blue()}) -
+                        std::min({pixel.red(), pixel.green(), pixel.blue()}) > 70)
+                        ++count;
+                }
+            return count;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(coloredPixels() > 100, 3000);
+        plot->setActive(false);
+        plot->setFloor(-30);
+        QTRY_COMPARE_WITH_TIMEOUT(coloredPixels(), 0, 3000);
+        plot->setFloor(-140);
+        plot->setHistorySeconds(60);
+        QTRY_VERIFY_WITH_TIMEOUT(coloredPixels() > 100, 3000);
+    }
+
     void analysisRecoversAfterSilentReference_data()
     {
         QTest::addColumn<int>("averageType");
@@ -1417,6 +1633,11 @@ private slots:
         QTest::newRow("Nyquist") << QString("Nyquist") << QVariantMap{{"pointsPerOctave", 3}, {"coherence", false}, {"coherenceThreshold", 0.4f}};
         QTest::newRow("Level") << QString("Level") << QVariantMap{
             {"type", "Leq"}, {"time", "  5 min"}, {"curve", "C"}, {"xmin", -300.f}, {"ymin", 50.f}, {"ymax", 120.f}};
+        QTest::newRow("Spectrogram") << QString("Spectrogram") << QVariantMap{
+            {"historySeconds", 60}, {"floor", -110}, {"min", -90}, {"mid", -50}, {"max", 10},
+            {"ymin", 10.f}, {"ymax", 50.f}};
+        QTest::newRow("Spectrogram-low-range") << QString("Spectrogram") << QVariantMap{
+            {"historySeconds", 16}, {"floor", -200}, {"min", -180}, {"mid", -170}, {"max", -150}};
     }
 
     void chartSettingsRoundTrip()
@@ -1609,6 +1830,101 @@ private slots:
             QVERIFY2(error.isEmpty(), qPrintable(error));
         }
         if (type == "Spectrogram") {
+            auto *history = item->findChild<QQuickItem *>("spectrogramHistory");
+            auto *floor = item->findChild<QQuickItem *>("spectrogramFloor");
+            auto *yMin = item->findChild<QQuickItem *>("spectrogramYMin");
+            auto *yMax = item->findChild<QQuickItem *>("spectrogramYMax");
+            auto *range = item->findChild<QQuickItem *>("spectrogramRangeToggle");
+            QVERIFY(history && floor && yMin && yMax && range);
+            QVERIFY(!yMin->isVisible() && !yMax->isVisible());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                history->mapToScene(QPointF(history->width() / 2, history->height() / 2)).toPoint());
+            QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(&window, Qt::Key_6);
+            QTest::keyClick(&window, Qt::Key_0);
+            QTest::keyClick(&window, Qt::Key_Return);
+            QTRY_COMPARE(chart.plot()->property("historySeconds").toInt(), 60);
+            QCOMPARE(yMin->property("to").toInt(), 59);
+            QCOMPARE(yMax->property("to").toInt(), 60);
+            QCOMPARE(yMax->property("value").toInt(), 60);
+            QCOMPARE(chart.plot()->property("ymax").toFloat(), 60.f);
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                range->mapToScene(QPointF(range->width() / 2, range->height() / 2)).toPoint());
+            QTRY_VERIFY(yMin->isVisible() && yMax->isVisible());
+            for (const int width : {456, 1000}) {
+                window.resize(width, 156);
+                item->setSize(QSizeF(width, 156));
+                QTest::qWait(100);
+                if (!screenshots.isEmpty())
+                    QVERIFY(window.grabWindow().save(QDir(screenshots).filePath(
+                        QString("plot-%1-expanded-%2.png").arg(panel).arg(width))));
+                const auto error = panelOverflow(item, width, 156);
+                QVERIFY2(error.isEmpty(), qPrintable(error));
+            }
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                yMax->mapToScene(QPointF(yMax->width() / 2, yMax->height() / 2)).toPoint());
+            QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(&window, Qt::Key_4);
+            QTest::keyClick(&window, Qt::Key_2);
+            QTest::keyClick(&window, Qt::Key_Return);
+            QTRY_COMPARE(chart.plot()->property("ymax").toFloat(), 42.f);
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                yMin->mapToScene(QPointF(yMin->width() / 2, yMin->height() / 2)).toPoint());
+            QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(&window, Qt::Key_3);
+            QTest::keyClick(&window, Qt::Key_0);
+            QTest::keyClick(&window, Qt::Key_Return);
+            QTRY_COMPARE(chart.plot()->property("ymin").toFloat(), 30.f);
+            QCOMPARE(yMax->property("from").toInt(), 31);
+            QCOMPARE(chart.plot()->property("historySeconds").toInt(), 60);
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                range->mapToScene(QPointF(range->width() / 2, range->height() / 2)).toPoint());
+            QTRY_VERIFY(!yMin->isVisible() && !yMax->isVisible());
+            QCOMPARE(chart.plot()->property("ymin").toFloat(), 30.f);
+            QCOMPARE(chart.plot()->property("ymax").toFloat(), 42.f);
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                floor->mapToScene(QPointF(floor->width() / 2, floor->height() / 2)).toPoint());
+            QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(&window, Qt::Key_Minus);
+            QTest::keyClick(&window, Qt::Key_1);
+            QTest::keyClick(&window, Qt::Key_0);
+            QTest::keyClick(&window, Qt::Key_0);
+            QTest::keyClick(&window, Qt::Key_Return);
+            QTRY_COMPARE(chart.plot()->property("floor").toInt(), -100);
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                history->mapToScene(QPointF(history->width() / 2, history->height() / 2)).toPoint());
+            QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(&window, Qt::Key_1);
+            QTest::keyClick(&window, Qt::Key_6);
+            QTest::keyClick(&window, Qt::Key_Return);
+            QTRY_COMPARE(chart.plot()->property("historySeconds").toInt(), 16);
+            QCOMPARE(yMax->property("to").toInt(), 16);
+            QCOMPARE(yMax->property("value").toInt(), 16);
+            QCOMPARE(yMin->property("value").toInt(), 0);
+            QCOMPARE(chart.plot()->property("ymax").toFloat(), 16.f);
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                range->mapToScene(QPointF(range->width() / 2, range->height() / 2)).toPoint());
+            QTRY_VERIFY(yMin->isVisible() && yMax->isVisible());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                yMax->mapToScene(QPointF(yMax->width() / 2, yMax->height() / 2)).toPoint());
+            QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(&window, Qt::Key_0);
+            QTest::keyClick(&window, Qt::Key_Return);
+            QVERIFY(chart.plot()->property("ymax").toFloat() > chart.plot()->property("ymin").toFloat());
+            QCOMPARE(yMax->property("value").toFloat(), chart.plot()->property("ymax").toFloat());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                yMax->mapToScene(QPointF(yMax->width() / 2, yMax->height() / 2)).toPoint());
+            QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(&window, Qt::Key_1);
+            QTest::keyClick(&window, Qt::Key_Return);
+            QTRY_COMPARE(chart.plot()->property("ymax").toFloat(), 1.f);
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                yMin->mapToScene(QPointF(yMin->width() / 2, yMin->height() / 2)).toPoint());
+            QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(&window, Qt::Key_1);
+            QTest::keyClick(&window, Qt::Key_Return);
+            QVERIFY(chart.plot()->property("ymax").toFloat() > chart.plot()->property("ymin").toFloat());
+            QCOMPARE(yMin->property("value").toFloat(), chart.plot()->property("ymin").toFloat());
             // The spectrogram shows one source; a source created after the chart must become that source.
             QVERIFY(chart.plot()->selected().isEmpty());
             const auto source = list.addMeasurement();

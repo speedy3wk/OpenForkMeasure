@@ -24,17 +24,19 @@ namespace Chart {
 #define id_cast(T, t) static_cast<id<T>>(t)
 
 SpectrogramSeriesNode::SpectrogramSeriesNode(QQuickItem *item) : XYSeriesNode(item),
-    m_history(), m_refreshBuffers(true),
-    m_min(0), m_mid(0), m_max(0), m_pointsPerOctave(0), m_sourceSize(0),
+    m_min(0), m_mid(0), m_max(0), m_floor(-140), m_pointsPerOctave(0), m_sourceSize(0),
     m_timer(),
     m_pipeline(nullptr), m_indiciesBuffer(nullptr)
 {
-    connect(source().get(), &Abstract::Source::readyRead, this, &SpectrogramSeriesNode::updateHistory);
+    m_timer.start();
+    connect(source().get(), &Abstract::Source::readyRead, this,
+        [pending = m_dataReady]() { pending->store(true); }, Qt::DirectConnection);
 }
 
 SpectrogramSeriesNode::~SpectrogramSeriesNode()
 {
     [id_cast(MTLRenderPipelineState, m_pipeline) release];
+    [id_cast(MTLBuffer, m_indiciesBuffer) release];
 }
 
 void SpectrogramSeriesNode::initRender()
@@ -92,91 +94,18 @@ void SpectrogramSeriesNode::synchronizeSeries()
             m_pointsPerOctave != spectrogramPlot->pointsPerOctave() ||
             m_sourceSize != m_source->frequencyDomainSize()
         ) {
-            m_refreshBuffers = true;
             m_history.clear();
+            m_dataReady->store(true);
         }
         m_sourceSize = m_source->frequencyDomainSize();
         m_pointsPerOctave = spectrogramPlot->pointsPerOctave();
         m_min = spectrogramPlot->min();
         m_mid = spectrogramPlot->mid();
         m_max = spectrogramPlot->max();
-        m_plotActive = spectrogramPlot->active();
-    }
-}
-
-void SpectrogramSeriesNode::updateHistory()
-{
-    //QSGRenderThread
-    Q_ASSERT(thread() == QThread::currentThread());
-
-    float floor = -140.f;
-    float alpha;
-
-    std::lock_guard guard(m_active);
-    historyRowData rowData;
-    historyRow row;
-    row.time = static_cast<int>(m_timer.restart());
-    row.data.reserve(m_pointsPerOctave * 11);
-    float value = 0.f;
-    static const QColor qred("#F44336"), qgreen("#8BC34A"), qblue("#2196F3");
-    QColor pointColor;
-
-    auto mix = [] (const QColor & first, const QColor & second, qreal k) {
-        QColor mixedColor;
-        mixedColor.setRedF(  k * (second.redF()   - first.redF())   + first.redF());
-        mixedColor.setBlueF( k * (second.blueF()  - first.blueF())  + first.blueF());
-        mixedColor.setGreenF(k * (second.greenF() - first.greenF()) + first.greenF());
-        return mixedColor;
-    };
-    auto accumalte = [this, &value] (const unsigned int &i) {
-        if (i == 0) {
-            return ;
-        }
-        value += m_source->module(i) * m_source->module(i);
-    };
-    auto collected = [&] (const float & start, const float & end, const unsigned int &) {
-
-        value = 10 * log10f(value) + LEVEL_NORMALIZATION;
-
-        alpha = 1.0f;
-        if (!std::isnormal(value) || value < floor) {
-            value = floor;
-        }
-        if (value > m_max) {
-            value = m_max;
-        }
-
-        if (value < m_min) {
-            // transparent -> blue
-            pointColor = qblue;
-            pointColor = qblue;
-            alpha = (value - floor) / (m_min   - floor);
-        } else if (value < m_mid) {
-            // blue -> green
-            pointColor = mix(qblue, qgreen, static_cast<qreal>((value - m_min) / (m_mid - m_min)));
-        } else  {
-            // green -> red
-            pointColor = mix(qgreen, qred, static_cast<qreal>((value - m_mid) / (m_max - m_mid)));
-        }
-
-        historyPoint rgb;
-        rgb[0] = (start + end) / 2.f;
-        rgb[1] = static_cast<float>(pointColor.redF());
-        rgb[2] = static_cast<float>(pointColor.greenF());
-        rgb[3] = static_cast<float>(pointColor.blueF());
-        rgb[4] = alpha;
-        row.data.push_back(rgb);
-
-        value = 0;
-    };
-
-    if (m_plotActive) {
-        iterate(m_pointsPerOctave, accumalte, collected);
-
-        m_history.push_back(std::move(row));
-        if (m_history.size() > MAX_HISTORY) {
-            m_history.pop_front();
-        }
+        m_floor = spectrogramPlot->floor();
+        m_plotActive = spectrogramPlot->active() && m_source->active();
+        m_history.setDuration(spectrogramPlot->historySeconds());
+        m_history.setActive(m_plotActive, m_timer.elapsed());
     }
 }
 
@@ -185,23 +114,31 @@ void SpectrogramSeriesNode::renderSeries()
     if (!m_pipeline) {
         return;
     }
-    if (!m_source->frequencyDomainSize() || m_history.empty() || !m_pointsPerOctave) {
+    if (!m_source->frequencyDomainSize() || !m_pointsPerOctave) {
         clearRender();
         return;
     }
 
-    unsigned int maxBufferSize = MAX_HISTORY * (m_pointsPerOctave * 12 + 4) * 6,
-                 verticiesCount = 0, maxIndicesCount = 0, indicesCount = 0;
-
-    if (m_refreshBuffers) {
-        [id_cast(MTLBuffer, m_vertexBuffer) release];
-        [id_cast(MTLBuffer, m_indiciesBuffer) release];
-        m_vertexBuffer = m_indiciesBuffer = nullptr;
+    if (m_dataReady->exchange(false) && m_plotActive) {
+        SpectrogramHistory::Data data;
+        data.reserve(m_pointsPerOctave * 11);
+        float power = 0;
+        iterate(m_pointsPerOctave, [&](const unsigned int &i) {
+            power += m_source->module(i) * m_source->module(i);
+        }, [&](const float &start, const float &end, const unsigned int &) {
+            data.push_back({(start + end) / 2.f, power});
+            power = 0;
+        });
+        m_history.append(std::move(data), m_timer.elapsed());
     }
-    float *vertex_ptr = vertexBuffer(maxBufferSize);
 
-    auto rowSize = m_history[0].data.size();
-    maxIndicesCount = MAX_HISTORY * (2 * rowSize + 2);
+    if (!m_history.vertexCount()) {
+        clearRender();
+        return;
+    }
+
+    float *vertex_ptr = vertexBuffer(static_cast<unsigned int>(m_history.vertexCapacity()));
+    const auto maxIndicesCount = m_history.indexCapacity();
     if ([id_cast(MTLBuffer, m_indiciesBuffer) length] != maxIndicesCount * sizeof(unsigned int)) {
         [id_cast(MTLBuffer, m_indiciesBuffer) release];
         m_indiciesBuffer = [
@@ -211,55 +148,13 @@ void SpectrogramSeriesNode::renderSeries()
                            ];
     }
     auto *indicies_ptr = static_cast<unsigned int *>([id_cast(MTLBuffer, m_indiciesBuffer) contents]);
-    if (!indicies_ptr) {
-        m_refreshBuffers = true;
+    if (!vertex_ptr || !indicies_ptr) {
+        plot()->setRendererError("Cannot allocate spectrogram buffers");
+        clearRender();
         return;
     }
 
-    float t(0), tStep(0);
-    unsigned int j = 0, index = 0;
-    auto addPoint = [&] (const historyPoint & data, const float & time) {
-        if (j + 6  > maxBufferSize) {
-            qCritical("out of range");
-            return;
-        }
-        vertex_ptr[j + 0] = data[0];
-        vertex_ptr[j + 1] = time;
-        vertex_ptr[j + 2] = data[1];
-        vertex_ptr[j + 3] = data[2];
-        vertex_ptr[j + 4] = data[3];
-        vertex_ptr[j + 5] = data[4];
-        j += 6;
-        verticiesCount ++;
-    };
-
-    auto addIndices = [&](const unsigned int value) {
-        if (indicesCount >= maxIndicesCount) {
-            qCritical("out of indices count");
-            return;
-        }
-        indicies_ptr[indicesCount++] = value;
-    };
-
-    for (auto row = m_history.crbegin(); row != m_history.crend(); ++row) {
-        const historyRowData *rowData = &(row->data);
-        tStep = row->time / 1000.f;
-        if (rowData->size() != rowSize) {
-            t += tStep;
-            continue;
-        }
-        unsigned int i = 0;
-        addIndices(index + i);
-        for (; i < rowData->size(); ++i) {
-            addPoint(rowData->at(i), t);
-            addIndices(index + i);
-            addIndices(index + i + rowSize);
-        }
-        addIndices(index + (i - 1) + rowSize);
-        t += tStep;
-        index += rowSize;
-    }
-    indicesCount--;
+    m_history.writeMesh(vertex_ptr, indicies_ptr, m_floor, m_min, m_mid, m_max);
 
     void *matrix_ptr = [id_cast(MTLBuffer, m_matrixBuffer) contents];
     if (matrix_ptr) {
@@ -271,14 +166,13 @@ void SpectrogramSeriesNode::renderSeries()
     [encoder setVertexBuffer: id_cast(MTLBuffer, m_matrixBuffer) offset: 0 atIndex: 1];
     [encoder setRenderPipelineState: id_cast(MTLRenderPipelineState, m_pipeline)];
     [encoder drawIndexedPrimitives: MTLPrimitiveTypeTriangleStrip
-             indexCount: indicesCount
+             indexCount: m_history.indexCount()
              indexType: MTLIndexTypeUInt32
              indexBuffer: id_cast(MTLBuffer, m_indiciesBuffer)
              indexBufferOffset: 0
             ];
 
     [encoder endEncoding];
-    m_refreshBuffers = false;
 }
 
 void SpectrogramSeriesNode::updateMatrix()
