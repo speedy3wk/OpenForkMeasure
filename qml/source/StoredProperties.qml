@@ -17,9 +17,9 @@
  */
 import QtQuick 2.7
 import QtQuick.Controls 2.2
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts 1.13
 import QtQuick.Dialogs
-import QtQuick.Controls.Material 2.12
 
 import OpenForkMeasure 1.0
 import "qrc:/elements"
@@ -105,7 +105,6 @@ Item {
                     checked: dataObjectData.inverse
                     onCheckedChanged: dataObjectData.inverse = checked
 
-                    Material.background: parent.Material.background
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("inverse magnitude data")
@@ -119,7 +118,6 @@ Item {
                     checked: dataObjectData.polarity
                     onCheckedChanged: dataObjectData.polarity = checked
 
-                    Material.background: parent.Material.background
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("inverse polarity")
@@ -133,7 +131,6 @@ Item {
                     checked: dataObjectData.ignoreCoherence
                     onCheckedChanged: dataObjectData.ignoreCoherence = checked
 
-                    Material.background: parent.Material.background
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("ignore coherence")
@@ -163,13 +160,12 @@ Item {
                 }
             }
 
-            TextArea {
+            Basic.TextArea {
                 id:ta
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(96, implicitHeight)
                 Layout.topMargin: 12
                 padding: 10
-                topPadding: 16
                 topInset: 0
                 bottomInset: 0
                 leftInset: 0
@@ -180,21 +176,19 @@ Item {
                 font.italic: true
                 wrapMode: TextEdit.WrapAnywhere
                 selectByMouse: true
-                background: Rectangle{
-                    radius: 4
-                    border.color: ta.activeFocus ? ta.Material.accentColor : "transparent"
-                    border.width: ta.activeFocus ? 1 : 0
-                    color: storedProperties.alpha(ta.Material.foreground, 0.05)
+                color: Design.Theme.foreground
+                placeholderTextColor: Design.Theme.secondary
+                background: Rectangle {
+                    radius: 5
+                    color: Design.Theme.background
+                    border.color: ta.activeFocus ? Design.Theme.accent : Design.Theme.border
+                    border.width: ta.activeFocus ? 2 : 1
                 }
                 Keys.onEscapePressed: {
                     focus = false;
                 }
             }
         }
-    }
-
-    function alpha(color, opacity) {
-        return Qt.rgba(color.r, color.g, color.b, opacity)
     }
 
     FileDialog {

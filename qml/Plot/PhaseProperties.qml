@@ -29,195 +29,204 @@ Item {
     id: chartProperties
     property var dataObject
 
-    ColumnLayout {
+    ScrollView {
+        id: propertiesScroll
         anchors.fill: parent
-        spacing: 0
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-        ResponsiveFlow {
-            spacing: 0
-
-            SelectableSpinBox {
-                value: dataObject.xmin
-                onValueChanged: dataObject.xmin = value
-                from: dataObject.xLowLimit
-                to: dataObject.xHighLimit
-                editable: true
-                Layout.fillWidth: true
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("x from")
-
-                textFromValue: function(value, locale) {
-                    return Number(value) + "Hz"
-                }
-
-                valueFromText: function(text, locale) {
-                    return parseInt(text)
-                }
-            }
-
-            SelectableSpinBox {
-                value: dataObject.xmax
-                onValueChanged: dataObject.xmax = value
-                from: dataObject.xLowLimit
-                to: dataObject.xHighLimit
-                editable: true
-                Layout.fillWidth: true
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("x to")
-
-                textFromValue: function(value, locale) {
-                    return Number(value) + "Hz"
-                }
-
-                valueFromText: function(text, locale) {
-                    return parseInt(text)
-                }
-            }
-
-            SelectableSpinBox {
-                id: rotate
-                value: dataObject.rotate
-                onValueChanged: {
-                    if (Math.abs(value) > 180) {
-                        value -= Math.abs(value) / value * 360;
-                    }
-                    dataObject.rotate = value;
-                }
-
-                from: -360
-                to: 360
-                wrap: true
-                editable: true
-                Layout.fillWidth: true
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("rotate")
-
-                textFromValue: function(value, locale) {
-                    if (positivePeriod.currentIndex && value < 0) {
-                        value += 360;
-                    }
-                    return Number(value) + "º"
-                }
-
-                valueFromText: function(text, locale) {
-                    return parseInt(text)
-                }
-
-                Connections {
-                    target: dataObject
-                    function onPositivePeriodChanged() {
-                        let v =  dataObject.rotate;
-                        rotate.value = v + 0.1;
-                        rotate.value = v;
-                    }
-                }
-            }
-
-            SelectableSpinBox {
-                value: dataObject.range
-                onValueChanged: dataObject.range = value;
-                from: 1
-                to: 360
-                editable: true
-                Layout.fillWidth: true
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("range")
-
-                textFromValue: function(value, locale) {
-                    return Number(value) + "º"
-                }
-
-                valueFromText: function(text, locale) {
-                    return parseInt(text)
-                }
-            }
-
-            Design.Button {
-                font.family: "Osm"
-                text: "\ue804"
-                implicitWidth: 60
-                onClicked: fileDialog.open();
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("save chart as an image")
-            }
-        }
-        ResponsiveFlow {
-            TitledCombo {
-                title: qsTr("ppo")
-                tooltip: qsTr("points per octave")
-                model: [1, 3, 6, 12, 24, 48]
-                Layout.fillWidth: true
-                currentIndex: {
-                    var ppo = dataObject.pointsPerOctave;
-                    model.indexOf(ppo);
-                }
-                onCurrentIndexChanged: {
-                    var ppo = model[currentIndex];
-                    dataObject.pointsPerOctave = ppo;
-                }
-            }
-
-            Design.ComboBox {
-                id: positivePeriod
-                model: ["±180º", "0..360º"]
-                Layout.fillWidth: true
-                onCurrentTextChanged: {
-                    dataObject.positivePeriod = currentIndex == 1;
-                }
-                currentIndex: dataObject.positivePeriod
-            }
-
-            Design.CheckBox {
-                id: coherence
-                text: qsTr("use coherence")
-                checked: dataObject.coherence
-                onCheckStateChanged: dataObject.coherence = checked
-                Layout.fillWidth: true
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("use coherence as alpha channel")
-            }
-
-            FloatSpinBox {
-                width: 160
-                implicitWidth: 160
-                min: 0.0
-                max: 1.0
-                step: 0.05
-                value: dataObject.coherenceThreshold
-                tooltiptext: qsTr("coherence threshold")
-                onValueChanged: dataObject.coherenceThreshold = value
-                opacity: coherence.checked
-                enabled: coherence.checked
-            }
+        ColumnLayout {
+            width: propertiesScroll.availableWidth
+            spacing: 8
 
             ResponsiveFlow {
-                Layout.fillWidth: true
-            }
+                spacing: 8
 
-            Select {
-                tooltip: qsTr("show only selected sources")
-                sources: sourceList
-                dataObject: chartProperties.dataObject
-                Layout.preferredWidth: 200
-            }
+                SelectableSpinBox {
+                    value: dataObject.xmin
+                    onValueChanged: dataObject.xmin = value
+                    from: dataObject.xLowLimit
+                    to: dataObject.xHighLimit
+                    editable: true
+                    Layout.fillWidth: true
 
-            FileDialog {
-                id: fileDialog
-                fileMode: FileDialog.SaveFile
-                title: "Please choose a file's name"
-                currentFolder: applicationWindow.homeFolder
-                defaultSuffix: "png"
-                onAccepted: {
-                    dataObject.parent.grabToImage(function(result) {
-                        result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
-                    });
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("x from")
+
+                    textFromValue: function(value, locale) {
+                        return Number(value) + "Hz"
+                    }
+
+                    valueFromText: function(text, locale) {
+                        return parseInt(text)
+                    }
+                }
+
+                SelectableSpinBox {
+                    value: dataObject.xmax
+                    onValueChanged: dataObject.xmax = value
+                    from: dataObject.xLowLimit
+                    to: dataObject.xHighLimit
+                    editable: true
+                    Layout.fillWidth: true
+
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("x to")
+
+                    textFromValue: function(value, locale) {
+                        return Number(value) + "Hz"
+                    }
+
+                    valueFromText: function(text, locale) {
+                        return parseInt(text)
+                    }
+                }
+
+                SelectableSpinBox {
+                    id: rotate
+                    value: dataObject.rotate
+                    onValueChanged: {
+                        if (Math.abs(value) > 180) {
+                            value -= Math.abs(value) / value * 360;
+                        }
+                        dataObject.rotate = value;
+                    }
+
+                    from: -360
+                    to: 360
+                    wrap: true
+                    editable: true
+                    Layout.fillWidth: true
+
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("rotate")
+
+                    textFromValue: function(value, locale) {
+                        if (positivePeriod.currentIndex && value < 0) {
+                            value += 360;
+                        }
+                        return Number(value) + "º"
+                    }
+
+                    valueFromText: function(text, locale) {
+                        return parseInt(text)
+                    }
+
+                    Connections {
+                        target: dataObject
+                        function onPositivePeriodChanged() {
+                            let v =  dataObject.rotate;
+                            rotate.value = v + 0.1;
+                            rotate.value = v;
+                        }
+                    }
+                }
+
+                SelectableSpinBox {
+                    value: dataObject.range
+                    onValueChanged: dataObject.range = value;
+                    from: 1
+                    to: 360
+                    editable: true
+                    Layout.fillWidth: true
+
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("range")
+
+                    textFromValue: function(value, locale) {
+                        return Number(value) + "º"
+                    }
+
+                    valueFromText: function(text, locale) {
+                        return parseInt(text)
+                    }
+                }
+
+                Design.Button {
+                    implicitHeight: 44
+                    font.family: "Osm"
+                    text: "\ue804"
+                    implicitWidth: 60
+                    onClicked: fileDialog.open();
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("save chart as an image")
                 }
             }
-        }
+            ResponsiveFlow {
+                TitledCombo {
+                    title: qsTr("ppo")
+                    tooltip: qsTr("points per octave")
+                    model: [1, 3, 6, 12, 24, 48]
+                    Layout.fillWidth: true
+                    currentIndex: {
+                        var ppo = dataObject.pointsPerOctave;
+                        model.indexOf(ppo);
+                    }
+                    onCurrentIndexChanged: {
+                        var ppo = model[currentIndex];
+                        dataObject.pointsPerOctave = ppo;
+                    }
+                }
 
+                Design.ComboBox {
+                    id: positivePeriod
+                    model: ["±180º", "0..360º"]
+                    Layout.fillWidth: true
+                    onCurrentTextChanged: {
+                        dataObject.positivePeriod = currentIndex == 1;
+                    }
+                    currentIndex: dataObject.positivePeriod
+                }
+
+                Design.CheckBox {
+                    id: coherence
+                    text: qsTr("use coherence")
+                    checked: dataObject.coherence
+                    onCheckStateChanged: dataObject.coherence = checked
+                    Layout.fillWidth: true
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("use coherence as alpha channel")
+                }
+
+                FloatSpinBox {
+                    width: 160
+                    implicitWidth: 160
+                    min: 0.0
+                    max: 1.0
+                    step: 0.05
+                    value: dataObject.coherenceThreshold
+                    tooltiptext: qsTr("coherence threshold")
+                    onValueChanged: dataObject.coherenceThreshold = value
+                    opacity: coherence.checked
+                    enabled: coherence.checked
+                }
+
+                ResponsiveFlow {
+                    Layout.fillWidth: true
+                }
+
+                Select {
+                    tooltip: qsTr("show only selected sources")
+                    sources: sourceList
+                    dataObject: chartProperties.dataObject
+                    implicitWidth: 200
+                }
+
+                FileDialog {
+                    id: fileDialog
+                    fileMode: FileDialog.SaveFile
+                    title: "Please choose a file's name"
+                    currentFolder: applicationWindow.homeFolder
+                    defaultSuffix: "png"
+                    onAccepted: {
+                        dataObject.parent.grabToImage(function(result) {
+                            result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                        });
+                    }
+                }
+            }
+
+        }
     }
 }

@@ -29,121 +29,130 @@ Item {
     id: chartProperties
     property var dataObject
 
-    ColumnLayout {
-        spacing: 0
+    ScrollView {
+        id: propertiesScroll
         anchors.fill: parent
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-    ResponsiveFlow {
-        spacing: 0
-
-        FloatSpinBox {
-            id: xminFloatBox
-            min: dataObject.xLowLimit
-            max: dataObject.xHighLimit
-            value: dataObject.xmin
-            tooltiptext: qsTr("x from")
-            onValueChanged: dataObject.xmin = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: "ms"
-        }
-
-        FloatSpinBox {
-            id: xmaxFloatBox
-            min: dataObject.xLowLimit
-            max: dataObject.xHighLimit
-            value: dataObject.xmax
-            tooltiptext: qsTr("x to")
-            onValueChanged: dataObject.xmax = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: "ms"
-        }
-
-        FloatSpinBox {
-            id: yminFloatBox
-            min: dataObject.yLowLimit
-            max: dataObject.yHighLimit
-            value: dataObject.ymin
-            tooltiptext: qsTr("y from")
-            onValueChanged: dataObject.ymin = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-        }
-
-        FloatSpinBox {
-            id: ymaxFloatBox
-            min: dataObject.yLowLimit
-            max: dataObject.yHighLimit
-            value: dataObject.ymax
-            tooltiptext: qsTr("y to")
-            onValueChanged: dataObject.ymax = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-        }
-
-        Connections {
-            target: dataObject
-            function onXminChanged() {
-                xminFloatBox.value = dataObject.xmin;
-            }
-            function onXmaxChanged() {
-                xmaxFloatBox.value = dataObject.xmax;
-            }
-            function onYminChanged() {
-                yminFloatBox.value = dataObject.ymin;
-            }
-            function onYmaxChanged() {
-                ymaxFloatBox.value = dataObject.ymax;
-            }
-        }
-
-        Design.Button {
-            font.family: "Osm"
-            text: "\ue804"
-            implicitWidth: 60
-            onClicked: fileDialog.open();
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("save chart as an image")
-        }
-    }
-    ResponsiveFlow {
-        spacing: 0
-
-        FloatSpinBox {
-            min: dataObject.xLowLimit
-            max: dataObject.xHighLimit
-            value: dataObject.zero
-            units: "ms"
-            tooltiptext: qsTr("integration zero point")
-            onValueChanged: dataObject.zero = value
-            Layout.preferredWidth: xminFloatBox.width
-        }
+        ColumnLayout {
+            spacing: 8
+            width: propertiesScroll.availableWidth
 
         ResponsiveFlow {
-            Layout.fillWidth: true
-        }
+            spacing: 8
 
-        Select {
-            tooltip: qsTr("show only selected sources")
-            sources: sourceList
-            dataObject: chartProperties.dataObject
-            Layout.preferredWidth: 200
-        }
+            FloatSpinBox {
+                id: xminFloatBox
+                min: dataObject.xLowLimit
+                max: dataObject.xHighLimit
+                value: dataObject.xmin
+                tooltiptext: qsTr("x from")
+                onValueChanged: dataObject.xmin = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+                units: "ms"
+            }
 
+            FloatSpinBox {
+                id: xmaxFloatBox
+                min: dataObject.xLowLimit
+                max: dataObject.xHighLimit
+                value: dataObject.xmax
+                tooltiptext: qsTr("x to")
+                onValueChanged: dataObject.xmax = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+                units: "ms"
+            }
 
-        FileDialog {
-            id: fileDialog
-            fileMode: FileDialog.SaveFile
-            title: "Please choose a file's name"
-            currentFolder: applicationWindow.homeFolder
-            defaultSuffix: "png"
-            onAccepted: {
-                dataObject.parent.grabToImage(function(result) {
-                    result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
-                });
+            FloatSpinBox {
+                id: yminFloatBox
+                min: dataObject.yLowLimit
+                max: dataObject.yHighLimit
+                value: dataObject.ymin
+                tooltiptext: qsTr("y from")
+                onValueChanged: dataObject.ymin = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+            }
+
+            FloatSpinBox {
+                id: ymaxFloatBox
+                min: dataObject.yLowLimit
+                max: dataObject.yHighLimit
+                value: dataObject.ymax
+                tooltiptext: qsTr("y to")
+                onValueChanged: dataObject.ymax = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+            }
+
+            Connections {
+                target: dataObject
+                function onXminChanged() {
+                    xminFloatBox.value = dataObject.xmin;
+                }
+                function onXmaxChanged() {
+                    xmaxFloatBox.value = dataObject.xmax;
+                }
+                function onYminChanged() {
+                    yminFloatBox.value = dataObject.ymin;
+                }
+                function onYmaxChanged() {
+                    ymaxFloatBox.value = dataObject.ymax;
+                }
+            }
+
+            Design.Button {
+                implicitHeight: 44
+                font.family: "Osm"
+                text: "\ue804"
+                implicitWidth: 60
+                onClicked: fileDialog.open();
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("save chart as an image")
             }
         }
+        ResponsiveFlow {
+            spacing: 8
+
+            FloatSpinBox {
+                min: dataObject.xLowLimit
+                max: dataObject.xHighLimit
+                value: dataObject.zero
+                units: "ms"
+                tooltiptext: qsTr("integration zero point")
+                onValueChanged: dataObject.zero = value
+                implicitWidth: xminFloatBox.width
+            }
+
+            ResponsiveFlow {
+                Layout.fillWidth: true
+            }
+
+            Select {
+                tooltip: qsTr("show only selected sources")
+                sources: sourceList
+                dataObject: chartProperties.dataObject
+                implicitWidth: 200
+            }
+
+
+            FileDialog {
+                id: fileDialog
+                fileMode: FileDialog.SaveFile
+                title: "Please choose a file's name"
+                currentFolder: applicationWindow.homeFolder
+                defaultSuffix: "png"
+                onAccepted: {
+                    dataObject.parent.grabToImage(function(result) {
+                        result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                    });
+                }
+            }
+        }
+      }
     }
-  }
 }

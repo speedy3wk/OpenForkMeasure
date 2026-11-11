@@ -15,24 +15,18 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import QtQuick 2.0
-import QtQuick.Controls 2.2
+import QtQuick
+import QtQuick.Controls
 import "../Design" as Design
 
-SpinBox {
-    palette.text: Design.Theme.foreground
-    palette.buttonText: Design.Theme.foreground
-    palette.base: Design.Theme.background
-    palette.button: Design.Theme.raised
-    palette.highlight: Design.Theme.accent
-    leftPadding: mirrored ? (up.indicator.visible ? up.indicator.width : 0)
-                          : (down.indicator.visible ? down.indicator.width : 0)
-    rightPadding: mirrored ? (down.indicator.visible ? down.indicator.width : 0)
-                           : (up.indicator.visible ? up.indicator.width : 0)
+// Analysis spin fields share the measurement design, sized to the 44 px analysis dropdown rows.
+Design.SpinBox {
+    implicitWidth: 140
+    implicitHeight: 44
+    leftPadding: down.indicator.visible ? down.indicator.width : 8
+    rightPadding: up.indicator.visible ? up.indicator.width : 8
 
     Component.onCompleted: {
-        up.indicator.width = 32;
-        down.indicator.width = 32;
         contentItem.selectByMouse = true;
     }
 

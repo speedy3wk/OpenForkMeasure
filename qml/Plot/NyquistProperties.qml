@@ -29,149 +29,158 @@ Item {
     id: chartProperties
     property var dataObject
 
-    ColumnLayout {
-        spacing: 0
+    ScrollView {
+        id: propertiesScroll
         anchors.fill: parent
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-    ResponsiveFlow {
-        spacing: 0
-
-        FloatSpinBox {
-            id: xminFloatBox
-            min: dataObject.xLowLimit
-            max: dataObject.xHighLimit
-            value: dataObject.xmin
-            tooltiptext: qsTr("x from")
-            onValueChanged: dataObject.xmin = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: ""
-        }
-
-        FloatSpinBox {
-            id: xmaxFloatBox
-            min: dataObject.xLowLimit
-            max: dataObject.xHighLimit
-            value: dataObject.xmax
-            tooltiptext: qsTr("x to")
-            onValueChanged: dataObject.xmax = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: ""
-        }
-
-        FloatSpinBox {
-            id: yminFloatBox
-            min: dataObject.yLowLimit
-            max: dataObject.yHighLimit
-            value: dataObject.ymin
-            tooltiptext: qsTr("y from")
-            onValueChanged: dataObject.ymin = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-        }
-
-        FloatSpinBox {
-            id: ymaxFloatBox
-            min: dataObject.yLowLimit
-            max: dataObject.yHighLimit
-            value: dataObject.ymax
-            tooltiptext: qsTr("y to")
-            onValueChanged: dataObject.ymax = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-        }
-
-        Connections {
-            target: dataObject
-            function onXminChanged() {
-                xminFloatBox.value = dataObject.xmin;
-            }
-            function onXmaxChanged() {
-                xmaxFloatBox.value = dataObject.xmax;
-            }
-            function onYminChanged() {
-                yminFloatBox.value = dataObject.ymin;
-            }
-            function onYmaxChanged() {
-                ymaxFloatBox.value = dataObject.ymax;
-            }
-        }
-
-        Design.Button {
-            font.family: "Osm"
-            text: "\ue804"
-            implicitWidth: 60
-            onClicked: fileDialog.open();
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("save chart as an image")
-        }
-    }
-    ResponsiveFlow {
-        spacing: 0
-
-        TitledCombo {
-            title: qsTr("ppo")
-            tooltip: qsTr("points per octave")
-            Layout.fillWidth: true
-            model: [1, 3, 6, 12, 24, 48]
-            currentIndex: {
-                var ppo = dataObject.pointsPerOctave;
-                model.indexOf(ppo);
-            }
-            onCurrentIndexChanged: {
-                var ppo = model[currentIndex];
-                dataObject.pointsPerOctave = ppo;
-            }
-        }
-
-        Design.CheckBox {
-            id: coherence
-            text: qsTr("use coherence")
-            Layout.fillWidth: true
-            checked: dataObject.coherence
-            onCheckStateChanged: dataObject.coherence = checked
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("use coherence as alpha channel")
-        }
-
-        FloatSpinBox {
-            width: 160
-            implicitWidth: 160
-            min: 0.0
-            max: 1.0
-            step: 0.05
-            value: dataObject.coherenceThreshold
-            tooltiptext: qsTr("coherence threshold")
-            onValueChanged: dataObject.coherenceThreshold = value
-            visible: coherence.checked
-        }
+        ColumnLayout {
+            spacing: 8
+            width: propertiesScroll.availableWidth
 
         ResponsiveFlow {
-            Layout.fillWidth: true
-        }
+            spacing: 8
 
-        Select {
-            tooltip: qsTr("show only selected sources")
-            sources: sourceList
-            dataObject: chartProperties.dataObject
-            Layout.preferredWidth: 200
-        }
+            FloatSpinBox {
+                id: xminFloatBox
+                min: dataObject.xLowLimit
+                max: dataObject.xHighLimit
+                value: dataObject.xmin
+                tooltiptext: qsTr("x from")
+                onValueChanged: dataObject.xmin = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+                units: ""
+            }
 
-        FileDialog {
-            id: fileDialog
-            fileMode: FileDialog.SaveFile
-            title: "Please choose a file's name"
-            currentFolder: applicationWindow.homeFolder
-            defaultSuffix: "png"
-            onAccepted: {
-                dataObject.parent.grabToImage(function(result) {
-                    result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
-                });
+            FloatSpinBox {
+                id: xmaxFloatBox
+                min: dataObject.xLowLimit
+                max: dataObject.xHighLimit
+                value: dataObject.xmax
+                tooltiptext: qsTr("x to")
+                onValueChanged: dataObject.xmax = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+                units: ""
+            }
+
+            FloatSpinBox {
+                id: yminFloatBox
+                min: dataObject.yLowLimit
+                max: dataObject.yHighLimit
+                value: dataObject.ymin
+                tooltiptext: qsTr("y from")
+                onValueChanged: dataObject.ymin = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+            }
+
+            FloatSpinBox {
+                id: ymaxFloatBox
+                min: dataObject.yLowLimit
+                max: dataObject.yHighLimit
+                value: dataObject.ymax
+                tooltiptext: qsTr("y to")
+                onValueChanged: dataObject.ymax = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+            }
+
+            Connections {
+                target: dataObject
+                function onXminChanged() {
+                    xminFloatBox.value = dataObject.xmin;
+                }
+                function onXmaxChanged() {
+                    xmaxFloatBox.value = dataObject.xmax;
+                }
+                function onYminChanged() {
+                    yminFloatBox.value = dataObject.ymin;
+                }
+                function onYmaxChanged() {
+                    ymaxFloatBox.value = dataObject.ymax;
+                }
+            }
+
+            Design.Button {
+                implicitHeight: 44
+                font.family: "Osm"
+                text: "\ue804"
+                implicitWidth: 60
+                onClicked: fileDialog.open();
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("save chart as an image")
             }
         }
-    }
+        ResponsiveFlow {
+            spacing: 8
 
+            TitledCombo {
+                title: qsTr("ppo")
+                tooltip: qsTr("points per octave")
+                Layout.fillWidth: true
+                model: [1, 3, 6, 12, 24, 48]
+                currentIndex: {
+                    var ppo = dataObject.pointsPerOctave;
+                    model.indexOf(ppo);
+                }
+                onCurrentIndexChanged: {
+                    var ppo = model[currentIndex];
+                    dataObject.pointsPerOctave = ppo;
+                }
+            }
+
+            Design.CheckBox {
+                id: coherence
+                text: qsTr("use coherence")
+                Layout.fillWidth: true
+                checked: dataObject.coherence
+                onCheckStateChanged: dataObject.coherence = checked
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("use coherence as alpha channel")
+            }
+
+            FloatSpinBox {
+                width: 160
+                implicitWidth: 160
+                min: 0.0
+                max: 1.0
+                step: 0.05
+                value: dataObject.coherenceThreshold
+                tooltiptext: qsTr("coherence threshold")
+                onValueChanged: dataObject.coherenceThreshold = value
+                visible: coherence.checked
+            }
+
+            ResponsiveFlow {
+                Layout.fillWidth: true
+            }
+
+            Select {
+                tooltip: qsTr("show only selected sources")
+                sources: sourceList
+                dataObject: chartProperties.dataObject
+                implicitWidth: 200
+            }
+
+            FileDialog {
+                id: fileDialog
+                fileMode: FileDialog.SaveFile
+                title: "Please choose a file's name"
+                currentFolder: applicationWindow.homeFolder
+                defaultSuffix: "png"
+                onAccepted: {
+                    dataObject.parent.grabToImage(function(result) {
+                        result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                    });
+                }
+            }
+        }
+
+        }
     }
 }

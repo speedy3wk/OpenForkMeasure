@@ -147,11 +147,13 @@ bool SeriesesItem::appendDataSource(const Shared::Source &source)
     }
 
     QQuickItem *item = nullptr;
+    bool isGroup = true;
     if (auto group = std::dynamic_pointer_cast<Source::Group>(source)) {
         item = constructFromGroup(group);
     } else if (auto group = std::dynamic_pointer_cast<remote::GroupItem>(source)) {
         item = constructFromGroup(group);
     } else {
+        isGroup = false;
         auto *sourceItem = m_plot->createSeriesFromSource(source);
         if (!sourceItem) {
             return false;
@@ -164,7 +166,8 @@ bool SeriesesItem::appendDataSource(const Shared::Source &source)
     applyWidthForSeries(item);
     applyHeightForSeries(item);
 
-    if (m_plot && m_plot->selectAppended()) {
+    // Single-source plots (spectrogram) take the first plain source when nothing is selected yet.
+    if (m_plot && (m_plot->selectAppended() || (!isGroup && m_plot->selected().isEmpty()))) {
         m_plot->select(source.uuid());
     }
 

@@ -18,7 +18,6 @@
 import QtQml 2.15
 import QtQuick 2.15
 import QtQuick.Controls 2.15
-import QtQuick.Controls.Material 2.15
 import "../Design" as Design
 
 Design.ComboBox {
@@ -35,23 +34,11 @@ Design.ComboBox {
         }
     }
 
-    function alpha(color, opacity) {
-        return Qt.rgba(color.r, color.g, color.b, opacity)
-    }
-
     background: Rectangle {
-        radius: 4
-        color: control.down
-                             ? control.alpha(control.Material.accentColor, 0.18)
-               : control.hovered
-                                 ? control.alpha(control.Material.accentColor, 0.10)
-                                 : control.alpha(control.Material.foreground, 0.06)
-        border.width: control.activeFocus ? 1 : 0
-        border.color: control.Material.accentColor
-
-        Behavior on color {
-            ColorAnimation { duration: 100 }
-        }
+        radius: 5
+        color: control.enabled ? Design.Theme.background : Design.Theme.surface
+        border.color: control.activeFocus || control.hovered || control.down ? Design.Theme.accent : Design.Theme.border
+        border.width: control.activeFocus ? 2 : 1
     }
 
     Connections {

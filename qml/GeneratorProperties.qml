@@ -18,7 +18,6 @@
 import QtQuick 2.7
 import QtQuick.Controls 2.2
 import QtQuick.Layouts 1.3
-import QtQuick.Controls.Material 2.1
 import OpenForkMeasureModule 1.0
 import Audio 1.0
 import "elements"
@@ -255,7 +254,6 @@ Item {
                 enabled: selectTarget.currentIndex === 0
                 checked: generatorModel.evenPolarity
                 onCheckedChanged: control.currentGenerator.evenPolarity = checked
-                Material.background: parent.Material.background
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("inverse polarity at even channels")

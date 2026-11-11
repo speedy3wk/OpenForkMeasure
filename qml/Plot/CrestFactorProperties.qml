@@ -29,137 +29,146 @@ Item {
     id: chartProperties
     property var dataObject
 
-    ColumnLayout {
-        spacing: 0
+    ScrollView {
+        id: propertiesScroll
         anchors.fill: parent
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-    ResponsiveFlow {
-        spacing: 0
-
-        SelectableSpinBox {
-            value: dataObject.xmin
-            onValueChanged: dataObject.xmin = value
-            from: dataObject.xLowLimit
-            to: dataObject.xHighLimit
-            editable: true
-            implicitWidth: 170
-            Layout.fillWidth: true
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("x from")
-
-            textFromValue: function(value, locale) {
-                return Number(value) + "Hz"
-            }
-
-            valueFromText: function(text, locale) {
-                return parseInt(text)
-            }
-        }
-
-        SelectableSpinBox {
-            value: dataObject.xmax
-            onValueChanged: dataObject.xmax = value
-            from: dataObject.xLowLimit
-            to: dataObject.xHighLimit
-            editable: true
-            implicitWidth: 170
-            Layout.fillWidth: true
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("x to")
-
-            textFromValue: function(value, locale) {
-                return Number(value) + "Hz"
-            }
-
-            valueFromText: function(text, locale) {
-                return parseInt(text)
-            }
-        }
-
-        FloatSpinBox {
-            id: yminFloatBox
-            min: dataObject.yLowLimit
-            max: dataObject.yHighLimit
-            value: dataObject.ymin
-            tooltiptext: qsTr("y from")
-            onValueChanged: dataObject.ymin = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-        }
-
-        FloatSpinBox {
-            id: ymaxFloatBox
-            min: dataObject.yLowLimit
-            max: dataObject.yHighLimit
-            value: dataObject.ymax
-            tooltiptext: qsTr("y to")
-            onValueChanged: dataObject.ymax = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-        }
-
-        Connections {
-            target: dataObject
-            function onYminChanged() {
-                yminFloatBox.value = dataObject.ymin;
-            }
-            function onYmaxChanged() {
-                ymaxFloatBox.value = dataObject.ymax;
-            }
-        }
-
-        Design.Button {
-            font.family: "Osm"
-            text: "\ue804"
-            implicitWidth: 60
-            onClicked: fileDialog.open();
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("save chart as an image")
-        }
-    }
-    ResponsiveFlow {
-        spacing: 0
-
-        TitledCombo {
-            title: qsTr("ppo")
-            tooltip: qsTr("points per octave")
-            Layout.preferredWidth: 170
-            model: [1, 3, 6, 12, 24, 48]
-            currentIndex: {
-                var ppo = dataObject.pointsPerOctave;
-                model.indexOf(ppo);
-            }
-            onCurrentIndexChanged: {
-                var ppo = model[currentIndex];
-                dataObject.pointsPerOctave = ppo;
-            }
-        }
+        ColumnLayout {
+            spacing: 8
+            width: propertiesScroll.availableWidth
 
         ResponsiveFlow {
-            Layout.fillWidth: true
-        }
+            spacing: 8
 
-        Select {
-            tooltip: qsTr("show only selected sources")
-            sources: sourceList
-            dataObject: chartProperties.dataObject
-            Layout.preferredWidth: 200
-        }
+            SelectableSpinBox {
+                value: dataObject.xmin
+                onValueChanged: dataObject.xmin = value
+                from: dataObject.xLowLimit
+                to: dataObject.xHighLimit
+                editable: true
+                implicitWidth: 170
+                Layout.fillWidth: true
 
-        FileDialog {
-            id: fileDialog
-            fileMode: FileDialog.SaveFile
-            title: "Please choose a file's name"
-            currentFolder: applicationWindow.homeFolder
-            defaultSuffix: "png"
-            onAccepted: {
-                dataObject.parent.grabToImage(function(result) {
-                    result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
-                });
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("x from")
+
+                textFromValue: function(value, locale) {
+                    return Number(value) + "Hz"
+                }
+
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+            }
+
+            SelectableSpinBox {
+                value: dataObject.xmax
+                onValueChanged: dataObject.xmax = value
+                from: dataObject.xLowLimit
+                to: dataObject.xHighLimit
+                editable: true
+                implicitWidth: 170
+                Layout.fillWidth: true
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("x to")
+
+                textFromValue: function(value, locale) {
+                    return Number(value) + "Hz"
+                }
+
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+            }
+
+            FloatSpinBox {
+                id: yminFloatBox
+                min: dataObject.yLowLimit
+                max: dataObject.yHighLimit
+                value: dataObject.ymin
+                tooltiptext: qsTr("y from")
+                onValueChanged: dataObject.ymin = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+            }
+
+            FloatSpinBox {
+                id: ymaxFloatBox
+                min: dataObject.yLowLimit
+                max: dataObject.yHighLimit
+                value: dataObject.ymax
+                tooltiptext: qsTr("y to")
+                onValueChanged: dataObject.ymax = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+            }
+
+            Connections {
+                target: dataObject
+                function onYminChanged() {
+                    yminFloatBox.value = dataObject.ymin;
+                }
+                function onYmaxChanged() {
+                    ymaxFloatBox.value = dataObject.ymax;
+                }
+            }
+
+            Design.Button {
+                implicitHeight: 44
+                font.family: "Osm"
+                text: "\ue804"
+                implicitWidth: 60
+                onClicked: fileDialog.open();
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("save chart as an image")
             }
         }
+        ResponsiveFlow {
+            spacing: 8
+
+            TitledCombo {
+                title: qsTr("ppo")
+                tooltip: qsTr("points per octave")
+                implicitWidth: 170
+                model: [1, 3, 6, 12, 24, 48]
+                currentIndex: {
+                    var ppo = dataObject.pointsPerOctave;
+                    model.indexOf(ppo);
+                }
+                onCurrentIndexChanged: {
+                    var ppo = model[currentIndex];
+                    dataObject.pointsPerOctave = ppo;
+                }
+            }
+
+            ResponsiveFlow {
+                Layout.fillWidth: true
+            }
+
+            Select {
+                tooltip: qsTr("show only selected sources")
+                sources: sourceList
+                dataObject: chartProperties.dataObject
+                implicitWidth: 200
+            }
+
+            FileDialog {
+                id: fileDialog
+                fileMode: FileDialog.SaveFile
+                title: "Please choose a file's name"
+                currentFolder: applicationWindow.homeFolder
+                defaultSuffix: "png"
+                onAccepted: {
+                    dataObject.parent.grabToImage(function(result) {
+                        result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                    });
+                }
+            }
+        }
+      }
     }
-  }
 }

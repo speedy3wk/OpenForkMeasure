@@ -30,244 +30,265 @@ Item {
     id: chartProperties
     property var dataObject
 
-    ColumnLayout {
+    ScrollView {
+        id: propertiesScroll
         anchors.fill: parent
-        spacing: 0
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-    ResponsiveFlow {
-        spacing: 0
-
-        SelectableSpinBox {
-            value: dataObject.xmin
-            onValueChanged: dataObject.xmin = value
-            from: dataObject.xLowLimit
-            to: dataObject.xHighLimit
-            editable: true
-            implicitWidth: 170
-            Layout.fillWidth: true
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("x from")
-
-            textFromValue: function(value, locale) {
-                return Number(value) + "Hz"
-            }
-
-            valueFromText: function(text, locale) {
-                return parseInt(text)
-            }
-        }
-
-        SelectableSpinBox {
-            value: dataObject.xmax
-            onValueChanged: dataObject.xmax = value
-            from: dataObject.xLowLimit
-            to: dataObject.xHighLimit
-            editable: true
-            implicitWidth: 170
-            Layout.fillWidth: true
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("x to")
-
-            textFromValue: function(value, locale) {
-                return Number(value) + "Hz"
-            }
-
-            valueFromText: function(text, locale) {
-                return parseInt(text)
-            }
-        }
-
-        SelectableSpinBox {
-            value: dataObject.ymin
-            onValueChanged: dataObject.ymin = value
-            from: dataObject.yLowLimit
-            to: dataObject.yHighLimit
-            editable: true
-            implicitWidth: 170
-            Layout.fillWidth: true
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("y from")
-
-            textFromValue: function(value, locale) {
-                return Number(value) + "s"
-            }
-
-            valueFromText: function(text, locale) {
-                return parseInt(text)
-            }
-        }
-
-        SelectableSpinBox {
-            value: dataObject.ymax
-            onValueChanged: dataObject.ymax = value
-            from: dataObject.yLowLimit
-            to: dataObject.yHighLimit
-            editable: true
-            implicitWidth: 170
-            Layout.fillWidth: true
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("y to")
-
-            textFromValue: function(value, locale) {
-                return Number(value) + "s"
-            }
-
-            valueFromText: function(text, locale) {
-                return parseInt(text)
-            }
-        }
-
-        Design.Button {
-            font.family: "Osm"
-            text: "\ue809"
-            implicitWidth: 60
-            checkable: true
-            checked: !dataObject.active
-            onCheckedChanged: {
-                dataObject.active = !checked
-            }
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("pause")
-        }
-
-        Item {
-            width: 5
-        }
-
-        Design.Button {
-            font.family: "Osm"
-            text: "\ue804"
-            implicitWidth: 60
-            onClicked: fileDialog.open();
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("save chart as an image")
-        }
-    }
-    ResponsiveFlow {
-        TitledCombo {
-            title: qsTr("ppo")
-            tooltip: qsTr("points per octave")
-            Layout.preferredWidth: 110
-            model: [1, 3, 6, 12, 24, 48]
-            Component.onCompleted: {
-                currentIndex = model.indexOf(dataObject.pointsPerOctave);
-            }
-            currentIndex: model.indexOf(dataObject.pointsPerOctave);
-            onCurrentIndexChanged: dataObject.pointsPerOctave = model[currentIndex];
-        }
-
-        SelectableSpinBox {
-            value: dataObject.min
-            onValueChanged: dataObject.min = value
-            from: -140
-            to: dataObject.mid - 1
-            editable: true
-            Layout.fillWidth: true
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("min dB point")
-
-            textFromValue: function(value, locale) {
-                return Number(value) + "dB"
-            }
-
-            valueFromText: function(text, locale) {
-                return parseInt(text)
-            }
-            Rectangle {
-                color: "#2196F3"
-                anchors.fill: parent
-                opacity: 0.15
-            }
-        }
-
-        SelectableSpinBox {
-            value: dataObject.mid
-            onValueChanged: dataObject.mid = value
-            from: dataObject.min
-            to: dataObject.max
-            editable: true
-            Layout.fillWidth: true
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("mid dB point")
-
-            textFromValue: function(value, locale) {
-                return Number(value) + "dB"
-            }
-
-            valueFromText: function(text, locale) {
-                return parseInt(text)
-            }
-
-            Rectangle {
-                color: "#8BC34A"
-                anchors.fill: parent
-                opacity: 0.15
-            }
-        }
-
-        SelectableSpinBox {
-            value: dataObject.max
-            onValueChanged: dataObject.max = value
-            from: dataObject.mid + 1
-            to: 20
-            editable: true
-            Layout.fillWidth: true
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("max dB point")
-
-            textFromValue: function(value, locale) {
-                return Number(value) + "dB"
-            }
-
-            valueFromText: function(text, locale) {
-                return parseInt(text)
-            }
-
-            Rectangle {
-                color: "#F44336"
-                anchors.fill: parent
-                opacity: 0.15
-            }
-        }
+        ColumnLayout {
+            width: propertiesScroll.availableWidth
+            spacing: 8
 
         ResponsiveFlow {
-            Layout.fillWidth: true
-        }
+            spacing: 8
 
-        TitledCombo {
-            tooltip: qsTr("show only this source")
-            model: SourceModel {
-                unrollGroups: true
-                list: sourceList
-            }
-            Layout.preferredWidth: 160
-            currentIndex: { dataObject.selected ? model.indexOf(dataObject.selected[0]) : -1 }
-            textRole: "title"
-            valueRole: "source"
-            onCurrentIndexChanged: {
-                dataObject.selected = [model.get(currentIndex)];
-            }
-        }
+            SelectableSpinBox {
+                value: dataObject.xmin
+                onValueChanged: dataObject.xmin = value
+                from: dataObject.xLowLimit
+                to: dataObject.xHighLimit
+                editable: true
+                implicitWidth: 170
+                Layout.fillWidth: true
 
-        FileDialog {
-            id: fileDialog
-            fileMode: FileDialog.SaveFile
-            title: "Please choose a file's name"
-            currentFolder: applicationWindow.homeFolder
-            defaultSuffix: "png"
-            onAccepted: {
-                dataObject.parent.grabToImage(function(result) {
-                    result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
-                });
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("x from")
+
+                textFromValue: function(value, locale) {
+                    return Number(value) + "Hz"
+                }
+
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+            }
+
+            SelectableSpinBox {
+                value: dataObject.xmax
+                onValueChanged: dataObject.xmax = value
+                from: dataObject.xLowLimit
+                to: dataObject.xHighLimit
+                editable: true
+                implicitWidth: 170
+                Layout.fillWidth: true
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("x to")
+
+                textFromValue: function(value, locale) {
+                    return Number(value) + "Hz"
+                }
+
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+            }
+
+            SelectableSpinBox {
+                value: dataObject.ymin
+                onValueChanged: dataObject.ymin = value
+                from: dataObject.yLowLimit
+                to: dataObject.yHighLimit
+                editable: true
+                implicitWidth: 170
+                Layout.fillWidth: true
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("y from")
+
+                textFromValue: function(value, locale) {
+                    return Number(value) + "s"
+                }
+
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+            }
+
+            SelectableSpinBox {
+                value: dataObject.ymax
+                onValueChanged: dataObject.ymax = value
+                from: dataObject.yLowLimit
+                to: dataObject.yHighLimit
+                editable: true
+                implicitWidth: 170
+                Layout.fillWidth: true
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("y to")
+
+                textFromValue: function(value, locale) {
+                    return Number(value) + "s"
+                }
+
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+            }
+
+            Design.Button {
+                implicitHeight: 44
+                font.family: "Osm"
+                text: "\ue809"
+                implicitWidth: 60
+                checkable: true
+                checked: !dataObject.active
+                onCheckedChanged: {
+                    dataObject.active = !checked
+                }
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("pause")
+            }
+
+            Item {
+                width: 5
+            }
+
+            Design.Button {
+                implicitHeight: 44
+                font.family: "Osm"
+                text: "\ue804"
+                implicitWidth: 60
+                onClicked: fileDialog.open();
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("save chart as an image")
             }
         }
+        ResponsiveFlow {
+            TitledCombo {
+                title: qsTr("ppo")
+                tooltip: qsTr("points per octave")
+                implicitWidth: 110
+                model: [1, 3, 6, 12, 24, 48]
+                Component.onCompleted: {
+                    currentIndex = model.indexOf(dataObject.pointsPerOctave);
+                }
+                currentIndex: model.indexOf(dataObject.pointsPerOctave);
+                onCurrentIndexChanged: dataObject.pointsPerOctave = model[currentIndex];
+            }
+
+            SelectableSpinBox {
+                value: dataObject.min
+                onValueChanged: dataObject.min = value
+                from: -140
+                to: dataObject.mid - 1
+                editable: true
+                Layout.fillWidth: true
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("min dB point")
+
+                textFromValue: function(value, locale) {
+                    return Number(value) + "dB"
+                }
+
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+                Rectangle {
+                    color: "#2196F3"
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    radius: 4
+                    opacity: 0.15
+                }
+            }
+
+            SelectableSpinBox {
+                value: dataObject.mid
+                onValueChanged: dataObject.mid = value
+                from: dataObject.min + 1
+                to: dataObject.max - 1
+                editable: true
+                Layout.fillWidth: true
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("mid dB point")
+
+                textFromValue: function(value, locale) {
+                    return Number(value) + "dB"
+                }
+
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+
+                Rectangle {
+                    color: "#8BC34A"
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    radius: 4
+                    opacity: 0.15
+                }
+            }
+
+            SelectableSpinBox {
+                value: dataObject.max
+                onValueChanged: dataObject.max = value
+                from: dataObject.mid + 1
+                to: 20
+                editable: true
+                Layout.fillWidth: true
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("max dB point")
+
+                textFromValue: function(value, locale) {
+                    return Number(value) + "dB"
+                }
+
+                valueFromText: function(text, locale) {
+                    return parseInt(text)
+                }
+
+                Rectangle {
+                    color: "#F44336"
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    radius: 4
+                    opacity: 0.15
+                }
+            }
+
+            ResponsiveFlow {
+                Layout.fillWidth: true
+            }
+
+            TitledCombo {
+                objectName: "spectrogramSource"
+                tooltip: qsTr("show only this source")
+                model: SourceModel {
+                    unrollGroups: true
+                    list: sourceList
+                }
+                implicitWidth: 160
+                function selectedIndex() {
+                    return model.count && dataObject.selected.length ? model.indexOf(dataObject.selected[0]) : -1;
+                }
+                currentIndex: selectedIndex()
+                textRole: "title"
+                valueRole: "source"
+                onActivated: function(index) {
+                    dataObject.selected = [model.get(index)];
+                    currentIndex = Qt.binding(selectedIndex);
+                }
+            }
+
+            FileDialog {
+                id: fileDialog
+                fileMode: FileDialog.SaveFile
+                title: "Please choose a file's name"
+                currentFolder: applicationWindow.homeFolder
+                defaultSuffix: "png"
+                onAccepted: {
+                    dataObject.parent.grabToImage(function(result) {
+                        result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                    });
+                }
+            }
+        }
+      }
     }
-  }
 }

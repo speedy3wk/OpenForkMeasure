@@ -19,7 +19,6 @@ import QtQuick 2.13
 import QtQuick.Controls 2.13
 import QtQuick.Layouts 1.12
 import QtQuick.Dialogs
-import QtQuick.Controls.Material 2.13
 
 import StandardLine 1.0
 import SourceModel 1.0
@@ -29,90 +28,96 @@ import "../Design" as Design
 Item {
     property var dataObject
     property var dataObjectData : dataObject.data
-    readonly property int elementWidth: Math.min(200, width / 6)
+    readonly property int elementWidth: Math.max(140, Math.min(200, width / 6))
 
-    ColumnLayout {
-        spacing: 0
+    ScrollView {
+        id: propertiesScroll
         anchors.fill: parent
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-        ResponsiveFlow {
+        ColumnLayout {
+            spacing: 8
+            width: propertiesScroll.availableWidth
 
-            DropDown {
-                id: modeSelect
-                model: dataObjectData.modes
-                currentIndex: dataObjectData.mode
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Standard")
-                onCurrentIndexChanged: dataObjectData.mode = currentIndex;
-                Layout.preferredWidth: 200
-            }
+            ResponsiveFlow {
 
-            SelectableSpinBox {
-                value: dataObjectData.loudness
-                onValueChanged: dataObjectData.loudness = value
-                from: 20
-                to: 100
-                editable: true
-                visible: dataObjectData.mode === StandardLine.ELC
-            }
-
-            Design.Label {
-                text: qsTr("phon")
-                visible: dataObjectData.mode === StandardLine.ELC
-
-                horizontalAlignment: Text.AlignLeft
-            }
-
-            Item {
-                Layout.fillWidth: true
-            }
-
-            ColorPicker {
-                Layout.preferredWidth: 25
-                Layout.preferredHeight: 25
-                Layout.margins: 0
-
-                onColorChanged: {
-                    dataObjectData.color = color
+                DropDown {
+                    id: modeSelect
+                    model: dataObjectData.modes
+                    currentIndex: dataObjectData.mode
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Standard")
+                    onCurrentIndexChanged: dataObjectData.mode = currentIndex;
+                    implicitWidth: 200
                 }
 
-                Component.onCompleted: {
-                    color = dataObjectData.color
+                SelectableSpinBox {
+                    value: dataObjectData.loudness
+                    onValueChanged: dataObjectData.loudness = value
+                    from: 20
+                    to: 100
+                    editable: true
+                    visible: dataObjectData.mode === StandardLine.ELC
                 }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("series color")
+
+                Design.Label {
+                    text: qsTr("phon")
+                    visible: dataObjectData.mode === StandardLine.ELC
+
+                    horizontalAlignment: Text.AlignLeft
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                ColorPicker {
+                    Layout.margins: 0
+
+                    onColorChanged: {
+                        dataObjectData.color = color
+                    }
+
+                    Component.onCompleted: {
+                        color = dataObjectData.color
+                    }
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("series color")
+                }
+
+                NameField {
+                    target: dataObject
+                    implicitWidth: 100
+                    Layout.alignment: Qt.AlignVCenter
+                }
             }
 
-            NameField {
-                target: dataObject
-                implicitWidth: 100
-                Layout.alignment: Qt.AlignVCenter
-            }
-        }
+            ResponsiveFlow {
+                DropDown {
+                    id: transformModeSelect
+                    model: dataObjectData.transformModes
+                    currentIndex: dataObjectData.transformMode
+                    displayText: (dataObjectData.transformMode === Measurement.LFT ? "LTW" : (transformModeSelect.width > 120 ? "Power:" : "") + currentText)
+                    enabled: !dataObjectData.limited
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Transfrom mode")
+                    onCurrentIndexChanged: dataObjectData.transformMode = currentIndex;
+                    implicitWidth: elementWidth
 
-        ResponsiveFlow {
-            DropDown {
-                id: transformModeSelect
-                model: dataObjectData.transformModes
-                currentIndex: dataObjectData.transformMode
-                displayText: (dataObjectData.transformMode === Measurement.LFT ? "LTW" : (transformModeSelect.width > 120 ? "Power:" : "") + currentText)
-                enabled: !dataObjectData.limited
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Transfrom mode")
-                onCurrentIndexChanged: dataObjectData.transformMode = currentIndex;
-                Layout.preferredWidth: elementWidth
+                }
 
-            }
+                DropDown {
+                    model: [44100, 48000, 96000, 192000]
+                    currentIndex: model.indexOf(dataObjectData.sampleRate)
+                    onCurrentValueChanged: dataObjectData.sampleRate = currentValue;
+                    enabled: !dataObjectData.limited
 
-            DropDown {
-                model: [44100, 48000, 96000, 192000]
-                currentIndex: model.indexOf(dataObjectData.sampleRate)
-                onCurrentValueChanged: dataObjectData.sampleRate = currentValue;
-                enabled: !dataObjectData.limited
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Sample rate")
-                Layout.preferredWidth: elementWidth
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Sample rate")
+                    implicitWidth: elementWidth
+                }
             }
         }
     }

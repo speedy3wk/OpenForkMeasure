@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "Design" as Design
 import "elements" as Elements
@@ -142,8 +143,15 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             visible: remoteServer.active
-            TextArea {
+            Basic.TextArea {
                 id: pairingCode
+                padding: 8
+                color: Design.Theme.foreground
+                background: Rectangle {
+                    radius: 5
+                    color: Design.Theme.surface
+                    border.color: pairingCode.activeFocus ? Design.Theme.accent : Design.Theme.border
+                }
                 Layout.fillWidth: true
                 readOnly: true
                 selectByMouse: true
@@ -215,13 +223,13 @@ Item {
         }
         RowLayout {
             visible: manualHost.checked
-            TextField {
+            Design.TextField {
                 id: hostField
                 Layout.fillWidth: true
                 placeholderText: qsTr("Host or IP address")
                 Accessible.name: qsTr("Host or IP address")
             }
-            TextField {
+            Design.TextField {
                 id: portField
                 Layout.preferredWidth: 90
                 text: "49007"
@@ -230,7 +238,7 @@ Item {
             }
         }
         RowLayout {
-            TextField {
+            Design.TextField {
                 id: codeField
                 Layout.fillWidth: true
                 placeholderText: qsTr("Pairing code")

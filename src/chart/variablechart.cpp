@@ -83,9 +83,8 @@ void VariableChart::initType()
     case Spectrogram:
         newPlot = new SpectrogramPlot(m_settings, this);
         newPlot->setSelectAppended(false);
-        if (m_sources) {
-            auto first = m_sources->firstSource();
-            newPlot->setSelected({first});
+        if (m_sources && !m_sources->firstSource().isNull()) {
+            newPlot->setSelected({m_sources->firstSource()});
         }
         break;
 

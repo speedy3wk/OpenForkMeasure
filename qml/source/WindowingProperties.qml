@@ -19,7 +19,6 @@ import QtQuick 2.7
 import QtQuick.Controls 2.2
 import QtQuick.Layouts 1.13
 import QtQuick.Dialogs
-import QtQuick.Controls.Material 2.12
 
 import OpenForkMeasure 1.0
 import SourceModel 1.0
@@ -29,196 +28,203 @@ import "../Design" as Design
 Item {
     property var dataObject
     property var dataObjectData : dataObject.data
-    readonly property int elementWidth: width / 5
+    readonly property int elementWidth: Math.max(140, Math.min(200, width / 5))
 
-    ColumnLayout {
-        spacing: 0
+    ScrollView {
+        id: propertiesScroll
         anchors.fill: parent
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-        ResponsiveFlow {
+        ColumnLayout {
+            spacing: 8
+            width: propertiesScroll.availableWidth
 
-            DropDown {
-                model: ["Time", "Frequency"]
-                currentIndex: dataObjectData.domain
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Take data from")
-                onCurrentIndexChanged: dataObjectData.domain = currentIndex;
-                Layout.preferredWidth: elementWidth
-            }
+            ResponsiveFlow {
 
-            FloatSpinBox {
-                id: wideSpinBox
-                from: 0.1
-                to: 10000
-                units: "ms"
-                value: dataObjectData.wide
-                property bool completed: false
-                onValueChanged: {if (completed) { dataObjectData.wide = value; } }
-                tooltiptext: qsTr("Wide of Tukey window, ms")
-                Layout.alignment: Qt.AlignVCenter
-                Layout.preferredWidth: elementWidth
-                visible: dataObjectData.domain === 0
-                Connections {
-                    target: dataObjectData
-                    function onWideChanged() {
+                DropDown {
+                    model: ["Time", "Frequency"]
+                    currentIndex: dataObjectData.domain
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Take data from")
+                    onCurrentIndexChanged: dataObjectData.domain = currentIndex;
+                    implicitWidth: elementWidth
+                }
+
+                FloatSpinBox {
+                    id: wideSpinBox
+                    from: 0.1
+                    to: 10000
+                    units: "ms"
+                    value: dataObjectData.wide
+                    property bool completed: false
+                    onValueChanged: {if (completed) { dataObjectData.wide = value; } }
+                    tooltiptext: qsTr("Wide of Tukey window, ms")
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: elementWidth
+                    visible: dataObjectData.domain === 0
+                    Connections {
+                        target: dataObjectData
+                        function onWideChanged() {
+                            wideSpinBox.value = dataObjectData.wide;
+                        }
+                    }
+                    Component.onCompleted: {
+                        completed = true;
                         wideSpinBox.value = dataObjectData.wide;
                     }
                 }
-                Component.onCompleted: {
-                    completed = true;
-                    wideSpinBox.value = dataObjectData.wide;
+
+                FloatSpinBox {
+                    id: offsetSpinBox
+                    from: -2000
+                    to: 2000
+                    units: "ms"
+                    value: dataObjectData.offset
+                    onValueChanged: dataObjectData.offset = value
+                    tooltiptext: qsTr("offset zero point, ms")
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: elementWidth
+                    visible: dataObjectData.domain === 0
+                }
+
+                FloatSpinBox {
+                    value: dataObjectData.minFrequency
+                    from: 0
+                    to: 96000
+                    decimals: 1
+                    step: 1
+                    units: "Hz"
+                    onValueChanged: dataObjectData.minFrequency = value
+
+                    tooltiptext: qsTr("min frequency")
+                    implicitWidth: elementWidth
+
+                    visible: dataObjectData.domain === 1
+                }
+
+                FloatSpinBox {
+                    value: dataObjectData.maxFrequency
+                    from: 0
+                    to: 96000
+                    decimals: 1
+                    step: 1
+                    units: "Hz"
+                    onValueChanged: dataObjectData.maxFrequency = value
+
+                    tooltiptext: qsTr("max frequency")
+                    implicitWidth: elementWidth
+
+                    visible: dataObjectData.domain === 1
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                ColorPicker {
+                    id: colorPicker
+
+                    Layout.margins: 5
+
+                    onColorChanged: {
+                        dataObjectData.color = color
+                    }
+                    Component.onCompleted: {
+                        colorPicker.color = dataObjectData.color
+                    }
+                }
+
+                NameField {
+                    implicitWidth: 130
+                    target: dataObject
+                    Layout.alignment: Qt.AlignVCenter
                 }
             }
 
-            FloatSpinBox {
-                id: offsetSpinBox
-                from: -2000
-                to: 2000
-                units: "ms"
-                value: dataObjectData.offset
-                onValueChanged: dataObjectData.offset = value
-                tooltiptext: qsTr("offset zero point, ms")
-                Layout.alignment: Qt.AlignVCenter
-                Layout.preferredWidth: elementWidth
-                visible: dataObjectData.domain === 0
-            }
+            ResponsiveFlow {
 
-            FloatSpinBox {
-                value: dataObjectData.minFrequency
-                from: 0
-                to: 96000
-                decimals: 1
-                step: 1
-                units: "Hz"
-                onValueChanged: dataObjectData.minFrequency = value
-
-                tooltiptext: qsTr("min frequency")
-                Layout.preferredWidth: elementWidth
-
-                visible: dataObjectData.domain === 1
-            }
-
-            FloatSpinBox {
-                value: dataObjectData.maxFrequency
-                from: 0
-                to: 96000
-                decimals: 1
-                step: 1
-                units: "Hz"
-                onValueChanged: dataObjectData.maxFrequency = value
-
-                tooltiptext: qsTr("max frequency")
-                Layout.preferredWidth: elementWidth
-
-                visible: dataObjectData.domain === 1
-            }
-
-            Item {
-                Layout.fillWidth: true
-            }
-
-            ColorPicker {
-                id: colorPicker
-
-                Layout.preferredWidth: 25
-                Layout.preferredHeight: 25
-                Layout.margins: 5
-
-                onColorChanged: {
-                    dataObjectData.color = color
-                }
-                Component.onCompleted: {
-                    colorPicker.color = dataObjectData.color
-                }
-            }
-
-            NameField {
-                Layout.preferredWidth: 130
-                target: dataObject
-                Layout.alignment: Qt.AlignVCenter
-            }
-        }
-
-        ResponsiveFlow {
-
-            DropDown {
-                model: SourceModel {
-                    id: sourceModel
-                    addNone: false
-                    filter: dataObjectData.uuid
-                    noneTitle: "None"
-                    unrollGroups: true
-                    list: sourceList
-                }
-                currentIndex: {
-                    model.indexOf(dataObjectData.sourceId)
-                }
-                textRole: "title"
-                valueRole: "source"
-                Layout.preferredWidth: elementWidth
-                onCurrentIndexChanged: {
-                    dataObjectData.source = model.getShared(currentIndex);
-                }
-            }
-
-            DropDown {
-                id: modeSelect
-                model:[
-                    { text: "FFT 8",  enabled: true },
-                    { text: "FFT 9",  enabled: true },
-                    { text: "FFT 10", enabled: true },
-                    { text: "FFT 11", enabled: true },
-                    { text: "FFT 12", enabled: true },
-                    { text: "FFT 13", enabled: true },
-                    { text: "FFT 14", enabled: true },
-                    { text: "FFT 15", enabled: true },
-                    { text: "FFT 16", enabled: true },
-
-                    { text: "LTW 1", enabled: dataObjectData.domain === 0 },
-                    { text: "LTW 2", enabled: dataObjectData.domain === 0 },
-                    { text: "LTW 3", enabled: dataObjectData.domain === 0 },
-                ]
-                textRole: "text"
-                delegate: MenuItem {
-                    width: ListView.view.width
-                    text: modelData[modeSelect.textRole]
-                    enabled: modelData["enabled"]
-                    Material.foreground: modeSelect.currentIndex === index ? ListView.view.contentItem.Material.accent : ListView.view.contentItem.Material.foreground
-                    highlighted: modeSelect.highlightedIndex === index
-                    hoverEnabled: modeSelect.hoverEnabled
+                DropDown {
+                    model: SourceModel {
+                        id: sourceModel
+                        addNone: false
+                        filter: dataObjectData.uuid
+                        noneTitle: "None"
+                        unrollGroups: true
+                        list: sourceList
+                    }
+                    currentIndex: {
+                        model.indexOf(dataObjectData.sourceId)
+                    }
+                    textRole: "title"
+                    valueRole: "source"
+                    implicitWidth: elementWidth
+                    onCurrentIndexChanged: {
+                        dataObjectData.source = model.getShared(currentIndex);
+                    }
                 }
 
-                currentIndex: dataObjectData.mode
-                onCurrentIndexChanged: dataObjectData.mode = currentIndex;
-                Layout.preferredWidth: elementWidth
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Transfrom mode")
-            }
+                DropDown {
+                    id: modeSelect
+                    model:[
+                        { text: "FFT 8",  enabled: true },
+                        { text: "FFT 9",  enabled: true },
+                        { text: "FFT 10", enabled: true },
+                        { text: "FFT 11", enabled: true },
+                        { text: "FFT 12", enabled: true },
+                        { text: "FFT 13", enabled: true },
+                        { text: "FFT 14", enabled: true },
+                        { text: "FFT 15", enabled: true },
+                        { text: "FFT 16", enabled: true },
 
-            DropDown {
-                id: windowSelect
-                model: dataObjectData.windows
-                currentIndex: dataObjectData.window
-                onCurrentIndexChanged: dataObjectData.window = currentIndex
-                visible: dataObjectData.domain === 0
-                Layout.preferredWidth: elementWidth
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("window function")
-            }
+                        { text: "LTW 1", enabled: dataObjectData.domain === 0 },
+                        { text: "LTW 2", enabled: dataObjectData.domain === 0 },
+                        { text: "LTW 3", enabled: dataObjectData.domain === 0 },
+                    ]
+                    textRole: "text"
+                    delegate: ColoredMenuItem {
+                        width: ListView.view.width
+                        text: modelData[modeSelect.textRole]
+                        enabled: modelData["enabled"]
+                        font.bold: modeSelect.currentIndex === index
+                        highlighted: modeSelect.highlightedIndex === index
+                        hoverEnabled: modeSelect.hoverEnabled
+                    }
 
-            Item {
-                Layout.fillWidth: true
-            }
-
-            Design.Button {
-                text: qsTr("Store");
-                onClicked: {
-                    var stored = dataObjectData.store();
-                    stored.data.active = true;
-                    sourceList.appendItem(stored, true);
+                    currentIndex: dataObjectData.mode
+                    onCurrentIndexChanged: dataObjectData.mode = currentIndex;
+                    implicitWidth: elementWidth
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Transfrom mode")
                 }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("store current result")
+
+                DropDown {
+                    id: windowSelect
+                    model: dataObjectData.windows
+                    currentIndex: dataObjectData.window
+                    onCurrentIndexChanged: dataObjectData.window = currentIndex
+                    visible: dataObjectData.domain === 0
+                    implicitWidth: elementWidth
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("window function")
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                Design.Button {
+                    implicitHeight: 44
+                    text: qsTr("Store");
+                    onClicked: {
+                        var stored = dataObjectData.store();
+                        stored.data.active = true;
+                        sourceList.appendItem(stored, true);
+                    }
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("store current result")
+                }
             }
         }
     }

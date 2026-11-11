@@ -20,27 +20,47 @@ Basic.SpinBox {
         validator: control.validator
         inputMethodHints: control.inputMethodHints
     }
-    down.indicator: Text {
+    down.indicator: Rectangle {
         x: 0
         width: 30
         height: control.height
-        text: "\u2212"
-        font.pixelSize: 16
-        color: control.down.pressed ? Theme.accent : enabled ? Theme.foreground : Theme.secondary
+        color: "transparent"
         enabled: control.enabled && control.value > control.from
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 4
+            radius: 4
+            color: control.down.pressed ? Theme.selection : Theme.surface
+            visible: parent.enabled && (control.down.pressed || control.down.hovered)
+        }
+        Text {
+            anchors.centerIn: parent
+            text: "\u2212"
+            font.pixelSize: 16
+            color: !parent.enabled ? Theme.secondary
+                 : control.down.pressed || control.down.hovered ? Theme.accent : Theme.foreground
+        }
     }
-    up.indicator: Text {
+    up.indicator: Rectangle {
         x: control.width - width
         width: 30
         height: control.height
-        text: "+"
-        font.pixelSize: 16
-        color: control.up.pressed ? Theme.accent : enabled ? Theme.foreground : Theme.secondary
+        color: "transparent"
         enabled: control.enabled && control.value < control.to
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 4
+            radius: 4
+            color: control.up.pressed ? Theme.selection : Theme.surface
+            visible: parent.enabled && (control.up.pressed || control.up.hovered)
+        }
+        Text {
+            anchors.centerIn: parent
+            text: "+"
+            font.pixelSize: 16
+            color: !parent.enabled ? Theme.secondary
+                 : control.up.pressed || control.up.hovered ? Theme.accent : Theme.foreground
+        }
     }
     background: Rectangle {
         radius: 5

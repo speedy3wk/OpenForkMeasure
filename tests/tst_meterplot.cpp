@@ -1483,6 +1483,169 @@ private slots:
         QVERIFY2(warnings.isEmpty(), "Level property panel emitted QML warnings");
     }
 
+    // Controls must fit horizontally; vertical overflow is only acceptable inside a scrollable area.
+    static QString panelOverflow(QQuickItem *panel, qreal width, qreal height)
+    {
+        QString error;
+        const std::function<void(QQuickItem *, qreal)> check = [&](QQuickItem *parent, qreal bottom) {
+            for (auto *child : parent->childItems()) {
+                if (!error.isEmpty())
+                    return;
+                if (!child->isVisible())
+                    continue;
+                // Flow ignores Layout.* size hints, so controls relying on them collapse to nothing.
+                if (parent->inherits("QQuickFlow") && !child->childItems().isEmpty()
+                        && (child->width() <= 0 || child->height() <= 0)) {
+                    error = QString("%1 collapsed in a Flow").arg(child->metaObject()->className());
+                    return;
+                }
+                if (child->width() <= 0 || child->height() <= 0)
+                    continue;
+                if (child->inherits("QQuickFlickable")) {
+                    const auto origin = child->mapToItem(panel, QPointF());
+                    check(child, std::max(bottom, origin.y() + child->property("contentHeight").toReal()));
+                    continue;
+                }
+                if (!child->inherits("QQuickControl") || child->inherits("QQuickScrollView")
+                        || parent->inherits("QQuickControl") && !parent->inherits("QQuickScrollView")) {
+                    check(child, bottom);
+                    continue;
+                }
+                const auto rect = child->mapRectToItem(panel, QRectF(0, 0, child->width(), child->height()));
+                if (rect.left() < -0.5 || rect.right() > width + 0.5 || rect.top() < -0.5 || rect.bottom() > bottom + 0.5)
+                    error = QString("%1 '%2' outside %3x%4: %5,%6 %7x%8").arg(child->metaObject()->className(),
+                        child->property("displayText").toString()).arg(width).arg(bottom)
+                        .arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height());
+            }
+        };
+        check(panel, height);
+        return error;
+    }
+
+    void plotPropertyPanelsFitWithoutWarnings_data()
+    {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<QString>("panel");
+        const QList<QPair<QString, QString>> panels = {
+            {"Spectrum", "RTA"}, {"Magnitude", "Magnitude"}, {"Phase", "Phase"},
+            {"Group Delay", "GroupDelay"}, {"Phase Delay", "PhaseDelay"}, {"Impulse", "Impulse"},
+            {"Step", "Step"}, {"Coherence", "Coherence"}, {"Spectrogram", "Spectrogram"},
+            {"Crest Factor", "CrestFactor"}, {"Nyquist", "Nyquist"}, {"Level", "Level"}};
+        for (const auto &[type, panel] : panels)
+            QTest::newRow(qPrintable(type)) << type << panel;
+    }
+
+    void plotPropertyPanelsFitWithoutWarnings()
+    {
+        QFETCH(QString, type);
+        QFETCH(QString, panel);
+        SourceList list(nullptr, false);
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("sourceList", &list);
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        engine.rootContext()->setContextProperty("applicationWindow",
+            QVariantMap{{"homeFolder", QUrl::fromLocalFile(QDir::tempPath())}});
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        Chart::VariableChart chart;
+        chart.setSources(&list);
+        chart.setTypeByString(type);
+        QQmlComponent component(&engine, QUrl("qrc:/Plot/" + panel + "Properties.qml"));
+        QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> object(component.createWithInitialProperties({
+            {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart.plot()))}
+        }));
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *item = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(item);
+        QQuickWindow window;
+        item->setParentItem(window.contentItem());
+        window.show();
+        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        // Default properties bar height minus its 12 px margins; widths cover the narrowest analysis split.
+        for (const int width : {456, 1000}) {
+            window.resize(width, 156);
+            item->setSize(QSizeF(width, 156));
+            QTest::qWait(100);
+            if (!screenshots.isEmpty())
+                QVERIFY(window.grabWindow().save(QDir(screenshots).filePath(
+                    QString("plot-%1-%2.png").arg(panel).arg(width))));
+            const auto error = panelOverflow(item, width, 156);
+            QVERIFY2(error.isEmpty(), qPrintable(error));
+        }
+        if (type == "Spectrogram") {
+            // The spectrogram shows one source; a source created after the chart must become that source.
+            QVERIFY(chart.plot()->selected().isEmpty());
+            const auto source = list.addMeasurement();
+            QCOMPARE(chart.plot()->selected(), QList<QUuid>{source.uuid()});
+            QCOMPARE(item->findChild<QObject *>("spectrogramSource")->property("currentText").toString(),
+                     source->name());
+        }
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
+    void sourcePropertyPanelsFitWithoutWarnings_data()
+    {
+        QTest::addColumn<QString>("panel");
+        for (const auto *panel : {"Union", "StandardLine", "Group", "Equalizer", "Filter", "Stored", "Windowing"})
+            QTest::newRow(panel) << QString::fromLatin1(panel);
+    }
+
+    void sourcePropertyPanelsFitWithoutWarnings()
+    {
+        QFETCH(QString, panel);
+        SourceList list(nullptr, false);
+        list.addMeasurement();
+        Shared::Source source;
+        if (panel == "Union") source = list.addUnion();
+        else if (panel == "StandardLine") source = list.addStandardLine();
+        else if (panel == "Group") source = list.addGroup();
+        else if (panel == "Equalizer") source = list.addEqualizer();
+        else if (panel == "Filter") source = list.addFilter();
+        else if (panel == "Windowing") source = list.addWindowing();
+        else {
+            auto stored = std::make_shared<Stored>();
+            list.appendItem(Shared::Source(stored));
+            source = list.get(list.count() - 1);
+        }
+        QVERIFY(source);
+        QTemporaryDir directory;
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("sourceList", &list);
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        engine.rootContext()->setContextProperty("applicationWindow",
+            QVariantMap{{"homeFolder", QUrl::fromLocalFile(directory.path())}});
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine, QUrl("qrc:/source/" + panel + "Properties.qml"));
+        QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> object(component.createWithInitialProperties({
+            {"dataObject", QVariantMap{{"data", QVariant::fromValue(source.get())}}}
+        }));
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *item = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(item);
+        QQuickWindow window;
+        item->setParentItem(window.contentItem());
+        window.show();
+        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        for (const int width : {456, 1000}) {
+            window.resize(width, 156);
+            item->setSize(QSizeF(width, 156));
+            QTest::qWait(100);
+            if (!screenshots.isEmpty())
+                QVERIFY(window.grabWindow().save(QDir(screenshots).filePath(
+                    QString("source-%1-%2.png").arg(panel).arg(width))));
+            const auto error = panelOverflow(item, width, 156);
+            QVERIFY2(error.isEmpty(), qPrintable(error));
+        }
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void mainNavigationPreservesAnalysis_data()
     {
         QTest::addColumn<bool>("dark");

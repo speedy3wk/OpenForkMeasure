@@ -18,34 +18,40 @@
 
 import QtQuick 2.15
 import QtQuick.Controls 2.12
-import QtQuick.Controls.Material 2.12
 import "../Design" as Design
 
 MenuItem {
     id: control
-    property color checkedColor : Material.primaryColor;
+    property color checkedColor : Design.Theme.accent
 
-    Rectangle {
-        x: text ? (control.mirrored ? control.width - width - control.rightPadding : control.leftPadding) : control.leftPadding + (control.availableWidth - width) / 2
+    contentItem: Text {
+        leftPadding: 26
+        text: control.text
+        font: control.font
+        color: Design.Theme.foreground
+        opacity: control.enabled ? 1 : 0.4
+        elide: Text.ElideRight
+        verticalAlignment: Text.AlignVCenter
+    }
+    background: Rectangle {
+        radius: 4
+        color: control.highlighted ? Design.Theme.selection : control.hovered ? Design.Theme.surface : Design.Theme.raised
+    }
+    indicator: Rectangle {
+        x: control.mirrored ? control.width - width - control.rightPadding : control.leftPadding
         y: control.topPadding + (control.availableHeight - height) / 2
-        z: 2
-
+        visible: control.checkable
         width: 18
         height: 18
-        opacity: control.checked ? 1 : 0
-        color: control.checkedColor
+        radius: 4
+        color: control.checked ? control.checkedColor : "transparent"
+        border.color: control.checked ? control.checkedColor : Design.Theme.border
 
-        Design.Label {
-            x: 2
-            y: 2
-            width: 14
-            height: 14
+        Text {
+            anchors.centerIn: parent
             text: "\u2713"
-            color: Material.backgroundColor
-            font.pixelSize: 14
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-
+            color: "#FFFFFF"
+            font.pixelSize: 13
             scale: control.checked ? 1 : 0
             Behavior on scale { NumberAnimation { duration: 100 } }
         }

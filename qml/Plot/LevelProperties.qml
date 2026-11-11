@@ -19,7 +19,6 @@ import QtQuick 2.9
 import QtQuick.Controls 2.2
 import QtQuick.Layouts 1.3
 import QtQuick.Dialogs
-import QtQuick.Controls.Material 2.13
 
 import "../" as Root
 import "../elements"
@@ -31,175 +30,184 @@ Item {
     id: chartProperties
     property var dataObject
 
-    ColumnLayout {
+    ScrollView {
+        id: propertiesScroll
         anchors.fill: parent
-        spacing: 0
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-    ResponsiveFlow {
-        spacing: 0
+        ColumnLayout {
+            width: propertiesScroll.availableWidth
+            spacing: 8
 
-        FloatSpinBox {
-            id: xminFloatBox
-            min: dataObject.xLowLimit
-            max: dataObject.xHighLimit
-            value: dataObject.xmin
-            tooltiptext: qsTr("x from")
-            onValueChanged: dataObject.xmin = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: dataObject.xLabel
-        }
+        ResponsiveFlow {
+            spacing: 8
 
-        FloatSpinBox {
-            id: xmaxFloatBox
-            min: dataObject.xLowLimit
-            max: dataObject.xHighLimit
-            value: dataObject.xmax
-            tooltiptext: qsTr("x to")
-            onValueChanged: dataObject.xmax = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: dataObject.xLabel
-        }
-
-        FloatSpinBox {
-            id: yminFloatBox
-            min: dataObject.yLowLimit
-            max: dataObject.yHighLimit
-            value: dataObject.ymin
-            tooltiptext: qsTr("y from")
-            onValueChanged: dataObject.ymin = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: dataObject.yLabel
-        }
-
-        FloatSpinBox {
-            id: ymaxFloatBox
-            min: dataObject.yLowLimit
-            max: dataObject.yHighLimit
-            value: dataObject.ymax
-            tooltiptext: qsTr("y to")
-            onValueChanged: dataObject.ymax = value
-            implicitWidth: 170
-            Layout.fillWidth: true
-            units: dataObject.yLabel
-        }
-
-        Design.Button {
-            font.family: "Osm"
-            text: "\ue804"
-            implicitWidth: 60
-            onClicked: fileDialog.open();
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("save chart as an image")
-        }
-
-        Connections {
-            target: dataObject
-            function onXminChanged() {
-                xminFloatBox.value = dataObject.xmin;
+            FloatSpinBox {
+                id: xminFloatBox
+                min: dataObject.xLowLimit
+                max: dataObject.xHighLimit
+                value: dataObject.xmin
+                tooltiptext: qsTr("x from")
+                onValueChanged: dataObject.xmin = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+                units: dataObject.xLabel
             }
-            function onXmaxChanged() {
-                xmaxFloatBox.value = dataObject.xmax;
+
+            FloatSpinBox {
+                id: xmaxFloatBox
+                min: dataObject.xLowLimit
+                max: dataObject.xHighLimit
+                value: dataObject.xmax
+                tooltiptext: qsTr("x to")
+                onValueChanged: dataObject.xmax = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+                units: dataObject.xLabel
             }
-            function onYminChanged() {
-                yminFloatBox.min = dataObject.yLowLimit;
-                yminFloatBox.max = dataObject.yHighLimit;
-                ymaxFloatBox.min = dataObject.yLowLimit;
-                ymaxFloatBox.max = dataObject.yHighLimit;
-                yminFloatBox.value = dataObject.ymin;
+
+            FloatSpinBox {
+                id: yminFloatBox
+                min: dataObject.yLowLimit
+                max: dataObject.yHighLimit
+                value: dataObject.ymin
+                tooltiptext: qsTr("y from")
+                onValueChanged: dataObject.ymin = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+                units: dataObject.yLabel
             }
-            function onYmaxChanged() {
-                yminFloatBox.min = dataObject.yLowLimit;
-                yminFloatBox.max = dataObject.yHighLimit;
-                ymaxFloatBox.min = dataObject.yLowLimit;
-                ymaxFloatBox.max = dataObject.yHighLimit;
-                ymaxFloatBox.value = dataObject.ymax;
+
+            FloatSpinBox {
+                id: ymaxFloatBox
+                min: dataObject.yLowLimit
+                max: dataObject.yHighLimit
+                value: dataObject.ymax
+                tooltiptext: qsTr("y to")
+                onValueChanged: dataObject.ymax = value
+                implicitWidth: 170
+                Layout.fillWidth: true
+                units: dataObject.yLabel
+            }
+
+            Design.Button {
+                implicitHeight: 44
+                font.family: "Osm"
+                text: "\ue804"
+                implicitWidth: 60
+                onClicked: fileDialog.open();
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("save chart as an image")
+            }
+
+            Connections {
+                target: dataObject
+                function onXminChanged() {
+                    xminFloatBox.value = dataObject.xmin;
+                }
+                function onXmaxChanged() {
+                    xmaxFloatBox.value = dataObject.xmax;
+                }
+                function onYminChanged() {
+                    yminFloatBox.min = dataObject.yLowLimit;
+                    yminFloatBox.max = dataObject.yHighLimit;
+                    ymaxFloatBox.min = dataObject.yLowLimit;
+                    ymaxFloatBox.max = dataObject.yHighLimit;
+                    yminFloatBox.value = dataObject.ymin;
+                }
+                function onYmaxChanged() {
+                    yminFloatBox.min = dataObject.yLowLimit;
+                    yminFloatBox.max = dataObject.yHighLimit;
+                    ymaxFloatBox.min = dataObject.yLowLimit;
+                    ymaxFloatBox.max = dataObject.yHighLimit;
+                    ymaxFloatBox.value = dataObject.ymax;
+                }
             }
         }
+        ResponsiveFlow {
+
+            DropDown {
+                implicitWidth: 100
+
+                model: dataObject.availableTypes
+                currentIndex: model.indexOf(dataObject.type)
+
+                onActivated: function(index) { dataObject.type = model[index]; }
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("type")
+            }
+
+            TitledCombo {
+                id: type
+                implicitWidth: 100
+                model: ["dBFs", "SPL"]
+                enabled: dataObject.type === "RMS"
+                currentIndex: dataObject.mode
+                onActivated: function(index) { dataObject.mode = index; }
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("scale")
+            }
+
+            DropDown {
+                implicitWidth: 100
+                model: dataObject.availableCurves
+                currentIndex: model.indexOf(dataObject.curve)
+                onActivated: function(index) { dataObject.curve = model[index]; }
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("weighting")
+            }
+
+            DropDown {
+                implicitWidth: 100
+
+                model: dataObject.availableTimes
+                currentIndex: model.indexOf(dataObject ? dataObject.time : "")
+                onActivated: function(index) { dataObject.time = model[index]; }
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("time")
+            }
+
+            Design.Button {
+                implicitHeight: 44
+                text: "pause"
+                checkable: true
+                checked: dataObject.pause
+                onCheckedChanged: dataObject.pause = checked
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("pause updating")
+            }
+
+            Item {
+                Layout.fillWidth: true
+            }
+
+            Select {
+                tooltip: qsTr("show only selected sources")
+                sources: sourceList
+                dataObject: chartProperties.dataObject
+                implicitWidth: 200
+            }
+
+            FileDialog {
+                id: fileDialog
+                fileMode: FileDialog.SaveFile
+                title: "Please choose a file's name"
+                currentFolder: applicationWindow.homeFolder
+                defaultSuffix: "png"
+                onAccepted: {
+                    dataObject.parent.grabToImage(function(result) {
+                        result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                    });
+                }
+            }
+        }
+      }
     }
-    ResponsiveFlow {
-
-        DropDown {
-            Layout.preferredWidth: 100
-
-            model: dataObject.availableTypes
-            currentIndex: model.indexOf(dataObject.type)
-
-            onActivated: function(index) { dataObject.type = model[index]; }
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("type")
-        }
-
-        TitledCombo {
-            id: type
-            Layout.preferredWidth: 100
-            model: ["dBFs", "SPL"]
-            enabled: dataObject.type === "RMS"
-            currentIndex: dataObject.mode
-            onActivated: function(index) { dataObject.mode = index; }
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("scale")
-        }
-
-        DropDown {
-            Layout.preferredWidth: 100
-            model: dataObject.availableCurves
-            currentIndex: model.indexOf(dataObject.curve)
-            onActivated: function(index) { dataObject.curve = model[index]; }
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("weighting")
-        }
-
-        DropDown {
-            Layout.preferredWidth: 100
-
-            model: dataObject.availableTimes
-            currentIndex: model.indexOf(dataObject ? dataObject.time : "")
-            onActivated: function(index) { dataObject.time = model[index]; }
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("time")
-        }
-
-        Design.Button {
-            text: "pause"
-            checkable: true
-            checked: dataObject.pause
-            onCheckedChanged: dataObject.pause = checked
-            Material.background: parent.Material.background
-
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("pause updating")
-        }
-
-        Item {
-            Layout.fillWidth: true
-        }
-
-        Select {
-            tooltip: qsTr("show only selected sources")
-            sources: sourceList
-            dataObject: chartProperties.dataObject
-            Layout.preferredWidth: 200
-        }
-
-        FileDialog {
-            id: fileDialog
-            fileMode: FileDialog.SaveFile
-            title: "Please choose a file's name"
-            currentFolder: applicationWindow.homeFolder
-            defaultSuffix: "png"
-            onAccepted: {
-                dataObject.parent.grabToImage(function(result) {
-                    result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
-                });
-            }
-        }
-    }
-  }
 }

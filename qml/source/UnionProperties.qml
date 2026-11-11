@@ -19,7 +19,6 @@ import QtQuick 2.13
 import QtQuick.Controls 2.13
 import QtQuick.Layouts 1.12
 import QtQuick.Dialogs
-import QtQuick.Controls.Material 2.13
 
 import SourceModel 1.0
 import OpenForkMeasure 1.0
@@ -52,7 +51,7 @@ Item {
                         dataObjectData.type = UnionSource.Vector;
                     }
                 }
-                Layout.preferredWidth: 150
+                implicitWidth: 150
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Math operation")
@@ -87,8 +86,6 @@ Item {
             }
 
             ColorPicker {
-                Layout.preferredWidth: 25
-                Layout.preferredHeight: 25
                 Layout.margins: 0
 
                 onColorChanged: {
@@ -110,6 +107,7 @@ Item {
             }
 
             Design.Button {
+                implicitHeight: 44
                 text: qsTr("Store");
                 onClicked: {
                     var stored = dataObjectData.store();

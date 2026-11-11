@@ -17,8 +17,8 @@
  */
 import QtQuick 2.7
 import QtQuick.Layouts 1.3
+import "Design" as Design
 import QtQuick.Controls 2.15
-import QtQuick.Controls.Material 2.1
 import "elements"
 
 Item {
@@ -106,8 +106,10 @@ Item {
 
                         Rectangle {
                             anchors.fill: parent
-                            color: Material.color(Material.Grey)
-                            opacity: 0.3
+                            anchors.margins: 1
+                            radius: 4
+                            color: Design.Theme.secondary
+                            opacity: 0.12
                         }
                         Connections {
                             target: targetTraceModel

@@ -23,8 +23,9 @@ Basic.Button {
     background: Rectangle {
         radius: Theme.radius
         color: control.highlighted ? (control.destructive ? Theme.danger : Theme.accent) :
+               control.checked ? Theme.selection :
                control.down || control.hovered ? Theme.raised : Theme.background
-        border.color: control.activeFocus ? Theme.accent : Theme.border
+        border.color: control.activeFocus || control.checked ? Theme.accent : Theme.border
         border.width: control.activeFocus ? 2 : 1
     }
 }

@@ -17,17 +17,23 @@
  */
 import QtQuick 2.7
 import QtQuick.Dialogs
+import "../Design" as Design
 
 Item {
     id: picker
+    implicitWidth: 44
+    implicitHeight: 44
     property color color
     readonly property bool hovered: mouseArea.containsMouse
 
     Rectangle {
         id: preview
-        width: picker.width
-        height: picker.height
+        anchors.centerIn: parent
+        width: Math.min(picker.width, picker.height, 28)
+        height: width
+        radius: 5
         color: picker.color
+        border.color: picker.hovered ? Design.Theme.accent : Design.Theme.border
     }
 
     MouseArea {

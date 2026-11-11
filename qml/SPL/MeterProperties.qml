@@ -18,7 +18,7 @@
 import QtQuick 2.9
 import QtQuick.Controls 2.2
 import QtQuick.Layouts 1.3
-import QtQuick.Controls.Material 2.13
+import "../Design" as Design
 
 import "../" as Root
 import "../elements"
@@ -188,14 +188,13 @@ Item {
                 ToolTip.text: qsTr("meter columns")
             }
 
-            Button {
+            Design.Button {
                 text: qsTr("Peak hold")
                 width: 110
                 height: controlHeight
                 checkable: true
                 checked: dataObject.meter.peakHold
                 onCheckedChanged: dataObject.meter.peakHold = checked
-                Material.background: parent.Material.background
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Hold the highest displayed value until reset; independent of the selected meter type.")
@@ -205,12 +204,11 @@ Item {
                          dataObject.meter.type !== "Delay"
             }
 
-            Button {
+            Design.Button {
                 text: "reset"
                 width: 80
                 height: controlHeight
                 onClicked: dataObject.meter.reset()
-                Material.background: parent.Material.background
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("reset peak")

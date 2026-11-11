@@ -31,92 +31,98 @@ Item {
     readonly property int elementWidth: 200
     property string saveas: "osm"
 
-    ColumnLayout {
-        spacing: 0
+    ScrollView {
+        id: propertiesScroll
         anchors.fill: parent
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-        ResponsiveFlow {
-            Layout.fillWidth: true
+        ColumnLayout {
+            spacing: 8
+            width: propertiesScroll.availableWidth
 
-            DropDown {
-                id: modeSelect
-                model: dataObjectData.modes
-                currentIndex: dataObjectData.mode
-                displayText: (dataObjectData.mode === Measurement.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Transfrom mode")
-                onCurrentIndexChanged: dataObjectData.mode = currentIndex;
-                Layout.preferredWidth: elementWidth
-            }
+            ResponsiveFlow {
+                Layout.fillWidth: true
 
-            DropDown {
-                model: [44100, 48000, 96000, 192000]
-                currentIndex: model.indexOf(dataObjectData.sampleRate)
-                onCurrentValueChanged: dataObjectData.sampleRate = currentValue;
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Sample rate")
-                Layout.preferredWidth: elementWidth
-            }
-
-            SelectableSpinBox {
-                value: dataObjectData.size
-                onValueChanged: dataObjectData.size = value
-                from: 1
-                to: 32
-                editable: true
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("filter count")
-            }
-
-            ColorPicker {
-                Layout.preferredWidth: 25
-                Layout.preferredHeight: 25
-                Layout.margins: 0
-
-                onColorChanged: {
-                    dataObjectData.color = color
+                DropDown {
+                    id: modeSelect
+                    model: dataObjectData.modes
+                    currentIndex: dataObjectData.mode
+                    displayText: (dataObjectData.mode === Measurement.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Transfrom mode")
+                    onCurrentIndexChanged: dataObjectData.mode = currentIndex;
+                    implicitWidth: elementWidth
                 }
 
-                Component.onCompleted: {
-                    color = dataObjectData.color
-                }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("series color")
-            }
+                DropDown {
+                    model: [44100, 48000, 96000, 192000]
+                    currentIndex: model.indexOf(dataObjectData.sampleRate)
+                    onCurrentValueChanged: dataObjectData.sampleRate = currentValue;
 
-            NameField {
-                target: dataObject
-                Layout.preferredWidth: elementWidth - 30
-                Layout.minimumWidth: 100
-                Layout.alignment: Qt.AlignVCenter
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Sample rate")
+                    implicitWidth: elementWidth
+                }
+
+                SelectableSpinBox {
+                    value: dataObjectData.size
+                    onValueChanged: dataObjectData.size = value
+                    from: 1
+                    to: 32
+                    editable: true
+
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("filter count")
+                }
+
+                ColorPicker {
+                    Layout.margins: 0
+
+                    onColorChanged: {
+                        dataObjectData.color = color
+                    }
+
+                    Component.onCompleted: {
+                        color = dataObjectData.color
+                    }
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("series color")
+                }
+
+                NameField {
+                    target: dataObject
+                    implicitWidth: elementWidth - 30
+                    Layout.minimumWidth: 100
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                ResponsiveFlow {
+                    Layout.fillWidth: true
+                }
             }
 
             ResponsiveFlow {
                 Layout.fillWidth: true
-            }
-        }
 
-        ResponsiveFlow {
-            Layout.fillWidth: true
+                DropDown {
+                    model: ["OpenForkMeasure"]
+                    displayText: qsTr("Export to");
+                    implicitWidth: elementWidth
 
-            DropDown {
-                model: ["OpenForkMeasure"]
-                displayText: qsTr("Export to");
-                Layout.preferredWidth: elementWidth
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("export data")
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("export data")
-
-                onActivated: function() {
-                    saveas = "osm";
-                    fileDialog.open();
+                    onActivated: function() {
+                        saveas = "osm";
+                        fileDialog.open();
+                    }
                 }
-            }
 
-            Item {
-                Layout.fillWidth: true
+                Item {
+                    Layout.fillWidth: true
+                }
             }
         }
     }

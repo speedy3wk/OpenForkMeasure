@@ -20,6 +20,7 @@ import QtQuick.Controls 2.13
 import "../Design" as Design
 
 Design.TextField {
+    implicitHeight: 44
     property var target //Shared::Source
 
     placeholderText: qsTr("title")
