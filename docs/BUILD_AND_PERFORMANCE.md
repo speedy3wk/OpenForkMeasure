@@ -8,7 +8,7 @@
 | Windows | WASAPI, optional ASIO | OpenGL | CI compile and tests |
 | Linux | ALSA | OpenGL | CI compile and tests |
 | iOS/iPadOS | AudioSession | Metal | CI compile without signing |
-| Android | Oboe/AAudio | OpenGL | API 29+; emulator-tested, real devices not validated |
+| Android | Oboe/AAudio | OpenGL | CI arm64 APK build; API 29+; emulator-tested, real devices not validated |
 
 CMake is the only supported build system. Qt 6.8 or newer is required for
 building and running the application. Qt 5 support has been removed.
@@ -50,8 +50,10 @@ CI uses GitHub's current `*-latest` runner images and resolves the newest
 stable Qt 6 release from 6.12 onward. The desktop job builds OpenGL on Linux,
 Windows, and macOS; a separate macOS job builds Metal, and the iOS job builds
 Metal without code signing. Metal jobs download and verify the runner's Metal
-toolchain. The iOS build targets iOS 18 or newer, matching Qt's supported
-platform floor; this changes deployment eligibility, not just CI settings.
+toolchain. The Android job uses the runner-provided SDK/NDK and Java 17 to build
+an arm64 APK without running an emulator. Android audio requires API 29 or
+newer. The iOS build targets iOS 18 or newer, matching Qt's supported platform
+floor; this changes deployment eligibility, not just CI settings.
 Windows selects MSVC explicitly with the matching Qt MSVC 2022 ABI package.
 Windows compilation defines `NOMINMAX` for application and tests so Windows SDK
 macros do not rewrite chart methods or standard-library min/max calls.
