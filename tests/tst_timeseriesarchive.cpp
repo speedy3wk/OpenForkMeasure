@@ -1092,7 +1092,7 @@ private slots:
     void legacyCheckWithoutPersistedRequestRemainsReadable()
     {
         QTemporaryDir directory;
-        const SourceArchiveStart start{QUuid::createUuid(), {{"source", "legacy"}}, 2, 1};
+        const SourceArchiveStart start{QUuid::createUuid(), {{"source", "legacy"}}, 2, 1, std::nullopt};
         {
             TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
@@ -1196,7 +1196,7 @@ private slots:
     void sourceStartSurvivesUnfinishedArchiveAndCannotChange()
     {
         QTemporaryDir directory;
-        const SourceArchiveStart start{QUuid::createUuid(), {{"gain", 12}}, 2, 1};
+        const SourceArchiveStart start{QUuid::createUuid(), {{"gain", 12}}, 2, 1, std::nullopt};
         {
             TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
@@ -1225,7 +1225,7 @@ private slots:
     {
         QTemporaryDir directory;
         TimeSeriesArchive archive(directory.path(), format());
-        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1};
+        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, std::nullopt};
         QVERIFY(!archive.recordSourceStart(start));
         QVERIFY(archive.open());
         auto invalid = start;
@@ -1245,7 +1245,7 @@ private slots:
     void closureMustMatchSourceStartAndBindItsExactDigest()
     {
         QTemporaryDir directory;
-        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1};
+        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, std::nullopt};
         {
             TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
@@ -1291,7 +1291,7 @@ private slots:
         {
             TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
-            const SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1};
+            const SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, std::nullopt};
             QVERIFY(archive.recordSourceStart(start));
             SourceArchiveClosure closure;
             closure.sourceId = start.sourceId;

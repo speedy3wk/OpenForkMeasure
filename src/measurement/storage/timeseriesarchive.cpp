@@ -855,7 +855,7 @@ struct TimeSeriesArchive::ProfileState
         };
         quint32 seconds;
         bool c;
-        std::deque<Entry> history;
+        std::deque<Entry> history{};
         long double energy = 0;
         long double compensation = 0;
         quint64 samples = 0;
@@ -1232,7 +1232,7 @@ bool TimeSeriesArchive::finalize(const SourceArchiveClosure &closure)
     m_lastError.clear();
     if (!m_open || !validClosure(closure, m_recovery))
         return fail(QStringLiteral("An open archive and consistent terminal source accounting are required."));
-    const SourceArchiveStart source{closure.sourceId, closure.sourceSnapshot, closure.channelCount, closure.channel};
+    const SourceArchiveStart source{closure.sourceId, closure.sourceSnapshot, closure.channelCount, closure.channel, std::nullopt};
     if (m_sourceStart && sourceObject(source, m_format) != sourceObject(*m_sourceStart, m_format))
         return fail(QStringLiteral("Source closure does not match the recorded start configuration."));
     const auto object = closureObject(closure, m_format, m_recovery, m_startDigest);
@@ -1267,7 +1267,7 @@ bool TimeSeriesArchive::recoverClosure()
     SourceArchiveClosure decoded;
     if (!decodeClosure(object, decoded, m_format, m_recovery, m_startDigest))
         return fail(QStringLiteral("Source closure schema, configuration, accounting or archive frontier does not match."));
-    const SourceArchiveStart source{decoded.sourceId, decoded.sourceSnapshot, decoded.channelCount, decoded.channel};
+    const SourceArchiveStart source{decoded.sourceId, decoded.sourceSnapshot, decoded.channelCount, decoded.channel, std::nullopt};
     if (m_sourceStart && sourceObject(source, m_format) != sourceObject(*m_sourceStart, m_format))
         return fail(QStringLiteral("Source closure does not match the recorded start configuration."));
     m_closure = decoded;

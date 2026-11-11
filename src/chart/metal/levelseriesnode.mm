@@ -126,13 +126,12 @@ void LevelSeriesNode::renderSeries()
     float *vertex_ptr = vertexBuffer(maxBufferSize);
 
     float time = 0, level = 0;
-    unsigned int j = 0, i = 0;
+    unsigned int j = 0;
     timePoint lastPoint = {0, 0};
 
     for (auto point = m_history.crbegin(); point != m_history.crend(); ++point) {
         time -= point->time;
         level = point->value;
-        ++i;
 
         if (lastPoint.time < 0 && std::isfinite(level) && std::isfinite(lastPoint.value)) {
             addLineSegment(vertex_ptr, j, verticiesCount,

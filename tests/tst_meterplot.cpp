@@ -2886,7 +2886,7 @@ private slots:
                     continue;
                 }
                 if (!child->inherits("QQuickControl") || child->inherits("QQuickScrollView")
-                        || parent->inherits("QQuickControl") && !parent->inherits("QQuickScrollView")) {
+                        || (parent->inherits("QQuickControl") && !parent->inherits("QQuickScrollView"))) {
                     check(child, bottom);
                     continue;
                 }

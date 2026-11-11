@@ -366,7 +366,9 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
                     identity.sessionPointId != QUuid(pointId))
                     return fail(tr("The raw archive's identity cannot be verified. No files were deleted."));
             }
-            EventAudioIdentity identity{QUuid(sessionId), QUuid(pointId)};
+            EventAudioIdentity identity;
+            identity.sessionId = QUuid(sessionId);
+            identity.pointId = QUuid(pointId);
             const auto sourceId = QUuid(preparedPoint.value("snapshot").toMap().value("sourceId").toString());
             if (!sourceId.isNull())
                 identity.sourceId = sourceId;

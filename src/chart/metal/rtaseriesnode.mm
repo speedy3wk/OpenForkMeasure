@@ -217,7 +217,7 @@ void RTASeriesNode::renderLine()
             value += m_source->module(i) * m_source->module(i);
         };
         unsigned int i = 0;
-        auto collected = [ &, this] (const float & start, const float & end, const unsigned int &count) {
+        auto collected = [ &, this] (const float & start, const float & end, const unsigned int &) {
             if (i + 30 > m_vertices.size()) {
                 qCritical("out of range");
                 return;
