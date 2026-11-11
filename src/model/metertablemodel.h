@@ -35,6 +35,9 @@ class MeterTableModel : public QAbstractTableModel
     Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
 
 public:
+    static constexpr int DefaultColumns = 3;
+    static constexpr int DefaultRows = 1;
+
     explicit MeterTableModel(QObject *parent = nullptr);
 
     int rowCount(const QModelIndex & = QModelIndex()) const override;
@@ -69,8 +72,8 @@ signals:
 private:
     void resize();
 
-    int m_columns = 3;
-    int m_rows = 1;
+    int m_columns = DefaultColumns;
+    int m_rows = DefaultRows;
 
     QVector<QVector<std::shared_ptr<Chart::MeterPlot>>> m_data;
     SourceList *m_sourceList;

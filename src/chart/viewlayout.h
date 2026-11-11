@@ -1,0 +1,87 @@
+#ifndef CHART_VIEWLAYOUT_H
+#define CHART_VIEWLAYOUT_H
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QObject>
+#include <QVariantMap>
+
+class Settings;
+class SourceList;
+Q_MOC_INCLUDE("common/settings.h")
+Q_MOC_INCLUDE("sourcelist.h")
+
+namespace Chart {
+
+class ViewLayout : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
+    Q_PROPERTY(SourceList *sources READ sources WRITE setSources NOTIFY sourcesChanged)
+    Q_PROPERTY(QVariantMap layout READ layout NOTIFY layoutChanged)
+    Q_PROPERTY(int count READ count NOTIFY layoutChanged)
+    Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
+    Q_PROPERTY(QString currentPresetId READ currentPresetId NOTIFY currentPresetChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+
+public:
+    explicit ViewLayout(QObject *parent = nullptr);
+
+    Settings *settings() const;
+    void setSettings(Settings *settings);
+    SourceList *sources() const;
+    void setSources(SourceList *sources);
+    QVariantMap layout() const;
+    int count() const;
+    QVariantList presets() const;
+    QString currentPresetId() const;
+    QString lastError() const;
+
+    Q_INVOKABLE QStringList chartIds() const;
+    Q_INVOKABLE bool splitChart(const QString &chartId, const QString &direction);
+    Q_INVOKABLE bool moveChart(const QString &chartId, const QString &targetId, const QString &edge);
+    Q_INVOKABLE bool removeChart(const QString &chartId);
+    Q_INVOKABLE bool quickLayout(int count);
+    Q_INVOKABLE bool setRatios(const QVariantMap &ratios);
+
+    Q_INVOKABLE bool savePreset(const QString &name);
+    Q_INVOKABLE bool updatePreset(const QString &id);
+    Q_INVOKABLE bool renamePreset(const QString &id, const QString &name);
+    Q_INVOKABLE bool deletePreset(const QString &id);
+    Q_INVOKABLE bool applyPreset(const QString &id);
+    Q_INVOKABLE void clearPresetSelection();
+
+signals:
+    void settingsChanged();
+    void sourcesChanged();
+    void layoutChanged();
+    void structureChanged();
+    void aboutToReplaceLayout();
+    void presetsChanged();
+    void currentPresetChanged();
+    void lastErrorChanged();
+
+private:
+    bool fail(const QString &message);
+    void clearError();
+    bool commitLayout(const QJsonObject &layout, bool structureChanged);
+    bool writePresets(const QJsonArray &presets);
+    QJsonObject presetSnapshot(const QString &id, const QString &name) const;
+    int presetIndex(const QString &id) const;
+    bool validPresetName(const QString &name, const QString &exceptId = {});
+    bool validateReferences(const QJsonObject &preset);
+    void setCurrentPresetId(const QString &id);
+    void saveQuickIds();
+
+    Settings *m_settings = nullptr;
+    SourceList *m_sources = nullptr;
+    QJsonObject m_layout;
+    QJsonArray m_presets;
+    QStringList m_quickIds;
+    QString m_currentPresetId;
+    QString m_error;
+};
+
+} // namespace Chart
+
+#endif // CHART_VIEWLAYOUT_H

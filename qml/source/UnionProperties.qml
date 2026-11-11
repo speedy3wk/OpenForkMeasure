@@ -69,10 +69,15 @@ Item {
 
             DropDown {
                 id: count
-                model: [2, 3, 4, 5, 6, 7, 8, 9, 10]
+                model: {
+                    const counts = [];
+                    for (let i = 2; i <= Math.max(10, dataObjectData.count); ++i)
+                        counts.push(i);
+                    return counts;
+                }
                 currentIndex: dataObjectData.count - 2
-                onCurrentIndexChanged: dataObjectData.count = currentIndex + 2;
-                displayText: currentIndex + 2
+                onActivated: dataObjectData.count = currentValue
+                displayText: dataObjectData.count
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("count")
@@ -110,9 +115,8 @@ Item {
                 implicitHeight: 44
                 text: qsTr("Store");
                 onClicked: {
-                    var stored = dataObjectData.store();
-                    stored.data.active = true;
-                    sourceList.appendItem(stored, true);
+                    if (!sourceList.storeInOrigin(dataObject))
+                        applicationWindow.message.showError(sourceList.traceError);
                 }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("store current measurement")

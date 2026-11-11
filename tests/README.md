@@ -20,6 +20,14 @@ Covered behavior:
 
 These checks are regression baselines, not a statement of DIN or IEC certification.
 
+Analysis view tests exercise split/rearrange and preset persistence, trace
+management and averaging, and restoration across processes. The QML tests also
+check numeric-grid resizing without a window resize and close properties when
+their meter or chart is removed. A normal window-close/restart test checks that
+later edits, split sizes, trace selections and numeric meter sources survive
+without overwriting the selected preset. The tests use isolated settings and
+synthetic data.
+
 The analysis recovery test runs Off, low-pass and FIFO averaging through the
 existing Measurement with synthetic input. Silence retains the existing zero
 transfer-magnitude fallback; undefined phase samples cannot poison the FIFO

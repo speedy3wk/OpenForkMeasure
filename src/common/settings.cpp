@@ -18,7 +18,20 @@
 #include "settings.h"
 #include "workingfolder.h"
 
+#include <QDebug>
+
 QSettings *Settings::m_settings = nullptr;
+
+namespace {
+
+bool validSettingsPath(const QString &path)
+{
+    return !path.isEmpty() && !path.startsWith('/') && !path.endsWith('/') &&
+           !path.split('/').contains(QStringLiteral("..")) &&
+           !path.split('/').contains(QString());
+}
+
+}
 
 Settings::Settings(const QString &group, QObject *parent) : QObject(parent), m_group(group)
 {
@@ -54,7 +67,99 @@ Settings *Settings::getSubGroup(const QString &groupName)
     return getGroup(m_group + groupName);
 }
 
-void Settings::flush()
+QString Settings::scopedGroup(const QString &groupName) const
+{
+    return m_group.isEmpty() ? groupName : m_group + '/' + groupName;
+}
+
+Settings *Settings::getScopedGroup(const QString &groupName, QObject *owner)
+{
+    if (!validSettingsPath(groupName) || !owner) {
+        qWarning() << "Invalid settings group or owner:" << groupName;
+        return nullptr;
+    }
+    return new Settings(scopedGroup(groupName), owner);
+}
+
+QVariantMap Settings::groupValues(const QString &groupName) const
+{
+    QVariantMap values;
+    if (!validSettingsPath(groupName)) {
+        qWarning() << "Invalid settings group:" << groupName;
+        return values;
+    }
+    group_guard guard(scopedGroup(groupName));
+    for (const auto &key : m_settings->allKeys())
+        values.insert(key, m_settings->value(key));
+    return values;
+}
+
+bool Settings::replaceGroups(const QMap<QString, QVariantMap> &groups)
+{
+    for (auto group = groups.cbegin(); group != groups.cend(); ++group) {
+        if (!validSettingsPath(group.key())) {
+            qWarning() << "Invalid settings group:" << group.key();
+            return false;
+        }
+        for (auto value = group->cbegin(); value != group->cend(); ++value) {
+            if (!validSettingsPath(value.key())) {
+                qWarning() << "Invalid settings key:" << value.key();
+                return false;
+            }
+        }
+    }
+
+    QMap<QString, QVariantMap> previous;
+    for (auto group = groups.cbegin(); group != groups.cend(); ++group)
+        previous.insert(group.key(), groupValues(group.key()));
+
+    const auto writeGroups = [this](const QMap<QString, QVariantMap> &data) {
+        for (auto group = data.cbegin(); group != data.cend(); ++group) {
+            group_guard guard(scopedGroup(group.key()));
+            m_settings->remove(QString());
+            for (auto value = group->cbegin(); value != group->cend(); ++value)
+                m_settings->setValue(value.key(), value.value());
+        }
+        m_settings->sync();
+    };
+    writeGroups(groups);
+    if (m_settings->status() == QSettings::NoError)
+        return true;
+
+    qWarning() << "Could not persist settings groups:" << m_settings->status();
+    writeGroups(previous);
+    return false;
+}
+
+bool Settings::setPersistentValue(const QString &key, const QVariant &value)
+{
+    if (!validSettingsPath(key)) {
+        qWarning() << "Invalid settings key:" << key;
+        return false;
+    }
+    group_guard guard(m_group);
+    const bool existed = m_settings->contains(key);
+    const auto previous = m_settings->value(key);
+    m_settings->setValue(key, value);
+    m_settings->sync();
+    if (m_settings->status() == QSettings::NoError)
+        return true;
+
+    qWarning() << "Could not persist setting:" << key << m_settings->status();
+    if (existed)
+        m_settings->setValue(key, previous);
+    else
+        m_settings->remove(key);
+    m_settings->sync();
+    return false;
+}
+
+bool Settings::flush()
 {
     m_settings->sync();
+    if (m_settings->status() != QSettings::NoError) {
+        qWarning() << "Could not sync settings:" << m_settings->status();
+        return false;
+    }
+    return true;
 }

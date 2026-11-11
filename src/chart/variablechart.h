@@ -47,6 +47,9 @@ public:
     Q_INVOKABLE void removeDataSource(const Shared::Source &source);
     Q_INVOKABLE void setSourceZIndex(const QUuid &source, int index);
     Q_INVOKABLE QString urlForGrab(QUrl url) const;
+    Q_INVOKABLE QStringList selectedSourceIds() const;
+    Q_INVOKABLE bool setSelectedSourceIds(const QStringList &ids);
+    Q_INVOKABLE void persistPlotSettings();
 
     Plot *plot() const noexcept;
     SourceList *sources() const noexcept;
@@ -68,7 +71,7 @@ protected:
     void initType();
 
 private:
-    void connectSources(SourceList *sourceList);
+    void connectSources(SourceList *sourceList, bool selectExisting = true);
     Plot *m_plot;
     SourceList *m_sources;
     Settings *m_settings;

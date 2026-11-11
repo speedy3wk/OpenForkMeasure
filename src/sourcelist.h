@@ -19,8 +19,10 @@
 #define SOURCELIST_H
 
 #include <QObject>
+#include <QHash>
 #include <QVector>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 #include "abstract/source.h"
 #include "shared/source_shared.h"
@@ -43,6 +45,7 @@ class SourceList : public QObject
     Q_PROPERTY(Shared::Source selected READ selected NOTIFY selectedChanged)
     Q_PROPERTY(QColor highlightColor READ highlightColor NOTIFY selectedChanged)
     Q_PROPERTY(bool isRoot READ isRoot CONSTANT)
+    Q_PROPERTY(QString traceError READ traceError NOTIFY traceErrorChanged)
     using iterator = QVector<Shared::Source>::iterator;
     using const_iterator = QVector<Shared::Source>::const_iterator;
 
@@ -76,9 +79,21 @@ public:
     Q_INVOKABLE bool importImpulse(const QUrl &fileName, QString separator);
     Q_INVOKABLE bool importWav(const QUrl &fileName) ;
     Q_INVOKABLE bool move(int from, int to) noexcept;
-    Q_INVOKABLE void moveToGroup(QUuid targetId, QUuid groupId) noexcept;
+    Q_INVOKABLE bool moveToGroup(QUuid targetId, QUuid groupId);
+    Q_INVOKABLE bool moveItemTo(QUuid id, SourceList *destination);
     Q_INVOKABLE int indexOf(const Shared::Source &item) const noexcept;
     Q_INVOKABLE int indexOf(const QUuid &id) const noexcept;
+
+    QString traceError() const;
+    Q_INVOKABLE bool traceProtected(QUuid id) const;
+    Q_INVOKABLE bool traceFavorite(QUuid id) const;
+    Q_INVOKABLE bool canRemoveTrace(QUuid id) const;
+    Q_INVOKABLE bool setTraceProtected(const QStringList &ids, bool enabled);
+    Q_INVOKABLE bool setTraceFavorite(const QStringList &ids, bool enabled);
+    Q_INVOKABLE bool removeAnalysisTraces(const QStringList &ids);
+    Q_INVOKABLE bool storeAnalysisTraces(const QStringList &ids);
+    Q_INVOKABLE bool storeInOrigin(const Shared::Source &item);
+    Q_INVOKABLE bool averageAnalysisTraces(const QStringList &ids, int type);
 
     int selectedIndex() const;
     Shared::Source selected() const noexcept;
@@ -153,8 +168,20 @@ signals:
     void loaded(QUrl fileName);
 
     void countChanged();
+    void traceMetadataChanged(QUuid id);
+    void traceErrorChanged();
 
 private:
+    enum TraceFlag : unsigned { ProtectedTrace = 1, FavoriteTrace = 2 };
+    unsigned traceFlags(QUuid id) const;
+    void setTraceFlags(QUuid id, unsigned flags);
+    bool containsProtectedTrace() const;
+    bool containsList(const SourceList *list) const;
+    SourceList *originFor(QUuid id);
+    bool selectedAnalysisTraces(const QStringList &ids, QVector<Shared::Source> &selected);
+    bool setAnalysisTraceFlag(const QStringList &ids, unsigned flag, bool enabled);
+    bool failTrace(const QString &message);
+    void clearTraceError();
     bool loadList(const QJsonDocument &document, const QUrl &fileName) noexcept;
     template<typename T> bool loadObject(const QJsonObject &data, const SourceList *topList);
     template<typename T, typename... Ts> Shared::Source add(Ts...);
@@ -174,6 +201,9 @@ private:
     int m_colorIndex;
     int m_selected;
     mutable std::mutex m_mutex;
+    mutable std::mutex m_traceMutex;
+    QHash<QUuid, unsigned> m_traceFlags;
+    QString m_traceError;
 };
 
 #endif // SOURCELIST_H

@@ -5,12 +5,16 @@
 #include <memory>
 #include <thread>
 #include <QScopeGuard>
+#include <QAbstractItemModelTester>
 #include <QStandardPaths>
 #include <QSurfaceFormat>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlApplicationEngine>
+#include <QJSValue>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QQuickWindow>
 #include <QPainter>
 #include <QQuickPaintedItem>
@@ -18,6 +22,7 @@
 #include "chart/seriesesitem.h"
 #include "chart/meterplot.h"
 #include "chart/variablechart.h"
+#include "chart/viewlayout.h"
 #include "chart/phaseplot.h"
 #include "chart/impulseplot.h"
 #include "chart/spectrogramplot.h"
@@ -75,6 +80,18 @@ public:
     math::Leq::LiveValue live;
 signals:
     void responseChanged();
+};
+
+class FailingAutoSaver : public QObject
+{
+    Q_OBJECT
+public:
+    Q_INVOKABLE bool save() { ++saves; return false; }
+    Q_INVOKABLE void start() { ++starts; }
+    Q_INVOKABLE void stop() { ++stops; }
+    int saves = 0;
+    int starts = 0;
+    int stops = 0;
 };
 
 class MeterPlotTest : public QObject
@@ -1207,6 +1224,11 @@ private slots:
         panel->setParentItem(window.contentItem());
         panel->setSize(QSizeF(900, 600));
         window.show();
+        auto *outputSettings = panel->findChild<QQuickItem *>("generatorOutputSettings");
+        auto *autoShotSettings = panel->findChild<QQuickItem *>("analysisAutoShotSettings");
+        QVERIFY(outputSettings && autoShotSettings);
+        QTRY_VERIFY(autoShotSettings->mapToItem(panel, QPointF()).y() >=
+                    outputSettings->mapToItem(panel, QPointF(0, outputSettings->height())).y());
         auto *dropdown = panel->findChild<QQuickItem *>("autoShotWorkflow");
         QVERIFY(dropdown);
         QTRY_VERIFY(dropdown->width() > 0 && dropdown->isVisible());
@@ -1586,7 +1608,9 @@ private slots:
     void initTestCase()
     {
         QCoreApplication::setOrganizationName("OpenForkMeasureTests");
-        QCoreApplication::setApplicationName("ChartTests-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const auto restartName = qEnvironmentVariable("OPENFORKMEASURE_RESTART_TEST_NAME");
+        QCoreApplication::setApplicationName(restartName.isEmpty()
+            ? "ChartTests-" + QUuid::createUuid().toString(QUuid::WithoutBraces) : restartName);
         QStandardPaths::setTestModeEnabled(true);
         m_generator = std::make_unique<GeneratorThread>(nullptr);
         m_generator->quit();
@@ -1604,6 +1628,7 @@ private slots:
         qmlRegisterType<SourceModel>("SourceModel", 1, 0, "SourceModel");
         qmlRegisterUncreatableType<SourceList>("SourceModel", 1, 0, "SourceList", "Fixture only");
         qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");
+        qmlRegisterType<Chart::ViewLayout>("OpenForkMeasure", 1, 0, "AnalysisViewLayout");
         qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
         qmlRegisterType<Measurement>("Measurement", 1, 0, "Measurement");
         qmlRegisterUncreatableMetaObject(Filter::staticMetaObject, "Measurement", 1, 0, "FilterFrequency", "Enums only");
@@ -1621,6 +1646,923 @@ private slots:
         qmlRegisterType<MeterTableModel>("OpenForkMeasureModule", 1, 0, "MeterTableModel");
         qmlRegisterType<FilterSource>("OpenForkMeasureModule", 1, 0, "FilterSource");
         qmlRegisterType<Windowing>("OpenForkMeasureModule", 1, 0, "Windowing");
+    }
+
+    void analysisLayoutSplitsMovesAndRestores()
+    {
+        Settings settings("analysis-layout-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        Chart::ViewLayout layout;
+        layout.setSettings(&settings);
+        QCOMPARE(layout.count(), 1);
+        const auto first = layout.chartIds().first();
+        QVERIFY(layout.splitChart(first, "right"));
+        const auto second = layout.chartIds().last();
+        QVERIFY(layout.splitChart(first, "below"));
+        QCOMPARE(layout.count(), 3);
+        const auto third = layout.chartIds().at(1);
+        QCOMPARE(layout.layout().value("orientation").toString(), QString("horizontal"));
+        QCOMPARE(layout.layout().value("first").toMap().value("orientation").toString(), QString("vertical"));
+
+        const auto rootId = layout.layout().value("id").toString();
+        QVERIFY(layout.setRatios({{rootId, 0.3}}));
+        QCOMPARE(layout.layout().value("ratio").toDouble(), 0.3);
+        QVERIFY(layout.moveChart(first, second, "center"));
+        QCOMPARE(layout.chartIds(), QStringList({second, third, first}));
+        QVERIFY(layout.moveChart(first, third, "left"));
+        QCOMPARE(layout.count(), 3);
+        const auto movedIds = layout.chartIds();
+        QCOMPARE(QSet<QString>(movedIds.cbegin(), movedIds.cend()),
+                 QSet<QString>({first, second, third}));
+
+        Chart::ViewLayout restored;
+        restored.setSettings(&settings);
+        QCOMPARE(restored.layout(), layout.layout());
+        QVERIFY(restored.removeChart(second));
+        QCOMPARE(restored.count(), 2);
+        const auto retained = restored.chartIds().first();
+        QVERIFY(restored.quickLayout(1));
+        QCOMPARE(restored.count(), 1);
+        QVERIFY(restored.quickLayout(3));
+        QCOMPARE(restored.count(), 3);
+        QCOMPARE(restored.chartIds().first(), retained);
+        const auto quickIds = restored.chartIds();
+        QVERIFY(restored.quickLayout(1));
+        Chart::ViewLayout restarted;
+        restarted.setSettings(&settings);
+        QVERIFY(restarted.quickLayout(3));
+        QCOMPARE(restarted.chartIds(), quickIds);
+    }
+
+    void analysisPresetsRestoreOnlyViewSettings()
+    {
+        Settings settings("analysis-presets-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<Measurement>(nullptr, false);
+        sources.appendItem(Shared::Source(source));
+        const auto sourceSnapshot = source->toJSON();
+
+        Chart::ViewLayout layout;
+        layout.setSources(&sources);
+        layout.setSettings(&settings);
+        const auto chartId = layout.chartIds().first();
+        auto *chart = settings.getScopedGroup("analysis/charts/" + chartId, &layout);
+        QVERIFY(chart);
+        chart->setValue("type", "Numeric");
+        chart->setValue("xmin", 32);
+        chart->setValue("0/0/source", source->uuid());
+        const auto selected = QString::fromUtf8(QJsonDocument(QJsonArray{source->uuid().toString()})
+                                                 .toJson(QJsonDocument::Compact));
+        chart->setValue("selectedSources", selected);
+        QVERIFY(layout.savePreset("FOH"));
+        const auto presetId = layout.currentPresetId();
+        QVERIFY(!presetId.isEmpty());
+
+        chart->setValue("xmin", 80);
+        QVERIFY(layout.splitChart(chartId, "right"));
+        QVERIFY(layout.applyPreset(presetId));
+        QCOMPARE(layout.count(), 1);
+        QCOMPARE(chart->value("xmin").toInt(), 32);
+        QCOMPARE(chart->value("0/0/source").toUuid(), source->uuid());
+        QCOMPARE(source->toJSON(), sourceSnapshot);
+        QCOMPARE(sources.count(), 1);
+
+        chart->setValue("xmin", 120);
+        QVERIFY(layout.splitChart(chartId, "below"));
+        const auto beforeFailedApply = layout.layout();
+        sources.removeItem(Shared::Source(source), false);
+        QVERIFY(!layout.applyPreset(presetId));
+        QVERIFY(layout.lastError().contains("unavailable"));
+        QCOMPARE(layout.layout(), beforeFailedApply);
+        QCOMPARE(chart->value("xmin").toInt(), 120);
+        QCOMPARE(source->toJSON(), sourceSnapshot);
+    }
+
+    void analysisChartSelectionDoesNotChangeSources()
+    {
+        SourceList sources(nullptr, false);
+        auto one = std::make_shared<Measurement>(nullptr, false);
+        auto two = std::make_shared<Measurement>(nullptr, false);
+        sources.appendItem(Shared::Source(one));
+        sources.appendItem(Shared::Source(two));
+        const auto firstSnapshot = one->toJSON();
+        const auto secondSnapshot = two->toJSON();
+        Chart::VariableChart chart;
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({two->uuid().toString()}));
+        QCOMPARE(chart.selectedSourceIds(), QStringList({two->uuid().toString()}));
+        QVERIFY(!chart.setSelectedSourceIds({"not-a-uuid"}));
+        QCOMPARE(chart.selectedSourceIds(), QStringList({two->uuid().toString()}));
+        chart.setType(Chart::Magnitude);
+        QCOMPARE(chart.selectedSourceIds(), QStringList({two->uuid().toString()}));
+        QVERIFY(chart.setSelectedSourceIds({}));
+        chart.setType(Chart::Phase);
+        QVERIFY(chart.selectedSourceIds().isEmpty());
+        QCOMPARE(one->toJSON(), firstSnapshot);
+        QCOMPARE(two->toJSON(), secondSnapshot);
+    }
+
+    void analysisChartSelectionTracksRemovedSources()
+    {
+        SourceList sources(nullptr, false);
+        auto direct = Shared::Source(std::make_shared<Stored>());
+        auto nested = Shared::Source(std::make_shared<Stored>());
+        sources.appendItem(direct);
+        const auto groupSource = sources.addGroup();
+        const auto group = std::dynamic_pointer_cast<Source::Group>(groupSource);
+        QVERIFY(group);
+        group->sourceList()->appendItem(nested);
+
+        Chart::VariableChart chart;
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({direct.uuid().toString(), nested.uuid().toString()}));
+        sources.removeItem(direct, false);
+        QCOMPARE(chart.selectedSourceIds(), QStringList({nested.uuid().toString()}));
+        QTRY_COMPARE(chart.plot()->selected(), QList<QUuid>({nested.uuid()}));
+        sources.removeItem(groupSource, false);
+        QCOMPARE(chart.selectedSourceIds(), QStringList());
+        QTRY_VERIFY(chart.plot()->selected().isEmpty());
+    }
+
+    void analysisChartSelectionSurvivesGroupMoves()
+    {
+        SourceList sources(nullptr, false);
+        auto direct = Shared::Source(std::make_shared<Stored>());
+        auto nested = Shared::Source(std::make_shared<Stored>());
+        sources.appendItem(direct);
+        const auto groupSource = sources.addGroup();
+        const auto group = std::dynamic_pointer_cast<Source::Group>(groupSource);
+        QVERIFY(group);
+        group->sourceList()->appendItem(nested);
+        const auto parentSource = sources.addGroup();
+        const auto parent = std::dynamic_pointer_cast<Source::Group>(parentSource);
+        QVERIFY(parent);
+
+        Chart::VariableChart first;
+        Chart::VariableChart second;
+        Chart::VariableChart spectrogram;
+        spectrogram.setType(Chart::Spectrogram);
+        first.setSources(&sources);
+        second.setSources(&sources);
+        spectrogram.setSources(&sources);
+        QVERIFY(first.setSelectedSourceIds({nested.uuid().toString()}));
+        QVERIFY(second.setSelectedSourceIds({direct.uuid().toString()}));
+        QVERIFY(spectrogram.setSelectedSourceIds({}));
+        QSignalSpy firstChanged(first.plot(), &Chart::Plot::selectedChanged);
+        QSignalSpy secondChanged(second.plot(), &Chart::Plot::selectedChanged);
+        QSignalSpy spectrogramChanged(spectrogram.plot(), &Chart::Plot::selectedChanged);
+
+        QVERIFY(sources.moveItemTo(direct.uuid(), group->sourceList()));
+        QVERIFY(group->sourceList()->moveItemTo(direct.uuid(), &sources));
+        QVERIFY(sources.moveItemTo(groupSource.uuid(), parent->sourceList()));
+        QVERIFY(parent->sourceList()->moveItemTo(groupSource.uuid(), &sources));
+        QCoreApplication::processEvents();
+        QCOMPARE(first.selectedSourceIds(), QStringList({nested.uuid().toString()}));
+        QCOMPARE(second.selectedSourceIds(), QStringList({direct.uuid().toString()}));
+        QVERIFY(spectrogram.selectedSourceIds().isEmpty());
+        QCOMPARE(firstChanged.size(), 0);
+        QCOMPARE(secondChanged.size(), 0);
+        QCOMPARE(spectrogramChanged.size(), 0);
+
+        auto added = Shared::Source(std::make_shared<Stored>());
+        sources.appendItem(added);
+        QVERIFY(first.selectedSourceIds().contains(added.uuid().toString()));
+        QVERIFY(second.selectedSourceIds().contains(added.uuid().toString()));
+        QCOMPARE(spectrogram.selectedSourceIds(), QStringList({added.uuid().toString()}));
+    }
+
+    void analysisNumericPresetRejectsMissingSource()
+    {
+        Settings settings("analysis-numeric-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<Measurement>(nullptr, false);
+        sources.appendItem(Shared::Source(source));
+        Chart::ViewLayout layout;
+        layout.setSources(&sources);
+        layout.setSettings(&settings);
+        auto *chart = settings.getScopedGroup("analysis/charts/" + layout.chartIds().first(), &layout);
+        QVERIFY(chart);
+        chart->setValue("type", "Numeric");
+        chart->setValue("selectedSources", "[]");
+        chart->setValue("0/0/source", source->uuid());
+        QVERIFY(layout.savePreset("Numeric"));
+        const auto presetId = layout.currentPresetId();
+        sources.removeItem(Shared::Source(source), false);
+        const auto before = layout.layout();
+        QVERIFY(!layout.applyPreset(presetId));
+        QVERIFY(layout.lastError().contains("numeric meter source"));
+        QCOMPARE(layout.layout(), before);
+
+        chart->setValue("rows", 1);
+        chart->setValue("columns", 1);
+        chart->setValue("0/0/source", QUuid());
+        chart->setValue("1/1/source", source->uuid());
+        QVERIFY(layout.savePreset("Numeric with hidden cells"));
+        QVERIFY(layout.applyPreset(layout.currentPresetId()));
+    }
+
+    void numericMeterRestoresSourceRegardlessOfInitializationOrder()
+    {
+        Settings settings("numeric-source-order-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        SourceList sources(nullptr, false);
+        const auto first = Shared::Source(std::make_shared<Stored>());
+        const auto second = Shared::Source(std::make_shared<Stored>());
+        sources.appendItem(first);
+        sources.appendItem(second);
+        settings.setValue("rows", 2);
+        settings.setValue("1/2/source", second.uuid());
+
+        for (const bool settingsFirst : {true, false}) {
+            MeterTableModel model;
+            if (settingsFirst) {
+                model.setSettings(&settings);
+                model.setSourceList(&sources);
+            } else {
+                model.setSourceList(&sources);
+                model.setSettings(&settings);
+            }
+            auto *meter = model.data(model.index(1, 2), MeterTableModel::MeterRole)
+                              .value<Chart::MeterPlot *>();
+            QVERIFY(meter);
+            QCOMPARE(meter->source(), second.uuid());
+            QCOMPARE(settings.value("1/2/source").toUuid(), second.uuid());
+        }
+
+        const auto missing = QUuid::createUuid();
+        settings.setValue("1/2/source", missing);
+        MeterTableModel missingModel;
+        missingModel.setSettings(&settings);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Numeric meter source is unavailable:.*"));
+        missingModel.setSourceList(&sources);
+        auto *meter = missingModel.data(missingModel.index(1, 2), MeterTableModel::MeterRole)
+                          .value<Chart::MeterPlot *>();
+        QVERIFY(meter);
+        QVERIFY(meter->source().isNull());
+        QCOMPARE(settings.value("1/2/source").toUuid(), missing);
+    }
+
+    void numericMeterModelNotifiesDimensionChanges()
+    {
+        MeterTableModel model;
+        QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        QSignalSpy rowsInserted(&model, &QAbstractItemModel::rowsInserted);
+        QSignalSpy rowsRemoved(&model, &QAbstractItemModel::rowsRemoved);
+        QSignalSpy columnsInserted(&model, &QAbstractItemModel::columnsInserted);
+        QSignalSpy columnsRemoved(&model, &QAbstractItemModel::columnsRemoved);
+        const QPersistentModelIndex retained(model.index(0, 0));
+        auto *retainedMeter = model.data(retained, MeterTableModel::MeterRole).value<Chart::MeterPlot *>();
+        model.setRows(3);
+        model.setColumns(5);
+        const QPersistentModelIndex removed(model.index(2, 4));
+        model.setRows(1);
+        model.setColumns(2);
+        QCOMPARE(rowsInserted.size(), 1);
+        QCOMPARE(rowsRemoved.size(), 1);
+        QCOMPARE(columnsInserted.size(), 1);
+        QCOMPARE(columnsRemoved.size(), 1);
+        QCOMPARE(rowsInserted.first().at(1).toInt(), 1);
+        QCOMPARE(rowsInserted.first().at(2).toInt(), 2);
+        QCOMPARE(rowsRemoved.first().at(1).toInt(), 1);
+        QCOMPARE(rowsRemoved.first().at(2).toInt(), 2);
+        QCOMPARE(columnsInserted.first().at(1).toInt(), 3);
+        QCOMPARE(columnsInserted.first().at(2).toInt(), 4);
+        QCOMPARE(columnsRemoved.first().at(1).toInt(), 2);
+        QCOMPARE(columnsRemoved.first().at(2).toInt(), 4);
+        QVERIFY(retained.isValid());
+        QCOMPARE(model.data(retained, MeterTableModel::MeterRole).value<Chart::MeterPlot *>(), retainedMeter);
+        QVERIFY(!removed.isValid());
+        QCOMPARE(model.rowCount(model.index(0, 0)), 0);
+        QCOMPARE(model.columnCount(model.index(0, 0)), 0);
+    }
+
+    void analysisSourceOrderingKeepsSelectionAndModels()
+    {
+        SourceList sources(nullptr, false);
+        QVector<Shared::Source> traces;
+        for (int i = 0; i < 4; ++i) {
+            traces.append(Shared::Source(std::make_shared<Stored>()));
+            sources.appendItem(traces.last());
+        }
+        SourceModel model;
+        model.setList(&sources);
+        QAbstractItemModelTester modelTester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        SourceModel filtered;
+        filtered.setFilter(traces.at(2).uuid());
+        filtered.setAddNone(true);
+        filtered.setList(&sources);
+        QAbstractItemModelTester filteredTester(&filtered, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        sources.setSelected(1);
+
+        QVERIFY(sources.move(0, 3));
+        QCOMPARE(sources.selected().uuid(), traces.at(1).uuid());
+        QCOMPARE(sources.selectedIndex(), 0);
+        QCOMPARE(sources.get(3).uuid(), traces.at(0).uuid());
+        QCOMPARE(filtered.get(1), traces.at(1).uuid());
+        QCOMPARE(filtered.get(2), traces.at(3).uuid());
+        QCOMPARE(filtered.get(3), traces.at(0).uuid());
+
+        QVERIFY(sources.move(3, 1));
+        QCOMPARE(sources.selected().uuid(), traces.at(1).uuid());
+        QCOMPARE(filtered.get(1), traces.at(1).uuid());
+        QCOMPARE(filtered.get(2), traces.at(0).uuid());
+        QCOMPARE(filtered.get(3), traces.at(3).uuid());
+        QVERIFY(!sources.move(-1, 0));
+    }
+
+    void analysisTraceMetadataPersistsOutsideMeasurementSnapshots()
+    {
+        SourceList sources(nullptr, false);
+        auto measurement = std::make_shared<Measurement>(nullptr, false);
+        sources.appendItem(Shared::Source(measurement));
+        const auto snapshot = measurement->toJSON();
+        const auto groupSource = sources.addGroup();
+        auto group = std::dynamic_pointer_cast<Source::Group>(groupSource);
+        QVERIFY(group);
+        auto trace = Shared::Source(std::make_shared<Stored>());
+        sources.appendItem(trace);
+        const QStringList traceId{trace.uuid().toString()};
+        QVERIFY(sources.setTraceProtected(traceId, true));
+        QVERIFY(sources.setTraceFavorite(traceId, true));
+        QVERIFY(sources.moveItemTo(trace.uuid(), group->sourceList()));
+        QVERIFY(group->sourceList()->traceProtected(trace.uuid()));
+        QVERIFY(group->sourceList()->traceFavorite(trace.uuid()));
+        QVERIFY(!sources.canRemoveTrace(groupSource.uuid()));
+        QCOMPARE(measurement->toJSON(), snapshot);
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto project = QUrl::fromLocalFile(directory.filePath("traces.osm"));
+        QVERIFY(sources.save(project));
+        SourceList restored(nullptr, false);
+        QVERIFY(restored.load(project));
+        const auto restoredGroup = std::dynamic_pointer_cast<Source::Group>(
+            restored.getByUUid(groupSource.uuid()));
+        QVERIFY(restoredGroup);
+        QVERIFY(restoredGroup->sourceList()->traceProtected(trace.uuid()));
+        QVERIFY(restoredGroup->sourceList()->traceFavorite(trace.uuid()));
+        QVERIFY(!restored.canRemoveTrace(groupSource.uuid()));
+        QVERIFY(restoredGroup->sourceList()->moveItemTo(trace.uuid(), &restored));
+        QVERIFY(restored.traceProtected(trace.uuid()));
+        QVERIFY(restored.traceFavorite(trace.uuid()));
+
+        QVERIFY(!restored.removeAnalysisTraces({trace.uuid().toString()}));
+        QVERIFY(restored.getByUUid(trace.uuid()));
+        QVERIFY(restored.setTraceProtected({trace.uuid().toString()}, false));
+        QVERIFY(!restored.removeAnalysisTraces(
+            {trace.uuid().toString(), measurement->uuid().toString()}));
+        QVERIFY(restored.getByUUid(trace.uuid()));
+        QVERIFY(restored.getByUUid(measurement->uuid()));
+        QVERIFY(restored.removeAnalysisTraces({trace.uuid().toString()}));
+        QVERIFY(!restored.getByUUid(trace.uuid()));
+    }
+
+    void analysisStoreKeepsTheSourceGroup()
+    {
+        SourceList sources(nullptr, false);
+        const auto groupSource = sources.addGroup();
+        auto group = std::dynamic_pointer_cast<Source::Group>(groupSource);
+        QVERIFY(group);
+        auto first = std::make_shared<Measurement>(nullptr, false);
+        auto second = std::make_shared<Measurement>(nullptr, false);
+        group->sourceList()->appendItem(Shared::Source(first));
+        group->sourceList()->appendItem(Shared::Source(second));
+        const auto firstSnapshot = first->toJSON();
+        QVERIFY(sources.storeInOrigin(Shared::Source(first)));
+        QCOMPARE(sources.count(), 1);
+        QCOMPARE(group->sourceList()->count(), 3);
+        QVERIFY(std::dynamic_pointer_cast<Stored>(group->sourceList()->get(2)));
+        QVERIFY(group->sourceList()->storeAnalysisTraces(
+            {first->uuid().toString(), second->uuid().toString()}));
+        QCOMPARE(group->sourceList()->count(), 5);
+        QVERIFY(!group->sourceList()->storeAnalysisTraces(
+            {first->uuid().toString(), group->sourceList()->get(2).uuid().toString()}));
+        QCOMPARE(group->sourceList()->count(), 5);
+        QCOMPARE(first->toJSON(), firstSnapshot);
+    }
+
+    void analysisAverageUsesExistingUnionAndValidatesAxes()
+    {
+        SourceList sources(nullptr, false);
+        auto first = std::make_shared<Stored>();
+        auto second = std::make_shared<Stored>();
+        const auto fill = [](const std::shared_ptr<Stored> &source, float magnitude, float frequency) {
+            source->setSampleRate(48000);
+            source->setFrequencyDomainData({
+                {0, magnitude, magnitude, {1, 0}, 1, magnitude * magnitude, magnitude * magnitude},
+                {frequency, magnitude, magnitude, {1, 0}, 1, magnitude * magnitude, magnitude * magnitude}});
+            source->setTimeDomainData({{0, magnitude}, {1000.f / 48000.f, magnitude}});
+            source->setActive(true);
+        };
+        fill(first, 2, 1000);
+        fill(second, 4, 1000);
+        sources.appendItem(Shared::Source(first));
+        sources.appendItem(Shared::Source(second));
+        const auto firstSnapshot = first->toJSON();
+        const auto secondSnapshot = second->toJSON();
+        const QStringList ids{first->uuid().toString(), second->uuid().toString()};
+
+        for (const auto &[type, expected] : QList<QPair<Union::Type, float>>{
+                 {Union::Vector, 3.f}, {Union::Polar, 3.f},
+                 {Union::dB, std::sqrt(8.f)}, {Union::Power, std::sqrt(10.f)}}) {
+            QVERIFY2(sources.averageAnalysisTraces(ids, type), qPrintable(sources.traceError()));
+            const auto average = std::dynamic_pointer_cast<Union>(sources.get(sources.count() - 1));
+            QVERIFY(average);
+            QCOMPARE(average->operation(), Union::Avg);
+            QCOMPARE(average->type(), type);
+            average->calc();
+            average->setActive(false);
+            average->lock();
+            const auto magnitude = average->magnitudeRaw(1);
+            const auto firstImpulse = average->impulseValue(0);
+            average->unlock();
+            QVERIFY(std::abs(magnitude - expected) < 1e-5f);
+            if (type == Union::Vector)
+                QCOMPARE(firstImpulse, 3.f);
+            QCOMPARE(average->sampleRate(), 48000u);
+        }
+        QCOMPARE(first->toJSON(), firstSnapshot);
+        QCOMPARE(second->toJSON(), secondSnapshot);
+
+        QVERIFY(sources.averageAnalysisTraces(ids, Union::Power));
+        auto live = std::dynamic_pointer_cast<Union>(sources.get(sources.count() - 1));
+        QVERIFY(live && live->active());
+        QSignalSpy messages(Notifier::getInstance(), &Notifier::newMessage);
+        second->lock();
+        fill(second, 4, 1100);
+        second->unlock();
+        live->calc();
+        QVERIFY(!live->active());
+        QVERIFY(!messages.isEmpty());
+        const int before = sources.count();
+        QVERIFY(!sources.averageAnalysisTraces(ids, Union::Power));
+        QCOMPARE(sources.count(), before);
+        QVERIFY(sources.traceError().contains("frequency axis"));
+    }
+
+    void analysisAverageKeepsImpulseAlignmentAndUnavailableValues()
+    {
+        SourceList sources(nullptr, false);
+        auto first = std::make_shared<Stored>();
+        auto second = std::make_shared<Stored>();
+        for (const auto &source : {first, second}) {
+            source->setSampleRate(48000);
+            source->setFrequencyDomainData({
+                {0, 1, 1, {1, 0}, 1, 1, 1},
+                {1000, 1, 1, {1, 0}, 1, 1, 1}});
+            source->setActive(true);
+            sources.appendItem(Shared::Source(source));
+        }
+        const QStringList ids{first->uuid().toString(), second->uuid().toString()};
+        const float step = 1000.f / 48000.f;
+        first->setTimeDomainData({{0, 2}, {step, 4}});
+        second->setTimeDomainData({{0, 4}, {step - 1e-6f, 8}});
+
+        QVERIFY(sources.averageAnalysisTraces(ids, Union::Vector));
+        auto vector = std::dynamic_pointer_cast<Union>(sources.get(sources.count() - 1));
+        QVERIFY(vector);
+        vector->calc();
+        vector->setActive(false);
+        vector->lock();
+        const auto firstImpulse = vector->impulseValue(0);
+        const auto secondImpulse = vector->impulseValue(1);
+        const auto peak = vector->peakSquared(1);
+        const auto mean = vector->meanSquared(1);
+        vector->unlock();
+        QCOMPARE(firstImpulse, 3.f);
+        QCOMPARE(secondImpulse, 6.f);
+        QVERIFY(std::isnan(peak));
+        QVERIFY(std::isnan(mean));
+
+        first->setTimeDomainData({{5, 2}});
+        second->setTimeDomainData({{5, 4}});
+        QVERIFY(sources.averageAnalysisTraces(ids, Union::Vector));
+        auto single = std::dynamic_pointer_cast<Union>(sources.get(sources.count() - 1));
+        QVERIFY(single);
+        single->calc();
+        single->setActive(false);
+        single->lock();
+        const auto singleTime = single->impulseTime(0);
+        const auto singleImpulse = single->impulseValue(0);
+        single->unlock();
+        QCOMPARE(singleTime, 5.f);
+        QCOMPARE(singleImpulse, 3.f);
+
+        QVERIFY(sources.averageAnalysisTraces(ids, Union::Power));
+        auto power = std::dynamic_pointer_cast<Union>(sources.get(sources.count() - 1));
+        QVERIFY(power);
+        power->calc();
+        power->setActive(false);
+        const auto snapshot = power->store();
+        QVERIFY(snapshot);
+        Stored restored;
+        restored.fromJSON(snapshot->toJSON());
+        QVERIFY(std::isnan(restored.impulseValue(0)));
+        QVERIFY(std::isnan(restored.peakSquared(1)));
+        QVERIFY(std::isnan(restored.meanSquared(1)));
+
+        auto undefined = std::make_shared<Stored>();
+        const float nan = std::numeric_limits<float>::quiet_NaN();
+        undefined->setFrequencyDomainData({{1000, 0, 0, {nan, nan}, nan, nan, nan}});
+        Stored restoredUndefined;
+        restoredUndefined.fromJSON(undefined->toJSON());
+        QVERIFY(std::isnan(restoredUndefined.phase(0).real));
+        QVERIFY(std::isnan(restoredUndefined.phase(0).imag));
+    }
+
+    void analysisSettingsPersistAfterChangingChartType()
+    {
+        Settings settings("analysis-chart-type-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        settings.setValue("type", "Spectrum");
+        {
+            Chart::VariableChart chart;
+            chart.setSettings(&settings);
+            chart.setTypeByString("Spectrogram");
+            QVERIFY(chart.plot()->setProperty("historySeconds", 60));
+            QVERIFY(chart.plot()->setProperty("floor", -110));
+            QCOMPARE(settings.value("type").toString(), QString("Spectrogram"));
+            QCOMPARE(settings.value("historySeconds").toInt(), 60);
+            QCOMPARE(settings.value("floor").toInt(), -110);
+        }
+        Chart::VariableChart restored;
+        restored.setTypeByString(settings.value("type").toString());
+        restored.setSettings(&settings);
+        QCOMPARE(restored.typeString(), QString("Spectrogram"));
+        QCOMPARE(restored.plot()->property("historySeconds").toInt(), 60);
+        QCOMPARE(restored.plot()->property("floor").toInt(), -110);
+    }
+
+    void analysisSettingsSurviveProcessRestart()
+    {
+        const auto phase = qEnvironmentVariable("OPENFORKMEASURE_RESTART_TEST_PHASE");
+        if (!phase.isEmpty()) {
+            Settings settings("restart-test");
+            auto sources = std::make_shared<SourceList>(nullptr, false);
+            AutoSaver autoSaver(settings.getScopedGroup("autosaver", &settings), sources);
+            autoSaver.stop();
+            Chart::ViewLayout layout;
+            layout.setSources(sources.get());
+            layout.setSettings(&settings);
+            if (phase == "write") {
+                const auto source = std::make_shared<Stored>();
+                source->setName("Restart trace");
+                sources->appendItem(Shared::Source(source));
+                const auto first = layout.chartIds().first();
+                QVERIFY(layout.splitChart(first, "right"));
+                const auto second = layout.chartIds().last();
+                QVERIFY(layout.splitChart(second, "below"));
+                settings.setValue("restart-hiddenChart", layout.chartIds().last());
+                QVERIFY(layout.quickLayout(2));
+                auto *chartSettings = settings.getScopedGroup("analysis/charts/" + first, &layout);
+                QVERIFY(chartSettings);
+                chartSettings->setValue("type", "Spectrum");
+                chartSettings->setValue("selectedSources", QString::fromUtf8(
+                    QJsonDocument(QJsonArray{source->uuid().toString()}).toJson(QJsonDocument::Compact)));
+                Chart::VariableChart chart;
+                chart.setSettings(chartSettings);
+                chart.setTypeByString("Spectrogram");
+                QVERIFY(chart.plot()->setProperty("historySeconds", 60));
+                QVERIFY(chart.plot()->setProperty("floor", -110));
+                QVERIFY(settings.flush());
+                QVERIFY(autoSaver.save());
+                QVERIFY(settings.flush());
+            } else {
+                QCOMPARE(phase, QString("read"));
+                QCOMPARE(sources->count(), 1);
+                QCOMPARE(sources->get(0)->name(), QString("Restart trace"));
+                QCOMPARE(layout.count(), 2);
+                QVERIFY(layout.quickLayout(3));
+                QCOMPARE(layout.chartIds().last(), settings.value("restart-hiddenChart").toString());
+                auto *chartSettings = settings.getScopedGroup("analysis/charts/" + layout.chartIds().first(), &layout);
+                QVERIFY(chartSettings);
+                const auto selected = QJsonDocument::fromJson(
+                    chartSettings->value("selectedSources").toString().toUtf8()).array();
+                QCOMPARE(selected.size(), 1);
+                QCOMPARE(QUuid(selected.first().toString()), sources->get(0).uuid());
+                QCOMPARE(chartSettings->value("type").toString(), QString("Spectrogram"));
+                Chart::VariableChart chart;
+                chart.setTypeByString(chartSettings->value("type").toString());
+                chart.setSettings(chartSettings);
+                QCOMPARE(chart.plot()->property("historySeconds").toInt(), 60);
+                QCOMPARE(chart.plot()->property("floor").toInt(), -110);
+            }
+            return;
+        }
+
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("OPENFORKMEASURE_RESTART_TEST_NAME",
+                           "ChartRestart-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QString failures;
+        for (const auto &step : {QStringLiteral("write"), QStringLiteral("read")}) {
+            environment.insert("OPENFORKMEASURE_RESTART_TEST_PHASE", step);
+            QProcess process;
+            process.setProcessEnvironment(environment);
+            process.start(QCoreApplication::applicationFilePath(), {"analysisSettingsSurviveProcessRestart"});
+            if (!process.waitForFinished(30000) || process.exitStatus() != QProcess::NormalExit ||
+                process.exitCode() != 0)
+                failures += step + ": " + process.errorString() + "\n" +
+                    QString::fromUtf8(process.readAllStandardOutput() + process.readAllStandardError());
+        }
+        QVERIFY2(failures.isEmpty(), qPrintable(failures));
+    }
+
+    void analysisCurrentViewSurvivesWindowCloseAndRestart()
+    {
+        const auto phase = qEnvironmentVariable("OPENFORKMEASURE_RESTART_TEST_PHASE");
+        if (phase.isEmpty()) {
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert("OPENFORKMEASURE_RESTART_TEST_NAME",
+                               "ChartWindowRestart-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+            QString failures;
+            for (const auto &step : {QStringLiteral("write"), QStringLiteral("read")}) {
+                environment.insert("OPENFORKMEASURE_RESTART_TEST_PHASE", step);
+                QProcess process;
+                process.setProcessEnvironment(environment);
+                process.start(QCoreApplication::applicationFilePath(),
+                              {"analysisCurrentViewSurvivesWindowCloseAndRestart"});
+                if (!process.waitForFinished(30000) || process.exitStatus() != QProcess::NormalExit ||
+                    process.exitCode() != 0)
+                    failures += step + ": " + process.errorString() + "\n" +
+                        QString::fromUtf8(process.readAllStandardOutput() + process.readAllStandardError());
+            }
+            QVERIFY2(failures.isEmpty(), qPrintable(failures));
+            return;
+        }
+
+        const bool quitOnLastWindowClosed = QGuiApplication::quitOnLastWindowClosed();
+        QGuiApplication::setQuitOnLastWindowClosed(false);
+        const auto restoreQuit = qScopeGuard([quitOnLastWindowClosed] {
+            QGuiApplication::setQuitOnLastWindowClosed(quitOnLastWindowClosed);
+        });
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        Settings settings;
+        Appearance appearance(&settings);
+        auto sources = std::make_shared<SourceList>(nullptr, false);
+        auto generator = std::make_shared<Generator>(nullptr);
+        AutoSaver autoSaver(settings.getGroup("autosaver"), sources);
+        remote::Client remoteClient(settings.getGroup("apiClient"));
+        remoteClient.setSourceList(sources);
+        remote::Server remoteServer(generator);
+        remoteServer.setSourceList(sources);
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        QQmlApplicationEngine engine;
+        if (phase == "read") {
+            QCOMPARE(sources->count(), 2);
+            const auto ids = settings.value("restartTest/chartIds").toStringList();
+            QCOMPARE(ids.size(), 3);
+            QCOMPARE(settings.groupValues("analysis/charts/" + ids.last())
+                         .value("1/2/source").toUuid(), sources->get(1).uuid());
+            if (QGuiApplication::platformName() == "offscreen")
+                engine.setInitialProperties({{"measurementMode", true}});
+        }
+        auto *context = engine.rootContext();
+        context->setContextProperty("appVersion", "Test");
+        context->setContextProperty("applicationSettings", &settings);
+        context->setContextProperty("applicationAppearance", &appearance);
+        context->setContextProperty("sourceList", sources.get());
+        context->setContextProperty("generatorModel", generator.get());
+        context->setContextProperty("targetTraceModel", TargetTrace::getInstance());
+        context->setContextProperty("notifier", Notifier::getInstance());
+        context->setContextProperty("measurementWorkspace", &workspace);
+        context->setContextProperty("measurementWorker", &worker);
+        context->setContextProperty("autoSaver", &autoSaver);
+        context->setContextProperty("remoteServer", &remoteServer);
+        context->setContextProperty("remoteClient", &remoteClient);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        engine.load(QUrl("qrc:/main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *charts = window->property("charts").value<QObject *>();
+        auto *layout = window->findChild<Chart::ViewLayout *>("analysisViewState");
+        QVERIFY(charts && layout);
+
+        if (phase == "write") {
+            window->resize(1100, 760);
+            auto firstSource = std::make_shared<Stored>();
+            firstSource->setName("Restart first");
+            auto secondSource = std::make_shared<Stored>();
+            secondSource->setName("Restart second");
+            const auto firstId = layout->chartIds().first();
+            QVERIFY(QMetaObject::invokeMethod(charts, "splitChart",
+                                              Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+            QTRY_COMPARE(layout->count(), 2);
+            const auto secondId = layout->chartIds().last();
+            auto *firstPanel = window->findChild<QQuickItem *>("analysisChart-" + firstId);
+            auto *secondPanel = window->findChild<QQuickItem *>("analysisChart-" + secondId);
+            QVERIFY(firstPanel && secondPanel);
+            QTRY_VERIFY(firstPanel->property("selectionReady").toBool());
+            QTRY_VERIFY(secondPanel->property("selectionReady").toBool());
+            QTRY_VERIFY(firstPanel->width() > 0 && secondPanel->width() > 0);
+            const auto presetWidth = firstPanel->width();
+            const auto presetHandle = firstPanel->mapToScene(
+                QPointF(firstPanel->width() + 3, firstPanel->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, presetHandle);
+            QTest::mouseMove(window, presetHandle - QPoint(55, 0), 50);
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, presetHandle - QPoint(55, 0));
+            QTRY_VERIFY(firstPanel->width() < presetWidth - 30);
+            settings.setValue("restartTest/presetRatio", firstPanel->width() /
+                              (firstPanel->width() + secondPanel->width()));
+            QVariant presetSaved;
+            QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(QVariant, presetSaved),
+                                              Q_ARG(QVariant, "Earlier view")));
+            QVERIFY(presetSaved.toBool());
+            QVERIFY(QMetaObject::invokeMethod(charts, "splitChart",
+                                              Q_ARG(QVariant, secondId), Q_ARG(QVariant, "below")));
+            QTRY_COMPARE(layout->count(), 3);
+            const auto thirdId = layout->chartIds().last();
+            auto *thirdPanel = window->findChild<QQuickItem *>("analysisChart-" + thirdId);
+            QVERIFY(thirdPanel);
+            QTRY_VERIFY(thirdPanel->property("selectionReady").toBool());
+            auto *firstChart = firstPanel->findChild<Chart::VariableChart *>();
+            auto *secondChart = secondPanel->findChild<Chart::VariableChart *>();
+            auto *thirdChart = thirdPanel->findChild<Chart::VariableChart *>();
+            QVERIFY(firstChart && secondChart && thirdChart);
+
+            auto *split = window->findChild<QQuickItem *>(
+                "analysisSplit-" + layout->layout().value("id").toString());
+            QVERIFY(split);
+            auto *firstItem = split->property("firstItem").value<QQuickItem *>();
+            auto *secondItem = split->property("secondItem").value<QQuickItem *>();
+            QVERIFY(firstItem && secondItem);
+            QTRY_VERIFY(firstItem->width() > 0 && secondItem->width() > 0);
+            const qreal originalWidth = firstItem->width();
+            const auto handle = firstItem->mapToScene(
+                QPointF(firstItem->width() + 3, firstItem->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, handle);
+            QTest::mouseMove(window, handle + QPoint(60, 0), 50);
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, handle + QPoint(60, 0));
+            QTRY_VERIFY(firstItem->width() > originalWidth + 30);
+            auto *nestedFirst = secondItem->property("firstItem").value<QQuickItem *>();
+            auto *nestedSecond = secondItem->property("secondItem").value<QQuickItem *>();
+            QVERIFY(nestedFirst && nestedSecond);
+            QTRY_VERIFY(nestedFirst->height() > 0 && nestedSecond->height() > 0);
+            const qreal originalHeight = nestedFirst->height();
+            const auto nestedHandle = nestedFirst->mapToScene(
+                QPointF(nestedFirst->width() / 2, nestedFirst->height() + 3)).toPoint();
+            const int verticalDelta = nestedFirst->height() > nestedSecond->height() ? -55 : 55;
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, nestedHandle);
+            QTest::mouseMove(window, nestedHandle + QPoint(0, verticalDelta), 50);
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, nestedHandle + QPoint(0, verticalDelta));
+            QTRY_VERIFY2(std::abs(nestedFirst->height() - originalHeight) > 30,
+                         qPrintable(QString("Vertical split did not move: %1 -> %2, second %3, handle %4,%5")
+                                        .arg(originalHeight).arg(nestedFirst->height()).arg(nestedSecond->height())
+                                        .arg(nestedHandle.x()).arg(nestedHandle.y())));
+            QTest::qWait(350);
+            settings.setValue("restartTest/ratio", firstItem->width() /
+                              (firstItem->width() + secondItem->width()));
+            settings.setValue("restartTest/nestedRatio", nestedFirst->height() /
+                              (nestedFirst->height() + nestedSecond->height()));
+            settings.setValue("restartTest/width", firstItem->width());
+            settings.setValue("restartTest/height", nestedFirst->height());
+            if (QGuiApplication::platformName() == "offscreen")
+                QVERIFY(window->setProperty("measurementMode", true));
+            sources->appendItem(Shared::Source(firstSource));
+            sources->appendItem(Shared::Source(secondSource));
+            firstChart->setTypeByString("Magnitude");
+            QVERIFY(firstChart->plot()->setProperty("invert", true));
+            QVERIFY(firstChart->setSelectedSourceIds({firstSource->uuid().toString()}));
+            secondChart->setTypeByString("Spectrogram");
+            QVERIFY(secondChart->plot()->setProperty("historySeconds", 16));
+            QVERIFY(secondChart->plot()->setProperty("floor", -110));
+            QVERIFY(secondChart->setSelectedSourceIds({secondSource->uuid().toString()}));
+            thirdChart->setTypeByString("Numeric");
+            auto *numeric = thirdPanel->findChild<MeterTableModel *>();
+            QVERIFY(numeric);
+            numeric->setRows(2);
+            numeric->setColumns(3);
+            auto *meter = numeric->data(numeric->index(1, 2), MeterTableModel::MeterRole)
+                              .value<Chart::MeterPlot *>();
+            QVERIFY(meter);
+            meter->setSource(secondSource->uuid());
+            meter->setType(Chart::MeterPlot::Peak);
+            settings.setValue("restartTest/chartIds", layout->chartIds());
+            QCOMPARE(settings.groupValues("analysis/charts/" + thirdId)
+                         .value("1/2/source").toUuid(), secondSource->uuid());
+
+            window->close();
+            auto *closeDialog = window->property("dialog").value<QObject *>();
+            QVERIFY(closeDialog);
+            QTRY_VERIFY(closeDialog->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(closeDialog, "accept"));
+            QTRY_VERIFY(!window->isVisible());
+            QVERIFY(!window->property("askBeforeClose").toBool());
+            QCOMPARE(settings.groupValues("analysis/charts/" + thirdId)
+                         .value("1/2/source").toUuid(), secondSource->uuid());
+        } else {
+            QCOMPARE(phase, QString("read"));
+            QCOMPARE(sources->count(), 2);
+            QCOMPARE(sources->get(0)->name(), QString("Restart first"));
+            QCOMPARE(sources->get(1)->name(), QString("Restart second"));
+            QCOMPARE(layout->count(), 3);
+            QCOMPARE(layout->chartIds(), settings.value("restartTest/chartIds").toStringList());
+            QVERIFY(!layout->currentPresetId().isEmpty());
+            QCOMPARE(layout->presets().size(), 1);
+            QCOMPARE(layout->layout().value("orientation").toString(), QString("horizontal"));
+            QVERIFY(std::abs(layout->layout().value("ratio").toDouble() -
+                             settings.value("restartTest/ratio").toDouble()) < 0.02);
+            const auto ids = layout->chartIds();
+            auto *firstPanel = window->findChild<QQuickItem *>("analysisChart-" + ids.at(0));
+            auto *secondPanel = window->findChild<QQuickItem *>("analysisChart-" + ids.at(1));
+            auto *thirdPanel = window->findChild<QQuickItem *>("analysisChart-" + ids.at(2));
+            QVERIFY(firstPanel && secondPanel && thirdPanel);
+            QTRY_VERIFY(firstPanel->property("selectionReady").toBool());
+            QTRY_VERIFY(secondPanel->property("selectionReady").toBool());
+            QTRY_VERIFY(thirdPanel->property("selectionReady").toBool());
+            auto *firstChart = firstPanel->findChild<Chart::VariableChart *>();
+            auto *secondChart = secondPanel->findChild<Chart::VariableChart *>();
+            auto *thirdChart = thirdPanel->findChild<Chart::VariableChart *>();
+            QVERIFY(firstChart && secondChart && thirdChart);
+            QCOMPARE(firstChart->typeString(), QString("Magnitude"));
+            QCOMPARE(firstChart->plot()->property("invert").toBool(), true);
+            QCOMPARE(firstChart->selectedSourceIds(), QStringList({sources->get(0).uuid().toString()}));
+            QCOMPARE(secondChart->typeString(), QString("Spectrogram"));
+            QCOMPARE(secondChart->plot()->property("historySeconds").toInt(), 16);
+            QCOMPARE(secondChart->plot()->property("floor").toInt(), -110);
+            QCOMPARE(secondChart->selectedSourceIds(), QStringList({sources->get(1).uuid().toString()}));
+            QCOMPARE(thirdChart->typeString(), QString("Numeric"));
+            auto *numeric = thirdPanel->findChild<MeterTableModel *>();
+            QVERIFY(numeric);
+            QCOMPARE(numeric->rows(), 2);
+            QCOMPARE(numeric->columns(), 3);
+            auto *meter = numeric->data(numeric->index(1, 2), MeterTableModel::MeterRole)
+                              .value<Chart::MeterPlot *>();
+            QVERIFY(meter);
+            QCOMPARE(meter->source(), sources->get(1).uuid());
+            QCOMPARE(meter->type(), Chart::MeterPlot::Peak);
+            if (QGuiApplication::platformName() == "offscreen") {
+                while (sources->count())
+                    sources->removeItem(sources->get(0), false);
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                QCoreApplication::processEvents();
+                QVERIFY(window->setProperty("measurementMode", false));
+            }
+            auto *split = window->findChild<QQuickItem *>(
+                "analysisSplit-" + layout->layout().value("id").toString());
+            QVERIFY(split);
+            auto *firstItem = split->property("firstItem").value<QQuickItem *>();
+            auto *secondItem = split->property("secondItem").value<QQuickItem *>();
+            QVERIFY(firstItem && secondItem);
+            auto *nestedFirst = secondItem->property("firstItem").value<QQuickItem *>();
+            auto *nestedSecond = secondItem->property("secondItem").value<QQuickItem *>();
+            QVERIFY(nestedFirst && nestedSecond);
+            QTRY_VERIFY(firstItem->width() > 0 && secondItem->width() > 0 &&
+                        nestedFirst->height() > 0 && nestedSecond->height() > 0);
+            QTest::qWait(350);
+            QVERIFY2(std::abs(firstItem->width() / (firstItem->width() + secondItem->width()) -
+                              settings.value("restartTest/ratio").toDouble()) < 0.02,
+                     qPrintable(QString("Restored horizontal widths: %1, %2; expected ratio %3")
+                                    .arg(firstItem->width()).arg(secondItem->width())
+                                    .arg(settings.value("restartTest/ratio").toDouble())));
+            QVERIFY2(std::abs(nestedFirst->height() / (nestedFirst->height() + nestedSecond->height()) -
+                              settings.value("restartTest/nestedRatio").toDouble()) < 0.02,
+                     qPrintable(QString("Restored vertical heights: %1, %2; expected ratio %3")
+                                    .arg(nestedFirst->height()).arg(nestedSecond->height())
+                                    .arg(settings.value("restartTest/nestedRatio").toDouble())));
+            QVERIFY(std::abs(firstItem->width() - settings.value("restartTest/width").toDouble()) < 3);
+            QVERIFY(std::abs(nestedFirst->height() - settings.value("restartTest/height").toDouble()) < 3);
+            const auto restoredWindowSize = window->size();
+            window->resize(768, 540);
+            QTest::qWait(350);
+            window->resize(restoredWindowSize);
+            QTRY_VERIFY(std::abs(firstItem->width() - settings.value("restartTest/width").toDouble()) < 3);
+            QTRY_VERIFY(std::abs(nestedFirst->height() - settings.value("restartTest/height").toDouble()) < 3);
+            QTest::qWait(350);
+            QVERIFY(std::abs(layout->layout().value("ratio").toDouble() -
+                             settings.value("restartTest/ratio").toDouble()) < 0.02);
+            QVERIFY(layout->applyPreset(layout->currentPresetId()));
+            QCOMPARE(layout->count(), 2);
+            QCOMPARE(layout->chartIds(), ids.mid(0, 2));
+            QCOMPARE(settings.groupValues("analysis/charts/" + ids.first())
+                         .value("type").toString(), QString("Spectrum"));
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            auto *presetSplit = window->findChild<QQuickItem *>(
+                "analysisSplit-" + layout->layout().value("id").toString());
+            QVERIFY(presetSplit);
+            auto *presetFirst = presetSplit->property("firstItem").value<QQuickItem *>();
+            auto *presetSecond = presetSplit->property("secondItem").value<QQuickItem *>();
+            QVERIFY(presetFirst && presetSecond);
+            QTRY_VERIFY(presetFirst->width() > 0 && presetSecond->width() > 0);
+            QTest::qWait(350);
+            QVERIFY(std::abs(presetFirst->width() / (presetFirst->width() + presetSecond->width()) -
+                             settings.value("restartTest/presetRatio").toDouble()) < 0.02);
+            const auto resetHandle = presetFirst->mapToScene(
+                QPointF(presetFirst->width() + 3, presetFirst->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, resetHandle);
+            QTest::mouseMove(window, resetHandle - QPoint(30, 0), 50);
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, resetHandle - QPoint(30, 0));
+            QVERIFY(presetSplit->property("userResizePending").toBool());
+            QVERIFY(QMetaObject::invokeMethod(charts, "autoHeight"));
+            window->resize(1400, 850);
+            QTRY_VERIFY(std::abs(presetFirst->width() / (presetFirst->width() + presetSecond->width()) -
+                                 0.5) < 0.02);
+            QTest::qWait(350);
+            QVERIFY(std::abs(layout->layout().value("ratio").toDouble() - 0.5) < 0.02);
+            window->hide();
+        }
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
     void chartSettingsRoundTrip_data()
@@ -2006,7 +2948,7 @@ private slots:
     {
         QFETCH(bool, dark);
         QTemporaryDir directory;
-        Settings settings("navigation");
+        Settings settings("navigation-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
         settings.setValue("layout/measurements/sidebarWidth", 280);
         Appearance appearance(&settings);
         appearance.setDarkMode(dark);
@@ -2101,11 +3043,415 @@ private slots:
         QTest::qWait(100);
         if (!screenshots.isEmpty())
             QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(QString("main-analysis-%1.png").arg(dark ? "dark" : "light"))));
+
+        auto *layout = window->findChild<Chart::ViewLayout *>("analysisViewState");
+        auto *chartsItem = qobject_cast<QQuickItem *>(charts);
+        auto *presetSelector = qobject_cast<QQuickItem *>(window->findChild<QObject *>("analysisPresetSelector"));
+        QVERIFY(layout && chartsItem && presetSelector);
+        QVERIFY(presetSelector->isVisible());
+        const auto firstId = layout->chartIds().first();
+        auto *firstPanel = window->findChild<QQuickItem *>("analysisChart-" + firstId);
+        QVERIFY(firstPanel);
+        auto *firstChart = firstPanel->findChild<Chart::VariableChart *>();
+        QVERIFY(firstChart);
+        std::shared_ptr<Stored> nativeTrace;
+        const auto tracePixels = [window](QQuickItem *panel) {
+            const auto image = window->grabWindow();
+            if (image.isNull())
+                return 0;
+            const auto scaleX = qreal(image.width()) / window->width();
+            const auto scaleY = qreal(image.height()) / window->height();
+            const auto rect = panel->mapRectToScene(QRectF(0, 0, panel->width(), panel->height()));
+            const QRect pixels(int(rect.x() * scaleX), int(rect.y() * scaleY),
+                               int(rect.width() * scaleX), int(rect.height() * scaleY));
+            int count = 0;
+            const auto bounds = pixels.intersected(image.rect());
+            for (int y = bounds.top(); y <= bounds.bottom(); ++y)
+                for (int x = bounds.left(); x <= bounds.right(); ++x) {
+                    const auto color = image.pixelColor(x, y);
+                    if (color.red() > 130 && color.blue() > 130 && color.green() < 80)
+                        ++count;
+                }
+            return count;
+        };
+        if (qEnvironmentVariableIsSet("OPENFORKMEASURE_TEST_ANALYSIS_GPU")) {
+            QVERIFY(window->rendererInterface()->graphicsApi() != QSGRendererInterface::Software);
+            nativeTrace = std::make_shared<Stored>();
+            nativeTrace->setName("Synthetic trace");
+            nativeTrace->setColor(QColor(255, 0, 255));
+            std::vector<Abstract::Data::FTData> bins(1025);
+            for (std::size_t i = 0; i < bins.size(); ++i)
+                bins[i] = {float(i) * 48000.f / 2048.f, 0.1f, 1.f, {1, 0}, 1, 0.01f, 0.01f};
+            nativeTrace->setFrequencyDomainData(std::move(bins));
+            nativeTrace->setActive(true);
+            list->appendItem(Shared::Source(nativeTrace));
+            emit nativeTrace->readyRead();
+            QTRY_VERIFY(firstChart->plot()->selected().contains(nativeTrace->uuid()));
+            QTRY_VERIFY_WITH_TIMEOUT(tracePixels(firstPanel) > 40, 10000);
+            QVERIFY2(firstChart->plot()->rendererError().isEmpty(),
+                     qPrintable(firstChart->plot()->rendererError()));
+        }
+        auto *chartActions = window->findChild<QQuickItem *>("analysisChartActions-" + firstId);
+        QVERIFY(chartActions);
+        auto *actionsBackground = chartActions->property("background").value<QQuickItem *>();
+        QVERIFY(actionsBackground);
+        QTest::mouseMove(window, QPoint(window->width() - 20, window->height() - 20));
+        QTRY_VERIFY(!chartActions->property("hovered").toBool());
+        QCOMPARE(actionsBackground->property("color").value<QColor>().alpha(), 255);
+        QTest::mouseMove(window, chartActions->mapToScene(
+            QPointF(chartActions->width() / 2, chartActions->height() / 2)).toPoint());
+        QTRY_VERIFY(chartActions->property("hovered").toBool());
+        QCOMPARE(actionsBackground->property("color").value<QColor>().alpha(), 255);
+        QPointer<Chart::VariableChart> retainedChart(firstChart);
+        QVERIFY(QMetaObject::invokeMethod(charts, "splitChart",
+            Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+        QTRY_COMPARE(layout->count(), 2);
+        const auto secondId = layout->chartIds().last();
+        auto *secondPanel = window->findChild<QQuickItem *>("analysisChart-" + secondId);
+        QVERIFY(secondPanel);
+        QTRY_VERIFY(firstPanel->width() >= 220 && secondPanel->width() >= 220);
+        QTRY_VERIFY(secondPanel->mapToItem(chartsItem, QPointF()).x() >
+                    firstPanel->mapToItem(chartsItem, QPointF()).x());
+
+        QVERIFY(QMetaObject::invokeMethod(charts, "splitChart",
+            Q_ARG(QVariant, firstId), Q_ARG(QVariant, "below")));
+        QTRY_COMPARE(layout->count(), 3);
+        const auto thirdId = layout->chartIds().at(1);
+        auto *thirdPanel = window->findChild<QQuickItem *>("analysisChart-" + thirdId);
+        QVERIFY(thirdPanel);
+        QTRY_VERIFY(thirdPanel->mapToItem(chartsItem, QPointF()).y() >
+                    firstPanel->mapToItem(chartsItem, QPointF()).y());
+        QCOMPARE(firstPanel->findChild<Chart::VariableChart *>(), retainedChart.data());
+
+        auto *dragHandle = window->findChild<QQuickItem *>("analysisChartDrag-" + firstId);
+        QVERIFY(dragHandle);
+        const auto start = dragHandle->mapToItem(window->contentItem(),
+                                                 QPointF(dragHandle->width() / 2, dragHandle->height() / 2)).toPoint();
+        const auto end = secondPanel->mapToItem(window->contentItem(),
+                                                QPointF(secondPanel->width() / 2, secondPanel->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(window, end, 50);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
+        QTRY_COMPARE(layout->chartIds().last(), firstId);
+        QCOMPARE(firstPanel->findChild<Chart::VariableChart *>(), retainedChart.data());
+        if (nativeTrace) {
+            QTRY_VERIFY_WITH_TIMEOUT(tracePixels(firstPanel) > 40, 10000);
+            QVERIFY2(firstChart->plot()->rendererError().isEmpty(),
+                     qPrintable(firstChart->plot()->rendererError()));
+            list->removeItem(Shared::Source(nativeTrace));
+        }
+
+        firstChart->setTypeByString("Magnitude");
+        firstChart->plot()->setSelected({});
+        QTRY_VERIFY(firstPanel->property("selectionReady").toBool());
+        QCOMPARE(settings.groupValues("analysis/charts/" + firstId).value("type").toString(),
+                 QString("Magnitude"));
+        QVariant saved;
+        QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(QVariant, saved),
+                                         Q_ARG(QVariant, "FOH")));
+        QVERIFY(saved.toBool());
+        const auto presetId = layout->currentPresetId();
+        firstChart->setTypeByString("Phase");
+        QVERIFY(layout->applyPreset(presetId));
+        QCOMPARE(settings.groupValues("analysis/charts/" + firstId).value("type").toString(),
+                 QString("Magnitude"));
+        QTRY_VERIFY(retainedChart.isNull());
+        auto *restoredPanel = window->findChild<QQuickItem *>("analysisChart-" + firstId);
+        QVERIFY(restoredPanel);
+        QTRY_VERIFY(restoredPanel->property("selectionReady").toBool());
+        auto *restoredChart = restoredPanel->findChild<Chart::VariableChart *>();
+        QVERIFY(restoredChart);
+        QCOMPARE(restoredChart->typeString(), QString("Magnitude"));
+        QVERIFY(restoredChart->plot()->selected().isEmpty());
+        QCOMPARE(list->count(), 0);
+
+        QVERIFY(QMetaObject::invokeMethod(measurements, "clicked"));
+        QTRY_VERIFY(!presetSelector->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(analysis, "clicked"));
+        QTRY_VERIFY(presetSelector->isVisible());
+
+        QVERIFY(restoredChart->plot()->setProperty("invert", true));
+        QVERIFY(restoredChart->plot()->setProperty("sensor", 3.0f));
+        auto *spectrogramPanel = window->findChild<QQuickItem *>("analysisChart-" + secondId);
+        auto *levelPanel = window->findChild<QQuickItem *>("analysisChart-" + thirdId);
+        QVERIFY(spectrogramPanel && levelPanel);
+        auto *spectrogram = spectrogramPanel->findChild<Chart::VariableChart *>();
+        auto *level = levelPanel->findChild<Chart::VariableChart *>();
+        QVERIFY(spectrogram && level);
+        spectrogram->setTypeByString("Spectrogram");
+        QVERIFY(spectrogram->plot()->setProperty("historySeconds", 60));
+        QVERIFY(spectrogram->plot()->setProperty("floor", -110));
+        level->setTypeByString("Level");
+        QVERIFY(level->plot()->setProperty("type", "Leq"));
+        QVERIFY(level->plot()->setProperty("time", "  5 min"));
+        QVariant flushed;
+        QVERIFY(QMetaObject::invokeMethod(charts, "flushLayout", Q_RETURN_ARG(QVariant, flushed)));
+        QVERIFY(flushed.toBool());
+        QVERIFY(settings.flush());
+        const auto savedIds = layout->chartIds();
+        const auto savedLayout = layout->layout();
+
+        window->hide();
+        delete window;
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        engine.load(QUrl("qrc:/main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().last());
+        QVERIFY(window);
+        window->show();
+        charts = window->property("charts").value<QObject *>();
+        layout = window->findChild<Chart::ViewLayout *>("analysisViewState");
+        QVERIFY(charts && layout);
+        QCOMPARE(layout->chartIds(), savedIds);
+        QCOMPARE(layout->layout().value("orientation"), savedLayout.value("orientation"));
+        restoredPanel = window->findChild<QQuickItem *>("analysisChart-" + firstId);
+        spectrogramPanel = window->findChild<QQuickItem *>("analysisChart-" + secondId);
+        levelPanel = window->findChild<QQuickItem *>("analysisChart-" + thirdId);
+        QVERIFY(restoredPanel && spectrogramPanel && levelPanel);
+        QTRY_VERIFY(restoredPanel->property("selectionReady").toBool());
+        restoredChart = restoredPanel->findChild<Chart::VariableChart *>();
+        spectrogram = spectrogramPanel->findChild<Chart::VariableChart *>();
+        level = levelPanel->findChild<Chart::VariableChart *>();
+        QVERIFY(restoredChart && spectrogram && level);
+        QCOMPARE(restoredChart->typeString(), QString("Magnitude"));
+        QCOMPARE(restoredChart->plot()->property("invert").toBool(), true);
+        QCOMPARE(restoredChart->plot()->property("sensor").toFloat(), 3.f);
+        QCOMPARE(spectrogram->typeString(), QString("Spectrogram"));
+        QCOMPARE(spectrogram->plot()->property("historySeconds").toInt(), 60);
+        QCOMPARE(spectrogram->plot()->property("floor").toInt(), -110);
+        QCOMPARE(level->typeString(), QString("Level"));
+        QCOMPARE(level->plot()->property("type").toString(), QString("Leq"));
+        QCOMPARE(level->plot()->property("time").toString(), QString("  5 min"));
+
+        window->resize(1400, 850);
+        const auto numericWindowSize = window->size();
+        level->setTypeByString("Numeric");
+        auto *numeric = levelPanel->findChild<MeterTableModel *>();
+        QVERIFY(numeric);
+        auto *grid = levelPanel->findChild<QQuickItem *>("numericMeterGrid");
+        QVERIFY(grid);
+        numeric->setRows(1);
+        numeric->setColumns(1);
+        const auto cellAt = [grid](int row, int column) {
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(grid, "itemAtCell", Q_RETURN_ARG(QQuickItem *, item),
+                                      Q_ARG(QPoint, QPoint(column, row)));
+            return item;
+        };
+        const auto cellFits = [grid, &cellAt](int row, int column, int rows, int columns) {
+            auto *item = cellAt(row, column);
+            if (!item)
+                return false;
+            const auto width = std::floor(grid->width() / columns) - grid->property("columnSpacing").toReal();
+            const auto height = std::floor(grid->height() / rows) - grid->property("rowSpacing").toReal();
+            const auto position = item->mapToItem(grid, QPointF());
+            return std::abs(item->width() - width) < 1 && std::abs(item->height() - height) < 1 &&
+                   std::abs(position.x() - column * (width + grid->property("columnSpacing").toReal())) < 1 &&
+                   std::abs(position.y() - row * (height + grid->property("rowSpacing").toReal())) < 1;
+        };
+        QTRY_VERIFY(grid->isVisible());
+        QTRY_VERIFY(cellFits(0, 0, 1, 1));
+        const auto clickItem = [window](QQuickItem *item) {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        clickItem(cellAt(0, 0));
+        QQuickItem *rows = nullptr;
+        QQuickItem *columns = nullptr;
+        QTRY_VERIFY((rows = window->findChild<QQuickItem *>("numericMeterRows")) && rows->isVisible());
+        QTRY_VERIFY((columns = window->findChild<QQuickItem *>("numericMeterColumns")) && columns->isVisible());
+        clickItem(rows);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(numeric->rows(), 2);
+        QTRY_VERIFY(cellFits(1, 0, 2, 1));
+        clickItem(columns);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(numeric->columns(), 2);
+        QTRY_VERIFY(cellFits(0, 0, 2, 2));
+        QTRY_VERIFY(cellFits(1, 1, 2, 2));
+
+        auto *propertiesBar = window->property("properiesbar").value<QObject *>();
+        QVERIFY(propertiesBar);
+        const auto propertiesObject = [propertiesBar] {
+            return propertiesBar->property("currentObject").value<QJSValue>();
+        };
+        QPointer<Chart::MeterPlot> removedMeter = numeric->data(numeric->index(1, 1), MeterTableModel::MeterRole)
+                                                     .value<Chart::MeterPlot *>();
+        clickItem(cellAt(1, 1));
+        QTest::qWait(150);
+        QCOMPARE(propertiesObject().property("meter").toQObject(), removedMeter.data());
+        rows = window->findChild<QQuickItem *>("numericMeterRows");
+        QVERIFY(rows && rows->isVisible());
+        clickItem(rows);
+        QTest::keyClick(window, Qt::Key_Up);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(numeric->rows(), 1);
+        QTRY_VERIFY(removedMeter.isNull());
+        QTRY_VERIFY(!propertiesObject().isObject() || propertiesObject().property("meter").toQObject());
+        QTRY_VERIFY(cellFits(0, 1, 1, 2));
+        QPointer<Chart::MeterPlot> removedColumn = numeric->data(numeric->index(0, 1), MeterTableModel::MeterRole)
+                                                      .value<Chart::MeterPlot *>();
+        clickItem(cellAt(0, 1));
+        QTest::qWait(150);
+        QCOMPARE(propertiesObject().property("meter").toQObject(), removedColumn.data());
+        columns = window->findChild<QQuickItem *>("numericMeterColumns");
+        QVERIFY(columns && columns->isVisible());
+        clickItem(columns);
+        QTest::keyClick(window, Qt::Key_Up);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(numeric->columns(), 1);
+        QTRY_VERIFY(removedColumn.isNull());
+        QTRY_VERIFY(!propertiesObject().isObject() || propertiesObject().property("meter").toQObject());
+        QTRY_VERIFY(cellFits(0, 0, 1, 1));
+
+        auto *retainedMeter = numeric->data(numeric->index(0, 0), MeterTableModel::MeterRole)
+                                  .value<Chart::MeterPlot *>();
+        clickItem(cellAt(0, 0));
+        QTRY_COMPARE(propertiesObject().property("meter").toQObject(), retainedMeter);
+        numeric->setRows(3);
+        numeric->setColumns(10);
+        QTRY_VERIFY(cellFits(2, 9, 3, 10));
+        numeric->setRows(1);
+        numeric->setColumns(1);
+        QTRY_VERIFY(cellFits(0, 0, 1, 1));
+        QCOMPARE(propertiesObject().property("meter").toQObject(), retainedMeter);
+        QCOMPARE(window->size(), numericWindowSize);
+
+        numeric->setRows(2);
+        numeric->setColumns(2);
+        auto *meter = numeric->data(numeric->index(1, 1), MeterTableModel::MeterRole)
+                          .value<Chart::MeterPlot *>();
+        QVERIFY(meter);
+        meter->setType(Chart::MeterPlot::Time);
+        QVariant numericSaved;
+        QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(QVariant, numericSaved),
+                                         Q_ARG(QVariant, "Numeric view")));
+        QVERIFY(numericSaved.toBool());
+        const auto numericPreset = layout->currentPresetId();
+        numeric->setRows(1);
+        numeric->setColumns(1);
+        QPointer<MeterTableModel> previousNumeric(numeric);
+        QVERIFY(layout->applyPreset(numericPreset));
+        QTRY_VERIFY(previousNumeric.isNull());
+        levelPanel = window->findChild<QQuickItem *>("analysisChart-" + thirdId);
+        QVERIFY(levelPanel);
+        QTRY_VERIFY(levelPanel->property("selectionReady").toBool());
+        level = levelPanel->findChild<Chart::VariableChart *>();
+        QVERIFY(level);
+        numeric = levelPanel->findChild<MeterTableModel *>();
+        QVERIFY(numeric);
+        QCOMPARE(numeric->rows(), 2);
+        QCOMPARE(numeric->columns(), 2);
+        meter = numeric->data(numeric->index(1, 1), MeterTableModel::MeterRole)
+                    .value<Chart::MeterPlot *>();
+        QVERIFY(meter);
+        QCOMPARE(meter->type(), Chart::MeterPlot::Time);
+
+        auto *traceList = window->findChild<QQuickItem *>("analysisTraceList");
+        auto *selectionToggle = window->findChild<QQuickItem *>("analysisTraceSelectionToggle");
+        auto *traceActions = window->findChild<QQuickItem *>("analysisTraceActions");
+        QVERIFY(traceList && selectionToggle && traceActions);
+        SourceList traceSources(nullptr, false);
+        QVERIFY(traceList->setProperty("sources", QVariant::fromValue(&traceSources)));
+        const auto trace = Shared::Source(std::make_shared<Stored>());
+        traceSources.appendItem(trace);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          selectionToggle->mapToScene(QPointF(selectionToggle->width() / 2,
+                                                            selectionToggle->height() / 2)).toPoint());
+        QTRY_VERIFY(traceList->property("selectionMode").toBool());
+        const auto traceId = trace.uuid().toString(QUuid::WithoutBraces);
+        std::function<QQuickItem *(QQuickItem *, const QString &)> findVisualItem =
+            [&](QQuickItem *parent, const QString &name) -> QQuickItem * {
+                if (parent->objectName() == name)
+                    return parent;
+                for (auto *child : parent->childItems())
+                    if (auto *found = findVisualItem(child, name))
+                        return found;
+                return nullptr;
+            };
+        QQuickItem *traceCheckbox = nullptr;
+        QTRY_VERIFY((traceCheckbox = findVisualItem(traceList, "analysisTraceSelect-" + traceId)) &&
+                    traceCheckbox->isVisible());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          traceCheckbox->mapToScene(QPointF(traceCheckbox->width() / 2,
+                                                           traceCheckbox->height() / 2)).toPoint());
+        QTRY_COMPARE(traceList->property("selectedTraceIds").value<QJSValue>().toVariant().toList().size(), 1);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          traceActions->mapToScene(QPointF(traceActions->width() / 2,
+                                                        traceActions->height() / 2)).toPoint());
+        auto *protect = window->findChild<QQuickItem *>("protectAnalysisTraces");
+        QTRY_VERIFY(protect && protect->isVisible());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          protect->mapToScene(QPointF(protect->width() / 2, protect->height() / 2)).toPoint());
+        QTRY_VERIFY(traceSources.traceProtected(trace.uuid()));
+        auto *traceMenu = window->findChild<QObject *>("analysisTraceMenu");
+        QVERIFY(traceMenu);
+        QTRY_VERIFY(!traceMenu->property("visible").toBool());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          selectionToggle->mapToScene(QPointF(selectionToggle->width() / 2,
+                                                            selectionToggle->height() / 2)).toPoint());
+        QTRY_VERIFY(!traceList->property("selectionMode").toBool());
+        QQuickItem *deleteTrace = nullptr;
+        QTRY_VERIFY((deleteTrace = findVisualItem(traceList, "analysisTraceDelete-" + traceId)) &&
+                    deleteTrace->isVisible());
+        QVERIFY(!deleteTrace->isEnabled());
+        traceSources.removeItem(trace, false);
+        QVERIFY(traceList->setProperty("sources", QVariant::fromValue(list.get())));
+
+        auto *restoredGrid = levelPanel->findChild<QQuickItem *>("numericMeterGrid");
+        QVERIFY(restoredGrid);
+        QQuickItem *editedCell = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(restoredGrid, "itemAtCell",
+                                               Q_RETURN_ARG(QQuickItem *, editedCell),
+                                               Q_ARG(QPoint, QPoint(1, 1))) && editedCell);
+        clickItem(editedCell);
+        QTRY_COMPARE(propertiesObject().property("meter").toQObject(), meter);
+        auto *chartType = levelPanel->findChild<QQuickItem *>("analysisChartType");
+        QVERIFY(chartType);
+        clickItem(chartType);
+        QTest::keyClick(window, Qt::Key_Home);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(level->typeString(), QString("Spectrum"));
+        QVERIFY(!propertiesObject().isObject());
+        level->setTypeByString("Numeric");
+        QTRY_VERIFY(restoredGrid->isVisible());
+        QTRY_VERIFY(QMetaObject::invokeMethod(restoredGrid, "itemAtCell",
+                                               Q_RETURN_ARG(QQuickItem *, editedCell),
+                                               Q_ARG(QPoint, QPoint(1, 1))) && editedCell);
+        clickItem(editedCell);
+        QTRY_COMPARE(propertiesObject().property("meter").toQObject(), meter);
+        QPointer<MeterTableModel> removedGrid(numeric);
+        QVERIFY(QMetaObject::invokeMethod(charts, "removeChart", Q_ARG(QVariant, thirdId)));
+        QTRY_VERIFY(removedGrid.isNull());
+        QVERIFY(!propertiesObject().isObject());
+
+        FailingAutoSaver failingAutoSaver;
+        context->setContextProperty("autoSaver", &failingAutoSaver);
+        window->close();
+        auto *closeDialog = window->property("dialog").value<QObject *>();
+        QVERIFY(closeDialog);
+        QTRY_VERIFY(closeDialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(closeDialog, "accept"));
+        QTRY_COMPARE(failingAutoSaver.saves, 1);
+        QCOMPARE(failingAutoSaver.stops, 1);
+        QCOMPARE(failingAutoSaver.starts, 1);
+        QVERIFY(window->isVisible());
+        auto *error = window->property("message").value<QObject *>();
+        QVERIFY(error);
+        QTRY_VERIFY(error->property("visible").toBool());
+        QVERIFY(error->property("text").toString().contains("could not be saved"));
+        context->setContextProperty("autoSaver", &autoSaver);
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
     void cleanupTestCase()
     {
+        if (qEnvironmentVariable("OPENFORKMEASURE_RESTART_TEST_PHASE") == "write")
+            return;
+        if (qEnvironmentVariable("OPENFORKMEASURE_RESTART_TEST_PHASE") == "read")
+            QFile::remove(workingfolder::autosaveFilePath());
         Settings settings;
         settings.flush();
         const auto path = workingfolder::settingsFilePath();

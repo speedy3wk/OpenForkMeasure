@@ -137,6 +137,7 @@ private:
     math::Leq::LiveValue liveLeq() const;
 
     Shared::Source m_source;
+    QUuid m_pendingSourceId;
     SourceList *m_sourceList;
     Settings   *m_settings;
     QTimer m_timer;

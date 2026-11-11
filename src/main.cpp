@@ -44,6 +44,7 @@
 #include "src/shared/sourcelist_shared.h"
 #include "src/source/group.h"
 #include "src/chart/variablechart.h"
+#include "src/chart/viewlayout.h"
 #include "src/source/measurement.h"
 
 #include "audio/client.h"
@@ -416,6 +417,7 @@ int main(int argc, char *argv[])
 
     qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
     qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");
+    qmlRegisterType<Chart::ViewLayout>("OpenForkMeasure", 1, 0, "AnalysisViewLayout");
     qmlRegisterUncreatableMetaObject(Filter::staticMetaObject, "Measurement", 1, 0, "FilterFrequency",
                                      "Error: only enums");
     qmlRegisterType<Measurement>("Measurement", 1, 0, "Measurement");

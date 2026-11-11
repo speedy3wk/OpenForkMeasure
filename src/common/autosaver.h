@@ -36,7 +36,8 @@ public:
 
     QUrl fileName() const;
 
-    Q_INVOKABLE void save();
+    Q_INVOKABLE bool save();
+    Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
 
 signals:

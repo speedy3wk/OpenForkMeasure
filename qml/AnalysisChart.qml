@@ -1,0 +1,176 @@
+import QtQuick 2.15
+import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.3
+import "Design" as Design
+
+Item {
+    id: panel
+    objectName: "analysisChart-" + chartId
+    property string chartId: ""
+    property var workspace
+    property var viewSettings: null
+    property bool selectionReady: false
+    readonly property var variableChart: view.variableChart
+
+    function ownsProperties(object) {
+        return view.ownsProperties(object);
+    }
+
+    function saveSelection() {
+        if (selectionReady && viewSettings && variableChart.plot)
+            viewSettings.setValue("selectedSources", JSON.stringify(variableChart.selectedSourceIds()));
+    }
+
+    function persist() {
+        if (!viewSettings || !selectionReady)
+            return false;
+        variableChart.persistPlotSettings();
+        saveSelection();
+        return true;
+    }
+
+    Component.onCompleted: {
+        viewSettings = applicationSettings.getScopedGroup("analysis/charts/" + chartId, panel);
+        if (!viewSettings) {
+            applicationWindow.message.showError(qsTr("Could not create analysis chart settings."));
+            return;
+        }
+        view.settings = viewSettings;
+        Qt.callLater(function() {
+            if (!panel.viewSettings)
+                return;
+            const saved = panel.viewSettings.value("selectedSources", "");
+            if (saved && panel.variableChart.plot) {
+                let ids;
+                try {
+                    ids = JSON.parse(saved);
+                } catch (error) {
+                    applicationWindow.message.showError(qsTr("The saved chart trace selection is invalid."));
+                    return;
+                }
+                if (!Array.isArray(ids) || !panel.variableChart.setSelectedSourceIds(ids)) {
+                    applicationWindow.message.showError(qsTr("The saved chart trace selection is invalid."));
+                    return;
+                }
+            }
+            panel.selectionReady = true;
+            panel.saveSelection();
+        });
+    }
+
+    Chart {
+        id: view
+        anchors.fill: parent
+        type: panel.viewSettings ? panel.viewSettings.value("type", "Spectrum") : "Spectrum"
+        onTypeChanged: {
+            if (panel.viewSettings) {
+                panel.viewSettings.setValue("type", type);
+                if (type === "Numeric")
+                    panel.viewSettings.setValue("selectedSources", "[]");
+            }
+        }
+    }
+
+    Connections {
+        target: panel.variableChart.plot
+        function onSelectedChanged() { panel.saveSelection(); }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: panel.workspace && panel.workspace.dropTarget === panel.chartId
+        z: 5
+        color: "transparent"
+        border.color: Design.Theme.accent
+        border.width: 2
+        Rectangle {
+            readonly property string edge: panel.workspace ? panel.workspace.dropEdge : ""
+            x: edge === "right" ? parent.width / 2 : 0
+            y: edge === "bottom" ? parent.height / 2 : 0
+            width: edge === "left" || edge === "right" ? parent.width / 2 : parent.width
+            height: edge === "top" || edge === "bottom" ? parent.height / 2 : parent.height
+            color: Design.Theme.accent
+            opacity: 0.18
+        }
+    }
+
+    Row {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        z: 10
+        spacing: 0
+
+        Rectangle {
+            width: 34
+            height: 34
+            radius: 5
+            color: dragHandle.containsMouse || dragHandle.pressed ? Design.Theme.raised : Design.Theme.surface
+            border.color: Design.Theme.border
+
+            Design.Label {
+                anchors.centerIn: parent
+                text: "\u2630"
+                color: Design.Theme.secondary
+            }
+            MouseArea {
+                id: dragHandle
+                objectName: "analysisChartDrag-" + panel.chartId
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                Accessible.name: qsTr("Drag chart to rearrange")
+                onPressed: function(mouse) {
+                    const point = mapToItem(panel.workspace, mouse.x, mouse.y);
+                    panel.workspace.beginChartDrag(panel.chartId, point.x, point.y);
+                }
+                onPositionChanged: function(mouse) {
+                    if (pressed) {
+                        const point = mapToItem(panel.workspace, mouse.x, mouse.y);
+                        panel.workspace.updateChartDrag(point.x, point.y);
+                    }
+                }
+                onReleased: function(mouse) {
+                    const point = mapToItem(panel.workspace, mouse.x, mouse.y);
+                    panel.workspace.endChartDrag(point.x, point.y);
+                }
+                onCanceled: panel.workspace.cancelChartDrag()
+                ToolTip.visible: containsMouse && !pressed
+                ToolTip.text: qsTr("Drag to rearrange charts")
+            }
+        }
+
+        Design.ToolButton {
+            id: chartActions
+            objectName: "analysisChartActions-" + panel.chartId
+            width: 34
+            height: 34
+            text: "⋯"
+            font.pixelSize: 17
+            Accessible.name: qsTr("Chart actions")
+            onClicked: chartMenu.open()
+            background: Rectangle {
+                radius: Design.Theme.radius
+                color: chartActions.down || chartActions.hovered ? Design.Theme.raised : Design.Theme.background
+                border.color: chartActions.activeFocus ? Design.Theme.accent : "transparent"
+            }
+            Menu {
+                id: chartMenu
+                y: chartActions.height
+                MenuItem {
+                    text: qsTr("Add chart to the right")
+                    onTriggered: panel.workspace.splitChart(panel.chartId, "right")
+                }
+                MenuItem {
+                    text: qsTr("Add chart below")
+                    onTriggered: panel.workspace.splitChart(panel.chartId, "below")
+                }
+                MenuSeparator {}
+                MenuItem {
+                    text: qsTr("Remove chart")
+                    enabled: panel.workspace.count > 1
+                    onTriggered: panel.workspace.removeChart(panel.chartId)
+                }
+            }
+        }
+    }
+}

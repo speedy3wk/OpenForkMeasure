@@ -40,9 +40,9 @@ Plot::Plot(Settings *settings, QQuickItem *parent) :
     setHeight(parent->height());
 }
 
-void Plot::connectSources(SourceList *sourceList)
+void Plot::connectSources(SourceList *sourceList, bool selectExisting)
 {
-    m_seriesesItem.connectSources(sourceList);
+    m_seriesesItem.connectSources(sourceList, selectExisting);
 }
 void Plot::clear()
 {
@@ -92,6 +92,8 @@ QList<QUuid> Plot::selected() const
 
 void Plot::select(const QUuid &source)
 {
+    if (m_selected.contains(source))
+        return;
     m_selected.push_back(source);
     emit selectedChanged();
 }

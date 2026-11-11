@@ -35,6 +35,7 @@
 #include "generator.h"
 #include "audio/devicemodel.h"
 #include "chart/variablechart.h"
+#include "chart/viewlayout.h"
 #include "common/settings.h"
 #include "common/appearance.h"
 #include "common/autosaver.h"
@@ -480,6 +481,7 @@ void RemoteIdentityTest::initTestCase()
     qmlRegisterType<SourceModel>("SourceModel", 1, 0, "SourceModel");
     qmlRegisterUncreatableType<SourceList>("SourceModel", 1, 0, "SourceList", "Fixture only");
     qmlRegisterType<Chart::VariableChart>("OpenForkMeasure", 1, 0, "VariableChart");
+    qmlRegisterType<Chart::ViewLayout>("OpenForkMeasure", 1, 0, "AnalysisViewLayout");
     qmlRegisterType<audio::DeviceModel>("Audio", 1, 0, "DeviceModel");
     qmlRegisterType<Measurement>("Measurement", 1, 0, "Measurement");
     qmlRegisterUncreatableMetaObject(Filter::staticMetaObject, "Measurement", 1, 0, "FilterFrequency", "Enums only");
@@ -1320,7 +1322,11 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     engine.rootContext()->setContextProperty("applicationAppearance", &appearance);
     QQmlComponent appComponent(&engine, QUrl("qrc:/main.qml"));
     QVERIFY2(appComponent.isReady(), qPrintable(appComponent.errorString()));
-    std::unique_ptr<QObject> app(appComponent.create());
+    // The offscreen software renderer cannot render Metal series from the remote sources.
+    SourceList analysisSources(nullptr, false);
+    QQmlContext appContext(engine.rootContext());
+    appContext.setContextProperty("sourceList", &analysisSources);
+    std::unique_ptr<QObject> app(appComponent.create(&appContext));
     QVERIFY2(app, qPrintable(appComponent.errorString()));
     auto *appWindow = qobject_cast<QQuickWindow *>(app.get());
     QVERIFY(appWindow);

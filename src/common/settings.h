@@ -35,6 +35,11 @@ public:
     Q_INVOKABLE QVariant value(const QString &key, const QVariant &defaultValue = QVariant());
     Q_INVOKABLE Settings *getGroup(const QString &groupName);
     Q_INVOKABLE Settings *getSubGroup(const QString &groupName);
+    Q_INVOKABLE Settings *getScopedGroup(const QString &groupName, QObject *owner);
+
+    QVariantMap groupValues(const QString &groupName) const;
+    bool replaceGroups(const QMap<QString, QVariantMap> &groups);
+    bool setPersistentValue(const QString &key, const QVariant &value);
 
     template <typename C, typename T>
     QVariant reactValue(
@@ -43,13 +48,13 @@ public:
         void (C::* signal)(T),
         const QVariant &defaultValue = QVariant())
     {
-        connect(sender, signal, [t = this, key = key](const T & newvalue) {
-            t->setValue(key, newvalue);
+        connect(sender, signal, this, [this, key](const T &newvalue) {
+            setValue(key, newvalue);
         });
         return value(key, defaultValue);
     }
 
-    void flush();
+    Q_INVOKABLE bool flush();
 
 protected:
     class group_guard
@@ -70,6 +75,7 @@ protected:
     };
 
 private:
+    QString scopedGroup(const QString &groupName) const;
     static QSettings *m_settings;
     QString m_group;
 };

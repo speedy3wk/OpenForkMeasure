@@ -161,6 +161,43 @@ API is shared infrastructure, not permission to hijack generator settings.
   assessments, separate from measurements and audio. No automatic attribution
   or claim that applause, a shout or the PA has been proven responsible.
 
+## Analysis views and traces
+
+Each analysis chart's **⋯** menu adds a chart to its right or below, or removes
+the chart. Drag its handle to another chart: drop in the center to swap them,
+or at an edge to move it into a new split. Splitters resize neighboring charts;
+the canvas scrolls if the layout needs more space. Ctrl+1/2/3 select a quick
+one-, two- or three-chart layout, and Ctrl+4 redistributes split sizes.
+
+The sidebar view selector and **⋯** menu save, update, rename and delete
+analysis view presets. A preset contains only the layout, chart settings and
+trace selections, including numeric meter configuration. It does not change
+sources, audio routing, calibration or Measurements. Changes to a selected
+preset are not written back until **Update Selected View** is chosen. If a
+referenced trace is unavailable, applying the preset leaves the current view
+unchanged and reports the missing reference. The current view and source
+autosave are restored after a normal close and restart, including changes made
+after selecting a preset; those changes do not overwrite the preset.
+
+Use **Select** and the trace **⋯** menu for group-local selection, favorites,
+protection, storing and averaging. Favorites and protection are saved with the
+project or its autosave, not in the source's measurement snapshot; remote
+trace flags cannot be saved locally. Protected traces, or groups containing
+them, cannot be deleted from the trace list. Bulk deletion also refuses live
+and remote measurements. Opening or creating a different project still
+replaces the current source list; save the project separately when needed.
+Stored results are added to their source group.
+
+**Average selected…** creates a live Union source without changing its inputs.
+Vector averaging is coherent; the other options use linear magnitude, dB
+(geometric magnitude), or power (RMS magnitude), with circular phase averaging.
+All inputs must have matching sample rates and frequency axes; vector averaging
+also requires matching impulse time axes. If live inputs later become
+incompatible, the average is disabled and an error is shown. Non-vector
+averages do not provide an impulse response. Peak and crest information cannot
+be reconstructed from the input traces' separate histories and remains
+unavailable for these averages.
+
 ## Calibration in Analysis
 
 The Measurement properties distinguish three independent settings:
@@ -201,7 +238,8 @@ preparation selection and measured location corrections belong in
 
 The generator properties automate the usual system-tuning routines with the
 local pink-noise generator and the selected local Measurement, so test noise
-plays only as long as needed. Every run starts muted, measures the background
+plays only as long as needed. The **Auto Shot** controls are grouped at the
+bottom of the local generator properties. Every run starts muted, measures the background
 noise, then ramps the noise up from 30 dB below the test level at 15 dB/s.
 The persistent generator switch and **Ctrl+G** act as Stop while automation is
 busy; both remain available if the properties panel is scrolled or changed.

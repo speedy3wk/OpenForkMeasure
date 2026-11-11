@@ -164,6 +164,7 @@ Item {
             spacing: 8
 
             DropDown {
+                objectName: "numericMeterRows"
                 width: narrowWidth
                 height: controlHeight
                 model: [1, 2, 3]
@@ -176,6 +177,7 @@ Item {
             }
 
             DropDown {
+                objectName: "numericMeterColumns"
                 width: narrowWidth
                 height: controlHeight
                 model: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]

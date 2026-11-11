@@ -22,6 +22,7 @@
 #include <QFile>
 #include <QtMath>
 #include <QtEndian>
+#include <limits>
 #include "common/wavfile.h"
 
 Stored::Stored(QObject *parent) : Abstract::Source(parent), Meta::Stored()
@@ -53,6 +54,7 @@ Shared::Source Stored::clone() const
 void Stored::build (const Abstract::Source &source)
 {
     source.copyTo(*this);
+    setSampleRate(source.sampleRate());
     emit readyRead();
 }
 
@@ -111,25 +113,29 @@ void Stored::fromJSON(QJsonObject data, const SourceList *) noexcept
 
     auto ftdata         = data["ftdata"].toArray();
     auto impulse        = data["impulse"].toArray();
+    const auto numberOrNaN = [](const QJsonValue &value) {
+        return value.isDouble() ? static_cast<float>(value.toDouble()) :
+                                  std::numeric_limits<float>::quiet_NaN();
+    };
 
     setFrequencyDomainSize(static_cast<unsigned int>(ftdata.count()));
     setTimeDomainSize(     static_cast<unsigned int>(impulse.count()));
 
     for (int i = 0; i < ftdata.count(); i++) {
         auto row = ftdata[i].toArray();
-        if (row.count() > 0) m_ftdata[i].frequency    = static_cast<float>(row[0].toDouble());
-        if (row.count() > 1) m_ftdata[i].module       = static_cast<float>(row[1].toDouble());
-        if (row.count() > 2) m_ftdata[i].magnitude    = static_cast<float>(row[2].toDouble());
-        if (row.count() > 3) m_ftdata[i].phase.polar(   static_cast<float>(row[3].toDouble()));
-        if (row.count() > 4) m_ftdata[i].coherence    = static_cast<float>(row[4].toDouble());
-        if (row.count() > 5) m_ftdata[i].peakSquared  = static_cast<float>(row[5].toDouble());
-        if (row.count() > 6) m_ftdata[i].meanSquared  = static_cast<float>(row[6].toDouble());
+        if (row.count() > 0) m_ftdata[i].frequency    = numberOrNaN(row[0]);
+        if (row.count() > 1) m_ftdata[i].module       = numberOrNaN(row[1]);
+        if (row.count() > 2) m_ftdata[i].magnitude    = numberOrNaN(row[2]);
+        if (row.count() > 3) m_ftdata[i].phase.polar(numberOrNaN(row[3]));
+        if (row.count() > 4) m_ftdata[i].coherence    = numberOrNaN(row[4]);
+        if (row.count() > 5) m_ftdata[i].peakSquared  = numberOrNaN(row[5]);
+        if (row.count() > 6) m_ftdata[i].meanSquared  = numberOrNaN(row[6]);
     }
 
     for (int i = 0; i < impulse.count(); i++) {
         auto row = impulse[i].toArray();
-        m_impulseData[i].time    = static_cast<float>(row[0].toDouble());
-        m_impulseData[i].value   = static_cast<float>(row[1].toDouble());
+        m_impulseData[i].time    = numberOrNaN(row[0]);
+        m_impulseData[i].value   = numberOrNaN(row[1]);
     }
 
     setPolarity(data["polarity"].toBool(false));

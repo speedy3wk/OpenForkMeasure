@@ -85,6 +85,7 @@ public:
     void setAutoName(bool autoName);
 
     const SourceVector &sources() const;
+    static bool validateAverageSources(const QVector<Shared::Source> &sources, Type type, QString *error);
 
 public slots:
     void update() noexcept;

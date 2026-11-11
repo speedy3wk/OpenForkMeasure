@@ -18,6 +18,8 @@
 #include "model/metertablemodel.h"
 #include "sourcelist.h"
 
+#include <QDebug>
+
 MeterTableModel::MeterTableModel(QObject *parent) : QAbstractTableModel(parent),
     m_sourceList(nullptr), m_settings(nullptr)
 {
@@ -104,28 +106,22 @@ void MeterTableModel::setSourceList(SourceList *newSourceList)
     emit sourceListChanged();
 }
 
-int MeterTableModel::rowCount(const QModelIndex &) const
+int MeterTableModel::rowCount(const QModelIndex &parent) const
 {
-    return m_rows;
+    return parent.isValid() ? 0 : m_rows;
 }
 
-int MeterTableModel::columnCount(const QModelIndex &) const
+int MeterTableModel::columnCount(const QModelIndex &parent) const
 {
-    return m_columns;
+    return parent.isValid() ? 0 : m_columns;
 }
 
 QVariant MeterTableModel::data(const QModelIndex &index, int role) const
 {
-    QVariant v;
-
-    switch (role) {
-    case MeterRole:
-        v.setValue(m_data[index.row()][index.column()].get());
-    default:
-        break;
-    }
-
-    return v;
+    if (role != MeterRole || !index.isValid() || index.row() < 0 || index.row() >= m_rows ||
+        index.column() < 0 || index.column() >= m_columns)
+        return {};
+    return QVariant::fromValue(m_data[index.row()][index.column()].get());
 }
 
 QHash<int, QByteArray> MeterTableModel::roleNames() const
@@ -140,10 +136,23 @@ int MeterTableModel::columns() const
 
 void MeterTableModel::setColumns(int newColumns)
 {
+    if (newColumns < 1) {
+        qWarning() << "A numeric meter grid needs at least one column:" << newColumns;
+        return;
+    }
     if (m_columns == newColumns)
         return;
+    const bool inserting = newColumns > m_columns;
+    if (inserting)
+        beginInsertColumns({}, m_columns, newColumns - 1);
+    else
+        beginRemoveColumns({}, newColumns, m_columns - 1);
     m_columns = newColumns;
     resize();
+    if (inserting)
+        endInsertColumns();
+    else
+        endRemoveColumns();
     emit columnsChanged(m_columns);
 }
 
@@ -154,9 +163,22 @@ int MeterTableModel::rows() const
 
 void MeterTableModel::setRows(int newRows)
 {
+    if (newRows < 1) {
+        qWarning() << "A numeric meter grid needs at least one row:" << newRows;
+        return;
+    }
     if (m_rows == newRows)
         return;
+    const bool inserting = newRows > m_rows;
+    if (inserting)
+        beginInsertRows({}, m_rows, newRows - 1);
+    else
+        beginRemoveRows({}, newRows, m_rows - 1);
     m_rows = newRows;
     resize();
+    if (inserting)
+        endInsertRows();
+    else
+        endRemoveRows();
     emit rowsChanged(m_rows);
 }

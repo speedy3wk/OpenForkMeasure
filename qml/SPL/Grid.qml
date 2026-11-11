@@ -27,19 +27,27 @@ Item {
     property alias settings: model.settings
     anchors.fill: parent
 
+    function ownsProperties(object) {
+        return object && object.grid === view;
+    }
+
     TableView{
         id: view
+        objectName: "numericMeterGrid"
         anchors.fill: parent
         columnSpacing: 6
         rowSpacing: 6
         clip: false
         reuseItems: true
 
-        property int cellWidth:  Math.floor(width  / columns)  - columnSpacing
-        property int cellHeight: Math.floor(height / rows)     - rowSpacing
+        property int cellWidth: Math.max(1, Math.floor(width / Math.max(1, columns)) - columnSpacing)
+        property int cellHeight: Math.max(1, Math.floor(height / Math.max(1, rows)) - rowSpacing)
 
         columnWidthProvider : function() {return control.width > 0 ? cellWidth : 1; }
         rowHeightProvider : function() { return control.height > 0 ? cellHeight : 1; }
+        function updateCellLayout() { forceLayout(); }
+        onCellWidthChanged: Qt.callLater(updateCellLayout)
+        onCellHeightChanged: Qt.callLater(updateCellLayout)
 
         model: MeterTableModel {
             id: model
@@ -49,26 +57,24 @@ Item {
         }
         delegate: SPL.Meter {
             gridRef: view
+            gridRow: row
+            gridColumn: column
             dataSource: model.meter
         }
 
         Connections {
-            target: control
-            function onWidthChanged() {
-                view.forceLayout();
-            }
-            function onHeightChanged() {
-                view.forceLayout();
-            }
-        }
-        Connections {
             target: model
-
-            function onRowsChanged() {
-                view.forceLayout();
+            function onRowsAboutToBeRemoved(parent, first, last) {
+                const bar = applicationWindow.properiesbar;
+                const current = bar && bar.currentObject;
+                if (control.ownsProperties(current) && current.row >= first && current.row <= last)
+                    bar.reset();
             }
-            function onColumnsChanged() {
-                view.forceLayout();
+            function onColumnsAboutToBeRemoved(parent, first, last) {
+                const bar = applicationWindow.properiesbar;
+                const current = bar && bar.currentObject;
+                if (control.ownsProperties(current) && current.column >= first && current.column <= last)
+                    bar.reset();
             }
         }
     }

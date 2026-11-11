@@ -17,102 +17,413 @@
  */
 import QtQuick 2.15
 import QtQuick.Controls 2.15
-import QtQuick.Layouts 1.3
+import OpenForkMeasure 1.0
 import "elements" as Elements
+import "Design" as Design
 
 Item {
     id: chartsLayout
-    property int count: applicationSettings.value("layout/charts/count", 1)
+    objectName: "analysisCharts"
+    property alias viewState: viewState
+    readonly property int count: viewState.count
     property bool completed: false
+    property bool rebuilding: false
+    property var chartItems: ({})
+    property var splitItems: ({})
+    property var rootItem: null
+    property string draggedChart: ""
+    property string dropTarget: ""
+    property string dropEdge: ""
+    property bool draggingChart: false
+    property real dragStartX: 0
+    property real dragStartY: 0
+    property real dragX: 0
+    property real dragY: 0
+    readonly property real minimumChartWidth: 220
+    readonly property real minimumChartHeight: 150
+    readonly property real handleSize: 7
 
-    Timer {
-        id: chartSaveTimer
-        interval: 200
-        onTriggered: chartsLayout.saveHeights()
-    }
-
-    Component.onCompleted: completed = true
-    onCountChanged: {
-        if (completed) {
-            updateCount()
+    AnalysisViewLayout {
+        id: viewState
+        objectName: "analysisViewState"
+        settings: applicationSettings
+        sources: sourceList
+        onStructureChanged: if (chartsLayout.completed) chartsLayout.renderLayout()
+        onAboutToReplaceLayout: chartsLayout.discardCharts()
+        onLastErrorChanged: {
+            if (lastError) {
+                const error = lastError;
+                Qt.callLater(function() { applicationWindow.message.showError(error); });
+            }
         }
     }
 
+    Timer {
+        id: sizeTimer
+        interval: 250
+        onTriggered: chartsLayout.saveRatios()
+    }
+
+    Component.onCompleted: {
+        completed = true;
+        renderLayout();
+    }
+
+    function minimumWidthFor(node) {
+        if (node.kind === "chart")
+            return minimumChartWidth;
+        const first = minimumWidthFor(node.first);
+        const second = minimumWidthFor(node.second);
+        return node.orientation === "horizontal" ? first + second + handleSize : Math.max(first, second);
+    }
+
+    function minimumHeightFor(node) {
+        if (node.kind === "chart")
+            return minimumChartHeight;
+        const first = minimumHeightFor(node.first);
+        const second = minimumHeightFor(node.second);
+        return node.orientation === "vertical" ? first + second + handleSize : Math.max(first, second);
+    }
+
+    function leafCount(node) {
+        return node.kind === "chart" ? 1 : leafCount(node.first) + leafCount(node.second);
+    }
+
+    function renderLayout() {
+        rebuilding = true;
+        sizeTimer.stop();
+        const activeIds = viewState.chartIds();
+        const previous = chartItems;
+        const retained = {};
+        for (const id of Object.keys(previous)) {
+            const item = previous[id];
+            item.anchors.fill = undefined;
+            item.parent = parking;
+            if (activeIds.indexOf(id) >= 0) {
+                retained[id] = item;
+            } else {
+                if (item.ownsProperties(applicationWindow.properiesbar.currentObject))
+                    applicationWindow.properiesbar.reset();
+                item.destroy();
+            }
+        }
+        for (const id of Object.keys(splitItems))
+            splitItems[id].ready = false;
+        if (rootItem && rootItem.isAnalysisSplit)
+            rootItem.destroy();
+        chartItems = retained;
+        splitItems = ({});
+        rootItem = createNode(viewState.layout, canvas);
+        if (rootItem)
+            rootItem.anchors.fill = canvas;
+        rebuilding = false;
+    }
+
+    function discardCharts() {
+        sizeTimer.stop();
+        applicationWindow.properiesbar.reset();
+        for (const id of Object.keys(chartItems)) {
+            chartItems[id].anchors.fill = undefined;
+            chartItems[id].parent = parking;
+            chartItems[id].destroy();
+        }
+        chartItems = ({});
+    }
+
+    function createNode(node, parentItem) {
+        if (node.kind === "chart") {
+            let panel = chartItems[node.id];
+            if (!panel) {
+                panel = chartComponent.createObject(parking, {chartId: node.id, workspace: chartsLayout});
+                if (!panel) {
+                    applicationWindow.message.showError(qsTr("Could not create an analysis chart."));
+                    return null;
+                }
+                chartItems[node.id] = panel;
+            }
+            panel.parent = parentItem;
+            return panel;
+        }
+        const split = splitComponent.createObject(parentItem, {
+            splitId: node.id,
+            orientation: node.orientation === "horizontal" ? Qt.Horizontal : Qt.Vertical,
+            currentRatio: node.ratio,
+            nodeData: node
+        });
+        if (!split) {
+            applicationWindow.message.showError(qsTr("Could not create an analysis split."));
+            return null;
+        }
+        splitItems[node.id] = split;
+        split.firstItem = createNode(node.first, split);
+        split.secondItem = createNode(node.second, split);
+        if (!split.firstItem || !split.secondItem)
+            return split;
+        split.firstItem.SplitView.minimumWidth = minimumWidthFor(node.first);
+        split.firstItem.SplitView.minimumHeight = minimumHeightFor(node.first);
+        split.firstItem.SplitView.fillWidth = false;
+        split.firstItem.SplitView.fillHeight = false;
+        split.secondItem.SplitView.minimumWidth = minimumWidthFor(node.second);
+        split.secondItem.SplitView.minimumHeight = minimumHeightFor(node.second);
+        split.secondItem.SplitView.fillWidth = split.orientation === Qt.Horizontal;
+        split.secondItem.SplitView.fillHeight = split.orientation === Qt.Vertical;
+        Qt.callLater(function() { chartsLayout.initializeSplit(split); });
+        return split;
+    }
+
+    // Parent geometry can settle after creation, so reapply the ratio as it changes.
+    function initializeSplit(split) {
+        if (!split || split.resizing || split.userResizePending || !split.firstItem || !split.secondItem)
+            return;
+        const size = split.orientation === Qt.Horizontal ? split.width : split.height;
+        if (size <= handleSize)
+            return;
+        if (split.orientation === Qt.Horizontal)
+            split.firstItem.SplitView.preferredWidth = Math.max(1, (size - handleSize) * split.currentRatio);
+        else
+            split.firstItem.SplitView.preferredHeight = Math.max(1, (size - handleSize) * split.currentRatio);
+        split.ready = true;
+    }
+
+    function recordSplitSize(split) {
+        if (!split.ready || !split.firstItem || !split.secondItem)
+            return;
+        const first = split.orientation === Qt.Horizontal ? split.firstItem.width : split.firstItem.height;
+        const second = split.orientation === Qt.Horizontal ? split.secondItem.width : split.secondItem.height;
+        if (first > 0 && second > 0) {
+            split.currentRatio = first / (first + second);
+            requestSizeSave();
+        }
+    }
+
+    function requestSizeSave() {
+        if (completed && !rebuilding)
+            sizeTimer.restart();
+    }
+
+    function saveRatios() {
+        const ratios = {};
+        for (const id of Object.keys(splitItems)) {
+            const split = splitItems[id];
+            if (!split.ready || !split.firstItem || !split.secondItem)
+                continue;
+            ratios[id] = split.currentRatio;
+            if (split.userResizePending && !split.resizing) {
+                split.userResizePending = false;
+                initializeSplit(split);
+            }
+        }
+        return viewState.setRatios(ratios);
+    }
+
+    function flushLayout() {
+        sizeTimer.stop();
+        return saveRatios();
+    }
+
     function autoHeight() {
-        const panelHeight = Math.max(sv.minimunHeight, chartsLayout.height / count);
-        first.SplitView.preferredHeight = panelHeight;
-        second.SplitView.preferredHeight = panelHeight;
-        third.SplitView.preferredHeight = panelHeight;
-        Qt.callLater(saveHeights);
+        const ratios = {};
+        for (const id of Object.keys(splitItems)) {
+            const split = splitItems[id];
+            const node = split.nodeData;
+            const ratio = leafCount(node.first) / leafCount(node);
+            ratios[id] = ratio;
+            split.userResizePending = split.resizing;
+            split.currentRatio = ratio;
+            initializeSplit(split);
+        }
+        viewState.setRatios(ratios);
     }
 
-    function saveHeights() {
-        if (first.height > 0) applicationSettings.setValue("layout/charts/1/height", first.height);
-        if (second.visible && second.height > 0) applicationSettings.setValue("layout/charts/2/height", second.height);
-        if (third.visible && third.height > 0) applicationSettings.setValue("layout/charts/3/height", third.height);
+    function splitChart(id, direction) {
+        if (saveRatios())
+            viewState.splitChart(id, direction);
     }
 
-    function updateCount() {
-        applicationSettings.setValue("layout/charts/count", count)
-        Qt.callLater(autoHeight)
+    function removeChart(id) {
+        if (saveRatios())
+            viewState.removeChart(id);
     }
 
-    SplitView {
-        id: sv
+    function quickLayout(count) {
+        if (saveRatios())
+            viewState.quickLayout(count);
+    }
+
+    function preparePreset() {
+        sizeTimer.stop();
+        if (!saveRatios())
+            return false;
+        for (const id of Object.keys(chartItems)) {
+            if (!chartItems[id].persist()) {
+                applicationWindow.message.showError(qsTr("The analysis chart is not ready to save."));
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function savePreset(name) {
+        return preparePreset() && viewState.savePreset(name);
+    }
+
+    function updatePreset(id) {
+        return preparePreset() && viewState.updatePreset(id);
+    }
+
+    function beginChartDrag(id, x, y) {
+        draggedChart = id;
+        dragStartX = x;
+        dragStartY = y;
+        dragX = x;
+        dragY = y;
+        draggingChart = false;
+    }
+
+    function updateChartDrag(x, y) {
+        if (!draggedChart)
+            return;
+        dragX = x;
+        dragY = y;
+        if (!draggingChart && Math.hypot(x - dragStartX, y - dragStartY) < 8)
+            return;
+        draggingChart = true;
+        dropTarget = "";
+        dropEdge = "";
+        for (const id of Object.keys(chartItems)) {
+            if (id === draggedChart)
+                continue;
+            const item = chartItems[id];
+            const point = item.mapFromItem(chartsLayout, x, y);
+            if (point.x < 0 || point.y < 0 || point.x >= item.width || point.y >= item.height)
+                continue;
+            const px = point.x / item.width;
+            const py = point.y / item.height;
+            dropTarget = id;
+            if (px > 0.3 && px < 0.7 && py > 0.3 && py < 0.7) {
+                dropEdge = "center";
+            } else {
+                const distances = [px, 1 - px, py, 1 - py];
+                dropEdge = ["left", "right", "top", "bottom"][distances.indexOf(Math.min(...distances))];
+            }
+            break;
+        }
+    }
+
+    function endChartDrag(x, y) {
+        updateChartDrag(x, y);
+        const source = draggedChart;
+        const target = dropTarget;
+        const edge = dropEdge;
+        const moved = draggingChart;
+        cancelChartDrag();
+        if (moved && target && saveRatios())
+            viewState.moveChart(source, target, edge);
+    }
+
+    function cancelChartDrag() {
+        draggedChart = "";
+        dropTarget = "";
+        dropEdge = "";
+        draggingChart = false;
+    }
+
+    Flickable {
+        id: scroll
         anchors.fill: parent
-        orientation: Qt.Vertical
-        readonly property int minimunHeight: 100
+        clip: true
+        contentWidth: Math.max(width, chartsLayout.minimumWidthFor(viewState.layout))
+        contentHeight: Math.max(height, chartsLayout.minimumHeightFor(viewState.layout))
+        interactive: contentWidth > width || contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-         Chart {
-             id: first
-             SplitView.minimumHeight: sv.minimunHeight
-             SplitView.preferredHeight: applicationSettings.value("layout/charts/1/height", sv.minimunHeight)
-             SplitView.fillHeight: chartsLayout.count === 1
-             onHeightChanged: if (chartsLayout.completed) chartSaveTimer.restart()
-             type: applicationSettings.value("layout/charts/1/type", "Spectrum")
-             onTypeChanged: applicationSettings.setValue("layout/charts/1/type", type)
+        Item {
+            id: canvas
+            width: scroll.contentWidth
+            height: scroll.contentHeight
+        }
+    }
 
-             Component.onCompleted: {
-                 settings = applicationSettings.getGroup("layout/charts/1");
-             }
-         }
+    Item {
+        id: parking
+        visible: false
+    }
 
-         Chart {
-             id: second
-             visible: chartsLayout.count > 1
-             SplitView.minimumHeight: sv.minimunHeight
-             SplitView.preferredHeight: applicationSettings.value("layout/charts/2/height", sv.minimunHeight)
-             SplitView.fillHeight: chartsLayout.count === 2
-             onHeightChanged: if (chartsLayout.completed) chartSaveTimer.restart()
-             type: applicationSettings.value("layout/charts/2/type", "Spectrum")
-             onTypeChanged: applicationSettings.setValue("layout/charts/2/type", type)
+    Rectangle {
+        visible: chartsLayout.draggingChart
+        x: Math.max(0, Math.min(chartsLayout.width - width, chartsLayout.dragX + 12))
+        y: Math.max(0, Math.min(chartsLayout.height - height, chartsLayout.dragY + 12))
+        z: 100
+        width: dragLabel.implicitWidth + 24
+        height: 32
+        radius: 5
+        color: Design.Theme.raised
+        border.color: Design.Theme.accent
+        Design.Label {
+            id: dragLabel
+            anchors.centerIn: parent
+            text: qsTr("Move chart")
+        }
+    }
 
-             Component.onCompleted: {
-                 settings = applicationSettings.getGroup("layout/charts/2");
-             }
-         }
+    Component {
+        id: chartComponent
+        AnalysisChart {}
+    }
 
-         Chart {
-             id: third
-             visible: chartsLayout.count > 2
-             SplitView.minimumHeight: sv.minimunHeight
-             SplitView.preferredHeight: applicationSettings.value("layout/charts/3/height", sv.minimunHeight)
-             SplitView.fillHeight: chartsLayout.count === 3
-             onHeightChanged: if (chartsLayout.completed) chartSaveTimer.restart()
-             type: applicationSettings.value("layout/charts/3/type", "Spectrum")
-             onTypeChanged: applicationSettings.setValue("layout/charts/3/type", type)
-
-             Component.onCompleted: {
-                 settings = applicationSettings.getGroup("layout/charts/3");
-             }
-         }
-
-         handle: Elements.ResizeHandle {
-             TapHandler {
-                 acceptedButtons: Qt.LeftButton
-                 onDoubleTapped: chartsLayout.autoHeight()
-             }
-         }
-     }
-
+    Component {
+        id: splitComponent
+        SplitView {
+            id: split
+            objectName: "analysisSplit-" + splitId
+            readonly property bool isAnalysisSplit: true
+            property string splitId: ""
+            property real currentRatio: 0.5
+            property var nodeData
+            property var firstItem: null
+            property var secondItem: null
+            property bool ready: false
+            // The final layout update can arrive after the handle is released.
+            property bool userResizePending: false
+            onWidthChanged: {
+                if (orientation === Qt.Horizontal) chartsLayout.initializeSplit(split);
+            }
+            onHeightChanged: {
+                if (orientation === Qt.Vertical) chartsLayout.initializeSplit(split);
+            }
+            onResizingChanged: {
+                if (resizing)
+                    userResizePending = true;
+                else if (userResizePending)
+                    chartsLayout.recordSplitSize(split);
+            }
+            Connections {
+                target: split.firstItem
+                function onWidthChanged() {
+                    if (split.userResizePending && split.orientation === Qt.Horizontal)
+                        chartsLayout.recordSplitSize(split);
+                }
+                function onHeightChanged() {
+                    if (split.userResizePending && split.orientation === Qt.Vertical)
+                        chartsLayout.recordSplitSize(split);
+                }
+            }
+            Connections {
+                target: split.secondItem
+                function onWidthChanged() {
+                    if (split.userResizePending && split.orientation === Qt.Horizontal)
+                        chartsLayout.recordSplitSize(split);
+                }
+                function onHeightChanged() {
+                    if (split.userResizePending && split.orientation === Qt.Vertical)
+                        chartsLayout.recordSplitSize(split);
+                }
+            }
+            handle: Elements.ResizeHandle {
+                vertical: split.orientation === Qt.Horizontal
+            }
+        }
+    }
 }

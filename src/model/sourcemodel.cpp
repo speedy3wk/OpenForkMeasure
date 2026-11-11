@@ -142,7 +142,7 @@ void SourceModel::setList(SourceList *list)
             endRemoveRows();
         });
         connect(m_list, &SourceList::preItemMoved, this, [ = ](int from, int to) {
-            beginMoveRows(QModelIndex(), from, from, QModelIndex(), to);
+            beginMoveRows(QModelIndex(), from, from, QModelIndex(), to > from ? to + 1 : to);
         });
         connect(m_list, &SourceList::postItemMoved, this, [ = ]() {
             endMoveRows();

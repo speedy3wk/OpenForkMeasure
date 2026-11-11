@@ -31,7 +31,44 @@ import "Design" as Design
 
 ListView {
     id: sideList
+    objectName: "analysisTraceList"
     property var sources : null;
+    property bool selectionMode: false
+    property var selectedTraceIds: []
+    property int metadataRevision: 0
+
+    function selectTrace(id, selected) {
+        const key = String(id);
+        const without = selectedTraceIds.filter(function(value) { return value !== key; });
+        selectedTraceIds = selected ? without.concat([key]) : without;
+    }
+
+    function selectAllTraces(favoritesOnly) {
+        const ids = [];
+        for (let i = 0; sources && i < sources.count; ++i) {
+            const source = sources.get(i);
+            if (source && source.data && (!favoritesOnly || sources.traceFavorite(source.uuid)))
+                ids.push(String(source.uuid));
+        }
+        selectedTraceIds = ids;
+    }
+
+    function pruneSelection() {
+        const available = [];
+        for (let i = 0; sources && i < sources.count; ++i) {
+            const source = sources.get(i);
+            if (source && source.data)
+                available.push(String(source.uuid));
+        }
+        selectedTraceIds = selectedTraceIds.filter(function(id) { return available.indexOf(id) >= 0; });
+    }
+
+    onSourcesChanged: selectedTraceIds = []
+    Connections {
+        target: sideList.sources
+        function onPostItemRemoved() { sideList.pruneSelection(); }
+        function onTraceMetadataChanged() { ++sideList.metadataRevision; }
+    }
 
     Component {
         id: measurementDelegate
@@ -120,9 +157,24 @@ ListView {
 
         MouseArea {
             id: dragArea
+            objectName: source ? "analysisTrace-" + String(source.uuid).replace(/[{}]/g, "") : ""
             property bool held: false
             property int swipeStart: 0
             property var source: model.source
+            readonly property bool protectedTrace: sideList.metadataRevision >= 0 && sources &&
+                                                       source && sources.traceProtected(source.uuid)
+            readonly property bool favoriteTrace: sideList.metadataRevision >= 0 && sources &&
+                                                      source && sources.traceFavorite(source.uuid)
+
+            function removeSource() {
+                if (!source || !sources.canRemoveTrace(source.uuid)) {
+                    applicationWindow.message.showError(qsTr("This trace or a trace in its group is protected."));
+                    return;
+                }
+                if (applicationWindow.properiesbar.currentObject === source)
+                    applicationWindow.properiesbar.reset();
+                sources.removeItem(source.uuid);
+            }
 
             acceptedButtons: Qt.LeftButton | Qt.RightButton
 
@@ -134,12 +186,16 @@ ListView {
             height: content.height
             clip: true
 
-            drag.target:    dragArea.held ? content : undefined
+            drag.target:    dragArea.held && !sideList.selectionMode ? content : undefined
             drag.axis:      Drag.YAxis
             cursorShape:    Qt.PointingHandCursor
             hoverEnabled: true
-            onPressAndHold: dragArea.held = true;
+            onPressAndHold: if (!sideList.selectionMode) dragArea.held = true;
             onReleased: {
+                if (sideList.selectionMode) {
+                    content.opacity = 1;
+                    return;
+                }
                 //onClick open properties
                 if (
                         loaded.status == Loader.Ready &&
@@ -157,10 +213,8 @@ ListView {
 
                 //swipe delete:
                 if ((swipeStart - mouseX) / content.width >= 1) {
-                    if (applicationWindow && applicationWindow.properiesbar.currentObject === dragArea.source) {
-                        applicationWindow.properiesbar.reset();
-                    }
-                    sources.removeItem(dragArea.source.data.uuid);
+                    dragArea.removeSource();
+                    content.opacity = 1;
                 } else if ((swipeStart - mouseX) / content.width <= -0.5) {
                     content.opacity = 0;
                     content.height = 0;
@@ -195,7 +249,7 @@ ListView {
             }
 
             onPositionChanged: {
-                if (pressed) {
+                if (pressed && !sideList.selectionMode) {
                     let opacity = 1 - Math.abs(mouseX - swipeStart) / content.width;
                     if (opacity > 0.6) opacity = 1.0;
                     content.opacity = opacity;
@@ -214,6 +268,7 @@ ListView {
                 Loader {
                     id: loaded
                     anchors.left: parent.left
+                    anchors.leftMargin: sideList.selectionMode ? 30 : 0
                     anchors.right: parent.right
                     property var modelData: dragArea.source
                     property bool modelHighlight: index == sideList.currentIndex
@@ -236,6 +291,28 @@ ListView {
                                 default: console.log("unknow model " + model.name);return ;
                             }
                         }
+                }
+
+                MouseArea {
+                    anchors.fill: loaded
+                    z: 2
+                    visible: sideList.selectionMode
+                    onClicked: sideList.selectTrace(dragArea.source.uuid,
+                        sideList.selectedTraceIds.indexOf(String(dragArea.source.uuid)) < 0)
+                }
+
+                CheckBox {
+                    objectName: dragArea.source
+                                ? "analysisTraceSelect-" + String(dragArea.source.uuid).replace(/[{}]/g, "") : ""
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 30
+                    z: 4
+                    visible: sideList.selectionMode
+                    checked: sideList.selectedTraceIds.indexOf(String(dragArea.source.uuid)) >= 0
+                    Accessible.name: qsTr("Select trace %1").arg(
+                        dragArea.source && dragArea.source.data ? dragArea.source.data.name : "")
+                    onClicked: sideList.selectTrace(dragArea.source.uuid, checked)
                 }
 
                 states: State {
@@ -261,7 +338,8 @@ ListView {
                     padding: 0
                     z: 3
                     font.pixelSize: 16
-                    visible: (dragArea.source && dragArea.source.data ? dragArea.source.data.cloneable : false)
+                    visible: !sideList.selectionMode &&
+                             (dragArea.source && dragArea.source.data ? dragArea.source.data.cloneable : false)
                     onClicked: {
                         sources.cloneItem(dragArea.source);
                     }
@@ -288,6 +366,8 @@ ListView {
 
                 Design.Button {
                     id: deleteButton
+                    objectName: dragArea.source
+                                ? "analysisTraceDelete-" + String(dragArea.source.uuid).replace(/[{}]/g, "") : ""
                     font.family: "Osm"
                     text: "\ue801"
                     anchors.right: parent.right
@@ -299,17 +379,20 @@ ListView {
                     padding: 0
                     z: 3
                     font.pixelSize: 16
+                    visible: !sideList.selectionMode
+                    enabled: !dragArea.protectedTrace
                     onClicked: {
+                        if (!sources.canRemoveTrace(dragArea.source.uuid)) {
+                            applicationWindow.message.showError(qsTr("This trace or a trace in its group is protected."));
+                            return;
+                        }
                         applicationWindow.dialog.accepted.connect(deleteModel);
                         applicationWindow.dialog.rejected.connect(freeDialog);
                         applicationWindow.dialog.title = "Delete " + dragArea.source.data.name + "?";
                         applicationWindow.dialog.open();
                     }
                     function deleteModel() {
-                        if (applicationWindow.properiesbar.currentObject === dragArea.source) {
-                            applicationWindow.properiesbar.reset();
-                        }
-                        sources.removeItem(dragArea.source.data.uuid);
+                        dragArea.removeSource();
                         freeDialog();
                     }
                     function freeDialog() {
@@ -326,8 +409,33 @@ ListView {
                     }
                 }
 
+                Row {
+                    anchors.right: cloneButton.left
+                    anchors.rightMargin: 3
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 3
+                    spacing: 3
+                    visible: !sideList.selectionMode
+                    Design.Label {
+                        visible: dragArea.favoriteTrace
+                        font.family: "Osm"
+                        font.pixelSize: 11
+                        text: "\uf005"
+                        color: Design.Theme.accent
+                        Accessible.name: qsTr("Favorite trace")
+                    }
+                    Design.Label {
+                        visible: dragArea.protectedTrace
+                        font.family: "Osm"
+                        font.pixelSize: 11
+                        text: "\uf023"
+                        color: Design.Theme.secondary
+                        Accessible.name: qsTr("Protected trace")
+                    }
+                }
+
                 ToolTip {
-                    text: "delete source"
+                    text: dragArea.protectedTrace ? qsTr("Protected trace") : qsTr("Delete source")
                     visible: deleteButton.hovered
                     y: bottomPadding - deleteButton.height
                     x: content.width - rightPadding - availableWidth - leftMargin - rightMargin
@@ -353,9 +461,8 @@ ListView {
                 }
                 onDropped: {
                     if (dragArea.source.objectName === "Group") {
-                        sources.moveToGroup(
-                                drag.source.source.uuid,
-                                   dragArea.source.uuid)
+                        if (!sources.moveToGroup(drag.source.source.uuid, dragArea.source.uuid))
+                            applicationWindow.message.showError(sources.traceError);
                     }
                 }
             }

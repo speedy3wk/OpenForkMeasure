@@ -26,6 +26,8 @@ Rectangle {
     id: control
     property MeterPlot dataSource
     property var gridRef
+    property int gridRow
+    property int gridColumn
     border.width: 1
     border.color: applicationAppearance.darkMode ? "#34363D" : "#D9DCE2"
     color: applicationAppearance.darkMode ? "#1B1C20" : "#F5F6F8"
@@ -115,7 +117,7 @@ Rectangle {
     Root.PropertiesOpener {
        propertiesQml: "qrc:/SPL/MeterProperties.qml"
        cursorShape: Qt.PointingHandCursor
-       pushObject: {"meter": control.dataSource, "grid": gridRef}
+       pushObject: {"meter": control.dataSource, "grid": gridRef, "row": gridRow, "column": gridColumn}
        onClicked: {
            open();
        }

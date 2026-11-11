@@ -21,6 +21,7 @@
 
 #include <QQmlEngine>
 #include <QList>
+#include <QSet>
 
 #include "chart/plotpadding.h"
 #include "chart/seriesitem.h"
@@ -36,16 +37,16 @@ class SeriesesItem : public QQuickItem
 public:
     SeriesesItem(QQuickItem *parent = nullptr, Plot *plot = nullptr);
     ~SeriesesItem();
-    void connectSources(SourceList *sourceList);
+    void connectSources(SourceList *sourceList, bool selectExisting = true);
 
     template<typename GroupType>
-    SeriesesItem *constructFromGroup(const std::shared_ptr<GroupType> &group);
+    SeriesesItem *constructFromGroup(const std::shared_ptr<GroupType> &group, bool selectExisting);
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
 
     void disconnectFromParent();
     void clear();
 
-    bool appendDataSource(const Shared::Source &source);
+    bool appendDataSource(const Shared::Source &source, bool select = true);
     void removeDataSource(const Shared::Source &source);
     void setSourceZIndex(const QUuid &source, int index);
     void setHighlighted(const QUuid &source);
@@ -63,13 +64,15 @@ public slots:
 signals:
 
 private:
+    SeriesesItem *rootSeriesesItem();
     void applyWidthForSeries(QQuickItem *s);
     void applyHeightForSeries(QQuickItem *s);
 
     QList<SeriesItem *> m_serieses;
+    QSet<QUuid> m_pendingRemovals;
     Plot *m_plot = nullptr;
     bool m_selectAppended = false;
-    SourceList *m_sources;
+    SourceList *m_sources = nullptr;
     QUuid   m_groupUuid;
 };
 

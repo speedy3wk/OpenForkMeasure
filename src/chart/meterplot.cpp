@@ -19,6 +19,7 @@
 #include "sourcelist.h"
 #include "measurement.h"//TODO: meta::measurement
 #include "remote/items/measurementitem.h"
+#include <QDebug>
 #include <QMetaProperty>
 
 namespace Chart {
@@ -73,7 +74,14 @@ QUuid MeterPlot::source() const
 
 void MeterPlot::setSource(QUuid sourceId)
 {
+    if (!m_sourceList && !sourceId.isNull()) {
+        m_pendingSourceId = sourceId;
+        return;
+    }
+    m_pendingSourceId = {};
     auto source = m_sourceList ? m_sourceList->getByUUid(sourceId) : Shared::Source{};
+    if (m_sourceList && !sourceId.isNull() && !source)
+        qWarning() << "Numeric meter source is unavailable:" << sourceId;
     if (m_source != source) {
         if (m_source)
             disconnect(m_source.get(), nullptr, this, nullptr);
@@ -380,7 +388,9 @@ void MeterPlot::setSourceList(SourceList *sourceList)
     m_sourceList = sourceList;
     emit sourceListChanged();
 
-    if (sourceList && source().isNull()) {
+    if (sourceList && !m_pendingSourceId.isNull()) {
+        setSource(m_pendingSourceId);
+    } else if (sourceList && source().isNull()) {
         setSource(sourceList->firstSource());
     }
 }

@@ -21,6 +21,7 @@
 #include <QJsonArray>
 #include <QFile>
 #include <QFileInfo>
+#include <QSet>
 
 #include "common/wavfile.h"
 #include "filtersource.h"
@@ -33,6 +34,31 @@
 #include "standardline.h"
 #include "remote/items/groupitem.h"
 #include "union.h"
+
+namespace {
+
+bool locallyStorable(const Shared::Source &source)
+{
+    return std::dynamic_pointer_cast<Measurement>(source) ||
+           std::dynamic_pointer_cast<Union>(source) ||
+           std::dynamic_pointer_cast<FilterSource>(source) ||
+           std::dynamic_pointer_cast<Windowing>(source);
+}
+
+bool safeForBulkRemoval(const Shared::Source &source)
+{
+    if (std::dynamic_pointer_cast<Measurement>(source) ||
+        (source && source->objectName().startsWith("Remote")))
+        return false;
+    if (auto group = std::dynamic_pointer_cast<Source::Group>(source)) {
+        for (const auto &child : group->sourceList()->items())
+            if (!safeForBulkRemoval(child))
+                return false;
+    }
+    return bool(source);
+}
+
+}
 
 SourceList::SourceList(QObject *parent, bool appendMeasurement) :
     QObject(parent),
@@ -69,6 +95,7 @@ void SourceList::appendItemsFrom(const SourceList *list, QUuid filter, bool unro
                 appendItemsFrom(remoteGroup->sourceList(), filter, unrollGroups);
             } else {
                 appendItem(item);
+                setTraceFlags(item.uuid(), list->traceFlags(item.uuid()));
             }
         }
     }
@@ -76,12 +103,34 @@ void SourceList::appendItemsFrom(const SourceList *list, QUuid filter, bool unro
     connect(list, &SourceList::preItemRemoved, this, [ this ](auto uuid) {
         removeItem(uuid, false);
     });
-    connect(list, &SourceList::postItemAppended, this, [ this ](auto item) {
+    connect(list, &SourceList::postItemAppended, this, [this, list](auto item) {
         appendItem(item, false);
+        if (item)
+            setTraceFlags(item.uuid(), list->traceFlags(item.uuid()));
+    });
+    connect(list, &SourceList::traceMetadataChanged, this, [this, list](QUuid id) {
+        if (getIndexByUUid(id) >= 0)
+            setTraceFlags(id, list->traceFlags(id));
     });
     if (!unrollGroups) {
-        connect(list, &SourceList::preItemMoved, this, [ this ](int from, int to) {
-            move(from, to);
+        connect(list, &SourceList::preItemMoved, this, [this, list](int from, int to) {
+            const auto moving = list->get(from);
+            const int current = moving ? getIndexByUUid(moving.uuid()) : -1;
+            if (current < 0)
+                return;
+            int destination = count() - 1;
+            for (int i = to + (from < to ? 1 : 0); i < list->count(); ++i) {
+                if (i == from)
+                    continue;
+                const auto following = list->get(i);
+                const int index = following ? getIndexByUUid(following.uuid()) : -1;
+                if (index >= 0) {
+                    destination = index - (current < index ? 1 : 0);
+                    break;
+                }
+            }
+            if (current != destination)
+                move(current, destination);
         });
     }
 }
@@ -195,18 +244,26 @@ QUuid SourceList::getUUid(int i) const noexcept
 
 void SourceList::clean() noexcept
 {
-    auto guard = lock();
-    m_selected = -1;
-    m_checked.clear();
-    emit selectedChanged();
-    while (m_items.size() > 0) {
-        auto item = get_ref(0);
-        emit preItemRemoved(item.uuid());
-        m_items.removeAt(0);
-        emit postItemRemoved();
-        item->destroy();
+    const bool hadItems = !m_items.isEmpty();
+    {
+        auto guard = lock();
+        m_selected = -1;
+        m_checked.clear();
+        emit selectedChanged();
+        while (m_items.size() > 0) {
+            auto item = get_ref(0);
+            emit preItemRemoved(item.uuid());
+            m_items.removeAt(0);
+            emit postItemRemoved();
+            if (item)
+                item->destroy();
+        }
+        std::lock_guard traceGuard(m_traceMutex);
+        m_traceFlags.clear();
+        m_colorIndex = 3;
     }
-    m_colorIndex = 3;
+    if (hadItems)
+        emit countChanged();
 }
 void SourceList::reset() noexcept
 {
@@ -216,42 +273,303 @@ void SourceList::reset() noexcept
 }
 bool SourceList::move(int from, int to) noexcept
 {
+    if (from < 0 || from >= m_items.size() || to < 0 || to >= m_items.size()) {
+        qWarning() << "Cannot move a source outside the list:" << from << to;
+        return false;
+    }
     if (from == to)
         return false;
 
-    if (from < to) {
-        return move(to, from);
-    }
-
+    const int oldSelected = m_selected;
+    int nextSelected = oldSelected;
+    if (oldSelected == from)
+        nextSelected = to;
+    else if (from < to && oldSelected > from && oldSelected <= to)
+        --nextSelected;
+    else if (from > to && oldSelected >= to && oldSelected < from)
+        ++nextSelected;
     emit preItemMoved(from, to);
-    if (m_items.size() > from) {
-        Shared::Source item = m_items.takeAt(from);
-        m_items.insert((to > from ? to - 1 : to), item);
-    } else {
-        qWarning() << "move element from out the bounds";
-    }
+    m_items.move(from, to);
     emit postItemMoved();
+    if (m_selected != nextSelected || oldSelected != nextSelected) {
+        m_selected = nextSelected;
+        emit selectedChanged();
+    }
 
     return true;
 }
 
-void SourceList::moveToGroup(QUuid targetId, QUuid groupId) noexcept
+bool SourceList::moveToGroup(QUuid targetId, QUuid groupId)
 {
     Shared::Source sharedTarget = getByUUid(targetId);
     Shared::Source sharedGroup  = getByUUid(groupId);
 
-    if (sharedTarget && sharedTarget != sharedGroup) {
-        if (auto targetGroup = std::dynamic_pointer_cast<Source::Group>(sharedTarget)) {
-            if (targetGroup->sourceList()->getByUUid(groupId)) {
-                qDebug() << "loop prevented";
-                return;
-            }
-        }
-        if (auto group = std::dynamic_pointer_cast<Source::Group>(sharedGroup)) {
-            removeItem(sharedTarget, false);
-            group->add(sharedTarget);
+    if (sharedTarget && sharedTarget != sharedGroup)
+        if (auto group = std::dynamic_pointer_cast<Source::Group>(sharedGroup))
+            return moveItemTo(targetId, group->sourceList());
+    clearTraceError();
+    return failTrace(tr("The source or destination group is unavailable."));
+}
+
+bool SourceList::moveItemTo(QUuid id, SourceList *destination)
+{
+    clearTraceError();
+    const int index = getIndexByUUid(id);
+    if (index < 0 || !destination || destination == this)
+        return failTrace(tr("The source or destination group is unavailable."));
+    const auto item = get(index);
+    if (!item)
+        return failTrace(tr("The source is unavailable."));
+    if (auto group = std::dynamic_pointer_cast<Source::Group>(item))
+        if (group->sourceList()->containsList(destination))
+            return failTrace(tr("A group cannot be moved into itself."));
+    const auto existing = destination->getByUUid(id);
+    if (existing && existing != item)
+        return failTrace(tr("The destination already contains this source."));
+    const auto flags = traceFlags(id);
+    removeItem(item, false);
+    destination->appendItem(item);
+    destination->setTraceFlags(id, flags);
+    return true;
+}
+
+bool SourceList::containsList(const SourceList *list) const
+{
+    if (this == list)
+        return true;
+    for (const auto &item : m_items) {
+        if (auto group = std::dynamic_pointer_cast<Source::Group>(item)) {
+            if (group->sourceList()->containsList(list))
+                return true;
+        } else if (auto group = std::dynamic_pointer_cast<remote::GroupItem>(item)) {
+            if (group->sourceList()->containsList(list))
+                return true;
+        } else if (auto equalizer = std::dynamic_pointer_cast<Source::Equalizer>(item)) {
+            if (equalizer->sourceList()->containsList(list))
+                return true;
         }
     }
+    return false;
+}
+
+QString SourceList::traceError() const
+{
+    return m_traceError;
+}
+
+bool SourceList::failTrace(const QString &message)
+{
+    qWarning().noquote() << "Analysis traces:" << message;
+    if (m_traceError != message) {
+        m_traceError = message;
+        emit traceErrorChanged();
+    }
+    return false;
+}
+
+void SourceList::clearTraceError()
+{
+    if (!m_traceError.isEmpty()) {
+        m_traceError.clear();
+        emit traceErrorChanged();
+    }
+}
+
+unsigned SourceList::traceFlags(QUuid id) const
+{
+    std::lock_guard guard(m_traceMutex);
+    return m_traceFlags.value(id);
+}
+
+void SourceList::setTraceFlags(QUuid id, unsigned flags)
+{
+    {
+        std::lock_guard guard(m_traceMutex);
+        if (m_traceFlags.value(id) == flags)
+            return;
+        if (flags)
+            m_traceFlags.insert(id, flags);
+        else
+            m_traceFlags.remove(id);
+    }
+    emit traceMetadataChanged(id);
+}
+
+bool SourceList::traceProtected(QUuid id) const
+{
+    return traceFlags(id) & ProtectedTrace;
+}
+
+bool SourceList::traceFavorite(QUuid id) const
+{
+    return traceFlags(id) & FavoriteTrace;
+}
+
+bool SourceList::containsProtectedTrace() const
+{
+    for (const auto &item : m_items)
+        if (item && !canRemoveTrace(item.uuid()))
+            return true;
+    return false;
+}
+
+bool SourceList::canRemoveTrace(QUuid id) const
+{
+    const int index = getIndexByUUid(id);
+    if (index < 0 || traceProtected(id))
+        return false;
+    const auto item = get(index);
+    if (auto group = std::dynamic_pointer_cast<Source::Group>(item))
+        return !group->sourceList()->containsProtectedTrace();
+    if (auto group = std::dynamic_pointer_cast<remote::GroupItem>(item))
+        return !group->sourceList()->containsProtectedTrace();
+    if (auto equalizer = std::dynamic_pointer_cast<Source::Equalizer>(item))
+        return !equalizer->sourceList()->containsProtectedTrace();
+    return bool(item);
+}
+
+bool SourceList::selectedAnalysisTraces(const QStringList &ids, QVector<Shared::Source> &selected)
+{
+    if (ids.isEmpty())
+        return failTrace(tr("Select at least one trace."));
+    QSet<QUuid> seen;
+    for (const auto &value : ids) {
+        const QUuid id(value);
+        const int index = getIndexByUUid(id);
+        if (id.isNull() || index < 0 || seen.contains(id) || !get(index))
+            return failTrace(tr("A selected trace is no longer available."));
+        seen.insert(id);
+        selected.append(get(index));
+    }
+    return true;
+}
+
+bool SourceList::setAnalysisTraceFlag(const QStringList &ids, unsigned flag, bool enabled)
+{
+    clearTraceError();
+    QVector<Shared::Source> selected;
+    if (!selectedAnalysisTraces(ids, selected))
+        return false;
+    if (qobject_cast<remote::GroupItem *>(parent()))
+        return failTrace(tr("Remote trace flags cannot be saved in the local project."));
+    for (const auto &item : selected)
+        if (item->objectName().startsWith("Remote"))
+            return failTrace(tr("Remote trace flags cannot be saved in the local project."));
+    for (const auto &item : selected) {
+        const auto flags = traceFlags(item.uuid());
+        setTraceFlags(item.uuid(), enabled ? flags | flag : flags & ~flag);
+    }
+    return true;
+}
+
+bool SourceList::setTraceProtected(const QStringList &ids, bool enabled)
+{
+    return setAnalysisTraceFlag(ids, ProtectedTrace, enabled);
+}
+
+bool SourceList::setTraceFavorite(const QStringList &ids, bool enabled)
+{
+    return setAnalysisTraceFlag(ids, FavoriteTrace, enabled);
+}
+
+bool SourceList::removeAnalysisTraces(const QStringList &ids)
+{
+    clearTraceError();
+    QVector<Shared::Source> selected;
+    if (!selectedAnalysisTraces(ids, selected))
+        return false;
+    for (const auto &item : selected) {
+        if (!canRemoveTrace(item.uuid()))
+            return failTrace(tr("A selected trace or a trace in its group is protected."));
+        if (!safeForBulkRemoval(item))
+            return failTrace(tr("Live and remote measurements cannot be deleted with a bulk action."));
+    }
+    for (const auto &item : selected)
+        removeItem(item);
+    return true;
+}
+
+SourceList *SourceList::originFor(QUuid id)
+{
+    if (getIndexByUUid(id) >= 0)
+        return this;
+    for (const auto &item : m_items) {
+        if (auto group = std::dynamic_pointer_cast<Source::Group>(item)) {
+            if (auto *origin = group->sourceList()->originFor(id))
+                return origin;
+        } else if (auto equalizer = std::dynamic_pointer_cast<Source::Equalizer>(item)) {
+            if (equalizer->sourceList()->getIndexByUUid(id) >= 0)
+                return this;
+        }
+    }
+    return nullptr;
+}
+
+bool SourceList::storeInOrigin(const Shared::Source &item)
+{
+    clearTraceError();
+    if (!item || !locallyStorable(item))
+        return failTrace(tr("This source cannot be stored as a local trace."));
+    auto *origin = originFor(item.uuid());
+    if (!origin)
+        return failTrace(tr("The source's analysis group is no longer available."));
+    const auto stored = item->store();
+    if (!stored)
+        return failTrace(tr("The source could not be stored."));
+    stored->setActive(true);
+    origin->appendItem(stored, true);
+    return true;
+}
+
+bool SourceList::storeAnalysisTraces(const QStringList &ids)
+{
+    clearTraceError();
+    QVector<Shared::Source> selected;
+    if (!selectedAnalysisTraces(ids, selected))
+        return false;
+    if (qobject_cast<Source::Equalizer *>(parent()) || qobject_cast<remote::GroupItem *>(parent()))
+        return failTrace(tr("Store these sources individually from their properties."));
+    for (const auto &item : selected)
+        if (!locallyStorable(item))
+            return failTrace(tr("A selected source cannot be stored as a local trace."));
+    QVector<Shared::Source> stored;
+    for (const auto &item : selected) {
+        auto copy = item->store();
+        if (!copy)
+            return failTrace(tr("A selected source could not be stored."));
+        stored.append(copy);
+    }
+    for (const auto &copy : stored) {
+        copy->setActive(true);
+        appendItem(copy, true);
+    }
+    return true;
+}
+
+bool SourceList::averageAnalysisTraces(const QStringList &ids, int type)
+{
+    clearTraceError();
+    QVector<Shared::Source> selected;
+    if (!selectedAnalysisTraces(ids, selected))
+        return false;
+    if (qobject_cast<Source::Equalizer *>(parent()) || qobject_cast<remote::GroupItem *>(parent()))
+        return failTrace(tr("An average can only be added to a local analysis group."));
+    if (type < Union::Vector || type > Union::Power)
+        return failTrace(tr("Choose a valid averaging method."));
+    QString error;
+    const auto averageType = static_cast<Union::Type>(type);
+    if (!Union::validateAverageSources(selected, averageType, &error))
+        return failTrace(error);
+    auto average = std::make_shared<Union>();
+    average->setCount(selected.size());
+    average->setType(averageType);
+    average->setOperation(Union::Avg);
+    for (int i = 0; i < selected.size(); ++i)
+        if (!average->setSource(i, selected.at(i)))
+            return failTrace(tr("The average could not connect a selected source."));
+    average->setActive(true);
+    appendItem(Shared::Source(average), true);
+    return true;
 }
 
 int SourceList::indexOf(const Shared::Source &item) const noexcept
@@ -283,6 +601,10 @@ QJsonArray SourceList::toJSON() const noexcept
         QJsonObject itemJson;
         itemJson["type"] = item->objectName();
         itemJson["data"] = item->toJSON();
+        const auto flags = traceFlags(item.uuid());
+        if (flags)
+            itemJson["analysis"] = QJsonObject{{"protected", bool(flags & ProtectedTrace)},
+                                               {"favorite", bool(flags & FavoriteTrace)}};
         data.append(itemJson);
     }
     return data;
@@ -310,6 +632,7 @@ void SourceList::fromJSON(const QJsonArray &list, const SourceList *topList) noe
         if (typeMap.find(object["type"].toString()) == typeMap.end())
             continue;
 
+        const int previousCount = count();
         switch (typeMap.at(object["type"].toString())) {
         case MeasurementType:
             loadObject<Measurement>(object["data"].toObject(), topList);
@@ -342,6 +665,27 @@ void SourceList::fromJSON(const QJsonArray &list, const SourceList *topList) noe
         case EqualizerType:
             loadObject<Source::Equalizer>(object["data"].toObject(), topList);
             break;
+        }
+        if (count() > previousCount && object.contains("analysis")) {
+            const auto metadata = object.value("analysis");
+            if (!metadata.isObject()) {
+                qWarning() << "Invalid analysis trace metadata";
+                continue;
+            }
+            const auto properties = metadata.toObject();
+            const auto protectedValue = properties.value("protected");
+            const auto favoriteValue = properties.value("favorite");
+            if ((!protectedValue.isUndefined() && !protectedValue.isBool()) ||
+                (!favoriteValue.isUndefined() && !favoriteValue.isBool())) {
+                qWarning() << "Invalid analysis trace protection or favorite flag";
+                continue;
+            }
+            unsigned flags = 0;
+            if (protectedValue.toBool())
+                flags |= ProtectedTrace;
+            if (favoriteValue.toBool())
+                flags |= FavoriteTrace;
+            setTraceFlags(get(previousCount).uuid(), flags);
         }
     }
 }
@@ -754,10 +1098,8 @@ Shared::Source SourceList::addGroup()
     auto shared_group =  add<Source::Group>();
     if (auto group = std::dynamic_pointer_cast<Source::Group>(shared_group)) {
         auto addInto = selected();
-        if (addInto && !std::dynamic_pointer_cast<Source::Group>(addInto)) {
-            removeItem(addInto, false);
-            group->add(addInto);
-        }
+        if (addInto && !std::dynamic_pointer_cast<Source::Group>(addInto))
+            moveItemTo(addInto.uuid(), group->sourceList());
     }
     return shared_group;
 }
@@ -800,24 +1142,36 @@ void SourceList::takeItem(Shared::Source item)
 
 void SourceList::removeItem(const Shared::Source &item, bool deleteItem)
 {
-    auto guard = lock();
     if (!item) {
         return;
     }
-    m_checked.removeAll(item.uuid());
-    for (int i = 0; i < m_items.size(); ++i) {
-        if (m_items.at(i) == item) {
-            auto item = get_ref(i);
-            emit preItemRemoved(item.uuid());
-            m_items.replace(i, Shared::Source{});
-            m_items.removeAt(i);
-            if (deleteItem) {
-                item->destroy();
+    bool removed = false;
+    bool selectionChanged = false;
+    {
+        auto guard = lock();
+        m_checked.removeAll(item.uuid());
+        for (int i = 0; i < m_items.size(); ++i) {
+            if (m_items.at(i) == item) {
+                auto removedItem = get_ref(i);
+                const int oldSelected = m_selected;
+                emit preItemRemoved(removedItem.uuid());
+                m_items.removeAt(i);
+                setTraceFlags(removedItem.uuid(), 0);
+                if (deleteItem)
+                    removedItem->destroy();
+                emit postItemRemoved();
+                const int nextSelected = oldSelected == i ? -1 : oldSelected > i ? oldSelected - 1 : oldSelected;
+                selectionChanged = m_selected != nextSelected || oldSelected != nextSelected;
+                m_selected = nextSelected;
+                removed = true;
+                break;
             }
-            emit postItemRemoved();
-            break;
         }
     }
+    if (selectionChanged)
+        emit selectedChanged();
+    if (removed)
+        emit countChanged();
 }
 
 void SourceList::removeItem(const QUuid &uuid, bool deleteItem)

@@ -551,10 +551,7 @@ Item {
     }
 
     function store() {
-        var stored = dataObjectData.store();
-        if (stored) {
-            stored.data.active = true;
-            sourceList.appendItem(stored, true);
-        }
+        if (!sourceList.storeInOrigin(dataObject))
+            applicationWindow.message.showError(sourceList.traceError);
     }
 }

@@ -114,6 +114,7 @@ void VariableChart::initType()
         newPlot->inheritSettings(m_plot);
     }
 
+    const bool replacingPlot = m_plot;
     if (m_plot) {
         if (newPlot && !qobject_cast<SpectrogramPlot *>(m_plot)) {
             newPlot->setSelected(m_plot->selected());
@@ -128,6 +129,14 @@ void VariableChart::initType()
     }
 
     m_plot = newPlot;
+    if (m_settings) {
+        m_settings->setValue("type", typeString());
+        if (m_plot) {
+            if (!replacingPlot)
+                m_plot->storeSettings();
+            m_plot->setSettings(m_settings);
+        }
+    }
 }
 QString VariableChart::typeString() const
 {
@@ -142,12 +151,13 @@ QString VariableChart::typeString() const
 void VariableChart::setType(const Type &type)
 {
     if (m_selected != type) {
+        const bool preserveSelection = m_plot && m_selected != Spectrogram && type != Spectrogram;
         m_selected = type;
         initType();
         if (m_plot && (type != Spectrogram)) {
             m_plot->setSelectAppended(true);
         }
-        connectSources(m_sources);
+        connectSources(m_sources, !preserveSelection);
         updateZOrders();
         emit typeChanged();
     }
@@ -200,6 +210,42 @@ QString VariableChart::urlForGrab(QUrl url) const
     return url.toLocalFile();
 }
 
+QStringList VariableChart::selectedSourceIds() const
+{
+    QStringList ids;
+    if (m_plot) {
+        for (const auto &id : m_plot->selected())
+            if (!id.isNull() && (!m_sources || m_sources->getByUUid(id)) && !ids.contains(id.toString()))
+                ids.append(id.toString());
+    }
+    return ids;
+}
+
+bool VariableChart::setSelectedSourceIds(const QStringList &ids)
+{
+    if (!m_plot) {
+        qWarning("Cannot select traces on a chart without a plot.");
+        return false;
+    }
+    QList<QUuid> selected;
+    for (const auto &value : ids) {
+        const QUuid id(value);
+        if (id.isNull() || selected.contains(id)) {
+            qWarning() << "Invalid or duplicate analysis trace ID:" << value;
+            return false;
+        }
+        selected.append(id);
+    }
+    m_plot->setSelected(selected);
+    return true;
+}
+
+void VariableChart::persistPlotSettings()
+{
+    if (m_plot)
+        m_plot->storeSettings();
+}
+
 SourceList *VariableChart::sources() const noexcept
 {
     return m_sources;
@@ -219,10 +265,10 @@ void VariableChart::setSources(SourceList *sourceList)
     emit sourcesChanged();
 }
 
-void VariableChart::connectSources(SourceList *sourceList)
+void VariableChart::connectSources(SourceList *sourceList, bool selectExisting)
 {
     if (m_plot) {
-        m_plot->connectSources(sourceList);
+        m_plot->connectSources(sourceList, selectExisting);
     }
 }
 

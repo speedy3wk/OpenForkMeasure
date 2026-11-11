@@ -41,14 +41,8 @@ Item {
             width: generatorScroll.availableWidth
             spacing: 8
 
-        AutoShotPanel {
-            objectName: "autoShotPanel"
-            Layout.fillWidth: true
-            visible: control.localGenerator
-            shot: control.autoShot
-            controlHeight: control.controlHeight
-        }
         Flow {
+            objectName: "generatorSignalSettings"
             Layout.fillWidth: true
             Layout.preferredHeight: childrenRect.height
             spacing: 8
@@ -210,6 +204,7 @@ Item {
         }
 
         Flow {
+            objectName: "generatorOutputSettings"
             Layout.fillWidth: true
             Layout.preferredHeight: childrenRect.height
             spacing: 8
@@ -266,6 +261,24 @@ Item {
                 enabled: selectTarget.currentIndex === 0
                 width: 240
                 height: controlHeight
+            }
+        }
+
+        Design.Card {
+            objectName: "analysisAutoShotSettings"
+            visible: control.localGenerator
+            verticalPadding: 8
+            Design.SettingRow {
+                label: qsTr("Auto Shot")
+                value: qsTr("Guided analysis and measurement workflows")
+            }
+            Design.Divider {}
+            AutoShotPanel {
+                objectName: "autoShotPanel"
+                Layout.fillWidth: true
+                Layout.topMargin: 8
+                shot: control.autoShot
+                controlHeight: control.controlHeight
             }
         }
         }

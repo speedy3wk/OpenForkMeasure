@@ -38,7 +38,7 @@ SeriesesItem::~SeriesesItem()
     clear();
 }
 
-void SeriesesItem::connectSources(SourceList *sourceList)
+void SeriesesItem::connectSources(SourceList *sourceList, bool selectExisting)
 {
     if (!sourceList) {
         return;
@@ -47,18 +47,35 @@ void SeriesesItem::connectSources(SourceList *sourceList)
     if (m_sources && m_plot) {
         for (int i = 0; i < m_sources->count(); ++i) {
             auto source = m_sources->get(i);
-            appendDataSource(source);
+            appendDataSource(source, selectExisting);
         }
         auto selected = m_sources->selectedUuid();
         m_plot->setHighlighted(selected);
 
-        connect(m_sources, &SourceList::postItemAppended, this, [ = ](const Shared::Source & source) {
-            appendDataSource(source);
+        connect(m_sources, &SourceList::postItemAppended, this, [this](const Shared::Source &source) {
+            // A synchronous group move must not auto-select the re-appended source or its children.
+            const bool moving = rootSeriesesItem()->m_pendingRemovals.remove(source.uuid());
+            appendDataSource(source, !moving);
         });
 
-        connect(m_sources, &SourceList::preItemRemoved, this, [ = ](auto uuid) {
+        connect(m_sources, &SourceList::preItemRemoved, this, [this](auto uuid) {
+            rootSeriesesItem()->m_pendingRemovals.insert(uuid);
             auto source = m_sources->getByUUid(uuid);
             removeDataSource(source);
+        });
+
+        connect(m_sources, &SourceList::postItemRemoved, this, [this]() {
+            auto *root = rootSeriesesItem();
+            QMetaObject::invokeMethod(root, [root]() {
+                root->m_pendingRemovals.clear();
+                if (!root->m_plot || !root->m_sources)
+                    return;
+                auto selected = root->m_plot->selected();
+                selected.erase(std::remove_if(selected.begin(), selected.end(), [root](const QUuid &id) {
+                    return !root->m_sources->getByUUid(id);
+                }), selected.end());
+                root->m_plot->setSelected(selected);
+            }, Qt::QueuedConnection);
         });
 
         connect(sourceList, &SourceList::postItemMoved, this, &SeriesesItem::updateZOrders);
@@ -76,14 +93,14 @@ void SeriesesItem::connectSources(SourceList *sourceList)
 }
 
 template<typename GroupType>
-SeriesesItem *SeriesesItem::constructFromGroup(const std::shared_ptr<GroupType> &group)
+SeriesesItem *SeriesesItem::constructFromGroup(const std::shared_ptr<GroupType> &group, bool selectExisting)
 {
     if (!group) {
         return nullptr;
     }
 
     auto groupItem = new SeriesesItem(this, m_plot);
-    groupItem->connectSources(group->sourceList());
+    groupItem->connectSources(group->sourceList(), selectExisting);
     groupItem->setGroupUuid(group->uuid());
 
     connect(group.get(), &Abstract::Source::beforeDestroy, groupItem, [ = ](auto) {
@@ -131,7 +148,7 @@ void SeriesesItem::clear()
     }
 }
 
-bool SeriesesItem::appendDataSource(const Shared::Source &source)
+bool SeriesesItem::appendDataSource(const Shared::Source &source, bool select)
 {
     if (!source || !m_plot) {
         return false;
@@ -149,9 +166,9 @@ bool SeriesesItem::appendDataSource(const Shared::Source &source)
     QQuickItem *item = nullptr;
     bool isGroup = true;
     if (auto group = std::dynamic_pointer_cast<Source::Group>(source)) {
-        item = constructFromGroup(group);
+        item = constructFromGroup(group, select);
     } else if (auto group = std::dynamic_pointer_cast<remote::GroupItem>(source)) {
-        item = constructFromGroup(group);
+        item = constructFromGroup(group, select);
     } else {
         isGroup = false;
         auto *sourceItem = m_plot->createSeriesFromSource(source);
@@ -167,11 +184,19 @@ bool SeriesesItem::appendDataSource(const Shared::Source &source)
     applyHeightForSeries(item);
 
     // Single-source plots (spectrogram) take the first plain source when nothing is selected yet.
-    if (m_plot && (m_plot->selectAppended() || (!isGroup && m_plot->selected().isEmpty()))) {
+    if (select && m_plot && (m_plot->selectAppended() || (!isGroup && m_plot->selected().isEmpty()))) {
         m_plot->select(source.uuid());
     }
 
     return true;
+}
+
+SeriesesItem *SeriesesItem::rootSeriesesItem()
+{
+    auto *root = this;
+    while (auto *parent = qobject_cast<SeriesesItem *>(root->parentItem()))
+        root = parent;
+    return root;
 }
 
 void SeriesesItem::removeDataSource(const Shared::Source &source)

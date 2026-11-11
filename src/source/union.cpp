@@ -22,6 +22,72 @@
 #include <QJsonArray>
 #include <cmath>
 
+namespace {
+
+bool closeAxisValue(float first, float second, float absoluteTolerance)
+{
+    return std::isfinite(first) && std::isfinite(second) &&
+           std::abs(first - second) <=
+               std::max(absoluteTolerance, std::max(std::abs(first), std::abs(second)) * 1e-7f);
+}
+
+QString averageAxesError(const QVector<Shared::Source> &sources, Union::Type type)
+{
+    if (sources.size() < 2 || !sources.first())
+        return Union::tr("Choose at least two traces to average.");
+    const auto &primary = sources.first();
+    const auto frequencyCount = primary->frequencyDomainSize();
+    if (frequencyCount < 2 || !primary->sampleRate())
+        return Union::tr("The selected traces do not yet contain a usable frequency axis.");
+
+    float previousFrequency = -1;
+    for (unsigned i = 0; i < frequencyCount; ++i) {
+        const float frequency = primary->frequency(i);
+        if (!std::isfinite(frequency) || frequency < 0 || (i && frequency <= previousFrequency))
+            return Union::tr("The selected traces have an invalid frequency axis.");
+        previousFrequency = frequency;
+    }
+
+    const auto timeCount = primary->timeDomainSize();
+    float timeStep = 0;
+    if (type == Union::Vector && timeCount) {
+        if (!std::isfinite(primary->impulseTime(0)))
+            return Union::tr("The selected traces have an invalid impulse time axis.");
+        if (timeCount > 1) {
+            timeStep = (primary->impulseTime(timeCount - 1) - primary->impulseTime(0)) /
+                       float(timeCount - 1);
+            if (!std::isfinite(timeStep) || timeStep <= 0)
+                return Union::tr("The selected traces have an invalid impulse time axis.");
+            for (unsigned i = 1; i < timeCount; ++i) {
+                const float expected = primary->impulseTime(0) + float(i) * timeStep;
+                if (primary->impulseTime(i) <= primary->impulseTime(i - 1) ||
+                    !closeAxisValue(primary->impulseTime(i), expected, timeStep * 1e-3f))
+                    return Union::tr("The selected traces have a non-uniform impulse time axis.");
+            }
+        }
+    }
+
+    for (const auto &source : sources) {
+        if (!source || source->sampleRate() != primary->sampleRate() ||
+            source->frequencyDomainSize() != frequencyCount)
+            return Union::tr("The selected traces must have the same sample rate and frequency axis.");
+        for (unsigned i = 0; i < frequencyCount; ++i)
+            if (!closeAxisValue(source->frequency(i), primary->frequency(i), 1e-5f))
+                return Union::tr("The selected traces must have the same sample rate and frequency axis.");
+        if (type == Union::Vector) {
+            if (source->timeDomainSize() != timeCount)
+                return Union::tr("Vector averaging requires matching impulse time axes.");
+            for (unsigned i = 0; i < timeCount; ++i)
+                if (!closeAxisValue(source->impulseTime(i), primary->impulseTime(i),
+                                    std::max(1e-5f, timeStep * 1e-3f)))
+                    return Union::tr("Vector averaging requires matching impulse time axes.");
+        }
+    }
+    return {};
+}
+
+}
+
 std::mutex Union::s_calcmutex = std::mutex();
 
 Union::Union(QObject *parent): Abstract::Source(parent),
@@ -159,8 +225,11 @@ bool Union::setSource(int index, const Shared::Source &s) noexcept
             disconnect(m_sources[index].get(), &Abstract::Source::readyRead, this, &Union::update);
         }
         m_sources.replace(index, s);
-        if (index == 0)
+        if (index == 0) {
             init();
+            if (s)
+                setSampleRate(s->sampleRate());
+        }
 
         if (s) {
             connect(s.get(), &::Abstract::Source::readyRead, this, &Union::update);
@@ -179,9 +248,31 @@ void Union::update() noexcept
     }
 }
 
+bool Union::validateAverageSources(const QVector<Shared::Source> &sources, Type type, QString *error)
+{
+    std::set<Shared::Source> unique;
+    for (const auto &source : sources) {
+        if (!source || !unique.insert(source).second) {
+            if (error)
+                *error = tr("Choose distinct, available traces to average.");
+            return false;
+        }
+    }
+    std::lock_guard callGuard(s_calcmutex);
+    for (const auto &source : unique)
+        source->lock();
+    const auto message = averageAxesError(sources, type);
+    for (const auto &source : unique)
+        source->unlock();
+    if (error)
+        *error = message;
+    return message.isEmpty();
+}
+
 void Union::calc() noexcept
 {
     std::set<Shared::Source> sources;
+    unsigned primarySampleRate = 0;
 
     if (!active())
         return;
@@ -197,23 +288,9 @@ void Union::calc() noexcept
             return;
         }
 
-        if (primary->frequencyDomainSize() != frequencyDomainSize()) {
-            resize();
-        }
-
         for (auto &s : m_sources) {
             if (s) {
                 sources.insert(s);
-                if (s->frequencyDomainSize() != primary->frequencyDomainSize()) {
-                    if (0/*can resize*/) {
-                        //resize
-                    } else {
-                        setActive(false);
-                        emit Notifier::getInstance()->newMessage(name(),
-                                                                 " Sources must have the same window size and sample rate: " + s->name());
-                        return;
-                    }
-                }
                 count ++;
             }
         }
@@ -226,6 +303,34 @@ void Union::calc() noexcept
         for (auto &s : sources) {
             if (s && s.get() != this) s->lock();
         }
+
+        QString error;
+        if (m_operation == Avg) {
+            QVector<Shared::Source> selected;
+            for (const auto &source : m_sources)
+                if (source)
+                    selected.append(source);
+            error = averageAxesError(selected, m_type);
+        } else {
+            for (const auto &source : sources) {
+                if (source->frequencyDomainSize() != primary->frequencyDomainSize()) {
+                    error = tr("Sources must have the same window size and sample rate: %1").arg(source->name());
+                    break;
+                }
+            }
+        }
+        if (!error.isEmpty()) {
+            for (auto &source : sources)
+                if (source.get() != this)
+                    source->unlock();
+            setActive(false);
+            emit Notifier::getInstance()->newMessage(name(), error);
+            return;
+        }
+        if (primary->frequencyDomainSize() != frequencyDomainSize() ||
+            primary->timeDomainSize() != timeDomainSize())
+            resize();
+        primarySampleRate = primary->sampleRate();
 
         if (m_operation == Apply) {
             calcApply(primary);
@@ -245,11 +350,18 @@ void Union::calc() noexcept
                 break;
             }
         }
+        if (m_operation == Avg) {
+            for (auto &data : m_ftdata) {
+                data.peakSquared = NAN;
+                data.meanSquared = NAN;
+            }
+        }
 
         for (auto &s : sources) {
-            if (s) s->unlock();
+            if (s && s.get() != this) s->unlock();
         }
     }
+    setSampleRate(primarySampleRate);
     emit readyRead();
 }
 void Union::calcPolar(unsigned int count, const Shared::Source &primary) noexcept
@@ -391,7 +503,7 @@ void Union::calcVector(unsigned int count, const Shared::Source &primary) noexce
         m_ftdata[i].peakSquared = p.abs();
     }
 
-    if (primary->timeDomainSize() < 2) {
+    if (!primary->timeDomainSize() || (primary->timeDomainSize() < 2 && m_operation != Avg)) {
         return;
     }
 
@@ -399,7 +511,7 @@ void Union::calcVector(unsigned int count, const Shared::Source &primary) noexce
         m_impulseData[i].time = primary->impulseTime(i);
         m_impulseData[i].value = primary->impulseValue(i);
     }
-    float dt = m_impulseData[1].time - m_impulseData[0].time;
+    float dt = primary->timeDomainSize() > 1 ? m_impulseData[1].time - m_impulseData[0].time : 1.f;
 
     for (unsigned int i = 0; i < primary->timeDomainSize(); i++) {
         for (auto it = m_sources.begin(); it != m_sources.end(); ++it) {
@@ -407,9 +519,10 @@ void Union::calcVector(unsigned int count, const Shared::Source &primary) noexce
                 continue;
             }
             float st = (*it)->impulseTime(i);
-            long offseted =  (long)i + (st - m_impulseData[i].time) / dt;
+            long offseted = m_operation == Avg ? static_cast<long>(i) :
+                            static_cast<long>(i + (st - m_impulseData[i].time) / dt);
 
-            if (*it && it != m_sources.begin() && offseted > 0 && offseted < timeDomainSize()) {
+            if (*it && it != m_sources.begin() && offseted >= 0 && offseted < timeDomainSize()) {
                 switch (m_operation) {
                 case Summation:
                 case Avg:

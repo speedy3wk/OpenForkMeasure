@@ -20,6 +20,8 @@
 #include "settings.h"
 #include "workingfolder.h"
 
+#include <QDebug>
+
 AutoSaver::AutoSaver(Settings *settings, const std::shared_ptr<SourceList> &list) : QObject(),
     m_settings(settings), m_timer(), m_sourceList(list)
 {
@@ -31,7 +33,7 @@ AutoSaver::AutoSaver(Settings *settings, const std::shared_ptr<SourceList> &list
     connect(&m_timerThread, SIGNAL(started()),  &m_timer, SLOT(start()), Qt::DirectConnection);
     connect(&m_timerThread, &QThread::finished, &m_timer, &QTimer::stop,  Qt::DirectConnection);
 
-    m_timerThread.start();
+    start();
     load();
 }
 
@@ -57,7 +59,8 @@ void AutoSaver::load()
 
     //don't reload this file on next open if this failed/crashed
     m_settings->setValue(FILE_KEY, "");
-    m_settings->flush();
+    if (!m_settings->flush())
+        return;
     QUrl url(file);
     if (m_sourceList && m_sourceList->load(url)) {
         //restore if we still alive
@@ -65,12 +68,21 @@ void AutoSaver::load()
     }
 }
 
-void AutoSaver::save()
+bool AutoSaver::save()
 {
     auto url = fileName();
-    if (m_sourceList && m_sourceList->save(url)) {
-        m_settings->setValue(FILE_KEY, url);
+    if (!m_sourceList || !m_sourceList->save(url)) {
+        qWarning() << "Could not save analysis sources to" << url;
+        return false;
     }
+    m_settings->setValue(FILE_KEY, url);
+    return true;
+}
+
+void AutoSaver::start()
+{
+    if (!m_timerThread.isRunning())
+        m_timerThread.start();
 }
 
 void AutoSaver::stop()

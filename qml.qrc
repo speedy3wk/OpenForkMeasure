@@ -46,6 +46,7 @@
         <file alias="Generator.qml">qml/Generator.qml</file>
         <file alias="source/Measurement.qml">qml/source/Measurement.qml</file>
         <file alias="Chart.qml">qml/Chart.qml</file>
+        <file alias="AnalysisChart.qml">qml/AnalysisChart.qml</file>
         <file alias="Charts.qml">qml/Charts.qml</file>
         <file alias="SideBar.qml">qml/SideBar.qml</file>
         <file alias="GeneratorProperties.qml">qml/GeneratorProperties.qml</file>

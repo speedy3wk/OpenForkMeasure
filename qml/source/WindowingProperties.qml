@@ -218,9 +218,8 @@ Item {
                     implicitHeight: 44
                     text: qsTr("Store");
                     onClicked: {
-                        var stored = dataObjectData.store();
-                        stored.data.active = true;
-                        sourceList.appendItem(stored, true);
+                        if (!sourceList.storeInOrigin(dataObject))
+                            applicationWindow.message.showError(sourceList.traceError);
                     }
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("store current result")

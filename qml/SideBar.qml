@@ -44,38 +44,136 @@ Item {
         color: Design.Theme.surface
     }
 
+    Dialog {
+        id: presetNameDialog
+        objectName: "analysisPresetNameDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(420, parent.width - 32)
+        property string mode: "new"
+        modal: true
+        title: mode === "new" ? qsTr("Save Analysis View") : qsTr("Rename Analysis View")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onOpened: presetName.forceActiveFocus()
+        onAccepted: {
+            if (mode === "new")
+                applicationWindow.charts.savePreset(presetName.text);
+            else
+                applicationWindow.charts.viewState.renamePreset(
+                    applicationWindow.charts.viewState.currentPresetId, presetName.text);
+        }
+        contentItem: ColumnLayout {
+            Design.Label {
+                text: qsTr("Only the analysis layout, chart settings and trace selections are saved.")
+                wrapMode: Text.WordWrap
+                Layout.preferredWidth: 340
+            }
+            Design.TextField {
+                id: presetName
+                objectName: "analysisPresetName"
+                Layout.fillWidth: true
+                placeholderText: qsTr("View name")
+                onAccepted: presetNameDialog.accept()
+            }
+        }
+    }
+
+    Dialog {
+        id: deletePresetDialog
+        objectName: "deleteAnalysisPresetDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(420, parent.width - 32)
+        modal: true
+        title: qsTr("Delete analysis view?")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: applicationWindow.charts.viewState.deletePreset(
+                        applicationWindow.charts.viewState.currentPresetId)
+        contentItem: ColumnLayout {
+            Design.Label {
+                Layout.preferredWidth: 340
+                text: qsTr("Delete “%1”? The current view and sources remain unchanged.").arg(presetSelector.currentText)
+                wrapMode: Text.WordWrap
+            }
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 8
         spacing: 6
 
         RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            DropDown {
-                id: chartsCount
-                Layout.alignment: Qt.AlignHCenter
-                model: ["Single", "Double", "Three"]
-                currentIndex: charts.count - 1
-                onCurrentIndexChanged: {
-                    applicationWindow.charts.count = currentIndex + 1
+            Layout.fillWidth: true
+            Design.ComboBox {
+                id: presetSelector
+                objectName: "analysisPresetSelector"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 100
+                textRole: "name"
+                Accessible.name: qsTr("Analysis view preset")
+                model: {
+                    const entries = [{id: "", name: qsTr("Current view")}];
+                    for (const preset of applicationWindow.charts.viewState.presets)
+                        entries.push(preset);
+                    return entries;
                 }
-
-                Shortcut {
-                    sequence: "Ctrl+1"
-                    onActivated: chartsCount.currentIndex = 0;
+                currentIndex: selectedIndex()
+                function selectedIndex() {
+                    return Math.max(0, model.findIndex(function(entry) {
+                        return entry.id === applicationWindow.charts.viewState.currentPresetId;
+                    }));
                 }
-                Shortcut {
-                    sequence: "Ctrl+2"
-                    onActivated: chartsCount.currentIndex = 1;
+                onActivated: function(index) {
+                    const id = model[index].id;
+                    if (id)
+                        applicationWindow.charts.viewState.applyPreset(id);
+                    else
+                        applicationWindow.charts.viewState.clearPresetSelection();
+                    currentIndex = Qt.binding(selectedIndex);
                 }
-                Shortcut {
-                    sequence: "Ctrl+3"
-                    onActivated: chartsCount.currentIndex = 2;
-                }
-                Shortcut {
-                    sequence: "Ctrl+4"
-                    onActivated: {
-                        applicationWindow.charts.autoHeight();
+            }
+            Design.ToolButton {
+                id: presetActions
+                objectName: "analysisPresetActions"
+                text: "⋯"
+                font.pixelSize: 17
+                Accessible.name: qsTr("Analysis preset actions")
+                onClicked: presetMenu.open()
+                Menu {
+                    id: presetMenu
+                    y: presetActions.height
+                    MenuItem {
+                        objectName: "newAnalysisPreset"
+                        text: qsTr("Save View As…")
+                        onTriggered: {
+                            presetNameDialog.mode = "new";
+                            presetName.text = "";
+                            presetNameDialog.open();
+                        }
+                    }
+                    MenuItem {
+                        objectName: "updateAnalysisPreset"
+                        text: qsTr("Update Selected View")
+                        enabled: !!applicationWindow.charts.viewState.currentPresetId
+                        onTriggered: applicationWindow.charts.updatePreset(applicationWindow.charts.viewState.currentPresetId)
+                    }
+                    MenuItem {
+                        objectName: "renameAnalysisPreset"
+                        text: qsTr("Rename…")
+                        enabled: !!applicationWindow.charts.viewState.currentPresetId
+                        onTriggered: {
+                            presetNameDialog.mode = "rename";
+                            presetName.text = presetSelector.currentText;
+                            presetNameDialog.open();
+                        }
+                    }
+                    MenuSeparator {}
+                    MenuItem {
+                        objectName: "deleteAnalysisPreset"
+                        text: qsTr("Delete View…")
+                        enabled: !!applicationWindow.charts.viewState.currentPresetId
+                        onTriggered: deletePresetDialog.open()
                     }
                 }
             }
@@ -87,6 +185,27 @@ Item {
                 onClicked: applicationWindow.sideMenu.open();
                 visible: applicationAppearance.showMenuBar ? false : true
             }
+        }
+
+        Shortcut {
+            sequence: "Ctrl+1"
+            enabled: !applicationWindow.measurementMode
+            onActivated: applicationWindow.charts.quickLayout(1)
+        }
+        Shortcut {
+            sequence: "Ctrl+2"
+            enabled: !applicationWindow.measurementMode
+            onActivated: applicationWindow.charts.quickLayout(2)
+        }
+        Shortcut {
+            sequence: "Ctrl+3"
+            enabled: !applicationWindow.measurementMode
+            onActivated: applicationWindow.charts.quickLayout(3)
+        }
+        Shortcut {
+            sequence: "Ctrl+4"
+            enabled: !applicationWindow.measurementMode
+            onActivated: applicationWindow.charts.autoHeight()
         }
 
         Generator {}
@@ -115,6 +234,75 @@ Item {
                 property var group : null
                 property alias sources : sourcesLayout.sources
                 spacing: 0
+
+                Dialog {
+                    id: averageTracesDialog
+                    objectName: "averageAnalysisTracesDialog"
+                    parent: Overlay.overlay
+                    anchors.centerIn: parent
+                    width: Math.min(440, parent.width - 32)
+                    modal: true
+                    title: qsTr("Average selected traces")
+                    standardButtons: Dialog.Ok | Dialog.Cancel
+                    onAccepted: {
+                        if (!sources.averageAnalysisTraces(sourcesLayout.selectedTraceIds, averageMethod.currentIndex))
+                            applicationWindow.message.showError(sources.traceError);
+                    }
+                    contentItem: ColumnLayout {
+                        Design.Label {
+                            Layout.fillWidth: true
+                            text: qsTr("The sources remain unchanged. The new live average is added to this group.")
+                            wrapMode: Text.WordWrap
+                        }
+                        Design.ComboBox {
+                            id: averageMethod
+                            objectName: "analysisAverageMethod"
+                            Layout.fillWidth: true
+                            model: [qsTr("Vector (coherent)"),
+                                    qsTr("Linear magnitude and circular phase"),
+                                    qsTr("dB (geometric magnitude)"),
+                                    qsTr("Power (RMS magnitude)")]
+                        }
+                        Design.Label {
+                            Layout.fillWidth: true
+                            text: averageMethod.currentIndex === 0
+                                  ? qsTr("Vector averaging requires matching frequency and impulse time axes.")
+                                  : qsTr("These methods average phase circularly; the impulse response is not available. Frequency axes and sample rates must match.")
+                            wrapMode: Text.WordWrap
+                            color: Design.Theme.secondary
+                        }
+                    }
+                }
+
+                Dialog {
+                    id: deleteTracesDialog
+                    objectName: "deleteAnalysisTracesDialog"
+                    parent: Overlay.overlay
+                    anchors.centerIn: parent
+                    width: Math.min(420, parent.width - 32)
+                    modal: true
+                    title: qsTr("Delete selected traces?")
+                    standardButtons: Dialog.Ok | Dialog.Cancel
+                    onAccepted: {
+                        const current = applicationWindow.properiesbar.currentObject;
+                        const currentId = current && current.uuid ? String(current.uuid) : "";
+                        const resetProperties = sourcesLayout.selectedTraceIds.indexOf(currentId) >= 0;
+                        if (!sources.removeAnalysisTraces(sourcesLayout.selectedTraceIds)) {
+                            applicationWindow.message.showError(sources.traceError);
+                        } else {
+                            if (resetProperties)
+                                applicationWindow.properiesbar.reset();
+                            sourcesLayout.selectedTraceIds = [];
+                        }
+                    }
+                    contentItem: ColumnLayout {
+                        Design.Label {
+                            Layout.preferredWidth: 340
+                            text: qsTr("This deletes the selected analysis sources. Protected traces and live measurements cannot be deleted in a bulk action.")
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
 
                 Rectangle {
                     Layout.fillWidth: true
@@ -168,9 +356,125 @@ Item {
                             if (!sources || !group || !target) {
                                 return;
                             }
-                            var source = group.data.pop(target.uuid, false);
-                            if (source) {
-                                parentSources.takeItem(source);
+                            if (group.objectName === "RemoteGroup") {
+                                applicationWindow.message.showError(qsTr("Remote sources cannot be moved locally."));
+                            } else if (!sources.moveItemTo(target.uuid, parentSources)) {
+                                applicationWindow.message.showError(sources.traceError);
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Design.Label {
+                        Layout.fillWidth: true
+                        text: sourcesLayout.selectionMode
+                              ? qsTr("%1 selected").arg(sourcesLayout.selectedTraceIds.length)
+                              : qsTr("Traces")
+                        elide: Text.ElideRight
+                        color: Design.Theme.secondary
+                    }
+                    Design.ToolButton {
+                        objectName: "analysisTraceSelectionToggle"
+                        text: sourcesLayout.selectionMode ? qsTr("Done") : qsTr("Select")
+                        Accessible.name: qsTr("Select multiple traces")
+                        onClicked: {
+                            sourcesLayout.selectionMode = !sourcesLayout.selectionMode;
+                            if (!sourcesLayout.selectionMode)
+                                sourcesLayout.selectedTraceIds = [];
+                        }
+                    }
+                    Design.ToolButton {
+                        id: traceActions
+                        objectName: "analysisTraceActions"
+                        text: "⋯"
+                        font.pixelSize: 17
+                        Accessible.name: qsTr("Trace actions")
+                        onClicked: traceMenu.open()
+                        Menu {
+                            id: traceMenu
+                            objectName: "analysisTraceMenu"
+                            y: traceActions.height
+                            MenuItem {
+                                objectName: "selectAllAnalysisTraces"
+                                text: qsTr("Select all in this group")
+                                enabled: sources && sources.count > 0
+                                onTriggered: {
+                                    sourcesLayout.selectionMode = true;
+                                    sourcesLayout.selectAllTraces(false);
+                                }
+                            }
+                            MenuItem {
+                                text: qsTr("Select favorites in this group")
+                                enabled: sources && sources.count > 0
+                                onTriggered: {
+                                    sourcesLayout.selectionMode = true;
+                                    sourcesLayout.selectAllTraces(true);
+                                }
+                            }
+                            MenuItem {
+                                text: qsTr("Clear selection")
+                                enabled: sourcesLayout.selectedTraceIds.length > 0
+                                onTriggered: sourcesLayout.selectedTraceIds = []
+                            }
+                            MenuSeparator {}
+                            MenuItem {
+                                objectName: "protectAnalysisTraces"
+                                text: qsTr("Protect selected")
+                                enabled: sourcesLayout.selectedTraceIds.length > 0
+                                onTriggered: {
+                                    if (!sources.setTraceProtected(sourcesLayout.selectedTraceIds, true))
+                                        applicationWindow.message.showError(sources.traceError);
+                                }
+                            }
+                            MenuItem {
+                                text: qsTr("Remove protection")
+                                enabled: sourcesLayout.selectedTraceIds.length > 0
+                                onTriggered: {
+                                    if (!sources.setTraceProtected(sourcesLayout.selectedTraceIds, false))
+                                        applicationWindow.message.showError(sources.traceError);
+                                }
+                            }
+                            MenuItem {
+                                objectName: "favoriteAnalysisTraces"
+                                text: qsTr("Add to favorites")
+                                enabled: sourcesLayout.selectedTraceIds.length > 0
+                                onTriggered: {
+                                    if (!sources.setTraceFavorite(sourcesLayout.selectedTraceIds, true))
+                                        applicationWindow.message.showError(sources.traceError);
+                                }
+                            }
+                            MenuItem {
+                                text: qsTr("Remove from favorites")
+                                enabled: sourcesLayout.selectedTraceIds.length > 0
+                                onTriggered: {
+                                    if (!sources.setTraceFavorite(sourcesLayout.selectedTraceIds, false))
+                                        applicationWindow.message.showError(sources.traceError);
+                                }
+                            }
+                            MenuSeparator {}
+                            MenuItem {
+                                objectName: "averageAnalysisTraces"
+                                text: qsTr("Average selected…")
+                                enabled: sourcesLayout.selectedTraceIds.length >= 2
+                                onTriggered: averageTracesDialog.open()
+                            }
+                            MenuItem {
+                                objectName: "storeAnalysisTraces"
+                                text: qsTr("Store selected")
+                                enabled: sourcesLayout.selectedTraceIds.length > 0
+                                onTriggered: {
+                                    if (!sources.storeAnalysisTraces(sourcesLayout.selectedTraceIds))
+                                        applicationWindow.message.showError(sources.traceError);
+                                }
+                            }
+                            MenuItem {
+                                objectName: "deleteAnalysisTraces"
+                                text: qsTr("Delete selected…")
+                                enabled: sourcesLayout.selectedTraceIds.length > 0
+                                onTriggered: deleteTracesDialog.open()
                             }
                         }
                     }

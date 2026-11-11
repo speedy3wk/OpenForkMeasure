@@ -119,6 +119,15 @@ ApplicationWindow {
             recordingExitDialog.open();
             return;
         }
+        if (!charts.preparePreset()) {
+            close.accepted = false;
+            return;
+        }
+        if (!applicationSettings.flush()) {
+            close.accepted = false;
+            message.showError(qsTr("The current analysis view could not be saved."));
+            return;
+        }
 
         dialog.title = qsTr("Close OpenForkMeasure?")
         dialog.accepted.connect(closeAccepted);
@@ -127,9 +136,14 @@ ApplicationWindow {
         dialog.open();
     }
     function closeAccepted() {
-        askBeforeClose = false;
         autoSaver.stop();
-        autoSaver.save();
+        if (!autoSaver.save() || !applicationSettings.flush()) {
+            autoSaver.start();
+            closeRejected();
+            message.showError(qsTr("The analysis sources or settings could not be saved."));
+            return;
+        }
+        askBeforeClose = false;
         const windows = soundLevelWindows.slice();
         for (let i = 0; i < windows.length; ++i)
             windows[i].close();

@@ -41,7 +41,7 @@ class Plot : public QQuickItem
 
 public:
     explicit Plot(Settings *settings, QQuickItem *parent);
-    void connectSources(SourceList *sourceList);
+    void connectSources(SourceList *sourceList, bool selectExisting = true);
 
     void clear();
     void disconnectFromParent();

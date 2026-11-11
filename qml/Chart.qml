@@ -28,6 +28,11 @@ Item {
     id: chartview
     property alias type: chart.type
     property alias settings: chart.settings
+    property alias variableChart: chart
+
+    function ownsProperties(object) {
+        return object && (object === chart.plot || numericGrid.ownsProperties(object));
+    }
 
     VariableChart {
         id: chart
@@ -35,8 +40,9 @@ Item {
         sources: sourceList
         darkMode: applicationAppearance.darkMode
         function applyTheme() {
-            chart.plot.setPaletteColors(Design.Theme.background, Design.Theme.foreground, Design.Theme.border,
-                                        Design.Theme.secondary, Design.Theme.accent);
+            if (chart.plot)
+                chart.plot.setPaletteColors(Design.Theme.background, Design.Theme.foreground, Design.Theme.border,
+                                            Design.Theme.secondary, Design.Theme.accent);
         }
         onDarkModeChanged: Qt.callLater(applyTheme)
         Connections {
@@ -87,7 +93,7 @@ Item {
             switch (type) {
                 case "Magnitude":
                     let selectedSource = sourceList.selected;
-                    if (selectedSource.objectName === "Equalizer") {
+                    if (selectedSource && selectedSource.objectName === "Equalizer") {
                         let helperQml = "qrc:/EQPoints.qml";
                         helper.setSource(helperQml, {plot: chart.plot, dataObject: selectedSource });
                         helper.active=true;
@@ -384,6 +390,7 @@ Item {
     }
 
     SPL.Grid {
+        id: numericGrid
         enabled: chart.type == "Numeric"
         visible: chart.type == "Numeric"
         anchors.topMargin: 44
@@ -392,6 +399,7 @@ Item {
     }
 
     DropDown {
+        objectName: "analysisChartType"
         anchors.top: parent.top
         anchors.right: parent.right
         implicitWidth: 145
@@ -399,23 +407,18 @@ Item {
         background: null
         model: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step", "Coherence", "Group Delay", "Phase Delay", "Spectrogram", "Level", "Numeric", "Crest Factor", "Nyquist"]
         currentIndex: model.indexOf(type)
-        onCurrentIndexChanged: {
+        onActivated: function(index) {
             var pb = applicationWindow.properiesbar;
-            var reopen = false;
-            if (pb.currentObject === chart.plot) {
+            var reopen = chart.plot && pb.currentObject === chart.plot;
+            if (chartview.ownsProperties(pb.currentObject))
                 pb.reset();
-                reopen = true;
-            }
-            chart.type = model[currentIndex];
-            if (chart.plot && model[currentIndex] === "Spectrogram") {
+            chart.type = model[index];
+            if (chart.plot && model[index] === "Spectrogram") {
                 chart.plot.selected = [sourceList.first];
             }
             if (chart.plot && reopen) {
                 pb.open(chart.plot, opener.propertiesQml);
             }
-        }
-        Component.onCompleted: {
-            chart.type = model[currentIndex];
         }
     }
 }
