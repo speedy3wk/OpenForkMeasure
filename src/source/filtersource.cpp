@@ -17,6 +17,7 @@
  */
 #include "filtersource.h"
 #include "stored.h"
+#include "math/systemtuning.h"
 
 FilterSource::FilterSource(QObject *parent) : Abstract::Source(parent), Meta::Filter(), m_autoName(true)
 {
@@ -361,15 +362,7 @@ Complex FilterSource::calculateBPF(Complex s) const
 
 Complex FilterSource::calculatePeak(Complex s) const
 {
-    float a;
-    Complex numerator;
-    Complex denominator;
-
-    a = std::pow(10, gain() / 40);
-    numerator   = s * s + (s * a) / q() + 1;
-    denominator = s * s + s / (a * q()) + 1;
-
-    return numerator / denominator;
+    return math::tuning::peakingResponse(s, gain(), q());
 }
 
 Complex FilterSource::calculateNotch(Complex s) const

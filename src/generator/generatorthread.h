@@ -30,6 +30,7 @@
 class GeneratorThread : public QThread
 {
     Q_OBJECT
+    friend class MeterPlotTest;
 
 public:
     explicit GeneratorThread(QObject *parent);

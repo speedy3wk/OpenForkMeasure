@@ -97,6 +97,7 @@ public:
     ~Measurement() override;
 
     static const unsigned int TIMER_INTERVAL = 80; //ms = 12.5 per sec
+    static constexpr unsigned int DELAY_FINDER_SIZE = 1u << 16;
 
     Shared::Source clone() const override;
 
@@ -116,12 +117,15 @@ public:
     Q_INVOKABLE bool applyLocationCorrection(const QVariantMap &location);
     QString configurationError() const { return m_configurationError; }
     void setConfigurationGuard(const std::function<QString()> &guard);
+    QString configurationBlocker() const;
     void setGain(float gain);
 
     float measurementPeak() const;
+    float rawInputPeak() const;
     float referencePeak() const;
 
     Q_INVOKABLE void resetAverage() noexcept override;
+    void resetAverages() noexcept;
     Q_INVOKABLE Shared::Source store() override;
 
     long estimated() const noexcept;
@@ -151,6 +155,10 @@ public slots:
     void setError();
     void newSampleFromGenerator(float sample);
     void resetLoopBuffer();
+
+signals:
+    void analysisUpdated(quint64 freshSamples, bool delayFinderUpdated, long estimated, long estimatedDelta,
+                         unsigned sampleRate);
 
 protected slots:
     void updateFftPower();
@@ -191,12 +199,14 @@ private:
         std::map<Weighting::Curve, math::Leq> m_leq;
         unsigned int m_sampleRate = 48000;
         Meter m_reference;
+        Meter m_rawInputPeak;
         std::shared_ptr<math::Filter> m_filter;
 
         Meters();
         void setSampleRate(unsigned int sampleRate);
         void setResponse(Meter::Response response);
         void add(float value);
+        void addRawInput(float value);
         void addToReference(const float &value);
         void reset();
     } m_levelMeters;
@@ -215,6 +225,7 @@ private:
 
     void calculateDataLength();
     void averaging();
+    void resetAveragesLocked() noexcept;
 
     bool m_enableCalibration, m_calibrationLoaded;
     math::Calibration::Points m_calibrationList;

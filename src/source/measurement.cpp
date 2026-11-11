@@ -85,7 +85,7 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
 
     m_deconvolution.setSize(timeDomainSize());
     m_deconvolution.setWindowFunctionType(m_windowFunctionType);
-    m_delayFinder.setSize(pow(2, 16));
+    m_delayFinder.setSize(DELAY_FINDER_SIZE);
     m_delayFinder.setWindowFunctionType(m_windowFunctionType);
     m_impulseData.resize(timeDomainSize());
     m_deconvLPFs.resize(timeDomainSize());
@@ -250,6 +250,11 @@ void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
 void Measurement::setConfigurationGuard(const std::function<QString()> &guard)
 {
     m_configurationGuard = guard;
+}
+
+QString Measurement::configurationBlocker() const
+{
+    return m_configurationGuard ? m_configurationGuard() : QString();
 }
 
 bool Measurement::configurationChangeAllowed()
@@ -418,6 +423,10 @@ QVariantMap Measurement::liveMeasurement() const
 float Measurement::measurementPeak() const
 {
     return m_levelMeters.m_meters.at({Weighting::Z, Meter::Slow}).peakdB();
+}
+float Measurement::rawInputPeak() const
+{
+    return m_levelMeters.m_rawInputPeak.peakdB();
 }
 float Measurement::referencePeak() const
 {
@@ -700,6 +709,7 @@ void Measurement::writeData(const char *data, qint64 len)
         if (currentChanel == dataChanel()) {
             memcpy(&sample, it, sizeof(float));
             m_data.write(m_polarity ? -m_gain *sample : sample * m_gain);
+            m_levelMeters.addRawInput(sample);
             m_levelMeters.add(sample * m_gain);
         }
 
@@ -716,6 +726,7 @@ void Measurement::writeData(const char *data, qint64 len)
             }
             if (forceData) {
                 m_data.write(loopSample * m_gain);
+                m_levelMeters.addRawInput(loopSample);
                 m_levelMeters.add(loopSample * m_gain);
             }
             currentChanel = 0;
@@ -738,7 +749,10 @@ void Measurement::transform()
     auto filterM = m_inputFilters.first;
     auto filterR = m_inputFilters.second;
 
+    quint64 freshSamples = 0;
+    bool delayFinderUpdated = false;
     while (m_data.collected() > 0 && m_reference.collected() > 0) {
+        ++freshSamples;
         d = m_data.read();
         r = m_reference.read();
 
@@ -758,10 +772,18 @@ void Measurement::transform()
     if ((++m_delayFinderCounter % 25) == 0) {
         m_delayFinder.transform(nullptr);
         m_delayFinderCounter = 0;
+        delayFinderUpdated = true;
     }
     averaging();
+    const auto sampleRate = this->sampleRate();
+    const auto estimatedDelta = m_estimatedDelay > m_delayFinder.size() / 2 ?
+                                    m_estimatedDelay - static_cast<long>(m_delayFinder.size()) :
+                                    m_estimatedDelay;
+    const auto estimated = estimatedDelta + static_cast<long>(m_workingDelay);
     unlock();
     emit readyRead();
+    if (freshSamples)
+        emit analysisUpdated(freshSamples, delayFinderUpdated, estimated, estimatedDelta, sampleRate);
     emit levelChanged();
     emit referenceLevelChanged();
 }
@@ -857,6 +879,7 @@ Shared::Source Measurement::store()
 {
     auto store = std::make_shared<Stored>();
     store->build( *this );
+    store->setSampleRate(sampleRate());
     store->autoName(name());
 
     QString avg;
@@ -1148,13 +1171,23 @@ void Measurement::destroy()
 }
 void Measurement::resetAverage() noexcept
 {
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    m_dataFT.reset();
+    resetAveragesLocked();
+    m_loopBuffer.reset();
+}
+
+void Measurement::resetAverages() noexcept
+{
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    resetAveragesLocked();
+}
+
+void Measurement::resetAveragesLocked() noexcept
+{
     auto reset = [](auto * f) {
         f->reset();
     };
-
-    std::lock_guard<std::mutex> guard(m_dataMutex);
-
-    m_dataFT.reset();
     m_deconvAvg.reset();
     m_moduleAvg.reset();
     m_magnitudeAvg.reset();
@@ -1169,7 +1202,8 @@ void Measurement::resetAverage() noexcept
     m_loopBuffer.reset();
 }
 
-Measurement::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow)
+Measurement::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow),
+    m_rawInputPeak(Weighting::Z, Meter::Slow)
 {
     for (auto &curve : Weighting::allCurves) {
         for (auto &time : Meter::allTimes) {
@@ -1188,6 +1222,7 @@ void Measurement::Meters::addToReference(const float &value)
 void Measurement::Meters::setSampleRate(unsigned int sampleRate)
 {
     m_sampleRate = sampleRate;
+    m_rawInputPeak.setSampleRate(sampleRate);
     for (auto &&meter : m_meters) {
         meter.second.setSampleRate(sampleRate);
     }
@@ -1201,6 +1236,7 @@ void Measurement::Meters::setResponse(Meter::Response response)
     for (auto &&meter : m_meters)
         meter.second.setResponse(response);
     m_reference.setResponse(response);
+    m_rawInputPeak.setResponse(response);
     if (response == Meter::RollingWindow) {
         m_leq.clear();
         return;
@@ -1228,12 +1264,18 @@ void Measurement::Meters::add(float value)
     }
 }
 
+void Measurement::Meters::addRawInput(float value)
+{
+    m_rawInputPeak.addWeighted(value);
+}
+
 void Measurement::Meters::reset()
 {
     for (auto &&meter : m_meters) {
         meter.second.reset();
     }
     m_reference.reset();
+    m_rawInputPeak.reset();
     for (auto &[curve, leq] : m_leq)
         leq.reset();
 }

@@ -28,6 +28,9 @@ Item {
     id: control
     property var currentGenerator : (remoteClient.controlledGenerator && remoteClient.controlledGenerator.data ? remoteClient.controlledGenerator.data : generatorModel)
     readonly property int controlHeight: 44
+    readonly property var autoShot: generatorModel.autoShot
+    readonly property bool localGenerator: currentGenerator === generatorModel
+    onLocalGeneratorChanged: if (!localGenerator && autoShot) autoShot.stop()
 
     ScrollView {
         id: generatorScroll
@@ -39,10 +42,18 @@ Item {
             width: generatorScroll.availableWidth
             spacing: 8
 
+        AutoShotPanel {
+            objectName: "autoShotPanel"
+            Layout.fillWidth: true
+            visible: control.localGenerator
+            shot: control.autoShot
+            controlHeight: control.controlHeight
+        }
         Flow {
             Layout.fillWidth: true
             Layout.preferredHeight: childrenRect.height
             spacing: 8
+            enabled: !control.localGenerator || !control.autoShot.busy
 
             //generator type
             DropDown {
@@ -59,13 +70,14 @@ Item {
 
             SelectableSpinBox {
                 id: gainSpinBox
+                objectName: "generatorGain"
                 width: 165
                 height: controlHeight
                 value: control.currentGenerator.gain
                 from: -140
                 to: 0
                 editable: true
-                onValueChanged: control.currentGenerator.gain = value
+                onValueModified: control.currentGenerator.gain = value
                 textFromValue: function(value, locale) {
                     return Number(value) + "dB"
                 }

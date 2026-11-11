@@ -23,6 +23,7 @@
 #include <QUuid>
 
 #include "generatorthread.h"
+#include "autoshotstatemachine.h"
 #include "sinsweep.h"
 #include "common/settings.h"
 #include "audio/deviceinfo.h"
@@ -55,9 +56,13 @@ class Generator : public QObject
 
     Q_PROPERTY(bool evenPolarity READ evenPolarity WRITE setEvenPolarity NOTIFY evenPolarityChanged)
 
+    Q_PROPERTY(AutoShotStateMachine *autoShot READ autoShot CONSTANT)
+
 private:
+    friend class MeterPlotTest;
     GeneratorThread m_thread;
     Settings *m_settings;
+    AutoShotStateMachine *m_autoShot;
 
     void loadSettings();
 
@@ -118,6 +123,8 @@ public:
 
     bool evenPolarity() const;
     void setEvenPolarity(bool newevenPolarity);
+
+    AutoShotStateMachine *autoShot() const { return m_autoShot; }
 
     QUuid uuid() const;
 

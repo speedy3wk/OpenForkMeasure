@@ -30,6 +30,7 @@ add_executable(tst_math
     ../src/abstract/source.cpp
     ../src/shared/source_shared.cpp
     ../src/math/complex.cpp
+    ../src/math/systemtuning.cpp
 )
 
 target_include_directories(tst_math PRIVATE ../src)

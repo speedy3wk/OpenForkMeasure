@@ -18,7 +18,7 @@
 #include "generator.h"
 
 Generator::Generator(Settings *settings, QObject *parent) : QObject(parent),
-    m_thread(parent), m_settings(settings), m_uuid(QUuid::createUuid())
+    m_thread(parent), m_settings(settings), m_autoShot(new AutoShotStateMachine(this)), m_uuid(QUuid::createUuid())
 {
     QMetaObject::invokeMethod(&m_thread, "init", Qt::QueuedConnection);
 
@@ -61,6 +61,7 @@ Generator::Generator(Settings *settings, QObject *parent) : QObject(parent),
 }
 Generator::~Generator()
 {
+    delete m_autoShot;
     m_thread.quit();
     m_thread.wait();
 }
@@ -102,6 +103,7 @@ void Generator::loadSettings()
 
         //@TODO: Add settings for SinSweep parameters
     }
+
 }
 
 QSet<int> Generator::channels() const

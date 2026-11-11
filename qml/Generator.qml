@@ -42,9 +42,15 @@ Item {
             Design.Switch {
                 Layout.alignment: Qt.AlignCenter
 
-                checked: currentGenerator.enabled
-                onCheckedChanged: currentGenerator.enabled = checked
-                Accessible.name: qsTr("Generator")
+                checked: currentGenerator.enabled || (!remoteControlled && generatorModel.autoShot.busy)
+                onClicked: {
+                    if (!remoteControlled && generatorModel.autoShot.busy)
+                        generatorModel.autoShot.stop();
+                    else
+                        currentGenerator.enabled = checked;
+                }
+                Accessible.name: !remoteControlled && generatorModel.autoShot.busy ?
+                    qsTr("Stop automation") : qsTr("Generator")
             }
 
             Design.Label {
@@ -99,7 +105,12 @@ Item {
 
             Shortcut {
                 sequence: "Ctrl+G"
-                onActivated: currentGenerator.enabled = !currentGenerator.enabled;
+                onActivated: {
+                    if (!remoteControlled && generatorModel.autoShot.busy)
+                        generatorModel.autoShot.stop();
+                    else
+                        currentGenerator.enabled = !currentGenerator.enabled;
+                }
             }
         }
 

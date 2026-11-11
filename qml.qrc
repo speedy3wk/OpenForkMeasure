@@ -49,6 +49,7 @@
         <file alias="Charts.qml">qml/Charts.qml</file>
         <file alias="SideBar.qml">qml/SideBar.qml</file>
         <file alias="GeneratorProperties.qml">qml/GeneratorProperties.qml</file>
+        <file alias="elements/AutoShotPanel.qml">qml/elements/AutoShotPanel.qml</file>
         <file alias="GeneratorOutput.qml">qml/GeneratorOutput.qml</file>
         <file alias="PropetiesBar.qml">qml/PropetiesBar.qml</file>
         <file alias="PropertiesOpener.qml">qml/PropertiesOpener.qml</file>

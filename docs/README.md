@@ -161,6 +161,72 @@ API is shared infrastructure, not permission to hijack generator settings.
   assessments, separate from measurements and audio. No automatic attribution
   or claim that applause, a shout or the PA has been proven responsible.
 
+## Generator automation
+
+The generator properties automate the usual system-tuning routines with the
+local pink-noise generator and the selected local Measurement, so test noise
+plays only as long as needed. Every run starts muted, measures the background
+noise, then ramps the noise up from 30 dB below the test level at 15 dB/s.
+The persistent generator switch and **Ctrl+G** act as Stop while automation is
+busy; both remain available if the properties panel is scrolled or changed.
+Live readings, the next instruction and results appear in the shared modal
+assistant sheet, with Stop and step actions outside its scrolling body.
+Closing the assistant (including Escape) stops automation and mutes the noise.
+**Stop noise** mutes immediately. Speakers and microphones are switched by the
+operator when prompted; the app never changes processor settings.
+
+- **Level check** (first, once per session): shows microphone and reference
+  RMS/peak in dBFS, background noise and signal-to-noise ratio while you set
+  the test level. It requires at least 10 dB SNR and a reference above −60 dBFS;
+  microphone and reference need not match in dBFS, and a low absolute input
+  level is not an error while SNR is sufficient. Digital gain after the
+  converter scales signal and noise alike and cannot improve SNR. Inputs above
+  −12 dBFS get a headroom warning. The
+  level can be lowered (immediately) or raised (ramped); use **Recheck
+  background noise** after changing the input gain; the test signal is then
+  measured again at that gain. Clipping uses the raw input peak before analysis
+  filtering (peak ≥ −1 dBFS), mutes and lowers the level by 6 dB. The accepted
+  level is kept for this session only. dBFS is a digital reference, not a
+  measurement of acoustic SPL or safe exposure.
+- **Transfer capture**: waits until the average contains fresh noise data only,
+  then stores the transfer function.
+- **Find delay**: three stable delay-finder readings (±2 samples), then apply
+  and verify (two readings within ±2 samples) or keep the current delay. The
+  delay finder is reliable up to about 455 ms at 48 kHz and 228 ms at 96 kHz.
+- **Top/sub alignment**: finds and applies the delay with the top alone,
+  captures top and sub separately, suggests a relative delay (±10 ms) and
+  polarity with the best modeled vector sum in the crossover band (default
+  60–150 Hz), and creates the appropriately delayed "Top (suggested)" or
+  "Sub (suggested)" plus a predicted vector sum. The 0 dB reference is the
+  ideal in-phase sum at the measured magnitudes. Optionally measure the real
+  sum after applying the suggestion. Check the phase traces: in a narrow band,
+  delays one period apart can sum similarly.
+- **Delay speaker**: measures the arrival of the main system and of the delay
+  speaker at the same position and reports the delay change for the delay
+  speaker.
+- **Spatial average**: captures 2–12 positions (default 5) and creates their
+  power average.
+- **EQ proposal**: proposes bounded peaking filters against the visible target
+  trace, or flat, as an Equalizer source: at most 8 filters in the selected
+  range (default 40 Hz–16 kHz), boosts up to 3 dB (Q ≤ 2), cuts up to 12 dB
+  (Q ≤ 8), tolerance ±1 dB or half the target width. Shape deviations are
+  evaluated on 1/6-octave-smoothed coherent bands after excluding broadband
+  level offset. Incoherent bands (coherence below 0.8), narrow dips and the
+  broadband level are not equalized.
+  A selected stored trace is analysed directly without playing noise.
+  No eligible filter is distinguished from a response within tolerance.
+
+With **Recommended settings** the Measurement uses FFT 16 for top/sub and LTW
+otherwise, Hann window and FIFO 8 during the run; the previous settings are
+restored afterwards (an applied delay stays). The Measurement settings are
+locked while the automation runs. Changes to the measurement, generator level,
+type, enable state or routing, missing data, invalid levels, clipping, a lost
+reference or SNR below 10 dB stop the run and mute the generator. Completed
+captures remain in the source list. Remote generators are excluded.
+
+The ramp, input window, SNR, crossover band, positions, coherence and EQ
+limits are this application's defaults, not values from a standard.
+
 ## Measurement profiles
 
 The selectable procedures are defined in

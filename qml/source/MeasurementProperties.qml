@@ -36,6 +36,8 @@ Item {
     readonly property int spinboxWidth: 92
     readonly property int controlHeight: 44
     readonly property bool isLocal : dataObjectData.objectName === "Measurement"
+    readonly property bool autoShotLocked: isLocal && typeof generatorModel !== "undefined" && generatorModel !== null &&
+        generatorModel.autoShot.lockedSource === String(dataObjectData.uuid)
     property bool sourceSetupVisible: false
     property string setupSessionId: ""
     readonly property string setupSourceId: String(dataObjectData.uuid).replace(/[{}]/g, "")
@@ -64,10 +66,20 @@ Item {
             width: settingsScroll.availableWidth
             spacing: 8
 
+            Design.Label {
+                objectName: "autoShotLockBanner"
+                Layout.fillWidth: true
+                visible: measurementProperties.autoShotLocked
+                wrapMode: Text.WordWrap
+                color: Design.Theme.warning
+                text: qsTr("The generator automation is using this measurement. Its settings are locked until the run ends or is stopped.")
+            }
+
             Flow {
                 spacing: 8
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
+                enabled: !measurementProperties.autoShotLocked
 
             DropDown {
                 objectName: "measurementLevelResponse"
@@ -352,6 +364,7 @@ Item {
                 spacing: 8
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
+                enabled: !measurementProperties.autoShotLocked
 
             DropDown {
                 id: modeSelect
@@ -481,6 +494,7 @@ Item {
 
             Shortcut {
                 sequence: "Ctrl+9"
+                enabled: !measurementProperties.autoShotLocked
                 onActivated: {
                     delaySpin.value = dataObjectData.estimated;
                 }

@@ -256,6 +256,7 @@ void GeneratorThread::setEndFrequency(int endFrequency)
         emit endFrequencyChanged(m_endFrequency);
     }
 }
+
 void GeneratorThread::setGain(float gain)
 {
     if (!qFuzzyCompare(gain, m_gain)) {

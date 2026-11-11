@@ -7,12 +7,14 @@
 #include <complex>
 #include <cstring>
 #include <deque>
+#include <limits>
 
 #include "common/wavfile.h"
 #include "math/leq.h"
 #include "math/calibration.h"
 #include "math/meter.h"
 #include "math/weighting.h"
+#include "math/systemtuning.h"
 #include "chart/levelobject.h"
 #include "meta/metameasurement.h"
 #include "remote/metatype.h"
@@ -120,6 +122,12 @@ private slots:
     void remoteReceiverRejectsOversizedFrames();
     void meanSquaredReturnsUnavailableForMissingData();
     void remoteMetaTypesPreserveCustomFallback();
+    void topSubAlignmentFindsDelayAndPolarity();
+    void topSubAlignmentRejectsNonFiniteBins();
+    void eqProposalCutsResonanceAndIgnoresLevel();
+    void eqProposalNeverBoostsNarrowDips();
+    void eqProposalRejectsIncoherentData();
+    void eqProposalExcludesIncoherentMagnitudeOutliers();
 };
 
 void MathTest::leqPreservesConstantLevel()
@@ -1330,6 +1338,132 @@ void MathTest::remoteMetaTypesPreserveCustomFallback()
 
     const QVariant custom = QVariant::fromValue(CustomRemoteValue {42});
     QCOMPARE(remote::metaTypeId(custom), static_cast<int>(QMetaType::User));
+}
+
+namespace {
+
+std::vector<math::tuning::EqPoint> eqResponse(float offsetDb, float centre, float gainDb, float q, float coherence = 0.98f)
+{
+    std::vector<math::tuning::EqPoint> points;
+    for (double f = 20; f <= 20000; f *= std::pow(2.0, 1.0 / 48)) {
+        auto level = offsetDb + math::tuning::peakingGainDb(f, centre, gainDb, q);
+        points.push_back({static_cast<float>(f), level, coherence});
+    }
+    return points;
+}
+
+} // namespace
+
+void MathTest::topSubAlignmentFindsDelayAndPolarity()
+{
+    constexpr double base = 4.0, subLeadMs = 1.5;
+    std::vector<math::tuning::AlignmentBin> bins;
+    for (double f = 40; f <= 200; f += 1) {
+        auto phase = [f](double ms) { return static_cast<float>(-2 * M_PI * f * ms / 1000); };
+        Complex top, sub;
+        top.polar(phase(base));
+        sub.polar(phase(base - subLeadMs));
+        bins.push_back({static_cast<float>(f), top, sub * -0.8f, 0.95f});
+    }
+
+    auto result = math::tuning::alignTopSub(bins, 60, 150, 10);
+    QVERIFY(result.valid);
+    QVERIFY(result.invertSub);
+    QVERIFY(std::abs(result.delayMs - subLeadMs) < 0.021);
+    QVERIFY(std::abs(result.summationDb) < 0.01);
+    QVERIFY(result.currentSummationDb < result.summationDb - 3);
+    QVERIFY(std::abs(result.phaseDifferenceDeg) < 1);
+
+    for (auto &bin : bins) {
+        bin.coherence = 0.2f;
+    }
+    QVERIFY(!math::tuning::alignTopSub(bins, 60, 150, 10).valid);
+}
+
+void MathTest::topSubAlignmentRejectsNonFiniteBins()
+{
+    const auto nan = std::numeric_limits<float>::quiet_NaN();
+    const auto infinity = std::numeric_limits<float>::infinity();
+    std::vector<math::tuning::AlignmentBin> bins {
+        {60, {1, 0}, {1, 0}, 0.95f},
+        {80, {1, 0}, {1, 0}, 0.95f},
+        {100, {1, 0}, {1, 0}, 0.95f},
+        {120, {1, 0}, {1, 0}, 0.95f},
+        {140, {1, 0}, {1, 0}, 0.95f},
+        {150, {1, 0}, {1, 0}, 0.95f}
+    };
+    bins[0].coherence = nan;
+    bins[1].top.imag = nan;
+    bins[2].sub.imag = infinity;
+
+    const auto result = math::tuning::alignTopSub(bins, 60, 150, 10);
+    QVERIFY(result.valid);
+    QCOMPARE(result.bins, 3u);
+}
+
+void MathTest::eqProposalCutsResonanceAndIgnoresLevel()
+{
+    QCOMPARE(math::tuning::peakingGainDb(1000, 1000, -6, 2), -6.f);
+
+    auto result = math::tuning::proposeEq(eqResponse(5, 1000, 6, 2), {});
+    QVERIFY(result.valid);
+    QVERIFY(std::abs(result.levelOffsetDb - 5) < 0.5);
+    QVERIFY(!result.filters.empty());
+    const auto &cut = result.filters.front();
+    QVERIFY(cut.gainDb < -4.5 && cut.gainDb > -7.5);
+    QVERIFY(std::abs(std::log2(cut.frequency / 1000)) < 1.0 / 12);
+    QVERIFY(result.residualRmsDb < result.initialRmsDb / 3);
+    QVERIFY(result.residualRmsDb < 1);
+
+    // A matching target leaves nothing to correct.
+    std::vector<QPointF> target {{100, 0}, {1000, 6}, {10000, 0}};
+    QCOMPARE(math::tuning::targetDb(target, 1000), 6.f);
+    QVERIFY(std::abs(math::tuning::targetDb(target, std::sqrt(1000.f * 10000.f)) - 3) < 1e-4);
+}
+
+void MathTest::eqProposalNeverBoostsNarrowDips()
+{
+    auto result = math::tuning::proposeEq(eqResponse(0, 2000, -10, 10), {});
+    QVERIFY(result.valid);
+    QVERIFY(result.filters.empty());
+    QVERIFY(!result.withinTolerance);
+    QVERIFY(result.worstResidualDb > 1);
+    for (const auto &filter : result.filters) {
+        QVERIFY(filter.gainDb <= 0 || std::abs(std::log2(filter.frequency / 2000)) > 0.5);
+    }
+
+    auto broad = math::tuning::proposeEq(eqResponse(0, 300, -8, 0.7), {});
+    QVERIFY(broad.valid);
+    float total = 0;
+    for (const auto &filter : broad.filters) {
+        QVERIFY(filter.gainDb <= 3.001f);
+        QVERIFY(filter.q <= 2.001f);
+    }
+    for (double f = 40; f <= 16000; f *= 1.05) {
+        float sum = 0;
+        for (const auto &filter : broad.filters) {
+            sum += math::tuning::peakingGainDb(f, filter.frequency, filter.gainDb, filter.q);
+        }
+        total = std::max(total, sum);
+    }
+    QVERIFY(total <= 3.02f);
+    QVERIFY(!broad.filters.empty());
+}
+
+void MathTest::eqProposalRejectsIncoherentData()
+{
+    QVERIFY(!math::tuning::proposeEq(eqResponse(0, 1000, 6, 2, 0.4f), {}).valid);
+}
+
+void MathTest::eqProposalExcludesIncoherentMagnitudeOutliers()
+{
+    auto points = eqResponse(0, 1000, 0, 1);
+    points.push_back({1000, 30, 0});
+    const auto result = math::tuning::proposeEq(points, {});
+    QVERIFY(result.valid);
+    QVERIFY(result.filters.empty());
+    QVERIFY(result.withinTolerance);
+    QVERIFY(result.worstResidualDb <= 1);
 }
 
 QTEST_GUILESS_MAIN(MathTest)
