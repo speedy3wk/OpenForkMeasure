@@ -734,6 +734,7 @@ private slots:
         QTest::newRow("old-schema-damaged") << QString("legacy-checksum");
         QTest::newRow("guided-check-archive") << QString("guided");
         QTest::newRow("guided-old-schema") << QString("guided-legacy");
+        QTest::newRow("guided-old-schema-measurement-owner") << QString("guided-legacy-owner");
         QTest::newRow("guided-foreign-archive") << QString("guided-foreign");
         QTest::newRow("guided-database-rollback") << QString("guided-database");
     }
@@ -815,8 +816,9 @@ private slots:
             QVERIFY(QFile::copy(QDir(pointPath).filePath("00000000000000000000.ofmts"),
                                QDir(checkPoint).filePath("00000000000000000000.ofmts")));
             rewriteArchive(QDir(checkPoint).filePath("00000000000000000000.ofmts"),
-                failure == "guided-foreign" ? QUuid::createUuid() : QUuid(operationId),
-                failure == "guided-legacy", false);
+                failure == "guided-foreign" ? QUuid::createUuid()
+                    : failure == "guided-legacy-owner" ? QUuid(id) : QUuid(operationId),
+                failure.startsWith("guided-legacy"), false);
             workspace.setSessionDeletionGuard([](const QStringList &, QString &) { return true; });
         }
         withDatabase(databasePath, [&](QSqlDatabase &database) {
@@ -854,7 +856,7 @@ private slots:
         if (failure == "writer")
             QVERIFY(writer.tryLock());
         const bool succeeds = failure.isEmpty() || failure == "guided" ||
-            failure == "legacy" || failure == "guided-legacy";
+            failure == "legacy" || failure.startsWith("guided-legacy");
         QCOMPARE(workspace.deleteSession(id), succeeds);
         QVERIFY(QFileInfo::exists(reportPath));
         QVERIFY(QFileInfo::exists(unrelatedPath));
@@ -865,7 +867,7 @@ private slots:
             QVERIFY(!QFileInfo::exists(QDir(pointPath).filePath("00000000000000000000.ofmts")));
             QVERIFY(!QFileInfo::exists(manifest.fileName()));
             QVERIFY(!QFileInfo::exists(QDir(checkPoint).filePath("00000000000000000000.ofmts")));
-            if (failure == "guided" || failure == "guided-legacy") {
+            if (failure == "guided" || failure.startsWith("guided-legacy")) {
                 QFile marker(QDir(checkRoot).filePath("session-deleted.ofmd"));
                 QVERIFY(marker.open(QIODevice::ReadOnly));
                 QCOMPARE(marker.readAll(), operationId.toUtf8() + '\n');
@@ -904,7 +906,7 @@ private slots:
     void deletingEventAudioChecksOwnershipAndRollsBack_data()
     {
         QTest::addColumn<QString>("scenario");
-        for (const auto *name : {"valid", "foreign", "orphan", "rollback"})
+        for (const auto *name : {"valid", "foreign", "orphan", "rollback", "other-workspace"})
             QTest::newRow(name) << QString::fromLatin1(name);
 #ifdef Q_OS_UNIX
         QTest::newRow("symbolic-audio") << QString("symbolic");
@@ -929,7 +931,9 @@ private slots:
         const auto session = workspace.sessions().first().toMap();
         const auto sessionId = session.value("id").toString();
         const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
-        const auto root = directory.filePath("recording");
+        QTemporaryDir otherWorkspace;
+        const auto root = scenario == "other-workspace" ?
+            otherWorkspace.filePath("worker/recordings/" + sessionId) : directory.filePath("recording");
         const auto pointPath = QDir(root).filePath(pointId);
         QVERIFY(QDir().mkpath(pointPath));
         EventAudioRecorder recorder({pointPath, {QUuid(sessionId), QUuid(pointId), 8000, 2.0},
@@ -995,10 +999,13 @@ private slots:
                                    "BEGIN SELECT RAISE(ABORT,'test rollback'); END"));
         });
         QVERIFY(workspace.reload());
-        QCOMPARE(workspace.deleteSession(sessionId), scenario == "valid");
+        const bool succeeds = scenario == "valid" || scenario == "other-workspace";
+        QCOMPARE(workspace.deleteSession(sessionId), succeeds);
         QCOMPARE(QFileInfo::exists(metadataPath), scenario != "valid");
         QCOMPARE(QFileInfo::exists(audioPath), scenario != "valid");
-        if (scenario != "valid") {
+        if (succeeds) {
+            QVERIFY(workspace.sessions().isEmpty());
+        } else {
             QVERIFY(!workspace.lastError().isEmpty());
             QCOMPARE(workspace.sessions().size(), 1);
         }

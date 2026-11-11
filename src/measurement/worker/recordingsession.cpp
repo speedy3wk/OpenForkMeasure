@@ -6,6 +6,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -547,6 +548,10 @@ bool RecordingSession::recover(const QString &root, QJsonArray &sessions, QStrin
             }
             continue;
         }
+        // A directory tree without any file holds no evidence and must not block the worker.
+        if (!file.exists() && !QDirIterator(path, QDir::Files | QDir::Hidden | QDir::System,
+                                            QDirIterator::Subdirectories).hasNext())
+            continue;
         QJsonParseError parseError;
         if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024) {
             error = QString("Cannot read recording state for %1: %2").arg(id, file.errorString());

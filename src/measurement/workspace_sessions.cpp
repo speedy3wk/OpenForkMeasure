@@ -242,14 +242,22 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
     QStringList operationIds, roots, sessionIds;
     QHash<QString, QVariantMap> rootSessions;
     QHash<QString, QString> operationOwners;
+    const QDir workspaceRoot(QFileInfo(m_databasePath).canonicalPath());
+    const auto managedRecording = [&](const QString &id) {
+        return workspaceRoot.filePath("worker/recordings/" + id);
+    };
     for (const auto &value : sessions) {
         const auto session = value.toMap();
         const auto sessionId = session.value("id").toString();
         sessionIds.append(sessionId);
         const auto evidence = session.value("recordingEvidence").toMap();
         QStringList sessionOperations{sessionId}, sessionRoots;
-        if (!evidence.value("directory").toString().isEmpty())
-            sessionRoots.append(evidence.value("directory").toString());
+        const auto evidenceDirectory = evidence.value("directory").toString();
+        // Stored directories are absolute; a copied or moved database must never delete
+        // raw data owned by another workspace, so foreign paths fall back to this workspace.
+        if (!evidenceDirectory.isEmpty())
+            sessionRoots.append(QDir::cleanPath(evidenceDirectory).startsWith(workspaceRoot.absolutePath() + '/') ?
+                evidenceDirectory : managedRecording(sessionId));
         QSqlQuery captures(m_database);
         captures.prepare("SELECT payload FROM events WHERE job_id=? AND kind IN "
                          "('acoustic-check-requested','location-check-requested')");
@@ -265,7 +273,7 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
                 if (QUuid(id).isNull())
                     return fail(tr("An acoustic capture identifier is damaged."));
                 sessionOperations.append(id);
-                sessionRoots.append(QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + id));
+                sessionRoots.append(managedRecording(id));
             }
         }
         if (captures.lastError().isValid())
@@ -275,7 +283,7 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
             (session.value("state").toString() == "recording-requested" || sessionOperations.size() > 1))
             return fail(tr("Active or unconfirmed recordings cannot be deleted."));
         if (session.value("state").toString() == "recording-requested") {
-            sessionRoots.append(QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + sessionId));
+            sessionRoots.append(managedRecording(sessionId));
         }
         for (const auto &id : sessionOperations) {
             if (operationOwners.contains(id) && operationOwners.value(id) != sessionId)
@@ -309,9 +317,8 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
         if (!root.isDir() || root.canonicalFilePath() != root.absoluteFilePath())
             return fail(tr("The recording directory changed. No files were deleted."));
         const QDir directory(root.absoluteFilePath());
-        const auto managedPath = QDir(QFileInfo(m_databasePath).canonicalPath())
-            .filePath("worker/recordings/" + root.fileName());
-        const bool managed = operationIds.contains(root.fileName()) && root.absoluteFilePath() == managedPath;
+        const bool managed = operationIds.contains(root.fileName()) &&
+            root.absoluteFilePath() == managedRecording(root.fileName());
         if (managed) {
             const QFileInfo marker(directory.filePath("session-deleted.ofmd"));
             if (marker.exists() || marker.isSymLink())
@@ -352,9 +359,11 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
             const auto firstPath = pointDirectory.filePath("00000000000000000000.ofmts");
             if (QFileInfo::exists(firstPath)) {
                 TimeSeriesFormat identity;
+                // Chunks are owned by either the capture identifier of their managed root or the measurement.
                 const auto archiveSessionId = managed ? QUuid(root.fileName()) : QUuid(sessionId);
                 if (!TimeSeriesArchive::readChunkIdentity(firstPath, identity, error) ||
-                    identity.sessionId != archiveSessionId || identity.sessionPointId != QUuid(pointId))
+                    (identity.sessionId != archiveSessionId && identity.sessionId != QUuid(sessionId)) ||
+                    identity.sessionPointId != QUuid(pointId))
                     return fail(tr("The raw archive's identity cannot be verified. No files were deleted."));
             }
             EventAudioIdentity identity{QUuid(sessionId), QUuid(pointId)};

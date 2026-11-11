@@ -439,6 +439,32 @@ private slots:
         QVERIFY(QFileInfo::exists(report.fileName()));
     }
 
+    void recoveringSkipsOnlyEmptyArchiveDirectories_data()
+    {
+        QTest::addColumn<bool>("withData");
+        QTest::newRow("empty") << false;
+        QTest::newRow("data-without-manifest") << true;
+    }
+
+    void recoveringSkipsOnlyEmptyArchiveDirectories()
+    {
+        QFETCH(bool, withData);
+        QTemporaryDir directory;
+        const auto point = directory.filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + "/" +
+                                              QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QVERIFY(QDir().mkpath(point));
+        if (withData) {
+            QFile chunk(QDir(point).filePath("00000000000000000000.ofmts"));
+            QVERIFY(chunk.open(QIODevice::WriteOnly));
+            chunk.write("data");
+        }
+        QJsonArray recovered;
+        QString error;
+        QCOMPARE(RecordingSession::recover(directory.path(), recovered, error), !withData);
+        QVERIFY(recovered.isEmpty());
+        QCOMPARE(error.isEmpty(), !withData);
+    }
+
 #ifdef Q_OS_MACOS
     void nativeCoreAudioInput()
     {
