@@ -125,7 +125,8 @@ class MeterPlotTest : public QObject
             for (std::size_t i = 0; i < signal.size() / 2; ++i) {
                 float value;
                 if (sine) {
-                    value = float(std::sin(i * 2 * std::acos(-1.0) * 1000 / 48000));
+                    value = float(std::sin((block * (signal.size() / 2) + i) *
+                        2 * std::acos(-1.0) * 1000 / 48000));
                 } else {
                     seed = seed * 1664525u + 1013904223u;
                     value = float(seed >> 8) / float(1u << 24) * 2.f - 1.f;
@@ -186,6 +187,231 @@ class MeterPlotTest : public QObject
     }
 
 private slots:
+    void analysisCalibrationPropertiesWithoutPreparation()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        SourceList list(nullptr, false);
+        audio::Stream stream({48000, 2});
+        auto source = autoShotSource(list, stream);
+        source->setLevelResponse(Meter::RollingWindow);
+        auto &generator = autoShotGenerator();
+        QQuickWindow window;
+        window.resize(760, 600);
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("sourceList", &list);
+        engine.rootContext()->setContextProperty("generatorModel", &generator);
+        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
+        engine.rootContext()->setContextProperty("measurementWorker", &worker);
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        engine.rootContext()->setContextProperty("applicationWindow",
+            QVariantMap{{"homeFolder", QUrl::fromLocalFile(directory.path())}});
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine, QUrl("qrc:/source/MeasurementProperties.qml"));
+        QTRY_VERIFY(!component.isLoading());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> object(component.createWithInitialProperties(
+            {{"dataObject", QVariantMap{{"data", QVariant::fromValue(source.get())}}}}));
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *panel = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(panel);
+        panel->setParentItem(window.contentItem());
+        panel->setSize(QSizeF(760, 600));
+        window.show();
+        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        for (const int width : {400, 760}) {
+            window.resize(width, 600);
+            panel->setWidth(width);
+            QTest::qWait(100);
+            for (const auto *name : {"microphoneResponseEnabled", "loadMicrophoneResponse",
+                                     "splCalibrationGain", "quickCalibration94", "quickCalibration114",
+                                     "guidedSourceCalibration", "referenceChannelOffset"}) {
+                auto *control = panel->findChild<QQuickItem *>(QString::fromLatin1(name));
+                QVERIFY(control);
+                const auto left = control->mapToItem(panel, QPointF()).x();
+                QVERIFY2(left >= 0 && left + control->width() <= width,
+                    qPrintable(QString("%1 extends to %2 in width %3").arg(name).arg(left + control->width()).arg(width)));
+            }
+            if (width == 760) {
+                qreal previousRight = 0;
+                qreal rowTop = -1;
+                for (const auto *name : {"quickCalibration94", "quickCalibration114", "splCalibrationGain",
+                                         "guidedSourceCalibration"}) {
+                    auto *control = panel->findChild<QQuickItem *>(QString::fromLatin1(name));
+                    const auto origin = control->mapToItem(panel, QPointF());
+                    QVERIFY(origin.x() >= previousRight);
+                    if (rowTop < 0)
+                        rowTop = origin.y();
+                    QCOMPARE(origin.y(), rowTop);
+                    previousRight = origin.x() + control->width();
+                }
+            } else {
+                auto *guided = panel->findChild<QQuickItem *>("guidedSourceCalibration");
+                auto *offset = panel->findChild<QQuickItem *>("referenceChannelOffset");
+                QVERIFY(offset->mapToItem(panel, QPointF()).y() >=
+                    guided->mapToItem(panel, QPointF()).y() + guided->height());
+                if (!screenshots.isEmpty())
+                    QVERIFY(window.grabWindow().save(QDir(screenshots).filePath("analysis-calibration-narrow.png")));
+            }
+        }
+        auto *gain = panel->findChild<QQuickItem *>("splCalibrationGain");
+        auto *offset = panel->findChild<QQuickItem *>("referenceChannelOffset");
+        auto *quick94 = panel->findChild<QObject *>("quickCalibration94");
+        auto *quick114 = panel->findChild<QObject *>("quickCalibration114");
+        QVERIFY(gain && offset && quick94 && quick114);
+        QVERIFY(quick94->property("enabled").toBool());
+        QVERIFY(quick114->property("enabled").toBool());
+        feedAutoShot(*source, 48, 0.1f, 1.f, true);
+        const auto rawDb = source->m_levelMeters.m_rawInputPeak.dB();
+        QVERIFY(QMetaObject::invokeMethod(quick94, "clicked"));
+        QVERIFY(std::abs(140 + source->gain() + rawDb - 94) < 0.001);
+        QTRY_VERIFY(std::abs(gain->property("value").toDouble() - source->gain()) < 0.001);
+
+        const auto gainBeforeSpin = source->gain();
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+            gain->mapToScene(QPointF(gain->width() - 16, gain->height() / 2)).toPoint());
+        QTRY_VERIFY(std::abs(source->gain() - gainBeforeSpin) > 0.05);
+        QVERIFY(QMetaObject::invokeMethod(quick114, "clicked"));
+        QVERIFY(std::abs(140 + source->gain() + rawDb - 114) < 0.001);
+        QTRY_VERIFY(std::abs(gain->property("value").toDouble() - source->gain()) < 0.001);
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+            gain->mapToScene(QPointF(gain->width() / 2, gain->height() / 2)).toPoint());
+        QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(&window, Qt::Key_Minus);
+        QTest::keyClick(&window, Qt::Key_1);
+        QTest::keyClick(&window, Qt::Key_2);
+        QTest::keyClick(&window, Qt::Key_Return);
+        QTRY_VERIFY2(std::abs(source->gain() + 12) < 0.01,
+            qPrintable(QString("source gain %1, field %2").arg(source->gain()).arg(gain->property("value").toDouble())));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+            gain->mapToScene(QPointF(gain->width() / 2, gain->height() / 2)).toPoint());
+        QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(&window, Qt::Key_A);
+        QTest::keyClick(&window, Qt::Key_Return);
+        QTRY_VERIFY(!gain->property("inputError").toString().isEmpty());
+        QVERIFY(std::abs(source->gain() + 12) < 0.01);
+        auto *errorLabel = panel->findChild<QObject *>("analysisCalibrationError");
+        QVERIFY(errorLabel && errorLabel->property("visible").toBool());
+        QCOMPARE(errorLabel->property("text").toString(), gain->property("inputError").toString());
+        source->setGain(6.0412f);
+        QTRY_VERIFY(std::abs(gain->property("value").toDouble() - 6.0412) < 0.001);
+        QVERIFY(gain->property("inputError").toString().isEmpty());
+
+        source->setConfigurationGuard([] { return QString("Calibration is locked"); });
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+            gain->mapToScene(QPointF(gain->width() - 16, gain->height() / 2)).toPoint());
+        QTRY_VERIFY(source->configurationError().contains("locked"));
+        QVERIFY(std::abs(source->gain() - 6.0412) < 0.001);
+        QVERIFY(std::abs(gain->property("value").toDouble() - source->gain()) < 0.001);
+        source->setConfigurationGuard({});
+
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+            offset->mapToScene(QPointF(offset->width() - 16, offset->height() / 2)).toPoint());
+        QTRY_VERIFY(std::abs(source->offset()) > 0.05);
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+            offset->mapToScene(QPointF(offset->width() / 2, offset->height() / 2)).toPoint());
+        QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(&window, Qt::Key_7);
+        QTest::keyClick(&window, Qt::Key_Return);
+        QTRY_VERIFY(std::abs(source->offset() - 7) < 0.01);
+        source->setOffset(-3.f);
+        QTRY_VERIFY(std::abs(offset->property("value").toDouble() + 3) < 0.001);
+        source->setGain(0);
+        source->setOffset(0);
+        if (!screenshots.isEmpty())
+            QVERIFY(window.grabWindow().save(QDir(screenshots).filePath("analysis-calibration-properties.png")));
+        auto *guided = panel->findChild<QObject *>("guidedSourceCalibration");
+        QVERIFY(guided);
+        QVERIFY(guided->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(guided, "clicked"));
+        auto *sheet = panel->findChild<QObject *>("analysisCalibrationSheet");
+        auto *assistant = panel->findChild<QObject *>("capturedCheckDialog");
+        QVERIFY(sheet && assistant);
+        QTRY_VERIFY(sheet->property("visible").toBool());
+        QVERIFY(sheet->property("modal").toBool());
+        QVERIFY(assistant->property("sourceOnly").toBool());
+        QCOMPARE(assistant->property("inputSourceId").toString(), source->uuid().toString(QUuid::WithoutBraces));
+        QVERIFY(!assistant->property("point").value<QObject *>());
+        QVERIFY(!assistant->findChild<QObject *>("importAcousticArchive")->property("visible").toBool());
+        if (!screenshots.isEmpty()) {
+            QTest::qWait(250);
+            QVERIFY(window.grabWindow().save(QDir(screenshots).filePath("analysis-source-calibration.png")));
+        }
+        QVERIFY(QMetaObject::invokeMethod(assistant, "close"));
+        QTRY_VERIFY(!sheet->property("visible").toBool());
+        QVERIFY(workspace.sessions().isEmpty());
+        QVERIFY(workspace.jobs().isEmpty());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() :
+            qvariant_cast<QList<QQmlError>>(warnings.first().first()).first().toString()));
+    }
+
+    void quickSplCalibrationUsesUnfilteredInput_data()
+    {
+        QTest::addColumn<int>("response");
+        QTest::newRow("moving-average") << int(Meter::RollingWindow);
+        QTest::newRow("exponential") << int(Meter::Exponential);
+    }
+
+    void quickSplCalibrationUsesUnfilteredInput()
+    {
+        QFETCH(int, response);
+        SourceList list(nullptr, false);
+        audio::Stream stream({48000, 2});
+        auto source = autoShotSource(list, stream);
+        source->setLevelResponse(static_cast<Meter::Response>(response));
+        source->setInputFilter(Meta::Measurement::InputFilter::Notch);
+        source->setGain(6);
+        source->setOffset(-3);
+        for (const auto reference : {94.f, 114.f}) {
+            feedAutoShot(*source, 128, 0.1f, 1.f, true);
+            const auto rawDb = source->m_levelMeters.m_rawInputPeak.dB();
+            QVERIFY(source->level(Weighting::Z, Meter::Slow) - source->gain() < rawDb - 10);
+            source->applyAutoGain(reference - 140);
+            QVERIFY2(source->configurationError().isEmpty(), qPrintable(source->configurationError()));
+            QVERIFY(std::abs(140 + source->gain() + rawDb - reference) < 0.001);
+            QCOMPARE(source->offset(), -3.f);
+            QCOMPARE(source->inputFilter(), Meta::Measurement::InputFilter::Notch);
+        }
+        feedAutoShot(*source, 128, 0.1f, 1.f, true);
+        source->setConfigurationGuard([] { return QString("Recording is active"); });
+        const auto gain = source->gain();
+        source->applyAutoGain(94 - 140);
+        QCOMPARE(source->gain(), gain);
+        QVERIFY(source->configurationError().contains("Recording"));
+    }
+
+    void quickSplCalibrationRejectsMissingStaleAndClippedInput()
+    {
+        SourceList list(nullptr, false);
+        audio::Stream stream({48000, 2});
+        auto source = autoShotSource(list, stream);
+        source->applyAutoGain(94 - 140);
+        QCOMPARE(source->gain(), 0.f);
+        QVERIFY(!source->configurationError().isEmpty());
+        feedAutoShot(*source, 48, 0.1f);
+        source->setDataChanel(1);
+        source->applyAutoGain(94 - 140);
+        QCOMPARE(source->gain(), 0.f);
+        QVERIFY(source->configurationError().contains("fresh"));
+        feedAutoShot(*source, 48, 0.1f);
+        const char invalidFrame = 0;
+        source->writeData(&invalidFrame, 1);
+        source->applyAutoGain(94 - 140);
+        QCOMPARE(source->gain(), 0.f);
+        QVERIFY(source->configurationError().contains("fresh"));
+        feedAutoShot(*source, 48, 0.1f);
+        source->m_levelMeters.m_inputUpdated.invalidate();
+        source->applyAutoGain(94 - 140);
+        QCOMPARE(source->gain(), 0.f);
+        QVERIFY(!source->configurationError().isEmpty());
+        feedAutoShot(*source, 48, 2.f, 1.f, true);
+        source->applyAutoGain(94 - 140);
+        QCOMPARE(source->gain(), 0.f);
+        QVERIFY(source->configurationError().contains("unclipped"));
+    }
+
     void autoShotRequiresSessionLevelAndRestoresAfterStop()
     {
         auto &generator = autoShotGenerator();

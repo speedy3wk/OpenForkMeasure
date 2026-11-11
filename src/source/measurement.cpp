@@ -146,6 +146,12 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
     connect(this, &Measurement::dataChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
     connect(this, &Measurement::referenceChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
     connect(this, &Measurement::inputFilterChanged, this, resetWeightedLevels, Qt::DirectConnection);
+    const auto resetRawInput = [this]() {
+        std::lock_guard<std::mutex> guard(m_dataMutex);
+        m_levelMeters.resetRawInput();
+    };
+    connect(this, &Measurement::dataChanelChanged, this, resetRawInput, Qt::DirectConnection);
+    connect(this, &Measurement::deviceIdChanged, this, resetRawInput, Qt::DirectConnection);
 
     m_timerThread.start();
     if (startActive)
@@ -585,7 +591,31 @@ void Measurement::selectDevice(const QString &name)
 
 void Measurement::applyAutoGain(const float reference)
 {
-    setGain(reference - level(Weighting::A, Meter::Slow) + gain());
+    QString error;
+    double adjustedGain = 0;
+    {
+        std::lock_guard<std::mutex> guard(m_dataMutex);
+        const auto settlingSeconds = levelResponse() == Meter::Exponential ? 5u : 1u;
+        if (!active() || m_error || !m_audioStream ||
+            dataChanel() >= m_audioStream->format().channelCount ||
+            !m_levelMeters.m_inputUpdated.isValid() || m_levelMeters.m_inputUpdated.elapsed() > 2000 ||
+            m_levelMeters.m_rawInputSamples < quint64(sampleRate()) * settlingSeconds) {
+            error = tr("Wait for fresh microphone input to settle before the quick SPL calibration.");
+        } else if (!m_levelMeters.m_rawInputPeak.valid() ||
+                   m_levelMeters.m_rawInputPeak.peakdB() >= -1 ||
+                   !std::isfinite(m_levelMeters.m_rawInputPeak.dB()) || !std::isfinite(reference)) {
+            error = tr("Quick SPL calibration requires a finite, unclipped calibrator signal.");
+        } else {
+            adjustedGain = reference - m_levelMeters.m_rawInputPeak.dB();
+        }
+    }
+    if (!error.isEmpty()) {
+        m_configurationError = error;
+        emit configurationErrorChanged();
+        qWarning().noquote() << error;
+        return;
+    }
+    setGain(adjustedGain);
 }
 
 void Measurement::calculateDataLength()
@@ -691,8 +721,12 @@ void Measurement::writeData(const char *data, qint64 len)
         qWarning() << "Ignoring malformed Measurement input: expected complete interleaved Float32 frames.";
         if (levelResponse() == Meter::Exponential)
             m_levelMeters.reset();
+        else
+            m_levelMeters.resetRawInput();
         return;
     }
+    if (m_levelMeters.m_inputUpdated.isValid() && m_levelMeters.m_inputUpdated.elapsed() > 2000)
+        m_levelMeters.resetRawInput();
     float sample;
     auto totalChanels = audioStream->format().channelCount;
     unsigned int currentChanel = 0;
@@ -734,7 +768,7 @@ void Measurement::writeData(const char *data, qint64 len)
         it += 4;
         offset += 4;
     }
-
+    m_levelMeters.m_inputUpdated.restart();
 }
 void Measurement::transform()
 {
@@ -1122,14 +1156,18 @@ bool Measurement::endSourceCapture(const std::shared_ptr<soundlevel::SourceCaptu
 
 void Measurement::captureSourceData(const char *data, qint64 len, const audio::InputTiming &timing)
 {
-    if (levelResponse() == Meter::Exponential) {
+    const bool discontinuity = timing.flags & (audio::InputTiming::DeviceDiscontinuity |
+        audio::InputTiming::TimestampError | audio::InputTiming::InputRejectedBefore);
+    if (levelResponse() == Meter::Exponential || discontinuity) {
         std::lock_guard<std::mutex> guard(m_dataMutex);
-        if (timing.flags & (audio::InputTiming::DeviceDiscontinuity |
-                            audio::InputTiming::TimestampError | audio::InputTiming::InputRejectedBefore)) {
-            m_levelMeters.reset();
-            qWarning() << "Measurement level history reset after an input discontinuity.";
+        if (discontinuity) {
+            if (levelResponse() == Meter::Exponential)
+                m_levelMeters.reset();
+            else
+                m_levelMeters.resetRawInput();
+            qWarning() << "Measurement input history reset after an input discontinuity.";
         }
-        if (m_audioStream && len > 0) {
+        if (levelResponse() == Meter::Exponential && m_audioStream && len > 0) {
             const auto format = m_audioStream->format();
             const auto frameBytes = quint64(format.channelCount) * sizeof(float);
             if (format.isValid() && quint64(len) % frameBytes == 0) {
@@ -1223,6 +1261,7 @@ void Measurement::Meters::setSampleRate(unsigned int sampleRate)
 {
     m_sampleRate = sampleRate;
     m_rawInputPeak.setSampleRate(sampleRate);
+    resetRawInput();
     for (auto &&meter : m_meters) {
         meter.second.setSampleRate(sampleRate);
     }
@@ -1237,6 +1276,7 @@ void Measurement::Meters::setResponse(Meter::Response response)
         meter.second.setResponse(response);
     m_reference.setResponse(response);
     m_rawInputPeak.setResponse(response);
+    resetRawInput();
     if (response == Meter::RollingWindow) {
         m_leq.clear();
         return;
@@ -1267,6 +1307,7 @@ void Measurement::Meters::add(float value)
 void Measurement::Meters::addRawInput(float value)
 {
     m_rawInputPeak.addWeighted(value);
+    ++m_rawInputSamples;
 }
 
 void Measurement::Meters::reset()
@@ -1275,7 +1316,14 @@ void Measurement::Meters::reset()
         meter.second.reset();
     }
     m_reference.reset();
-    m_rawInputPeak.reset();
+    resetRawInput();
     for (auto &[curve, leq] : m_leq)
         leq.reset();
+}
+
+void Measurement::Meters::resetRawInput()
+{
+    m_rawInputPeak.reset();
+    m_rawInputSamples = 0;
+    m_inputUpdated.invalidate();
 }

@@ -161,6 +161,42 @@ API is shared infrastructure, not permission to hijack generator settings.
   assessments, separate from measurements and audio. No automatic attribution
   or claim that applause, a shout or the PA has been proven responsible.
 
+## Calibration in Analysis
+
+The Measurement properties distinguish three independent settings:
+
+- **Microphone response file** corrects the frequency-domain microphone response
+  (spectrum/transfer function). It does not establish absolute SPL calibration.
+- **SPL calibration** uses one gain for the measurement input, including absolute
+  level readings and transfer magnitude. Edit that gain directly, or use **94 dB**
+  and **114 dB** with a fitted, running calibrator to calculate and set it from
+  the unweighted raw-input Slow level, before analysis filters and independently
+  of the response file.
+  Wait for the input to settle (at least 1 s with moving average, 5 s with
+  exponential response). Missing/stale input, non-finite levels and peaks at or
+  above −1 dBFS are rejected. This shortcut does not check stability or document
+  a recording's calibration evidence.
+- **Reference channel offset** changes only the reference input and therefore
+  the transfer ratio. It is neither microphone SPL calibration nor location
+  correction.
+
+**Guided…** opens the same calibrator assistant used by Measurements, directly
+for the selected local analysis source; no job, point or measurement preparation
+is created. It uses the existing worker acquisition, unweighted field-check
+accumulator and archive inspection. Choose the actual calibrator reference
+(94 dB, 114 dB or another level/frequency), measure, inspect level and stability,
+then explicitly apply the correction. Applying the shared source gain starts a
+fresh verification capture. The nominal frequency is declared, not measured.
+Moving-average Analysis sources do not need to switch to exponential response
+for this unweighted calibration.
+
+Active or unconfirmed recordings and generator automation block gain changes.
+Existing recording/preparation snapshots are not rewritten; after changing the
+source gain, refresh preparations before recording. Source-only calibration is
+not a documented pre/post-check for a recording. Recording-specific checks,
+preparation selection and measured location corrections belong in
+**Measurements**, not in the Analysis source properties.
+
 ## Generator automation
 
 The generator properties automate the usual system-tuning routines with the
@@ -461,6 +497,10 @@ remains audio-free. Remote clients can neither retrieve nor play clips.
 **Delete** permanently removes a measurement and its level-data archives,
 including associated guided-check archives in the managed worker directory.
 It requires confirmation and rejects active or unconfirmed captures. Existing
+archive schemas do not have to be readable for analysis: deletion verifies the
+checksum-protected ownership header independently of the interval schema.
+Guided-check archives are matched to their capture UUID, not the measurement UUID.
+Foreign, damaged, symbolic or locked archives still block deletion. Existing
 exports, external protocols and unrelated files are preserved. Raw files are
 staged before the database transaction and restored if the transaction fails;
 filesystem cleanup errors are reported explicitly. The job journal retains the

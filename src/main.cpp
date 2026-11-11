@@ -142,16 +142,12 @@ int main(int argc, char *argv[])
     soundlevel::Workspace measurementWorkspace(
         QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
             .filePath("soundlevel/workspace.sqlite"));
-    measurementWorkspace.setRecordingSourceResolver(
+    const soundlevel::Workspace::RecordingSourceResolver resolveMeasurementInput =
         [sourceList, audioClient](const QString &sourceId, const QJsonObject &snapshot,
                                    QJsonObject &binding, QString &error) {
             const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(sourceId)));
             if (!source || source->toJSON() != snapshot) {
-                error = QObject::tr("The existing Measurement is missing or changed since preparation. Create a new preparation.");
-                return false;
-            }
-            if (source->levelResponse() != Meter::Exponential) {
-                error = QObject::tr("Select exponential Fast/Slow in the existing Measurement options, then create a new preparation. Recording does not reinterpret rolling-window values as exponential levels.");
+                error = QObject::tr("The existing Measurement is missing or changed. Refresh the source or preparation and repeat the operation.");
                 return false;
             }
             if (!audioClient->workerInputSupported(source->deviceId())) {
@@ -171,13 +167,24 @@ int main(int argc, char *argv[])
             binding = {{"device", key}, {"channel", int(source->dataChanel())},
                         {"channels", int(format.channelCount)}, {"sampleRate", int(format.sampleRate)}};
             return true;
+        };
+    measurementWorkspace.setCalibrationSourceResolver(resolveMeasurementInput);
+    measurementWorkspace.setRecordingSourceResolver(
+        [sourceList, resolveMeasurementInput](const QString &id, const QJsonObject &snapshot,
+                                             QJsonObject &binding, QString &error) {
+            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
+            if (source && source->levelResponse() != Meter::Exponential) {
+                error = QObject::tr("Select exponential Fast/Slow in the existing Measurement options, then create a new preparation. Recording does not reinterpret rolling-window values as exponential levels.");
+                return false;
+            }
+            return resolveMeasurementInput(id, snapshot, binding, error);
         });
     measurementWorkspace.setAcousticGainAdjuster(
         [sourceList](const QString &sourceId, const QJsonObject &expected, double gain,
                      QJsonObject &updated, QString &error) {
             const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(sourceId)));
             if (!source || source->toJSON() != expected) {
-                error = QObject::tr("The existing Measurement changed; repeat preparation and the acoustic check.");
+                error = QObject::tr("The existing Measurement changed; repeat the acoustic check with its current settings.");
                 return false;
             }
             source->setGain(gain);
@@ -260,10 +267,12 @@ int main(int argc, char *argv[])
             error = QObject::tr("The current point's committed sample position or rate is unavailable.");
             return false;
         });
-    const auto configureSource = [&measurementWorker](const Shared::Source &item) {
+    const auto configureSource = [&measurementWorker, generator](const Shared::Source &item) {
         if (const auto source = std::dynamic_pointer_cast<Measurement>(item)) {
             const auto id = source->uuid().toString(QUuid::WithoutBraces);
-            source->setConfigurationGuard([&measurementWorker, id]() {
+            source->setConfigurationGuard([&measurementWorker, generator, id]() {
+                if (QUuid(generator->autoShot()->lockedSource()) == QUuid(id))
+                    return QObject::tr("Stop generator automation before changing this source's calibration.");
                 return measurementWorker.sourceMayBeRecording(id) ?
                     QObject::tr("This source is recording or its stop is unconfirmed. Stop it before changing calibration or location correction.") :
                     QString();
@@ -318,7 +327,11 @@ int main(int argc, char *argv[])
             {"evenPolarity", generator->evenPolarity()},
             {"revision", QString::number(*signalRevision)}};
     });
-    measurementWorkspace.setSourceActivityGuard([&measurementWorker](const QString &id, QString &error) {
+    measurementWorkspace.setSourceActivityGuard([&measurementWorker, generator](const QString &id, QString &error) {
+        if (QUuid(generator->autoShot()->lockedSource()) == QUuid(id)) {
+            error = QObject::tr("Stop generator automation before calibrating this source.");
+            return false;
+        }
         if (measurementWorker.sourceMayBeRecording(id)) {
             error = QObject::tr("This source has an active or unconfirmed capture. Stop it before fitting a calibrator or moving the microphone.");
             return false;

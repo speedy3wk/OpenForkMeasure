@@ -38,9 +38,11 @@ Item {
     property int bottomPadding: spinbox.bottomPadding
 
     property string units: ""
+    property string inputError: ""
     property bool updatingDisplay: false
 
     onValueChanged: {
+        inputError = "";
         updatingDisplay = true;
         spinbox.updateValue();
         updatingDisplay = false;
@@ -88,10 +90,11 @@ Item {
                 floatspinbox.value = value / (floatspinbox.scale * Math.pow(10, floatspinbox.decimals))
             }
         }
+        onValueModified: floatspinbox.inputError = ""
         from:       Math.round(floatspinbox.min * floatspinbox.scale * Math.pow(10, floatspinbox.decimals))
         to:         Math.round(floatspinbox.max * floatspinbox.scale * Math.pow(10, floatspinbox.decimals))
         stepSize:   Math.round(floatspinbox.step * Math.pow(10, floatspinbox.decimals))
-        Keys.onPressed: {
+        Keys.onPressed: function(event) {
             if (event.modifiers & Qt.ShiftModifier) {
                 stepSize = Math.round(floatspinbox.step * Math.pow(10, floatspinbox.decimals)) / 10;
             }
@@ -102,8 +105,8 @@ Item {
         editable:   floatspinbox.editable
         down.indicator.visible: floatspinbox.indicators
         up.indicator.visible: floatspinbox.indicators
-        ToolTip.visible: (tooltiptext ? hovered : false)
-        ToolTip.text: floatspinbox.tooltiptext
+        ToolTip.visible: floatspinbox.inputError !== "" || (tooltiptext ? hovered : false)
+        ToolTip.text: floatspinbox.inputError || floatspinbox.tooltiptext
 
         validator: DoubleValidator {
             bottom: Math.min(spinbox.from, spinbox.to)
@@ -117,14 +120,22 @@ Item {
         }
 
         valueFromText: function(text, locale) {
-            let fromLocal = 0;
-            text = text.replace(floatspinbox.units, "");
+            const factor = Math.pow(10, floatspinbox.decimals);
+            const input = text.replace(floatspinbox.units, "").trim();
+            let parsed;
             try {
-                fromLocal = Number.fromLocaleString(locale, text);
-            } catch (e) {}
-
-            text = text.replace
-            return fromLocal * Math.pow(10, floatspinbox.decimals)
+                parsed = Number.fromLocaleString(locale, input);
+            } catch (e) {
+                parsed = NaN;
+            }
+            const next = Math.round(parsed * factor);
+            if (!Number.isFinite(parsed) || next < Math.min(from, to) || next > Math.max(from, to)) {
+                floatspinbox.inputError = qsTr("Enter a valid number between %1 and %2.")
+                    .arg(Math.min(from, to) / factor).arg(Math.max(from, to) / factor);
+                return spinbox.value;
+            }
+            floatspinbox.inputError = "";
+            return next;
         }
     }
 }

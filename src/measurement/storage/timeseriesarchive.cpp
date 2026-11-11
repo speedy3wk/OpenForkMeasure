@@ -52,6 +52,54 @@ bool validFormat(const TimeSeriesFormat &format)
            format.pascalsPerFullScale > 0;
 }
 
+bool readChunkPayload(const QString &path, QByteArray &payload, QByteArray &digest, QString &error)
+{
+    error.clear();
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        error = QStringLiteral("Cannot read time-series chunk: %1").arg(file.errorString());
+        return false;
+    }
+    if (file.size() < HeaderSize + DigestSize ||
+        file.size() > HeaderSize + IntervalSize * TimeSeriesArchive::MaximumIntervalsPerChunk + DigestSize) {
+        error = QStringLiteral("Time-series chunk has an invalid or unsupported size.");
+        return false;
+    }
+    const auto bytes = file.read(
+        HeaderSize + IntervalSize * TimeSeriesArchive::MaximumIntervalsPerChunk + DigestSize + 1);
+    if (file.error() != QFileDevice::NoError || bytes.size() != file.size()) {
+        error = QStringLiteral("Cannot finish reading time-series chunk: %1").arg(file.errorString());
+        return false;
+    }
+    payload = bytes.first(bytes.size() - DigestSize);
+    digest = bytes.last(DigestSize);
+    if (QCryptographicHash::hash(payload, QCryptographicHash::Sha256) != digest) {
+        error = QStringLiteral("Time-series chunk checksum does not match.");
+        return false;
+    }
+    return true;
+}
+
+bool readIdentityHeader(QDataStream &in, quint16 &version, TimeSeriesFormat &format, QString &error)
+{
+    char magic[8], session[16], point[16];
+    in.readRawData(magic, 8);
+    in >> version >> format.sampleRate >> format.pascalsPerFullScale;
+    in.readRawData(session, 16);
+    in.readRawData(point, 16);
+    format.sessionId = QUuid::fromRfc4122(QByteArray(session, 16));
+    format.sessionPointId = QUuid::fromRfc4122(QByteArray(point, 16));
+    if (in.status() != QDataStream::Ok || QByteArray(magic, 8) != QByteArray(Magic, 8) || version == 0) {
+        error = QStringLiteral("Time-series chunk header is invalid.");
+        return false;
+    }
+    if (!validFormat(format)) {
+        error = QStringLiteral("Time-series chunk format, interval count or size is invalid.");
+        return false;
+    }
+    return true;
+}
+
 bool sameFormat(const TimeSeriesFormat &a, const TimeSeriesFormat &b)
 {
     return a.sessionId == b.sessionId && a.sessionPointId == b.sessionPointId &&
@@ -1459,56 +1507,47 @@ bool TimeSeriesArchive::clippingEvents(const QString &directory, QJsonArray &eve
     return true;
 }
 
-bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error)
+bool TimeSeriesArchive::readChunkIdentity(const QString &path, TimeSeriesFormat &format, QString &error)
 {
-    error.clear();
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        error = QStringLiteral("Cannot read time-series chunk: %1").arg(file.errorString());
+    QByteArray payload, digest;
+    if (!readChunkPayload(path, payload, digest, error))
         return false;
-    }
-    if (file.size() < HeaderSize + DigestSize ||
-        file.size() > HeaderSize + IntervalSize * MaximumIntervalsPerChunk + DigestSize) {
-        error = QStringLiteral("Time-series chunk has an invalid or unsupported size.");
-        return false;
-    }
-    const auto bytes = file.read(HeaderSize + IntervalSize * MaximumIntervalsPerChunk + DigestSize + 1);
-    if (file.error() != QFileDevice::NoError || bytes.size() != file.size()) {
-        error = QStringLiteral("Cannot finish reading time-series chunk: %1").arg(file.errorString());
-        return false;
-    }
-    const auto payload = bytes.first(bytes.size() - DigestSize);
-    const auto digest = bytes.last(DigestSize);
-    if (QCryptographicHash::hash(payload, QCryptographicHash::Sha256) != digest) {
-        error = QStringLiteral("Time-series chunk checksum does not match.");
-        return false;
-    }
     QDataStream in(payload);
     configure(in);
-    char magic[8], session[16], point[16];
+    quint16 version = 0;
+    TimeSeriesFormat decoded;
+    if (!readIdentityHeader(in, version, decoded, error))
+        return false;
+    if (version > SchemaVersion) {
+        error = QStringLiteral("Unsupported time-series ownership schema %1.").arg(version);
+        return false;
+    }
+    format = decoded;
+    return true;
+}
+
+bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error)
+{
+    QByteArray payload, digest;
+    if (!readChunkPayload(path, payload, digest, error))
+        return false;
+    QDataStream in(payload);
+    configure(in);
     quint16 version = 0;
     quint32 count = 0;
     TimeSeriesChunk decoded;
-    in.readRawData(magic, 8);
-    in >> version >> decoded.format.sampleRate >> decoded.format.pascalsPerFullScale;
-    in.readRawData(session, 16);
-    in.readRawData(point, 16);
-    decoded.format.sessionId = QUuid::fromRfc4122(QByteArray(session, 16));
-    decoded.format.sessionPointId = QUuid::fromRfc4122(QByteArray(point, 16));
+    if (!readIdentityHeader(in, version, decoded.format, error))
+        return false;
     in >> decoded.sequence;
     decoded.previousDigest.resize(DigestSize);
     in.readRawData(decoded.previousDigest.data(), DigestSize);
     in >> count;
-    if (QByteArray(magic, 8) != QByteArray(Magic, 8)) {
-        error = QStringLiteral("Time-series chunk header is invalid.");
-        return false;
-    }
     if (version != SchemaVersion) {
         error = QStringLiteral("Unsupported time-series schema %1; this build requires schema %2.")
                     .arg(version).arg(SchemaVersion);
         return false;
     }
-    if (!validFormat(decoded.format) || count == 0 || count > MaximumIntervalsPerChunk ||
+    if (count == 0 || count > MaximumIntervalsPerChunk ||
         payload.size() != HeaderSize + IntervalSize * count) {
         error = QStringLiteral("Time-series chunk format, interval count or size is invalid.");
         return false;

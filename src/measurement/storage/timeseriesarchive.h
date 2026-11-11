@@ -243,6 +243,8 @@ public:
     static bool clippingEvents(const QString &directory, QJsonArray &events, QString &error);
 
     static bool readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error);
+    // Checks the fixed ownership envelope, not the schema-dependent measurement data.
+    static bool readChunkIdentity(const QString &path, TimeSeriesFormat &format, QString &error);
 
 private:
     bool fail(const QString &message);

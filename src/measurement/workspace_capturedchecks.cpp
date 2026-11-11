@@ -745,6 +745,21 @@ QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const
         return {};
     }
     const auto snapshot = document.object();
+    const auto chain = snapshot.value("chain").toObject();
+    const auto requiredScale = post ? recordedPoint.value("pascalsPerFullScale").toDouble() :
+        chain.value("acousticCalibration").toObject().value("pascalsPerFullScale").toDouble();
+    if ((post || chain.contains("acousticCalibration")) && (!std::isfinite(requiredScale) || requiredScale <= 0)) {
+        fail(tr("The retained acoustic calibration pressure factor is invalid."));
+        return {};
+    }
+    return inspectAcousticArchive(directory, sessionId.toString(QUuid::WithoutBraces), sessionPointId,
+        snapshot.value("sourceId").toString(), chain.value("sourceSnapshot").toObject(), post, requiredScale);
+}
+
+QVariantMap Workspace::inspectAcousticArchive(const QString &directory, const QString &sessionId,
+                                              const QString &pointId, const QString &sourceId,
+                                              const QJsonObject &source, bool post, double requiredScale)
+{
     TimeSeriesChunk first;
     QString error;
     if (!TimeSeriesArchive::readChunk(QDir(directory).filePath("00000000000000000000.ofmts"), first, error)) {
@@ -753,19 +768,12 @@ QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const
     }
     if (!validateMeasurementInputRate(QJsonValue(double(first.format.sampleRate))))
         return {};
-    if (first.format.sessionId != sessionId || first.format.sessionPointId != QUuid(sessionPointId)) {
+    if (first.format.sessionId != QUuid(sessionId) || first.format.sessionPointId != QUuid(pointId)) {
         fail(tr("The archive belongs to a different measurement or session point."));
         return {};
     }
-    if (post && first.format.pascalsPerFullScale != recordedPoint.value("pascalsPerFullScale").toDouble()) {
-        fail(tr("A post-check must retain the recorded measurement's pressure factor."));
-        return {};
-    }
-    const auto chain = snapshot.value("chain").toObject();
-    if (!post && chain.contains("acousticCalibration") &&
-        first.format.pascalsPerFullScale !=
-            chain.value("acousticCalibration").toObject().value("pascalsPerFullScale").toDouble()) {
-        fail(tr("A control pre-check must use the retained acoustic calibration pressure factor."));
+    if (requiredScale != 0 && first.format.pascalsPerFullScale != requiredScale) {
+        fail(tr("The check must retain the measurement's pressure factor."));
         return {};
     }
     TimeSeriesArchive archive(directory, first.format);
@@ -781,9 +789,7 @@ QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const
         fail(tr("A finalized captured check with the requested pre/post phase is required."));
         return {};
     }
-    if (start->sourceId != QUuid(snapshot.value("sourceId").toString()) ||
-        acousticChain(start->sourceSnapshot) !=
-            acousticChain(snapshot.value("chain").toObject().value("sourceSnapshot").toObject())) {
+    if (start->sourceId != QUuid(sourceId) || acousticChain(start->sourceSnapshot) != acousticChain(source)) {
         fail(tr("The captured source configuration does not match this measurement's immutable chain."));
         return {};
     }
@@ -796,6 +802,7 @@ QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const
             {"referenceDb", check->configuration.referenceDb}, {"frequencyHz", check->configuration.nominalFrequencyHz},
             {"sourceId", start->sourceId.toString(QUuid::WithoutBraces)},
             {"sourceSnapshot", start->sourceSnapshot.toVariantMap()},
+            {"channel", start->channel}, {"channels", start->channelCount},
             {"sampleRate", first.format.sampleRate}, {"pascalsPerFullScale", first.format.pascalsPerFullScale}};
     if (!post && archive.inputComplete() && check->levelsAvailable && check->stabilityAvailable) {
         const auto scale = first.format.pascalsPerFullScale * std::pow(10.0, -check->deviationDb / 20.0);
@@ -804,6 +811,148 @@ QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const
             preview["suggestedGainDb"] = gain;
     }
     return preview;
+}
+
+void Workspace::setCalibrationSourceResolver(const RecordingSourceResolver &resolver)
+{
+    m_calibrationSourceResolver = resolver;
+}
+
+QVariantMap Workspace::prepareSourceAcousticCheck(const QString &sourceId, double referenceDb,
+                                                  double frequencyHz, int durationSeconds)
+{
+    clearError();
+    if (!m_ready || !m_sourceSnapshotReader || !m_calibrationSourceResolver ||
+        QUuid(sourceId).isNull() || QUuid(sourceId).toString(QUuid::WithoutBraces) != sourceId ||
+        durationSeconds < 3 || durationSeconds > 300) {
+        fail(tr("Select an available local Measurement source and a 3-300 second calibration."));
+        return {};
+    }
+    QJsonObject source, binding;
+    QString error;
+    if ((m_sourceActivityGuard && !m_sourceActivityGuard(sourceId, error)) ||
+        !m_sourceSnapshotReader(sourceId, source, error) ||
+        !m_calibrationSourceResolver(sourceId, source, binding, error)) {
+        fail(tr("Cannot bind the source for calibration: %1").arg(error));
+        return {};
+    }
+    const FieldCheckConfiguration configuration{FieldCheckConfiguration::Phase::Pre, referenceDb, frequencyHz};
+    const auto gain = source.value("gain");
+    if (!validateMeasurementInputRate(binding.value("sampleRate")))
+        return {};
+    if (!gain.isDouble() || !std::isfinite(gain.toDouble()) || gain.toDouble() < -90 || gain.toDouble() > 90 ||
+        !configuration.isValid(binding.value("sampleRate").toInt())) {
+        fail(tr("A finite reference level, valid frequency and usable source gain are required."));
+        return {};
+    }
+    const auto captureId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    binding["id"] = sourceId;
+    binding["sourceId"] = sourceId;
+    binding["sourceSnapshot"] = source;
+    binding["pascalsPerFullScale"] = math::Calibration::pressureScaleFromGainDb(gain.toDouble());
+    const QJsonObject request{{"sessionId", captureId}, {"operatorName", tr("Source calibration (operator not documented)")},
+        {"confirmedUnvalidated", true}, {"points", QJsonArray{binding}},
+        {"fieldCheck", QJsonObject{{"measurementSessionId", captureId}, {"phase", "pre"},
+            {"referenceDb", referenceDb}, {"nominalFrequencyHz", frequencyHz},
+            {"durationSeconds", durationSeconds}, {"pressureScaleProvenance", "existing-osm-spl-gain"}}}};
+    if (QJsonDocument(request).toJson(QJsonDocument::Compact).size() + 1024 > inputprotocol::MaximumControlBytes) {
+        fail(tr("The acoustic source snapshot is too large for a worker request."));
+        return {};
+    }
+    m_sourceAcousticRequests.insert(sourceId, request);
+    return request.toVariantMap();
+}
+
+QVariantMap Workspace::inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId)
+{
+    clearError();
+    const auto request = m_sourceAcousticRequests.value(sourceId);
+    if (!m_ready || request.isEmpty() || request.value("sessionId") != QJsonValue(captureId)) {
+        fail(tr("This source calibration is no longer current. Measure again."));
+        return {};
+    }
+    const auto root = QDir(QFileInfo(m_databasePath).absolutePath()).filePath("worker/recordings/" + captureId);
+    const auto directory = QDir(root).filePath(sourceId);
+    QFile manifestFile(QDir(root).filePath("session.json"));
+    if (QFileInfo(root).isSymLink() || QFileInfo(directory).isSymLink() ||
+        QFileInfo(manifestFile.fileName()).isSymLink() || !manifestFile.open(QIODevice::ReadOnly) ||
+        manifestFile.size() > 1024 * 1024) {
+        fail(tr("Cannot read the managed source calibration capture."));
+        return {};
+    }
+    const auto manifest = QJsonDocument::fromJson(manifestFile.readAll()).object();
+    const auto started = QDateTime::fromString(manifest.value("startedUtc").toString(), Qt::ISODateWithMs);
+    const auto ended = QDateTime::fromString(manifest.value("updatedUtc").toString(), Qt::ISODateWithMs);
+    if (manifestFile.error() != QFileDevice::NoError || manifest.value("schema") != 1 ||
+        manifest.value("kind") != "unvalidated-recording" || manifest.value("state") != "stopped" ||
+        manifest.value("sessionId") != QJsonValue(captureId) || manifest.value("request").toObject() != request ||
+        !started.isValid() || !ended.isValid() || !manifest.value("startedUtc").toString().endsWith('Z') ||
+        !manifest.value("updatedUtc").toString().endsWith('Z') || ended < started ||
+        ended > QDateTime::currentDateTimeUtc()) {
+        fail(tr("A complete, stopped capture matching the source calibration request is required."));
+        return {};
+    }
+    const auto spec = request.value("points").toArray().first().toObject();
+    const auto check = request.value("fieldCheck").toObject();
+    const auto preview = inspectAcousticArchive(directory, captureId, sourceId, sourceId,
+        spec.value("sourceSnapshot").toObject(), false, spec.value("pascalsPerFullScale").toDouble());
+    if (preview.isEmpty())
+        return {};
+    const auto duration = preview.value("durationSeconds").toDouble();
+    if (!std::isfinite(duration) || duration < check.value("durationSeconds").toDouble() ||
+        ended.toMSecsSinceEpoch() - started.toMSecsSinceEpoch() + 1000 < duration * 1000 ||
+        preview.value("referenceDb").toDouble() != check.value("referenceDb").toDouble() ||
+        preview.value("frequencyHz").toDouble() != check.value("nominalFrequencyHz").toDouble() ||
+        preview.value("sampleRate").toInt() != spec.value("sampleRate").toInt() ||
+        preview.value("channel").toInt() != spec.value("channel").toInt() ||
+        preview.value("channels").toInt() != spec.value("channels").toInt()) {
+        fail(tr("The calibration capture does not match the requested reference, input or duration. Measure again."));
+        return {};
+    }
+    return preview;
+}
+
+bool Workspace::applySourceAcousticGain(const QString &sourceId, const QString &captureId,
+                                        const QString &expectedDigest, bool confirmed)
+{
+    clearError();
+    if (!confirmed || !m_acousticGainAdjuster || !m_calibrationSourceResolver)
+        return fail(tr("Confirm the source gain adjustment after inspecting the calibration."));
+    const auto preview = inspectSourceAcousticCheck(sourceId, captureId);
+    if (preview.isEmpty())
+        return false;
+    if (expectedDigest.isEmpty() || preview.value("digest").toString() != expectedDigest ||
+        !preview.value("inputComplete").toBool() || !preview.value("levelsAvailable").toBool() ||
+        !preview.value("stabilityAvailable").toBool() ||
+        preview.value("evidence").toMap().value("stabilityRangeDb").toDouble() > 0.5 ||
+        !preview.contains("suggestedGainDb"))
+        return fail(tr("A complete, unclipped and stable calibration matching the inspected result is required."));
+    const auto spec = m_sourceAcousticRequests.value(sourceId).value("points").toArray().first().toObject();
+    const auto original = spec.value("sourceSnapshot").toObject();
+    QJsonObject binding, adjusted;
+    QString error;
+    if ((m_sourceActivityGuard && !m_sourceActivityGuard(sourceId, error)) ||
+        !m_calibrationSourceResolver(sourceId, original, binding, error))
+        return fail(tr("The source changed or is in use. Repeat calibration: %1").arg(error));
+    for (const auto *key : {"device", "channel", "channels", "sampleRate"})
+        if (binding.value(key) != spec.value(key))
+            return fail(tr("The source input changed. Repeat calibration."));
+    const auto gain = preview.value("suggestedGainDb").toDouble();
+    if (!m_acousticGainAdjuster(sourceId, original, gain, adjusted, error))
+        return fail(tr("Cannot adjust the existing Measurement source: %1").arg(error));
+    auto expected = original;
+    expected["gain"] = adjusted.value("gain");
+    if (adjusted != expected || !adjusted.value("gain").isDouble() ||
+        !std::isfinite(adjusted.value("gain").toDouble()) ||
+        std::abs(adjusted.value("gain").toDouble() - gain) > 0.001) {
+        QJsonObject restored;
+        if (!m_acousticGainAdjuster(sourceId, adjusted, original.value("gain").toDouble(), restored, error) ||
+            restored != original)
+            return fail(tr("Calibration changed the source unexpectedly and its gain could not be restored: %1").arg(error));
+        return fail(tr("Calibration changed the source unexpectedly. The original gain was restored."));
+    }
+    m_sourceAcousticRequests.remove(sourceId);
+    return true;
 }
 
 bool Workspace::recordCapturedPreCheck(const QString &sessionPointId, const QString &directory,

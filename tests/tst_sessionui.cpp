@@ -2424,6 +2424,174 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void guidedCalibrationAndVerification_data()
+    {
+        QTest::addColumn<bool>("prepared");
+        QTest::newRow("analysis-source") << false;
+        QTest::newRow("prepared-measurement") << true;
+    }
+
+    void guidedCalibrationAndVerification()
+    {
+        QFETCH(bool, prepared);
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QJsonObject source{{"gain", 0}, {"offset", -3}, {"levelResponse", 0}};
+        int adjustments = 0;
+        workspace.setSourceSnapshotReader([&](const QString &, QJsonObject &snapshot, QString &) {
+            snapshot = source;
+            return true;
+        });
+        const soundlevel::Workspace::RecordingSourceResolver resolve =
+            [&](const QString &, const QJsonObject &expected, QJsonObject &binding, QString &error) {
+            if (source != expected) {
+                error = "Source changed";
+                return false;
+            }
+            binding = {{"device", "existing"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 8000}};
+            return true;
+        };
+        workspace.setCalibrationSourceResolver(resolve);
+        workspace.setRecordingSourceResolver(resolve);
+        workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain,
+                                              QJsonObject &updated, QString &) {
+            if (source != expected)
+                return false;
+            source["gain"] = gain;
+            updated = source;
+            ++adjustments;
+            return true;
+        });
+        QVariantMap preparedPoint;
+        if (prepared) {
+            QVERIFY(workspace.createJob("Calibration", "custom", {QVariantMap{
+                {"id", "sampled-c"}, {"metric", "sampledPeakCDb"},
+                {"limitDb", 200.0}, {"comparison", "less-or-equal"}}}, "Calibration workflow test"));
+            const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+            QVERIFY(workspace.addPoint(jobId, "Microphone", sourceId, {
+                {"microphone", "Test microphone"}, {"interface", "Test interface"},
+                {"calibrator", "Test calibrator"}, {"sourceSnapshot", source.toVariantMap()}}));
+            QVERIFY(workspace.prepareSession(jobId, "Prepared measurement", "Operator"));
+            preparedPoint = workspace.sessions().first().toMap().value("points").toList().first().toMap();
+        }
+        soundlevel::WorkerServer server(directory.filePath("worker"));
+        server.setInputOpener([](const QString &, InputDevice *endpoint, const audio::Format &format) {
+            auto *stream = new audio::Stream(format);
+            auto *timer = new QTimer(stream);
+            timer->setInterval(5);
+            endpoint->open(QIODevice::WriteOnly);
+            auto frame = std::make_shared<quint64>(0);
+            QElapsedTimer clock;
+            clock.start();
+            const auto monotonicStart = clock.nsecsElapsed();
+            const auto utcStart = QDateTime::currentMSecsSinceEpoch();
+            QObject::connect(timer, &QTimer::timeout, stream, [endpoint, frame, monotonicStart, utcStart] {
+                float samples[40];
+                for (int i = 0; i < 40; ++i)
+                    samples[i] = float(0.0025 * std::sqrt(2.0) *
+                        std::sin(2 * std::acos(-1.0) * 1000 * (*frame + i) / 8000));
+                const audio::InputTiming timing{*frame,
+                    monotonicStart + qint64(*frame * 1000000000 / 8000),
+                    utcStart + qint64(*frame * 1000 / 8000),
+                    audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
+                        audio::InputTiming::UtcTimeValid};
+                endpoint->writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
+                *frame += 40;
+            });
+            QObject::connect(stream, &audio::Stream::closeMe, stream, [stream, timer, endpoint] {
+                timer->stop();
+                endpoint->close();
+                stream->deleteLater();
+            });
+            timer->start();
+            return stream;
+        });
+        QCOMPARE(server.start(), soundlevel::WorkerServer::StartResult::Started);
+        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        worker.connectToWorker(false);
+        QTRY_COMPARE(worker.connectionState(), QString("ready"));
+        workspace.setSourceActivityGuard([&](const QString &id, QString &error) {
+            error = "Input in use";
+            return !worker.sourceMayBeRecording(id);
+        });
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
+        engine.rootContext()->setContextProperty("measurementWorker", &worker);
+        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import "." as MeasureUI
+            ApplicationWindow {
+                id: testWindow
+                property var backend: measurementWorkspace
+                width: 600; height: 600; visible: true
+                MeasureUI.CapturedCheck {
+                    anchors.fill: parent
+                    worker: measurementWorker
+                    workspaceBackend: testWindow.backend
+                }
+            }
+        )", QUrl::fromLocalFile(QDir(QStringLiteral(SOUNDLEVEL_QML_DIRECTORY)).filePath("SourceCalibrationTest.qml")));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *assistant = root->findChild<QObject *>("capturedCheckDialog");
+        QVERIFY(assistant);
+        if (prepared) {
+            QVERIFY(QMetaObject::invokeMethod(assistant, "openFor",
+                Q_ARG(QVariant, preparedPoint), Q_ARG(QVariant, QString("pre"))));
+        } else {
+            QVERIFY(QMetaObject::invokeMethod(assistant, "openForSource",
+                Q_ARG(QVariant, sourceId), Q_ARG(QVariant, QString("Analysis microphone"))));
+        }
+        auto *start = root->findChild<QObject *>("startAcousticCheck");
+        QVERIFY(start);
+        QVERIFY(start->property("enabled").toBool());
+        QVERIFY(root->findChild<QObject *>("acousticDuration")->setProperty("value", 3));
+        QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
+        QTRY_VERIFY(!assistant->property("operationId").toString().isEmpty());
+        const auto firstCapture = assistant->property("operationId").toString();
+        QTRY_VERIFY_WITH_TIMEOUT(assistant->property("preview").toMap().contains("digest"), 30000);
+        QCOMPARE(assistant->property("sourceOnly").toBool(), !prepared);
+        QVERIFY(assistant->property("offersCorrection").toBool());
+        auto *apply = root->findChild<QObject *>("applyGuidedCalibration");
+        QVERIFY(apply);
+        QTRY_VERIFY2(apply->property("enabled").toBool(),
+            qPrintable(QString("blocked=%1 busy=%2 preview=%3").arg(assistant->property("sourceBlocked").toBool())
+                .arg(assistant->property("busy").toBool())
+                .arg(QString::fromUtf8(QJsonDocument::fromVariant(assistant->property("preview")).toJson()))));
+        QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+        QTRY_COMPARE(adjustments, 1);
+        QTRY_VERIFY(assistant->property("operationId").toString() != firstCapture);
+        QTRY_VERIFY_WITH_TIMEOUT(assistant->property("preview").toMap().contains("digest"), 30000);
+        QVERIFY2(assistant->property("deviationNegligible").toBool(), qPrintable(workspace.lastError()));
+        QVERIFY(!assistant->property("offersCorrection").toBool());
+        QCOMPARE(source.value("offset"), QJsonValue(-3));
+        QCOMPARE(source.value("levelResponse"), QJsonValue(0));
+        QVERIFY(std::abs(source.value("gain").toDouble() - 6.0412) < 0.001);
+        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("saveCapturedCheck"), "clicked"));
+        QTRY_VERIFY(!assistant->property("visible").toBool());
+        QCOMPARE(workspace.sessions().size(), prepared ? 1 : 0);
+        QCOMPARE(workspace.jobs().size(), prepared ? 1 : 0);
+        if (prepared) {
+            const auto point = workspace.sessions().first().toMap().value("points").toList().first().toMap();
+            QCOMPARE(point.value("id"), preparedPoint.value("id"));
+            const auto checks = point.value("checks").toList();
+            QCOMPARE(checks.size(), 2);
+            QVERIFY(checks.first().toMap().value("outdated").toBool());
+            QVERIFY(!checks.last().toMap().value("outdated").toBool());
+            const auto snapshot = point.value("snapshot").toMap().value("chain").toMap().value("sourceSnapshot").toMap();
+            QVERIFY(std::abs(snapshot.value("gain").toDouble() - source.value("gain").toDouble()) < 0.001);
+        }
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void preparingAndDocumentingAnExternalCheck_data()
     {
         QTest::addColumn<QString>("theme");

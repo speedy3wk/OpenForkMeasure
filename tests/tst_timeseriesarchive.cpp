@@ -131,6 +131,15 @@ private slots:
         QVERIFY(!TimeSeriesArchive::readChunk(chunk.fileName(), decoded, error));
         QVERIFY(error.contains(QString("Unsupported time-series schema %1").arg(version)));
         QCOMPARE(decoded.sequence, quint64(321));
+        TimeSeriesFormat identity;
+        const auto verified = TimeSeriesArchive::readChunkIdentity(chunk.fileName(), identity, error);
+        QCOMPARE(verified, version < 10);
+        if (verified) {
+            QCOMPARE(identity.sessionId, format().sessionId);
+            QCOMPARE(identity.sessionPointId, format().sessionPointId);
+        } else {
+            QVERIFY(error.contains("Unsupported time-series ownership schema"));
+        }
         TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(!recovered.open());
         QVERIFY(recovered.lastError().contains("Unsupported time-series schema"));

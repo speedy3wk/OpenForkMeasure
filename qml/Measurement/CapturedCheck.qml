@@ -16,6 +16,12 @@ InlineEditor {
     property var remoteHost: null
     property var workspaceBackend: null
     readonly property var measurementWorkspace: workspaceBackend
+    property string calibrationSourceId: ""
+    property string calibrationSourceName: ""
+    property bool sourceLocked: false
+    readonly property bool sourceOnly: calibrationSourceId !== ""
+    readonly property string capturePointId: sourceOnly ? calibrationSourceId : point ? point.id : ""
+    readonly property string inputSourceId: sourceOnly ? calibrationSourceId : point ? point.snapshot.sourceId : ""
     property string phase: "pre"
     property string operationId: ""
     property string inspectionError: ""
@@ -47,8 +53,9 @@ InlineEditor {
         (!capture || !capture.state ? !(capture && capture.lastError) :
             capture.state === "starting" || capture.state === "recording" || capture.state === "persistence-error")
     readonly property bool guided: !!operationId
-    readonly property bool sourceBlocked: remoteHost ? remoteSourceBlocked() : currentTimeMs > 0 && worker && point &&
-        typeof worker.sourceMayBeRecording === "function" ? worker.sourceMayBeRecording(point.snapshot.sourceId) : true
+    readonly property bool sourceBlocked: sourceLocked || (remoteHost ? remoteSourceBlocked() :
+        currentTimeMs > 0 && worker && inputSourceId && typeof worker.sourceMayBeRecording === "function" ?
+            worker.sourceMayBeRecording(inputSourceId) : true)
     readonly property bool guidedAvailable: !remoteHost || remoteHost.workspaceSnapshot.guidedCaptureWorkflows === true
     busy: captureActive || !!remoteCommandId
     title: phase === "post" ? qsTr("Final calibration check") : qsTr("Microphone calibration")
@@ -59,10 +66,20 @@ InlineEditor {
              (!status.activeSourceIds || status.activeSourceIds.includes(point ? point.snapshot.sourceId : "")));
     }
 
+    function openForSource(sourceId, sourceName) {
+        openConfigured(null, "pre", sourceId, sourceName);
+    }
     function openFor(nextPoint, nextPhase = "pre") {
+        openConfigured(nextPoint, nextPhase, "", "");
+    }
+    function openConfigured(nextPoint, nextPhase, sourceId, sourceName) {
         if (busy)
             return;
+        if (sourceId && measurementWorkspace)
+            measurementWorkspace.clearError();
         point = nextPoint;
+        calibrationSourceId = sourceId;
+        calibrationSourceName = sourceName;
         phase = nextPhase;
         preview = null;
         operationId = "";
@@ -75,12 +92,16 @@ InlineEditor {
         operatorName.text = "";
         protocol.text = "";
         observedUtc.text = "";
-        const known = nextPoint.snapshot.chain.acousticCalibration || {};
+        const known = nextPoint ? nextPoint.snapshot.chain.acousticCalibration || {} : {};
         if (Number.isFinite(known.referenceDb) && Number.isFinite(known.frequencyHz)) {
             referenceDb.value = known.referenceDb;
             frequencyHz.value = known.frequencyHz;
             calibratorReference.currentIndex = known.frequencyHz === 1000 && known.referenceDb === 94 ? 0 :
                 known.frequencyHz === 1000 && known.referenceDb === 114 ? 1 : 2;
+        } else {
+            referenceDb.value = 94;
+            frequencyHz.value = 1000;
+            calibratorReference.currentIndex = 0;
         }
         open();
     }
@@ -123,7 +144,8 @@ InlineEditor {
             remoteCommand("inspectCapturedCheck", {pointId: point.id, checkSessionId: operationId});
             return;
         }
-        preview = guided ? measurementWorkspace.inspectGuidedCheck(point.id, archivePath.directory, phase === "post") :
+        preview = sourceOnly ? measurementWorkspace.inspectSourceAcousticCheck(calibrationSourceId, operationId) :
+            guided ? measurementWorkspace.inspectGuidedCheck(point.id, archivePath.directory, phase === "post") :
             phase === "post" ? measurementWorkspace.inspectCapturedPostCheck(point.id, archivePath.directory) :
                                measurementWorkspace.inspectCapturedPreCheck(point.id, archivePath.directory);
         if (!preview.digest) {
@@ -136,7 +158,7 @@ InlineEditor {
             return;
         captureInspected = true;
         if (!remoteHost)
-            archivePath.directory = capture.directory + "/" + point.id;
+            archivePath.directory = capture.directory + "/" + capturePointId;
         inspect();
     }
     function startCapture() {
@@ -151,8 +173,10 @@ InlineEditor {
                 durationSeconds: duration.value, confirmed: true});
             return;
         }
-        const request = measurementWorkspace.prepareAcousticCheck(point.id, phase,
-            referenceDb.value, frequencyHz.value, duration.value);
+        const request = sourceOnly ? measurementWorkspace.prepareSourceAcousticCheck(calibrationSourceId,
+            referenceDb.value, frequencyHz.value, duration.value) :
+            measurementWorkspace.prepareAcousticCheck(point.id, phase,
+                referenceDb.value, frequencyHz.value, duration.value);
         if (request.sessionId && worker.startRecording(request))
             operationId = request.sessionId;
         else
@@ -173,6 +197,17 @@ InlineEditor {
         Qt.callLater(startCapture);
     }
     function saveCheck(adjust) {
+        if (sourceOnly) {
+            if (!adjust) {
+                close();
+            } else if (measurementWorkspace.applySourceAcousticGain(calibrationSourceId, operationId,
+                preview.digest, true)) {
+                Qt.callLater(startCapture);
+            } else {
+                inspectionError = measurementWorkspace.lastError;
+            }
+            return;
+        }
         adjusting = adjust;
         if (adjust && savedCheckId) {
             if (remoteHost)
@@ -293,10 +328,13 @@ InlineEditor {
             return qsTr("Parts of the input were missing during the measurement. Measure again.");
         if (preview.levelsAvailable !== true)
             return qsTr("No calibrator level was detected. Check that the calibrator is on and fitted.");
+        if (preview.stabilityAvailable !== true)
+            return qsTr("Not enough valid one-second windows to assess stability. Measure again.");
         if (preview.stabilityAvailable === true && !levelStable)
             return qsTr("The level was not stable enough. Check the calibrator fit and measure again.");
         if (guided && phase === "pre" && deviationNegligible)
-            return qsTr("The input already matches the calibrator. Keep the check to document it for this measurement.");
+            return sourceOnly ? qsTr("The source matches the calibrator. No gain adjustment is needed.") :
+                qsTr("The input already matches the calibrator. Keep the check to document it for this measurement.");
         if (offersCorrection)
             return qsTr("Apply the correction to align the input with the calibrator. The check then runs again.");
         return qsTr("Keep the check to document it for this measurement.");
@@ -305,7 +343,7 @@ InlineEditor {
         return Number(value).toFixed(2);
     }
     scrollObjectName: "capturedCheckScroll"
-    subtitle: point ? (point.snapshot.chain.calibrator ?
+    subtitle: sourceOnly ? calibrationSourceName : point ? (point.snapshot.chain.calibrator ?
         qsTr("%1 · %2").arg(point.snapshot.name).arg(point.snapshot.chain.calibrator) : point.snapshot.name) : ""
 
     Design.Card {
@@ -324,6 +362,13 @@ InlineEditor {
         Layout.fillWidth: true
         visible: editor.setupStep && !editor.importing
         text: qsTr("Fit the calibrator on the microphone and switch it on. Level and timing are captured automatically.")
+        color: Design.Theme.secondary
+        wrapMode: Text.WordWrap
+    }
+    Design.Label {
+        Layout.fillWidth: true
+        visible: editor.sourceOnly
+        text: qsTr("Changes this source's SPL gain. Prepare measurements again after adjustment; existing recordings remain unchanged.")
         color: Design.Theme.secondary
         wrapMode: Text.WordWrap
     }
@@ -391,7 +436,7 @@ InlineEditor {
         id: importArchive
         objectName: "importAcousticArchive"
         Layout.fillWidth: true
-        visible: !editor.remoteHost && !editor.captureActive && !editor.guided && !editor.preview
+        visible: !editor.sourceOnly && !editor.remoteHost && !editor.captureActive && !editor.guided && !editor.preview
         text: qsTr("Use a check recorded by another instrument")
     }
     Design.Card {
@@ -558,7 +603,8 @@ InlineEditor {
         color: Design.Theme.secondary
         visible: editor.sourceBlocked && !editor.captureActive && !editor.busy &&
             (editor.offersCorrection || editor.setupStep && !editor.importing && !!editor.worker && editor.worker.connectionState === "ready")
-        text: editor.offersCorrection ? qsTr("Waiting for the input to become free before changing calibration.") :
+        text: editor.sourceLocked ? qsTr("Stop generator automation before calibrating this source.") :
+            editor.offersCorrection ? qsTr("Waiting for the input to become free before changing calibration.") :
             qsTr("This input is in use by a running recording.")
     }
     Design.Label {
@@ -574,7 +620,7 @@ InlineEditor {
         Design.Button {
             objectName: "retryCapturedInspection"
             text: qsTr("Verify Again")
-            visible: !!editor.inspectionError && !editor.captureActive
+            visible: !!editor.inspectionError && !editor.captureActive && (!!editor.operationId || editor.importing)
             onClicked: editor.inspect()
         },
         Design.Button {
@@ -604,7 +650,7 @@ InlineEditor {
         },
         Design.Button {
             objectName: "saveCapturedCheck"
-            text: qsTr("Keep Check")
+            text: editor.sourceOnly ? qsTr("Done") : qsTr("Keep Check")
             highlighted: !editor.offersCorrection
             visible: !!editor.preview
             enabled: !editor.busy && !!editor.preview && (editor.guided ||

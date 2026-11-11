@@ -31,25 +31,14 @@ import "../Measurement" as MeasureUI
 Item {
     id: measurementProperties
     property var dataObject
+    readonly property var workspaceBackend: measurementWorkspace
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: 132
-    readonly property int spinboxWidth: 92
     readonly property int controlHeight: 44
     readonly property bool isLocal : dataObjectData.objectName === "Measurement"
     readonly property bool autoShotLocked: isLocal && typeof generatorModel !== "undefined" && generatorModel !== null &&
         generatorModel.autoShot.lockedSource === String(dataObjectData.uuid)
-    property bool sourceSetupVisible: false
-    property string setupSessionId: ""
     readonly property string setupSourceId: String(dataObjectData.uuid).replace(/[{}]/g, "")
-    readonly property var setupSessions: measurementWorkspace.sessions.filter(function(session) {
-        return session.state === "preparing" && session.points.some(function(point) {
-            return point.snapshot.sourceId === measurementProperties.setupSourceId;
-        });
-    })
-    readonly property var setupSession: setupSessions.find(function(session) { return session.id === setupSessionId; }) || null
-    readonly property var setupPoint: setupSession ? setupSession.points.find(function(point) {
-        return point.snapshot.sourceId === measurementProperties.setupSourceId;
-    }) : null
     readonly property var setupWorkerStatus: measurementWorker.status
     readonly property var setupWorkerRecordings: measurementWorker.recordings
     readonly property string setupWorkerState: measurementWorker.connectionState
@@ -79,7 +68,7 @@ Item {
                 spacing: 8
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
-                enabled: !measurementProperties.autoShotLocked
+                enabled: !measurementProperties.autoShotLocked && !calibrationAssistant.busy
 
             DropDown {
                 objectName: "measurementLevelResponse"
@@ -181,79 +170,6 @@ Item {
                 ToolTip.text: qsTr("reset buffers")
             }
 
-            Item {
-                width: 140
-                height: controlHeight
-
-                Design.CheckBox {
-                    id: calibrateOn
-                    enabled: isLocal
-                    text: qsTr("calibrate")
-                    Layout.maximumWidth: elementWidth - 30
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left
-                    anchors.right: calibrationFileButton.left
-                    checked: isLocal ? dataObjectData.calibration : false
-                    onCheckStateChanged: {
-                        if (checked) {
-                            if (dataObjectData.calibrationLoaded) {
-                                dataObjectData.calibration = checked;
-                            } else {
-                                openCalibrationFileDialog.open();
-                            }
-                        } else {
-                            dataObjectData.calibration = false;
-                        }
-                    }
-
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("apply calibration")
-
-                    contentItem: Text {
-                        leftPadding: calibrateOn.indicator && !calibrateOn.mirrored ? calibrateOn.indicator.width + calibrateOn.spacing : 0
-                        rightPadding: calibrateOn.indicator && calibrateOn.mirrored ? calibrateOn.indicator.width + calibrateOn.spacing : 0
-                        text: calibrateOn.text
-                        font: calibrateOn.font
-                        color: calibrateOn.enabled ? calibrateOn.Material.foreground : calibrateOn.Material.hintTextColor
-                        elide: Text.ElideNone
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
-                Design.Button {
-                    id: calibrationFileButton
-                    enabled: isLocal
-                    width: 32
-                    height: 32
-                    padding: 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.right: parent.right
-                    flat: true
-                    spacing: 0
-                    text: "…"
-                    font.pixelSize: 18
-                    onClicked: {openCalibrationFileDialog.open();}
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("open calibration file")
-                }
-                FileDialog {
-                    id: openCalibrationFileDialog
-                    fileMode: FileDialog.OpenFile
-                    title: qsTr("Please choose a file's name")
-                    currentFolder: applicationWindow.homeFolder
-                    onAccepted: function() {
-                        if (dataObjectData.loadCalibrationFile(openCalibrationFileDialog.selectedFile)) {
-                            dataObjectData.calibration = true;
-                        } else {
-                            dataObjectData.calibration = false;
-                        }
-                    }
-                    onRejected: {
-                        dataObjectData.calibration = false;
-                        calibrateOn.checked = dataObjectData.calibration;
-                    }
-                }
-            }
-
             ColorPicker {
                 width: 32
                 height: 32
@@ -273,45 +189,6 @@ Item {
                 target: dataObject
                 width: 150
                 height: controlHeight
-            }
-
-            FloatSpinBox {
-                id: offsetSpinBox
-                width: spinboxWidth
-                value: dataObjectData.offset
-                from: -90
-                to: 90
-                decimals: 1
-                units: "dB"
-                indicators: false
-                onValueChanged: dataObjectData.offset = value
-                tooltiptext: qsTr("reference offset")
-                height: controlHeight
-            }
-
-            FloatSpinBox {
-                id: gainSpinBox
-                enabled: !measurementProperties.sourceBusy
-                width: spinboxWidth
-                value: dataObjectData.gain
-                from: -90
-                to: 90
-                decimals: 1
-                units: "dB"
-                indicators: false
-                onValueChanged: dataObjectData.gain = value
-                tooltiptext: qsTr("gain")
-                height: controlHeight
-            }
-
-            Design.Button {
-                text: qsTr("Calibration…");
-                width: 132
-                height: controlHeight
-                onClicked: measurementProperties.sourceSetupVisible = !measurementProperties.sourceSetupVisible
-                font.capitalization: Font.MixedCase
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Guided microphone calibration and location correction")
             }
 
             SelectableSpinBox {
@@ -364,7 +241,7 @@ Item {
                 spacing: 8
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
-                enabled: !measurementProperties.autoShotLocked
+                enabled: !measurementProperties.autoShotLocked && !calibrationAssistant.busy
 
             DropDown {
                 id: modeSelect
@@ -494,87 +371,178 @@ Item {
 
             Shortcut {
                 sequence: "Ctrl+9"
-                enabled: !measurementProperties.autoShotLocked
+                enabled: !measurementProperties.autoShotLocked && !calibrationAssistant.busy
                 onActivated: {
                     delaySpin.value = dataObjectData.estimated;
                 }
             }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: measurementProperties.isLocal && measurementProperties.sourceSetupVisible
-                    spacing: 10
-                    Design.Label { text: qsTr("Calibration & location"); font.bold: true; font.pixelSize: 17 }
-                    Design.Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: qsTr("Source settings are shared. Each recording keeps its own calibration and location snapshot.")
-                    }
-                    Design.Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: dataObjectData.locationCorrection && dataObjectData.locationCorrection.enabled ?
-                            qsTr("Location correction: A %1 / C %2 dB").arg(dataObjectData.locationCorrection.correctionADb)
-                                .arg(dataObjectData.locationCorrection.correctionCDb) : qsTr("Location correction off")
-                    }
+            }
+
+            Design.Card {
+                id: calibrationSettings
+                objectName: "analysisCalibrationSettings"
+                enabled: !measurementProperties.autoShotLocked && !calibrationAssistant.busy
+                Design.SettingRow {
+                    label: qsTr("Microphone response file")
+                    value: qsTr("Frequency response, not absolute SPL")
                     Design.CheckBox {
-                        text: qsTr("Use measured location correction")
-                        visible: dataObjectData.locationCorrection && dataObjectData.locationCorrection.method === "transfer"
-                        checked: dataObjectData.locationCorrection && dataObjectData.locationCorrection.enabled === true
-                        enabled: !measurementProperties.sourceBusy
-                        onClicked: dataObjectData.applyLocationCorrection(Object.assign({}, dataObjectData.locationCorrection, {enabled: checked}))
-                    }
-                    Design.ComboBox {
-                        Layout.fillWidth: true
-                        model: measurementProperties.setupSessions
-                        textRole: "displayName"
-                        currentIndex: measurementProperties.setupSessions.findIndex(function(s) { return s.id === measurementProperties.setupSessionId; })
-                        Accessible.name: qsTr("Measurement receiving the guided calibration evidence")
-                        onActivated: measurementProperties.setupSessionId = measurementProperties.setupSessions[currentIndex].id
-                    }
-                    Design.Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        visible: !measurementProperties.setupPoint
-                        text: qsTr("Select a prepared measurement for this source, or create one in Measurements.")
+                        objectName: "microphoneResponseEnabled"
+                        text: qsTr("Apply")
+                        enabled: measurementProperties.isLocal && dataObjectData.calibrationLoaded &&
+                            !measurementProperties.sourceBusy
+                        checked: measurementProperties.isLocal && dataObjectData.calibration
+                        onClicked: dataObjectData.calibration = checked
+                        Accessible.name: qsTr("Apply microphone frequency-response file")
                     }
                     Design.Button {
-                        text: qsTr("Open measurement preparation")
-                        visible: !measurementProperties.setupPoint
-                        onClicked: {
-                            applicationWindow.measurementMode = true;
-                            applicationWindow.openMeasurementPreparation();
+                        objectName: "loadMicrophoneResponse"
+                        text: qsTr("Load…")
+                        enabled: measurementProperties.isLocal && !measurementProperties.sourceBusy
+                        onClicked: openCalibrationFileDialog.open()
+                        Accessible.name: qsTr("Load microphone frequency-response file")
+                    }
+                }
+                Design.Divider {}
+                Design.SettingRow {
+                    label: qsTr("SPL calibration")
+                    value: qsTr("Align with a calibrator or edit gain")
+                    Item {
+                        id: calibrationControls
+                        Layout.preferredWidth: implicitWidth
+                        Layout.preferredHeight: implicitHeight
+                        implicitWidth: Math.min(Math.max(0, settingsScroll.availableWidth -
+                            2 * calibrationSettings.horizontalPadding),
+                            quick94.implicitWidth + quick114.implicitWidth + gainSpinBox.implicitWidth +
+                            guidedCalibration.implicitWidth + 3 * controlFlow.spacing)
+                        implicitHeight: controlFlow.implicitHeight
+                        Flow {
+                            id: controlFlow
+                            width: calibrationControls.width
+                            spacing: 8
+                            Design.Button {
+                                id: quick94
+                                objectName: "quickCalibration94"
+                                height: controlHeight
+                                text: qsTr("94 dB")
+                                enabled: measurementProperties.isLocal && dataObjectData.active && !measurementProperties.sourceBusy
+                                onClicked: dataObjectData.applyAutoGain(94 - 140)
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 94 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
+                                Accessible.name: qsTr("Quick SPL calibration to 94 dB")
+                            }
+                            Design.Button {
+                                id: quick114
+                                objectName: "quickCalibration114"
+                                height: controlHeight
+                                text: qsTr("114 dB")
+                                enabled: measurementProperties.isLocal && dataObjectData.active && !measurementProperties.sourceBusy
+                                onClicked: dataObjectData.applyAutoGain(114 - 140)
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 114 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
+                                Accessible.name: qsTr("Quick SPL calibration to 114 dB")
+                            }
+                            FloatSpinBox {
+                                id: gainSpinBox
+                                objectName: "splCalibrationGain"
+                                enabled: !measurementProperties.sourceBusy
+                                width: 132
+                                implicitWidth: 132
+                                height: controlHeight
+                                value: dataObjectData.gain
+                                from: -90
+                                to: 90
+                                decimals: 1
+                                units: " dB"
+                                onValueChanged: {
+                                    if (Math.abs(value - dataObjectData.gain) > 0.0001) {
+                                        dataObjectData.gain = value
+                                        if (Math.abs(value - dataObjectData.gain) > 0.0001)
+                                            value = dataObjectData.gain
+                                    }
+                                }
+                                tooltiptext: qsTr("SPL calibration gain of the measurement input. Affects absolute levels and transfer magnitude; not microphone frequency response or reference offset.")
+                                Accessible.name: qsTr("SPL calibration gain in dB")
+                            }
+                            Design.Button {
+                                id: guidedCalibration
+                                objectName: "guidedSourceCalibration"
+                                height: controlHeight
+                                text: qsTr("Guided…")
+                                enabled: measurementProperties.isLocal
+                                onClicked: calibrationAssistant.openForSource(measurementProperties.setupSourceId, dataObjectData.name)
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Measure the calibrator level and stability, apply the gain correction and verify again. No measurement preparation required.")
+                                Accessible.name: qsTr("Open guided source SPL calibration")
+                            }
                         }
                     }
-                    Design.Button {
-                        text: qsTr("Measure calibration")
-                        enabled: !!measurementProperties.setupPoint && !measurementProperties.sourceBusy && !locationInline.busy
-                        onClicked: calibrationInline.openFor(measurementProperties.setupPoint)
-                    }
-                    Design.Button {
-                        text: qsTr("Determine location correction")
-                        enabled: !!measurementProperties.setupPoint && !measurementProperties.sourceBusy && !calibrationInline.busy
-                        onClicked: locationInline.openFor(measurementProperties.setupPoint)
-                    }
-                    MeasureUI.CapturedCheck {
-                        id: calibrationInline
-                        Layout.fillWidth: true
-                        worker: measurementWorker
-                        workspaceBackend: measurementWorkspace
-                    }
-                    MeasureUI.LocationCheck {
-                        id: locationInline
-                        Layout.fillWidth: true
-                        worker: measurementWorker
-                        workspaceBackend: measurementWorkspace
-                    }
-                    Design.Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: Design.Theme.danger
-                        text: dataObjectData.configurationError || ""
+                }
+                Design.Divider {}
+                Design.SettingRow {
+                    label: qsTr("Reference channel offset")
+                    value: qsTr("Reference input only, not SPL calibration")
+                    FloatSpinBox {
+                        id: referenceOffsetSpinBox
+                        objectName: "referenceChannelOffset"
+                        enabled: !measurementProperties.sourceBusy
+                        implicitWidth: 132
+                        Layout.preferredHeight: controlHeight
+                        value: dataObjectData.offset
+                        from: -90
+                        to: 90
+                        decimals: 1
+                        units: " dB"
+                        onValueChanged: dataObjectData.offset = value
+                        tooltiptext: qsTr("Level offset of the reference input. Changes the transfer ratio; does not calibrate microphone SPL or correct the microphone location.")
+                        Accessible.name: qsTr("Reference channel offset in dB")
                     }
                 }
             }
+            Design.Label {
+                objectName: "analysisCalibrationError"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                visible: text.length > 0
+                color: Design.Theme.danger
+                text: dataObjectData.configurationError || gainSpinBox.inputError || referenceOffsetSpinBox.inputError
+            }
+        }
+    }
+
+    Connections {
+        target: dataObjectData
+        function onGainChanged() { gainSpinBox.value = dataObjectData.gain }
+        function onOffsetChanged() { referenceOffsetSpinBox.value = dataObjectData.offset }
+    }
+
+    FileDialog {
+        id: openCalibrationFileDialog
+        fileMode: FileDialog.OpenFile
+        title: qsTr("Choose microphone frequency-response file")
+        currentFolder: applicationWindow.homeFolder
+        onAccepted: dataObjectData.calibration = dataObjectData.loadCalibrationFile(selectedFile)
+    }
+
+    Dialog {
+        id: sourceCalibrationSheet
+        objectName: "analysisCalibrationSheet"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 32, 620)
+        height: Math.min(parent.height - 32, calibrationAssistant.implicitHeight)
+        modal: true
+        padding: 0
+        closePolicy: Popup.NoAutoClose
+        background: Rectangle { color: "transparent"; radius: 12 }
+        Overlay.modal: Rectangle { color: Design.Theme.dark ? "#99000000" : "#55000000" }
+        contentItem: MeasureUI.CapturedCheck {
+            id: calibrationAssistant
+            worker: measurementWorker
+            workspaceBackend: measurementProperties.workspaceBackend
+            sourceLocked: measurementProperties.autoShotLocked
+            maximumHeight: Math.max(160, sourceCalibrationSheet.parent.height - 32)
+            onOpened: sourceCalibrationSheet.open()
+            onClosed: sourceCalibrationSheet.close()
         }
     }
 

@@ -311,7 +311,8 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
         const QDir directory(root.absoluteFilePath());
         const auto managedPath = QDir(QFileInfo(m_databasePath).canonicalPath())
             .filePath("worker/recordings/" + root.fileName());
-        if (operationIds.contains(root.fileName()) && root.absoluteFilePath() == managedPath) {
+        const bool managed = operationIds.contains(root.fileName()) && root.absoluteFilePath() == managedPath;
+        if (managed) {
             const QFileInfo marker(directory.filePath("session-deleted.ofmd"));
             if (marker.exists() || marker.isSymLink())
                 return fail(tr("The recording already has a deletion marker. Restore its interrupted deletion before retrying."));
@@ -350,9 +351,10 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
             }
             const auto firstPath = pointDirectory.filePath("00000000000000000000.ofmts");
             if (QFileInfo::exists(firstPath)) {
-                TimeSeriesChunk first;
-                if (!TimeSeriesArchive::readChunk(firstPath, first, error) ||
-                    first.format.sessionId != QUuid(sessionId) || first.format.sessionPointId != QUuid(pointId))
+                TimeSeriesFormat identity;
+                const auto archiveSessionId = managed ? QUuid(root.fileName()) : QUuid(sessionId);
+                if (!TimeSeriesArchive::readChunkIdentity(firstPath, identity, error) ||
+                    identity.sessionId != archiveSessionId || identity.sessionPointId != QUuid(pointId))
                     return fail(tr("The raw archive's identity cannot be verified. No files were deleted."));
             }
             EventAudioIdentity identity{QUuid(sessionId), QUuid(pointId)};

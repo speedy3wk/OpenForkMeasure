@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QHash>
 #include <QSqlDatabase>
 #include <QVariantList>
 #include <QUrl>
@@ -73,6 +74,11 @@ public:
                                             const QString &expectedDigest, const QVariantMap &documentation);
     Q_INVOKABLE QVariantMap prepareAcousticCheck(const QString &sessionPointId, const QString &phase,
                                                 double referenceDb, double frequencyHz, int durationSeconds);
+    Q_INVOKABLE QVariantMap prepareSourceAcousticCheck(const QString &sourceId, double referenceDb,
+                                                      double frequencyHz, int durationSeconds);
+    Q_INVOKABLE QVariantMap inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId);
+    Q_INVOKABLE bool applySourceAcousticGain(const QString &sourceId, const QString &captureId,
+                                             const QString &expectedDigest, bool confirmed);
     using AcousticGainAdjuster = std::function<bool(const QString &, const QJsonObject &, double,
                                                     QJsonObject &, QString &)>;
     void setAcousticGainAdjuster(const AcousticGainAdjuster &adjuster);
@@ -101,6 +107,7 @@ public:
     using RecordingSourceResolver = std::function<bool(const QString &, const QJsonObject &,
                                                         QJsonObject &, QString &)>;
     void setRecordingSourceResolver(const RecordingSourceResolver &resolver);
+    void setCalibrationSourceResolver(const RecordingSourceResolver &resolver);
     using RecordingPositionReader = std::function<bool(const QString &, const QString &, quint64 &,
                                                         quint32 &, QString &)>;
     void setRecordingPositionReader(const RecordingPositionReader &reader);
@@ -172,6 +179,9 @@ private:
                                 quint64 &lastFrame, quint32 &sampleRate);
     bool recordExternalCheck(const QString &sessionPointId, const QVariantMap &observation, bool post);
     QVariantMap inspectCapturedCheck(const QString &sessionPointId, const QString &directory, bool post);
+    QVariantMap inspectAcousticArchive(const QString &directory, const QString &sessionId,
+                                       const QString &pointId, const QString &sourceId,
+                                       const QJsonObject &source, bool post, double requiredScale = 0);
     QVariantMap inspectGuidedCapture(const QString &sessionPointId, const QString &directory, bool post,
                                      QVariantMap &documentation);
     bool recordCapturedCheck(const QString &sessionPointId, const QString &directory,
@@ -191,6 +201,8 @@ private:
     QVariantList m_sessions;
     QVariantList m_savedProfiles;
     RecordingSourceResolver m_recordingSourceResolver;
+    RecordingSourceResolver m_calibrationSourceResolver;
+    QHash<QString, QJsonObject> m_sourceAcousticRequests;
     RecordingPositionReader m_recordingPositionReader;
     SourceSnapshotReader m_sourceSnapshotReader;
     SourceActivityGuard m_sourceActivityGuard;

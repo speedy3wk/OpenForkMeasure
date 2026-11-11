@@ -4,6 +4,7 @@
 #include <QLockFile>
 #include <QDir>
 #include <QFile>
+#include <QCryptographicHash>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
@@ -81,6 +82,140 @@ class SoundLevelWorkspaceTest : public QObject
     Q_OBJECT
 
 private slots:
+    void sourceCalibrationWithoutPreparation_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        QTest::addColumn<double>("referenceDb");
+        QTest::newRow("94-dB") << QString("valid") << 94.0;
+        QTest::newRow("114-dB") << QString("valid") << 114.0;
+        for (const auto *name : {"confirmation", "changed-source", "changed-input", "blocked",
+                                "digest", "clipped", "unstable", "short", "request-changed"})
+            QTest::newRow(name) << QString(name) << 94.0;
+    }
+
+    void sourceCalibrationWithoutPreparation()
+    {
+        using namespace soundlevel;
+        QFETCH(QString, scenario);
+        QFETCH(double, referenceDb);
+        QTemporaryDir directory;
+        Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QJsonObject source{{"gain", 0}, {"offset", -3}, {"levelResponse", 0}};
+        const auto original = source;
+        int rate = 8000, adjustments = 0;
+        bool blocked = false;
+        workspace.setSourceSnapshotReader([&](const QString &, QJsonObject &snapshot, QString &) {
+            snapshot = source;
+            return true;
+        });
+        workspace.setCalibrationSourceResolver([&](const QString &, const QJsonObject &expected,
+                                                    QJsonObject &binding, QString &error) {
+            if (source != expected) {
+                error = "Source changed";
+                return false;
+            }
+            binding = {{"device", "existing"}, {"channel", 0}, {"channels", 1}, {"sampleRate", rate}};
+            return true;
+        });
+        workspace.setSourceActivityGuard([&](const QString &, QString &error) {
+            error = blocked ? "Source in use" : QString();
+            return !blocked;
+        });
+        workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain,
+                                              QJsonObject &updated, QString &error) {
+            if (source != expected) {
+                error = "Source changed";
+                return false;
+            }
+            ++adjustments;
+            source["gain"] = gain;
+            updated = source;
+            return true;
+        });
+        const auto request = workspace.prepareSourceAcousticCheck(sourceId, referenceDb, 1000, 5);
+        QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
+        QVERIFY(workspace.jobs().isEmpty());
+        QVERIFY(workspace.sessions().isEmpty());
+        const auto captureId = request.value("sessionId").toString();
+        const auto root = directory.filePath("worker/recordings/" + captureId);
+        const auto path = QDir(root).filePath(sourceId);
+        const auto spec = request.value("points").toList().first().toMap();
+        const auto scale = spec.value("pascalsPerFullScale").toDouble();
+        {
+            TimeSeriesArchive archive(path, {QUuid(captureId), QUuid(sourceId), 8000, scale});
+            QVERIFY(archive.open());
+            const FieldCheckConfiguration configuration{FieldCheckConfiguration::Phase::Pre, referenceDb, 1000};
+            const SourceArchiveStart start{QUuid(sourceId), original, 1, 0, configuration};
+            QVERIFY(archive.recordSourceStart(start));
+            std::vector<float> samples(scenario == "short" ? 24000 : 40000,
+                                       scenario == "clipped" ? 1.0f : 0.0025f);
+            if (scenario == "unstable")
+                std::fill(samples.begin() + 16000, samples.end(), 0.005f);
+            FieldCheckAccumulator accumulator(8000, scale, configuration);
+            accumulator.addSamples(samples.data(), samples.size());
+            const auto energy = accumulator.result().energy;
+            EnergyInterval interval;
+            interval.sampleCount = energy.sampleCount;
+            interval.sumSquaredFullScale = energy.sumSquaredFullScale;
+            interval.peakFullScale = energy.peakFullScale;
+            interval.clippedSampleCount = energy.clippedSampleCount;
+            QVERIFY(archive.append({interval}));
+            QVERIFY(archive.finalize({QUuid(sourceId), original, 1, 0,
+                SourceArchiveClosure::Reason::Stopped, quint64(samples.size()), 0, 0, false}));
+            QVERIFY(archive.recordFieldCheck(accumulator.result()));
+        }
+        auto capturedRequest = QJsonObject::fromVariantMap(request);
+        if (scenario == "request-changed")
+            capturedRequest["operatorName"] = "Changed";
+        const auto began = QDateTime::currentDateTimeUtc().addSecs(-10);
+        QFile manifest(QDir(root).filePath("session.json"));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        QVERIFY(manifest.write(QJsonDocument(QJsonObject{{"schema", 1}, {"kind", "unvalidated-recording"},
+            {"sessionId", captureId}, {"request", capturedRequest}, {"state", "stopped"},
+            {"startedUtc", began.toString(Qt::ISODateWithMs)},
+            {"updatedUtc", began.addSecs(5).toString(Qt::ISODateWithMs)}}).toJson()) > 0);
+        manifest.close();
+        const auto preview = workspace.inspectSourceAcousticCheck(sourceId, captureId);
+        if (scenario == "short" || scenario == "request-changed") {
+            QVERIFY(preview.isEmpty());
+            QVERIFY(!workspace.lastError().isEmpty());
+            QCOMPARE(adjustments, 0);
+            return;
+        }
+        QVERIFY2(preview.contains("digest"), qPrintable(workspace.lastError()));
+        if (scenario == "changed-source")
+            source["gain"] = 1;
+        if (scenario == "changed-input")
+            rate = 16000;
+        blocked = scenario == "blocked";
+        const auto before = source;
+        const auto digest = scenario == "digest" ? QString("changed") : preview.value("digest").toString();
+        const bool applied = workspace.applySourceAcousticGain(sourceId, captureId, digest, scenario != "confirmation");
+        QCOMPARE(applied, scenario == "valid");
+        if (applied) {
+            QCOMPARE(adjustments, 1);
+            QVERIFY(std::abs(source.value("gain").toDouble() -
+                (referenceDb - 20 * std::log10(0.0025 * scale / 20e-6))) < 0.001);
+            QCOMPARE(source.value("offset"), original.value("offset"));
+            QCOMPARE(source.value("levelResponse"), original.value("levelResponse"));
+            QVERIFY(!workspace.applySourceAcousticGain(sourceId, captureId, digest, true));
+            QCOMPARE(adjustments, 1);
+            const auto recheck = workspace.prepareSourceAcousticCheck(sourceId, referenceDb, 1000, 5);
+            QVERIFY2(!recheck.isEmpty(), qPrintable(workspace.lastError()));
+            QVERIFY(recheck.value("sessionId") != request.value("sessionId"));
+            const auto recheckScale = recheck.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble();
+            QVERIFY(std::abs(20 * std::log10(0.0025 * recheckScale / 20e-6) - referenceDb) < 0.001);
+        } else {
+            QVERIFY(!workspace.lastError().isEmpty());
+            QCOMPARE(adjustments, 0);
+            QCOMPARE(source, before);
+        }
+        QVERIFY(workspace.jobs().isEmpty());
+        QVERIFY(workspace.sessions().isEmpty());
+    }
+
     void defaultJobIsNeutralAndNotRecreatedAfterDeletion()
     {
         QTemporaryDir directory;
@@ -594,7 +729,12 @@ private slots:
         QTest::newRow("active-capture") << QString("active");
         QTest::newRow("writer-lock") << QString("writer");
         QTest::newRow("foreign-archive") << QString("foreign");
+        QTest::newRow("old-schema") << QString("legacy");
+        QTest::newRow("old-schema-foreign") << QString("legacy-foreign");
+        QTest::newRow("old-schema-damaged") << QString("legacy-checksum");
         QTest::newRow("guided-check-archive") << QString("guided");
+        QTest::newRow("guided-old-schema") << QString("guided-legacy");
+        QTest::newRow("guided-foreign-archive") << QString("guided-foreign");
         QTest::newRow("guided-database-rollback") << QString("guided-database");
     }
 
@@ -615,7 +755,8 @@ private slots:
         const auto pointPath = QDir(root).filePath(pointId);
         {
             soundlevel::TimeSeriesArchive archive(pointPath,
-                {failure == "foreign" ? QUuid::createUuid() : QUuid(id), QUuid(pointId), 48000, 2.0});
+                {failure == "foreign" || failure == "legacy-foreign" ? QUuid::createUuid() : QUuid(id),
+                    QUuid(pointId), 48000, 2.0});
             QVERIFY(archive.open());
             const auto sourceId = QUuid::createUuid();
             const auto sourceSnapshot = QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap());
@@ -633,6 +774,28 @@ private slots:
             closure.observedFrames = 48000;
             QVERIFY(archive.finalize(closure));
         }
+        const auto rewriteArchive = [&](const QString &path, const QUuid &owner, bool legacy, bool damaged) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            auto payload = file.readAll().chopped(32);
+            file.close();
+            payload.replace(22, 16, owner.toRfc4122());
+            if (legacy) {
+                payload[8] = char(9);
+                payload[9] = char(0);
+                // Schema 9 has the same ownership header but no 28-byte dose tail per interval.
+                payload.chop(28);
+            }
+            auto digest = QCryptographicHash::hash(payload, QCryptographicHash::Sha256);
+            if (damaged)
+                digest[0] = char(digest[0] ^ 1);
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(file.write(payload + digest), payload.size() + digest.size());
+        };
+        const auto firstChunk = QDir(pointPath).filePath("00000000000000000000.ofmts");
+        if (failure.startsWith("legacy"))
+            rewriteArchive(firstChunk, failure == "legacy-foreign" ? QUuid::createUuid() : QUuid(id),
+                           true, failure == "legacy-checksum");
         QFile manifest(QDir(root).filePath("session.json"));
         QVERIFY(manifest.open(QIODevice::WriteOnly));
         manifest.write(QJsonDocument(QJsonObject{{"request", QJsonObject{{"sessionId", id}}}}).toJson());
@@ -651,6 +814,9 @@ private slots:
             QVERIFY(QDir().mkpath(checkPoint));
             QVERIFY(QFile::copy(QDir(pointPath).filePath("00000000000000000000.ofmts"),
                                QDir(checkPoint).filePath("00000000000000000000.ofmts")));
+            rewriteArchive(QDir(checkPoint).filePath("00000000000000000000.ofmts"),
+                failure == "guided-foreign" ? QUuid::createUuid() : QUuid(operationId),
+                failure == "guided-legacy", false);
             workspace.setSessionDeletionGuard([](const QStringList &, QString &) { return true; });
         }
         withDatabase(databasePath, [&](QSqlDatabase &database) {
@@ -687,7 +853,8 @@ private slots:
         QLockFile writer(QDir(pointPath).filePath(".writer.lock"));
         if (failure == "writer")
             QVERIFY(writer.tryLock());
-        const bool succeeds = failure.isEmpty() || failure == "guided";
+        const bool succeeds = failure.isEmpty() || failure == "guided" ||
+            failure == "legacy" || failure == "guided-legacy";
         QCOMPARE(workspace.deleteSession(id), succeeds);
         QVERIFY(QFileInfo::exists(reportPath));
         QVERIFY(QFileInfo::exists(unrelatedPath));
@@ -698,7 +865,7 @@ private slots:
             QVERIFY(!QFileInfo::exists(QDir(pointPath).filePath("00000000000000000000.ofmts")));
             QVERIFY(!QFileInfo::exists(manifest.fileName()));
             QVERIFY(!QFileInfo::exists(QDir(checkPoint).filePath("00000000000000000000.ofmts")));
-            if (failure == "guided") {
+            if (failure == "guided" || failure == "guided-legacy") {
                 QFile marker(QDir(checkRoot).filePath("session-deleted.ofmd"));
                 QVERIFY(marker.open(QIODevice::ReadOnly));
                 QCOMPARE(marker.readAll(), operationId.toUtf8() + '\n');

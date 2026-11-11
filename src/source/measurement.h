@@ -20,6 +20,7 @@
 
 #include <QObject>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QThread>
 #include <functional>
 
@@ -200,6 +201,8 @@ private:
         unsigned int m_sampleRate = 48000;
         Meter m_reference;
         Meter m_rawInputPeak;
+        quint64 m_rawInputSamples = 0;
+        QElapsedTimer m_inputUpdated;
         std::shared_ptr<math::Filter> m_filter;
 
         Meters();
@@ -207,6 +210,7 @@ private:
         void setResponse(Meter::Response response);
         void add(float value);
         void addRawInput(float value);
+        void resetRawInput();
         void addToReference(const float &value);
         void reset();
     } m_levelMeters;
