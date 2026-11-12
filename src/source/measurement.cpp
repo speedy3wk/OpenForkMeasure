@@ -1248,6 +1248,20 @@ Measurement::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow),
             m_meters[key] = meter;
         }
     }
+    for (std::size_t i = 0; i < std::size(Weighting::allCurves); ++i) {
+        const auto curve = Weighting::allCurves[i];
+        m_lanes[i].fast = &m_meters.at({curve, Meter::Fast});
+        for (std::size_t t = 0; t < std::size(Meter::allTimes); ++t)
+            m_lanes[i].times[t] = &m_meters.at({curve, Meter::allTimes[t]});
+    }
+}
+
+void Measurement::Meters::refreshLeqLanes()
+{
+    for (std::size_t i = 0; i < std::size(Weighting::allCurves); ++i) {
+        const auto it = m_leq.find(Weighting::allCurves[i]);
+        m_lanes[i].leq = it == m_leq.end() ? nullptr : &it->second;
+    }
 }
 
 void Measurement::Meters::addToReference(const float &value)
@@ -1277,12 +1291,14 @@ void Measurement::Meters::setResponse(Meter::Response response)
     resetRawInput();
     if (response == Meter::RollingWindow) {
         m_leq.clear();
+        refreshLeqLanes();
         return;
     }
     if (m_leq.empty()) {
         for (const auto curve : Weighting::allCurves)
             m_leq.try_emplace(curve).first->second.setSampleRate(m_sampleRate);
     }
+    refreshLeqLanes();
     for (auto &[curve, leq] : m_leq)
         leq.reset();
 }
@@ -1292,13 +1308,12 @@ void Measurement::Meters::add(float value)
     if (auto filter = std::atomic_load(&m_filter)) {
         value = filter->operator()(value);
     }
-    for (const auto curve : Weighting::allCurves) {
-        auto &fast = m_meters.at({curve, Meter::Fast});
-        const auto weighted = fast.filterSample(value);
-        for (const auto time : Meter::allTimes)
-            m_meters.at({curve, time}).addWeighted(weighted);
-        if (fast.response() == Meter::Exponential)
-            m_leq.at(curve).addSample(weighted);
+    for (auto &lane : m_lanes) {
+        const auto weighted = lane.fast->filterSample(value);
+        for (auto *meter : lane.times)
+            meter->addWeighted(weighted);
+        if (lane.fast->response() == Meter::Exponential)
+            lane.leq->addSample(weighted);
     }
 }
 

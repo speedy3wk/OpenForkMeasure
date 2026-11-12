@@ -205,6 +205,12 @@ Add new defaults to the collision test in
 - **Calibration.** Use `math::Calibration` for the 140 dB SPL convention:
   `Pa/fullscale = 20e-6 * 10^((140 + gainDb) / 20)`, applied to raw recorder
   samples exactly once.
+- **Bit-exact optimization.** Performance work must not change results: keep
+  the order of floating-point operations, use no fast-math, FMA contraction or
+  approximations, and prove equality against the previous implementation with
+  a bitwise comparison before merging (see `tst_fouriertransform`). Hot
+  per-sample paths such as `Measurement::Meters::add` cache stable pointers
+  instead of looking up containers per sample.
 - **Evidence is frozen.** Preparations and recordings snapshot their profile,
   points and settings; later edits never rewrite them.
 - **Deletion is host-local.** Deleting measurements or archives is never

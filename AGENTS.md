@@ -37,6 +37,9 @@ full CTest suite.
   implementation.
 - **Calibration** uses `math::Calibration`; the pressure factor is applied to
   raw recorder samples exactly once.
+- **Bit-exact optimization.** Performance changes keep results bit-identical
+  (same operation order, no fast-math/FMA/approximations) and are verified
+  bitwise against the previous implementation.
 - **Frozen evidence.** Never rewrite preparation, recording or profile
   snapshots after the fact.
 - **Deletion stays local.** Never expose deletion of measurements or archives

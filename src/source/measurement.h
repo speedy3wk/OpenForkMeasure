@@ -207,7 +207,19 @@ private:
         QElapsedTimer m_inputUpdated;
         std::shared_ptr<math::Filter> m_filter;
 
+        // Stable pointers into m_meters/m_leq so add() avoids per-sample map lookups.
+        // m_meters is filled once in the constructor; m_leq lanes follow setResponse().
+        struct Lane {
+            Meter *fast = nullptr;
+            Meter *times[std::size(Meter::allTimes)] = {};
+            math::Leq *leq = nullptr;
+        };
+        Lane m_lanes[std::size(Weighting::allCurves)];
+
         Meters();
+        Meters(const Meters &) = delete;
+        Meters &operator=(const Meters &) = delete;
+        void refreshLeqLanes();
         void setSampleRate(unsigned int sampleRate);
         void setResponse(Meter::Response response);
         void add(float value);
