@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 
@@ -24,8 +23,9 @@ ColumnLayout {
     readonly property string profileId: selectedProfile ? selectedProfile.id : ""
     readonly property bool custom: customOnly || !!selectedProfile && (selectedProfile.id === "custom" || selectedProfile.saved === true)
     readonly property string rationale: custom ? reason.text : ""
-    readonly property var rules: {
-        form.extraRevision;
+    // The revision makes edits to ListModel roles invalidate these derived values.
+    readonly property var rules: buildRules(form.extraRevision)
+    function buildRules(revision) {
         if (!custom)
             return [];
         const result = [];
@@ -46,7 +46,7 @@ ColumnLayout {
     readonly property bool valid: !!selectedProfile && (!custom ||
         ((!leqRow.threshold.text.length || (leqRow.threshold.acceptableInput && finiteNumber(leqRow.threshold.text))) &&
          (!peakRow.threshold.text.length || (peakRow.threshold.acceptableInput && finiteNumber(peakRow.threshold.text))) &&
-         extraInputsValid() &&
+         extraInputsValid(form.extraRevision) &&
          (rules.length ? reason.text.trim().length > 0 : reason.text.trim().length === 0)))
 
     ListModel {
@@ -69,8 +69,7 @@ ColumnLayout {
         return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value) &&
             Number.isFinite(Number(value));
     }
-    function extraInputsValid() {
-        form.extraRevision;
+    function extraInputsValid(revision) {
         for (let i = 0; i < additionalRules.count; ++i) {
             const entry = additionalRules.get(i);
             if (!finiteNumber(entry.thresholdText))

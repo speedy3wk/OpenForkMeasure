@@ -49,7 +49,7 @@ VariableChart::VariableChart(QQuickItem *parent) :
 }
 void VariableChart::initType()
 {
-    Plot *newPlot = nullptr;
+    XYPlot *newPlot = nullptr;
     switch (m_selected) {
     case RTA:
         newPlot = new RTAPlot(m_settings, this);
@@ -217,7 +217,7 @@ void VariableChart::setSourceZIndex(const QUuid &source, int index)
     }
 }
 
-Plot *VariableChart::plot() const noexcept
+XYPlot *VariableChart::plot() const noexcept
 {
     return m_plot;
 }

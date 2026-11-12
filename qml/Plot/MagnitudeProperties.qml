@@ -45,75 +45,75 @@ Item {
 
                 FloatSpinBox {
                     id: xminFloatBox
-                    min: dataObject.xLowLimit
-                    max: dataObject.xHighLimit
-                    value: dataObject.xmin
+                    min: chartProperties.dataObject.xLowLimit
+                    max: chartProperties.dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmin
                     tooltiptext: qsTr("x from")
-                    onValueChanged: dataObject.xmin = value
+                    onValueChanged: chartProperties.dataObject.xmin = value
                     implicitWidth: 170
                     Layout.fillWidth: true
-                    units: dataObject.xLabel
+                    units: chartProperties.dataObject.xLabel
                 }
 
                 FloatSpinBox {
                     id: xmaxFloatBox
-                    min: dataObject.xLowLimit
-                    max: dataObject.xHighLimit
-                    value: dataObject.xmax
+                    min: chartProperties.dataObject.xLowLimit
+                    max: chartProperties.dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmax
                     tooltiptext: qsTr("x to")
-                    onValueChanged: dataObject.xmax = value
+                    onValueChanged: chartProperties.dataObject.xmax = value
                     implicitWidth: 170
                     Layout.fillWidth: true
-                    units: dataObject.xLabel
+                    units: chartProperties.dataObject.xLabel
                 }
 
                 FloatSpinBox {
                     id: yminFloatBox
-                    min: dataObject.yLowLimit
-                    max: dataObject.yHighLimit
-                    value: dataObject.ymin
+                    min: chartProperties.dataObject.yLowLimit
+                    max: chartProperties.dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymin
                     tooltiptext: qsTr("y from")
-                    onValueChanged: dataObject.ymin = value
+                    onValueChanged: chartProperties.dataObject.ymin = value
                     implicitWidth: 170
                     Layout.fillWidth: true
-                    units: dataObject.yLabel
+                    units: chartProperties.dataObject.yLabel
                     step: 1
                 }
 
                 FloatSpinBox {
                     id: ymaxFloatBox
-                    min: dataObject.yLowLimit
-                    max: dataObject.yHighLimit
-                    value: dataObject.ymax
+                    min: chartProperties.dataObject.yLowLimit
+                    max: chartProperties.dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymax
                     tooltiptext: qsTr("y to")
-                    onValueChanged: dataObject.ymax = value
+                    onValueChanged: chartProperties.dataObject.ymax = value
                     implicitWidth: 170
                     Layout.fillWidth: true
-                    units: dataObject.yLabel
+                    units: chartProperties.dataObject.yLabel
                     step: 1
                 }
 
                 Connections {
-                    target: dataObject
+                    target: chartProperties.dataObject
                     function onXminChanged() {
-                        xminFloatBox.value = dataObject.xmin;
+                        xminFloatBox.value = chartProperties.dataObject.xmin;
                     }
                     function onXmaxChanged() {
-                        xmaxFloatBox.value = dataObject.xmax;
+                        xmaxFloatBox.value = chartProperties.dataObject.xmax;
                     }
                     function onYminChanged() {
-                        yminFloatBox.min = dataObject.yLowLimit;
-                        yminFloatBox.max = dataObject.yHighLimit;
-                        ymaxFloatBox.min = dataObject.yLowLimit;
-                        ymaxFloatBox.max = dataObject.yHighLimit;
-                        yminFloatBox.value = dataObject.ymin;
+                        yminFloatBox.min = chartProperties.dataObject.yLowLimit;
+                        yminFloatBox.max = chartProperties.dataObject.yHighLimit;
+                        ymaxFloatBox.min = chartProperties.dataObject.yLowLimit;
+                        ymaxFloatBox.max = chartProperties.dataObject.yHighLimit;
+                        yminFloatBox.value = chartProperties.dataObject.ymin;
                     }
                     function onYmaxChanged() {
-                        yminFloatBox.min = dataObject.yLowLimit;
-                        yminFloatBox.max = dataObject.yHighLimit;
-                        ymaxFloatBox.min = dataObject.yLowLimit;
-                        ymaxFloatBox.max = dataObject.yHighLimit;
-                        ymaxFloatBox.value = dataObject.ymax;
+                        yminFloatBox.min = chartProperties.dataObject.yLowLimit;
+                        yminFloatBox.max = chartProperties.dataObject.yHighLimit;
+                        ymaxFloatBox.min = chartProperties.dataObject.yLowLimit;
+                        ymaxFloatBox.max = chartProperties.dataObject.yHighLimit;
+                        ymaxFloatBox.value = chartProperties.dataObject.ymax;
                     }
                     function onModeChanged() {
                         yminFloatBox.value += 0.1;
@@ -126,8 +126,8 @@ Item {
                 Design.CheckBox {
                     id: inverse
                     text: qsTr("invert")
-                    checked: dataObject.invert
-                    onCheckStateChanged: dataObject.invert = checked
+                    checked: chartProperties.dataObject.invert
+                    onCheckStateChanged: chartProperties.dataObject.invert = checked
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("invert Y axis")
                 }
@@ -150,9 +150,9 @@ Item {
                     tooltip: qsTr("Y axis mode")
                     model: ["dB", "Linear", "Impedance"]
 
-                    currentIndex: dataObject.mode
+                    currentIndex: chartProperties.dataObject.mode
                     onCurrentIndexChanged: {
-                        dataObject.mode = currentIndex;
+                        chartProperties.dataObject.mode = currentIndex;
                     }
                     implicitWidth: 140
                 }
@@ -167,20 +167,20 @@ Item {
                     implicitWidth: 140
                     model: [1, 3, 6, 12, 24, 48]
                     currentIndex: {
-                        var ppo = dataObject.pointsPerOctave;
+                        var ppo = chartProperties.dataObject.pointsPerOctave;
                         model.indexOf(ppo);
                     }
                     onCurrentIndexChanged: {
                         var ppo = model[currentIndex];
-                        dataObject.pointsPerOctave = ppo;
+                        chartProperties.dataObject.pointsPerOctave = ppo;
                     }
                 }
 
                 Design.CheckBox {
                     id: coherence
                     text: qsTr("use coherence")
-                    checked: dataObject.coherence
-                    onCheckStateChanged: dataObject.coherence = checked
+                    checked: chartProperties.dataObject.coherence
+                    onCheckStateChanged: chartProperties.dataObject.coherence = checked
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("use coherence as alpha channel")
@@ -192,9 +192,9 @@ Item {
                     min: 0.0
                     max: 1.0
                     step: 0.05
-                    value: dataObject.coherenceThreshold
+                    value: chartProperties.dataObject.coherenceThreshold
                     tooltiptext: qsTr("coherence threshold")
-                    onValueChanged: dataObject.coherenceThreshold = value
+                    onValueChanged: chartProperties.dataObject.coherenceThreshold = value
                     visible: coherence.checked
                 }
 
@@ -202,9 +202,9 @@ Item {
                     min: 0.0
                     max: 1000.0
                     step: 1.0
-                    value: dataObject.sensor
+                    value: chartProperties.dataObject.sensor
                     tooltiptext: qsTr("Senosr resistance")
-                    onValueChanged: dataObject.sensor = value
+                    onValueChanged: chartProperties.dataObject.sensor = value
                     implicitWidth: 200
                     visible: mode.currentText == "Impedance"
                     units: "Ohm"
@@ -228,8 +228,8 @@ Item {
                     currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
                     defaultSuffix: "png"
                     onAccepted: {
-                        dataObject.parent.grabToImage(function(result) {
-                            result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                        chartProperties.dataObject.parent.grabToImage(function(result) {
+                            result.saveToFile(chartProperties.dataObject.parent.urlForGrab(fileDialog.selectedFile));
                         });
                     }
                 }

@@ -18,7 +18,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 import OpenForkMeasure.Elements
 
 Item {
@@ -62,8 +61,8 @@ Item {
                     editable: true
                     from: 1
                     to: 200000
-                    value: frequency
-                    onValueModified: frequency = value
+                    value: calculator.frequency
+                    onValueModified: calculator.frequency = value
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("frequency")
 
@@ -83,9 +82,9 @@ Item {
                     stepSize: 10
                     from: 1000 * decimals / frequencySB.to
                     to: 1000 * decimals / frequencySB.from
-                    value: 1000 * decimals / frequency
+                    value: 1000 * decimals / calculator.frequency
                     onValueModified: {
-                        frequency = Math.round(10000 * decimals / value) / 10;
+                        calculator.frequency = Math.round(10000 * decimals / value) / 10;
                     }
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("period")
@@ -152,14 +151,14 @@ Item {
                     stepSize: 10
                     from: 1
                     to: 100000 * decimals
-                    value: wave * decimals
-                    onValueModified: wave = value / decimals
+                    value: calculator.wave * decimals
+                    onValueModified: calculator.wave = value / decimals
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("wave length")
 
                     textFromValue: function (value, locale) {
-                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (mode ? " ft" : " m");
+                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.mode ? " ft" : " m");
                     }
 
                     valueFromText: function (text, locale) {
@@ -173,14 +172,14 @@ Item {
                     stepSize: 1
                     from: 1
                     to: 100000 * decimals
-                    value: wave * decimals / 2
-                    onValueModified: wave = value * 2 / decimals
+                    value: calculator.wave * decimals / 2
+                    onValueModified: calculator.wave = value * 2 / decimals
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("wave length / 2")
 
                     textFromValue: function (value, locale) {
-                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (mode ? " ft" : " m");
+                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.mode ? " ft" : " m");
                     }
 
                     valueFromText: function (text, locale) {
@@ -191,10 +190,10 @@ Item {
                 DropDown {
                     implicitWidth: 170
                     model: ["meter", "foot"]
-                    currentIndex: mode
+                    currentIndex: calculator.mode
                     onCurrentIndexChanged: {
-                        if (mode != currentIndex) {
-                            mode = currentIndex;
+                        if (calculator.mode != currentIndex) {
+                            calculator.mode = currentIndex;
                         }
                     }
                 }

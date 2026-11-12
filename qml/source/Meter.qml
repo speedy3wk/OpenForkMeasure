@@ -33,7 +33,7 @@ ProgressBar {
 
               Rectangle {
                   id: green
-                  width: Math.min(meter.value, yellowLevel) * parent.width
+                  width: Math.min(meter.value, meter.yellowLevel) * parent.width
                   height: parent.height
                   radius: 2
                   color: Material.color(Material.Green)
@@ -41,7 +41,7 @@ ProgressBar {
               Rectangle {
                   id: yellow
                   anchors.left: green.right
-                  width: (meter.value > yellowLevel ? Math.min(meter.value, redLevel) - yellowLevel : 0) * parent.width
+                  width: (meter.value > meter.yellowLevel ? Math.min(meter.value, meter.redLevel) - meter.yellowLevel : 0) * parent.width
                   height: parent.height
                   radius: 2
                   color: Material.color(Material.Orange)
@@ -49,7 +49,7 @@ ProgressBar {
               Rectangle {
                   id: red
                   anchors.left: yellow.right
-                  width: (meter.value > redLevel ? meter.value - redLevel : 0) * parent.width
+                  width: (meter.value > meter.redLevel ? meter.value - meter.redLevel : 0) * parent.width
                   height: parent.height
                   radius: 2
                   color: Material.color(Material.Red)
@@ -61,7 +61,7 @@ ProgressBar {
                   width: 2
                   height: parent.height
                   radius: 2
-                  color: (peakValue > redLevel ? Material.color(Material.Red) : (peakValue > yellowLevel ? Material.color(Material.Orange) : Material.color(Material.Green)))
+                  color: (meter.peakValue > meter.redLevel ? Material.color(Material.Red) : (meter.peakValue > meter.yellowLevel ? Material.color(Material.Orange) : Material.color(Material.Green)))
               }
           }
 }

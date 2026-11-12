@@ -14,7 +14,7 @@ ColumnLayout {
     property alias actions: actionRow.data
     property alias scrollObjectName: scroll.objectName
     function scrollToTop() {
-        scroll.contentItem.contentY = 0;
+        (scroll.contentItem as Flickable).contentY = 0;
     }
     spacing: 0
     ScrollView {

@@ -1,10 +1,11 @@
 import QtQuick
 
 Button {
+    id: control
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     background: Rectangle {
         radius: Theme.radius
-        color: parent.checked ? Theme.selection : parent.down || parent.hovered ? Theme.raised : "transparent"
-        border.color: parent.activeFocus ? Theme.accent : "transparent"
+        color: control.checked ? Theme.selection : control.down || control.hovered ? Theme.raised : "transparent"
+        border.color: control.activeFocus ? Theme.accent : "transparent"
     }
 }

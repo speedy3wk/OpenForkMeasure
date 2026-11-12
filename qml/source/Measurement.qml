@@ -16,19 +16,16 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
 import OpenForkMeasure
 
-Item {
+Source {
     id: measurement
 
-    property var dataModel;
     property var dataModelData : dataModel.data
-    property bool highlight : false;
-    property Component propertiesComponent: MeasurementProperties {}
+    propertiesComponent: MeasurementProperties {}
     height: 50
     width: (parent ? parent.width : 0)
 
@@ -40,14 +37,14 @@ Item {
         MulticolorCheckBox {
             id: checkbox
             Layout.alignment: Qt.AlignVCenter
-            checked: (dataModelData ? dataModelData.active : false)
-            checkedColor: (dataModelData ? dataModelData.color : "none")
+            checked: (measurement.dataModelData ? measurement.dataModelData.active : false)
+            checkedColor: (measurement.dataModelData ? measurement.dataModelData.color : "none")
 
             onCheckStateChanged: {
-                if (dataModel && dataModelData)
-                    dataModelData.active = checked
+                if (measurement.dataModel && measurement.dataModelData)
+                    measurement.dataModelData.active = checked
             }
-            error: (dataModelData ? dataModelData.error : false)
+            error: (measurement.dataModelData ? measurement.dataModelData.error : false)
         }
 
         ColumnLayout {
@@ -57,40 +54,40 @@ Item {
                 Layout.fillWidth: true
                 rightPadding: 76
                 elide: Text.ElideRight
-                font.bold: highlight
-                text:  (dataModelData ? dataModelData.name : "")
+                font.bold: measurement.highlight
+                text:  (measurement.dataModelData ? measurement.dataModelData.name : "")
             }
 
             Meter {
-                dBV: (dataModelData ? dataModelData.level : 0)
-                peak:(dataModelData ? dataModelData.measurementPeak : 0)
+                dBV: (measurement.dataModelData ? measurement.dataModelData.level : 0)
+                peak:(measurement.dataModelData ? measurement.dataModelData.measurementPeak : 0)
                 Layout.fillWidth: true
             }
 
             Meter {
-                dBV: (dataModelData ? dataModelData.referenceLevel : 0)
-                peak:(dataModelData ? dataModelData.referencePeak : 0)
+                dBV: (measurement.dataModelData ? measurement.dataModelData.referenceLevel : 0)
+                peak:(measurement.dataModelData ? measurement.dataModelData.referencePeak : 0)
                 Layout.fillWidth: true
             }
         }
 
         Connections {
-            target: dataModelData
+            target: measurement.dataModelData
             function onColorChanged() {
-                checkbox.checkedColor = dataModelData.color;
+                checkbox.checkedColor = measurement.dataModelData.color;
             }
         }
 
         Component.onCompleted: {
-            if (!dataModel || !dataModelData) {
+            if (!measurement.dataModel || !measurement.dataModelData) {
                 return;
             }
-            if (!dataModelData.isColorValid()) {
-                dataModelData.color = Sources.nextColor();
+            if (!measurement.dataModelData.isColorValid()) {
+                measurement.dataModelData.color = Sources.nextColor();
             }
-            dataModelData.errorChanged.connect(function(error) {
+            measurement.dataModelData.errorChanged.connect(function(error) {
                 if (error) {
-                    Notifier.showError(qsTr("Can't start the %1.<br/>Device is not supported or busy.").arg(dataModelData.name));
+                    Notifier.showError(qsTr("Can't start the %1.<br/>Device is not supported or busy.").arg(measurement.dataModelData.name));
                 }
             });
         }

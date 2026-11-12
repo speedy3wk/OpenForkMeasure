@@ -24,6 +24,7 @@ import OpenForkMeasure.Elements
 import OpenForkMeasure
 
 Item {
+    id: meterProperties
     property var dataObject
     readonly property int wideWidth: 220
     readonly property int middleWidth: 160
@@ -51,26 +52,26 @@ Item {
                     unrollGroups: true
                     list: Sources
                 }
-                width: wideWidth
-                height: controlHeight
+                width: meterProperties.wideWidth
+                height: meterProperties.controlHeight
                 currentIndex: {
-                    model.indexOf(dataObject.meter.source)
+                    model.indexOf(meterProperties.dataObject.meter.source)
                 }
                 textRole: "title"
                 valueRole: "source"
                 onCurrentIndexChanged: {
-                    dataObject.meter.source = model.get(currentIndex);
+                    meterProperties.dataObject.meter.source = model.get(currentIndex);
                 }
             }
 
             DropDown {
-                width: middleWidth
-                height: controlHeight
+                width: meterProperties.middleWidth
+                height: meterProperties.controlHeight
 
-                model: dataObject.meter.availableTypes
-                currentIndex: model.indexOf(dataObject.meter.type)
+                model: meterProperties.dataObject.meter.availableTypes
+                currentIndex: model.indexOf(meterProperties.dataObject.meter.type)
 
-                onCurrentValueChanged: dataObject.meter.type = currentValue
+                onCurrentValueChanged: meterProperties.dataObject.meter.type = currentValue
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("RMS: time-weighted level (e.g. C + Fast = LCF). Peak: sample peak within the Fast/Slow window, not peak hold. Leq: rolling energy average over the selected duration. Leq Raster: energy average in the current clock-aligned half-hour, with forecast and budget indication.")
@@ -78,54 +79,54 @@ Item {
 
             TitledCombo {
                 id: type
-                width: narrowWidth
-                height: controlHeight
+                width: meterProperties.narrowWidth
+                height: meterProperties.controlHeight
                 model: ["dBFs", "SPL"]
-                currentIndex: dataObject.meter.mode
+                currentIndex: meterProperties.dataObject.meter.mode
                 onCurrentIndexChanged: {
-                    dataObject.meter.mode = currentIndex;
+                    meterProperties.dataObject.meter.mode = currentIndex;
                 }
-                enabled: dataObject.meter.type !== "Time"  &&
-                         dataObject.meter.type !== "THD+N" &&
-                         dataObject.meter.type !== "Leq"   &&
-                         dataObject.meter.type !== "Leq Raster" &&
-                         dataObject.meter.type !== "Crest" &&
-                         dataObject.meter.type !== "Gain"  &&
-                         dataObject.meter.type !== "Delay"
+                enabled: meterProperties.dataObject.meter.type !== "Time"  &&
+                         meterProperties.dataObject.meter.type !== "THD+N" &&
+                         meterProperties.dataObject.meter.type !== "Leq"   &&
+                         meterProperties.dataObject.meter.type !== "Leq Raster" &&
+                         meterProperties.dataObject.meter.type !== "Crest" &&
+                         meterProperties.dataObject.meter.type !== "Gain"  &&
+                         meterProperties.dataObject.meter.type !== "Delay"
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("scale")
             }
 
             DropDown {
-                width: narrowWidth
-                height: controlHeight
-                model: dataObject.meter.availableCurves
-                currentIndex: model.indexOf(dataObject.meter.curve)
-                onCurrentValueChanged: dataObject.meter.curve = currentValue
+                width: meterProperties.narrowWidth
+                height: meterProperties.controlHeight
+                model: meterProperties.dataObject.meter.availableCurves
+                currentIndex: model.indexOf(meterProperties.dataObject.meter.curve)
+                onCurrentValueChanged: meterProperties.dataObject.meter.curve = currentValue
 
-                enabled: dataObject.meter.type !== "Time" &&
-                         dataObject.meter.type !== "THD+N" &&
-                         dataObject.meter.type !== "Gain" &&
-                         dataObject.meter.type !== "Delay"
+                enabled: meterProperties.dataObject.meter.type !== "Time" &&
+                         meterProperties.dataObject.meter.type !== "THD+N" &&
+                         meterProperties.dataObject.meter.type !== "Gain" &&
+                         meterProperties.dataObject.meter.type !== "Delay"
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("weighting")
             }
 
             DropDown {
-                width: narrowWidth
-                height: controlHeight
+                width: meterProperties.narrowWidth
+                height: meterProperties.controlHeight
 
-                model: dataObject.meter.availableTimes
-                currentIndex: model.indexOf(dataObject.meter.time)
-                onCurrentValueChanged: currentValue ? dataObject.meter.time = currentValue : {}
+                model: meterProperties.dataObject.meter.availableTimes
+                currentIndex: model.indexOf(meterProperties.dataObject.meter.time)
+                onCurrentValueChanged: currentValue ? meterProperties.dataObject.meter.time = currentValue : {}
 
-                enabled: dataObject.meter.type !== "Time" &&
-                         dataObject.meter.type !== "THD+N" &&
-                         dataObject.meter.type !== "Leq Raster" &&
-                         dataObject.meter.type !== "Gain" &&
-                         dataObject.meter.type !== "Delay"
+                enabled: meterProperties.dataObject.meter.type !== "Time" &&
+                         meterProperties.dataObject.meter.type !== "THD+N" &&
+                         meterProperties.dataObject.meter.type !== "Leq Raster" &&
+                         meterProperties.dataObject.meter.type !== "Gain" &&
+                         meterProperties.dataObject.meter.type !== "Delay"
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("integration time")
@@ -136,21 +137,21 @@ Item {
                 min: -150
                 max: 150
                 step: 1.0
-                value: dataObject.meter.threshold
+                value: meterProperties.dataObject.meter.threshold
                 tooltiptext: qsTr("warning threshold")
-                onValueChanged: dataObject.meter.threshold = value
-                width: wideWidth
-                height: controlHeight
+                onValueChanged: meterProperties.dataObject.meter.threshold = value
+                width: meterProperties.wideWidth
+                height: meterProperties.controlHeight
                 units: "dB"
-                enabled: dataObject.meter.type !== "Time" &&
-                         dataObject.meter.type !== "THD+N" &&
-                         dataObject.meter.type !== "Gain" &&
-                         dataObject.meter.type !== "Delay"
+                enabled: meterProperties.dataObject.meter.type !== "Time" &&
+                         meterProperties.dataObject.meter.type !== "THD+N" &&
+                         meterProperties.dataObject.meter.type !== "Gain" &&
+                         meterProperties.dataObject.meter.type !== "Delay"
 
                 Connections {
-                    target: dataObject.meter
+                    target: meterProperties.dataObject.meter
                     function onThresholdChanged() {
-                        threshold.value = dataObject.meter.threshold;
+                        threshold.value = meterProperties.dataObject.meter.threshold;
                     }
                 }
             }
@@ -163,12 +164,12 @@ Item {
 
             DropDown {
                 objectName: "numericMeterRows"
-                width: narrowWidth
-                height: controlHeight
+                width: meterProperties.narrowWidth
+                height: meterProperties.controlHeight
                 model: [1, 2, 3]
-                currentIndex: dataObject.grid.model.rows - 1
+                currentIndex: meterProperties.dataObject.grid.model.rows - 1
                 onCurrentIndexChanged: {
-                    dataObject.grid.model.rows = currentIndex + 1;
+                    meterProperties.dataObject.grid.model.rows = currentIndex + 1;
                 }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("meter rows")
@@ -176,12 +177,12 @@ Item {
 
             DropDown {
                 objectName: "numericMeterColumns"
-                width: narrowWidth
-                height: controlHeight
+                width: meterProperties.narrowWidth
+                height: meterProperties.controlHeight
                 model: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-                currentIndex: dataObject.grid.model.columns - 1
+                currentIndex: meterProperties.dataObject.grid.model.columns - 1
                 onCurrentIndexChanged: {
-                    dataObject.grid.model.columns = currentIndex + 1;
+                    meterProperties.dataObject.grid.model.columns = currentIndex + 1;
                 }
 
                 ToolTip.visible: hovered
@@ -191,31 +192,31 @@ Item {
             Design.Button {
                 text: qsTr("Peak hold")
                 width: 110
-                height: controlHeight
+                height: meterProperties.controlHeight
                 checkable: true
-                checked: dataObject.meter.peakHold
-                onCheckedChanged: dataObject.meter.peakHold = checked
+                checked: meterProperties.dataObject.meter.peakHold
+                onCheckedChanged: meterProperties.dataObject.meter.peakHold = checked
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Hold the highest displayed value until reset; independent of the selected meter type.")
-                enabled: dataObject.meter.type !== "Time"  &&
-                         dataObject.meter.type !== "THD+N" &&
-                         dataObject.meter.type !== "Leq Raster" &&
-                         dataObject.meter.type !== "Delay"
+                enabled: meterProperties.dataObject.meter.type !== "Time"  &&
+                         meterProperties.dataObject.meter.type !== "THD+N" &&
+                         meterProperties.dataObject.meter.type !== "Leq Raster" &&
+                         meterProperties.dataObject.meter.type !== "Delay"
             }
 
             Design.Button {
                 text: "reset"
                 width: 80
-                height: controlHeight
-                onClicked: dataObject.meter.reset()
+                height: meterProperties.controlHeight
+                onClicked: meterProperties.dataObject.meter.reset()
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("reset peak")
-                enabled: dataObject.meter.type !== "Time"  &&
-                         dataObject.meter.type !== "THD+N" &&
-                         dataObject.meter.type !== "Leq Raster" &&
-                         dataObject.meter.type !== "Delay"
+                enabled: meterProperties.dataObject.meter.type !== "Time"  &&
+                         meterProperties.dataObject.meter.type !== "THD+N" &&
+                         meterProperties.dataObject.meter.type !== "Leq Raster" &&
+                         meterProperties.dataObject.meter.type !== "Delay"
             }
 
         }

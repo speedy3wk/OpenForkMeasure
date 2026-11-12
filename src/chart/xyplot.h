@@ -24,6 +24,7 @@ namespace Chart {
 class XYPlot : public Plot
 {
     Q_OBJECT
+    QML_ANONYMOUS
 
     Q_PROPERTY(float xmin READ xmin() WRITE setXMin() NOTIFY xminChanged)
     Q_PROPERTY(float xmax READ xmax() WRITE setXMax() NOTIFY xmaxChanged)

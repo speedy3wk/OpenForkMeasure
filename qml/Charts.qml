@@ -15,6 +15,8 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import OpenForkMeasure
@@ -25,8 +27,8 @@ Item {
     id: chartsLayout
     objectName: "analysisCharts"
     required property Elements.PropertiesBar propertiesBar
-    property alias viewState: viewState
-    readonly property int count: viewState.count
+    property alias viewState: analysisViewState
+    readonly property int count: analysisViewState.count
     property bool completed: false
     property bool rebuilding: false
     property var chartItems: ({})
@@ -45,7 +47,7 @@ Item {
     readonly property real handleSize: 7
 
     AnalysisViewLayout {
-        id: viewState
+        id: analysisViewState
         objectName: "analysisViewState"
         settings: ApplicationSettings
         sources: Sources
@@ -93,7 +95,7 @@ Item {
     function renderLayout() {
         rebuilding = true;
         sizeTimer.stop();
-        const activeIds = viewState.chartIds();
+        const activeIds = analysisViewState.chartIds();
         const previous = chartItems;
         const retained = {};
         for (const id of Object.keys(previous)) {
@@ -114,7 +116,7 @@ Item {
             rootItem.destroy();
         chartItems = retained;
         splitItems = ({});
-        rootItem = createNode(viewState.layout, canvas);
+        rootItem = createNode(analysisViewState.layout, canvas);
         if (rootItem)
             rootItem.anchors.fill = canvas;
         rebuilding = false;
@@ -218,7 +220,7 @@ Item {
                 initializeSplit(split);
             }
         }
-        return viewState.setRatios(ratios);
+        return analysisViewState.setRatios(ratios);
     }
 
     function flushLayout() {
@@ -237,22 +239,22 @@ Item {
             split.currentRatio = ratio;
             initializeSplit(split);
         }
-        viewState.setRatios(ratios);
+        analysisViewState.setRatios(ratios);
     }
 
     function splitChart(id, direction) {
         if (saveRatios())
-            viewState.splitChart(id, direction);
+            analysisViewState.splitChart(id, direction);
     }
 
     function removeChart(id) {
         if (saveRatios())
-            viewState.removeChart(id);
+            analysisViewState.removeChart(id);
     }
 
     function quickLayout(count) {
         if (saveRatios())
-            viewState.quickLayout(count);
+            analysisViewState.quickLayout(count);
     }
 
     function preparePreset() {
@@ -269,11 +271,11 @@ Item {
     }
 
     function savePreset(name) {
-        return preparePreset() && viewState.savePreset(name);
+        return preparePreset() && analysisViewState.savePreset(name);
     }
 
     function updatePreset(id) {
-        return preparePreset() && viewState.updatePreset(id);
+        return preparePreset() && analysisViewState.updatePreset(id);
     }
 
     function beginChartDrag(id, x, y) {
@@ -323,7 +325,7 @@ Item {
         const moved = draggingChart;
         cancelChartDrag();
         if (moved && target && saveRatios())
-            viewState.moveChart(source, target, edge);
+            analysisViewState.moveChart(source, target, edge);
     }
 
     function cancelChartDrag() {
@@ -337,8 +339,8 @@ Item {
         id: scroll
         anchors.fill: parent
         clip: true
-        contentWidth: Math.max(width, chartsLayout.minimumWidthFor(viewState.layout))
-        contentHeight: Math.max(height, chartsLayout.minimumHeightFor(viewState.layout))
+        contentWidth: Math.max(width, chartsLayout.minimumWidthFor(analysisViewState.layout))
+        contentHeight: Math.max(height, chartsLayout.minimumHeightFor(analysisViewState.layout))
         interactive: contentWidth > width || contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }

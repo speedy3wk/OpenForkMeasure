@@ -72,78 +72,82 @@ Item {
 
             DropDown {
                 objectName: "measurementLevelResponse"
-                width: elementWidth * 2 + 8
-                height: controlHeight
+                width: measurementProperties.elementWidth * 2 + 8
+                height: measurementProperties.controlHeight
                 model: [qsTr("Moving average"), qsTr("Fast / Slow: exponential")]
-                currentIndex: dataObjectData.levelResponse
-                onActivated: dataObjectData.levelResponse = currentIndex
+                currentIndex: measurementProperties.dataObjectData.levelResponse
+                onActivated: measurementProperties.dataObjectData.levelResponse = currentIndex
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Moving average: all samples within the last 125 ms (Fast) or 1 s (Slow) have equal weight. Exponential Fast/Slow: older samples contribute progressively less, with time constants of 125 ms or 1 s; Leq uses sample energy. FFT windowing and averaging are unchanged. Switching resets level history.")
             }
 
             DropDown {
                 id: averageType
-                width: elementWidth
-                height: controlHeight
+                width: measurementProperties.elementWidth
+                height: measurementProperties.controlHeight
                 model: ["off", "LPF", "FIFO"]
-                currentIndex: dataObjectData.averageType
+                currentIndex: measurementProperties.dataObjectData.averageType
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("average type")
-                onCurrentIndexChanged: dataObjectData.averageType = currentIndex;
+                onCurrentIndexChanged: measurementProperties.dataObjectData.averageType = currentIndex;
             }
 
             SelectableSpinBox {
-                width: elementWidth
-                height: controlHeight
-                value: dataObjectData.average
+                objectName: "measurementAverageCount"
+                width: measurementProperties.elementWidth
+                height: measurementProperties.controlHeight
+                value: measurementProperties.dataObjectData.average
                 from: 1
                 to: 100
                 editable: true
-                onValueChanged: dataObjectData.average = value
+                onValueChanged: measurementProperties.dataObjectData.average = value
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("average count")
 
-                visible: dataObjectData.averageType === Measurement.FIFO;
+                visible: measurementProperties.dataObjectData.averageType === MeasurementOptions.FIFO;
             }
 
             DropDown {
-                width: elementWidth
-                height: controlHeight
+                objectName: "measurementLowPassFrequency"
+                width: measurementProperties.elementWidth
+                height: measurementProperties.controlHeight
                 model: [ "0.25Hz", "0.5Hz", "1Hz" ]
-                currentIndex: dataObjectData.filtersFrequency
-                onCurrentIndexChanged: dataObjectData.filtersFrequency = currentIndex;
+                currentIndex: measurementProperties.dataObjectData.filtersFrequency
+                onCurrentIndexChanged: measurementProperties.dataObjectData.filtersFrequency = currentIndex;
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("LPF frequency")
 
-                visible: dataObjectData.averageType === Measurement.LPF;
+                visible: measurementProperties.dataObjectData.averageType === MeasurementOptions.LPF;
             }
 
             Rectangle {
-                width: elementWidth
-                height: controlHeight
+                objectName: "measurementAverageOffPlaceholder"
+                width: measurementProperties.elementWidth
+                height: measurementProperties.controlHeight
                 color: "transparent"
-                visible: dataObjectData.averageType === Measurement.OFF;
+                visible: measurementProperties.dataObjectData.averageType === MeasurementOptions.Off;
             }
 
             Design.Button {
+                id: polarityButton
                 text: "Ø"
                 checkable: true
-                checked: dataObjectData.polarity
-                onCheckedChanged: dataObjectData.polarity = checked
+                checked: measurementProperties.dataObjectData.polarity
+                onCheckedChanged: measurementProperties.dataObjectData.polarity = checked
                 width: 48
-                height: controlHeight
+                height: measurementProperties.controlHeight
                 padding: 0
                 flat: true
                 font.pixelSize: 17
                 background: Rectangle {
                     radius: 4
-                    color: parent.checked
-                           ? measurementProperties.alpha(parent.Material.accentColor, 0.22)
-                           : parent.hovered
-                             ? measurementProperties.alpha(parent.Material.accentColor, 0.10)
-                             : measurementProperties.alpha(parent.Material.foreground, 0.06)
+                    color: polarityButton.checked
+                           ? measurementProperties.alpha(polarityButton.Material.accentColor, 0.22)
+                           : polarityButton.hovered
+                             ? measurementProperties.alpha(polarityButton.Material.accentColor, 0.10)
+                             : measurementProperties.alpha(polarityButton.Material.foreground, 0.06)
                 }
 
                 ToolTip.visible: hovered
@@ -151,19 +155,20 @@ Item {
             }
 
             Design.Button {
+                id: resetAverageButton
                 font.family: "Osm"
                 text: "\ue808"
-                onClicked: dataObjectData.resetAverage()
+                onClicked: measurementProperties.dataObjectData.resetAverage()
                 width: 48
-                height: controlHeight
+                height: measurementProperties.controlHeight
                 padding: 0
                 flat: true
                 font.pixelSize: 18
                 background: Rectangle {
                     radius: 4
-                    color: parent.hovered
-                           ? measurementProperties.alpha(parent.Material.accentColor, 0.10)
-                           : measurementProperties.alpha(parent.Material.foreground, 0.06)
+                    color: resetAverageButton.hovered
+                           ? measurementProperties.alpha(resetAverageButton.Material.accentColor, 0.10)
+                           : measurementProperties.alpha(resetAverageButton.Material.foreground, 0.06)
                 }
 
                 ToolTip.visible: hovered
@@ -175,27 +180,27 @@ Item {
                 height: 32
 
                 onColorChanged: {
-                    dataObjectData.color = color
+                    measurementProperties.dataObjectData.color = color
                 }
 
                 Component.onCompleted: {
-                    color = dataObjectData.color
+                    color = measurementProperties.dataObjectData.color
                 }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("series color")
             }
 
             NameField {
-                target: dataObject
+                target: measurementProperties.dataObject
                 width: 150
-                height: controlHeight
+                height: measurementProperties.controlHeight
             }
 
             SelectableSpinBox {
                 id: delaySpin
                 width: 112
-                height: controlHeight
-                value: dataObjectData.delay
+                height: measurementProperties.controlHeight
+                value: measurementProperties.dataObjectData.delay
                 from: -96000
                 to: 96000
                 editable: true
@@ -204,29 +209,29 @@ Item {
                 rightPadding: 10
                 down.indicator.visible: false
                 up.indicator.visible: false
-                onValueChanged: dataObjectData.delay = value
+                onValueChanged: measurementProperties.dataObjectData.delay = value
 
                 textFromValue: function(value, locale) {
-                    return Number(1000 * value / dataObjectData.sampleRate).toLocaleString(locale, 'f', 2) + "ms";
+                    return Number(1000 * value / measurementProperties.dataObjectData.sampleRate).toLocaleString(locale, 'f', 2) + "ms";
                 }
 
                 valueFromText: function(text, locale) {
-                    return Number.fromLocaleString(locale, text.replace("ms", "")) * dataObjectData.sampleRate / 1000;
+                    return Number.fromLocaleString(locale, text.replace("ms", "")) * measurementProperties.dataObjectData.sampleRate / 1000;
                 }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("estimated delay delta: <b>%L1ms</b>")
-                    .arg(Number(1000 * dataObjectData.estimatedDelta / dataObjectData.sampleRate).toLocaleString(locale, 'f', 2));
+                    .arg(Number(1000 * measurementProperties.dataObjectData.estimatedDelta / measurementProperties.dataObjectData.sampleRate).toLocaleString(locale, 'f', 2));
             }
 
             Design.Button {
                 text: qsTr("%L1 ms")
-                    .arg(Number(1000 * dataObjectData.estimated / dataObjectData.sampleRate).toLocaleString(locale, 'f', 2));
+                    .arg(Number(1000 * measurementProperties.dataObjectData.estimated / measurementProperties.dataObjectData.sampleRate).toLocaleString(locale, 'f', 2));
                 onClicked: {
-                    delaySpin.value = dataObjectData.estimated;
+                    delaySpin.value = measurementProperties.dataObjectData.estimated;
                 }
                 width: 112
-                height: controlHeight
+                height: measurementProperties.controlHeight
                 leftPadding: 8
                 rightPadding: 8
                 font.pixelSize: 13
@@ -245,73 +250,74 @@ Item {
 
             DropDown {
                 id: modeSelect
-                model: dataObjectData.modes
-                currentIndex: dataObjectData.mode
-                displayText: (dataObjectData.mode === Measurement.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
+                objectName: "measurementTransformMode"
+                model: measurementProperties.dataObjectData.modes
+                currentIndex: measurementProperties.dataObjectData.mode
+                displayText: (measurementProperties.dataObjectData.mode === MeasurementOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Transfrom mode")
-                onCurrentIndexChanged: dataObjectData.mode = currentIndex;
-                width: elementWidth
-                height: controlHeight
+                onCurrentIndexChanged: measurementProperties.dataObjectData.mode = currentIndex;
+                width: measurementProperties.elementWidth
+                height: measurementProperties.controlHeight
             }
 
             DropDown {
                 id: windowSelect
-                model: dataObjectData.windows
-                currentIndex: dataObjectData.window
-                onCurrentIndexChanged: dataObjectData.window = currentIndex
+                model: measurementProperties.dataObjectData.windows
+                currentIndex: measurementProperties.dataObjectData.window
+                onCurrentIndexChanged: measurementProperties.dataObjectData.window = currentIndex
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("window function")
-                width: elementWidth
-                height: controlHeight
+                width: measurementProperties.elementWidth
+                height: measurementProperties.controlHeight
             }
 
             DropDown {
-                model: dataObjectData.inputFilters
-                currentIndex: dataObjectData.inputFilter
-                onCurrentIndexChanged: dataObjectData.inputFilter = currentIndex
+                model: measurementProperties.dataObjectData.inputFilters
+                currentIndex: measurementProperties.dataObjectData.inputFilter
+                onCurrentIndexChanged: measurementProperties.dataObjectData.inputFilter = currentIndex
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("apply filter on M input")
-                width: elementWidth
-                height: controlHeight
+                width: measurementProperties.elementWidth
+                height: measurementProperties.controlHeight
             }
 
             DropDown {
                 id: measurementChannel
-                enabled: isLocal
-                currentIndex: dataObjectData.dataChanel
-                onCurrentIndexChanged: dataObjectData.dataChanel = currentIndex
+                enabled: measurementProperties.isLocal
+                currentIndex: measurementProperties.dataObjectData.dataChanel
+                onCurrentIndexChanged: measurementProperties.dataObjectData.dataChanel = currentIndex
                 displayText: "M: " + currentText
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("measurement chanel number")
-                width: elementWidth
-                height: controlHeight
+                width: measurementProperties.elementWidth
+                height: measurementProperties.controlHeight
             }
 
             DropDown {
                 id: referenceChannel
-                enabled: isLocal
-                currentIndex: dataObjectData.referenceChanel
-                onCurrentIndexChanged: dataObjectData.referenceChanel = currentIndex
+                enabled: measurementProperties.isLocal
+                currentIndex: measurementProperties.dataObjectData.referenceChanel
+                onCurrentIndexChanged: measurementProperties.dataObjectData.referenceChanel = currentIndex
                 displayText: "R: " + currentText
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("reference chanel number")
-                width: elementWidth
-                height: controlHeight
+                width: measurementProperties.elementWidth
+                height: measurementProperties.controlHeight
             }
 
             DropDown {
                 id: deviceSelect
-                enabled: isLocal
+                enabled: measurementProperties.isLocal
                 width: Math.max(240, Math.min(360, measurementProperties.width * 0.32))
-                height: controlHeight
+                height: measurementProperties.controlHeight
                 model: DeviceModel {
                     id: deviceModel
                     scope: DeviceModel.InputOnly
                 }
                 textRole: "name"
                 valueRole: "id"
-                currentIndex: { model.indexOf(dataObjectData.deviceId) }
+                currentIndex: { model.indexOf(measurementProperties.dataObjectData.deviceId) }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("audio input device")
                 onCurrentIndexChanged: {
@@ -319,7 +325,7 @@ Item {
                     var referenceIndex = referenceChannel.currentIndex;
                     var channelNames = deviceModel.channelNames(deviceSelect.currentIndex);
                     channelNames.push("Loop");
-                    dataObjectData.deviceId = model.deviceId(currentIndex);
+                    measurementProperties.dataObjectData.deviceId = model.deviceId(currentIndex);
                     measurementChannel.model = channelNames;
                     referenceChannel.model   = channelNames;
 
@@ -330,7 +336,7 @@ Item {
                 Connections {
                     target: deviceModel
                     function onModelReset() {
-                        deviceSelect.currentIndex = deviceModel.indexOf(dataObjectData.deviceId);
+                        deviceSelect.currentIndex = deviceModel.indexOf(measurementProperties.dataObjectData.deviceId);
                         var measurementIndex = measurementChannel.currentIndex;
                         var referenceIndex = referenceChannel.currentIndex;
                         var channelNames = deviceModel.channelNames(deviceSelect.currentIndex);
@@ -348,7 +354,7 @@ Item {
             Design.Label {
                 width: Math.max(240, measurementProperties.width - 24)
                 wrapMode: Text.WordWrap
-                visible: isLocal && deviceSelect.currentIndex >= 0 &&
+                visible: measurementProperties.isLocal && deviceSelect.currentIndex >= 0 &&
                          deviceModel.inputMayBeProcessed(deviceSelect.currentIndex)
                 color: Design.Theme.warning
                 text: qsTr("Unprocessed microphone capture is unavailable. Android may apply automatic gain or filtering, so measured levels may be affected.")
@@ -357,7 +363,7 @@ Item {
             Design.Button {
                 text: qsTr("Store");
                 width: 86
-                height: controlHeight
+                height: measurementProperties.controlHeight
                 onClicked: measurementProperties.store()
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("store current measurement")
@@ -374,7 +380,7 @@ Item {
                 actionId: "analysis.applyDelay"
                 enabled: measurementProperties.visible && !measurementProperties.autoShotLocked && !calibrationAssistant.busy
                 onActivated: {
-                    delaySpin.value = dataObjectData.estimated;
+                    delaySpin.value = measurementProperties.dataObjectData.estimated;
                 }
             }
             }
@@ -389,10 +395,10 @@ Item {
                     Design.CheckBox {
                         objectName: "microphoneResponseEnabled"
                         text: qsTr("Apply")
-                        enabled: measurementProperties.isLocal && dataObjectData.calibrationLoaded &&
+                        enabled: measurementProperties.isLocal && measurementProperties.dataObjectData.calibrationLoaded &&
                             !measurementProperties.sourceBusy
-                        checked: measurementProperties.isLocal && dataObjectData.calibration
-                        onClicked: dataObjectData.calibration = checked
+                        checked: measurementProperties.isLocal && measurementProperties.dataObjectData.calibration
+                        onClicked: measurementProperties.dataObjectData.calibration = checked
                         Accessible.name: qsTr("Apply microphone frequency-response file")
                     }
                     Design.Button {
@@ -423,10 +429,10 @@ Item {
                             Design.Button {
                                 id: quick94
                                 objectName: "quickCalibration94"
-                                height: controlHeight
+                                height: measurementProperties.controlHeight
                                 text: qsTr("94 dB")
-                                enabled: measurementProperties.isLocal && dataObjectData.active && !measurementProperties.sourceBusy
-                                onClicked: dataObjectData.applyAutoGain(94 - 140)
+                                enabled: measurementProperties.isLocal && measurementProperties.dataObjectData.active && !measurementProperties.sourceBusy
+                                onClicked: measurementProperties.dataObjectData.applyAutoGain(94 - 140)
                                 ToolTip.visible: hovered
                                 ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 94 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
                                 Accessible.name: qsTr("Quick SPL calibration to 94 dB")
@@ -434,10 +440,10 @@ Item {
                             Design.Button {
                                 id: quick114
                                 objectName: "quickCalibration114"
-                                height: controlHeight
+                                height: measurementProperties.controlHeight
                                 text: qsTr("114 dB")
-                                enabled: measurementProperties.isLocal && dataObjectData.active && !measurementProperties.sourceBusy
-                                onClicked: dataObjectData.applyAutoGain(114 - 140)
+                                enabled: measurementProperties.isLocal && measurementProperties.dataObjectData.active && !measurementProperties.sourceBusy
+                                onClicked: measurementProperties.dataObjectData.applyAutoGain(114 - 140)
                                 ToolTip.visible: hovered
                                 ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 114 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
                                 Accessible.name: qsTr("Quick SPL calibration to 114 dB")
@@ -448,17 +454,17 @@ Item {
                                 enabled: !measurementProperties.sourceBusy
                                 width: 132
                                 implicitWidth: 132
-                                height: controlHeight
-                                value: dataObjectData.gain
+                                height: measurementProperties.controlHeight
+                                value: measurementProperties.dataObjectData.gain
                                 from: -90
                                 to: 90
                                 decimals: 1
                                 units: " dB"
                                 onValueChanged: {
-                                    if (Math.abs(value - dataObjectData.gain) > 0.0001) {
-                                        dataObjectData.gain = value
-                                        if (Math.abs(value - dataObjectData.gain) > 0.0001)
-                                            value = dataObjectData.gain
+                                    if (Math.abs(value - measurementProperties.dataObjectData.gain) > 0.0001) {
+                                        measurementProperties.dataObjectData.gain = value
+                                        if (Math.abs(value - measurementProperties.dataObjectData.gain) > 0.0001)
+                                            value = measurementProperties.dataObjectData.gain
                                     }
                                 }
                                 tooltiptext: qsTr("SPL calibration gain of the measurement input. Affects absolute levels and transfer magnitude; not microphone frequency response or reference offset.")
@@ -467,10 +473,10 @@ Item {
                             Design.Button {
                                 id: guidedCalibration
                                 objectName: "guidedSourceCalibration"
-                                height: controlHeight
+                                height: measurementProperties.controlHeight
                                 text: qsTr("Guided…")
                                 enabled: measurementProperties.isLocal
-                                onClicked: calibrationAssistant.openForSource(measurementProperties.setupSourceId, dataObjectData.name)
+                                onClicked: calibrationAssistant.openForSource(measurementProperties.setupSourceId, measurementProperties.dataObjectData.name)
                                 ToolTip.visible: hovered
                                 ToolTip.text: qsTr("Measure the calibrator level and stability, apply the gain correction and verify again. No measurement preparation required.")
                                 Accessible.name: qsTr("Open guided source SPL calibration")
@@ -487,13 +493,13 @@ Item {
                         objectName: "referenceChannelOffset"
                         enabled: !measurementProperties.sourceBusy
                         implicitWidth: 132
-                        Layout.preferredHeight: controlHeight
-                        value: dataObjectData.offset
+                        Layout.preferredHeight: measurementProperties.controlHeight
+                        value: measurementProperties.dataObjectData.offset
                         from: -90
                         to: 90
                         decimals: 1
                         units: " dB"
-                        onValueChanged: dataObjectData.offset = value
+                        onValueChanged: measurementProperties.dataObjectData.offset = value
                         tooltiptext: qsTr("Level offset of the reference input. Changes the transfer ratio; does not calibrate microphone SPL or correct the microphone location.")
                         Accessible.name: qsTr("Reference channel offset in dB")
                     }
@@ -505,15 +511,15 @@ Item {
                 wrapMode: Text.WordWrap
                 visible: text.length > 0
                 color: Design.Theme.danger
-                text: dataObjectData.configurationError || gainSpinBox.inputError || referenceOffsetSpinBox.inputError
+                text: measurementProperties.dataObjectData.configurationError || gainSpinBox.inputError || referenceOffsetSpinBox.inputError
             }
         }
     }
 
     Connections {
-        target: dataObjectData
-        function onGainChanged() { gainSpinBox.value = dataObjectData.gain }
-        function onOffsetChanged() { referenceOffsetSpinBox.value = dataObjectData.offset }
+        target: measurementProperties.dataObjectData
+        function onGainChanged() { gainSpinBox.value = measurementProperties.dataObjectData.gain }
+        function onOffsetChanged() { referenceOffsetSpinBox.value = measurementProperties.dataObjectData.offset }
     }
 
     FileDialog {
@@ -521,7 +527,7 @@ Item {
         fileMode: FileDialog.OpenFile
         title: qsTr("Choose microphone frequency-response file")
         currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
-        onAccepted: dataObjectData.calibration = dataObjectData.loadCalibrationFile(selectedFile)
+        onAccepted: measurementProperties.dataObjectData.calibration = measurementProperties.dataObjectData.loadCalibrationFile(selectedFile)
     }
 
     Dialog {

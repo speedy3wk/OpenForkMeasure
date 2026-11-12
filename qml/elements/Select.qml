@@ -15,6 +15,8 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import OpenForkMeasure
@@ -27,7 +29,7 @@ DropDown {
     property string colorRole   : "color"
     property string tooltip : ""
 
-    ToolTip.visible: (tooltip ? hovered : none)
+    ToolTip.visible: tooltip ? hovered : false
     ToolTip.text: tooltip
 
     textRole: "title"
@@ -38,20 +40,24 @@ DropDown {
         addNone: true
         addAll: true
         unrollGroups: true
-        list: sources
-        checked: dataObject.selected
+        list: control.sources
+        checked: control.dataObject.selected
         onCheckedChanged: {
-            dataObject.selected = checked;
+            control.dataObject.selected = checked;
         }
     }
 
     delegate: ColoredMenuItem {
+        id: option
+        required property int index
+        required property var model
+
         width: ListView.view.width
-        text: model[control.textRole]
+        text: option.model[control.textRole]
         hoverEnabled: control.hoverEnabled
-        checkable: model["source"] ? true : false
-        checked: model[control.checkedRole]
-        checkedColor: model[control.colorRole]
+        checkable: option.model["source"] ? true : false
+        checked: option.model[control.checkedRole]
+        checkedColor: option.model[control.colorRole]
 
         MouseArea {
             anchors.fill: parent
@@ -59,19 +65,19 @@ DropDown {
             hoverEnabled: true;
 
             onClicked: {
-                if (model["source"]) {
-                    sourceModel.check(index, !parent.checked);
+                if (option.model["source"]) {
+                    sourceModel.check(option.index, !option.checked);
                 } else {
-                    sourceModel.check(index, true);
+                    sourceModel.check(option.index, true);
                 }
-                updateDisplayText();
+                control.updateDisplayText();
             }
         }
 
         Connections {
             target: sourceModel
             function onCheckedChanged() {
-                checked = model[control.checkedRole];
+                option.checked = option.model[control.checkedRole];
             }
         }
     }
@@ -85,7 +91,8 @@ DropDown {
         if (count === 0) {
             control.displayText = qsTr("None");
         } else if (count === 1) {
-            control.displayText = sourceModel.firstChecked()["name"];
+            const selected = control.sources.getByUUid(sourceModel.firstChecked());
+            control.displayText = selected.data ? selected.data.name : qsTr("Unavailable");
         } else if (count === sourceModel.count) {
             control.displayText = qsTr("All");
         } else {

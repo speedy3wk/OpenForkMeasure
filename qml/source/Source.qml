@@ -16,8 +16,6 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 
 Item {
     id: control
@@ -25,7 +23,5 @@ Item {
     property bool highlight
     property Component propertiesComponent
     height: 50
-    width: parent.width
-
-
+    width: parent ? parent.width : 0
 }

@@ -26,6 +26,7 @@ import OpenForkMeasure
 import OpenForkMeasure.Elements
 
 Item {
+    id: equalizerProperties
     property var dataObject
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: 200
@@ -47,28 +48,28 @@ Item {
 
                 DropDown {
                     id: modeSelect
-                    model: dataObjectData.modes
-                    currentIndex: dataObjectData.mode
-                    displayText: (dataObjectData.mode === Measurement.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
+                    model: equalizerProperties.dataObjectData.modes
+                    currentIndex: equalizerProperties.dataObjectData.mode
+                    displayText: (equalizerProperties.dataObjectData.mode === MeasurementOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
-                    onCurrentIndexChanged: dataObjectData.mode = currentIndex;
-                    implicitWidth: elementWidth
+                    onCurrentIndexChanged: equalizerProperties.dataObjectData.mode = currentIndex;
+                    implicitWidth: equalizerProperties.elementWidth
                 }
 
                 DropDown {
                     model: [44100, 48000, 96000, 192000]
-                    currentIndex: model.indexOf(dataObjectData.sampleRate)
-                    onCurrentValueChanged: dataObjectData.sampleRate = currentValue;
+                    currentIndex: model.indexOf(equalizerProperties.dataObjectData.sampleRate)
+                    onCurrentValueChanged: equalizerProperties.dataObjectData.sampleRate = currentValue;
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Sample rate")
-                    implicitWidth: elementWidth
+                    implicitWidth: equalizerProperties.elementWidth
                 }
 
                 SelectableSpinBox {
-                    value: dataObjectData.size
-                    onValueChanged: dataObjectData.size = value
+                    value: equalizerProperties.dataObjectData.size
+                    onValueChanged: equalizerProperties.dataObjectData.size = value
                     from: 1
                     to: 32
                     editable: true
@@ -81,19 +82,19 @@ Item {
                     Layout.margins: 0
 
                     onColorChanged: {
-                        dataObjectData.color = color
+                        equalizerProperties.dataObjectData.color = color
                     }
 
                     Component.onCompleted: {
-                        color = dataObjectData.color
+                        color = equalizerProperties.dataObjectData.color
                     }
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("series color")
                 }
 
                 NameField {
-                    target: dataObject
-                    implicitWidth: elementWidth - 30
+                    target: equalizerProperties.dataObject
+                    implicitWidth: equalizerProperties.elementWidth - 30
                     Layout.minimumWidth: 100
                     Layout.alignment: Qt.AlignVCenter
                 }
@@ -109,13 +110,13 @@ Item {
                 DropDown {
                     model: ["OpenForkMeasure"]
                     displayText: qsTr("Export to");
-                    implicitWidth: elementWidth
+                    implicitWidth: equalizerProperties.elementWidth
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("export data")
 
                     onActivated: function() {
-                        saveas = "osm";
+                        equalizerProperties.saveas = "osm";
                         fileDialog.open();
                     }
                 }
@@ -132,11 +133,11 @@ Item {
         fileMode: FileDialog.SaveFile
         title: "Please choose a file's name"
         currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
-        defaultSuffix: saveas
+        defaultSuffix: equalizerProperties.saveas
         onAccepted: {
-            switch (saveas) {
+            switch (equalizerProperties.saveas) {
                 case "osm":
-                    dataObjectData.save(fileDialog.selectedFile);
+                    equalizerProperties.dataObjectData.save(fileDialog.selectedFile);
                     break;
             }
         }

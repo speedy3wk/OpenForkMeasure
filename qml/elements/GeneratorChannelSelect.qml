@@ -15,6 +15,8 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import OpenForkMeasure
@@ -25,52 +27,56 @@ DropDown {
     property var dataObject
     property string tooltip : ""
     property string checkedRole : "checked"
-    property var list: null
+    property var list: []
 
     textRole: "name"
     valueRole: "name"
 
-    ToolTip.visible: (tooltip ? hovered : none)
+    ToolTip.visible: tooltip ? hovered : false
     ToolTip.text: tooltip
 
     model: GeneratorChannelModel {
+        id: channelModel
         list: control.list
-        generator: dataObject
+        generator: control.dataObject
 
         onCheckedChanged: {
-            dataObject.channels = checkedIndexes;
+            control.dataObject.channels = checkedIndexes;
         }
         onListChanged: {
-            updateDisplayText();
+            control.updateDisplayText();
         }
     }
 
     delegate: ColoredMenuItem {
+        id: option
+        required property int index
+        required property var model
+
         width: ListView.view.width
-        text: model[control.textRole]
+        text: option.model[control.textRole]
         hoverEnabled: control.hoverEnabled
-        checkable: model["checkable"]
-        checked: model[control.checkedRole]
-        //checkedColor: model[control.colorRole]
+        checkable: option.model["checkable"]
+        checked: option.model[control.checkedRole]
 
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true;
 
             onClicked: {
-                if (model["checkable"]) {
-                    control.model.check(index, !parent.checked);
+                if (option.model["checkable"]) {
+                    channelModel.check(option.index, !option.checked);
                 } else {
-                    control.model.check(index, true);
+                    channelModel.check(option.index, true);
                 }
-                updateDisplayText();
+                control.updateDisplayText();
             }
         }
 
         Connections {
-            target: control.model
+            target: channelModel
             function onCheckedChanged() {
-                checked = model[control.checkedRole];
+                option.checked = option.model[control.checkedRole];
             }
         }
     }
@@ -80,13 +86,13 @@ DropDown {
     }
 
     function updateDisplayText() {
-        let count = control.model.checkedCount();
+        let count = channelModel.checkedCount();
         if (count === 0) {
             control.displayText = qsTr("None");
-        } else if (count === control.list.count) {
+        } else if (count === channelModel.list.length) {
             control.displayText = qsTr("All");
         } else {
-            control.displayText = control.model.checked.join(', ');
+            control.displayText = channelModel.checked.join(', ');
         }
     }
 }

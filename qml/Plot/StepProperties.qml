@@ -45,11 +45,11 @@ Item {
 
             FloatSpinBox {
                 id: xminFloatBox
-                min: dataObject.xLowLimit
-                max: dataObject.xHighLimit
-                value: dataObject.xmin
+                min: chartProperties.dataObject.xLowLimit
+                max: chartProperties.dataObject.xHighLimit
+                value: chartProperties.dataObject.xmin
                 tooltiptext: qsTr("x from")
-                onValueChanged: dataObject.xmin = value
+                onValueChanged: chartProperties.dataObject.xmin = value
                 implicitWidth: 170
                 Layout.fillWidth: true
                 units: "ms"
@@ -57,11 +57,11 @@ Item {
 
             FloatSpinBox {
                 id: xmaxFloatBox
-                min: dataObject.xLowLimit
-                max: dataObject.xHighLimit
-                value: dataObject.xmax
+                min: chartProperties.dataObject.xLowLimit
+                max: chartProperties.dataObject.xHighLimit
+                value: chartProperties.dataObject.xmax
                 tooltiptext: qsTr("x to")
-                onValueChanged: dataObject.xmax = value
+                onValueChanged: chartProperties.dataObject.xmax = value
                 implicitWidth: 170
                 Layout.fillWidth: true
                 units: "ms"
@@ -69,39 +69,39 @@ Item {
 
             FloatSpinBox {
                 id: yminFloatBox
-                min: dataObject.yLowLimit
-                max: dataObject.yHighLimit
-                value: dataObject.ymin
+                min: chartProperties.dataObject.yLowLimit
+                max: chartProperties.dataObject.yHighLimit
+                value: chartProperties.dataObject.ymin
                 tooltiptext: qsTr("y from")
-                onValueChanged: dataObject.ymin = value
+                onValueChanged: chartProperties.dataObject.ymin = value
                 implicitWidth: 170
                 Layout.fillWidth: true
             }
 
             FloatSpinBox {
                 id: ymaxFloatBox
-                min: dataObject.yLowLimit
-                max: dataObject.yHighLimit
-                value: dataObject.ymax
+                min: chartProperties.dataObject.yLowLimit
+                max: chartProperties.dataObject.yHighLimit
+                value: chartProperties.dataObject.ymax
                 tooltiptext: qsTr("y to")
-                onValueChanged: dataObject.ymax = value
+                onValueChanged: chartProperties.dataObject.ymax = value
                 implicitWidth: 170
                 Layout.fillWidth: true
             }
 
             Connections {
-                target: dataObject
+                target: chartProperties.dataObject
                 function onXminChanged() {
-                    xminFloatBox.value = dataObject.xmin;
+                    xminFloatBox.value = chartProperties.dataObject.xmin;
                 }
                 function onXmaxChanged() {
-                    xmaxFloatBox.value = dataObject.xmax;
+                    xmaxFloatBox.value = chartProperties.dataObject.xmax;
                 }
                 function onYminChanged() {
-                    yminFloatBox.value = dataObject.ymin;
+                    yminFloatBox.value = chartProperties.dataObject.ymin;
                 }
                 function onYmaxChanged() {
-                    ymaxFloatBox.value = dataObject.ymax;
+                    ymaxFloatBox.value = chartProperties.dataObject.ymax;
                 }
             }
 
@@ -119,12 +119,12 @@ Item {
             spacing: 8
 
             FloatSpinBox {
-                min: dataObject.xLowLimit
-                max: dataObject.xHighLimit
-                value: dataObject.zero
+                min: chartProperties.dataObject.xLowLimit
+                max: chartProperties.dataObject.xHighLimit
+                value: chartProperties.dataObject.zero
                 units: "ms"
                 tooltiptext: qsTr("integration zero point")
-                onValueChanged: dataObject.zero = value
+                onValueChanged: chartProperties.dataObject.zero = value
                 implicitWidth: xminFloatBox.width
             }
 
@@ -147,8 +147,8 @@ Item {
                 currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
                 defaultSuffix: "png"
                 onAccepted: {
-                    dataObject.parent.grabToImage(function(result) {
-                        result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                    chartProperties.dataObject.parent.grabToImage(function(result) {
+                        result.saveToFile(chartProperties.dataObject.parent.urlForGrab(fileDialog.selectedFile));
                     });
                 }
             }

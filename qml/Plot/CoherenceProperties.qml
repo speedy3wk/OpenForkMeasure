@@ -44,10 +44,10 @@ Item {
             spacing: 8
 
             SelectableSpinBox {
-                value: dataObject.xmin
-                onValueChanged: dataObject.xmin = value
-                from: dataObject.xLowLimit
-                to: dataObject.xHighLimit
+                value: chartProperties.dataObject.xmin
+                onValueChanged: chartProperties.dataObject.xmin = value
+                from: chartProperties.dataObject.xLowLimit
+                to: chartProperties.dataObject.xHighLimit
                 editable: true
                 implicitWidth: 170
                 Layout.fillWidth: true
@@ -65,10 +65,10 @@ Item {
             }
 
             SelectableSpinBox {
-                value: dataObject.xmax
-                onValueChanged: dataObject.xmax = value
-                from: dataObject.xLowLimit
-                to: dataObject.xHighLimit
+                value: chartProperties.dataObject.xmax
+                onValueChanged: chartProperties.dataObject.xmax = value
+                from: chartProperties.dataObject.xLowLimit
+                to: chartProperties.dataObject.xHighLimit
                 editable: true
                 implicitWidth: 170
                 Layout.fillWidth: true
@@ -87,37 +87,37 @@ Item {
 
             FloatSpinBox {
                 id: yminFloatBox
-                min: dataObject.yLowLimit
-                max: dataObject.yHighLimit
-                value: dataObject.ymin
+                min: chartProperties.dataObject.yLowLimit
+                max: chartProperties.dataObject.yHighLimit
+                value: chartProperties.dataObject.ymin
                 tooltiptext: qsTr("y from")
-                onValueChanged: dataObject.ymin = value
+                onValueChanged: chartProperties.dataObject.ymin = value
                 implicitWidth: 170
                 Layout.fillWidth: true
-                units: dataObject.yLabel
+                units: chartProperties.dataObject.yLabel
             }
 
             FloatSpinBox {
                 id: ymaxFloatBox
-                min: dataObject.yLowLimit
-                max: dataObject.yHighLimit
-                value: dataObject.ymax
+                min: chartProperties.dataObject.yLowLimit
+                max: chartProperties.dataObject.yHighLimit
+                value: chartProperties.dataObject.ymax
                 tooltiptext: qsTr("y to")
-                onValueChanged: dataObject.ymax = value
+                onValueChanged: chartProperties.dataObject.ymax = value
                 implicitWidth: 170
                 Layout.fillWidth: true
-                units: dataObject.yLabel
+                units: chartProperties.dataObject.yLabel
             }
             Connections {
-                target: dataObject
+                target: chartProperties.dataObject
                 function onYminChanged() {
-                    yminFloatBox.value = dataObject.ymin;
+                    yminFloatBox.value = chartProperties.dataObject.ymin;
                 }
                 function onYmaxChanged() {
-                    ymaxFloatBox.value = dataObject.ymax;
+                    ymaxFloatBox.value = chartProperties.dataObject.ymax;
                 }
                 function onThresholdChanged() {
-                    threshold.value = dataObject.threshold;
+                    threshold.value = chartProperties.dataObject.threshold;
                 }
             }
 
@@ -140,12 +140,12 @@ Item {
                 Layout.fillWidth: true
                 model: [1, 3, 6, 12, 24, 48]
                 currentIndex: {
-                    var ppo = dataObject.pointsPerOctave;
+                    var ppo = chartProperties.dataObject.pointsPerOctave;
                     model.indexOf(ppo);
                 }
                 onCurrentIndexChanged: {
                     var ppo = model[currentIndex];
-                    dataObject.pointsPerOctave = ppo;
+                    chartProperties.dataObject.pointsPerOctave = ppo;
                 }
             }
 
@@ -157,16 +157,16 @@ Item {
                 id: type
                 Layout.fillWidth: true
                 model: ["normal", "squared", "SNR"]
-                currentIndex: dataObject.type
+                currentIndex: chartProperties.dataObject.type
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("value type")
-                onCurrentIndexChanged: dataObject.type = currentIndex;
+                onCurrentIndexChanged: chartProperties.dataObject.type = currentIndex;
             }
 
             Design.CheckBox {
                 text: qsTr("threshold")
-                checked: dataObject.showThreshold
-                onCheckStateChanged: dataObject.showThreshold = checked
+                checked: chartProperties.dataObject.showThreshold
+                onCheckStateChanged: chartProperties.dataObject.showThreshold = checked
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("show coherence threshold line")
@@ -178,10 +178,10 @@ Item {
                 Layout.margins: 5
 
                 onColorChanged: {
-                    dataObject.thresholdColor = color
+                    chartProperties.dataObject.thresholdColor = color
                 }
                 Component.onCompleted: {
-                    colorPicker.color = dataObject.thresholdColor
+                    colorPicker.color = chartProperties.dataObject.thresholdColor
                 }
             }
 
@@ -191,11 +191,11 @@ Item {
                 implicitWidth: 200
                 fontSize: 14
                 min: 0.0
-                max: dataObject.ymax
+                max: chartProperties.dataObject.ymax
                 step: 0.05
-                value: dataObject.threshold
+                value: chartProperties.dataObject.threshold
                 tooltiptext: qsTr("coherence threshold")
-                onValueChanged: dataObject.threshold = value
+                onValueChanged: chartProperties.dataObject.threshold = value
             }
 
             ResponsiveFlow {
@@ -216,8 +216,8 @@ Item {
                 currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
                 defaultSuffix: "png"
                 onAccepted: {
-                    dataObject.parent.grabToImage(function(result) {
-                        result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                    chartProperties.dataObject.parent.grabToImage(function(result) {
+                        result.saveToFile(chartProperties.dataObject.parent.urlForGrab(fileDialog.selectedFile));
                     });
                 }
             }

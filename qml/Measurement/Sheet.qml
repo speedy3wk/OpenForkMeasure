@@ -21,7 +21,7 @@ Basic.Popup {
     anchors.centerIn: parent
     modal: true
     focus: true
-    closePolicy: Popup.CloseOnEscape
+    closePolicy: Basic.Popup.CloseOnEscape
     width: Math.min(parent ? parent.width - 32 : preferredWidth, preferredWidth)
     height: Math.min(maximumHeight, layout.implicitHeight + topPadding + bottomPadding)
     padding: 0

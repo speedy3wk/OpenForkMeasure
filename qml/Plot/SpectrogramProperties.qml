@@ -27,7 +27,7 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: chartProperties
-    property var dataObject
+    required property SpectrogramPlot dataObject
 
     ScrollView {
         id: propertiesScroll
@@ -45,8 +45,8 @@ Item {
 
             SelectableSpinBox {
                 objectName: "spectrogramHistory"
-                value: dataObject.historySeconds
-                onValueModified: dataObject.historySeconds = value
+                value: chartProperties.dataObject.historySeconds
+                onValueModified: chartProperties.dataObject.historySeconds = value
                 from: 1
                 to: 60
                 editable: true
@@ -63,10 +63,10 @@ Item {
             }
 
             SelectableSpinBox {
-                value: dataObject.xmin
-                onValueChanged: dataObject.xmin = value
-                from: dataObject.xLowLimit
-                to: dataObject.xHighLimit
+                value: chartProperties.dataObject.xmin
+                onValueChanged: chartProperties.dataObject.xmin = value
+                from: chartProperties.dataObject.xLowLimit
+                to: chartProperties.dataObject.xHighLimit
                 editable: true
                 implicitWidth: 170
                 Layout.fillWidth: true
@@ -84,10 +84,10 @@ Item {
             }
 
             SelectableSpinBox {
-                value: dataObject.xmax
-                onValueChanged: dataObject.xmax = value
-                from: dataObject.xLowLimit
-                to: dataObject.xHighLimit
+                value: chartProperties.dataObject.xmax
+                onValueChanged: chartProperties.dataObject.xmax = value
+                from: chartProperties.dataObject.xLowLimit
+                to: chartProperties.dataObject.xHighLimit
                 editable: true
                 implicitWidth: 170
                 Layout.fillWidth: true
@@ -110,9 +110,9 @@ Item {
                 text: "\ue809"
                 implicitWidth: 60
                 checkable: true
-                checked: !dataObject.active
+                checked: !chartProperties.dataObject.active
                 onCheckedChanged: {
-                    dataObject.active = !checked
+                    chartProperties.dataObject.active = !checked
                 }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("pause")
@@ -146,10 +146,10 @@ Item {
             SelectableSpinBox {
                 objectName: "spectrogramYMin"
                 visible: timeRangeButton.checked
-                value: Math.min(dataObject.ymin, to)
-                onValueModified: dataObject.ymin = value
-                from: dataObject.yLowLimit
-                to: Math.min(dataObject.historySeconds, Math.max(from, Math.ceil(dataObject.ymax) - 1))
+                value: Math.min(chartProperties.dataObject.ymin, to)
+                onValueModified: chartProperties.dataObject.ymin = value
+                from: chartProperties.dataObject.yLowLimit
+                to: Math.min(chartProperties.dataObject.historySeconds, Math.max(from, Math.ceil(chartProperties.dataObject.ymax) - 1))
                 editable: true
                 implicitWidth: 170
                 Accessible.name: qsTr("View range from")
@@ -166,10 +166,10 @@ Item {
             SelectableSpinBox {
                 objectName: "spectrogramYMax"
                 visible: timeRangeButton.checked
-                value: Math.max(from, Math.min(dataObject.ymax, to))
-                onValueModified: dataObject.ymax = value
-                from: Math.min(to, Math.max(dataObject.yLowLimit, Math.floor(dataObject.ymin) + 1))
-                to: dataObject.historySeconds
+                value: Math.max(from, Math.min(chartProperties.dataObject.ymax, to))
+                onValueModified: chartProperties.dataObject.ymax = value
+                from: Math.min(to, Math.max(chartProperties.dataObject.yLowLimit, Math.floor(chartProperties.dataObject.ymin) + 1))
+                to: chartProperties.dataObject.historySeconds
                 editable: true
                 implicitWidth: 170
                 Accessible.name: qsTr("View range to")
@@ -189,18 +189,18 @@ Item {
                 implicitWidth: 110
                 model: [1, 3, 6, 12, 24, 48]
                 Component.onCompleted: {
-                    currentIndex = model.indexOf(dataObject.pointsPerOctave);
+                    currentIndex = model.indexOf(chartProperties.dataObject.pointsPerOctave);
                 }
-                currentIndex: model.indexOf(dataObject.pointsPerOctave);
-                onCurrentIndexChanged: dataObject.pointsPerOctave = model[currentIndex];
+                currentIndex: model.indexOf(chartProperties.dataObject.pointsPerOctave);
+                onCurrentIndexChanged: chartProperties.dataObject.pointsPerOctave = model[currentIndex];
             }
 
             SelectableSpinBox {
                 objectName: "spectrogramFloor"
-                value: dataObject.floor
-                onValueModified: dataObject.floor = value
+                value: chartProperties.dataObject.floor
+                onValueModified: chartProperties.dataObject.floor = value
                 from: -200
-                to: dataObject.min - 1
+                to: chartProperties.dataObject.min - 1
                 editable: true
                 implicitWidth: 170
                 Accessible.name: qsTr("Spectrogram floor")
@@ -215,10 +215,10 @@ Item {
             }
 
             SelectableSpinBox {
-                value: dataObject.min
-                onValueChanged: dataObject.min = value
-                from: dataObject.floor + 1
-                to: dataObject.mid - 1
+                value: chartProperties.dataObject.min
+                onValueChanged: chartProperties.dataObject.min = value
+                from: chartProperties.dataObject.floor + 1
+                to: chartProperties.dataObject.mid - 1
                 editable: true
                 Layout.fillWidth: true
 
@@ -242,10 +242,10 @@ Item {
             }
 
             SelectableSpinBox {
-                value: dataObject.mid
-                onValueChanged: dataObject.mid = value
-                from: dataObject.min + 1
-                to: dataObject.max - 1
+                value: chartProperties.dataObject.mid
+                onValueChanged: chartProperties.dataObject.mid = value
+                from: chartProperties.dataObject.min + 1
+                to: chartProperties.dataObject.max - 1
                 editable: true
                 Layout.fillWidth: true
 
@@ -270,9 +270,9 @@ Item {
             }
 
             SelectableSpinBox {
-                value: dataObject.max
-                onValueChanged: dataObject.max = value
-                from: dataObject.mid + 1
+                value: chartProperties.dataObject.max
+                onValueChanged: chartProperties.dataObject.max = value
+                from: chartProperties.dataObject.mid + 1
                 to: 20
                 editable: true
                 Layout.fillWidth: true
@@ -310,26 +310,28 @@ Item {
                 }
                 implicitWidth: 160
                 function selectedIndex() {
-                    return model.count && dataObject.selected.length ? model.indexOf(dataObject.selected[0]) : -1;
+                    return model.count && chartProperties.dataObject.selected.length ? model.indexOf(chartProperties.dataObject.selected[0]) : -1;
                 }
                 currentIndex: selectedIndex()
                 textRole: "title"
                 valueRole: "source"
                 onActivated: function(index) {
-                    dataObject.selected = [model.get(index)];
+                    chartProperties.dataObject.selected = [model.get(index)];
                     currentIndex = Qt.binding(selectedIndex);
                 }
             }
 
             FileDialog {
                 id: fileDialog
+                objectName: "spectrogramExportDialog"
                 fileMode: FileDialog.SaveFile
                 title: "Please choose a file's name"
                 currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
                 defaultSuffix: "png"
                 onAccepted: {
-                    dataObject.parent.grabToImage(function(result) {
-                        result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                    const chart = chartProperties.dataObject.parent as VariableChart;
+                    chart.grabToImage(function(result) {
+                        result.saveToFile(chart.urlForGrab(fileDialog.selectedFile));
                     });
                 }
             }

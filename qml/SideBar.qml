@@ -15,11 +15,12 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQml
-import QtQml.Models
 import QtQuick.Controls.Material
 
 import OpenForkMeasure
@@ -43,6 +44,11 @@ Item {
     required property About aboutPopup
     required property ModalDialog confirmDialog
     required property bool analysisActive
+
+    component SourcePage: ColumnLayout {
+        property var group: null
+        property SourceList sources
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -219,76 +225,78 @@ Item {
         Component {
             id: sourceLayoutComponent
 
-            ColumnLayout {
-                property var group : null
-                property alias sources : sourcesLayout.sources
+            SourcePage {
+                id: sourcePage
+                sources: sourcesLayout.sources
                 spacing: 0
 
-                Dialog {
-                    id: averageTracesDialog
-                    objectName: "averageAnalysisTracesDialog"
-                    parent: Overlay.overlay
-                    anchors.centerIn: parent
-                    width: Math.min(440, parent.width - 32)
-                    modal: true
-                    title: qsTr("Average selected traces")
-                    standardButtons: Dialog.Ok | Dialog.Cancel
-                    onAccepted: {
-                        if (!sources.averageAnalysisTraces(sourcesLayout.selectedTraceIds, averageMethod.currentIndex))
-                            Notifier.showError(sources.traceError);
+                property QtObject dialogs: QtObject {
+                    property Dialog averageDialog: Dialog {
+                        id: averageTracesDialog
+                        objectName: "averageAnalysisTracesDialog"
+                        parent: Overlay.overlay
+                        anchors.centerIn: parent
+                        width: Math.min(440, parent.width - 32)
+                        modal: true
+                        title: qsTr("Average selected traces")
+                        standardButtons: Dialog.Ok | Dialog.Cancel
+                        onAccepted: {
+                            if (!sourcePage.sources.averageAnalysisTraces(sourcesLayout.selectedTraceIds, averageMethod.currentIndex))
+                                Notifier.showError(sourcePage.sources.traceError);
+                        }
+                        contentItem: ColumnLayout {
+                            Design.Label {
+                                Layout.fillWidth: true
+                                text: qsTr("The sources remain unchanged. The new live average is added to this group.")
+                                wrapMode: Text.WordWrap
+                            }
+                            Design.ComboBox {
+                                id: averageMethod
+                                objectName: "analysisAverageMethod"
+                                Layout.fillWidth: true
+                                model: [qsTr("Vector (coherent)"),
+                                        qsTr("Linear magnitude and circular phase"),
+                                        qsTr("dB (geometric magnitude)"),
+                                        qsTr("Power (RMS magnitude)")]
+                            }
+                            Design.Label {
+                                Layout.fillWidth: true
+                                text: averageMethod.currentIndex === 0
+                                      ? qsTr("Vector averaging requires matching frequency and impulse time axes.")
+                                      : qsTr("These methods average phase circularly; the impulse response is not available. Frequency axes and sample rates must match.")
+                                wrapMode: Text.WordWrap
+                                color: Design.Theme.secondary
+                            }
+                        }
                     }
-                    contentItem: ColumnLayout {
-                        Design.Label {
-                            Layout.fillWidth: true
-                            text: qsTr("The sources remain unchanged. The new live average is added to this group.")
-                            wrapMode: Text.WordWrap
-                        }
-                        Design.ComboBox {
-                            id: averageMethod
-                            objectName: "analysisAverageMethod"
-                            Layout.fillWidth: true
-                            model: [qsTr("Vector (coherent)"),
-                                    qsTr("Linear magnitude and circular phase"),
-                                    qsTr("dB (geometric magnitude)"),
-                                    qsTr("Power (RMS magnitude)")]
-                        }
-                        Design.Label {
-                            Layout.fillWidth: true
-                            text: averageMethod.currentIndex === 0
-                                  ? qsTr("Vector averaging requires matching frequency and impulse time axes.")
-                                  : qsTr("These methods average phase circularly; the impulse response is not available. Frequency axes and sample rates must match.")
-                            wrapMode: Text.WordWrap
-                            color: Design.Theme.secondary
-                        }
-                    }
-                }
 
-                Dialog {
-                    id: deleteTracesDialog
-                    objectName: "deleteAnalysisTracesDialog"
-                    parent: Overlay.overlay
-                    anchors.centerIn: parent
-                    width: Math.min(420, parent.width - 32)
-                    modal: true
-                    title: qsTr("Delete selected traces?")
-                    standardButtons: Dialog.Ok | Dialog.Cancel
-                    onAccepted: {
-                        const current = sidebar.propertiesBar.currentObject;
-                        const currentId = current && current.uuid ? String(current.uuid) : "";
-                        const resetProperties = sourcesLayout.selectedTraceIds.indexOf(currentId) >= 0;
-                        if (!sources.removeAnalysisTraces(sourcesLayout.selectedTraceIds)) {
-                            Notifier.showError(sources.traceError);
-                        } else {
-                            if (resetProperties)
-                                sidebar.propertiesBar.reset();
-                            sourcesLayout.selectedTraceIds = [];
+                    property Dialog deleteDialog: Dialog {
+                        id: deleteTracesDialog
+                        objectName: "deleteAnalysisTracesDialog"
+                        parent: Overlay.overlay
+                        anchors.centerIn: parent
+                        width: Math.min(420, parent.width - 32)
+                        modal: true
+                        title: qsTr("Delete selected traces?")
+                        standardButtons: Dialog.Ok | Dialog.Cancel
+                        onAccepted: {
+                            const current = sidebar.propertiesBar.currentObject;
+                            const currentId = current && current.uuid ? String(current.uuid) : "";
+                            const resetProperties = sourcesLayout.selectedTraceIds.indexOf(currentId) >= 0;
+                            if (!sourcePage.sources.removeAnalysisTraces(sourcesLayout.selectedTraceIds)) {
+                                Notifier.showError(sourcePage.sources.traceError);
+                            } else {
+                                if (resetProperties)
+                                    sidebar.propertiesBar.reset();
+                                sourcesLayout.selectedTraceIds = [];
+                            }
                         }
-                    }
-                    contentItem: ColumnLayout {
-                        Design.Label {
-                            Layout.preferredWidth: 340
-                            text: qsTr("This deletes the selected analysis sources. Protected traces and live measurements cannot be deleted in a bulk action.")
-                            wrapMode: Text.WordWrap
+                        contentItem: ColumnLayout {
+                            Design.Label {
+                                Layout.preferredWidth: 340
+                                text: qsTr("This deletes the selected analysis sources. Protected traces and live measurements cannot be deleted in a bulk action.")
+                                wrapMode: Text.WordWrap
+                            }
                         }
                     }
                 }
@@ -299,7 +307,7 @@ Item {
                     Layout.preferredHeight: 50
                     visible: sideList.depth > 1
                     color: "transparent"
-                    border.color: group && group.data ? group.data.color : "transparent"
+                    border.color: sourcePage.group && sourcePage.group.data ? sourcePage.group.data.color : "transparent"
 
                     RowLayout {
                         height: 50
@@ -315,7 +323,7 @@ Item {
                         Design.Label {
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignVCenter
-                            text: group && group.data ? group.data.name : ""
+                            text: sourcePage.group && sourcePage.group.data ? sourcePage.group.data.name : ""
                             font.bold: true
                         }
 
@@ -324,13 +332,13 @@ Item {
                         objectName: "analysisGroupNavigation"
                         onDoubleTapped: sideList.pop();
                         onTapped: {
-                            if (group && group.data) {
-                                switch (group.data.objectName) {
+                            if (sourcePage.group && sourcePage.group.data) {
+                                switch (sourcePage.group.data.objectName) {
                                     case "Group":
-                                        sidebar.propertiesBar.open(group, groupProperties);
+                                        sidebar.propertiesBar.open(sourcePage.group, groupProperties);
                                         break;
                                     case "Equalizer":
-                                        sidebar.propertiesBar.open(group, equalizerProperties);
+                                        sidebar.propertiesBar.open(sourcePage.group, equalizerProperties);
                                     break;
                                 }
                             }
@@ -339,18 +347,17 @@ Item {
 
                     DropArea {
                         anchors { fill: parent; margins: 0 }
-                        onDropped: {
-                            var parentItemInStack = sideList.get(sideList.index - 1, StackView.DontLoad);
-                            var parentSources = parentItemInStack.sources;
-                            var target = drag.source.source;
-
-                            if (!sources || !group || !target) {
+                        onDropped: function(event) {
+                            const parentPage = sideList.get(sourcePage.StackView.index - 1, StackView.DontLoad) as SourcePage;
+                            const target = sourcesLayout.sourceForDrag(event.source);
+                            if (!sourcePage.sources || !sourcePage.group || !parentPage || !target) {
+                                event.accepted = false;
                                 return;
                             }
-                            if (group.objectName === "RemoteGroup") {
+                            if (sourcePage.group.objectName === "RemoteGroup") {
                                 Notifier.showError(qsTr("Remote sources cannot be moved locally."));
-                            } else if (!sources.moveItemTo(target.uuid, parentSources)) {
-                                Notifier.showError(sources.traceError);
+                            } else if (!sourcePage.sources.moveItemTo(target.uuid, parentPage.sources)) {
+                                Notifier.showError(sourcePage.sources.traceError);
                             }
                         }
                     }
@@ -391,7 +398,7 @@ Item {
                             MenuItem {
                                 objectName: "selectAllAnalysisTraces"
                                 text: qsTr("Select all in this group")
-                                enabled: sources && sources.count > 0
+                                enabled: sourcePage.sources && sourcePage.sources.count > 0
                                 onTriggered: {
                                     sourcesLayout.selectionMode = true;
                                     sourcesLayout.selectAllTraces(false);
@@ -399,7 +406,7 @@ Item {
                             }
                             MenuItem {
                                 text: qsTr("Select favorites in this group")
-                                enabled: sources && sources.count > 0
+                                enabled: sourcePage.sources && sourcePage.sources.count > 0
                                 onTriggered: {
                                     sourcesLayout.selectionMode = true;
                                     sourcesLayout.selectAllTraces(true);
@@ -416,16 +423,16 @@ Item {
                                 text: qsTr("Protect selected")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
-                                    if (!sources.setTraceProtected(sourcesLayout.selectedTraceIds, true))
-                                        Notifier.showError(sources.traceError);
+                                    if (!sourcePage.sources.setTraceProtected(sourcesLayout.selectedTraceIds, true))
+                                        Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
                             MenuItem {
                                 text: qsTr("Remove protection")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
-                                    if (!sources.setTraceProtected(sourcesLayout.selectedTraceIds, false))
-                                        Notifier.showError(sources.traceError);
+                                    if (!sourcePage.sources.setTraceProtected(sourcesLayout.selectedTraceIds, false))
+                                        Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
                             MenuItem {
@@ -433,16 +440,16 @@ Item {
                                 text: qsTr("Add to favorites")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
-                                    if (!sources.setTraceFavorite(sourcesLayout.selectedTraceIds, true))
-                                        Notifier.showError(sources.traceError);
+                                    if (!sourcePage.sources.setTraceFavorite(sourcesLayout.selectedTraceIds, true))
+                                        Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
                             MenuItem {
                                 text: qsTr("Remove from favorites")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
-                                    if (!sources.setTraceFavorite(sourcesLayout.selectedTraceIds, false))
-                                        Notifier.showError(sources.traceError);
+                                    if (!sourcePage.sources.setTraceFavorite(sourcesLayout.selectedTraceIds, false))
+                                        Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
                             MenuSeparator {}
@@ -457,8 +464,8 @@ Item {
                                 text: qsTr("Store selected")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
-                                    if (!sources.storeAnalysisTraces(sourcesLayout.selectedTraceIds))
-                                        Notifier.showError(sources.traceError);
+                                    if (!sourcePage.sources.storeAnalysisTraces(sourcesLayout.selectedTraceIds))
+                                        Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
                             MenuItem {
@@ -480,7 +487,7 @@ Item {
                     onGroupOpenRequested: function(group) { sideList.openGroup(group); }
                     Layout.fillHeight: true
                     Layout.fillWidth: true
-                    sources: group ? group.data.sourceList : Sources
+                    sources: sourcePage.group ? sourcePage.group.data.sourceList : Sources
                 }
             }
         }
@@ -537,7 +544,7 @@ Item {
                         topPadding: 8
                         font.pointSize: 11
                         Material.foreground: Material.Indigo
-                        height: 48
+                        Layout.preferredHeight: 48
                     }
 
                     Item {

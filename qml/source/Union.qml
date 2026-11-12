@@ -15,17 +15,17 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
 
-Item {
-    property var dataModel;
+Source {
+    id: unionItem
     property var dataModelData : dataModel.data
-    property bool highlight : false;
-    property Component propertiesComponent: UnionProperties {}
+    propertiesComponent: UnionProperties {}
     height: 50
     width: parent.width
 
@@ -36,13 +36,13 @@ Item {
             id: checkbox
             Layout.alignment: Qt.AlignVCenter
 
-            checkedColor: (dataModel && dataModelData ? dataModelData.color : "")
+            checkedColor: (unionItem.dataModel && unionItem.dataModelData ? unionItem.dataModelData.color : "")
 
             onCheckStateChanged: {
-                dataModelData.active = checked
+                unionItem.dataModelData.active = checked
             }
             Component.onCompleted: {
-                checked = dataModelData.active
+                checked = unionItem.dataModelData.active
             }
         }
 
@@ -51,27 +51,29 @@ Item {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.bold: highlight
-                text:  (dataModel && dataModelData ? dataModelData.name : "")
+                font.bold: unionItem.highlight
+                text:  (unionItem.dataModel && unionItem.dataModelData ? unionItem.dataModelData.name : "")
             }
 
             RowLayout {
                 Layout.maximumHeight: 7
 
                 Repeater {
-                    model: dataModel && dataModelData ? dataModelData.count : 0
+                    model: unionItem.dataModel && unionItem.dataModelData ? unionItem.dataModelData.count : 0
 
                     Rectangle {
-                        property var source: dataModel && dataModelData ? dataModelData.getSource(index) : source
+                        id: sourceMarker
+                        required property int index
+                        property var source: unionItem.dataModelData ? unionItem.dataModelData.getSource(index) : null
                         color: (source && source.data ? source.data.color : "transparent")
                         width: 7
                         height: 7
                         visible: (source ? true : false)
 
                         Connections {
-                            target: dataModelData
+                            target: unionItem.dataModelData
                             function onModelChanged() {
-                                source = dataModelData.getSource(index);
+                                sourceMarker.source = unionItem.dataModelData.getSource(sourceMarker.index);
                             }
                         }
                     }
@@ -81,12 +83,12 @@ Item {
         }
 
         Connections {
-            target: dataModelData
+            target: unionItem.dataModelData
             function onColorChanged() {
-                checkbox.checkedColor = dataModelData.color;
+                checkbox.checkedColor = unionItem.dataModelData.color;
             }
             function onActiveChanged() {
-                checkbox.checked = dataModelData ? dataModelData.active : false;
+                checkbox.checked = unionItem.dataModelData ? unionItem.dataModelData.active : false;
             }
         }
     }

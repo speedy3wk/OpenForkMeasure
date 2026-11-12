@@ -46,6 +46,9 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
+The `all_qmllint` build target checks the QML modules. CI requires it to pass
+without warnings, including unused imports.
+
 Select Metal on Apple platforms with:
 
 ```sh

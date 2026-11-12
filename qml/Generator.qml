@@ -17,7 +17,6 @@
  */
 import QtQuick
 import QtQuick.Window
-import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Controls.Material
 import OpenForkMeasure.Elements
@@ -47,14 +46,14 @@ Item {
             Design.Switch {
                 Layout.alignment: Qt.AlignCenter
 
-                checked: currentGenerator.enabled || (!remoteControlled && GeneratorModel.autoShot.busy)
+                checked: generator.currentGenerator.enabled || (!generator.remoteControlled && GeneratorModel.autoShot.busy)
                 onClicked: {
-                    if (!remoteControlled && GeneratorModel.autoShot.busy)
+                    if (!generator.remoteControlled && GeneratorModel.autoShot.busy)
                         GeneratorModel.autoShot.stop();
                     else
-                        currentGenerator.enabled = checked;
+                        generator.currentGenerator.enabled = checked;
                 }
-                Accessible.name: !remoteControlled && GeneratorModel.autoShot.busy ?
+                Accessible.name: !generator.remoteControlled && GeneratorModel.autoShot.busy ?
                     qsTr("Stop automation") : qsTr("Generator")
             }
 
@@ -73,8 +72,8 @@ Item {
             }
 
             Rectangle {
-                width: 15
-                height: label.implicitHeight
+                Layout.preferredWidth: 15
+                Layout.preferredHeight: label.implicitHeight
                 color: "transparent"
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignCenter
@@ -82,8 +81,8 @@ Item {
 
             FloatSpinBox {
                 id: gainSpinBox
-                value: currentGenerator.gain
-                onValueChanged: currentGenerator.gain = value
+                value: generator.currentGenerator.gain
+                onValueChanged: generator.currentGenerator.gain = value
                 Layout.alignment: Qt.AlignCenter
 
                 decimals: 0
@@ -97,14 +96,14 @@ Item {
                 indicators: false
                 background: false
 
-                width: 45
+                Layout.preferredWidth: 45
                 bottomPadding: 8
                 fontSize: label.font.pixelSize
 
                 Connections {
-                    target: currentGenerator
+                    target: generator.currentGenerator
                     function onGainChanged() {
-                        gainSpinBox.value = currentGenerator.gain;
+                        gainSpinBox.value = generator.currentGenerator.gain;
                     }
                 }
             }
@@ -113,17 +112,17 @@ Item {
                 actionId: "analysis.toggleGenerator"
                 enabled: generator.analysisActive
                 onActivated: {
-                    if (!remoteControlled && GeneratorModel.autoShot.busy)
+                    if (!generator.remoteControlled && GeneratorModel.autoShot.busy)
                         GeneratorModel.autoShot.stop();
                     else
-                        currentGenerator.enabled = !currentGenerator.enabled;
+                        generator.currentGenerator.enabled = !generator.currentGenerator.enabled;
                 }
             }
         }
 
         RowLayout {
-            enabled: remoteControlled
-            visible: remoteControlled
+            enabled: generator.remoteControlled
+            visible: generator.remoteControlled
 
             Item {
                 Layout.preferredWidth: 42
@@ -131,13 +130,13 @@ Item {
 
             Rectangle {
                 id: indicator
-                width: 7
-                height: width
+                Layout.preferredWidth: 7
+                Layout.preferredHeight: 7
                 radius: width /2
                 color: updateColor()
                 function updateColor() {
-                    if (remoteControlled && currentGenerator) {
-                        switch(currentGenerator.state) {
+                    if (generator.remoteControlled && generator.currentGenerator) {
+                        switch(generator.currentGenerator.state) {
                             case 1:
                                 return Material.color(Material.Red);
                             case 2:
@@ -148,9 +147,9 @@ Item {
                     return Material.color(Material.Red);
                 }
                 Connections {
-                    target: remoteControlled ? currentGenerator : null
+                    target: generator.remoteControlled ? generator.currentGenerator : null
                     function onStateChanged() {
-                        color = indicator.updateColor();
+                        indicator.color = indicator.updateColor();
                     }
                 }
             }
@@ -158,7 +157,7 @@ Item {
             Design.Label {
                 Layout.fillWidth: true
                 font.pixelSize: 10
-                text:  (remoteControlled && currentGenerator ? "@" + currentGenerator.host : "")
+                text:  (generator.remoteControlled && generator.currentGenerator ? "@" + generator.currentGenerator.host : "")
             }
         }
 

@@ -23,6 +23,7 @@ namespace Chart {
 class FrequencyBasedPlot : public XYPlot
 {
     Q_OBJECT
+    QML_ANONYMOUS
     Q_PROPERTY(unsigned int pointsPerOctave READ pointsPerOctave WRITE setPointsPerOctave NOTIFY
                pointsPerOctaveChanged)
     Q_PROPERTY(bool coherence READ coherence WRITE setCoherence NOTIFY coherenceChanged)

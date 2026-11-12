@@ -17,7 +17,6 @@
  */
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import QtQuick.Controls.Material
 
 Popup {
@@ -38,7 +37,7 @@ Popup {
             verticalAlignment: Text.AlignVCenter
             wrapMode: Text.Wrap
             textFormat: Text.RichText
-            onLinkActivated: Qt.openUrlExternally(link)
+            onLinkActivated: function(link) { Qt.openUrlExternally(link); }
 
             text: qsTr("Checking for update...")
         }

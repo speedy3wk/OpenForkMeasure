@@ -25,6 +25,7 @@ import OpenForkMeasure.Elements
 import OpenForkMeasure.Design as Design
 
 Item {
+    id: filterProperties
     property var dataObject
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 6))
@@ -45,35 +46,35 @@ Item {
 
                 DropDown {
                     id: modeSelect
-                    model: dataObjectData.modes
-                    currentIndex: dataObjectData.mode
-                    displayText: (dataObjectData.mode === Measurement.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
-                    enabled: !dataObjectData.limited
+                    model: filterProperties.dataObjectData.modes
+                    currentIndex: filterProperties.dataObjectData.mode
+                    displayText: (filterProperties.dataObjectData.mode === MeasurementOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
+                    enabled: !filterProperties.dataObjectData.limited
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
-                    onCurrentIndexChanged: dataObjectData.mode = currentIndex;
-                    implicitWidth: elementWidth
+                    onCurrentIndexChanged: filterProperties.dataObjectData.mode = currentIndex;
+                    implicitWidth: filterProperties.elementWidth
 
                 }
 
                 DropDown {
                     model: [44100, 48000, 96000, 192000]
-                    currentIndex: model.indexOf(dataObjectData.sampleRate)
-                    onCurrentValueChanged: dataObjectData.sampleRate = currentValue;
-                    enabled: !dataObjectData.limited
+                    currentIndex: model.indexOf(filterProperties.dataObjectData.sampleRate)
+                    onCurrentValueChanged: filterProperties.dataObjectData.sampleRate = currentValue;
+                    enabled: !filterProperties.dataObjectData.limited
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Sample rate")
-                    implicitWidth: elementWidth
+                    implicitWidth: filterProperties.elementWidth
                 }
 
                 Design.Button {
                     implicitHeight: 44
                     text: "On"
                     checkable: true
-                    checked: dataObjectData.active
-                    onCheckedChanged: dataObjectData.active = checked
-                    visible: dataObjectData.limited
+                    checked: filterProperties.dataObjectData.active
+                    onCheckedChanged: filterProperties.dataObjectData.active = checked
+                    visible: filterProperties.dataObjectData.limited
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("active")
@@ -83,9 +84,9 @@ Item {
                     implicitHeight: 44
                     text: "+/–"
                     checkable: true
-                    checked: dataObjectData.polarity
-                    onCheckedChanged: dataObjectData.polarity = checked
-                    visible: !dataObjectData.limited
+                    checked: filterProperties.dataObjectData.polarity
+                    onCheckedChanged: filterProperties.dataObjectData.polarity = checked
+                    visible: !filterProperties.dataObjectData.limited
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("inverse polarity")
@@ -94,12 +95,12 @@ Item {
                 FloatSpinBox {
                     id: delaySpinBox
                     implicitWidth: 170
-                    value: dataObjectData.delay
+                    value: filterProperties.dataObjectData.delay
                     from: -100
                     to: 100
                     units: "ms"
-                    visible: !dataObjectData.limited
-                    onValueChanged: dataObjectData.delay = value
+                    visible: !filterProperties.dataObjectData.limited
+                    onValueChanged: filterProperties.dataObjectData.delay = value
                     tooltiptext: qsTr("adjust delay")
                     Layout.alignment: Qt.AlignVCenter
                 }
@@ -108,20 +109,20 @@ Item {
                     Layout.margins: 0
 
                     onColorChanged: {
-                        dataObjectData.color = color
+                        filterProperties.dataObjectData.color = color
                     }
 
                     Component.onCompleted: {
-                        color = dataObjectData.color
+                        color = filterProperties.dataObjectData.color
                     }
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("series color")
                 }
 
                 NameField {
-                    target: dataObject
-                    onTextEdited: dataObjectData.autoName = false;
-                    implicitWidth: elementWidth - 30
+                    target: filterProperties.dataObject
+                    onTextEdited: filterProperties.dataObjectData.autoName = false;
+                    implicitWidth: filterProperties.elementWidth - 30
                     Layout.minimumWidth: 100
                     Layout.alignment: Qt.AlignVCenter
                 }
@@ -135,29 +136,29 @@ Item {
                 Layout.fillWidth: true
 
                 DropDown {
-                    model: dataObjectData.types
-                    currentIndex: dataObjectData.type
+                    model: filterProperties.dataObjectData.types
+                    currentIndex: filterProperties.dataObjectData.type
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Filter type")
                     onCurrentIndexChanged: {
-                        dataObjectData.type = currentIndex;
+                        filterProperties.dataObjectData.type = currentIndex;
                         selectOrder.updateModel();
                     }
-                    implicitWidth: elementWidth
+                    implicitWidth: filterProperties.elementWidth
                 }
 
                 DropDown {
                     id: selectOrder
-                    model: dataObjectData.orders
-                    currentIndex: model.indexOf(dataObjectData.order)
-                    onCurrentValueChanged: dataObjectData.order = currentValue;
+                    model: filterProperties.dataObjectData.orders
+                    currentIndex: model.indexOf(filterProperties.dataObjectData.order)
+                    onCurrentValueChanged: filterProperties.dataObjectData.order = currentValue;
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("order")
-                    implicitWidth: elementWidth
+                    implicitWidth: filterProperties.elementWidth
 
                     function updateModel() {
-                        model = dataObjectData.orders;
+                        model = filterProperties.dataObjectData.orders;
                     }
 
                     Component.onCompleted: updateModel();
@@ -167,13 +168,13 @@ Item {
                     id: cornerFrequency
                     width: 240
                     implicitWidth: 240
-                    value: dataObjectData.cornerFrequency
+                    value: filterProperties.dataObjectData.cornerFrequency
                     from: 1
                     to: 96000
                     decimals: 1
                     step: 1
                     units: "Hz"
-                    onValueChanged: dataObjectData.cornerFrequency = value
+                    onValueChanged: filterProperties.dataObjectData.cornerFrequency = value
 
                     tooltiptext: qsTr("frequency")
                 }
@@ -182,15 +183,15 @@ Item {
                     id: gain
                     width: 180
                     implicitWidth: 180
-                    value: dataObjectData.gain
+                    value: filterProperties.dataObjectData.gain
                     from: -90
                     to: 90
                     decimals: 1
                     step: 0.1
                     units: "dB"
-                    onValueChanged: dataObjectData.gain = value
+                    onValueChanged: filterProperties.dataObjectData.gain = value
 
-                    visible: dataObjectData.gainAvailable
+                    visible: filterProperties.dataObjectData.gainAvailable
 
                     tooltiptext: qsTr("gain")
                 }
@@ -199,29 +200,29 @@ Item {
                     id: q
                     width: 150
                     implicitWidth: 150
-                    value: dataObjectData.q
+                    value: filterProperties.dataObjectData.q
                     from: 0.1
                     to: 20
                     decimals: 2
                     step: 0.1
                     units: ""
-                    onValueChanged: dataObjectData.q = value
+                    onValueChanged: filterProperties.dataObjectData.q = value
 
-                    visible: dataObjectData.qAvailable
+                    visible: filterProperties.dataObjectData.qAvailable
 
                     tooltiptext: qsTr("Q")
                 }
 
                 Connections {
-                    target: dataObjectData
+                    target: filterProperties.dataObjectData
                     function onCornerFrequencyChanged() {
-                        cornerFrequency.value = dataObjectData.cornerFrequency
+                        cornerFrequency.value = filterProperties.dataObjectData.cornerFrequency
                     }
                     function onGainChanged() {
-                        gain.value = dataObjectData.gain
+                        gain.value = filterProperties.dataObjectData.gain
                     }
                     function onQChanged() {
-                        q.value = dataObjectData.q
+                        q.value = filterProperties.dataObjectData.q
                     }
                 }
 
@@ -235,10 +236,10 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("store current measurement")
                     implicitWidth: 75
-                    visible: !dataObjectData.limited
+                    visible: !filterProperties.dataObjectData.limited
 
                     onClicked: {
-                        if (!Sources.storeInOrigin(dataObject))
+                        if (!Sources.storeInOrigin(filterProperties.dataObject))
                             Notifier.showError(Sources.traceError);
                     }
                 }

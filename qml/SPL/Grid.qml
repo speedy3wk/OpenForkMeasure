@@ -15,15 +15,16 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Elements
 
 Item {
     id: control
     required property PropertiesBar propertiesBar
-    property alias settings: model.settings
+    property alias settings: meterTableModel.settings
     anchors.fill: parent
 
     function ownsProperties(object) {
@@ -49,21 +50,25 @@ Item {
         onCellHeightChanged: Qt.callLater(updateCellLayout)
 
         model: MeterTableModel {
-            id: model
+            id: meterTableModel
         }
         Component.onCompleted: {
-            model.sourceList = Sources;
+            meterTableModel.sourceList = Sources;
         }
         delegate: Meter {
+            required property int row
+            required property int column
+            required property MeterPlot meter
+
             propertiesBar: control.propertiesBar
             gridRef: view
             gridRow: row
             gridColumn: column
-            dataSource: model.meter
+            dataSource: meter
         }
 
         Connections {
-            target: model
+            target: meterTableModel
             function onRowsAboutToBeRemoved(parent, first, last) {
                 const bar = control.propertiesBar;
                 const current = bar && bar.currentObject;

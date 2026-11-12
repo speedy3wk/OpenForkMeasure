@@ -228,8 +228,9 @@ Item {
                 if (source && source.active) {
                     const stored = source.store();
                     if (stored && stored.data) {
-                        stored.data.autoName(source.name);
-                        stored.data.active = true;
+                        const storedData = stored.data as Stored;
+                        storedData.autoName(source.name);
+                        storedData.active = true;
                         Sources.appendItem(stored, true);
                     }
                 }
@@ -243,7 +244,7 @@ Item {
         enabled: root.analysis
         onTriggered: {
             for (let i = 0; i < Sources.count; i++) {
-                const source = Sources.get(i).data;
+                const source = Sources.get(i).data as Measurement;
                 if (source && source.objectName === "Measurement")
                     source.resetAverage();
             }

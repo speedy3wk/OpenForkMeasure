@@ -28,39 +28,39 @@ import OpenForkMeasure.Design as Design
 Item {
     id: chartview
     required property PropertiesBar propertiesBar
-    property alias type: chart.type
-    property alias settings: chart.settings
-    property alias variableChart: chart
-    readonly property bool supportsKeyboard: !!chart.plot && chart.plot.xLabel === "Hz"
-    readonly property bool showKeyboard: supportsKeyboard && chart.keyboardPosition !== 0
-    readonly property real keyboardHeaderHeight: showKeyboard && chart.keyboardPosition === 1 ? 36 : 0
+    property alias type: variablePlot.type
+    property alias settings: variablePlot.settings
+    property alias variableChart: variablePlot
+    readonly property bool supportsKeyboard: !!variablePlot.plot && variablePlot.plot.xLabel === "Hz"
+    readonly property bool showKeyboard: supportsKeyboard && variablePlot.keyboardPosition !== 0
+    readonly property real keyboardHeaderHeight: showKeyboard && variablePlot.keyboardPosition === 1 ? 36 : 0
     readonly property real keyboardHeight: showKeyboard
-        ? Math.max(0, Math.min(chart.type === "Spectrum" ? 64 : 40,
+        ? Math.max(0, Math.min(variablePlot.type === "Spectrum" ? 64 : 40,
                               height - keyboardHeaderHeight - 90))
         : 0
 
     function ownsProperties(object) {
-        return object && (object === chart.plot || numericGrid.ownsProperties(object));
+        return object && (object === variablePlot.plot || numericGrid.ownsProperties(object));
     }
 
     VariableChart {
-        id: chart
+        id: variablePlot
         anchors.fill: parent
-        anchors.topMargin: chartview.showKeyboard && chart.keyboardPosition === 1
+        anchors.topMargin: chartview.showKeyboard && variablePlot.keyboardPosition === 1
                            ? chartview.keyboardHeaderHeight + chartview.keyboardHeight : 0
-        anchors.bottomMargin: chartview.showKeyboard && chart.keyboardPosition === 2
+        anchors.bottomMargin: chartview.showKeyboard && variablePlot.keyboardPosition === 2
                               ? chartview.keyboardHeight : 0
         sources: Sources
         darkMode: ApplicationAppearance.darkMode
         function applyTheme() {
-            if (chart.plot)
-                chart.plot.setPaletteColors(Design.Theme.background, Design.Theme.foreground, Design.Theme.border,
+            if (variablePlot.plot)
+                variablePlot.plot.setPaletteColors(Design.Theme.background, Design.Theme.foreground, Design.Theme.border,
                                             Design.Theme.secondary, Design.Theme.accent);
         }
         onDarkModeChanged: Qt.callLater(applyTheme)
         Connections {
             target: Design.Theme
-            function onPaletteChanged() { Qt.callLater(chart.applyTheme); }
+            function onPaletteChanged() { Qt.callLater(variablePlot.applyTheme); }
         }
 
         Component.onCompleted: {
@@ -68,11 +68,11 @@ Item {
             applyTheme();
         }
         Connections {
-            target: chart.plot
+            target: variablePlot.plot
 
             function onRendererErrorChanged() {
-                if (chart.plot.rendererError) {
-                    Notifier.showError(chart.plot.rendererError);
+                if (variablePlot.plot.rendererError) {
+                    Notifier.showError(variablePlot.plot.rendererError);
                 }
             }
         }
@@ -82,7 +82,7 @@ Item {
                 gcTimer.running = true;
             }
             function onSelectedChanged() {
-                chart.updateHelper();
+                variablePlot.updateHelper();
             }
         }
         Timer {
@@ -162,7 +162,7 @@ Item {
         objectName: "analysisPianoKeyboard"
         chart: chartview.variableChart
         x: 0
-        y: chart.keyboardPosition === 1 ? chartview.keyboardHeaderHeight : chartview.height - height
+        y: variablePlot.keyboardPosition === 1 ? chartview.keyboardHeaderHeight : chartview.height - height
         width: chartview.width
         height: chartview.keyboardHeight
         visible: chartview.showKeyboard && height > 0
@@ -187,7 +187,7 @@ Item {
 
     MultiPointTouchArea {
         id: touchArea
-        anchors.fill: chart
+        anchors.fill: variablePlot
         mouseEnabled: false
 
         readonly property int gestureNone  : 0;
@@ -227,7 +227,7 @@ Item {
                 return directionIndex;
             }
 
-            if (chart.plot && gestureEvent.touchPoints.length === 2) {
+            if (variablePlot.plot && gestureEvent.touchPoints.length === 2) {
                 let p1 = gestureEvent.touchPoints[0];
                 let p2 = gestureEvent.touchPoints[1];
 
@@ -249,7 +249,7 @@ Item {
                 if (touchArea.gesture === gestureNone) {
                     //begin gesture;
                     gesture = currentGesture;
-                    chart.plot.beginGesture();
+                    variablePlot.plot.beginGesture();
                 }
 
                 if (currentGesture !== touchArea.gesture) {
@@ -289,7 +289,7 @@ Item {
                         move.y = base1.y - touchPoint1.y;
                         break;
                 }
-                chart.plot.applyGesture(base, move, scale);
+                variablePlot.plot.applyGesture(base, move, scale);
             }
         }
 
@@ -297,9 +297,9 @@ Item {
             id: opener
             propertiesBar: chartview.propertiesBar
             property int mouseButtonClicked: Qt.NoButton
-            pushObject: chart.plot;
-            enabled: chart.plot
-            cursorShape: "CrossCursor";
+            pushObject: variablePlot.plot;
+            enabled: variablePlot.plot
+            cursorShape: Qt.CrossCursor;
             hoverEnabled: true
             onEntered: cursor.visible = true
             onExited: cursor.visible = false
@@ -322,7 +322,7 @@ Item {
             }
 
             onDoubleClicked: {
-                chart.plot.resetAxis();
+                variablePlot.plot.resetAxis();
             }
 
             onWheel: function (e) {
@@ -337,8 +337,8 @@ Item {
                         let scale = Qt.point(1.0, 1.0);
                         move = Qt.point(e.angleDelta.x / 8, e.angleDelta.y / 8);
 
-                        chart.plot.beginGesture();
-                        chart.plot.applyGesture(base, move, scale);
+                        variablePlot.plot.beginGesture();
+                        variablePlot.plot.applyGesture(base, move, scale);
 
                         e.accepted = true;
                     }
@@ -356,11 +356,11 @@ Item {
                     case "Coherence":
                     case "Spectrogram":
                     case "Crest Factor":
-                        obj.frequency = chart.plot.x2v(opener.mouseX);
+                        obj.frequency = variablePlot.plot.x2v(opener.mouseX);
                         break;
                     case "Impulse":
                     case "Step":
-                        obj.time = Math.abs(chart.plot.x2v(opener.mouseX));
+                        obj.time = Math.abs(variablePlot.plot.x2v(opener.mouseX));
                         break
                     case "Nyquist":
                     case "Level":
@@ -381,22 +381,22 @@ Item {
         property int cursorY : 0
 
         text: {
-            if (!chart.plot)
+            if (!variablePlot.plot)
                 return "";
-            const frequency = chart.plot.x2v(cursor.cursorX);
-            let result = "%1".arg(chart.plot.y2v(cursor.cursorY).toFixed(2)) + chart.plot.yLabel + "\n" +
-                         "%1".arg(frequency.toFixed(2)) + chart.plot.xLabel;
-            if (chartview.showKeyboard && frequency >= chart.plot.xmin && frequency <= chart.plot.xmax)
-                result += "  " + chart.frequencyNote(frequency, chart.referencePitch);
+            const frequency = variablePlot.plot.x2v(cursor.cursorX);
+            let result = "%1".arg(variablePlot.plot.y2v(cursor.cursorY).toFixed(2)) + variablePlot.plot.yLabel + "\n" +
+                         "%1".arg(frequency.toFixed(2)) + variablePlot.plot.xLabel;
+            if (chartview.showKeyboard && frequency >= variablePlot.plot.xmin && frequency <= variablePlot.plot.xmax)
+                result += "  " + variablePlot.frequencyNote(frequency, variablePlot.referencePitch);
             return result;
         }
-        xRight:  chart.x + cursorX + ApplicationAppearance.cursorOffset + cursor.fontInfo.pixelSize / 2
-        xLeft:   chart.x + cursorX - ApplicationAppearance.cursorOffset - cursor.width - cursor.fontInfo.pixelSize / 2
-        yTop:    chart.y + cursorY - ApplicationAppearance.cursorOffset - cursor.height / 2
-        yBottom: chart.y + cursorY + ApplicationAppearance.cursorOffset + cursor.height / 2
+        xRight:  variablePlot.x + cursorX + ApplicationAppearance.cursorOffset + cursor.fontInfo.pixelSize / 2
+        xLeft:   variablePlot.x + cursorX - ApplicationAppearance.cursorOffset - cursor.width - cursor.fontInfo.pixelSize / 2
+        yTop:    variablePlot.y + cursorY - ApplicationAppearance.cursorOffset - cursor.height / 2
+        yBottom: variablePlot.y + cursorY + ApplicationAppearance.cursorOffset + cursor.height / 2
         x: xRight < parent.width  - width  - 50 ? xRight : xLeft
         y: yTop   < 2 * height ? yBottom : yTop + 30 + height / 2 > parent.height ? yTop - height : yTop
-        visible: chart.plot && opener.containsMouse
+        visible: variablePlot.plot && opener.containsMouse
 
         layer.enabled: true
         layer.effect: MultiEffect {
@@ -411,10 +411,10 @@ Item {
         }
 
         onCursorXChanged: {
-            if (chart.plot) chart.plot.setHelper(cursorX, cursorY);
+            if (variablePlot.plot) variablePlot.plot.setHelper(cursorX, cursorY);
         }
         onCursorYChanged: {
-            if (chart.plot) chart.plot.setHelper(cursorX, cursorY);
+            if (variablePlot.plot) variablePlot.plot.setHelper(cursorX, cursorY);
         }
 
         Connections {
@@ -422,26 +422,26 @@ Item {
             function onMouseXChanged() {
                 var x = touchPoint2.pressed ? touchPoint1.startX : opener.mouseX;
                 cursor.cursorX = x;
-                if (chart.plot) chart.plot.setHelper(cursor.cursorX, cursor.cursorY);
+                if (variablePlot.plot) variablePlot.plot.setHelper(cursor.cursorX, cursor.cursorY);
             }
             function onMouseYChanged() {
                 var y = touchPoint2.pressed ? touchPoint1.startY : opener.mouseY;
                 cursor.cursorY = y;
-                if (chart.plot) chart.plot.setHelper(cursor.cursorX, cursor.cursorY);
+                if (variablePlot.plot) variablePlot.plot.setHelper(cursor.cursorX, cursor.cursorY);
             }
             function onExited() {
-                if (chart.plot) chart.plot.unsetHelper();
+                if (variablePlot.plot) variablePlot.plot.unsetHelper();
             }
         }
     }
     Loader {
         id: helper
         property var equalizer
-        anchors.fill: chart
+        anchors.fill: variablePlot
         active: false
         sourceComponent: EQPoints {
             propertiesBar: chartview.propertiesBar
-            plot: chart.plot
+            plot: variablePlot.plot
             dataObject: helper.equalizer
         }
     }
@@ -449,8 +449,8 @@ Item {
     SPL.Grid {
         id: numericGrid
         propertiesBar: chartview.propertiesBar
-        enabled: chart.type == "Numeric"
-        visible: chart.type == "Numeric"
+        enabled: variablePlot.type == "Numeric"
+        visible: variablePlot.type == "Numeric"
         anchors.topMargin: 44
 
         settings: chartview.settings
@@ -467,15 +467,15 @@ Item {
         currentIndex: model.indexOf(type)
         onActivated: function(index) {
             var pb = chartview.propertiesBar;
-            var reopen = chart.plot && pb.currentObject === chart.plot;
+            var reopen = variablePlot.plot && pb.currentObject === variablePlot.plot;
             if (chartview.ownsProperties(pb.currentObject))
                 pb.reset();
-            chart.type = model[index];
-            if (chart.plot && model[index] === "Spectrogram") {
-                chart.plot.selected = [Sources.first];
+            variablePlot.type = model[index];
+            if (variablePlot.plot && model[index] === "Spectrogram") {
+                variablePlot.plot.selected = [Sources.first];
             }
-            if (chart.plot && reopen) {
-                pb.open(chart.plot, opener.propertiesComponent);
+            if (variablePlot.plot && reopen) {
+                pb.open(variablePlot.plot, opener.propertiesComponent);
             }
         }
     }

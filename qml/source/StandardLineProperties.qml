@@ -18,13 +18,13 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 import OpenForkMeasure
 import OpenForkMeasure.Elements
 import OpenForkMeasure.Design as Design
 
 Item {
+    id: standardLineProperties
     property var dataObject
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 6))
@@ -44,26 +44,26 @@ Item {
 
                 DropDown {
                     id: modeSelect
-                    model: dataObjectData.modes
-                    currentIndex: dataObjectData.mode
+                    model: standardLineProperties.dataObjectData.modes
+                    currentIndex: standardLineProperties.dataObjectData.mode
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Standard")
-                    onCurrentIndexChanged: dataObjectData.mode = currentIndex;
+                    onCurrentIndexChanged: standardLineProperties.dataObjectData.mode = currentIndex;
                     implicitWidth: 200
                 }
 
                 SelectableSpinBox {
-                    value: dataObjectData.loudness
-                    onValueChanged: dataObjectData.loudness = value
+                    value: standardLineProperties.dataObjectData.loudness
+                    onValueChanged: standardLineProperties.dataObjectData.loudness = value
                     from: 20
                     to: 100
                     editable: true
-                    visible: dataObjectData.mode === StandardLine.ELC
+                    visible: standardLineProperties.dataObjectData.mode === StandardLine.ELC
                 }
 
                 Design.Label {
                     text: qsTr("phon")
-                    visible: dataObjectData.mode === StandardLine.ELC
+                    visible: standardLineProperties.dataObjectData.mode === StandardLine.ELC
 
                     horizontalAlignment: Text.AlignLeft
                 }
@@ -76,18 +76,18 @@ Item {
                     Layout.margins: 0
 
                     onColorChanged: {
-                        dataObjectData.color = color
+                        standardLineProperties.dataObjectData.color = color
                     }
 
                     Component.onCompleted: {
-                        color = dataObjectData.color
+                        color = standardLineProperties.dataObjectData.color
                     }
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("series color")
                 }
 
                 NameField {
-                    target: dataObject
+                    target: standardLineProperties.dataObject
                     implicitWidth: 100
                     Layout.alignment: Qt.AlignVCenter
                 }
@@ -96,26 +96,26 @@ Item {
             ResponsiveFlow {
                 DropDown {
                     id: transformModeSelect
-                    model: dataObjectData.transformModes
-                    currentIndex: dataObjectData.transformMode
-                    displayText: (dataObjectData.transformMode === Measurement.LFT ? "LTW" : (transformModeSelect.width > 120 ? "Power:" : "") + currentText)
-                    enabled: !dataObjectData.limited
+                    model: standardLineProperties.dataObjectData.transformModes
+                    currentIndex: standardLineProperties.dataObjectData.transformMode
+                    displayText: (standardLineProperties.dataObjectData.transformMode === MeasurementOptions.LFT ? "LTW" : (transformModeSelect.width > 120 ? "Power:" : "") + currentText)
+                    enabled: !standardLineProperties.dataObjectData.limited
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
-                    onCurrentIndexChanged: dataObjectData.transformMode = currentIndex;
-                    implicitWidth: elementWidth
+                    onCurrentIndexChanged: standardLineProperties.dataObjectData.transformMode = currentIndex;
+                    implicitWidth: standardLineProperties.elementWidth
 
                 }
 
                 DropDown {
                     model: [44100, 48000, 96000, 192000]
-                    currentIndex: model.indexOf(dataObjectData.sampleRate)
-                    onCurrentValueChanged: dataObjectData.sampleRate = currentValue;
-                    enabled: !dataObjectData.limited
+                    currentIndex: model.indexOf(standardLineProperties.dataObjectData.sampleRate)
+                    onCurrentValueChanged: standardLineProperties.dataObjectData.sampleRate = currentValue;
+                    enabled: !standardLineProperties.dataObjectData.limited
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Sample rate")
-                    implicitWidth: elementWidth
+                    implicitWidth: standardLineProperties.elementWidth
                 }
             }
         }

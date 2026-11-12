@@ -17,7 +17,6 @@
  */
 import QtQml
 import QtQuick
-import QtQuick.Controls
 import OpenForkMeasure.Design as Design
 
 Design.ComboBox {
@@ -29,8 +28,9 @@ Design.ComboBox {
 
     Component.onCompleted: {
         if (!editable) {
-            contentItem.leftPadding = 0;
-            contentItem.rightPadding = 0;
+            const input = control.contentItem as TextInput;
+            input.leftPadding = 0;
+            input.rightPadding = 0;
         }
     }
 
@@ -51,17 +51,10 @@ Design.ComboBox {
     }
 
     popup.onOpened: {
-        //Popup ListView    MenuItem       IconLabel
-        //popup.contentItem.itemAtIndex(0).contentItem
-
         let maxWidth = control.width;
-        if (text) {
-            for (let i = 0; i < popup.contentItem.count; ++i) {
-                text.text = popup.contentItem.itemAtIndex(i) ? popup.contentItem.itemAtIndex(i).text : "";
-
-                //MenuItem{padding: 16}
-                maxWidth = Math.max(maxWidth, text.paintedWidth + popup.padding * 2 + 32);
-            }
+        for (let i = 0; i < control.count; ++i) {
+            text.text = control.textAt(i);
+            maxWidth = Math.max(maxWidth, text.paintedWidth + popup.padding * 2 + 32);
         }
         popup.width = maxWidth;
         const window = control.Window.window;

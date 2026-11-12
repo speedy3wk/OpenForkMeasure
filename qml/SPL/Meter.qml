@@ -38,7 +38,7 @@ MeterTile {
        propertiesBar: control.propertiesBar
        propertiesComponent: MeterProperties {}
        cursorShape: Qt.PointingHandCursor
-       pushObject: {"meter": control.dataSource, "grid": gridRef, "row": gridRow, "column": gridColumn}
+       pushObject: {"meter": control.dataSource, "grid": control.gridRef, "row": control.gridRow, "column": control.gridColumn}
        onClicked: {
            open();
        }

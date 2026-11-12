@@ -16,16 +16,14 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
 
-Item {
-    property var dataModel;
+Source {
+    id: standardLineItem
     property var dataModelData : dataModel.data
-    property bool highlight : false;
-    property Component propertiesComponent: StandardLineProperties {}
+    propertiesComponent: StandardLineProperties {}
     height: 50
     width: parent.width
 
@@ -36,13 +34,13 @@ Item {
             id: checkbox
             Layout.alignment: Qt.AlignVCenter
 
-            checkedColor: (dataModel ? dataModelData.color : "")
+            checkedColor: (standardLineItem.dataModel ? standardLineItem.dataModelData.color : "")
 
             onCheckStateChanged: {
-                dataModelData.active = checked
+                standardLineItem.dataModelData.active = checked
             }
             Component.onCompleted: {
-                checked = dataModelData.active
+                checked = standardLineItem.dataModelData.active
             }
         }
 
@@ -51,19 +49,19 @@ Item {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.bold: highlight
-                text:  (dataModel ? dataModelData.name : "")
+                font.bold: standardLineItem.highlight
+                text:  (standardLineItem.dataModel ? standardLineItem.dataModelData.name : "")
             }
 
         }
 
         Connections {
-            target: dataModelData
+            target: standardLineItem.dataModelData
             function onColorChanged() {
-                checkbox.checkedColor = dataModelData.color;
+                checkbox.checkedColor = standardLineItem.dataModelData.color;
             }
             function onActiveChanged() {
-                checkbox.checked = dataModelData.active;
+                checkbox.checked = standardLineItem.dataModelData.active;
             }
         }
     }

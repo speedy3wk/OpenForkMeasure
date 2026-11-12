@@ -22,12 +22,10 @@ import QtQuick.Controls.Material
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
 
-Item {
+Source {
     id: item
-    property var dataModel;
     property var dataModelData : dataModel.data
-    property bool highlight : false;
-    property Component propertiesComponent: RemoteItemProperties {}
+    propertiesComponent: RemoteItemProperties {}
     height: 50
     width: parent.width
 
@@ -38,13 +36,13 @@ Item {
             id: checkbox
             Layout.alignment: Qt.AlignVCenter
 
-            checkedColor: (dataModel && dataModelData ? dataModelData.color : "")
+            checkedColor: (item.dataModel && item.dataModelData ? item.dataModelData.color : "")
 
             onCheckStateChanged: {
-                dataModelData.active = checked
+                item.dataModelData.active = checked
             }
             Component.onCompleted: {
-                checked = dataModelData.active
+                checked = item.dataModelData.active
             }
         }
 
@@ -53,20 +51,20 @@ Item {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.bold: highlight
-                text:  (dataModel && dataModelData ? dataModelData.name : "")
+                font.bold: item.highlight
+                text:  (item.dataModel && item.dataModelData ? item.dataModelData.name : "")
             }
 
             RowLayout {
                 Rectangle {
                     id: indicator
-                    width: 7
-                    height: width
+                    Layout.preferredWidth: 7
+                    Layout.preferredHeight: 7
                     radius: width /2
                     color: updateColor()
                     function updateColor() {
-                        if (dataModel && dataModelData) {
-                            switch(dataModelData.state) {
+                        if (item.dataModel && item.dataModelData) {
+                            switch(item.dataModelData.state) {
                                 case 1:
                                     return Material.color(Material.Orange);
                                 case 2:
@@ -77,29 +75,29 @@ Item {
                         return Material.color(Material.Red);
                     }
                     Connections {
-                        target: dataModelData
+                        target: item.dataModelData
                         function onStateChanged() {
-                            color = indicator.updateColor();
+                            indicator.color = indicator.updateColor();
                         }
                     }
                 }
 
                 Design.Label {
                     Layout.fillWidth: true
-                    font.bold: highlight
+                    font.bold: item.highlight
                     font.pixelSize: 10
-                    text:  (dataModel && dataModelData ? "@" + dataModelData.host : "")
+                    text:  (item.dataModel && item.dataModelData ? "@" + item.dataModelData.host : "")
                 }
             }
         }
 
         Connections {
-            target: dataModelData
+            target: item.dataModelData
             function onColorChanged() {
-                checkbox.checkedColor = dataModelData.color;
+                checkbox.checkedColor = item.dataModelData.color;
             }
             function onActiveChanged() {
-                checkbox.checked = dataModelData.active;
+                checkbox.checked = item.dataModelData.active;
             }
         }
     }
@@ -123,6 +121,6 @@ Item {
         ToolTip.visible: hovered
         ToolTip.text: qsTr("refresh data")
 
-        onClicked: dataModelData.refresh();
+        onClicked: item.dataModelData.refresh();
     }
 }

@@ -15,10 +15,11 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
-import QtQuick.Layouts
 import QtQuick.Controls.Material
 
 import OpenForkMeasure
@@ -34,21 +35,23 @@ Item {
 
     Repeater {
         model: SourceModel {
-            list: dataObject && dataObject.data ? dataObject.data.sourceList : list
+            list: control.dataObject && control.dataObject.data ? control.dataObject.data.sourceList : list
         }
 
         Rectangle {
             id: eqpoint
-            property var filterData : model.source
+            required property int index
+            required property var model
+            objectName: "equalizerPoint-" + index
+            property var filterData: eqpoint.model.source
             property point beginDrag
-            property bool caught: false
             property real pendingFrequency: 1000
             property real pendingGain: 0
             property bool responsePending: false
 
             function captureResponse() {
-                pendingGain = plot.y2v(eqpoint.y + height / 2)
-                pendingFrequency = plot.x2v(eqpoint.x + width / 2)
+                pendingGain = control.plot.y2v(eqpoint.y + height / 2)
+                pendingFrequency = control.plot.x2v(eqpoint.x + width / 2)
                 responsePending = true
             }
 
@@ -74,8 +77,8 @@ Item {
 
             function updateCoordinates() {
                 if (!mouseArea.drag.active) {
-                    x = plot.v2x(filterData && filterData.data ? filterData.data.cornerFrequency : 1000) - width/2;
-                    y = plot.v2y(filterData && filterData.data ? filterData.data.gain : 0) - height/2;
+                    x = control.plot.v2x(filterData && filterData.data ? filterData.data.cornerFrequency : 1000) - width/2;
+                    y = control.plot.v2y(filterData && filterData.data ? filterData.data.gain : 0) - height/2;
                 }
             }
             width: 24
@@ -88,7 +91,7 @@ Item {
             color: Design.Theme.background
             border {
                 width:1;
-                color: (dataObject && dataObject.data ? dataObject.data.color : Material.accent)
+                color: (control.dataObject && control.dataObject.data ? control.dataObject.data.color : Material.accent)
             }
             radius: 45
 
@@ -97,52 +100,52 @@ Item {
             Drag.hotSpot.y: height / 2
 
             Connections{
-                target: plot
+                target: control.plot
                 function onXminChanged() {
-                    updateCoordinates();
+                    eqpoint.updateCoordinates();
                 }
                 function onXmaxChanged() {
-                    updateCoordinates();
+                    eqpoint.updateCoordinates();
                 }
                 function onYminChanged() {
-                    updateCoordinates();
+                    eqpoint.updateCoordinates();
                 }
                 function onYmaxChanged() {
-                    updateCoordinates();
+                    eqpoint.updateCoordinates();
                 }
                 function onWidthChanged() {
-                    updateCoordinates();
+                    eqpoint.updateCoordinates();
                 }
                 function onHeightChanged() {
-                    updateCoordinates();
+                    eqpoint.updateCoordinates();
                 }
                 function onSizeChanged() {
-                    updateCoordinates();
+                    eqpoint.updateCoordinates();
                 }
             }
             Connections {
                 target: control
                 function onWidthChanged() {
-                    updateCoordinates();
+                    eqpoint.updateCoordinates();
                 }
                 function onHeightChanged() {
-                    updateCoordinates();
+                    eqpoint.updateCoordinates();
                 }
             }
 
             Connections {
-                target: (filterData && filterData.data ? filterData.data : target)
+                target: (eqpoint.filterData && eqpoint.filterData.data ? eqpoint.filterData.data : target)
                 function onCornerFrequencyChanged() {
-                    updateCoordinates();
+                    eqpoint.updateCoordinates();
                 }
                 function onGainChanged() {
-                    updateCoordinates();
+                    eqpoint.updateCoordinates();
                 }
             }
 
             Label {
                 anchors.centerIn: parent
-                text: index +1
+                text: eqpoint.index + 1
             }
 
             MouseArea {
@@ -159,7 +162,7 @@ Item {
                     eqpoint.beginDrag = Qt.point(eqpoint.x, eqpoint.y);
                     mouseArea.cursorShape = Qt.ClosedHandCursor
 
-                    control.propertiesBar.open(filterData, filterProperties);
+                    control.propertiesBar.open(eqpoint.filterData, filterProperties);
                 }
                 onReleased:{
                     responseTimer.stop()
@@ -168,9 +171,9 @@ Item {
                     mouseArea.cursorShape = Qt.OpenHandCursor
                 }
                 onDoubleClicked:{
-                    if (filterData && filterData.data) {
-                        filterData.data.gain = 0;
-                        updateCoordinates();
+                    if (eqpoint.filterData && eqpoint.filterData.data) {
+                        eqpoint.filterData.data.gain = 0;
+                        eqpoint.updateCoordinates();
                         eqpoint.filterData.data.q = 0.7;
                     }
 
@@ -196,13 +199,6 @@ Item {
                 }
             }
         }
-    }
-
-    DropArea {
-        anchors.fill: parent
-        keys: "xyz"
-        onEntered: drag.source.caught = true;
-        onExited: drag.source.caught = false;
     }
 
     Component { id: filterProperties; SourceUI.FilterProperties {} }

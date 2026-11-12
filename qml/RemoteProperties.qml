@@ -1,5 +1,6 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
@@ -62,13 +63,13 @@ Item {
             remoteProperties.checkGeneratorResult();
         }
     }
-    Dialog {
+    Basic.Dialog {
         id: generatorConfirmation
         property var targetHost: null
         title: qsTr("Change remote generator?")
         modal: true
-        standardButtons: Dialog.Yes | Dialog.No
-        Label { text: qsTr("This changes the sound output on the selected host."); wrapMode: Text.Wrap }
+        standardButtons: Basic.Dialog.Yes | Basic.Dialog.No
+        Basic.Label { text: qsTr("This changes the sound output on the selected host."); wrapMode: Text.Wrap }
         onAccepted: {
             if (!targetHost || targetHost !== RemoteClient.selectedHost) {
                 remoteProperties.generatorMessage = qsTr("Host changed; generator command was not sent.");
@@ -87,30 +88,30 @@ Item {
             }
         }
     }
-    Dialog {
+    Basic.Dialog {
         id: revokeConfirmation
         title: qsTr("Revoke all pairings?")
         modal: true
-        standardButtons: Dialog.Yes | Dialog.Cancel
-        Label {
+        standardButtons: Basic.Dialog.Yes | Basic.Dialog.Cancel
+        Basic.Label {
             text: qsTr("All paired peers must pair again. Recordings continue on this host.")
             wrapMode: Text.Wrap
         }
         onAccepted: RemoteServer.revokePairings()
     }
-    Dialog {
+    Basic.Dialog {
         id: forgetConfirmation
         property var targetHost: null
         title: qsTr("Forget this pairing?")
         modal: true
-        standardButtons: Dialog.Yes | Dialog.Cancel
-        Label {
+        standardButtons: Basic.Dialog.Yes | Basic.Dialog.Cancel
+        Basic.Label {
             text: qsTr("This removes the saved credentials on this device. To revoke access for all peers, revoke pairings on the server.")
             wrapMode: Text.Wrap
         }
         onAccepted: RemoteClient.removeHost(targetHost)
     }
-    ScrollView {
+    Basic.ScrollView {
         id: remoteScroll
         anchors.fill: parent
         clip: true
@@ -262,27 +263,28 @@ Item {
         Repeater {
             model: RemoteClient.hosts
             delegate: RowLayout {
+                id: hostRow
                 required property var modelData
                 objectName: "remoteHostRow"
                 Layout.fillWidth: true
                 Design.Button {
-                    text: RemoteClient.selectedHost === modelData ? qsTr("Selected") : qsTr("Select")
-                    onClicked: RemoteClient.selectHost(modelData)
+                    text: RemoteClient.selectedHost === hostRow.modelData ? qsTr("Selected") : qsTr("Select")
+                    onClicked: RemoteClient.selectHost(hostRow.modelData)
                 }
                 Design.Label {
                     Layout.fillWidth: true
-                    text: modelData.peerHost + ":" + modelData.peerPort + " · " + modelData.connectionState
-                          + (modelData.lastError ? " — " + modelData.lastError : "")
+                    text: hostRow.modelData.peerHost + ":" + hostRow.modelData.peerPort + " · " + hostRow.modelData.connectionState
+                          + (hostRow.modelData.lastError ? " — " + hostRow.modelData.lastError : "")
                     wrapMode: Text.Wrap
                 }
                 Design.Button {
-                    text: modelData.active ? qsTr("Disconnect") : qsTr("Reconnect")
-                    onClicked: modelData.active ? RemoteClient.disconnectHost(modelData) : RemoteClient.reconnectHost(modelData)
+                    text: hostRow.modelData.active ? qsTr("Disconnect") : qsTr("Reconnect")
+                    onClicked: hostRow.modelData.active ? RemoteClient.disconnectHost(hostRow.modelData) : RemoteClient.reconnectHost(hostRow.modelData)
                 }
                 Design.Button {
                     text: qsTr("Forget")
                     onClicked: {
-                        forgetConfirmation.targetHost = modelData;
+                        forgetConfirmation.targetHost = hostRow.modelData;
                         forgetConfirmation.open();
                     }
                 }
@@ -353,10 +355,11 @@ Item {
                 id: outputChannelRepeater
                 model: outputRouting.currentDevice ? outputRouting.currentDevice.channels : []
                 delegate: Design.CheckBox {
+                    id: channel
                     required property int index
                     required property string modelData
-                    text: modelData
-                    checked: (outputRouting.generator.channels || []).indexOf(index) >= 0
+                    text: channel.modelData
+                    checked: (outputRouting.generator.channels || []).indexOf(channel.index) >= 0
                 }
             }
             Design.Button {
@@ -365,7 +368,7 @@ Item {
                 onClicked: {
                     const selected = [];
                     for (let i = 0; i < outputChannelRepeater.count; ++i)
-                        if (outputChannelRepeater.itemAt(i).checked)
+                        if ((outputChannelRepeater.itemAt(i) as Design.CheckBox).checked)
                             selected.push(i);
                     remoteProperties.confirmGenerator("channels", selected, outputRouting.host);
                 }

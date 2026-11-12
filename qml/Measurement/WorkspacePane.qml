@@ -152,7 +152,7 @@ Design.Pane {
     }
     onVisibleChanged: if (visible) nowSeconds = Math.floor(Date.now() / 1000)
     onPageChanged: if (page !== "live") focusMode = false
-    function recordingFresh(recording, host = null, sessionId = "") {
+    function recordingFresh(recording, host: var, sessionId = "") {
         if (!recording || recording.fresh !== true || !recording.lastUpdateUtc)
             return false;
         if (host) {
@@ -1106,7 +1106,7 @@ Design.Pane {
                                                                   remoteCard.session.state === "recorded")
                                                         onClicked: {
                                                             remoteReportLoader.active = true;
-                                                            remoteReportLoader.item.openFor(remoteCard.session.id,
+                                                            (remoteReportLoader.item as PreparationReport).openFor(remoteCard.session.id,
                                                                 remoteCard.session.state === "recorded", remoteCard.host);
                                                         }
                                                     }

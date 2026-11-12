@@ -45,50 +45,50 @@ Item {
 
             FloatSpinBox {
                 id: xminFloatBox
-                min: dataObject.xLowLimit
-                max: dataObject.xHighLimit
-                value: dataObject.xmin
+                min: chartProperties.dataObject.xLowLimit
+                max: chartProperties.dataObject.xHighLimit
+                value: chartProperties.dataObject.xmin
                 tooltiptext: qsTr("x from")
-                onValueChanged: dataObject.xmin = value
+                onValueChanged: chartProperties.dataObject.xmin = value
                 implicitWidth: 170
                 Layout.fillWidth: true
-                units: dataObject.xLabel
+                units: chartProperties.dataObject.xLabel
             }
 
             FloatSpinBox {
                 id: xmaxFloatBox
-                min: dataObject.xLowLimit
-                max: dataObject.xHighLimit
-                value: dataObject.xmax
+                min: chartProperties.dataObject.xLowLimit
+                max: chartProperties.dataObject.xHighLimit
+                value: chartProperties.dataObject.xmax
                 tooltiptext: qsTr("x to")
-                onValueChanged: dataObject.xmax = value
+                onValueChanged: chartProperties.dataObject.xmax = value
                 implicitWidth: 170
                 Layout.fillWidth: true
-                units: dataObject.xLabel
+                units: chartProperties.dataObject.xLabel
             }
 
             FloatSpinBox {
                 id: yminFloatBox
-                min: dataObject.yLowLimit
-                max: dataObject.yHighLimit
-                value: dataObject.ymin
+                min: chartProperties.dataObject.yLowLimit
+                max: chartProperties.dataObject.yHighLimit
+                value: chartProperties.dataObject.ymin
                 tooltiptext: qsTr("y from")
-                onValueChanged: dataObject.ymin = value
+                onValueChanged: chartProperties.dataObject.ymin = value
                 implicitWidth: 170
                 Layout.fillWidth: true
-                units: dataObject.yLabel
+                units: chartProperties.dataObject.yLabel
             }
 
             FloatSpinBox {
                 id: ymaxFloatBox
-                min: dataObject.yLowLimit
-                max: dataObject.yHighLimit
-                value: dataObject.ymax
+                min: chartProperties.dataObject.yLowLimit
+                max: chartProperties.dataObject.yHighLimit
+                value: chartProperties.dataObject.ymax
                 tooltiptext: qsTr("y to")
-                onValueChanged: dataObject.ymax = value
+                onValueChanged: chartProperties.dataObject.ymax = value
                 implicitWidth: 170
                 Layout.fillWidth: true
-                units: dataObject.yLabel
+                units: chartProperties.dataObject.yLabel
             }
 
             Design.Button {
@@ -102,26 +102,26 @@ Item {
             }
 
             Connections {
-                target: dataObject
+                target: chartProperties.dataObject
                 function onXminChanged() {
-                    xminFloatBox.value = dataObject.xmin;
+                    xminFloatBox.value = chartProperties.dataObject.xmin;
                 }
                 function onXmaxChanged() {
-                    xmaxFloatBox.value = dataObject.xmax;
+                    xmaxFloatBox.value = chartProperties.dataObject.xmax;
                 }
                 function onYminChanged() {
-                    yminFloatBox.min = dataObject.yLowLimit;
-                    yminFloatBox.max = dataObject.yHighLimit;
-                    ymaxFloatBox.min = dataObject.yLowLimit;
-                    ymaxFloatBox.max = dataObject.yHighLimit;
-                    yminFloatBox.value = dataObject.ymin;
+                    yminFloatBox.min = chartProperties.dataObject.yLowLimit;
+                    yminFloatBox.max = chartProperties.dataObject.yHighLimit;
+                    ymaxFloatBox.min = chartProperties.dataObject.yLowLimit;
+                    ymaxFloatBox.max = chartProperties.dataObject.yHighLimit;
+                    yminFloatBox.value = chartProperties.dataObject.ymin;
                 }
                 function onYmaxChanged() {
-                    yminFloatBox.min = dataObject.yLowLimit;
-                    yminFloatBox.max = dataObject.yHighLimit;
-                    ymaxFloatBox.min = dataObject.yLowLimit;
-                    ymaxFloatBox.max = dataObject.yHighLimit;
-                    ymaxFloatBox.value = dataObject.ymax;
+                    yminFloatBox.min = chartProperties.dataObject.yLowLimit;
+                    yminFloatBox.max = chartProperties.dataObject.yHighLimit;
+                    ymaxFloatBox.min = chartProperties.dataObject.yLowLimit;
+                    ymaxFloatBox.max = chartProperties.dataObject.yHighLimit;
+                    ymaxFloatBox.value = chartProperties.dataObject.ymax;
                 }
             }
         }
@@ -130,10 +130,10 @@ Item {
             DropDown {
                 implicitWidth: 100
 
-                model: dataObject.availableTypes
-                currentIndex: model.indexOf(dataObject.type)
+                model: chartProperties.dataObject.availableTypes
+                currentIndex: model.indexOf(chartProperties.dataObject.type)
 
-                onActivated: function(index) { dataObject.type = model[index]; }
+                onActivated: function(index) { chartProperties.dataObject.type = model[index]; }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("type")
@@ -143,9 +143,9 @@ Item {
                 id: type
                 implicitWidth: 100
                 model: ["dBFs", "SPL"]
-                enabled: dataObject.type === "RMS"
-                currentIndex: dataObject.mode
-                onActivated: function(index) { dataObject.mode = index; }
+                enabled: chartProperties.dataObject.type === "RMS"
+                currentIndex: chartProperties.dataObject.mode
+                onActivated: function(index) { chartProperties.dataObject.mode = index; }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("scale")
@@ -153,9 +153,9 @@ Item {
 
             DropDown {
                 implicitWidth: 100
-                model: dataObject.availableCurves
-                currentIndex: model.indexOf(dataObject.curve)
-                onActivated: function(index) { dataObject.curve = model[index]; }
+                model: chartProperties.dataObject.availableCurves
+                currentIndex: model.indexOf(chartProperties.dataObject.curve)
+                onActivated: function(index) { chartProperties.dataObject.curve = model[index]; }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("weighting")
@@ -164,9 +164,9 @@ Item {
             DropDown {
                 implicitWidth: 100
 
-                model: dataObject.availableTimes
-                currentIndex: model.indexOf(dataObject ? dataObject.time : "")
-                onActivated: function(index) { dataObject.time = model[index]; }
+                model: chartProperties.dataObject.availableTimes
+                currentIndex: model.indexOf(chartProperties.dataObject ? chartProperties.dataObject.time : "")
+                onActivated: function(index) { chartProperties.dataObject.time = model[index]; }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("time")
@@ -176,8 +176,8 @@ Item {
                 implicitHeight: 44
                 text: "pause"
                 checkable: true
-                checked: dataObject.pause
-                onCheckedChanged: dataObject.pause = checked
+                checked: chartProperties.dataObject.pause
+                onCheckedChanged: chartProperties.dataObject.pause = checked
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("pause updating")
@@ -201,8 +201,8 @@ Item {
                 currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
                 defaultSuffix: "png"
                 onAccepted: {
-                    dataObject.parent.grabToImage(function(result) {
-                        result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                    chartProperties.dataObject.parent.grabToImage(function(result) {
+                        result.saveToFile(chartProperties.dataObject.parent.urlForGrab(fileDialog.selectedFile));
                     });
                 }
             }

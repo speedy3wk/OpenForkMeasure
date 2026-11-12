@@ -16,36 +16,36 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
 import OpenForkMeasure.Design as Design
 
 // Analysis spin fields share the measurement design, sized to the 44 px analysis dropdown rows.
 Design.SpinBox {
+    id: control
     implicitWidth: 140
     implicitHeight: 44
     leftPadding: down.indicator.visible ? down.indicator.width : 8
     rightPadding: up.indicator.visible ? up.indicator.width : 8
 
     Component.onCompleted: {
-        contentItem.selectByMouse = true;
+        (control.contentItem as TextInput).selectByMouse = true;
     }
 
     onFocusChanged: {
-        if (focus) {
-            contentItem.selectAll();
+        if (control.focus) {
+            (control.contentItem as TextInput).selectAll();
         }
     }
 
     Connections {
-        target: contentItem
+        target: control.contentItem
         function onEditingFinished() {
-            focus = false;
+            control.focus = false;
         }
     }
     Keys.onEscapePressed: {
-        focus = false;
+        control.focus = false;
     }
     Keys.onReturnPressed: {
-        focus = false;
+        control.focus = false;
     }
 }

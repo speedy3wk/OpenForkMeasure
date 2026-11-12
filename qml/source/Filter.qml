@@ -16,16 +16,15 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
 
 Source {
-    property var dataModel : { data: null};
+    id: filterItem
+    dataModel: ({ data: null })
     property var dataModelData : dataModel.data
-    property bool highlight : false;
-    property Component propertiesComponent: FilterProperties {}
+    propertiesComponent: FilterProperties {}
     height: 50
     width: parent.width
 
@@ -36,13 +35,13 @@ Source {
             id: checkbox
             Layout.alignment: Qt.AlignVCenter
 
-            checkedColor: (dataModelData ? dataModelData.color : "")
+            checkedColor: (filterItem.dataModelData ? filterItem.dataModelData.color : "")
 
             onCheckStateChanged: {
-                dataModelData.active = checked
+                filterItem.dataModelData.active = checked
             }
             Component.onCompleted: {
-                checked = dataModelData ? dataModelData.active : false
+                checked = filterItem.dataModelData ? filterItem.dataModelData.active : false
             }
         }
 
@@ -51,16 +50,16 @@ Source {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.bold: highlight
-                text:  (dataModelData ? dataModelData.name : "")
+                font.bold: filterItem.highlight
+                text:  (filterItem.dataModelData ? filterItem.dataModelData.name : "")
             }
 
         }
 
         Connections {
-            target: dataModelData
+            target: filterItem.dataModelData
             function onColorChanged() {
-                checkbox.checkedColor = dataModelData.color;
+                checkbox.checkedColor = filterItem.dataModelData.color;
             }
         }
     }

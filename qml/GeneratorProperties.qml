@@ -51,7 +51,7 @@ Item {
             DropDown {
                 id: type
                 width: 140
-                height: controlHeight
+                height: control.controlHeight
                 currentIndex: control.currentGenerator.type
                 model: GeneratorModel.types
                 onCurrentIndexChanged: control.currentGenerator.type = currentIndex
@@ -64,7 +64,7 @@ Item {
                 id: gainSpinBox
                 objectName: "generatorGain"
                 width: 165
-                height: controlHeight
+                height: control.controlHeight
                 value: control.currentGenerator.gain
                 from: -140
                 to: 0
@@ -86,7 +86,7 @@ Item {
             SelectableSpinBox {
                 id: frequencySpinBox
                 width: 165
-                height: controlHeight
+                height: control.controlHeight
                 visible: type.currentText == 'Sin' || type.currentText == 'SinBurst'
                 value: control.currentGenerator.frequency
                 from: 0
@@ -111,7 +111,7 @@ Item {
                 //id: sinSweepDuration
                 visible: type.currentText == 'SineSweep';
                 width: 165
-                height: controlHeight
+                height: control.controlHeight
                 value: control.currentGenerator.duration
                 from: 0.5
                 to: 60
@@ -123,7 +123,7 @@ Item {
             SelectableSpinBox {
                 id: sinSweepStart
                 width: 165
-                height: controlHeight
+                height: control.controlHeight
                 visible: type.currentText == 'SineSweep';
                 value: control.currentGenerator.startFrequency
                 from: 20
@@ -147,7 +147,7 @@ Item {
             SelectableSpinBox {
                 id: sinSweepEnd
                 width: 165
-                height: controlHeight
+                height: control.controlHeight
                 visible: type.currentText == 'SineSweep';
                 value: control.currentGenerator.endFrequency
                 from: sinSweepStart.value+1
@@ -169,7 +169,7 @@ Item {
 
             Design.Button {
                 width: 128
-                height: controlHeight
+                height: control.controlHeight
                 text: qsTr("Octave Down")
                 visible: type.currentText == 'Sin';
                 enabled: frequencySpinBox.value/2 >= frequencySpinBox.from
@@ -178,7 +178,7 @@ Item {
 
             Design.Button {
                 width: 128
-                height: controlHeight
+                height: control.controlHeight
                 text: qsTr("Octave Up")
                 visible: type.currentText == 'Sin';
                 enabled: frequencySpinBox.value*2 <= frequencySpinBox.to
@@ -198,7 +198,7 @@ Item {
                 ToolTip.text: qsTr("Controlled generator")
 
                 width: 240
-                height: controlHeight
+                height: control.controlHeight
             }
         }
 
@@ -219,7 +219,7 @@ Item {
                 enabled: selectTarget.currentIndex === 0
 
                 width: Math.max(260, Math.min(420, control.width * 0.38))
-                height: controlHeight
+                height: control.controlHeight
                 currentIndex: model.indexOf(GeneratorModel.deviceId)
                 onCurrentIndexChanged: function () {
                     deviceSelect.updateChannelNames();
@@ -243,7 +243,7 @@ Item {
             Design.Button {
                 text: "even inv"
                 width: 96
-                height: controlHeight
+                height: control.controlHeight
                 checkable: true
                 enabled: selectTarget.currentIndex === 0
                 checked: GeneratorModel.evenPolarity
@@ -259,7 +259,7 @@ Item {
                 dataObject: GeneratorModel
                 enabled: selectTarget.currentIndex === 0
                 width: 240
-                height: controlHeight
+                height: control.controlHeight
             }
         }
 

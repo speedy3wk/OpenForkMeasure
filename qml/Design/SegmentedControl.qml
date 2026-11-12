@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 
@@ -8,11 +10,15 @@ Rectangle {
     property string currentValue: ""
     property string objectNamePrefix: "segment_"
     signal activated(string value)
+    component SegmentButton: Button {
+        property real naturalWidth
+    }
+
     // Equal segment widths, measured with the selected (semibold) weight so selection never reflows.
     readonly property real segmentWidth: {
         let widest = 0;
         for (let i = 0; i < segments.count; ++i) {
-            const item = segments.itemAt(i);
+            const item = segments.itemAt(i) as SegmentButton;
             if (item)
                 widest = Math.max(widest, item.naturalWidth);
         }
@@ -32,14 +38,14 @@ Rectangle {
         Repeater {
             id: segments
             model: control.model
-            delegate: Button {
+            delegate: SegmentButton {
                 id: segment
                 required property var modelData
                 objectName: control.objectNamePrefix + modelData.value
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumWidth: 0
-                readonly property real naturalWidth: Math.ceil(metrics.advanceWidth) + leftPadding + rightPadding
+                naturalWidth: Math.ceil(metrics.advanceWidth) + leftPadding + rightPadding
                 Layout.preferredWidth: control.segmentWidth
                 implicitWidth: control.segmentWidth
                 implicitHeight: Math.max(26, implicitContentHeight + topPadding + bottomPadding)

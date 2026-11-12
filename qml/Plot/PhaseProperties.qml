@@ -44,10 +44,10 @@ Item {
                 spacing: 8
 
                 SelectableSpinBox {
-                    value: dataObject.xmin
-                    onValueChanged: dataObject.xmin = value
-                    from: dataObject.xLowLimit
-                    to: dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmin
+                    onValueChanged: chartProperties.dataObject.xmin = value
+                    from: chartProperties.dataObject.xLowLimit
+                    to: chartProperties.dataObject.xHighLimit
                     editable: true
                     Layout.fillWidth: true
 
@@ -64,10 +64,10 @@ Item {
                 }
 
                 SelectableSpinBox {
-                    value: dataObject.xmax
-                    onValueChanged: dataObject.xmax = value
-                    from: dataObject.xLowLimit
-                    to: dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmax
+                    onValueChanged: chartProperties.dataObject.xmax = value
+                    from: chartProperties.dataObject.xLowLimit
+                    to: chartProperties.dataObject.xHighLimit
                     editable: true
                     Layout.fillWidth: true
 
@@ -85,12 +85,12 @@ Item {
 
                 SelectableSpinBox {
                     id: rotate
-                    value: dataObject.rotate
+                    value: chartProperties.dataObject.rotate
                     onValueChanged: {
                         if (Math.abs(value) > 180) {
                             value -= Math.abs(value) / value * 360;
                         }
-                        dataObject.rotate = value;
+                        chartProperties.dataObject.rotate = value;
                     }
 
                     from: -360
@@ -114,9 +114,9 @@ Item {
                     }
 
                     Connections {
-                        target: dataObject
+                        target: chartProperties.dataObject
                         function onPositivePeriodChanged() {
-                            let v =  dataObject.rotate;
+                            let v =  chartProperties.dataObject.rotate;
                             rotate.value = v + 0.1;
                             rotate.value = v;
                         }
@@ -124,8 +124,8 @@ Item {
                 }
 
                 SelectableSpinBox {
-                    value: dataObject.range
-                    onValueChanged: dataObject.range = value;
+                    value: chartProperties.dataObject.range
+                    onValueChanged: chartProperties.dataObject.range = value;
                     from: 1
                     to: 360
                     editable: true
@@ -160,12 +160,12 @@ Item {
                     model: [1, 3, 6, 12, 24, 48]
                     Layout.fillWidth: true
                     currentIndex: {
-                        var ppo = dataObject.pointsPerOctave;
+                        var ppo = chartProperties.dataObject.pointsPerOctave;
                         model.indexOf(ppo);
                     }
                     onCurrentIndexChanged: {
                         var ppo = model[currentIndex];
-                        dataObject.pointsPerOctave = ppo;
+                        chartProperties.dataObject.pointsPerOctave = ppo;
                     }
                 }
 
@@ -174,16 +174,16 @@ Item {
                     model: ["±180º", "0..360º"]
                     Layout.fillWidth: true
                     onCurrentTextChanged: {
-                        dataObject.positivePeriod = currentIndex == 1;
+                        chartProperties.dataObject.positivePeriod = currentIndex == 1;
                     }
-                    currentIndex: dataObject.positivePeriod
+                    currentIndex: chartProperties.dataObject.positivePeriod
                 }
 
                 Design.CheckBox {
                     id: coherence
                     text: qsTr("use coherence")
-                    checked: dataObject.coherence
-                    onCheckStateChanged: dataObject.coherence = checked
+                    checked: chartProperties.dataObject.coherence
+                    onCheckStateChanged: chartProperties.dataObject.coherence = checked
                     Layout.fillWidth: true
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("use coherence as alpha channel")
@@ -195,9 +195,9 @@ Item {
                     min: 0.0
                     max: 1.0
                     step: 0.05
-                    value: dataObject.coherenceThreshold
+                    value: chartProperties.dataObject.coherenceThreshold
                     tooltiptext: qsTr("coherence threshold")
-                    onValueChanged: dataObject.coherenceThreshold = value
+                    onValueChanged: chartProperties.dataObject.coherenceThreshold = value
                     opacity: coherence.checked
                     enabled: coherence.checked
                 }
@@ -220,8 +220,8 @@ Item {
                     currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
                     defaultSuffix: "png"
                     onAccepted: {
-                        dataObject.parent.grabToImage(function(result) {
-                            result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                        chartProperties.dataObject.parent.grabToImage(function(result) {
+                            result.saveToFile(chartProperties.dataObject.parent.urlForGrab(fileDialog.selectedFile));
                         });
                     }
                 }

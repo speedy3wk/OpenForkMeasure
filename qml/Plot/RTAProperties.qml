@@ -45,10 +45,10 @@ Item {
                 spacing: 8
 
                 SelectableSpinBox {
-                    value: dataObject.xmin
-                    onValueChanged: dataObject.xmin = value
-                    from: dataObject.xLowLimit
-                    to: dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmin
+                    onValueChanged: chartProperties.dataObject.xmin = value
+                    from: chartProperties.dataObject.xLowLimit
+                    to: chartProperties.dataObject.xHighLimit
                     editable: true
                     implicitWidth: 170
                     Layout.fillWidth: true
@@ -66,10 +66,10 @@ Item {
                 }
 
                 SelectableSpinBox {
-                    value: dataObject.xmax
-                    onValueChanged: dataObject.xmax = value
-                    from: dataObject.xLowLimit
-                    to: dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmax
+                    onValueChanged: chartProperties.dataObject.xmax = value
+                    from: chartProperties.dataObject.xLowLimit
+                    to: chartProperties.dataObject.xHighLimit
                     editable: true
                     implicitWidth: 170
                     Layout.fillWidth: true
@@ -88,10 +88,10 @@ Item {
 
                 SelectableSpinBox {
                     id: ymin
-                    value: dataObject.ymin
-                    onValueChanged: dataObject.ymin = value
-                    from: dataObject.yLowLimit
-                    to: dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymin
+                    onValueChanged: chartProperties.dataObject.ymin = value
+                    from: chartProperties.dataObject.yLowLimit
+                    to: chartProperties.dataObject.yHighLimit
                     editable: true
                     implicitWidth: 170
                     Layout.fillWidth: true
@@ -110,10 +110,10 @@ Item {
 
                 SelectableSpinBox {
                     id: ymax
-                    value: dataObject.ymax
-                    onValueChanged: dataObject.ymax = value
-                    from: dataObject.yLowLimit
-                    to: dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymax
+                    onValueChanged: chartProperties.dataObject.ymax = value
+                    from: chartProperties.dataObject.yLowLimit
+                    to: chartProperties.dataObject.yHighLimit
                     editable: true
                     implicitWidth: 170
                     Layout.fillWidth: true
@@ -132,16 +132,16 @@ Item {
                 }
 
                 function onYLimitsChanged() {
-                    ymax.from  = dataObject.yLowLimit;
-                    ymax.to    = dataObject.yHighLimit;
-                    ymax.value = dataObject.ymax;
-                    ymin.from  = dataObject.yLowLimit;
-                    ymin.to    = dataObject.yHighLimit;
-                    ymin.value = dataObject.ymin;
+                    ymax.from  = chartProperties.dataObject.yLowLimit;
+                    ymax.to    = chartProperties.dataObject.yHighLimit;
+                    ymax.value = chartProperties.dataObject.ymax;
+                    ymin.from  = chartProperties.dataObject.yLowLimit;
+                    ymin.to    = chartProperties.dataObject.yHighLimit;
+                    ymin.value = chartProperties.dataObject.ymin;
                 }
 
                 Connections {
-                    target: dataObject
+                    target: chartProperties.dataObject
                     function onYmaxChanged() {
                         axis.onYLimitsChanged();
                     }
@@ -169,14 +169,14 @@ Item {
                     title: qsTr("mode")
                     tooltip: qsTr("render data as")
                     model: ["line", "bars", "lines"]
-                    currentIndex: dataObject.mode;
+                    currentIndex: chartProperties.dataObject.mode;
                     onCurrentIndexChanged: {
-                        dataObject.mode = currentIndex;
+                        chartProperties.dataObject.mode = currentIndex;
                         if (checkModePPO) {
-                            if (model[currentIndex] === "bars" && dataObject.pointsPerOctave === 0) {
-                                dataObject.pointsPerOctave = 12;
+                            if (model[currentIndex] === "bars" && chartProperties.dataObject.pointsPerOctave === 0) {
+                                chartProperties.dataObject.pointsPerOctave = 12;
                             } else if (model[currentIndex] === "line") {
-                                dataObject.pointsPerOctave = 0;
+                                chartProperties.dataObject.pointsPerOctave = 0;
                             }
                         }
                     }
@@ -188,13 +188,13 @@ Item {
                     visible: mode.model[mode.currentIndex] !== "lines"
                     model: [1, 3, 6, 12, 24, 48, "off"]
                     currentIndex: {
-                        model.indexOf(dataObject.pointsPerOctave ? dataObject.pointsPerOctave : "off")
+                        model.indexOf(chartProperties.dataObject.pointsPerOctave ? chartProperties.dataObject.pointsPerOctave : "off")
                     }
 
                     onCurrentIndexChanged: {
-                        dataObject.pointsPerOctave = model[currentIndex] === "off" ? 0 : model[currentIndex];
-                        if (model[currentIndex] === "off" && dataObject.mode === 1 /*bars*/) {
-                            dataObject.mode = 0;
+                        chartProperties.dataObject.pointsPerOctave = model[currentIndex] === "off" ? 0 : model[currentIndex];
+                        if (model[currentIndex] === "off" && chartProperties.dataObject.mode === 1 /*bars*/) {
+                            chartProperties.dataObject.mode = 0;
                         }
                     }
                 }
@@ -205,9 +205,9 @@ Item {
                     title: qsTr("")
                     tooltip: qsTr("Show values in")
                     model: ["dBfs", "SPL", "phons"]
-                    currentIndex: dataObject.scale;
+                    currentIndex: chartProperties.dataObject.scale;
                     onCurrentIndexChanged: {
-                        dataObject.scale = currentIndex;
+                        chartProperties.dataObject.scale = currentIndex;
                     }
                 }
 
@@ -215,8 +215,8 @@ Item {
                     id: peaks
                     text: qsTr("hold peaks")
                     Layout.fillWidth: true
-                    checked: dataObject.showPeaks
-                    onCheckStateChanged: dataObject.showPeaks = checked
+                    checked: chartProperties.dataObject.showPeaks
+                    onCheckStateChanged: chartProperties.dataObject.showPeaks = checked
                     visible: mode.model[mode.currentIndex] !== "line"
 
                     ToolTip.visible: hovered
@@ -241,8 +241,8 @@ Item {
                     currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
                     defaultSuffix: "png"
                     onAccepted: {
-                        dataObject.parent.grabToImage(function(result) {
-                            result.saveToFile(dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                        chartProperties.dataObject.parent.grabToImage(function(result) {
+                            result.saveToFile(chartProperties.dataObject.parent.urlForGrab(fileDialog.selectedFile));
                         });
                     }
                 }

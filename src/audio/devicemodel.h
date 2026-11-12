@@ -33,7 +33,7 @@ public:
 
 private:
     Q_OBJECT
-    QML_ELEMENT
+    QML_NAMED_ELEMENT(DeviceModel)
     Q_ENUM(DeviceScope)
     Q_PROPERTY(DeviceScope scope READ scope WRITE setScope NOTIFY scopeChanged)
 

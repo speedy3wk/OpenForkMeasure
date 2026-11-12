@@ -15,6 +15,8 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
@@ -23,6 +25,7 @@ import OpenForkMeasure.Elements
 import OpenForkMeasure
 
 Item {
+    id: targetTraceProperties
     readonly property int elementWidth: width / (TargetTraceModel.size() * 2)
 
     ScrollView {
@@ -47,12 +50,12 @@ Item {
                 units: "dB"
                 indicators: false
                 onValueChanged: TargetTraceModel.width = value
-                Layout.preferredWidth: elementWidth * 2
+                Layout.preferredWidth: targetTraceProperties.elementWidth * 2
                 tooltiptext: qsTr("width")
             }
 
             Rectangle {
-                Layout.preferredWidth: elementWidth * 2
+                Layout.preferredWidth: targetTraceProperties.elementWidth * 2
             }
 
             FloatSpinBox {
@@ -63,7 +66,7 @@ Item {
                 units: "dB"
                 indicators: false
                 onValueChanged: TargetTraceModel.offset = value
-                Layout.preferredWidth: elementWidth * 2
+                Layout.preferredWidth: targetTraceProperties.elementWidth * 2
                 tooltiptext: qsTr("SPL offset")
             }
 
@@ -89,21 +92,24 @@ Item {
                 model: TargetTraceModel.size() < 8 ? TargetTraceModel.size() : 7
 
                 ResponsiveFlow {
+                    id: tracePoint
+                    required property int index
                     Layout.fillWidth: true
 
                     FloatSpinBox {
                         id: frequency
-                        value: TargetTraceModel.frequency( index )
+                        objectName: "targetTraceFrequency-" + tracePoint.index
+                        value: TargetTraceModel.frequency(tracePoint.index)
                         from: 20
                         to: 40000
                         step: 1
                         units: "Hz"
                         indicators: false
-                        Layout.preferredWidth: elementWidth
+                        Layout.preferredWidth: targetTraceProperties.elementWidth
                         Layout.fillWidth: true
                         decimals: 0
-                        onValueChanged: TargetTraceModel.setFrequency(index, value)
-                        tooltiptext: qsTr("frequency " + (index + 1))
+                        onValueChanged: TargetTraceModel.setFrequency(tracePoint.index, value)
+                        tooltiptext: qsTr("frequency " + (tracePoint.index + 1))
 
                         Rectangle {
                             anchors.fill: parent
@@ -115,29 +121,30 @@ Item {
                         Connections {
                             target: TargetTraceModel
                             function onChanged() {
-                                frequency.value = TargetTraceModel.frequency( index );
+                                frequency.value = TargetTraceModel.frequency(tracePoint.index);
                             }
                         }
                     }
 
                     FloatSpinBox {
                         id: gain
-                        value: TargetTraceModel.gain( index )
+                        objectName: "targetTraceGain-" + tracePoint.index
+                        value: TargetTraceModel.gain(tracePoint.index)
                         from: -20
                         to: 20
                         step: 0.1
                         decimals: 1
                         units: "dB"
                         indicators: false
-                        Layout.preferredWidth: elementWidth
+                        Layout.preferredWidth: targetTraceProperties.elementWidth
                         Layout.fillWidth: true
-                        onValueChanged: TargetTraceModel.setGain( index , value)
-                        tooltiptext: qsTr("gain " + (index + 1))
+                        onValueChanged: TargetTraceModel.setGain(tracePoint.index, value)
+                        tooltiptext: qsTr("gain " + (tracePoint.index + 1))
 
                         Connections {
                             target: TargetTraceModel
                             function onChanged() {
-                                gain.value = TargetTraceModel.gain( index );
+                                gain.value = TargetTraceModel.gain(tracePoint.index);
                             }
                         }
                     }

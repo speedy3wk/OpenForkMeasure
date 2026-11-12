@@ -21,7 +21,7 @@
 #include <QtQuick/QQuickItem>
 #include "type.h"
 #include "abstract/source.h"
-#include "plot.h"
+#include "xyplot.h"
 #include "common/settings.h"
 #include "sourcelist.h"
 
@@ -33,7 +33,7 @@ class VariableChart : public QQuickItem
     QML_ELEMENT
     Q_PROPERTY(QString type READ typeString WRITE setTypeByString NOTIFY typeChanged)
     Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
-    Q_PROPERTY(QQuickItem *plot READ plot() NOTIFY typeChanged)
+    Q_PROPERTY(Chart::XYPlot *plot READ plot NOTIFY typeChanged)
     Q_PROPERTY(SourceList *sources READ sources WRITE setSources NOTIFY sourcesChanged)
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
     Q_PROPERTY(int keyboardPosition READ keyboardPosition WRITE setKeyboardPosition NOTIFY keyboardPositionChanged)
@@ -64,7 +64,7 @@ public:
     double referencePitch() const noexcept;
     void setReferencePitch(double frequency);
 
-    Plot *plot() const noexcept;
+    XYPlot *plot() const noexcept;
     SourceList *sources() const noexcept;
     void setSources(SourceList *sourceList);
 
@@ -87,7 +87,7 @@ protected:
 
 private:
     void connectSources(SourceList *sourceList, bool selectExisting = true);
-    Plot *m_plot;
+    XYPlot *m_plot;
     SourceList *m_sources;
     Settings *m_settings;
     Type m_selected;

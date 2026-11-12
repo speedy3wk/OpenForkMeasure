@@ -16,18 +16,16 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
 
-Item {
+Source {
     id: windowing
 
-    property var dataModel : [];
+    dataModel: []
     property var dataModelData : dataModel.data
-    property bool highlight : false;
-    property Component propertiesComponent: WindowingProperties {}
+    propertiesComponent: WindowingProperties {}
     height: 50
     width: parent.width
 
@@ -38,13 +36,13 @@ Item {
             id: checkbox
             Layout.alignment: Qt.AlignVCenter
 
-            checkedColor: (dataModelData ? dataModelData.color : "")
+            checkedColor: (windowing.dataModelData ? windowing.dataModelData.color : "")
 
             onCheckStateChanged: {
-                dataModelData.active = checked
+                windowing.dataModelData.active = checked
             }
             Component.onCompleted: {
-                checked = dataModelData ? dataModelData.active : false
+                checked = windowing.dataModelData ? windowing.dataModelData.active : false
             }
 
         }
@@ -54,26 +52,26 @@ Item {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.bold: highlight
-                text:  (dataModelData ? dataModelData.name : "")
+                font.bold: windowing.highlight
+                text:  (windowing.dataModelData ? windowing.dataModelData.name : "")
             }
 
             Design.Label {
                 Layout.fillWidth: true
                 font.pixelSize: 10
-                text:  (dataModelData ? dataModelData.tipName : "")
+                text:  (windowing.dataModelData ? windowing.dataModelData.tipName : "")
             }
 
         }
 
         Connections {
-            target: dataModelData
+            target: windowing.dataModelData
             function onColorChanged() {
-                checkbox.checkedColor = dataModelData.color;
+                checkbox.checkedColor = windowing.dataModelData.color;
             }
 
             function onActiveChanged() {
-                checkbox.checked = dataModelData ? dataModelData.active : false;
+                checkbox.checked = windowing.dataModelData ? windowing.dataModelData.active : false;
             }
         }
     }

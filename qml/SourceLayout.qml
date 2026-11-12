@@ -15,10 +15,10 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import QtQml
 import QtQml.Models
 import QtQuick.Controls.Material
@@ -36,11 +36,20 @@ ListView {
     required property ModalDialog confirmDialog
     required property Item dragContainer
     required property bool analysisActive
-    property var sources : null;
+    property SourceList sources: null
     property bool selectionMode: false
     property var selectedTraceIds: []
     property int metadataRevision: 0
     signal groupOpenRequested(var group)
+
+    component TraceDragArea: MouseArea {
+        required property var source
+    }
+
+    function sourceForDrag(dragSource) {
+        const area = dragSource as TraceDragArea;
+        return area ? area.source : null;
+    }
 
     function selectTrace(id, selected) {
         const key = String(id);
@@ -75,117 +84,43 @@ ListView {
         function onTraceMetadataChanged() { ++sideList.metadataRevision; }
     }
 
-    Component {
-        id: measurementDelegate
-        Measurement {
-            width: loaded.width
-            dataModel: modelData
-            highlight: modelHighlight
-        }
-    }
-    Component {
-        id: storedDelegate
-        Stored {
-            width: loaded.width
-            dataModel: modelData
-            highlight: modelHighlight
-        }
-    }
-    Component {
-        id: unionDelegate
-        Union {
-            width: loaded.width
-            dataModel: modelData
-            highlight: modelHighlight
-        }
-    }
-    Component {
-        id: standardLineDelegate
-        StandardLine {
-            width: loaded.width
-            dataModel: modelData
-            highlight: modelHighlight
-        }
-    }
-    Component {
-        id: filterDelegate
-        Filter {
-            width: loaded.width
-            dataModel: modelData
-            highlight: modelHighlight
-        }
-    }
-    Component {
-        id: equalizerDelegate
-        Equalizer {
-            width: loaded.width
-            dataModel: modelData
-            highlight: modelHighlight
-        }
-    }
-    Component {
-        id: windowingDelegate
-        Windowing {
-            width: loaded.width
-            dataModel: modelData
-            highlight: modelHighlight
-        }
-    }
-    Component {
-        id: groupDelegate
-        Group {
-            width: loaded.width
-            dataModel: modelData
-            highlight: modelHighlight
-        }
-    }
-
-    Component {
-        id: remoteItemDelegate
-        RemoteItem {
-            width: loaded.width
-            dataModel: modelData
-            highlight: modelHighlight
-        }
-    }
-
     spacing: 0
     reuseItems: false
     model: SourceModel {
         id: sourceModel
         unrollGroups: false
-        list: sources
+        list: sideList.sources
     }
     clip: true
     delegate: Component {
-        id: delegateComponent
-
-        MouseArea {
+        TraceDragArea {
             id: dragArea
+            required property int index
+            required property string name
+
             objectName: source ? "analysisTrace-" + String(source.uuid).replace(/[{}]/g, "") : ""
             property bool held: false
             property int swipeStart: 0
-            property var source: model.source
-            readonly property bool protectedTrace: sideList.metadataRevision >= 0 && sources &&
-                                                       source && sources.traceProtected(source.uuid)
-            readonly property bool favoriteTrace: sideList.metadataRevision >= 0 && sources &&
-                                                      source && sources.traceFavorite(source.uuid)
+            readonly property bool protectedTrace: sideList.metadataRevision >= 0 && sideList.sources &&
+                                                       source && sideList.sources.traceProtected(source.uuid)
+            readonly property bool favoriteTrace: sideList.metadataRevision >= 0 && sideList.sources &&
+                                                      source && sideList.sources.traceFavorite(source.uuid)
 
             function removeSource() {
-                if (!source || !sources.canRemoveTrace(source.uuid)) {
+                if (!source || !sideList.sources.canRemoveTrace(source.uuid)) {
                     Notifier.showError(qsTr("This trace or a trace in its group is protected."));
                     return;
                 }
                 if (sideList.propertiesBar.currentObject === source)
                     sideList.propertiesBar.reset();
-                sources.removeItem(source.uuid);
+                sideList.sources.removeItem(source.uuid);
             }
 
             acceptedButtons: Qt.LeftButton | Qt.RightButton
 
             anchors {
-                left: parent ? parent.left : delegateComponent.left
-                right: parent ? parent.right : delegateComponent.right
+                left: parent ? parent.left : undefined
+                right: parent ? parent.right : undefined
             }
 
             height: content.height
@@ -204,10 +139,11 @@ ListView {
                 //onClick open properties
                 if (
                         loaded.status == Loader.Ready &&
-                        loaded.item.dataModel &&
-                        loaded.item.propertiesComponent
+                        loaded.traceItem &&
+                        loaded.traceItem.dataModel &&
+                        loaded.traceItem.propertiesComponent
                    ) {
-                    sideList.propertiesBar.open(loaded.item.dataModel, loaded.item.propertiesComponent);
+                    sideList.propertiesBar.open(loaded.traceItem.dataModel, loaded.traceItem.propertiesComponent);
                 }
                 //release drag
                 if (dragArea.held) {
@@ -228,11 +164,11 @@ ListView {
                 }
             }
             onClicked: function (e) {
-                if (sideList.currentIndex !== index && e.button === Qt.LeftButton) {
-                    sideList.currentIndex = index;
+                if (sideList.currentIndex !== dragArea.index && e.button === Qt.LeftButton) {
+                    sideList.currentIndex = dragArea.index;
                     sideList.forceActiveFocus();
                 }
-                if (sideList.currentIndex === index && e.button === Qt.RightButton) {
+                if (sideList.currentIndex === dragArea.index && e.button === Qt.RightButton) {
                     sideList.currentIndex = -1
                 }
             }
@@ -243,9 +179,9 @@ ListView {
             onDoubleClicked: {
                 if (
                     (
-                        model.name === "Group"       ||
-                        model.name === "RemoteGroup" ||
-                        model.name === "Equalizer"
+                        dragArea.name === "Group"       ||
+                        dragArea.name === "RemoteGroup" ||
+                        dragArea.name === "Equalizer"
                     ) &&
                     source.data
                 ) {
@@ -276,9 +212,82 @@ ListView {
                     anchors.leftMargin: sideList.selectionMode ? 30 : 0
                     anchors.right: parent.right
                     property var modelData: dragArea.source
-                    property bool modelHighlight: index == sideList.currentIndex
+                    property bool modelHighlight: dragArea.index == sideList.currentIndex
+                    readonly property Source traceItem: item as Source
+                    Component {
+                        id: measurementDelegate
+                        Measurement {
+                            width: loaded.width
+                            dataModel: loaded.modelData
+                            highlight: loaded.modelHighlight
+                        }
+                    }
+                    Component {
+                        id: storedDelegate
+                        Stored {
+                            width: loaded.width
+                            dataModel: loaded.modelData
+                            highlight: loaded.modelHighlight
+                        }
+                    }
+                    Component {
+                        id: unionDelegate
+                        Union {
+                            width: loaded.width
+                            dataModel: loaded.modelData
+                            highlight: loaded.modelHighlight
+                        }
+                    }
+                    Component {
+                        id: standardLineDelegate
+                        StandardLine {
+                            width: loaded.width
+                            dataModel: loaded.modelData
+                            highlight: loaded.modelHighlight
+                        }
+                    }
+                    Component {
+                        id: filterDelegate
+                        Filter {
+                            width: loaded.width
+                            dataModel: loaded.modelData
+                            highlight: loaded.modelHighlight
+                        }
+                    }
+                    Component {
+                        id: equalizerDelegate
+                        Equalizer {
+                            width: loaded.width
+                            dataModel: loaded.modelData
+                            highlight: loaded.modelHighlight
+                        }
+                    }
+                    Component {
+                        id: windowingDelegate
+                        Windowing {
+                            width: loaded.width
+                            dataModel: loaded.modelData
+                            highlight: loaded.modelHighlight
+                        }
+                    }
+                    Component {
+                        id: groupDelegate
+                        Group {
+                            width: loaded.width
+                            dataModel: loaded.modelData
+                            highlight: loaded.modelHighlight
+                        }
+                    }
+                    Component {
+                        id: remoteItemDelegate
+                        RemoteItem {
+                            width: loaded.width
+                            dataModel: loaded.modelData
+                            highlight: loaded.modelHighlight
+                        }
+                    }
                     sourceComponent: {
-                            switch(model.name) {
+                            switch(dragArea.name) {
                                 case "Measurement": return measurementDelegate;
                                 case "Stored": return storedDelegate;
                                 case "Union": return unionDelegate;
@@ -293,7 +302,7 @@ ListView {
                                 case "RemoteStored":
                                 case "RemoteMeasurement":
                                     return remoteItemDelegate;
-                                default: console.log("unknow model " + model.name);return ;
+                                default: console.log("unknow model " + dragArea.name);return ;
                             }
                         }
                 }
@@ -346,7 +355,7 @@ ListView {
                     visible: !sideList.selectionMode &&
                              (dragArea.source && dragArea.source.data ? dragArea.source.data.cloneable : false)
                     onClicked: {
-                        sources.cloneItem(dragArea.source);
+                        sideList.sources.cloneItem(dragArea.source);
                     }
                     background: Rectangle {
                         radius: 4
@@ -387,7 +396,7 @@ ListView {
                     visible: !sideList.selectionMode
                     enabled: !dragArea.protectedTrace
                     onClicked: {
-                        if (!sources.canRemoveTrace(dragArea.source.uuid)) {
+                        if (!sideList.sources.canRemoveTrace(dragArea.source.uuid)) {
                             Notifier.showError(qsTr("This trace or a trace in its group is protected."));
                             return;
                         }
@@ -456,18 +465,28 @@ ListView {
 
             DropArea {
                 anchors { fill: parent; margins: 0 }
-                onEntered: {
+                onEntered: function(event) {
+                    const dragged = event.source as TraceDragArea;
+                    if (!dragged) {
+                        event.accepted = false;
+                        return;
+                    }
                     if (dragArea.source.objectName === "Group") {
                         return;
                     }
-                    sources.move(
-                            drag.source.DelegateModel.itemsIndex,
+                    sideList.sources.move(
+                            dragged.DelegateModel.itemsIndex,
                                dragArea.DelegateModel.itemsIndex)
                 }
-                onDropped: {
+                onDropped: function(event) {
+                    const dragged = event.source as TraceDragArea;
+                    if (!dragged) {
+                        event.accepted = false;
+                        return;
+                    }
                     if (dragArea.source.objectName === "Group") {
-                        if (!sources.moveToGroup(drag.source.source.uuid, dragArea.source.uuid))
-                            Notifier.showError(sources.traceError);
+                        if (!sideList.sources.moveToGroup(dragged.source.uuid, dragArea.source.uuid))
+                            Notifier.showError(sideList.sources.traceError);
                     }
                 }
             }
@@ -479,13 +498,16 @@ ListView {
     }
 
     ScrollIndicator.vertical: ScrollIndicator {}
-    onCurrentIndexChanged: sources.selectedIndex = currentIndex
+    onCurrentIndexChanged: {
+        if (sideList.sources)
+            sideList.sources.selectedIndex = currentIndex;
+    }
     currentIndex: -1
     highlight: Rectangle {
         z: 2
-        border.color: sources.highlightColor
+        border.color: sideList.sources ? sideList.sources.highlightColor : "transparent"
         border.width: 0.5
-        visible: sources.selectedIndex >= 0 ? true : false
+        visible: sideList.sources && sideList.sources.selectedIndex >= 0
         color: "transparent"
     }
 
@@ -495,9 +517,9 @@ ListView {
     }
 
     Connections {
-        target: sources ? sources : fakeTraget
+        target: sideList.sources ? sideList.sources : fakeTraget
         function onSelectedChanged() {
-            sideList.currentIndex = sources.selectedIndex;
+            sideList.currentIndex = sideList.sources.selectedIndex;
         }
     }
 

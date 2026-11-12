@@ -15,16 +15,18 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 import OpenForkMeasure
 import OpenForkMeasure.Elements
 import OpenForkMeasure.Design as Design
 
 Item {
+    id: unionProperties
     property var dataObject
     property var dataObjectData : dataObject.data
 
@@ -43,11 +45,11 @@ Item {
 
             DropDown {
                 model: ["Summation", "Subtract", "Average", "Min", "Max", "Diff", "Apply"]
-                currentIndex: dataObjectData.operation
+                currentIndex: unionProperties.dataObjectData.operation
                 onCurrentIndexChanged: {
-                    dataObjectData.operation = currentIndex;
-                    if (dataObjectData.operation === UnionSource.Apply) {
-                        dataObjectData.type = UnionSource.Vector;
+                    unionProperties.dataObjectData.operation = currentIndex;
+                    if (unionProperties.dataObjectData.operation === UnionSource.Apply) {
+                        unionProperties.dataObjectData.type = UnionSource.Vector;
                     }
                 }
                 implicitWidth: 150
@@ -58,25 +60,25 @@ Item {
 
             DropDown {
                 model: ["Vector", "Polar", "dB", "Power"]
-                currentIndex: dataObjectData.type
-                onCurrentIndexChanged: dataObjectData.type = currentIndex;
-                enabled: dataObjectData.operation !== UnionSource.Apply
+                currentIndex: unionProperties.dataObjectData.type
+                onCurrentIndexChanged: unionProperties.dataObjectData.type = currentIndex;
+                enabled: unionProperties.dataObjectData.operation !== UnionSource.Apply
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Complex numbers behaviour")
             }
 
             DropDown {
-                id: count
+                id: countSelect
                 model: {
                     const counts = [];
-                    for (let i = 2; i <= Math.max(10, dataObjectData.count); ++i)
+                    for (let i = 2; i <= Math.max(10, unionProperties.dataObjectData.count); ++i)
                         counts.push(i);
                     return counts;
                 }
-                currentIndex: dataObjectData.count - 2
-                onActivated: dataObjectData.count = currentValue
-                displayText: dataObjectData.count
+                currentIndex: unionProperties.dataObjectData.count - 2
+                onActivated: unionProperties.dataObjectData.count = currentValue
+                displayText: unionProperties.dataObjectData.count
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("count")
@@ -93,28 +95,28 @@ Item {
                 Layout.margins: 0
 
                 onColorChanged: {
-                    dataObjectData.color = color
+                    unionProperties.dataObjectData.color = color
                 }
 
                 Component.onCompleted: {
-                    color = dataObjectData.color
+                    color = unionProperties.dataObjectData.color
                 }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("series color")
             }
 
             NameField {
-                target: dataObject
+                target: unionProperties.dataObject
                 implicitWidth: 120
                 Layout.alignment: Qt.AlignVCenter
-                onTextEdited: dataObjectData.autoName = false;
+                onTextEdited: unionProperties.dataObjectData.autoName = false;
             }
 
             Design.Button {
                 implicitHeight: 44
                 text: qsTr("Store");
                 onClicked: {
-                    if (!Sources.storeInOrigin(dataObject))
+                    if (!Sources.storeInOrigin(unionProperties.dataObject))
                         Notifier.showError(Sources.traceError);
                 }
                 ToolTip.visible: hovered
@@ -125,24 +127,27 @@ Item {
         ResponsiveFlow {
 
             Repeater {
-                model: count.currentValue
+                model: countSelect.currentValue
 
                 DropDown {
+                    id: sourceSelect
+                    required property int index
+
                     model: SourceModel {
                         id: sourceModel
-                        addNone: (modelData > 1 ? true : false)
-                        filter: dataObjectData.uuid
+                        addNone: sourceSelect.index > 1
+                        filter: unionProperties.dataObjectData.uuid
                         unrollGroups: true
                         noneTitle: "None"
                         list: Sources
                     }
-                    currentIndex: { model.indexOf(dataObjectData.getSourceId(index)) }
+                    currentIndex: sourceModel.indexOf(unionProperties.dataObjectData.getSourceId(index))
                     property int prevIndex: currentIndex
                     textRole: "title"
                     valueRole: "source"
                     Layout.fillWidth: true
                     onCurrentIndexChanged: {
-                        if (!dataObjectData.setSource(index, model.getShared(currentIndex))) {
+                        if (!unionProperties.dataObjectData.setSource(sourceSelect.index, sourceModel.getShared(currentIndex))) {
                             currentIndex = prevIndex;
                             return;
                         }

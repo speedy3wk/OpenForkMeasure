@@ -15,16 +15,18 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 import OpenForkMeasure
 import OpenForkMeasure.Elements
 import OpenForkMeasure.Design as Design
 
 Item {
+    id: windowingProperties
     property var dataObject
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 5))
@@ -44,11 +46,11 @@ Item {
 
                 DropDown {
                     model: ["Time", "Frequency"]
-                    currentIndex: dataObjectData.domain
+                    currentIndex: windowingProperties.dataObjectData.domain
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Take data from")
-                    onCurrentIndexChanged: dataObjectData.domain = currentIndex;
-                    implicitWidth: elementWidth
+                    onCurrentIndexChanged: windowingProperties.dataObjectData.domain = currentIndex;
+                    implicitWidth: windowingProperties.elementWidth
                 }
 
                 FloatSpinBox {
@@ -56,22 +58,22 @@ Item {
                     from: 0.1
                     to: 10000
                     units: "ms"
-                    value: dataObjectData.wide
+                    value: windowingProperties.dataObjectData.wide
                     property bool completed: false
-                    onValueChanged: {if (completed) { dataObjectData.wide = value; } }
+                    onValueChanged: {if (completed) { windowingProperties.dataObjectData.wide = value; } }
                     tooltiptext: qsTr("Wide of Tukey window, ms")
                     Layout.alignment: Qt.AlignVCenter
-                    implicitWidth: elementWidth
-                    visible: dataObjectData.domain === 0
+                    implicitWidth: windowingProperties.elementWidth
+                    visible: windowingProperties.dataObjectData.domain === 0
                     Connections {
-                        target: dataObjectData
+                        target: windowingProperties.dataObjectData
                         function onWideChanged() {
-                            wideSpinBox.value = dataObjectData.wide;
+                            wideSpinBox.value = windowingProperties.dataObjectData.wide;
                         }
                     }
                     Component.onCompleted: {
                         completed = true;
-                        wideSpinBox.value = dataObjectData.wide;
+                        wideSpinBox.value = windowingProperties.dataObjectData.wide;
                     }
                 }
 
@@ -80,42 +82,42 @@ Item {
                     from: -2000
                     to: 2000
                     units: "ms"
-                    value: dataObjectData.offset
-                    onValueChanged: dataObjectData.offset = value
+                    value: windowingProperties.dataObjectData.offset
+                    onValueChanged: windowingProperties.dataObjectData.offset = value
                     tooltiptext: qsTr("offset zero point, ms")
                     Layout.alignment: Qt.AlignVCenter
-                    implicitWidth: elementWidth
-                    visible: dataObjectData.domain === 0
+                    implicitWidth: windowingProperties.elementWidth
+                    visible: windowingProperties.dataObjectData.domain === 0
                 }
 
                 FloatSpinBox {
-                    value: dataObjectData.minFrequency
+                    value: windowingProperties.dataObjectData.minFrequency
                     from: 0
                     to: 96000
                     decimals: 1
                     step: 1
                     units: "Hz"
-                    onValueChanged: dataObjectData.minFrequency = value
+                    onValueChanged: windowingProperties.dataObjectData.minFrequency = value
 
                     tooltiptext: qsTr("min frequency")
-                    implicitWidth: elementWidth
+                    implicitWidth: windowingProperties.elementWidth
 
-                    visible: dataObjectData.domain === 1
+                    visible: windowingProperties.dataObjectData.domain === 1
                 }
 
                 FloatSpinBox {
-                    value: dataObjectData.maxFrequency
+                    value: windowingProperties.dataObjectData.maxFrequency
                     from: 0
                     to: 96000
                     decimals: 1
                     step: 1
                     units: "Hz"
-                    onValueChanged: dataObjectData.maxFrequency = value
+                    onValueChanged: windowingProperties.dataObjectData.maxFrequency = value
 
                     tooltiptext: qsTr("max frequency")
-                    implicitWidth: elementWidth
+                    implicitWidth: windowingProperties.elementWidth
 
-                    visible: dataObjectData.domain === 1
+                    visible: windowingProperties.dataObjectData.domain === 1
                 }
 
                 Item {
@@ -128,16 +130,16 @@ Item {
                     Layout.margins: 5
 
                     onColorChanged: {
-                        dataObjectData.color = color
+                        windowingProperties.dataObjectData.color = color
                     }
                     Component.onCompleted: {
-                        colorPicker.color = dataObjectData.color
+                        colorPicker.color = windowingProperties.dataObjectData.color
                     }
                 }
 
                 NameField {
                     implicitWidth: 130
-                    target: dataObject
+                    target: windowingProperties.dataObject
                     Layout.alignment: Qt.AlignVCenter
                 }
             }
@@ -148,19 +150,19 @@ Item {
                     model: SourceModel {
                         id: sourceModel
                         addNone: false
-                        filter: dataObjectData.uuid
+                        filter: windowingProperties.dataObjectData.uuid
                         noneTitle: "None"
                         unrollGroups: true
                         list: Sources
                     }
                     currentIndex: {
-                        model.indexOf(dataObjectData.sourceId)
+                        model.indexOf(windowingProperties.dataObjectData.sourceId)
                     }
                     textRole: "title"
                     valueRole: "source"
-                    implicitWidth: elementWidth
+                    implicitWidth: windowingProperties.elementWidth
                     onCurrentIndexChanged: {
-                        dataObjectData.source = model.getShared(currentIndex);
+                        windowingProperties.dataObjectData.source = model.getShared(currentIndex);
                     }
                 }
 
@@ -177,12 +179,15 @@ Item {
                         { text: "FFT 15", enabled: true },
                         { text: "FFT 16", enabled: true },
 
-                        { text: "LTW 1", enabled: dataObjectData.domain === 0 },
-                        { text: "LTW 2", enabled: dataObjectData.domain === 0 },
-                        { text: "LTW 3", enabled: dataObjectData.domain === 0 },
+                        { text: "LTW 1", enabled: windowingProperties.dataObjectData.domain === 0 },
+                        { text: "LTW 2", enabled: windowingProperties.dataObjectData.domain === 0 },
+                        { text: "LTW 3", enabled: windowingProperties.dataObjectData.domain === 0 },
                     ]
                     textRole: "text"
                     delegate: ColoredMenuItem {
+                        required property var modelData
+                        required property int index
+
                         width: ListView.view.width
                         text: modelData[modeSelect.textRole]
                         enabled: modelData["enabled"]
@@ -191,20 +196,20 @@ Item {
                         hoverEnabled: modeSelect.hoverEnabled
                     }
 
-                    currentIndex: dataObjectData.mode
-                    onCurrentIndexChanged: dataObjectData.mode = currentIndex;
-                    implicitWidth: elementWidth
+                    currentIndex: windowingProperties.dataObjectData.mode
+                    onCurrentIndexChanged: windowingProperties.dataObjectData.mode = currentIndex;
+                    implicitWidth: windowingProperties.elementWidth
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
                 }
 
                 DropDown {
                     id: windowSelect
-                    model: dataObjectData.windows
-                    currentIndex: dataObjectData.window
-                    onCurrentIndexChanged: dataObjectData.window = currentIndex
-                    visible: dataObjectData.domain === 0
-                    implicitWidth: elementWidth
+                    model: windowingProperties.dataObjectData.windows
+                    currentIndex: windowingProperties.dataObjectData.window
+                    onCurrentIndexChanged: windowingProperties.dataObjectData.window = currentIndex
+                    visible: windowingProperties.dataObjectData.domain === 0
+                    implicitWidth: windowingProperties.elementWidth
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("window function")
                 }
@@ -217,7 +222,7 @@ Item {
                     implicitHeight: 44
                     text: qsTr("Store");
                     onClicked: {
-                        if (!Sources.storeInOrigin(dataObject))
+                        if (!Sources.storeInOrigin(windowingProperties.dataObject))
                             Notifier.showError(Sources.traceError);
                     }
                     ToolTip.visible: hovered

@@ -137,4 +137,10 @@ protected:
 
 } // namespace meta
 
+namespace QmlMeasurementOptions {
+Q_NAMESPACE
+QML_FOREIGN_NAMESPACE(Meta::Measurement)
+QML_NAMED_ELEMENT(MeasurementOptions)
+}
+
 #endif // META_MEASUREMENT_H

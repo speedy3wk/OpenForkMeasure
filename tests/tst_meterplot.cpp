@@ -11,7 +11,9 @@
 #include <QFontDatabase>
 #include <QFileInfo>
 #include <QStandardPaths>
+#include <QStyleHints>
 #include <QSurfaceFormat>
+#include <QTemporaryDir>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -71,6 +73,16 @@ static void provideTestAppearance(bool darkMode)
     static auto *appearance = new Appearance(settings);
     appearance->setDarkMode(darkMode);
     qmlservices::provide(appearance);
+}
+
+static QQuickItem *findVisualItem(QQuickItem *item, const QString &name)
+{
+    if (item->objectName() == name)
+        return item;
+    for (auto *child : item->childItems())
+        if (auto *found = findVisualItem(child, name))
+            return found;
+    return nullptr;
 }
 
 class MeterSource : public Abstract::Source
@@ -487,9 +499,29 @@ private slots:
         QVERIFY2(object, qPrintable(component.errorString()));
         auto *panel = qobject_cast<QQuickItem *>(object.get());
         QVERIFY(panel);
+        auto *inputDevices = panel->findChild<audio::DeviceModel *>();
+        QVERIFY(inputDevices);
+        QCOMPARE(inputDevices->scope(), audio::DeviceModel::InputOnly);
         panel->setParentItem(window.contentItem());
         panel->setSize(QSizeF(760, 600));
         window.show();
+        auto *averageCount = panel->findChild<QQuickItem *>("measurementAverageCount");
+        auto *lowPass = panel->findChild<QQuickItem *>("measurementLowPassFrequency");
+        auto *averageOff = panel->findChild<QQuickItem *>("measurementAverageOffPlaceholder");
+        auto *transformMode = panel->findChild<QObject *>("measurementTransformMode");
+        QVERIFY(averageCount && lowPass && averageOff && transformMode);
+        source->setAverageType(Meta::Measurement::FIFO);
+        QTRY_VERIFY(averageCount->isVisible());
+        QVERIFY(!lowPass->isVisible() && !averageOff->isVisible());
+        source->setAverageType(Meta::Measurement::LPF);
+        QTRY_VERIFY(lowPass->isVisible());
+        QVERIFY(!averageCount->isVisible() && !averageOff->isVisible());
+        source->setAverageType(Meta::Measurement::Off);
+        QTRY_VERIFY(averageOff->isVisible());
+        QVERIFY(!averageCount->isVisible() && !lowPass->isVisible());
+        source->setMode(Meta::Measurement::LFT);
+        QTRY_COMPARE(transformMode->property("displayText").toString(), QString("LTW"));
+        source->setMode(Meta::Measurement::FFT10);
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         for (const int width : {400, 760}) {
             window.resize(width, 600);
@@ -1225,6 +1257,9 @@ private slots:
         QVERIFY2(object, qPrintable(component.errorString()));
         auto *panel = qobject_cast<QQuickItem *>(object.get());
         QVERIFY(panel);
+        auto *outputDevices = panel->findChild<audio::DeviceModel *>();
+        QVERIFY(outputDevices);
+        QCOMPARE(outputDevices->scope(), audio::DeviceModel::OutputOnly);
         panel->setParentItem(window.contentItem());
         panel->setSize(QSizeF(900, 600));
         window.show();
@@ -2876,6 +2911,109 @@ private slots:
         return error;
     }
 
+    void sourceAndGeneratorSelectorsShowAndUpdateSelections()
+    {
+        SourceList list(nullptr, false);
+        auto first = std::make_shared<Stored>();
+        first->setName("First trace");
+        list.appendItem(Shared::Source(first));
+        const auto group = std::dynamic_pointer_cast<Source::Group>(list.addGroup());
+        QVERIFY(group);
+        auto second = std::make_shared<Stored>();
+        second->setName("Nested trace");
+        group->sourceList()->appendItem(Shared::Source(second));
+
+        Chart::VariableChart chart;
+        chart.setSources(&list);
+        chart.plot()->setSelected({first->uuid()});
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQuickWindow window;
+        QSignalSpy frames(&window, &QQuickWindow::frameSwapped);
+        window.resize(500, 300);
+        QQmlComponent sourceComponent(&engine, "OpenForkMeasure.Elements", "Select");
+        QTRY_VERIFY(!sourceComponent.isLoading());
+        std::unique_ptr<QObject> sourceObject(sourceComponent.createWithInitialProperties({
+            {"sources", QVariant::fromValue(&list)},
+            {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart.plot()))}
+        }));
+        QVERIFY2(sourceObject, qPrintable(sourceComponent.errorString()));
+        auto *sourceSelector = qobject_cast<QQuickItem *>(sourceObject.get());
+        QVERIFY(sourceSelector);
+        sourceSelector->setParentItem(window.contentItem());
+        window.show();
+        QTRY_VERIFY(window.isExposed());
+        QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("First trace"));
+
+        auto *sourcePopup = sourceSelector->property("popup").value<QObject *>();
+        QVERIFY(sourcePopup && QMetaObject::invokeMethod(sourcePopup, "open"));
+        QTRY_VERIFY(sourcePopup->property("opened").toBool());
+        auto framesBeforePopup = frames.count();
+        window.requestUpdate();
+        QTRY_VERIFY(frames.count() > framesBeforePopup);
+        auto *sourceOptions = sourcePopup->property("contentItem").value<QObject *>();
+        QVERIFY(sourceOptions);
+        QQuickItem *option = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(sourceOptions, "itemAtIndex",
+                                             Q_RETURN_ARG(QQuickItem *, option), Q_ARG(int, 3)) && option);
+        QCOMPARE(option->property("text").toString(), QString("Nested trace"));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
+        QTRY_COMPARE_WITH_TIMEOUT(chart.plot()->selected().size(), 2, 2000);
+        QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("All"));
+        QTRY_VERIFY(QMetaObject::invokeMethod(sourceOptions, "itemAtIndex",
+                                             Q_RETURN_ARG(QQuickItem *, option), Q_ARG(int, 2)) && option);
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
+        QTRY_COMPARE(chart.plot()->selected(), QList<QUuid>{second->uuid()});
+        QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("Nested trace"));
+        QVERIFY(QMetaObject::invokeMethod(sourcePopup, "close"));
+
+        auto &generator = autoShotGenerator();
+        const auto originalChannels = generator.channels();
+        auto restoreChannels = qScopeGuard([&] { generator.setChannels(originalChannels); });
+        generator.setChannels(QSet<int>{});
+        QTRY_VERIFY(generator.channels().isEmpty());
+        QQmlComponent channelComponent(&engine, "OpenForkMeasure.Elements", "GeneratorChannelSelect");
+        QTRY_VERIFY(!channelComponent.isLoading());
+        std::unique_ptr<QObject> channelObject(channelComponent.createWithInitialProperties({
+            {"list", QStringList{"Left", "Right"}},
+            {"dataObject", QVariant::fromValue(static_cast<QObject *>(&generator))}
+        }));
+        QVERIFY2(channelObject, qPrintable(channelComponent.errorString()));
+        auto *channelSelector = qobject_cast<QQuickItem *>(channelObject.get());
+        QVERIFY(channelSelector);
+        channelSelector->setParentItem(window.contentItem());
+        channelSelector->setY(80);
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("None"));
+        auto *channelPopup = channelSelector->property("popup").value<QObject *>();
+        QVERIFY(channelPopup && QMetaObject::invokeMethod(channelPopup, "open"));
+        QTRY_VERIFY(channelPopup->property("opened").toBool());
+        framesBeforePopup = frames.count();
+        window.requestUpdate();
+        QTRY_VERIFY(frames.count() > framesBeforePopup);
+        auto *channelOptions = channelPopup->property("contentItem").value<QObject *>();
+        QVERIFY(channelOptions);
+        QTRY_VERIFY(QMetaObject::invokeMethod(channelOptions, "itemAtIndex",
+                                             Q_RETURN_ARG(QQuickItem *, option), Q_ARG(int, 2)) && option);
+        QCOMPARE(option->property("text").toString(), QString("Left"));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
+        QTRY_COMPARE(generator.channels(), QSet<int>{0});
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("Left"));
+        QTRY_VERIFY(QMetaObject::invokeMethod(channelOptions, "itemAtIndex",
+                                             Q_RETURN_ARG(QQuickItem *, option), Q_ARG(int, 3)) && option);
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
+        QTRY_COMPARE(generator.channels(), (QSet<int>{0, 1}));
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("All"));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void plotPropertyPanelsFitWithoutWarnings_data()
     {
         QTest::addColumn<QString>("type");
@@ -2927,6 +3065,31 @@ private slots:
                     QString("plot-%1-%2.png").arg(panel).arg(width))));
             const auto error = panelOverflow(item, width, 156);
             QVERIFY2(error.isEmpty(), qPrintable(error));
+        }
+        if (type == "Group Delay" || type == "Phase Delay") {
+            auto *yMin = item->findChild<QQuickItem *>("delayYMin");
+            auto *yMax = item->findChild<QQuickItem *>("delayYMax");
+            QVERIFY(yMin && yMax);
+            const auto scale = chart.plot()->property("yScale").toDouble();
+            QCOMPARE(yMin->property("valueScale").toDouble(), scale);
+            QCOMPARE(yMax->property("valueScale").toDouble(), scale);
+            QCOMPARE(yMin->scale(), 1.0);
+            QCOMPARE(yMax->scale(), 1.0);
+            QQuickItem *spin = nullptr;
+            for (auto *child : yMin->childItems())
+                if (child->inherits("QQuickSpinBox"))
+                    spin = child;
+            QVERIFY(spin);
+            QCOMPARE(spin->property("displayText").toString(), QString("-1ms"));
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                spin->mapToScene(QPointF(spin->width() / 2, spin->height() / 2)).toPoint());
+            QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(&window, Qt::Key_Minus);
+            QTest::keyClick(&window, Qt::Key_5);
+            QTest::keyClick(&window, Qt::Key_Return);
+            QTRY_VERIFY(std::abs(chart.plot()->property("ymin").toDouble() * scale + 5.0) < 0.001);
+            QVERIFY(chart.plot()->setProperty("ymin", -10.0 / scale));
+            QTRY_COMPARE(spin->property("displayText").toString(), QString("-10ms"));
         }
         if (type == "Spectrogram") {
             auto *history = item->findChild<QQuickItem *>("spectrogramHistory");
@@ -3038,6 +3201,50 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void spectrogramExportSavesChart()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQuickWindow window;
+        window.resize(400, 200);
+        QQmlComponent chartComponent(&engine);
+        chartComponent.setData(R"(
+            import OpenForkMeasure
+            VariableChart { type: "Spectrogram"; width: 400; height: 200 }
+        )", {});
+        QVERIFY2(chartComponent.isReady(), qPrintable(chartComponent.errorString()));
+        std::unique_ptr<QObject> chartObject(chartComponent.create());
+        QVERIFY2(chartObject, qPrintable(chartComponent.errorString()));
+        auto *chart = qobject_cast<Chart::VariableChart *>(chartObject.get());
+        QVERIFY(chart && chart->plot());
+        chart->setParentItem(window.contentItem());
+
+        QQmlComponent propertiesComponent(&engine, "OpenForkMeasure.Plot", "SpectrogramProperties");
+        QTRY_VERIFY(!propertiesComponent.isLoading());
+        std::unique_ptr<QObject> properties(propertiesComponent.createWithInitialProperties({
+            {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart->plot()))}
+        }));
+        QVERIFY2(properties, qPrintable(propertiesComponent.errorString()));
+        auto *dialog = properties->findChild<QObject *>("spectrogramExportDialog");
+        QVERIFY(dialog);
+        const auto imagePath = directory.filePath("spectrogram.png");
+        QVERIFY(dialog->setProperty("selectedFile", QUrl::fromLocalFile(imagePath)));
+        QSignalSpy frames(&window, &QQuickWindow::frameSwapped);
+        window.show();
+        window.requestUpdate();
+        QTRY_VERIFY(!frames.isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accepted"));
+        QTRY_VERIFY(QFileInfo::exists(imagePath));
+        QVERIFY(!QImage(imagePath).isNull());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void sourcePropertyPanelsFitWithoutWarnings_data()
     {
         QTest::addColumn<QString>("panel");
@@ -3126,6 +3333,128 @@ private slots:
         target->setColor(QColor("#3467a2"));
         QTRY_COMPARE(checkbox->property("checkedColor").value<QColor>(), QColor("#3467a2"));
         QVERIFY2(warnings.isEmpty(), "Changing the target trace color emitted a QML warning");
+    }
+
+    void targetTracePointDelegatesUpdateTheCorrectPoint()
+    {
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        auto *target = TargetTrace::getInstance();
+        const auto originalPreset = target->preset();
+        const auto originalPoints = target->points();
+        const auto restore = qScopeGuard([&] {
+            target->setPreset(originalPreset);
+            for (std::size_t i = 0; i < originalPoints.size(); ++i) {
+                target->setFrequency(i, originalPoints[i].x());
+                target->setGain(i, originalPoints[i].y());
+            }
+        });
+        target->setPreset(0);
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine, "OpenForkMeasure.App", "TargetTraceProperties");
+        QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *panel = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(panel);
+        QQuickWindow window;
+        window.resize(1000, 250);
+        panel->setParentItem(window.contentItem());
+        panel->setSize(QSizeF(1000, 250));
+        window.show();
+        auto *frequency0 = findVisualItem(panel, "targetTraceFrequency-0");
+        auto *frequency1 = findVisualItem(panel, "targetTraceFrequency-1");
+        auto *gain0 = findVisualItem(panel, "targetTraceGain-0");
+        auto *gain1 = findVisualItem(panel, "targetTraceGain-1");
+        QVERIFY(frequency0 && frequency1 && gain0 && gain1);
+        target->setFrequency(1, 333);
+        QTRY_COMPARE(frequency1->property("value").toDouble(), 333.0);
+        QVERIFY(frequency0->setProperty("value", 125.0));
+        QCOMPARE(target->frequency(0), 125.0);
+        QCOMPARE(target->frequency(1), 333.0);
+        QVERIFY(gain1->setProperty("value", -4.5));
+        QCOMPARE(target->gain(1), -4.5);
+        target->setGain(0, 3.2);
+        QTRY_COMPARE(gain0->property("value").toDouble(), 3.2);
+        QVERIFY2(warnings.isEmpty(), "Editing target-trace points emitted a QML warning");
+    }
+
+    void equalizerPointDelegatesEditTheCorrectFilter()
+    {
+        SourceList list(nullptr, false);
+        const auto source = list.addEqualizer();
+        auto equalizer = std::dynamic_pointer_cast<Source::Equalizer>(source);
+        QVERIFY(equalizer);
+        equalizer->setSize(2);
+        auto first = std::dynamic_pointer_cast<FilterSource>(equalizer->sourceList()->get(0));
+        auto second = std::dynamic_pointer_cast<FilterSource>(equalizer->sourceList()->get(1));
+        QVERIFY(first && second);
+        first->setResponse(1000, 3);
+        second->setResponse(3000, -4);
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        qmlservices::provide(&list);
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent barComponent(&engine, "OpenForkMeasure.Elements", "PropertiesBar");
+        QTRY_VERIFY_WITH_TIMEOUT(!barComponent.isLoading(), 5000);
+        QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
+        std::unique_ptr<QObject> bar(barComponent.create());
+        QVERIFY2(bar, qPrintable(barComponent.errorString()));
+        Chart::VariableChart chart;
+        chart.setSources(&list);
+        chart.setTypeByString("Magnitude");
+        auto *plot = chart.plot();
+        QVERIFY(plot);
+        plot->setSize(QSizeF(800, 400));
+        QQmlComponent component(&engine, "OpenForkMeasure.App", "EQPoints");
+        QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> object(component.createWithInitialProperties({
+            {"dataObject", QVariant::fromValue(source)},
+            {"plot", QVariant::fromValue(static_cast<QObject *>(plot))},
+            {"propertiesBar", QVariant::fromValue(bar.get())}
+        }));
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *overlay = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(overlay);
+        QQuickWindow window;
+        QSignalSpy frames(&window, &QQuickWindow::frameSwapped);
+        window.resize(800, 400);
+        overlay->setParentItem(window.contentItem());
+        overlay->setSize(QSizeF(800, 400));
+        window.show();
+        QTRY_VERIFY(window.isExposed());
+        window.requestUpdate();
+        QTRY_VERIFY(!frames.isEmpty());
+        auto *point0 = findVisualItem(overlay, "equalizerPoint-0");
+        auto *point1 = findVisualItem(overlay, "equalizerPoint-1");
+        QVERIFY(point0 && point1);
+        QTRY_VERIFY(std::abs(point0->x() + point0->width() / 2 - plot->v2x(1000)) < 0.1);
+        first->setResponse(2000, 5);
+        QTRY_VERIFY(std::abs(point0->x() + point0->width() / 2 - plot->v2x(2000)) < 0.1);
+        QTRY_VERIFY(std::abs(point0->y() + point0->height() / 2 - plot->v2y(5)) < 0.1);
+        const auto start = point0->mapToScene(QPointF(point0->width() / 2, point0->height() / 2)).toPoint();
+        const QPoint end(qRound(plot->v2x(4000)), qRound(plot->v2y(-6)));
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(&window, start + QPoint(20, 0), 30);
+        QTest::mouseMove(&window, end, 50);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, end);
+        QTRY_VERIFY(first->cornerFrequency() > 2500);
+        QVERIFY(std::abs(first->cornerFrequency() -
+                         plot->x2v(point0->x() + point0->width() / 2)) < 0.1);
+        QTRY_VERIFY(std::abs(first->gain() + 6) < 0.2);
+        QCOMPARE(bar->property("currentObject").value<Shared::Source>().get(), first.get());
+        first->setQ(1.4f);
+        QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier,
+            point0->mapToScene(QPointF(point0->width() / 2, point0->height() / 2)).toPoint());
+        QTRY_COMPARE(first->gain(), 0.f);
+        QCOMPARE(first->q(), 0.7f);
+        QCOMPARE(second->cornerFrequency(), 3000.f);
+        QCOMPARE(second->gain(), -4.f);
+        QVERIFY2(warnings.isEmpty(), "Editing equalizer points emitted a QML warning");
     }
 
     void removingSourcePreservesDestroyedSignal()
@@ -3744,8 +4073,11 @@ private slots:
 
         auto *propertiesBar = window->property("propertiesBar").value<QObject *>();
         QVERIFY(propertiesBar);
-        const auto propertiesObject = [propertiesBar] {
-            return propertiesBar->property("currentObject").value<QJSValue>();
+        const auto propertiesObject = [propertiesBar, &engine] {
+            const auto value = propertiesBar->property("currentObject");
+            // AOT-compiled object literals may arrive as QVariantMap rather than QJSValue.
+            return value.metaType() == QMetaType::fromType<QJSValue>()
+                ? value.value<QJSValue>() : engine.toScriptValue(value);
         };
         QPointer<Chart::MeterPlot> removedMeter = numeric->data(numeric->index(1, 1), MeterTableModel::MeterRole)
                                                      .value<Chart::MeterPlot *>();
@@ -3870,8 +4202,34 @@ private slots:
         traceSources.removeItem(trace, false);
         const auto group = traceSources.addGroup();
         QVERIFY(group);
+        auto groupData = std::dynamic_pointer_cast<Source::Group>(group);
+        QVERIFY(groupData);
+        const auto movingTrace = Shared::Source(std::make_shared<Stored>());
+        traceSources.appendItem(movingTrace);
         const auto groupId = group.uuid().toString(QUuid::WithoutBraces);
+        const auto movingTraceId = movingTrace.uuid().toString(QUuid::WithoutBraces);
         QQuickItem *groupItem = nullptr;
+        QTRY_VERIFY((groupItem = findVisualItem(traceList, "analysisTrace-" + groupId)) && groupItem->isVisible());
+        QQuickItem *movingItem = nullptr;
+        QTRY_VERIFY((movingItem = findVisualItem(traceList, "analysisTrace-" + movingTraceId)) &&
+                    movingItem->isVisible());
+        const auto dragTrace = [window](QQuickItem *from, QQuickItem *to) {
+            const auto start = from->mapToScene(QPointF(from->width() * 0.4, from->height() / 2)).toPoint();
+            const auto end = to->mapToScene(QPointF(to->width() * 0.4, to->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+            const bool pressed = from->property("pressed").toBool();
+            QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 100);
+            const bool held = from->property("held").toBool();
+            const int threshold = QGuiApplication::styleHints()->startDragDistance() + 1;
+            QTest::mouseMove(window, start + QPoint(0, end.y() < start.y() ? -threshold : threshold), 50);
+            QTest::mouseMove(window, end, 50);
+            QTest::qWait(50);
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
+            return pressed && held;
+        };
+        QVERIFY2(dragTrace(movingItem, groupItem), "Trace drag did not start");
+        QTRY_COMPARE_WITH_TIMEOUT(groupData->sourceList()->count(), 1, 2000);
+        QCOMPARE(traceSources.count(), 1);
         QTRY_VERIFY((groupItem = findVisualItem(traceList, "analysisTrace-" + groupId)) && groupItem->isVisible());
         auto *sourceStack = window->findChild<QObject *>("analysisSourceStack");
         QVERIFY(sourceStack);
@@ -3888,6 +4246,52 @@ private slots:
         auto *sourceStackItem = qobject_cast<QQuickItem *>(sourceStack);
         QVERIFY(sourceStackItem);
         QTRY_VERIFY(std::abs(groupPage->mapToItem(sourceStackItem, QPointF()).x()) < 1);
+        QTRY_VERIFY(!sourceStack->property("busy").toBool());
+        auto *groupTraceList = groupPage->findChild<QQuickItem *>("analysisTraceList");
+        QVERIFY(groupTraceList);
+        const auto nestedGroup = groupData->sourceList()->addGroup();
+        auto nestedGroupData = std::dynamic_pointer_cast<Source::Group>(nestedGroup);
+        QVERIFY(nestedGroupData);
+        const auto nestedId = nestedGroup.uuid().toString(QUuid::WithoutBraces);
+        QQuickItem *nestedItem = nullptr;
+        QTRY_VERIFY((nestedItem = findVisualItem(groupTraceList, "analysisTrace-" + nestedId)) &&
+                    nestedItem->isVisible());
+        QTRY_VERIFY((movingItem = findVisualItem(groupTraceList, "analysisTrace-" + movingTraceId)) &&
+                    movingItem->isVisible());
+        QVERIFY2(dragTrace(movingItem, nestedItem), "Trace drag into nested group did not start");
+        QTRY_COMPARE_WITH_TIMEOUT(nestedGroupData->sourceList()->count(), 1, 2000);
+        QCOMPARE(groupData->sourceList()->count(), 1);
+        QTRY_VERIFY((nestedItem = findVisualItem(groupTraceList, "analysisTrace-" + nestedId)) &&
+                    nestedItem->isVisible());
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier,
+                          nestedItem->mapToScene(QPointF(nestedItem->width() / 2,
+                                                        nestedItem->height() / 2)).toPoint());
+        QTRY_COMPARE(sourceStack->property("depth").toInt(), 3);
+        QTRY_VERIFY(!sourceStack->property("busy").toBool());
+        auto *nestedPage = sourceStack->property("currentItem").value<QQuickItem *>();
+        QVERIFY(nestedPage);
+        auto *nestedHeader = nestedPage->findChild<QQuickItem *>("analysisGroupHeader");
+        auto *nestedTraceList = nestedPage->findChild<QQuickItem *>("analysisTraceList");
+        QVERIFY(nestedHeader && nestedTraceList);
+        QTRY_VERIFY((movingItem = findVisualItem(nestedTraceList, "analysisTrace-" + movingTraceId)) &&
+                    movingItem->isVisible());
+        QVERIFY2(dragTrace(movingItem, nestedHeader), "Trace drag out of nested group did not start");
+        QTRY_COMPARE_WITH_TIMEOUT(nestedGroupData->sourceList()->count(), 0, 2000);
+        QCOMPARE(groupData->sourceList()->count(), 2);
+        QCOMPARE(traceSources.count(), 1);
+        auto *nestedNavigation = nestedHeader->findChild<QObject *>("analysisGroupNavigation");
+        QVERIFY(nestedNavigation);
+        QVERIFY(QMetaObject::invokeMethod(nestedNavigation, "doubleTapped",
+                                         Q_ARG(QEventPoint, QEventPoint()),
+                                         Q_ARG(Qt::MouseButton, Qt::LeftButton)));
+        QTRY_COMPARE(sourceStack->property("depth").toInt(), 2);
+        QTRY_VERIFY(!sourceStack->property("busy").toBool());
+        QTRY_VERIFY((movingItem = findVisualItem(groupTraceList, "analysisTrace-" + movingTraceId)) &&
+                    movingItem->isVisible());
+        QVERIFY2(dragTrace(movingItem, groupHeader), "Trace drag out of group did not start");
+        QTRY_COMPARE_WITH_TIMEOUT(groupData->sourceList()->count(), 1, 2000);
+        QCOMPARE(traceSources.count(), 2);
+        traceSources.removeItem(movingTrace, false);
         auto *groupNavigation = groupHeader->findChild<QObject *>("analysisGroupNavigation");
         QVERIFY(groupNavigation);
         QVERIFY(QMetaObject::invokeMethod(groupNavigation, "doubleTapped",

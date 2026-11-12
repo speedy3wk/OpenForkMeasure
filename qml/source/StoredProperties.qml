@@ -22,7 +22,6 @@ import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import QtQuick.Dialogs
 
-import OpenForkMeasure
 import OpenForkMeasure.Elements
 import OpenForkMeasure.Design as Design
 
@@ -33,11 +32,11 @@ Item {
     property string saveas: "osm"
     readonly property int controlHeight: 44
 
-    ScrollView {
+    Basic.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
 
         ColumnLayout {
             width: propertiesScroll.availableWidth
@@ -51,24 +50,24 @@ Item {
                 FloatSpinBox {
                     id: gainSpinBox
                     width: 160
-                    height: controlHeight
-                    value: dataObjectData.gain
+                    height: storedProperties.controlHeight
+                    value: storedProperties.dataObjectData.gain
                     from: -30
                     to: 30
                     units: "dB"
-                    onValueChanged: dataObjectData.gain = value
+                    onValueChanged: storedProperties.dataObjectData.gain = value
                     tooltiptext: qsTr("adjust gain")
                 }
 
                 FloatSpinBox {
                     id: delaySpinBox
                     width: 160
-                    height: controlHeight
-                    value: dataObjectData.delay
+                    height: storedProperties.controlHeight
+                    value: storedProperties.dataObjectData.delay
                     from: -100
                     to: 100
                     units: "ms"
-                    onValueChanged: dataObjectData.delay = value
+                    onValueChanged: storedProperties.dataObjectData.delay = value
                     tooltiptext: qsTr("adjust delay")
                 }
 
@@ -79,17 +78,17 @@ Item {
                     height: 32
 
                     onColorChanged: {
-                        dataObjectData.color = color
+                        storedProperties.dataObjectData.color = color
                     }
                     Component.onCompleted: {
-                        colorPicker.color = dataObjectData.color
+                        colorPicker.color = storedProperties.dataObjectData.color
                     }
                 }
 
                 NameField {
                     width: 180
-                    height: controlHeight
-                    target: dataObject
+                    height: storedProperties.controlHeight
+                    target: storedProperties.dataObject
                 }
             }
 
@@ -101,10 +100,10 @@ Item {
                 Design.Button {
                     text: "flip"
                     width: 72
-                    height: controlHeight
+                    height: storedProperties.controlHeight
                     checkable: true
-                    checked: dataObjectData.inverse
-                    onCheckedChanged: dataObjectData.inverse = checked
+                    checked: storedProperties.dataObjectData.inverse
+                    onCheckedChanged: storedProperties.dataObjectData.inverse = checked
 
 
                     ToolTip.visible: hovered
@@ -114,10 +113,10 @@ Item {
                 Design.Button {
                     text: "Ø"
                     width: 56
-                    height: controlHeight
+                    height: storedProperties.controlHeight
                     checkable: true
-                    checked: dataObjectData.polarity
-                    onCheckedChanged: dataObjectData.polarity = checked
+                    checked: storedProperties.dataObjectData.polarity
+                    onCheckedChanged: storedProperties.dataObjectData.polarity = checked
 
 
                     ToolTip.visible: hovered
@@ -127,10 +126,10 @@ Item {
                 Design.Button {
                     text: "100%"
                     width: 88
-                    height: controlHeight
+                    height: storedProperties.controlHeight
                     checkable: true
-                    checked: dataObjectData.ignoreCoherence
-                    onCheckedChanged: dataObjectData.ignoreCoherence = checked
+                    checked: storedProperties.dataObjectData.ignoreCoherence
+                    onCheckedChanged: storedProperties.dataObjectData.ignoreCoherence = checked
 
 
                     ToolTip.visible: hovered
@@ -141,7 +140,7 @@ Item {
                     displayText: qsTr("Save data as");
 
                     width: 170
-                    height: controlHeight
+                    height: storedProperties.controlHeight
                     model: [{text: "OpenForkMeasure", format: "osm"}, {text: "cal", format: "cal"},
                             {text: "txt", format: "txt"}, {text: "csv", format: "csv"},
                             {text: "frd", format: "frd"}, {text: "wav", format: "wav"}]
@@ -149,15 +148,15 @@ Item {
                     valueRole: "format"
 
                     onActivated: function() {
-                        saveas = currentValue;
+                        storedProperties.saveas = currentValue;
                         fileDialog.open();
                     }
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("export data")
 
-                    enabled: dataObjectData.objectName === "Stored"
-                    visible: dataObjectData.objectName === "Stored"
+                    enabled: storedProperties.dataObjectData.objectName === "Stored"
+                    visible: storedProperties.dataObjectData.objectName === "Stored"
                 }
             }
 
@@ -172,8 +171,8 @@ Item {
                 leftInset: 0
                 rightInset: 0
                 placeholderText: qsTr("notes")
-                text: dataObjectData.notes;
-                onTextChanged: dataObjectData.notes = text;
+                text: storedProperties.dataObjectData.notes;
+                onTextChanged: storedProperties.dataObjectData.notes = text;
                 font.italic: true
                 wrapMode: TextEdit.WrapAnywhere
                 selectByMouse: true
@@ -197,26 +196,26 @@ Item {
         fileMode: FileDialog.SaveFile
         title: "Please choose a file's name"
         currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
-        defaultSuffix: saveas
+        defaultSuffix: storedProperties.saveas
         onAccepted: {
-            switch (saveas) {
+            switch (storedProperties.saveas) {
                 case "osm":
-                    dataObjectData.save(fileDialog.selectedFile);
+                    storedProperties.dataObjectData.save(fileDialog.selectedFile);
                     break;
                 case "cal":
-                    dataObjectData.saveCal(fileDialog.selectedFile);
+                    storedProperties.dataObjectData.saveCal(fileDialog.selectedFile);
                     break;
                 case "txt":
-                    dataObjectData.saveTXT(fileDialog.selectedFile);
+                    storedProperties.dataObjectData.saveTXT(fileDialog.selectedFile);
                     break;
                 case "csv":
-                    dataObjectData.saveCSV(fileDialog.selectedFile);
+                    storedProperties.dataObjectData.saveCSV(fileDialog.selectedFile);
                     break;
                 case "frd":
-                    dataObjectData.saveFRD(fileDialog.selectedFile);
+                    storedProperties.dataObjectData.saveFRD(fileDialog.selectedFile);
                     break;
                 case "wav":
-                    dataObjectData.saveWAV(fileDialog.selectedFile);
+                    storedProperties.dataObjectData.saveWAV(fileDialog.selectedFile);
                     break;
             }
         }

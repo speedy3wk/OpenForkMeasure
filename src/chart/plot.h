@@ -19,6 +19,7 @@
 #define PLOT_H
 
 #include <QtQuick/QQuickItem>
+#include <QtQml/qqmlregistration.h>
 #include "axis.h"
 #include "abstract/source.h"
 #include "palette.h"
@@ -32,6 +33,7 @@ namespace Chart {
 class Plot : public QQuickItem
 {
     Q_OBJECT
+    QML_ANONYMOUS
     Q_PROPERTY(QList<QUuid> selected READ selected WRITE setSelected NOTIFY selectedChanged)
     Q_PROPERTY(QString xLabel READ xLabel NOTIFY xLabelChanged)
     Q_PROPERTY(QString yLabel READ yLabel NOTIFY yLabelChanged)

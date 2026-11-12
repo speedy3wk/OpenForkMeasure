@@ -42,7 +42,7 @@ Item {
         property int mouseButtonClicked: Qt.NoButton
         anchors.fill: preview
         hoverEnabled: true
-        cursorShape: "PointingHandCursor"
+        cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPressed: {
             if (pressedButtons & Qt.LeftButton) {

@@ -115,7 +115,9 @@ InlineEditor {
         if (remoteHost || !point)
             return null;
         const shared = Sources.getByUUid(point.snapshot.sourceId);
-        const source = shared ? shared.data : null;
+        return levelFromSource(shared ? shared.data : null);
+    }
+    function levelFromSource(source: var): var {
         if (!source || typeof source.liveMeasurement !== "function")
             return null;
         const live = source.liveMeasurement();

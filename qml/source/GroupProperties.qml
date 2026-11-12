@@ -19,10 +19,10 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import OpenForkMeasure
 import OpenForkMeasure.Elements
 
 Item {
+    id: groupProperties
     property var dataObject
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: 200
@@ -44,19 +44,19 @@ Item {
                 Layout.margins: 0
 
                 onColorChanged: {
-                    dataObjectData.color = color
+                    groupProperties.dataObjectData.color = color
                 }
 
                 Component.onCompleted: {
-                    color = dataObjectData.color
+                    color = groupProperties.dataObjectData.color
                 }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("series color")
             }
 
             NameField {
-                target: dataObject
-                Layout.preferredWidth: elementWidth - 30
+                target: groupProperties.dataObject
+                Layout.preferredWidth: groupProperties.elementWidth - 30
                 Layout.minimumWidth: 100
                 Layout.alignment: Qt.AlignVCenter
             }

@@ -25,7 +25,6 @@ ApplicationWindow {
     minimumHeight: 540
     visible: false
     color: Design.Theme.background
-    font.family: Qt.application.font.family
     Material.theme: Design.Theme.dark ? Material.Dark : Material.Light
     Material.background: Design.Theme.background
     Material.foreground: Design.Theme.foreground

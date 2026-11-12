@@ -16,18 +16,16 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
 
-Item {
+Source {
     id: group
 
-    property var dataModel : [];
+    dataModel: []
     property var sharedEqualizer : dataModel.data
-    property bool highlight : false;
-    property Component propertiesComponent: EqualizerProperties {}
+    propertiesComponent: EqualizerProperties {}
 
     width: parent.width
     height: 50
@@ -39,24 +37,24 @@ Item {
             id: checkbox
             Layout.alignment: Qt.AlignVCenter
 
-            checkedColor: (sharedEqualizer ? sharedEqualizer.color : "")
+            checkedColor: (group.sharedEqualizer ? group.sharedEqualizer.color : "")
 
             onCheckStateChanged: {
-                if (sharedEqualizer) {
-                    sharedEqualizer.active = checked
+                if (group.sharedEqualizer) {
+                    group.sharedEqualizer.active = checked
                 }
             }
             Component.onCompleted: {
-                checked = sharedEqualizer ? sharedEqualizer.active : false
+                checked = group.sharedEqualizer ? group.sharedEqualizer.active : false
             }
 
             Connections {
-                target: sharedEqualizer
+                target: group.sharedEqualizer
                 function onColorChanged() {
-                    checkbox.data.checkedColor = sharedEqualizer.color;
+                    checkbox.checkedColor = group.sharedEqualizer.color;
                 }
                 function onActiveChanged() {
-                    checkbox.checked = sharedEqualizer ? sharedEqualizer.active : false;
+                    checkbox.checked = group.sharedEqualizer ? group.sharedEqualizer.active : false;
                 }
             }
         }
@@ -68,8 +66,8 @@ Item {
 
                 Design.Label {
                     Layout.fillWidth: true
-                    font.bold: highlight
-                    text:  (sharedEqualizer ? sharedEqualizer.name : "")
+                    font.bold: group.highlight
+                    text:  (group.sharedEqualizer ? group.sharedEqualizer.name : "")
                 }
             }
         }

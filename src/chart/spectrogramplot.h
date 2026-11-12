@@ -24,6 +24,8 @@ namespace Chart {
 class SpectrogramPlot : public FrequencyBasedPlot
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(SpectrogramPlot)
+    QML_UNCREATABLE("Spectrogram plots are created by VariableChart")
     Q_PROPERTY(int min READ min WRITE setMin NOTIFY minChanged)
     Q_PROPERTY(int mid READ mid WRITE setMid NOTIFY midChanged)
     Q_PROPERTY(int max READ max WRITE setMax NOTIFY maxChanged)

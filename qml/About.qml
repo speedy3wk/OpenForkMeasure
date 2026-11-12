@@ -81,7 +81,7 @@ Popup {
                 Layout.fillHeight: false
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                onLinkActivated: Qt.openUrlExternally(link)
+                onLinkActivated: function(link) { Qt.openUrlExternally(link); }
             }
 
             Label {
