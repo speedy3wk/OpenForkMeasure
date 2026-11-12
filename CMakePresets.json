@@ -1,0 +1,134 @@
+{
+  "version": 4,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "macos",
+      "displayName": "macOS (Metal)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "OPENFORKMEASURE_BUILD_TESTS": "ON",
+        "OPENFORKMEASURE_GRAPHICS_BACKEND": "METAL",
+        "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}"
+      }
+    },
+    {
+      "name": "macos-opengl",
+      "displayName": "macOS (OpenGL)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-opengl",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "OPENFORKMEASURE_BUILD_TESTS": "ON",
+        "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
+        "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}"
+      }
+    },
+    {
+      "name": "macos-deploy",
+      "displayName": "macOS deploy package",
+      "inherits": "macos",
+      "binaryDir": "${sourceDir}/build-deploy",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "linux",
+      "displayName": "Linux",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "OPENFORKMEASURE_BUILD_TESTS": "ON",
+        "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
+        "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}"
+      }
+    },
+    {
+      "name": "windows",
+      "displayName": "Windows (Visual Studio 2022)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build-windows",
+      "cacheVariables": {
+        "OPENFORKMEASURE_BUILD_TESTS": "ON",
+        "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
+        "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}"
+      }
+    },
+    {
+      "name": "ios",
+      "displayName": "iOS (Metal, unsigned)",
+      "generator": "Xcode",
+      "binaryDir": "$env{OFM_IOS_BUILD}",
+      "toolchainFile": "$env{OFM_QT_IOS_ROOT}/lib/cmake/Qt6/qt.toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "18.0",
+        "CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED": "NO",
+        "OPENFORKMEASURE_BUILD_TESTS": "OFF",
+        "OPENFORKMEASURE_GRAPHICS_BACKEND": "METAL",
+        "OPENSSL_ROOT_DIR": "$env{OFM_OPENSSL_IOS_ROOT}",
+        "OPENSSL_USE_STATIC_LIBS": "ON",
+        "OPENSSL_INCLUDE_DIR": "$env{OFM_OPENSSL_IOS_ROOT}/include",
+        "OPENSSL_CRYPTO_LIBRARY": "$env{OFM_OPENSSL_IOS_ROOT}/lib/libcrypto.a",
+        "QT_HOST_PATH": "$env{OFM_QT_HOST_ROOT}"
+      }
+    },
+    {
+      "name": "android",
+      "displayName": "Android arm64 APK",
+      "generator": "Ninja",
+      "binaryDir": "$env{OFM_ANDROID_BUILD}",
+      "toolchainFile": "$env{OFM_QT_ANDROID_ROOT}/lib/cmake/Qt6/qt.toolchain.cmake",
+      "cacheVariables": {
+        "ANDROID_PLATFORM": "android-29",
+        "ANDROID_SDK_ROOT": "$env{ANDROID_SDK_ROOT}",
+        "ANDROID_NDK_ROOT": "$env{ANDROID_NDK_ROOT}",
+        "CMAKE_BUILD_TYPE": "Release",
+        "OPENFORKMEASURE_BUILD_TESTS": "OFF",
+        "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
+        "OPENSSL_ROOT_DIR": "$env{OFM_OPENSSL_ANDROID_ROOT}",
+        "QT_HOST_PATH": "$env{OFM_QT_HOST_ROOT}"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "macos", "configurePreset": "macos" },
+    { "name": "macos-opengl", "configurePreset": "macos-opengl" },
+    { "name": "macos-deploy", "configurePreset": "macos-deploy" },
+    { "name": "linux", "configurePreset": "linux" },
+    { "name": "windows", "configurePreset": "windows", "configuration": "Release" },
+    { "name": "ios", "configurePreset": "ios", "configuration": "Release" },
+    { "name": "android", "configurePreset": "android" }
+  ],
+  "testPresets": [
+    {
+      "name": "macos",
+      "configurePreset": "macos",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "macos-opengl",
+      "configurePreset": "macos-opengl",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "linux",
+      "configurePreset": "linux",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "windows",
+      "configurePreset": "windows",
+      "configuration": "Release",
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}

@@ -104,13 +104,23 @@ Quick Controls, Quick Effects) and OpenSSL 3.5+.
 # macOS (Homebrew)
 brew install cmake ninja qtbase qtdeclarative openssl
 
-cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure   # optional: run the tests
+# macOS or Linux: build for this computer
+./build.sh
+
+# Optional platform builds
+./build.sh macos opengl   # macOS OpenGL instead of the default Metal
+./build.sh ios            # macOS only; unsigned iOS app
+./build.sh android        # macOS or Linux; arm64 APK
+./build.sh test
+
+# Windows Command Prompt
+build.bat
 ```
 
-The Metal build on macOS requires full Xcode. Windows, Linux, iOS, Android
-and OpenSSL details are in the [developer guide](docs/DEVELOPMENT.md).
+The iOS build requires Xcode. iOS and Android cross-builds also require their
+preinstalled Qt kits, SDKs and OpenSSL libraries; the scripts check for them
+but do not download toolchains. See the [developer guide](docs/DEVELOPMENT.md)
+for setup and Windows, Linux, iOS, Android and OpenSSL details.
 
 ## Limitations
 

@@ -36,6 +36,46 @@ If needed, run `xcodebuild -downloadComponent MetalToolchain`. Both
 
 ## Build and test
 
+The checked-in [CMakePresets.json](../CMakePresets.json) provides per-platform
+configurations. For the simplest workflow, use the wrappers:
+
+```sh
+./build.sh                 # native macOS or Linux build
+./build.sh macos opengl    # optional macOS OpenGL build
+./build.sh ios             # unsigned iOS build; macOS and Xcode required
+./build.sh android         # arm64 APK; macOS or Linux host
+./build.sh test            # native tests
+./build.sh deploy          # self-contained macOS ZIP
+./build.sh --help
+```
+
+On Windows, run `build.bat` or `build.bat test` from Command Prompt. It uses
+the Visual Studio 2022 x64 generator. Set `OFM_QT_PREFIX` if CMake cannot find
+the native Qt kit; set `OPENSSL_ROOT_DIR` for a non-system OpenSSL install.
+
+The cross-build wrappers use existing installations; they do not install Qt,
+the Android SDK/NDK, Xcode or Visual Studio. By default, cross-build kits and
+outputs are located under `~/ofm-cross`:
+
+| Variable | Default or purpose |
+| --- | --- |
+| `OFM_CROSS_ROOT` | `~/ofm-cross`, root for cross-build kits and outputs |
+| `OFM_QT_VERSION_ROOT` | Newest version directory under `$OFM_CROSS_ROOT/Qt` |
+| `OFM_QT_IOS_ROOT`, `OFM_QT_ANDROID_ROOT` | iOS or Android Qt kit; inferred from the Qt version root |
+| `OFM_QT_HOST_ROOT` | Desktop Qt host tools for a cross-build; inferred from the host OS |
+| `OFM_IOS_BUILD`, `OFM_ANDROID_BUILD` | Cross-build output directories under `OFM_CROSS_ROOT` |
+| `ANDROID_SDK_ROOT`, `ANDROID_NDK_ROOT` | Android SDK/NDK; inferred from `ANDROID_HOME` and the SDK's newest NDK |
+| `OFM_OPENSSL_IOS_ROOT`, `OFM_OPENSSL_ANDROID_ROOT` | Platform-specific OpenSSL installs under `OFM_CROSS_ROOT` |
+
+Use `OFM_QT_PREFIX` to add a native desktop Qt installation to
+`CMAKE_PREFIX_PATH`. The Android build requires API 29 or newer and shared
+OpenSSL libraries named `libcrypto_3.so` and `libssl_3.so`. The iOS build
+requires static iOS OpenSSL, Xcode and the Metal toolchain. Missing
+prerequisites produce a targeted error; no platform is checked or installed
+when building a different target.
+
+For direct CMake builds or CI-equivalent commands:
+
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt
 cmake --build build --parallel
