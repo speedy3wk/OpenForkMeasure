@@ -73,11 +73,15 @@ build time and SHA-256. It only collects; build the packages first:
 | iOS | unsigned `.ipa` | Xcode build (`Release-iphoneos`) |
 | Android | `.apk` (unsigned unless a keystore is configured) | target `apk` |
 | Linux | `.tar.gz` of `cmake --install` (needs system Qt) | target `OpenForkMeasure` |
-| Windows | zip passed via `OFM_WINDOWS_PACKAGE` | Windows build |
+| Windows | zip passed via `OFM_WINDOWS_PACKAGE` | Windows build (MSVC, or llvm-mingw cross-build from macOS) |
 
 Build directories default to `build/`, `~/ofm-cross/build-ios`,
 `~/ofm-cross/build-android` and a Lima VM `ofm-linux`; the header of the
 script lists the environment variables that override them.
+
+The CI workflow builds the same packages for `v*` tags and drafts a release.
+Signing for every platform (local and via repository secrets) is described in
+[Signing and distribution](SIGNING.md).
 
 ## Warning policy
 
@@ -89,7 +93,10 @@ findings. Keep it that way:
 - Clang also enables `-Wshorten-64-to-32`, so a 64-bit count, sample position
   or offset can never be narrowed silently. Convert explicitly
   (`static_cast<int>` for Qt model counts) only where the value is bounded.
+- MSVC uses `/W4`.
 - Third-party sources (Oboe, the ASIO SDK) are compiled with warnings off.
+- In CI, compiler warnings are reported as annotations and in the job summary
+  but do not fail the build; fix them anyway.
 - [`.qmllint.ini`](../.qmllint.ini) sets `MaxWarnings=0` and treats unused
   imports as warnings. CI runs `all_qmllint` and fails on any finding.
 

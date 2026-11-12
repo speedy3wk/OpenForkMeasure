@@ -128,6 +128,7 @@ and OpenSSL details are in the [developer guide](docs/DEVELOPMENT.md).
 | [User documentation](docs/README.md) | Features, measurement procedures and their limits |
 | [Developer guide](docs/DEVELOPMENT.md) | Build, tests, architecture and conventions |
 | [Build matrix and performance](docs/BUILD_AND_PERFORMANCE.md) | Platforms, CI and performance notes |
+| [Signing and distribution](docs/SIGNING.md) | Code signing, notarization and release packages per platform |
 | [Test coverage](tests/README.md) | What the regression suite verifies |
 
 ## Contributing

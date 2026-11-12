@@ -4,7 +4,7 @@
 
 | Platform | Audio | Graphics | Validation |
 | --- | --- | --- | --- |
-| macOS | CoreAudio | Metal (default), OpenGL | Local build and launch |
+| macOS | CoreAudio | Metal (default), OpenGL | CI compile and tests (Metal); local build and launch |
 | Windows | WASAPI, optional ASIO | OpenGL | CI compile and tests |
 | Linux | ALSA | OpenGL | CI compile and tests |
 | iOS/iPadOS | AudioSession | Metal | CI compile without signing |
@@ -46,34 +46,53 @@ Synchronous UI observers can therefore read shared Leq state while switching an
 input off or reporting an input failure without re-entering the same mutex.
 The chart regression suite covers both notification paths without native capture.
 
-CI uses GitHub's current `*-latest` runner images and resolves the newest
-stable Qt 6 release from 6.12 onward. The desktop job builds OpenGL on Linux,
-Windows, and macOS; a separate macOS job builds Metal, and the iOS job builds
-Metal without code signing. Metal jobs download and verify the runner's Metal
-toolchain. The Android job uses the runner-provided SDK/NDK and Java 17 to build
-an arm64 APK without running an emulator. Android audio requires API 29 or
+CI uses GitHub's current `*-latest` runner images and a pinned Qt release
+(`QT_VERSION` in the workflow). It runs on pushes to `main`, `v*` tags, pull
+requests and manual dispatch; changes that only touch `docs/` or Markdown do
+not trigger it. A newer push or PR update cancels the superseded run; tag runs
+are never cancelled.
+
+| Job | Runner | Build | Checks |
+| --- | --- | --- | --- |
+| `desktop` | Linux, Windows (MSVC) | Release, OpenGL | tests, `all_qmllint` (Linux), application |
+| `macos` | macOS | Release, Metal | tests, application |
+| `sanitizers` | Linux | Debug, ASan/UBSan | tests |
+| `android` | Linux | Release arm64 APK, API 29 | compile only, no emulator |
+| `ios` | macOS | Xcode Release, Metal, iOS 18 | compile only, unsigned |
+
+The Release test builds check what is shipped; the sanitizer job keeps debug
+assertions. Compiler warnings never fail a job: `scripts/ci-report-warnings.sh`
+turns GCC/Clang and MSVC warnings from the build log into annotations and a
+job-summary list. MSVC compiles with `/W4`, which was not available locally,
+so the first Windows runs may report conversion warnings to fix. Failing
+tests, `qmllint` findings and build errors still fail the job.
+OpenSSL builds are cached per platform, keyed on `cmake/BuildOpenSSL.cmake`.
+
+Packaging runs for a `v*` tag (which must match the CMake project version) or
+for a manual run with *package* enabled: macOS zip, Windows zip
+(`windeployqt`, app-local MSVC runtime, OpenSSL), Linux x86_64 AppImage
+(`linuxdeploy`) and, if a keystore secret exists, a signed Android APK. Tags
+also create a draft GitHub release with `SHA256SUMS`. Signing is optional and
+driven by repository secrets; see [Signing and distribution](SIGNING.md).
+The Windows and AppImage packaging steps have not run on hosted runners yet.
+
+Metal jobs download and verify the runner's Metal toolchain. The Android job
+uses the runner-provided SDK/NDK and Java 17. Android audio requires API 29 or
 newer. The iOS build targets iOS 18 or newer, matching Qt's supported platform
 floor; this changes deployment eligibility, not just CI settings.
 Windows selects MSVC explicitly with the matching Qt MSVC 2022 ABI package.
 Windows compilation defines `NOMINMAX` for application and tests so Windows SDK
 macros do not rewrite chart methods or standard-library min/max calls.
-Desktop CI runs the aggregate test build, the warning-free `all_qmllint`
-gate and CTest before compiling the full
-application, so native test failures are reported without waiting for chart
-compilation. Windows tests force Qt's stderr logging; otherwise Qt Test may
-send failure details only to the Windows debugger when run through CTest.
+Tests are built and run before the full application, so native test failures
+are reported without waiting for chart compilation. Windows tests force Qt's
+stderr logging; otherwise Qt Test may send failure details only to the Windows
+debugger when run through CTest.
 Archive write-failure tests block the exact next output path with a directory,
 then remove that blocker for retry. They do not require renaming a directory
 containing the still-open archive lock, which Windows correctly prevents.
 Until a released aqt includes the split Windows Qt >= 6.11 repository layout,
-desktop installation pins the upstream fix to immutable revision
+Windows and Android installation pins the upstream fix to immutable revision
 `5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7`.
-The sanitizer job builds the aggregate `OpenForkMeasureTests` target before
-running every registered test, rather than building only the math executable.
-Push builds let an active run for the same branch finish; the newest pending
-push waits behind it and replaces older pending runs. This permits implementation
-to continue without repeatedly cancelling near-finished native builds.
-Pull-request updates still cancel superseded runs for that PR.
 Individual jobs have bounded runtime and four build workers.
 Workflow changes were checked locally with `actionlint`; successful hosted
 execution must still be confirmed after pushing.
@@ -129,7 +148,8 @@ Configuration verifies that the linked and packaged OpenSSL libraries are
 identical and only reference the suffixed names. It also rejects a Qt for
 Android build whose Core, Network, or OpenSSL TLS plugin links the unsuffixed
 `libcrypto.so`/`libssl.so`; rebuild such a Qt against the `_3` libraries.
-The resulting APK is unsigned; sign it with `apksigner` before installation.
+The resulting APK is unsigned; sign it before installation as described in
+[Signing and distribution](SIGNING.md#android-release-keystore).
 
 ## Sound-level workspace: initial foundation
 
@@ -1392,7 +1412,7 @@ Create a self-contained, ad-hoc-signed bundle and transfer-safe ZIP with:
 cmake --build build-metal --target OpenForkMeasureDeploy
 ```
 
-Distribute `build-metal/deploy/OpenForkMeasure-macOS.zip`. The archive contains the required Qt 6 frameworks, platform plug-ins, and QML modules, including Qt Quick Effects. A public release still requires Developer ID signing and Apple notarization to avoid Gatekeeper warnings.
+Distribute `build-metal/deploy/OpenForkMeasure-macOS.zip`. The archive contains the required Qt 6 frameworks, platform plug-ins, and QML modules, including Qt Quick Effects. A public release still requires Developer ID signing and Apple notarization to avoid Gatekeeper warnings; see [Signing and distribution](SIGNING.md#macos-developer-id-and-notarization).
 
 ## Startup profiling
 

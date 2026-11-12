@@ -1,28 +1,80 @@
 name: Build
 
+# Compiler warnings never fail a job: they are reported as annotations and in
+# the job summary (scripts/ci-report-warnings.sh). Failing tests, qmllint
+# findings and build errors do fail.
 on:
   push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['docs/**', '**.md']
   pull_request:
+    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
+    inputs:
+      package:
+        description: Build distributable packages (uploaded as workflow artifacts)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 env:
-  QT_VERSION: '>=6.12.0,<7.0.0'
+  QT_VERSION: '6.12.0'
+  # Released aqt 3.3 cannot resolve the split Windows/Android Qt >= 6.11 repositories.
+  AQT_SOURCE: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
 
 concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
+  meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      package: ${{ steps.meta.outputs.package }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: CMakeLists.txt
+          sparse-checkout-cone-mode: false
+
+      - name: Package version
+        id: meta
+        env:
+          PACKAGE_INPUT: ${{ inputs.package }}
+        run: |
+          project="$(sed -n 's/^project(OpenForkMeasure VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            if [ "${version%%-*}" != "$project" ]; then
+              echo "::error title=Version mismatch::Tag $GITHUB_REF_NAME does not match project version $project in CMakeLists.txt"
+              exit 1
+            fi
+            package=true
+          else
+            version="$project-${GITHUB_SHA::7}"
+            package="${PACKAGE_INPUT:-false}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+          echo "Version $version, packaging: $package" >> "$GITHUB_STEP_SUMMARY"
+
   desktop:
+    needs: meta
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v5
@@ -31,18 +83,17 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Install Linux audio dependencies
+      - name: Install Linux dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgl1-mesa-dev ninja-build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libgl1-mesa-dev ninja-build \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
 
       - name: Install OpenSSL
         if: runner.os != 'Windows'
-        run: |
-          cmake -DBUILD_DIRECTORY="$RUNNER_TEMP/openssl-build" -DINSTALL_PREFIX="$RUNNER_TEMP/openssl" -P cmake/BuildOpenSSL.cmake
-          echo "OPENSSL_ROOT_DIR=$RUNNER_TEMP/openssl" >> "$GITHUB_ENV"
-          if [ "$RUNNER_OS" = Linux ]; then
-            echo "LD_LIBRARY_PATH=$RUNNER_TEMP/openssl/lib" >> "$GITHUB_ENV"
-          fi
+        uses: ./.github/actions/openssl
 
       - name: Install Windows OpenSSL
         if: runner.os == 'Windows'
@@ -59,37 +110,107 @@ jobs:
         with:
           version: ${{ env.QT_VERSION }}
           arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || '' }}
-          # Released aqt 3.3 cannot resolve the split Windows Qt >= 6.11 repositories.
-          aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
+          aqtsource: ${{ env.AQT_SOURCE }}
           cache: true
           cache-key-prefix: qt-split-repository-v1
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DOPENSSL_ROOT_DIR="${{ env.OPENSSL_ROOT_DIR }}" -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
+        run: >-
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"
+          -DOPENFORKMEASURE_BUILD_TESTS=ON
+          -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
 
       - name: Build tests
-        run: cmake --build build --target OpenForkMeasureTests --parallel 4
+        run: cmake --build build --target OpenForkMeasureTests --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Lint QML
+        if: runner.os == 'Linux'
         run: cmake --build build --target all_qmllint --parallel 4
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
       - name: Build application
-        run: cmake --build build --target OpenForkMeasure --parallel 4
+        run: cmake --build build --target OpenForkMeasure --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
-  macos-metal:
+      - name: Report compiler warnings
+        if: always()
+        run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" "${{ runner.os }}"
+
+      - name: Package Linux AppImage
+        if: needs.meta.outputs.package == 'true' && runner.os == 'Linux'
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          QML_SOURCES_PATHS: ${{ github.workspace }}/qml
+        run: |
+          cmake --install build --prefix AppDir/usr
+          tools="$RUNNER_TEMP/linuxdeploy"
+          mkdir -p "$tools" dist
+          base=https://github.com/linuxdeploy
+          curl -fsSLo "$tools/linuxdeploy-x86_64.AppImage" "$base/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
+          curl -fsSLo "$tools/linuxdeploy-plugin-qt-x86_64.AppImage" "$base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage"
+          chmod +x "$tools"/*.AppImage
+          # Qt TLS loads libssl at runtime, so linuxdeploy cannot discover it from ELF dependencies.
+          QMAKE="$QT_ROOT_DIR/bin/qmake" "$tools/linuxdeploy-x86_64.AppImage" --appdir AppDir --plugin qt --output appimage \
+            --desktop-file AppDir/usr/share/applications/OpenForkMeasure.desktop \
+            --icon-file AppDir/usr/share/pixmaps/OpenForkMeasure.png \
+            --library "$OPENSSL_ROOT_DIR/lib/libssl.so.3" --library "$OPENSSL_ROOT_DIR/lib/libcrypto.so.3"
+          mv OpenForkMeasure-*.AppImage "dist/OpenForkMeasure-$VERSION-linux-x86_64.AppImage"
+
+      - name: Package Windows
+        if: needs.meta.outputs.package == 'true' && runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+          CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = 'dist/OpenForkMeasure'
+          New-Item -ItemType Directory -Force $app | Out-Null
+          Copy-Item build/OpenForkMeasure.exe $app
+          windeployqt --release --no-compiler-runtime --qmldir qml "$app/OpenForkMeasure.exe"
+          if ($LASTEXITCODE) { throw 'windeployqt failed' }
+          # App-local MSVC runtime, so no separate VC++ redistributable install is needed.
+          Copy-Item "$env:VCToolsRedistDir/x64/Microsoft.VC143.CRT/*.dll" $app
+          Copy-Item "$env:OPENSSL_ROOT_DIR/bin/libssl-3-x64.dll", "$env:OPENSSL_ROOT_DIR/bin/libcrypto-3-x64.dll" $app
+          $license = (Select-String -Path build/CMakeCache.txt -Pattern '^OPENFORKMEASURE_OPENSSL_LICENSE:FILEPATH=(.+)$').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force "$app/licenses/OpenSSL" | Out-Null
+          Copy-Item $license "$app/licenses/OpenSSL/"
+          if ($env:CERTIFICATE_PFX) {
+            $pfx = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERTIFICATE_PFX))
+            signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfx /p $env:CERTIFICATE_PASSWORD "$app/OpenForkMeasure.exe"
+            $signed = $LASTEXITCODE
+            Remove-Item $pfx
+            if ($signed) { throw 'signtool failed' }
+          } else {
+            Write-Output '::notice title=Windows package::Not Authenticode-signed (no WINDOWS_CERTIFICATE_PFX secret); SmartScreen will warn. See docs/SIGNING.md.'
+          }
+          Compress-Archive -Path $app -DestinationPath "dist/OpenForkMeasure-$env:VERSION-windows-x64.zip"
+          Remove-Item -Recurse $app
+
+      - name: Upload package
+        if: needs.meta.outputs.package == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ runner.os }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    needs: meta
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v5
 
       - name: Install OpenSSL
-        run: |
-          cmake -DBUILD_DIRECTORY="$RUNNER_TEMP/openssl-build" -DINSTALL_PREFIX="$RUNNER_TEMP/openssl" -P cmake/BuildOpenSSL.cmake
-          echo "OPENSSL_ROOT_DIR=$RUNNER_TEMP/openssl" >> "$GITHUB_ENV"
+        uses: ./.github/actions/openssl
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -105,17 +226,90 @@ jobs:
           xcrun --find metallib
 
       - name: Configure
-        run: cmake -S . -B build-metal -G Ninja -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
+        run: >-
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"
+          -DOPENFORKMEASURE_BUILD_TESTS=ON
+          -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
 
-      - name: Build
-        run: cmake --build build-metal --parallel 4
+      - name: Build tests
+        run: cmake --build build --target OpenForkMeasureTests --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Test
-        run: ctest --test-dir build-metal --output-on-failure
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Build application
+        run: cmake --build build --target OpenForkMeasure --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - name: Report compiler warnings
+        if: always()
+        run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" macOS
+
+      - name: Create app bundle
+        if: needs.meta.outputs.package == 'true'
+        run: cmake --build build --target OpenForkMeasureDeploy
+
+      - name: Sign and notarize
+        if: needs.meta.outputs.package == 'true'
+        env:
+          CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE_P12" ]; then
+            echo "::notice title=macOS package::Ad-hoc signed only (no MACOS_CERTIFICATE_P12 secret); Gatekeeper will block the first launch. See docs/SIGNING.md."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          printf '%s' "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+
+          app=build/deploy/OpenForkMeasure.app
+          # Sign nested code first; only the app itself gets the entitlements.
+          find "$app/Contents" -type f \( -name '*.dylib' -o -name '*.so' \) -print0 | xargs -0 -n 50 codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY"
+          find "$app/Contents/Frameworks" -maxdepth 1 -name '*.framework' -print0 | xargs -0 -n 50 codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY"
+          codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" --entitlements info.entitlements "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "$app"
+          spctl --assess --type execute --verbose "$app"
+          rm -f build/deploy/OpenForkMeasure-macOS.zip
+          ditto -c -k --sequesterRsrc --keepParent "$app" build/deploy/OpenForkMeasure-macOS.zip
+          security delete-keychain "$keychain"
+
+      - name: Collect package
+        if: needs.meta.outputs.package == 'true'
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          mkdir -p dist
+          cp build/deploy/OpenForkMeasure-macOS.zip "dist/OpenForkMeasure-$VERSION-macos-arm64.zip"
+
+      - name: Upload package
+        if: needs.meta.outputs.package == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-macOS
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
 
   sanitizers:
+    needs: meta
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v5
@@ -124,10 +318,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgl1-mesa-dev ninja-build
 
       - name: Install OpenSSL
-        run: |
-          cmake -DBUILD_DIRECTORY="$RUNNER_TEMP/openssl-build" -DINSTALL_PREFIX="$RUNNER_TEMP/openssl" -P cmake/BuildOpenSSL.cmake
-          echo "OPENSSL_ROOT_DIR=$RUNNER_TEMP/openssl" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/openssl/lib" >> "$GITHUB_ENV"
+        uses: ./.github/actions/openssl
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -136,7 +327,11 @@ jobs:
           cache: true
 
       - name: Configure
-        run: cmake -S . -B build-sanitized -G Ninja -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" -DOPENFORKMEASURE_BUILD_TESTS=ON -DOPENFORKMEASURE_ENABLE_SANITIZERS=ON
+        run: >-
+          cmake -S . -B build-sanitized -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"
+          -DOPENFORKMEASURE_BUILD_TESTS=ON
+          -DOPENFORKMEASURE_ENABLE_SANITIZERS=ON
 
       - name: Build tests
         run: cmake --build build-sanitized --target OpenForkMeasureTests --parallel 4
@@ -145,6 +340,7 @@ jobs:
         run: ctest --test-dir build-sanitized --output-on-failure
 
   android:
+    needs: meta
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -166,8 +362,10 @@ jobs:
           echo "Android NDK: $ANDROID_NDK_ROOT"
 
       - name: Install Android OpenSSL
-        run: |
-          cmake -DBUILD_DIRECTORY="$RUNNER_TEMP/openssl-android-build" -DINSTALL_PREFIX="$RUNNER_TEMP/openssl-android" -DOPENSSL_TARGET=android-arm64 -P cmake/BuildOpenSSL.cmake
+        uses: ./.github/actions/openssl
+        with:
+          name: openssl-android
+          target: android-arm64
 
       - name: Install Qt for Android
         uses: jurplel/install-qt-action@v4
@@ -176,36 +374,84 @@ jobs:
           host: all_os
           target: android
           arch: android_arm64_v8a
-          # Keep Android installs on the aqt version with the split repository fix.
-          aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
+          aqtsource: ${{ env.AQT_SOURCE }}
           cache: true
           cache-key-prefix: qt-split-repository-v1
 
+      - name: Signing key
+        id: key
+        if: needs.meta.outputs.package == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::notice title=Android package::No ANDROID_KEYSTORE_BASE64 secret; the APK stays unsigned and is not published. See docs/SIGNING.md."
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          echo "sign=true" >> "$GITHUB_OUTPUT"
+
       - name: Configure
-        run: >-
-          "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-android -G Ninja
-          -DCMAKE_BUILD_TYPE=Release
-          -DQT_HOST_PATH="$QT_HOST_PATH"
-          -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT"
-          -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT"
-          -DANDROID_PLATFORM=android-29
-          -DOPENSSL_ROOT_DIR="$RUNNER_TEMP/openssl-android"
-          -DOPENFORKMEASURE_BUILD_TESTS=OFF
+        env:
+          SIGN: ${{ steps.key.outputs.sign }}
+        run: |
+          "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-android -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH="$QT_HOST_PATH" \
+            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
+            -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+            -DANDROID_PLATFORM=android-29 \
+            -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" \
+            -DOPENFORKMEASURE_BUILD_TESTS=OFF \
+            -DQT_ANDROID_SIGN_APK="${SIGN:+ON}"
 
       - name: Build APK
-        run: cmake --build build-android --target apk --parallel 4
+        env:
+          QT_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          QT_ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          QT_ANDROID_KEYSTORE_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          QT_ANDROID_KEYSTORE_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: cmake --build build-android --target apk --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - name: Report compiler warnings
+        if: always()
+        run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" Android
+
+      - name: Collect package
+        if: steps.key.outputs.sign == 'true'
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          rm -f "$RUNNER_TEMP/release.keystore"
+          apk="$(find build-android/android-build/build/outputs/apk/release -name '*-signed.apk' | head -1)"
+          apksigner="$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 2 -maxdepth 2 -name apksigner | sort -V | tail -1)"
+          "$apksigner" verify --print-certs "$apk"
+          mkdir -p dist
+          cp "$apk" "dist/OpenForkMeasure-$VERSION-android-arm64.apk"
+
+      - name: Upload package
+        if: steps.key.outputs.sign == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-Android
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
 
   ios:
+    needs: meta
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v5
 
       - name: Install iOS OpenSSL
-        run: |
-          cmake -DBUILD_DIRECTORY="$RUNNER_TEMP/openssl-ios-build" -DINSTALL_PREFIX="$RUNNER_TEMP/openssl-ios" -DOPENSSL_TARGET=ios64-xcrun -DOPENSSL_STATIC=ON -P cmake/BuildOpenSSL.cmake
-          echo "OPENSSL_ROOT_DIR=$RUNNER_TEMP/openssl-ios" >> "$GITHUB_ENV"
+        uses: ./.github/actions/openssl
+        with:
+          name: openssl-ios
+          target: ios64-xcrun
+          static: 'ON'
 
       - name: Install Qt for iOS
         uses: jurplel/install-qt-action@v4
@@ -235,4 +481,34 @@ jobs:
           -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
 
       - name: Compile
-        run: cmake --build build-ios --config Release --parallel 4
+        run: cmake --build build-ios --config Release --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - name: Report compiler warnings
+        if: always()
+        run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" iOS
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [meta, desktop, macos, sanitizers, android, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum -- * | tee SHA256SUMS
+
+      - name: Draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: dist/*

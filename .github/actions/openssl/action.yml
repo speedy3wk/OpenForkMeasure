@@ -1,0 +1,45 @@
+name: OpenSSL
+description: Build the pinned OpenSSL with cmake/BuildOpenSSL.cmake (cached) and export OPENSSL_ROOT_DIR.
+
+inputs:
+  name:
+    description: Install directory name below RUNNER_TEMP; also the cache key prefix.
+    default: openssl
+  target:
+    description: OpenSSL Configure target for cross builds (empty for the host).
+    default: ''
+  static:
+    description: Build static libraries (ON/OFF).
+    default: 'OFF'
+
+runs:
+  using: composite
+  steps:
+    - name: Restore OpenSSL
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/${{ inputs.name }}
+        key: ${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ inputs.static }}-${{ hashFiles('cmake/BuildOpenSSL.cmake') }}
+
+    - name: Build OpenSSL
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        TARGET: ${{ inputs.target }}
+        STATIC: ${{ inputs.static }}
+      run: |
+        cmake -DBUILD_DIRECTORY="$RUNNER_TEMP/$NAME-build" -DINSTALL_PREFIX="$RUNNER_TEMP/$NAME" \
+          ${TARGET:+"-DOPENSSL_TARGET=$TARGET"} -DOPENSSL_STATIC="$STATIC" -P cmake/BuildOpenSSL.cmake
+
+    - name: Export OpenSSL location
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        TARGET: ${{ inputs.target }}
+      run: |
+        echo "OPENSSL_ROOT_DIR=$RUNNER_TEMP/$NAME" >> "$GITHUB_ENV"
+        if [ "$RUNNER_OS" = Linux ] && [ -z "$TARGET" ]; then
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/$NAME/lib" >> "$GITHUB_ENV"
+        fi

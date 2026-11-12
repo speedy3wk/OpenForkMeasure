@@ -43,6 +43,7 @@ add_compile_options(
     "$<$<COMPILE_LANG_AND_ID:OBJCXX,AppleClang,Clang,GNU>:-Wall;-Wextra>"
     "$<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang>:-Wshorten-64-to-32>"
     "$<$<COMPILE_LANG_AND_ID:OBJCXX,AppleClang,Clang>:-Wshorten-64-to-32>"
+    "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/W4>"
 )
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)

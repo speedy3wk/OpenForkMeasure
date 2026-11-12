@@ -7,6 +7,7 @@ This directory contains technical documentation maintained for the fork. It is n
 - This file: feature behavior, measurement contracts and limits
 - [Developer guide](DEVELOPMENT.md): build, tests, QML conventions and engineering rules
 - [Build and performance baseline](BUILD_AND_PERFORMANCE.md): build matrix, CI and platform notes
+- [Signing and distribution](SIGNING.md): code signing, notarization and release packages per platform
 - [Test coverage](../tests/README.md)
 
 ## Menus and keyboard shortcuts
