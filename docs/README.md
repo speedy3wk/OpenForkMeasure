@@ -203,6 +203,12 @@ and remote measurements. Opening or creating a different project still
 replaces the current source list; save the project separately when needed.
 Stored results are added to their source group.
 
+Double-click a local group to open it. Its colored header identifies the current
+group; click the header to edit its name and color, or double-click it to
+return to the parent list. Press and hold a trace, then drag it onto a local
+group to move it inside, or onto the open group's header to move it to the
+parent.
+
 **Average selected…** creates a live Union source without changing its inputs.
 Vector averaging is coherent; the other options use linear magnitude, dB
 (geometric magnitude), or power (RMS magnitude), with circular phase averaging.

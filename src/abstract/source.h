@@ -37,7 +37,7 @@ class Source : public QObject, public Data
 {
     Q_OBJECT
     Q_PROPERTY(QString  name       READ name       WRITE setName       NOTIFY nameChanged)
-    Q_PROPERTY(QColor   color      READ color      WRITE setColor      NOTIFY colorChanged)
+    Q_PROPERTY(QColor   color      READ color      WRITE setColor      NOTIFY colorChanged FINAL)
     Q_PROPERTY(bool     active     READ active     WRITE setActive     NOTIFY activeChanged)
     Q_PROPERTY(unsigned sampleRate READ sampleRate WRITE setSampleRate NOTIFY sampleRateChanged)
 

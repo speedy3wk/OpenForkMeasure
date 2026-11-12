@@ -19,6 +19,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
 
@@ -81,15 +82,17 @@ Source {
                 Layout.maximumHeight: 7
 
                 Repeater {
-                    model: group.sharedGroup ? group.sharedGroup.sourceList.count : 0
+                    model: SourceModel {
+                        list: group.sharedGroup ? group.sharedGroup.sourceList : null
+                    }
 
                     Rectangle {
-                        required property int index
-                        property var source: group.sharedGroup ? group.sharedGroup.sourceList.get(index) : null
-                        color: (source && source.data ? source.data.color : "transparent")
+                        id: indicator
+                        required property sourceShared source
+                        color: indicator.source.data ? indicator.source.data.color : "transparent"
                         width: 7
                         height: 7
-                        visible: (source ? true : false)
+                        visible: indicator.source.data !== null
                     }
                 }
             }

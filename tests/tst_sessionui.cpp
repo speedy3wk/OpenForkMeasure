@@ -47,6 +47,7 @@
 #include "common/settings.h"
 #include "common/shortcutregistry.h"
 #include "remote/items/measurementitem.h"
+#include "source/group.h"
 #include "sourcelist.h"
 #include "testqmlservices.h"
 
@@ -3511,6 +3512,79 @@ private slots:
         QVERIFY(reopenedWorkspace.initialize());
         QCOMPARE(reopenedWorkspace.sessions().first().toMap().value("state").toString(), "recorded");
         QCOMPARE(reopenedWorkspace.sessions().first().toMap().value("recordingEvidence").toMap(), sealed);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+    void groupColorIndicatorsFollowChildOrder()
+    {
+        SourceList list(nullptr, false);
+        const auto groupSource = list.addGroup();
+        auto *group = qobject_cast<Source::Group *>(groupSource.get());
+        QVERIFY(group);
+        auto *children = group->sourceList();
+        const QList<QColor> colors{QColor("#ff0000"), QColor("#00ff00"), QColor("#0000ff")};
+        for (const auto &color : colors)
+            children->addStandardLine()->setColor(color);
+        provideTestQmlServices();
+        QQmlEngine engine;
+        provideTestAppearance(false);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine, "OpenForkMeasure.Source", "Group");
+        QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> object(component.createWithInitialProperties({
+            {"dataModel", QVariant::fromValue(groupSource)}, {"width", 300}}));
+        QVERIFY2(object, qPrintable(component.errorString()));
+        QQuickWindow window;
+        auto *item = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(item);
+        item->setParentItem(window.contentItem());
+        const std::function<QQuickItem *(QQuickItem *)> findRepeater = [&](QQuickItem *parent) -> QQuickItem * {
+            if (parent->inherits("QQuickRepeater"))
+                return parent;
+            for (auto *child : parent->childItems()) {
+                if (auto *found = findRepeater(child))
+                    return found;
+            }
+            return nullptr;
+        };
+        auto *repeater = findRepeater(item);
+        QVERIFY(repeater);
+        const auto indicatorColors = [&] {
+            QList<QColor> result;
+            const int count = repeater->property("count").toInt();
+            for (int i = 0; i < count; ++i) {
+                QQuickItem *indicator = nullptr;
+                if (!QMetaObject::invokeMethod(repeater, "itemAt", Q_RETURN_ARG(QQuickItem *, indicator), Q_ARG(int, i))
+                    || !indicator)
+                    return QList<QColor>{};
+                result.append(indicator->property("color").value<QColor>());
+            }
+            return result;
+        };
+        const auto childColors = [&] {
+            QList<QColor> result;
+            for (const auto &child : children->items())
+                result.append(child->color());
+            return result;
+        };
+        QCOMPARE(indicatorColors(), colors);
+
+        QVERIFY(children->move(0, 2));
+        QCOMPARE(childColors(), (QList<QColor>{colors[1], colors[2], colors[0]}));
+        QTRY_COMPARE(indicatorColors(), childColors());
+
+        children->get(1)->setColor(QColor("#ffff00"));
+        QTRY_COMPARE(indicatorColors(), childColors());
+
+        group->remove(children->get(0).uuid());
+        QCOMPARE(children->count(), 2);
+        QTRY_COMPARE(indicatorColors(), childColors());
+
+        children->addStandardLine()->setColor(QColor("#00ffff"));
+        QVERIFY(children->move(2, 0));
+        QTRY_COMPARE(indicatorColors(), childColors());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 };
