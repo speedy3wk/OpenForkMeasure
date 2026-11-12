@@ -1,6 +1,7 @@
 # Tests
 
-The current suite freezes existing, standards-independent DSP behavior before the standards and logging work begins.
+The suite covers DSP, measurement, recording, remote and UI behavior with
+synthetic data. `ctest` runs 23 suites; build `OpenForkMeasureTests` first.
 
 Covered behavior:
 
@@ -17,6 +18,13 @@ Covered behavior:
 - Qt metatype normalization for standard and custom remote values
 - Shared dropdown selection visibility and text contrast in light/dark themes,
   with string and named-role models and real mouse selection after rendering
+- Keyboard shortcut defaults without collisions in overlapping scopes,
+  rejection of reserved and unmodified keys, reassignment, reset and
+  persistence of overrides
+- Menu toggles naming their target mode/appearance
+
+QML is additionally checked by the `all_qmllint` target, which must report no
+findings (see [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
 
 These checks are regression baselines, not a statement of DIN or IEC certification.
 
@@ -74,8 +82,8 @@ cmake --build build --target tst_remote
 ctest --test-dir build -R '^(remote|math|meterplot|sessionui)$' --output-on-failure
 ```
 
-The full 19-suite regression and the remote suite linked against bootstrapped
-OpenSSL 3.5 LTS were validated locally for the backend milestone. This does not
+The full regression suite and the remote suite linked against bootstrapped
+OpenSSL 3.5 LTS were validated locally on macOS. This does not
 replace hosted cross-platform CI or a real multi-computer LAN test.
 
 Build and run through the main CMake project:

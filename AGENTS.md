@@ -1,0 +1,60 @@
+# Agent instructions
+
+OpenForkMeasure is a Qt 6 / QML / C++17 sound-system measurement app (fork of
+Open Sound Meter). Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before
+changing code; it is the authoritative source for the rules summarized here.
+
+## Commands
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt
+cmake --build build --parallel                                  # app
+cmake --build build --target OpenForkMeasureTests --parallel    # all test executables
+ctest --test-dir build --output-on-failure                      # or -R '^name$'
+cmake --build build --target all_qmllint                        # must report 0 findings
+```
+
+Run the smallest relevant test first; build `OpenForkMeasureTests` before the
+full CTest suite.
+
+## Must follow
+
+- **No warnings.** C++ builds clean under `-Wall -Wextra`; `all_qmllint` has
+  `MaxWarnings=0`. Fix with supported APIs, never suppress.
+- **Type QML you touch.** When editing a `.qml` file, type the parts you
+  change: concrete property types instead of `var`, typed function
+  parameters/returns, `required property` for delegates, id-qualified lookups.
+  Reference: `qml/Plot/SpectrogramProperties.qml`. Do not add new
+  `qmllint --compiler info` findings to a touched file.
+- **QML structure.** One static QML module per `qml/` subdirectory. Register
+  C++ types with `QML_ELEMENT`/`QML_NAMED_ELEMENT` and list the header in the
+  `OpenForkMeasureCore` QML module; services are typed singletons in
+  `src/common/qmlservices.h`. No context properties, no `qmlRegisterType`.
+- **Shortcuts** are defined only in `src/common/shortcutregistry.cpp` and
+  bound through `qml/AppActions.qml`. Prefer `QKeySequence::StandardKey`.
+- **One pipeline.** Extend the existing acquisition, DSP, recording and
+  report code; never add a parallel engine, capture path or duplicate
+  implementation.
+- **Calibration** uses `math::Calibration`; the pressure factor is applied to
+  raw recorder samples exactly once.
+- **Frozen evidence.** Never rewrite preparation, recording or profile
+  snapshots after the fact.
+- **Deletion stays local.** Never expose deletion of measurements or archives
+  to remote clients.
+- **No backward compatibility** for unreleased development formats; no
+  migrations before the first release.
+- **Scope** is correct, efficient software. Do not add hardware or IEC
+  qualification claims.
+
+## Safety in this workspace
+
+- Tests use synthetic data and temporary workspaces. Never run deletion tests
+  against real or copied user workspaces.
+- Do not stop a running user instance of the app or its measurement worker.
+
+## Documentation
+
+Update docs with behavior changes: features in `README.md` (end users, keep
+it compact), behavior in `docs/README.md`, build/CI in
+`docs/BUILD_AND_PERFORMANCE.md`, tests in `tests/README.md`, conventions in
+`docs/DEVELOPMENT.md` and this file.

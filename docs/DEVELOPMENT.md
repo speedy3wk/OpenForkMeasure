@@ -1,0 +1,154 @@
+# Developer guide
+
+This guide covers building, testing and the conventions every change must
+follow. Feature behavior is documented in [README.md](README.md); the build
+matrix, CI and performance notes are in
+[BUILD_AND_PERFORMANCE.md](BUILD_AND_PERFORMANCE.md). AI coding agents also
+follow [AGENTS.md](../AGENTS.md).
+
+## Requirements
+
+- CMake 3.24+, Ninja and a C++17 compiler
+- Qt 6.8 or newer with Qt Quick, Quick Controls and Qt Quick Effects
+  (Qt 5 and Qt5Compat are not supported)
+- A maintained OpenSSL release, 3.5 or newer, for remote TLS identities
+
+With Homebrew on macOS: `brew install cmake ninja qtbase qtdeclarative openssl`.
+
+### OpenSSL
+
+Use `-DOPENSSL_ROOT_DIR=/path/to/openssl` for a non-system installation and
+keep the upstream OpenSSL license with it. The bootstrap script
+[`cmake/BuildOpenSSL.cmake`](../cmake/BuildOpenSSL.cmake) builds the verified
+OpenSSL 3.5 LTS sources and installs the license under `share/licenses/OpenSSL`.
+For a shared Windows installation, add its `bin` directory to `PATH`; for a
+custom Linux installation, add its `lib` directory to `LD_LIBRARY_PATH` when
+running tests or the app. iOS needs an iOS-targeted static OpenSSL library,
+not the macOS Homebrew library.
+
+### Metal on Apple platforms
+
+Metal is the default on macOS and iOS and requires full Xcode, not just the
+Command Line Tools. Open Xcode once, then select it with
+`sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.
+If needed, run `xcodebuild -downloadComponent MetalToolchain`. Both
+`xcrun --find metal` and `xcrun --find metallib` must succeed.
+
+## Build and test
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt
+cmake --build build --parallel
+cmake --build build --target OpenForkMeasureTests --parallel
+ctest --test-dir build --output-on-failure
+cmake --build build --target all_qmllint
+```
+
+`OpenForkMeasureTests` builds every test executable; build it before running
+the complete CTest suite. Test coverage and opt-in hardware tests are
+described in [tests/README.md](../tests/README.md).
+
+Build options:
+
+| Option | Effect |
+| --- | --- |
+| `-DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL` / `OPENGL` | Select the chart renderer on Apple platforms (Metal is the default) |
+| `-DOPENFORKMEASURE_ASIO_SDK_ROOT=/path` | Enable optional ASIO support on Windows |
+| `-DOPENFORKMEASURE_ENABLE_SANITIZERS=ON` | AddressSanitizer and UndefinedBehaviorSanitizer (Clang/GCC) |
+
+Android requires Qt for Android, the Android SDK/NDK, a desktop Qt as host
+tools and shared OpenSSL libraries named `libcrypto_3.so`/`libssl_3.so`; see
+[Android build](BUILD_AND_PERFORMANCE.md#android-build).
+
+## Warning policy
+
+The tree builds without compiler warnings under `-Wall -Wextra`, and
+`all_qmllint` reports no findings. Keep it that way:
+
+- Fix warnings with the supported replacement API; do not suppress them.
+- [`.qmllint.ini`](../.qmllint.ini) sets `MaxWarnings=0` and treats unused
+  imports as warnings. CI runs `all_qmllint` and fails on any finding.
+
+## QML architecture
+
+- Each directory under [`qml/`](../qml) is a static Qt 6 QML module
+  (`OpenForkMeasure.App`, `.Design`, `.Measurement`, `.Plot`, `.SPL`,
+  `.elements`, `.menu`, `.source`), created by `openforkmeasure_add_qml_module`
+  in [`qml/CMakeLists.txt`](../qml/CMakeLists.txt). New `.qml` files are
+  picked up automatically; new module dependencies go into `DEPENDS`.
+- C++ types are registered declaratively in the `OpenForkMeasure` module
+  (`QML_ELEMENT`, `QML_NAMED_ELEMENT`, `QML_UNCREATABLE`); add their headers
+  to the `qt_add_qml_module(OpenForkMeasureCore …)` source list in the root
+  [`CMakeLists.txt`](../CMakeLists.txt). Do not use `qmlRegisterType`.
+- Application services are typed singletons (`ApplicationSettings`,
+  `Sources`, `GeneratorModel`, …) declared in
+  [`qmlservices.h`](../src/common/qmlservices.h). Do not add context
+  properties.
+- Colors come from the semantic tokens in
+  [`Theme.qml`](../qml/Design/Theme.qml); shared controls live in `Design`.
+
+### Typed QML when touching a file
+
+The QML compiler can only check and compile bindings whose types it knows.
+Roughly half of the existing bindings are still evaluated dynamically; this is
+not a bug, but typos there only surface at runtime. Reduce it incrementally:
+**whenever you edit a QML file, type the parts you touch.**
+
+- Declare properties with their real type: `required property SpectrogramPlot
+  dataObject`, not `property var dataObject` or `QtObject`.
+- Give JavaScript functions parameter and return types:
+  `function format(value: real): string`.
+- Access members through an id or a typed property (`root.foo`), not through
+  unqualified lookups from an outer scope.
+- Use `required property` for delegate model data instead of `model.x`.
+- Prefer typed C++ properties and `Q_INVOKABLE` functions over `QVariant`
+  maps when a value crosses into QML.
+
+[`SpectrogramProperties.qml`](../qml/Plot/SpectrogramProperties.qml) is the
+reference example. To see what the compiler cannot handle in a file, run
+`qmllint` with `--compiler info`; these findings are not part of the CI gate,
+but a touched file should not gain new ones. Only claim performance gains
+that were measured.
+
+## Keyboard shortcuts
+
+All application shortcuts are defined once in
+[`shortcutregistry.cpp`](../src/common/shortcutregistry.cpp) with an id,
+title, group, scope (Global, Analysis or Measurements) and defaults. Prefer
+`QKeySequence::StandardKey` defaults so each platform gets its native binding;
+portable `Ctrl` maps to ⌘ on macOS. The registry rejects system-reserved
+sequences and collisions within overlapping scopes, and stores user overrides.
+Bind actions in QML through [`AppActions.qml`](../qml/AppActions.qml) with
+`shortcut: root.sequence("id")`; menus show the current binding automatically.
+Add new defaults to the collision test in
+[`tst_shortcutregistry.cpp`](../tests/tst_shortcutregistry.cpp).
+
+## Engineering rules
+
+- **One pipeline.** Extend the existing Open Sound Meter acquisition, DSP and
+  recording code. Displays, recordings and reports reuse the same
+  implementation; never build a parallel engine or a second capture path.
+- **Scientific correctness.** The scope is correct and efficient software.
+  Hardware qualification, physical isolation and IEC class are out of scope;
+  the app states its limits and reports list the user's equipment.
+- **Calibration.** Use `math::Calibration` for the 140 dB SPL convention:
+  `Pa/fullscale = 20e-6 * 10^((140 + gainDb) / 20)`, applied to raw recorder
+  samples exactly once.
+- **Evidence is frozen.** Preparations and recordings snapshot their profile,
+  points and settings; later edits never rewrite them.
+- **Deletion is host-local.** Deleting measurements or archives is never
+  exposed to remote clients, including authenticated controllers.
+- **No pre-release compatibility.** Until the first release there are no
+  migrations or compatibility layers for development formats; unsupported
+  schemas are rejected explicitly.
+- **Tests.** Add focused regression tests for behavior a change introduces or
+  fixes, in the existing test files. Tests use synthetic data and temporary
+  workspaces; never run deletion tests on copies of real workspaces.
+
+## Documentation
+
+Update the relevant document together with a behavior change:
+user-visible behavior in [README.md](README.md), build and CI in
+[BUILD_AND_PERFORMANCE.md](BUILD_AND_PERFORMANCE.md), test coverage in
+[tests/README.md](../tests/README.md), and the feature summary in the
+repository [README](../README.md).

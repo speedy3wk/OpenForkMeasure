@@ -1,87 +1,145 @@
+<div align="center">
+
+<img src="icons/openforkmeasure.svg" alt="OpenForkMeasure logo" width="120" height="120">
+
 # OpenForkMeasure
 
-OpenForkMeasure is an independent fork of [Open Sound Meter](https://github.com/psmokotnin/osm), the cross-platform sound-system measurement application created by Pavel Smokotnin.
+**Cross-platform sound-system measurement and sound-level monitoring**
 
-- Original author: Pavel Smokotnin
-- Fork maintainer: speedy3wk
+Real-time analysis for tuning PA systems, plus a documented workflow for
+sound-level measurements — from calibration to PDF report.
+
+[![Build](https://github.com/speedy3wk/OpenForkMeasure/actions/workflows/build.yml/badge.svg)](https://github.com/speedy3wk/OpenForkMeasure/actions/workflows/build.yml) [![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE) [![Qt 6.8+](https://img.shields.io/badge/Qt-6.8%2B-41CD52?logo=qt&logoColor=white)](https://www.qt.io/) [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/17) [![CMake](https://img.shields.io/badge/build-CMake-064F8C?logo=cmake&logoColor=white)](https://cmake.org/)
+<br>
+![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white) ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black) ![iOS](https://img.shields.io/badge/iOS%2FiPadOS-18%2B-000000?logo=apple&logoColor=white) ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white) ![Status](https://img.shields.io/badge/status-pre--release-orange)
+
+[Features](#features) • [Platforms](#platforms) • [Build](#build-from-source) • [Documentation](#documentation) • [Contributing](#contributing) • [License](#credits-and-license)
+
+</div>
+
+---
+
+OpenForkMeasure is an independent fork of
+[Open Sound Meter](https://github.com/psmokotnin/osm) by Pavel Smokotnin.
+It keeps the dual-channel FFT analyzer and extends the same audio and DSP
+pipeline with jobs, guided calibration checks, background recording, live
+monitoring against legal limits, event review and verifiable reports.
+
+> [!NOTE]
+> OpenForkMeasure is under active development. There are no binary releases
+> yet — [build it from source](#build-from-source).
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🎛️ Analysis — tune sound systems
+
+- Real-time **dual-channel FFT**: spectrum/RTA, transfer magnitude and phase,
+  impulse and step response, coherence, group and phase delay, spectrogram,
+  crest factor, Nyquist and level
+- **Flexible layouts**: split, drag and resize charts; save view presets
+- **Sources**: stored traces, vector/power/dB averages, filters, equalizers,
+  windowing, groups and reference lines
+- **Generator**: pink, white and brown noise, sine, sweeps, bursts, MLS and more
+- **Auto Shot** assistants: level check, transfer capture, delay finder,
+  top/sub alignment, delay speakers, spatial averaging, EQ proposals
+- **Calibration** with microphone response files and 94/114 dB calibrators
+- Piano keyboard overlay for musical frequency reference
+
+</td>
+<td width="50%" valign="top">
+
+### 📋 Measurements — document sound levels
+
+- **Jobs, points and frozen preparations** for traceable measurements
+- **Built-in procedures**: DIN 15905-5 (DE), Vienna event law (AT),
+  NIOSH, OSHA and EU 2003/10/EC — plus custom templates
+- **Live A/C/Z levels**: Fast/Slow, Leq, peak and half-hour budget forecast
+- **Guided calibrator checks** before and after, plus location correction
+- **Background recording** into checksummed, verified archives
+- **Event clips** around limit exceedances and timestamped operator notes
+- **PDF reports** (English/German) with JSON evidence and SHA-256 manifest
+- Separate windows per measurement and a focus mode for large readings
+
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
+### 🌐 Everywhere
+
+**Remote control** between computers over TLS with persistent pairing and
+separately granted permissions · **light and dark mode** · **platform-native
+menus** with **configurable keyboard shortcuts** (*Help → Keyboard Shortcuts*) ·
+opens Open Sound Meter `.osm` projects · imports transfer and impulse data
+(TXT, CSV, WAV)
+
+</td>
+</tr>
+</table>
 
 ## Platforms
 
-- macOS: CoreAudio with OpenGL or Metal
-- Windows: WASAPI, with optional ASIO SDK support
-- Linux: ALSA
-- iOS/iPadOS: AudioSession with Metal
-- Android 10 (API 29) or newer: Oboe/AAudio with OpenGL, landscape only
+| Platform | Audio | Graphics |
+| --- | --- | --- |
+| macOS | CoreAudio | Metal (default), OpenGL |
+| Windows | WASAPI, optional ASIO | OpenGL |
+| Linux | ALSA | OpenGL |
+| iOS / iPadOS 18+ | AudioSession | Metal |
+| Android 10+ (landscape) | Oboe / AAudio | OpenGL |
 
-The macOS Apple Silicon OpenGL and Metal configurations are locally validated. Windows, Linux, and iOS are represented in CMake and checked by CI as the project evolves. Android builds locally and was exercised on an API 35 emulator without host audio; real devices and audio interfaces have not been validated yet.
+macOS on Apple Silicon is validated regularly. The other platforms are
+supported by the build system; real Android devices and most audio interfaces
+have not been tested yet.
 
-## Build
+## Build from source
 
-Requirements: CMake 3.24+, Ninja, a C++17 compiler, Qt 6.8 or newer, and a
-maintained OpenSSL release (3.5 or newer) for automatic remote TLS identities.
-
-The Qt installation must include Qt Quick, Quick Controls, and Qt Quick Effects.
-With Homebrew on macOS, install the dependencies with
-`brew install cmake ninja qtbase qtdeclarative openssl`.
-Qt 5 and the Qt5Compat module are not required or supported.
-Use `-DOPENSSL_ROOT_DIR=/path/to/openssl` for a non-system installation.
-Keep the upstream OpenSSL license with that installation; the bootstrap below
-installs it under `share/licenses/OpenSSL`. For a shared Windows installation,
-add its `bin` directory to `PATH`; for a custom Linux installation, make its
-`lib` directory available through `LD_LIBRARY_PATH` when running tests/the app.
-An iOS build requires an iOS-targeted static OpenSSL library, not the macOS
-Homebrew library. CI builds the verified OpenSSL 3.5 LTS sources using
-[`cmake/BuildOpenSSL.cmake`](cmake/BuildOpenSSL.cmake).
-
-The default macOS Metal build also requires full Xcode, not just Command Line
-Tools. Open Xcode once to complete setup, then select its developer directory
-with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.
-If needed, install the Metal toolchain with
-`xcodebuild -downloadComponent MetalToolchain`. Verify that both
-`xcrun --find metal` and `xcrun --find metallib` succeed before building.
+**Requirements:** CMake 3.24+, Ninja, a C++17 compiler, Qt 6.8+ (Quick,
+Quick Controls, Quick Effects) and OpenSSL 3.5+.
 
 ```sh
+# macOS (Homebrew)
+brew install cmake ninja qtbase qtdeclarative openssl
+
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt
 cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure   # optional: run the tests
 ```
 
-The `all_qmllint` build target checks the QML modules. CI requires it to pass
-without warnings, including unused imports.
+The Metal build on macOS requires full Xcode. Windows, Linux, iOS, Android
+and OpenSSL details are in the [developer guide](docs/DEVELOPMENT.md).
 
-Select Metal on Apple platforms with:
+## Limitations
 
-```sh
-cmake -S . -B build-metal -G Ninja \
-	-DCMAKE_PREFIX_PATH=/path/to/Qt \
-	-DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
-```
-
-On Apple platforms Metal is the default; pass `-DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL` to select OpenGL. On Windows, set `OPENFORKMEASURE_ASIO_SDK_ROOT` to enable optional ASIO support.
-
-Android requires Qt for Android, the Android SDK/NDK, a desktop Qt as host
-tools, and shared Android OpenSSL libraries named `libcrypto_3.so` and
-`libssl_3.so`. Oboe is downloaded and checksum-verified during configuration.
-See [Android build](docs/BUILD_AND_PERFORMANCE.md#android-build) for the
-OpenSSL bootstrap and the APK build.
-
-## Diagnostics
-
-Enable AddressSanitizer and UndefinedBehaviorSanitizer on Clang or GCC builds:
-
-```sh
-cmake -S . -B build-sanitized -G Ninja \
-	-DOPENFORKMEASURE_ENABLE_SANITIZERS=ON
-cmake --build build-sanitized --target tst_math
-ctest --test-dir build-sanitized --output-on-failure
-```
-
-See `tests/README.md` for the current DSP regression coverage.
+> [!IMPORTANT]
+> OpenForkMeasure aims to process measurements correctly and reproducibly, and
+> its tests check that processing. It does **not** certify your microphone,
+> audio interface or measurement chain, and it is not a certified IEC 61672
+> sound level meter. Reports list the equipment used and the limits of each
+> procedure.
 
 ## Documentation
 
-Fork-specific technical documentation is indexed in [docs/README.md](docs/README.md).
+| Document | Contents |
+| --- | --- |
+| [User documentation](docs/README.md) | Features, measurement procedures and their limits |
+| [Developer guide](docs/DEVELOPMENT.md) | Build, tests, architecture and conventions |
+| [Build matrix and performance](docs/BUILD_AND_PERFORMANCE.md) | Platforms, CI and performance notes |
+| [Test coverage](tests/README.md) | What the regression suite verifies |
 
-## License
+## Contributing
 
-GPL-3.0-or-later. See `LICENSE` and the original copyright notices retained in source files.
+Issues and pull requests are welcome. Please read [CONTRIBUTING](CONTRIBUTING)
+and the [developer guide](docs/DEVELOPMENT.md) first — the build must stay free
+of compiler and QML lint warnings.
+
+## Credits and license
+
+OpenForkMeasure builds on [Open Sound Meter](https://github.com/psmokotnin/osm)
+by **Pavel Smokotnin**. Fork maintained by **[speedy3wk](https://github.com/speedy3wk)**.
+
+Licensed under [GPL-3.0-or-later](LICENSE). Original copyright notices are
+retained in the source files.

@@ -5,15 +5,20 @@ Contributions are welcome through GitHub issues and pull requests.
 ## Before submitting a change
 
 1. Check existing issues and pull requests to avoid duplicate work.
-2. Keep changes focused and consistent with the existing code style.
+2. Read the [developer guide](docs/DEVELOPMENT.md) and keep changes focused
+   and consistent with its conventions (for example, type the QML you touch).
 3. Add or update tests when behavior changes.
-4. Build the application and run the test suite:
+4. Build the application, run the test suite and the QML lint gate:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt
 cmake --build build --parallel
+cmake --build build --target OpenForkMeasureTests --parallel
 ctest --test-dir build --output-on-failure
+cmake --build build --target all_qmllint
 ```
+
+The build must stay free of compiler warnings and QML lint findings.
 
 ## Pull requests
 

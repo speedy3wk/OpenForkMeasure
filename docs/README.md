@@ -4,9 +4,22 @@ This directory contains technical documentation maintained for the fork. It is n
 
 ## Current documents
 
-- [Build and performance baseline](BUILD_AND_PERFORMANCE.md)
+- This file: feature behavior, measurement contracts and limits
+- [Developer guide](DEVELOPMENT.md): build, tests, QML conventions and engineering rules
+- [Build and performance baseline](BUILD_AND_PERFORMANCE.md): build matrix, CI and platform notes
+- [Test coverage](../tests/README.md)
 
-Future standards, logging, automation, OSC, and release documentation belongs here as those features are implemented.
+## Menus and keyboard shortcuts
+
+**View** switches between **Analysis** and **Measurements** and between dark
+and light mode; each entry names the target state. Full screen is offered only
+where the platform supports it. Every command has one entry in the shortcut
+registry with platform-native defaults (⌘ on macOS, Ctrl elsewhere).
+**Help → Keyboard Shortcuts…** lists, searches and reassigns them; system
+shortcuts are refused and conflicts must be confirmed. Analysis shortcuts work
+only in Analysis and Measurements shortcuts only in Measurements; starting or
+stopping a recording always asks for confirmation. Overrides are saved in the
+application settings.
 
 ## Measurement capability inventory and modernization contracts
 
@@ -166,8 +179,9 @@ API is shared infrastructure, not permission to hijack generator settings.
 Each analysis chart's **⋯** menu adds a chart to its right or below, or removes
 the chart. Drag its handle to another chart: drop in the center to swap them,
 or at an edge to move it into a new split. Splitters resize neighboring charts;
-the canvas scrolls if the layout needs more space. Ctrl+1/2/3 select a quick
-one-, two- or three-chart layout, and Ctrl+4 redistributes split sizes.
+the canvas scrolls if the layout needs more space. By default Ctrl+1/2/3
+(⌘ on macOS) select a quick one-, two- or three-chart layout, and Ctrl+4
+redistributes split sizes.
 
 The sidebar view selector and **⋯** menu save, update, rename and delete
 analysis view presets. A preset contains only the layout, chart settings and
@@ -255,7 +269,7 @@ local pink-noise generator and the selected local Measurement, so test noise
 plays only as long as needed. The **Auto Shot** controls are grouped at the
 bottom of the local generator properties. Every run starts muted, measures the background
 noise, then ramps the noise up from 30 dB below the test level at 15 dB/s.
-The persistent generator switch and **Ctrl+G** act as Stop while automation is
+The persistent generator switch and its shortcut (default **Ctrl+G**) act as Stop while automation is
 busy; both remain available if the properties panel is scrolled or changed.
 Live readings, the next instruction and results appear in the shared modal
 assistant sheet, with Stop and step actions outside its scrolling body.

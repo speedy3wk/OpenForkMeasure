@@ -57,7 +57,8 @@ floor; this changes deployment eligibility, not just CI settings.
 Windows selects MSVC explicitly with the matching Qt MSVC 2022 ABI package.
 Windows compilation defines `NOMINMAX` for application and tests so Windows SDK
 macros do not rewrite chart methods or standard-library min/max calls.
-Desktop CI runs the aggregate test build and CTest before compiling the full
+Desktop CI runs the aggregate test build, the warning-free `all_qmllint`
+gate and CTest before compiling the full
 application, so native test failures are reported without waiting for chart
 compilation. Windows tests force Qt's stderr logging; otherwise Qt Test may
 send failure details only to the Windows debugger when run through CTest.
