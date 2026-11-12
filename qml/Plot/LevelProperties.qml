@@ -143,7 +143,7 @@ Item {
                 id: type
                 implicitWidth: 100
                 model: ["dBFs", "SPL"]
-                enabled: chartProperties.dataObject.type === "RMS"
+                visible: chartProperties.dataObject.type === "RMS"
                 currentIndex: chartProperties.dataObject.mode
                 onActivated: function(index) { chartProperties.dataObject.mode = index; }
 

@@ -30,6 +30,14 @@ Item {
     readonly property int middleWidth: 160
     readonly property int narrowWidth: 120
     readonly property int controlHeight: 44
+    readonly property string meterType: dataObject.meter.type
+    readonly property bool usesSource: meterType !== "Time"
+    readonly property bool usesScale: meterType === "RMS" || meterType === "Peak"
+    readonly property bool usesWeighting: ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
+    readonly property bool usesTime: ["RMS", "Peak", "Crest", "Leq"].includes(meterType)
+    readonly property bool usesThreshold: usesWeighting
+    readonly property bool usesPeakHold: ["RMS", "Peak", "Crest", "Leq", "Gain"].includes(meterType)
+    readonly property bool needsReference: meterType === "Gain" || meterType === "THD+N"
 
     ScrollView {
         id: meterScroll
@@ -48,6 +56,7 @@ Item {
 
             TitledCombo {
                 tooltip: qsTr("show only this source")
+                visible: meterProperties.usesSource
                 model: SourceModel {
                     unrollGroups: true
                     list: Sources
@@ -86,13 +95,7 @@ Item {
                 onCurrentIndexChanged: {
                     meterProperties.dataObject.meter.mode = currentIndex;
                 }
-                enabled: meterProperties.dataObject.meter.type !== "Time"  &&
-                         meterProperties.dataObject.meter.type !== "THD+N" &&
-                         meterProperties.dataObject.meter.type !== "Leq"   &&
-                         meterProperties.dataObject.meter.type !== "Leq Raster" &&
-                         meterProperties.dataObject.meter.type !== "Crest" &&
-                         meterProperties.dataObject.meter.type !== "Gain"  &&
-                         meterProperties.dataObject.meter.type !== "Delay"
+                visible: meterProperties.usesScale
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("scale")
@@ -105,10 +108,7 @@ Item {
                 currentIndex: model.indexOf(meterProperties.dataObject.meter.curve)
                 onCurrentValueChanged: meterProperties.dataObject.meter.curve = currentValue
 
-                enabled: meterProperties.dataObject.meter.type !== "Time" &&
-                         meterProperties.dataObject.meter.type !== "THD+N" &&
-                         meterProperties.dataObject.meter.type !== "Gain" &&
-                         meterProperties.dataObject.meter.type !== "Delay"
+                visible: meterProperties.usesWeighting
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("weighting")
@@ -122,11 +122,7 @@ Item {
                 currentIndex: model.indexOf(meterProperties.dataObject.meter.time)
                 onCurrentValueChanged: currentValue ? meterProperties.dataObject.meter.time = currentValue : {}
 
-                enabled: meterProperties.dataObject.meter.type !== "Time" &&
-                         meterProperties.dataObject.meter.type !== "THD+N" &&
-                         meterProperties.dataObject.meter.type !== "Leq Raster" &&
-                         meterProperties.dataObject.meter.type !== "Gain" &&
-                         meterProperties.dataObject.meter.type !== "Delay"
+                visible: meterProperties.usesTime
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("integration time")
@@ -143,10 +139,7 @@ Item {
                 width: meterProperties.wideWidth
                 height: meterProperties.controlHeight
                 units: "dB"
-                enabled: meterProperties.dataObject.meter.type !== "Time" &&
-                         meterProperties.dataObject.meter.type !== "THD+N" &&
-                         meterProperties.dataObject.meter.type !== "Gain" &&
-                         meterProperties.dataObject.meter.type !== "Delay"
+                visible: meterProperties.usesThreshold
 
                 Connections {
                     target: meterProperties.dataObject.meter
@@ -199,10 +192,7 @@ Item {
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Hold the highest displayed value until reset; independent of the selected meter type.")
-                enabled: meterProperties.dataObject.meter.type !== "Time"  &&
-                         meterProperties.dataObject.meter.type !== "THD+N" &&
-                         meterProperties.dataObject.meter.type !== "Leq Raster" &&
-                         meterProperties.dataObject.meter.type !== "Delay"
+                visible: meterProperties.usesPeakHold
             }
 
             Design.Button {
@@ -213,12 +203,19 @@ Item {
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("reset peak")
-                enabled: meterProperties.dataObject.meter.type !== "Time"  &&
-                         meterProperties.dataObject.meter.type !== "THD+N" &&
-                         meterProperties.dataObject.meter.type !== "Leq Raster" &&
-                         meterProperties.dataObject.meter.type !== "Delay"
+                visible: meterProperties.usesPeakHold
             }
+        }
 
+        Label {
+            Layout.fillWidth: true
+            visible: meterProperties.needsReference
+            wrapMode: Text.WordWrap
+            font.pixelSize: 12
+            opacity: 0.7
+            text: meterProperties.meterType === "THD+N" ?
+                      qsTr("THD+N compares the notch-filtered measurement with its reference channel: requires a reference input and the 1 kHz notch filter on the measurement; otherwise the value is unavailable or meaningless.") :
+                      qsTr("Gain is measurement level minus reference level (Z, Slow): requires a reference input, otherwise the value is unavailable.")
         }
         }
     }

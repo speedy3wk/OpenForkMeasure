@@ -198,8 +198,7 @@ Item {
                     value: chartProperties.dataObject.coherenceThreshold
                     tooltiptext: qsTr("coherence threshold")
                     onValueChanged: chartProperties.dataObject.coherenceThreshold = value
-                    opacity: coherence.checked
-                    enabled: coherence.checked
+                    visible: coherence.checked
                 }
 
                 ResponsiveFlow {
