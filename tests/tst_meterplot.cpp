@@ -1953,6 +1953,188 @@ private slots:
         QCOMPARE(restarted.chartIds(), quickIds);
     }
 
+    void analysisChartMoveDetachesPanelsFromOldSplits()
+    {
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        Settings settings("analysis-drag-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        Appearance appearance(&settings);
+        qmlservices::provide(&settings);
+        qmlservices::provide(&appearance);
+        QQmlEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent barComponent(&engine, "OpenForkMeasure.Elements", "PropertiesBar");
+        QTRY_VERIFY_WITH_TIMEOUT(!barComponent.isLoading(), 5000);
+        QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
+        std::unique_ptr<QObject> bar(barComponent.create());
+        QVERIFY2(bar, qPrintable(barComponent.errorString()));
+        QQmlComponent chartsComponent(&engine, "OpenForkMeasure.App", "Charts");
+        QTRY_VERIFY_WITH_TIMEOUT(!chartsComponent.isLoading(), 5000);
+        QVERIFY2(chartsComponent.isReady(), qPrintable(chartsComponent.errorString()));
+        std::unique_ptr<QObject> charts(chartsComponent.createWithInitialProperties({
+            {"propertiesBar", QVariant::fromValue(bar.get())}
+        }));
+        QVERIFY2(charts, qPrintable(chartsComponent.errorString()));
+        auto *chartsItem = qobject_cast<QQuickItem *>(charts.get());
+        QVERIFY(chartsItem);
+        QQuickWindow window;
+        window.resize(1100, 760);
+        chartsItem->setParentItem(window.contentItem());
+        chartsItem->setSize(QSizeF(1100, 760));
+        window.show();
+        auto *layout = charts->findChild<Chart::ViewLayout *>("analysisViewState");
+        QVERIFY(layout);
+
+        const auto firstId = layout->chartIds().first();
+        QVERIFY(QMetaObject::invokeMethod(charts.get(), "splitChart",
+                                          Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+        QTRY_COMPARE(layout->count(), 2);
+        const auto secondId = layout->chartIds().last();
+        QVERIFY(QMetaObject::invokeMethod(charts.get(), "splitChart",
+                                          Q_ARG(QVariant, firstId), Q_ARG(QVariant, "below")));
+        QTRY_COMPARE(layout->count(), 3);
+        const auto thirdId = layout->chartIds().at(1);
+        QQuickItem *firstPanel = nullptr;
+        QQuickItem *secondPanel = nullptr;
+        QQuickItem *thirdPanel = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((firstPanel = charts->findChild<QQuickItem *>("analysisChart-" + firstId)) &&
+                                 (secondPanel = charts->findChild<QQuickItem *>("analysisChart-" + secondId)) &&
+                                 (thirdPanel = charts->findChild<QQuickItem *>("analysisChart-" + thirdId)), 5000);
+        QTRY_VERIFY(firstPanel->width() > 0 && firstPanel->height() > 0 &&
+                    secondPanel->width() > 0 && secondPanel->height() > 0 &&
+                    thirdPanel->width() > 0 && thirdPanel->height() > 0);
+        QPointer<Chart::VariableChart> retainedChart(firstPanel->findChild<Chart::VariableChart *>());
+        QVERIFY(retainedChart);
+
+        const auto currentSplit = [&](const QString &id) {
+            const auto value = charts->property("splitItems");
+            const auto splitItems = value.metaType() == QMetaType::fromType<QJSValue>()
+                ? value.value<QJSValue>() : engine.toScriptValue(value);
+            return qobject_cast<QQuickItem *>(splitItems.property(id).toQObject());
+        };
+        const auto splitContents = [](QQuickItem *split) {
+            QList<QQuickItem *> items;
+            const int count = split->property("count").toInt();
+            for (int index = 0; index < count; ++index) {
+                QQuickItem *item = nullptr;
+                if (QMetaObject::invokeMethod(split, "itemAt", Q_RETURN_ARG(QQuickItem *, item),
+                                              Q_ARG(int, index)))
+                    items.append(item);
+            }
+            return items;
+        };
+        const std::function<void(const QVariantMap &, QStringList &)> collectSplitIds =
+            [&](const QVariantMap &node, QStringList &ids) {
+                if (node.value("kind").toString() == "chart")
+                    return;
+                ids.append(node.value("id").toString());
+                collectSplitIds(node.value("first").toMap(), ids);
+                collectSplitIds(node.value("second").toMap(), ids);
+            };
+        const auto layoutSplits = [&]() {
+            QStringList ids;
+            collectSplitIds(layout->layout(), ids);
+            QList<QPointer<QQuickItem>> splits;
+            for (const auto &id : std::as_const(ids))
+                splits.append(currentSplit(id));
+            return splits;
+        };
+        const QList<QQuickItem *> panels{firstPanel, secondPanel, thirdPanel};
+        const auto owners = [&](QQuickItem *panel, const QList<QPointer<QQuickItem>> &splits) {
+            int count = 0;
+            for (const auto &split : splits)
+                count += split ? int(splitContents(split).count(panel)) : 0;
+            return count;
+        };
+        QString geometryFailure;
+        const std::function<bool(const QVariantMap &)> layoutGeometryIsValid =
+            [&](const QVariantMap &node) {
+                if (node.value("kind").toString() == "chart")
+                    return true;
+                auto *split = currentSplit(node.value("id").toString());
+                if (!split) {
+                    geometryFailure = QString("Missing current split %1").arg(node.value("id").toString());
+                    return false;
+                }
+                auto *first = split->property("firstItem").value<QQuickItem *>();
+                auto *second = split->property("secondItem").value<QQuickItem *>();
+                if (!first || !second) {
+                    geometryFailure = QString("Split %1 is missing a pane").arg(node.value("id").toString());
+                    return false;
+                }
+                const auto firstPosition = first->mapToItem(split, QPointF());
+                const auto secondPosition = second->mapToItem(split, QPointF());
+                if (node.value("orientation").toString() == "horizontal") {
+                    if (std::abs(firstPosition.y()) >= 1 || std::abs(secondPosition.y()) >= 1 ||
+                        secondPosition.x() < firstPosition.x() + first->width() - 1 ||
+                        std::abs(first->height() - split->height()) >= 1 ||
+                        std::abs(second->height() - split->height()) >= 1) {
+                        geometryFailure = QString("Horizontal split %1 has stale pane geometry")
+                                              .arg(node.value("id").toString());
+                        return false;
+                    }
+                } else if (std::abs(firstPosition.x()) >= 1 || std::abs(secondPosition.x()) >= 1 ||
+                           secondPosition.y() < firstPosition.y() + first->height() - 1 ||
+                           std::abs(first->width() - split->width()) >= 1 ||
+                           std::abs(second->width() - split->width()) >= 1) {
+                    geometryFailure = QString("Vertical split %1 has stale pane geometry")
+                                          .arg(node.value("id").toString());
+                    return false;
+                }
+                return layoutGeometryIsValid(node.value("first").toMap()) &&
+                       layoutGeometryIsValid(node.value("second").toMap());
+            };
+        const auto verifyRebuiltLayout = [&]() {
+            const auto splits = layoutSplits();
+            for (auto *panel : panels)
+                QCOMPARE(owners(panel, splits), 1);
+            QCOMPARE(charts->findChild<QQuickItem *>("analysisChart-" + firstId), firstPanel);
+            QCOMPARE(firstPanel->findChild<Chart::VariableChart *>(), retainedChart.data());
+            QTRY_VERIFY2(layoutGeometryIsValid(layout->layout()), qPrintable(geometryFailure));
+        };
+
+        struct Move { QString source; QString target; QString edge; };
+        for (const auto &move : {Move{firstId, secondId, "right"}, Move{secondId, firstId, "top"},
+                                 Move{thirdId, secondId, "left"}}) {
+            const auto previousLayout = layout->layout();
+            const auto oldSplits = layoutSplits();
+            QVERIFY(!oldSplits.isEmpty());
+            for (auto *panel : panels)
+                QCOMPARE(owners(panel, oldSplits), 1);
+            // Rebuilds synchronously; the old SplitViews are destroyed only later.
+            QVERIFY(layout->moveChart(move.source, move.target, move.edge));
+            QVERIFY(layout->layout() != previousLayout);
+            for (const auto &split : oldSplits) {
+                QVERIFY(split);
+                for (auto *panel : panels)
+                    QVERIFY2(!splitContents(split).contains(panel),
+                             qPrintable(QString("%1 still owns %2")
+                                            .arg(split->objectName(), panel->objectName())));
+            }
+            verifyRebuiltLayout();
+            if (QTest::currentTestFailed())
+                return;
+        }
+
+        auto *handle = charts->findChild<QQuickItem *>("analysisChartDrag-" + firstId);
+        QVERIFY(handle);
+        const auto previousLayout = layout->layout();
+        const auto start = handle->mapToItem(
+            window.contentItem(), QPointF(handle->width() / 2, handle->height() / 2)).toPoint();
+        const auto drop = secondPanel->mapToItem(
+            window.contentItem(), QPointF(secondPanel->width() * 0.5, secondPanel->height() * 0.9)).toPoint();
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(&window, drop, 50);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, drop);
+        QTRY_VERIFY(layout->layout() != previousLayout);
+        verifyRebuiltLayout();
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void analysisPresetsRestoreOnlyViewSettings()
     {
         Settings settings("analysis-presets-" + QUuid::createUuid().toString(QUuid::WithoutBraces));

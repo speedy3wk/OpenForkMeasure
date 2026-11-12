@@ -92,12 +92,26 @@ Item {
         return node.kind === "chart" ? 1 : leafCount(node.first) + leafCount(node.second);
     }
 
+    // A SplitView keeps reparented items in its content model and keeps laying
+    // them out, so charts must be taken out of the old splits before reuse.
+    function detachChartsFromSplits(): void {
+        const charts = Object.values(chartItems);
+        for (const id of Object.keys(splitItems)) {
+            const split = splitItems[id] as SplitView;
+            for (let index = split.count - 1; index >= 0; --index) {
+                if (charts.indexOf(split.itemAt(index)) >= 0)
+                    split.takeItem(index);
+            }
+        }
+    }
+
     function renderLayout() {
         rebuilding = true;
         sizeTimer.stop();
         const activeIds = analysisViewState.chartIds();
         const previous = chartItems;
         const retained = {};
+        detachChartsFromSplits();
         for (const id of Object.keys(previous)) {
             const item = previous[id];
             item.anchors.fill = undefined;
@@ -125,6 +139,7 @@ Item {
     function discardCharts() {
         sizeTimer.stop();
         chartsLayout.propertiesBar.reset();
+        detachChartsFromSplits();
         for (const id of Object.keys(chartItems)) {
             chartItems[id].anchors.fill = undefined;
             chartItems[id].parent = parking;
