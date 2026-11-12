@@ -99,6 +99,10 @@ project load and calibration; do not rebind frozen evidence by display name.
 Analysis averaging resets and FFT mode changes preserve live level/Leq history
 and raw capture; only the relevant analysis state is reset. Actual input
 reconfiguration or discontinuity still resets/invalidates level history.
+Reference-channel offset changes leave the live level meters untouched. A
+calibration gain change rescales the linear weighting/filter state and the
+meter energies exactly as if the new gain had applied to the whole history; it
+starts a new Leq interval and ends source captures.
 
 The shared WAV helper supports bounded streaming mono Float32, explicit
 write/commit error handling and full header/sample-digest verification.

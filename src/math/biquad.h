@@ -28,6 +28,8 @@ struct BiQuad : public math::Filter {
 
     BiQuad();
     float operator()(const float &value) override;
+    //! Scales the filter memory as if all past input had been multiplied by factor.
+    void scaleState(float factor) noexcept;
 
     std::array<float, 3> m_a, m_b, m_x, m_y;
 };

@@ -88,6 +88,12 @@ public:
         reset();
     }
 
+    void scale(const T &factor)
+    {
+        for (auto &value : m_data)
+            value *= factor;
+    }
+
     size_t collected() const
     {
         return m_collected;

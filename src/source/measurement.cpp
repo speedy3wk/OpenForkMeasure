@@ -141,8 +141,11 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
             m_levelMeters.reset();
         }
     };
-    connect(this, &Measurement::gainChanged, this, resetWeightedLevels, Qt::DirectConnection);
-    connect(this, &Measurement::offsetChanged, this, resetWeightedLevels, Qt::DirectConnection);
+    connect(this, &Measurement::gainChanged, this, [this]() {
+        std::lock_guard<std::mutex> guard(m_dataMutex);
+        m_levelMeters.setGain(m_gain);
+    }, Qt::DirectConnection);
+    m_levelMeters.setGain(m_gain);
     connect(this, &Measurement::dataChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
     connect(this, &Measurement::referenceChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
     connect(this, &Measurement::inputFilterChanged, this, resetWeightedLevels, Qt::DirectConnection);
@@ -754,7 +757,7 @@ void Measurement::writeData(const char *data, qint64 len)
             memcpy(&sample, it, sizeof(float));
             m_data.write(m_polarity ? -m_gain *sample : sample * m_gain);
             m_levelMeters.addRawInput(sample);
-            m_levelMeters.add(sample * m_gain);
+            m_levelMeters.add(sample * m_levelMeters.m_gain);
         }
 
         if (currentChanel == referenceChanel()) {
@@ -771,7 +774,7 @@ void Measurement::writeData(const char *data, qint64 len)
             if (forceData) {
                 m_data.write(loopSample * m_gain);
                 m_levelMeters.addRawInput(loopSample);
-                m_levelMeters.add(loopSample * m_gain);
+                m_levelMeters.add(loopSample * m_levelMeters.m_gain);
             }
             currentChanel = 0;
         }
@@ -1275,6 +1278,27 @@ void Measurement::Meters::refreshLeqLanes()
 void Measurement::Meters::addToReference(const float &value)
 {
     m_reference.add(value);
+}
+
+void Measurement::Meters::setGain(float linearGain)
+{
+    if (linearGain == m_gain)
+        return;
+    const auto factor = double(linearGain) / double(m_gain);
+    m_gain = linearGain;
+    if (auto filter = std::atomic_load(&m_filter)) {
+        auto *biquad = dynamic_cast<math::BiQuad *>(filter.get());
+        if (!biquad) {
+            reset();
+            return;
+        }
+        biquad->scaleState(float(factor));
+    }
+    for (auto &&meter : m_meters)
+        meter.second.rescale(factor);
+    // A calibration change starts a new equivalent-level interval.
+    for (auto &[curve, leq] : m_leq)
+        leq.reset();
 }
 
 void Measurement::Meters::setSampleRate(unsigned int sampleRate)

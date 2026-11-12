@@ -58,6 +58,8 @@ public:
     bool valid() const noexcept;
     void invalidate() noexcept;
     void  reset() noexcept;
+    //! Linear calibration change: state becomes what amplitudeFactor-scaled input would have produced.
+    void rescale(double amplitudeFactor) noexcept;
 
     void setSampleRate(unsigned int sampleRate);
     Response response() const noexcept;

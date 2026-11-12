@@ -1428,6 +1428,95 @@ private slots:
         QVERIFY2(warnings.isEmpty(), "Auto-shot panel emitted QML warnings");
     }
 
+    void referenceOffsetKeepsLiveLevels()
+    {
+        audio::Stream stream({48000, 2});
+        auto source = std::make_shared<Measurement>(nullptr, false);
+        source->m_timerThread.quit();
+        QVERIFY(source->m_timerThread.wait(3000));
+        source->Abstract::Source::setActive(true);
+        source->attachAudioStream(stream);
+        source->setLevelResponse(Meter::Exponential);
+
+        std::vector<float> interleaved(48000 * 2);
+        for (std::size_t i = 0; i < interleaved.size(); i += 2) {
+            interleaved[i] = float(0.25 * std::sin(2 * std::acos(-1.0) * 1000 * double(i / 2) / 48000));
+            interleaved[i + 1] = 0.5f;
+        }
+        source->writeData(reinterpret_cast<const char *>(interleaved.data()),
+                          qint64(interleaved.size() * sizeof(float)));
+        const auto level = source->level(Weighting::A, Meter::Slow);
+        const auto leq = source->liveLeq(Weighting::A, "  1 min");
+        const auto reference = source->referenceLevel();
+        QVERIFY(std::isfinite(level) && std::isfinite(reference) && leq.seconds > 0);
+
+        source->setOffset(6);
+        QCOMPARE(source->level(Weighting::A, Meter::Slow), level);
+        QCOMPARE(source->liveLeq(Weighting::A, "  1 min").seconds, leq.seconds);
+        QCOMPARE(source->referenceLevel(), reference);
+    }
+
+    void gainChangeRescalesLiveLevels_data()
+    {
+        QTest::addColumn<int>("response");
+        QTest::addColumn<int>("filter");
+        QTest::newRow("exponential") << int(Meter::Exponential) << int(Meta::Measurement::Z);
+        QTest::newRow("rolling-window") << int(Meter::RollingWindow) << int(Meta::Measurement::Z);
+        QTest::newRow("exponential-notch") << int(Meter::Exponential) << int(Meta::Measurement::Notch);
+    }
+
+    void gainChangeRescalesLiveLevels()
+    {
+        QFETCH(int, response);
+        QFETCH(int, filter);
+        audio::Stream stream({48000, 2});
+        const auto makeSource = [&](float gainDb) {
+            auto source = std::make_shared<Measurement>(nullptr, false);
+            source->m_timerThread.quit();
+            source->m_timerThread.wait(3000);
+            source->setGain(gainDb);
+            source->Abstract::Source::setActive(true);
+            source->attachAudioStream(stream);
+            source->setLevelResponse(Meter::Response(response));
+            source->setInputFilter(Meta::Measurement::InputFilter(filter));
+            return source;
+        };
+        auto changed = makeSource(0);
+        auto reference = makeSource(6);
+        std::size_t position = 0;
+        const auto feed = [&](std::size_t frames) {
+            std::vector<float> interleaved(frames * 2);
+            for (std::size_t i = 0; i < frames; ++i, ++position) {
+                const double time = double(position) / 48000;
+                interleaved[2 * i] = float(0.2 * std::sin(2 * std::acos(-1.0) * 1000 * time) +
+                                           0.1 * std::sin(2 * std::acos(-1.0) * 63 * time));
+                interleaved[2 * i + 1] = 0.5f;
+            }
+            for (const auto &source : {changed, reference})
+                source->writeData(reinterpret_cast<const char *>(interleaved.data()),
+                                  qint64(interleaved.size() * sizeof(float)));
+        };
+        const auto compare = [&]() {
+            for (const auto curve : {Weighting::A, Weighting::C, Weighting::Z}) {
+                for (const auto time : {Meter::Fast, Meter::Slow}) {
+                    QVERIFY(std::isfinite(changed->level(curve, time)));
+                    QVERIFY(std::abs(changed->level(curve, time) - reference->level(curve, time)) < 1e-3);
+                    QVERIFY(std::abs(changed->peak(curve, time) - reference->peak(curve, time)) < 1e-3);
+                }
+            }
+        };
+
+        feed(30000);
+        const auto before = changed->level(Weighting::A, Meter::Slow);
+        changed->setGain(6);
+        QVERIFY(std::abs(changed->level(Weighting::A, Meter::Slow) - before - 6) < 1e-3);
+        compare();
+        if (response == Meter::Exponential)
+            QCOMPARE(changed->liveLeq(Weighting::A, "  1 min").seconds, 0.0);
+        feed(7001);
+        compare();
+    }
+
     void analysisAndRecordingAgreeOnSharedSignal_data()
     {
         QTest::addColumn<unsigned int>("rate");

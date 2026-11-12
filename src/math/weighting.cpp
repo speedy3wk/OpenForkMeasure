@@ -60,6 +60,14 @@ float Weighting::operator()(const float &value)
     return static_cast<float>(result);
 }
 
+void Weighting::scaleState(double factor) noexcept
+{
+    for (std::size_t i = 0; i < m_sectionCount; ++i) {
+        m_sections[i].previousInput *= factor;
+        m_sections[i].previousOutput *= factor;
+    }
+}
+
 unsigned int Weighting::sampleRate() const
 {
     return m_sampleRate;

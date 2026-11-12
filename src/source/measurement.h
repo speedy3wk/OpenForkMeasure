@@ -207,6 +207,8 @@ private:
         quint64 m_rawInputSamples = 0;
         QElapsedTimer m_inputUpdated;
         std::shared_ptr<math::Filter> m_filter;
+        // Linear calibration gain applied to samples entering add(); changed only via setGain().
+        float m_gain = 1.f;
 
         // Stable pointers into m_meters/m_leq so add() avoids per-sample map lookups.
         // m_meters is filled once in the constructor; m_leq lanes follow setResponse().
@@ -227,6 +229,7 @@ private:
         void addRawInput(float value);
         void resetRawInput();
         void addToReference(const float &value);
+        void setGain(float linearGain);
         void reset();
     } m_levelMeters;
 

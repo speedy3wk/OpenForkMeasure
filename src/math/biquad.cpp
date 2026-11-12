@@ -49,4 +49,12 @@ float BiQuad::operator()(const float &value)
     m_y[0] = (x - y) / m_a[0];
     return m_y[0];
 }
+
+void BiQuad::scaleState(float factor) noexcept
+{
+    for (auto &x : m_x)
+        x *= factor;
+    for (auto &y : m_y)
+        y *= factor;
+}
 }

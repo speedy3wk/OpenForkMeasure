@@ -46,6 +46,8 @@ public:
     virtual ~Weighting() = default;
 
     float operator() (const float &value) override;
+    //! Scales the filter memory as if all past input had been multiplied by factor.
+    void scaleState(double factor) noexcept;
 
     unsigned int sampleRate() const;
     void setSampleRate(unsigned int sampleRate);

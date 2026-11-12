@@ -158,6 +158,18 @@ void Meter::reset() noexcept
         m_weighting.setSampleRate(m_weighting.sampleRate());
 }
 
+void Meter::rescale(double amplitudeFactor) noexcept
+{
+    const auto energyFactor = amplitudeFactor * amplitudeFactor;
+    m_weighting.scaleState(amplitudeFactor);
+    m_integrator *= energyFactor;
+    m_peak *= energyFactor;
+    m_maximum *= energyFactor;
+    for (auto &peak : m_recentPeaks)
+        peak.second *= energyFactor;
+    m_data.scale(energyFactor);
+}
+
 void Meter::setSampleRate(unsigned int sampleRate)
 {
     if (sampleRate == 0) {
