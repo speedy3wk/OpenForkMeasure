@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Measurement as MeasureUI
 import OpenForkMeasure.Elements
+import OpenForkMeasure
 
 // Controls for the generator automation (AutoShotStateMachine).
 ColumnLayout {
@@ -12,7 +13,7 @@ ColumnLayout {
     required property var shot
     property int controlHeight: 44
     readonly property bool levelCheck: shot.workflow === 0
-    readonly property var selectedSource: sourceList.selected ? sourceList.selected.data : null
+    readonly property var selectedSource: Sources.selected ? Sources.selected.data : null
     readonly property bool directEqTrace: shot.workflow === 6 && selectedSource &&
         selectedSource.objectName !== "Measurement"
     readonly property bool showMonitor: shot.busy && (levelCheck || shot.noiseActive)
@@ -60,7 +61,7 @@ ColumnLayout {
             text: panel.directEqTrace ? qsTr("Analyse selected trace") : qsTr("Start with noise")
             onClicked: {
                 assistant.open();
-                panel.shot.start(sourceList);
+                panel.shot.start(Sources);
             }
             ToolTip.visible: hovered && !enabled
             ToolTip.text: qsTr("Run the level check first.")

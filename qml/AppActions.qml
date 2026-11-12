@@ -16,15 +16,35 @@
  */
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Window
 import OpenForkMeasure
+import OpenForkMeasure.Elements as Elements
+import OpenForkMeasure.Measurement as SoundLevel
 
 // Application-wide commands shared by the menu bar, the drawer menu and keyboard shortcuts.
 // Living inside the main window keeps the shortcuts working when no menu bar is shown (iOS).
 Item {
     id: root
+    objectName: "mainActions"
 
-    readonly property bool analysis: !applicationWindow.measurementMode
-    readonly property bool measurements: applicationWindow.measurementMode
+    required property Window mainWindow
+    required property bool measurementMode
+    required property Elements.PropertiesBar propertiesBar
+    required property ModalDialog confirmDialog
+    required property Charts analysisCharts
+    required property SoundLevel.WorkspacePane workspacePane
+    required property FileDialog projectOpenDialog
+    required property FileDialog projectSaveDialog
+    required property FileDialog importFileDialog
+    required property Shortcuts shortcutEditor
+    required property About aboutPopup
+
+    signal modeToggleRequested()
+    signal measurementWindowRequested(string jobId)
+
+    readonly property bool analysis: !root.measurementMode
+    readonly property bool measurements: root.measurementMode
     readonly property bool fullScreenSupported: Qt.platform.os !== "ios" && Qt.platform.os !== "android"
 
     property alias newProject: newProjectAction
@@ -61,13 +81,13 @@ Item {
     }
 
     function closeAccepted() {
-        applicationWindow.properiesbar.clear();
-        sourceList.reset();
+        root.propertiesBar.clear();
+        Sources.reset();
         closeRejected();
     }
     function closeRejected() {
-        applicationWindow.dialog.accepted.disconnect(closeAccepted);
-        applicationWindow.dialog.rejected.disconnect(closeRejected);
+        root.confirmDialog.accepted.disconnect(closeAccepted);
+        root.confirmDialog.rejected.disconnect(closeRejected);
     }
 
     Action {
@@ -75,76 +95,76 @@ Item {
         text: qsTr("&New")
         shortcut: root.sequence("file.new")
         onTriggered: {
-            applicationWindow.dialog.title = qsTr("Create new workspace?");
-            applicationWindow.dialog.accepted.connect(root.closeAccepted);
-            applicationWindow.dialog.rejected.connect(root.closeRejected);
-            applicationWindow.dialog.open();
+            root.confirmDialog.title = qsTr("Create new workspace?");
+            root.confirmDialog.accepted.connect(root.closeAccepted);
+            root.confirmDialog.rejected.connect(root.closeRejected);
+            root.confirmDialog.open();
         }
     }
     Action {
         id: openProjectAction
         text: qsTr("&Open…")
         shortcut: root.sequence("file.open")
-        onTriggered: openDialog.open()
+        onTriggered: root.projectOpenDialog.open()
     }
     Action {
         id: saveProjectAction
         text: qsTr("&Save…")
         shortcut: root.sequence("file.save")
-        onTriggered: saveDialog.open()
+        onTriggered: root.projectSaveDialog.open()
     }
     Action {
         id: importDataAction
         text: qsTr("&Import…")
         shortcut: root.sequence("file.import")
-        onTriggered: importDialog.open()
+        onTriggered: root.importFileDialog.open()
     }
     Action {
         id: settingsAction
         text: qsTr("Se&ttings…")
         shortcut: root.sequence("app.settings")
-        onTriggered: shortcutsPopup.open()
+        onTriggered: root.shortcutEditor.open()
     }
     Action {
         id: quitAction
         text: qsTr("&Quit")
         shortcut: StandardKey.Quit
-        onTriggered: applicationWindow.close()
+        onTriggered: root.mainWindow.close()
     }
     Action {
         id: shortcutsAction
         text: qsTr("&Keyboard Shortcuts…")
         shortcut: root.sequence("help.shortcuts")
-        onTriggered: shortcutsPopup.open()
+        onTriggered: root.shortcutEditor.open()
     }
     Action {
         id: aboutAction
         text: qsTr("A&bout")
-        onTriggered: aboutpopup.open()
+        onTriggered: root.aboutPopup.open()
     }
 
     Action {
         id: toggleModeAction
-        text: applicationWindow.measurementMode ? qsTr("&Analysis") : qsTr("&Measurements")
+        text: root.measurementMode ? qsTr("&Analysis") : qsTr("&Measurements")
         shortcut: root.sequence("view.toggleMode")
-        onTriggered: applicationWindow.measurementMode = !applicationWindow.measurementMode
+        onTriggered: root.modeToggleRequested()
     }
     Action {
         id: toggleAppearanceAction
-        text: applicationAppearance.darkMode ? qsTr("&Light Mode") : qsTr("&Dark Mode")
+        text: ApplicationAppearance.darkMode ? qsTr("&Light Mode") : qsTr("&Dark Mode")
         shortcut: root.sequence("view.toggleAppearance")
-        onTriggered: applicationAppearance.darkMode = !applicationAppearance.darkMode
+        onTriggered: ApplicationAppearance.darkMode = !ApplicationAppearance.darkMode
     }
     Action {
         id: fullScreenAction
-        text: applicationWindow.visibility === Window.FullScreen ? qsTr("Exit &Full Screen") : qsTr("Enter &Full Screen")
+        text: root.mainWindow.visibility === Window.FullScreen ? qsTr("Exit &Full Screen") : qsTr("Enter &Full Screen")
         shortcut: root.sequence("view.fullScreen")
         enabled: root.fullScreenSupported
         onTriggered: {
-            if (applicationWindow.visibility === Window.FullScreen)
-                applicationWindow.showNormal();
+            if (root.mainWindow.visibility === Window.FullScreen)
+                root.mainWindow.showNormal();
             else
-                applicationWindow.showFullScreen();
+                root.mainWindow.showFullScreen();
         }
     }
 
@@ -153,49 +173,49 @@ Item {
         text: qsTr("Add &Measurement")
         shortcut: root.sequence("analysis.addMeasurement")
         enabled: root.analysis
-        onTriggered: sourceList.addMeasurement()
+        onTriggered: Sources.addMeasurement()
     }
     Action {
         id: addMathAction
         text: qsTr("Add Ma&th Source")
         shortcut: root.sequence("analysis.addMath")
         enabled: root.analysis
-        onTriggered: sourceList.addUnion()
+        onTriggered: Sources.addUnion()
     }
     Action {
         id: addStandardLineAction
         text: qsTr("Add Standard &Line")
         shortcut: root.sequence("analysis.addStandardLine")
         enabled: root.analysis
-        onTriggered: sourceList.addStandardLine()
+        onTriggered: Sources.addStandardLine()
     }
     Action {
         id: addFilterAction
         text: qsTr("Add &Filter")
         shortcut: root.sequence("analysis.addFilter")
         enabled: root.analysis
-        onTriggered: sourceList.addFilter()
+        onTriggered: Sources.addFilter()
     }
     Action {
         id: addEqualizerAction
         text: qsTr("Add &Equalizer")
         shortcut: root.sequence("analysis.addEqualizer")
         enabled: root.analysis
-        onTriggered: sourceList.addEqualizer()
+        onTriggered: Sources.addEqualizer()
     }
     Action {
         id: addWindowingAction
         text: qsTr("Add &Windowing")
         shortcut: root.sequence("analysis.addWindowing")
         enabled: root.analysis
-        onTriggered: sourceList.addWindowing()
+        onTriggered: Sources.addWindowing()
     }
     Action {
         id: addGroupAction
         text: qsTr("Add &Group")
         shortcut: root.sequence("analysis.addGroup")
         enabled: root.analysis
-        onTriggered: sourceList.addGroup()
+        onTriggered: Sources.addGroup()
     }
     Action {
         id: storeAllAction
@@ -203,14 +223,14 @@ Item {
         shortcut: root.sequence("analysis.storeAll")
         enabled: root.analysis
         onTriggered: {
-            for (let i = 0; i < sourceList.count; i++) {
-                const source = sourceList.get(i).data;
+            for (let i = 0; i < Sources.count; i++) {
+                const source = Sources.get(i).data;
                 if (source && source.active) {
                     const stored = source.store();
                     if (stored && stored.data) {
                         stored.data.autoName(source.name);
                         stored.data.active = true;
-                        sourceList.appendItem(stored, true);
+                        Sources.appendItem(stored, true);
                     }
                 }
             }
@@ -222,8 +242,8 @@ Item {
         shortcut: root.sequence("analysis.resetAverages")
         enabled: root.analysis
         onTriggered: {
-            for (let i = 0; i < sourceList.count; i++) {
-                const source = sourceList.get(i).data;
+            for (let i = 0; i < Sources.count; i++) {
+                const source = Sources.get(i).data;
                 if (source && source.objectName === "Measurement")
                     source.resetAverage();
             }
@@ -231,60 +251,60 @@ Item {
     }
     Action {
         id: toggleTargetAction
-        text: targetTraceModel.show ? qsTr("Hide &Target") : qsTr("Show &Target")
+        text: TargetTraceModel.show ? qsTr("Hide &Target") : qsTr("Show &Target")
         shortcut: root.sequence("analysis.toggleTarget")
         enabled: root.analysis
-        onTriggered: targetTraceModel.show = !targetTraceModel.show
+        onTriggered: TargetTraceModel.show = !TargetTraceModel.show
     }
     Action {
         id: layout1Action
         text: qsTr("&One Chart")
         shortcut: root.sequence("analysis.layout1")
         enabled: root.analysis
-        onTriggered: applicationWindow.charts.quickLayout(1)
+        onTriggered: root.analysisCharts.quickLayout(1)
     }
     Action {
         id: layout2Action
         text: qsTr("T&wo Charts")
         shortcut: root.sequence("analysis.layout2")
         enabled: root.analysis
-        onTriggered: applicationWindow.charts.quickLayout(2)
+        onTriggered: root.analysisCharts.quickLayout(2)
     }
     Action {
         id: layout3Action
         text: qsTr("Th&ree Charts")
         shortcut: root.sequence("analysis.layout3")
         enabled: root.analysis
-        onTriggered: applicationWindow.charts.quickLayout(3)
+        onTriggered: root.analysisCharts.quickLayout(3)
     }
     Action {
         id: equalHeightsAction
         text: qsTr("&Equal Chart Heights")
         shortcut: root.sequence("analysis.equalHeights")
         enabled: root.analysis
-        onTriggered: applicationWindow.charts.autoHeight()
+        onTriggered: root.analysisCharts.autoHeight()
     }
     Action {
         id: calculatorAction
         text: qsTr("Wavelength &Calculator")
         shortcut: root.sequence("analysis.calculator")
         enabled: root.analysis
-        onTriggered: applicationWindow.properiesbar.open(null, calculatorProperties)
+        onTriggered: root.propertiesBar.open(null, calculatorProperties)
     }
 
     Action {
         id: recordingAction
-        text: measurementPane.recordingActionText
+        text: root.workspacePane.recordingActionText
         shortcut: root.sequence("measurements.recording")
-        enabled: root.measurements && measurementPane.recordingActionAvailable
-        onTriggered: measurementPane.triggerRecordingAction()
+        enabled: root.measurements && root.workspacePane.recordingActionAvailable
+        onTriggered: root.workspacePane.triggerRecordingAction()
     }
     Action {
         id: newWindowAction
         text: qsTr("New Measurement &Window")
         shortcut: root.sequence("measurements.newWindow")
         enabled: root.measurements
-        onTriggered: applicationWindow.openMeasurementWindow(measurementPane.selectedJobId, "")
+        onTriggered: root.measurementWindowRequested(root.workspacePane.selectedJobId)
     }
 
     Component { id: calculatorProperties; Calculator {} }

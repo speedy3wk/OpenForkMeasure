@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
+import OpenForkMeasure
 
 InlineEditor {
     id: editor
@@ -22,7 +23,7 @@ InlineEditor {
     property var liveLevel: ({})
     property var backgroundLevel: null
     property bool generatorStarted: false
-    readonly property var generator: typeof generatorModel !== "undefined" ? generatorModel : null
+    readonly property var generator: GeneratorModel
     readonly property bool guidedAvailable: !remoteHost || remoteHost.workspaceSnapshot.guidedCaptureWorkflows === true
     readonly property var capture: worker && operationId ? worker.recordings[operationId] || null : null
     readonly property var remoteRecordingCommand: remoteHost && operationId ?
@@ -111,9 +112,9 @@ InlineEditor {
         generatorStarted = false;
     }
     function sourceLevel() {
-        if (remoteHost || !point || typeof sourceList === "undefined")
+        if (remoteHost || !point)
             return null;
-        const shared = sourceList.getByUUid(point.snapshot.sourceId);
+        const shared = Sources.getByUUid(point.snapshot.sourceId);
         const source = shared ? shared.data : null;
         if (!source || typeof source.liveMeasurement !== "function")
             return null;

@@ -64,9 +64,10 @@ Design.ComboBox {
             }
         }
         popup.width = maxWidth;
-        let x = control.mapToGlobal(0, 0).x - applicationWindow.x + 2; //2 pixels padding
-        if (x + popup.width > applicationWindow.width) {
-            popup.x = applicationWindow.width - x - popup.width;
+        const window = control.Window.window;
+        if (window) {
+            const x = control.mapToItem(window.contentItem, 0, 0).x + 2;
+            popup.x = Math.min(0, window.width - x - popup.width);
         }
     }
 

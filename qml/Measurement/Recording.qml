@@ -497,7 +497,7 @@ Sheet {
         Accessible.role: Accessible.AlertMessage
         Layout.fillWidth: true
         color: Design.Theme.danger
-        text: dialog.archiveError || measurementWorkspace.lastError || (dialog.recording ? dialog.recording.lastError || dialog.recording.error || "" : dialog.worker ? dialog.worker.lastError : "") || dialog.remoteRecordingCommand.message || ""
+        text: dialog.archiveError || (dialog.recording ? dialog.recording.lastError || dialog.recording.error || "" : dialog.worker ? dialog.worker.lastError : "") || measurementWorkspace.lastError || dialog.remoteRecordingCommand.message || ""
         visible: text.length > 0
         wrapMode: Text.WordWrap
     }
@@ -570,12 +570,13 @@ Sheet {
             text: qsTr("Try Again")
             enabled: !!dialog.worker && dialog.worker.connectionState === "ready"
             visible: !dialog.remoteHost && !!dialog.session && dialog.session.state === "recording-requested" &&
-                (!dialog.recording || !dialog.recording.state && !dialog.recording.pendingCommand)
+                (!dialog.recording || (!dialog.recording.pendingCommand &&
+                    (!dialog.recording.state || dialog.recording.state === "failed")))
 
             onClicked: {
                 const request = measurementWorkspace.recordingRequest(dialog.session.id);
-                if (request.sessionId && dialog.worker.startRecording(request))
-                    dialog.recordingStarted(request.sessionId);
+                if (request.sessionId)
+                    dialog.worker.startRecording(request);
             }
         },
         Design.Button {
@@ -605,8 +606,7 @@ Sheet {
                     dialog.session = Object.assign({}, dialog.session, {
                         state: "recording-requested"
                     });
-                    if (dialog.worker.startRecording(request))
-                        dialog.recordingStarted(request.sessionId);
+                    dialog.worker.startRecording(request);
                 }
             }
         }

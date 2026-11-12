@@ -20,6 +20,7 @@
 #include "math/leq.h"
 #include <QDebug>
 #include <QDateTime>
+#include <QMetaMethod>
 #include <limits>
 
 namespace {
@@ -66,7 +67,15 @@ Shared::Source Source::store()
 void Source::destroy()
 {
     emit beforeDestroy(this);
-    disconnect();
+    const auto *meta = metaObject();
+    for (int i = 0; i < meta->methodCount(); ++i) {
+        const auto method = meta->method(i);
+        // Qt relies on QObject::destroyed for its own lifetime bookkeeping.
+        if (method.methodType() != QMetaMethod::Signal ||
+            (i < QObject::staticMetaObject.methodCount() && method.name() == "destroyed"))
+            continue;
+        QObject::disconnect(this, method, nullptr, QMetaMethod());
+    }
 }
 
 QJsonObject Source::toJSON() const noexcept

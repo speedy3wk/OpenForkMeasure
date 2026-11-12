@@ -238,8 +238,8 @@ Item {
                     visible: !dataObjectData.limited
 
                     onClicked: {
-                        if (!sourceList.storeInOrigin(dataObject))
-                            applicationWindow.message.showError(sourceList.traceError);
+                        if (!Sources.storeInOrigin(dataObject))
+                            Notifier.showError(Sources.traceError);
                     }
                 }
             }

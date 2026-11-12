@@ -55,6 +55,7 @@
 #include "common/autosaver.h"
 #include "remote/server.h"
 #include "remote/remoteclient.h"
+#include "common/qmlservices.h"
 #include "chart/meterplot.h"
 #ifdef Q_OS_MACOS
 #include "common/macosmenu.h"
@@ -148,7 +149,7 @@ int main(int argc, char *argv[])
     Shared::SourceList sourceList = std::make_shared<SourceList>();
     AutoSaver autoSaver(settings.getGroup("autosaver"), sourceList);
     auto t = new TargetTrace(settings.getGroup("targettrace"));
-    auto notifier = Notifier::getInstance();
+    Notifier::getInstance();
     soundlevel::Workspace measurementWorkspace(
         QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
             .filePath("soundlevel/workspace.sqlite"));
@@ -426,21 +427,18 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
 
-    engine.rootContext()->setContextProperty("appVersion", QString(APP_GIT_VERSION));
-    engine.rootContext()->setContextProperty("applicationSettings", &settings);
-    engine.rootContext()->setContextProperty("applicationAppearance", &appearence);
-    engine.rootContext()->setContextProperty("sourceList", sourceList.get());
-    engine.rootContext()->setContextProperty("generatorModel", generator.get());
-    engine.rootContext()->setContextProperty("targetTraceModel", t);
-    engine.rootContext()->setContextProperty("notifier", notifier);
-    engine.rootContext()->setContextProperty("measurementWorkspace", &measurementWorkspace);
-    engine.rootContext()->setContextProperty("measurementWorker", &measurementWorker);
-    engine.rootContext()->setContextProperty("eventAudioPlayer", &eventAudioPlayer);
+    qmlservices::provide(&settings);
+    qmlservices::provide(&appearence);
+    qmlservices::provide(sourceList.get());
+    qmlservices::provide(generator.get());
+    qmlservices::provide(t);
+    qmlservices::provide(&measurementWorkspace);
+    qmlservices::provide(&measurementWorker);
+    qmlservices::provide(&eventAudioPlayer);
+    qmlservices::provide(&autoSaver);
+    qmlservices::provide(&server);
+    qmlservices::provide(&client);
 
-    engine.rootContext()->setContextProperty("autoSaver", &autoSaver);
-
-    engine.rootContext()->setContextProperty("remoteServer", &server);
-    engine.rootContext()->setContextProperty("remoteClient", &client);
     engine.loadFromModule("OpenForkMeasure.App", "Main");
 
     if (engine.rootObjects().isEmpty())

@@ -139,6 +139,7 @@ qt_add_library(OpenForkMeasureCore STATIC ${OPENFORKMEASURE_SOURCES} src/math/be
 qt_add_qml_module(OpenForkMeasureCore
     URI OpenForkMeasure
     SOURCES
+        src/common/qmlservices.h
         src/common/recentfilesmodel.h
         src/common/shortcutregistry.h
         src/generator/channelmodel.h

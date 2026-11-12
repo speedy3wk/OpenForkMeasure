@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
+import OpenForkMeasure
 
 Design.Pane {
     id: workspace
@@ -34,19 +35,19 @@ Design.Pane {
     property string selectedRemoteJobId: ""
     property bool remotePreparationContext: false
     property bool remoteInitialPagePending: false
-    readonly property var localWorkspace: measurementWorkspace
-    readonly property var audioPlayer: typeof eventAudioPlayer !== "undefined" ? eventAudioPlayer : null
+    readonly property var localWorkspace: MeasurementWorkspace
+    readonly property var audioPlayer: EventAudioPlayer
     readonly property string currentRemoteSessionId: remoteSessionId || selectedRemoteSessionId
     readonly property bool remoteContext: !!currentRemoteSessionId || remotePreparationContext
     readonly property var remoteBackend: remoteSessionId ? remoteHostContext : remoteContext ? selectedRemoteHost :
-        (typeof remoteClient !== "undefined" ? remoteClient.selectedHost : null)
+        RemoteClient.selectedHost
     readonly property var remoteSnapshot: remoteBackend ? remoteBackend.workspaceSnapshot : ({})
     readonly property var remoteSelectedSession: (remoteSnapshot.sessions || []).find(function(session) {
         return session.id === workspace.currentRemoteSessionId;
     }) || null
     readonly property var remoteSidebarEntries: {
         const hosts = remoteSessionId ? (remoteHostContext ? [remoteHostContext] : []) :
-            (typeof remoteClient !== "undefined" ? remoteClient.hosts : []);
+            RemoteClient.hosts;
         const entries = [];
         for (const host of hosts) {
             for (const session of host.workspaceSnapshot.sessions || []) {
@@ -64,13 +65,13 @@ Design.Pane {
         }).map(function(session) { return {host: remoteBackend, session: session}; });
     }
     readonly property string visibleError: remoteSessionId ? "" : verificationErrors[selectedSessionId] || (
-        Object.keys(verificationErrors).some(function(id) { return verificationErrors[id] === measurementWorkspace.lastError; }) ? "" : measurementWorkspace.lastError)
-    readonly property var selectedJob: measurementWorkspace.jobs.find(function(job) { return job.id === selectedJobId; }) || null
-    readonly property var selectedSession: measurementWorkspace.sessions.find(function(session) { return session.id === selectedSessionId; }) || null
-    readonly property var contextJobs: remoteContext ? remoteSnapshot.jobs || [] : measurementWorkspace.jobs
+        Object.keys(verificationErrors).some(function(id) { return verificationErrors[id] === MeasurementWorkspace.lastError; }) ? "" : MeasurementWorkspace.lastError)
+    readonly property var selectedJob: MeasurementWorkspace.jobs.find(function(job) { return job.id === selectedJobId; }) || null
+    readonly property var selectedSession: MeasurementWorkspace.sessions.find(function(session) { return session.id === selectedSessionId; }) || null
+    readonly property var contextJobs: remoteContext ? remoteSnapshot.jobs || [] : MeasurementWorkspace.jobs
     readonly property string contextJobId: remoteContext ? selectedRemoteJobId : selectedJobId
     readonly property var contextJob: contextJobs.find(function(job) { return job.id === contextJobId; }) || null
-    readonly property var localJobSessions: measurementWorkspace.sessions.filter(function(session) {
+    readonly property var localJobSessions: MeasurementWorkspace.sessions.filter(function(session) {
         return session.jobId === workspace.selectedJobId;
     })
     // One preparation per window and job; other windows or remote clients may prepare in parallel.
@@ -83,7 +84,7 @@ Design.Pane {
     readonly property bool localPreparing: !!localPreparation
     onSelectedSessionIdChanged: rememberPreparation()
     function rememberPreparation() {
-        const session = measurementWorkspace.sessions.find(function(s) { return s.id === workspace.selectedSessionId; });
+        const session = MeasurementWorkspace.sessions.find(function(s) { return s.id === workspace.selectedSessionId; });
         if (session && session.state === "preparing")
             activePreparationId = session.id;
     }
@@ -92,8 +93,8 @@ Design.Pane {
             return false;
         if (selectedSession.state !== "recording-requested")
             return true;
-        const data = measurementWorker.recordings[selectedSessionId];
-        return measurementWorker.connectionState === "ready" && !!data && data.fresh === true &&
+        const data = MeasurementWorker.recordings[selectedSessionId];
+        return MeasurementWorker.connectionState === "ready" && !!data && data.fresh === true &&
             (data.state === "stopped" || data.state === "incomplete" || data.state === "failed");
     }
     signal newWindowRequested(string jobId, string sessionId)
@@ -162,9 +163,9 @@ Design.Pane {
     }
 
     function selectFirstJob() {
-        if (!measurementWorkspace.jobs.some(function(job) { return job.id === selectedJobId; })) {
-            const first = measurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
-            selectedJobId = first ? first.id : measurementWorkspace.jobs.length ? measurementWorkspace.jobs[0].id : "";
+        if (!MeasurementWorkspace.jobs.some(function(job) { return job.id === selectedJobId; })) {
+            const first = MeasurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
+            selectedJobId = first ? first.id : MeasurementWorkspace.jobs.length ? MeasurementWorkspace.jobs[0].id : "";
         }
     }
     function selectFirstPoint() {
@@ -193,7 +194,7 @@ Design.Pane {
         selectedRemoteHost = null;
         remotePreparationContext = false;
         selectedSessionId = id;
-        const session = measurementWorkspace.sessions.find(function(s) { return s.id === id; });
+        const session = MeasurementWorkspace.sessions.find(function(s) { return s.id === id; });
         if (session) {
             selectedJobId = session.jobId;
             page = sessionPage(session);
@@ -221,22 +222,22 @@ Design.Pane {
         }
     }
     function updateSubscriptions() {
-        const ids = remoteSessionId ? [] : measurementWorkspace.sessions.filter(function(s) { return s.state === "recording-requested"; }).map(function(s) { return s.id; });
+        const ids = remoteSessionId ? [] : MeasurementWorkspace.sessions.filter(function(s) { return s.state === "recording-requested"; }).map(function(s) { return s.id; });
         for (const id of observedIds)
             if (ids.indexOf(id) < 0)
-                measurementWorker.releaseRecording(id, observerId);
+                MeasurementWorker.releaseRecording(id, observerId);
         for (const id of ids)
             if (observedIds.indexOf(id) < 0)
-                measurementWorker.observeRecording(id, observerId);
+                MeasurementWorker.observeRecording(id, observerId);
         observedIds = ids;
     }
     function verifyCompleted() {
-        if (remoteSessionId || measurementWorker.connectionState !== "ready")
+        if (remoteSessionId || MeasurementWorker.connectionState !== "ready")
             return;
-        for (const session of measurementWorkspace.sessions) {
+        for (const session of MeasurementWorkspace.sessions) {
             if (session.state !== "recording-requested")
                 continue;
-            const recording = measurementWorker.recordings[session.id];
+            const recording = MeasurementWorker.recordings[session.id];
             if (!recording || recording.fresh !== true || (recording.state !== "stopped" && recording.state !== "incomplete") || !recording.directory)
                 continue;
             if (verificationAttempts[session.id] === recording.directory)
@@ -244,14 +245,14 @@ Design.Pane {
             const attempts = Object.assign({}, verificationAttempts);
             attempts[session.id] = recording.directory;
             verificationAttempts = attempts;
-            const imported = measurementWorkspace.importRecordedSession(session.id, recording.directory);
+            const imported = MeasurementWorkspace.importRecordedSession(session.id, recording.directory);
             const errors = Object.assign({}, verificationErrors);
             if (imported) {
                 delete errors[session.id];
                 if (workspace.selectedSessionId === session.id && workspace.page === "live")
                     workspace.page = "history";
             } else {
-                errors[session.id] = measurementWorkspace.lastError;
+                errors[session.id] = MeasurementWorkspace.lastError;
             }
             verificationErrors = errors;
         }
@@ -268,7 +269,7 @@ Design.Pane {
         remotePreparationContext = false;
         selectFirstJob();
         if (selectedJob && selectedJob.state !== "draft") {
-            const draft = measurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
+            const draft = MeasurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
             selectedJobId = draft ? draft.id : "";
         }
         if (localPreparation) {
@@ -318,9 +319,9 @@ Design.Pane {
         });
     }
     function engineStatus() {
-        switch (measurementWorker.connectionState) {
+        switch (MeasurementWorker.connectionState) {
         case "ready": {
-            const active = (measurementWorker.status || {}).activeSessions || 0;
+            const active = (MeasurementWorker.status || {}).activeSessions || 0;
             return active > 0 ? active === 1 ? qsTr("Recording engine ready · 1 recording") : qsTr("Recording engine ready · %1 recordings").arg(active) : qsTr("Recording engine ready");
         }
         case "connecting":
@@ -341,7 +342,7 @@ Design.Pane {
             return qsTr("Recorded");
         if (session.state === "cancelled")
             return qsTr("Cancelled");
-        const recording = remoteSessionId || remoteContext ? null : measurementWorker.recordings[session.id];
+        const recording = remoteSessionId || remoteContext ? null : MeasurementWorker.recordings[session.id];
         if (!recording)
             return qsTr("Starting");
         switch (recording.state) {
@@ -384,8 +385,8 @@ Design.Pane {
         }
     }
     Component.onCompleted: {
-        if (measurementWorkspace.initialize() && !remoteSessionId)
-            measurementWorkspace.ensureDefaultJob();
+        if (MeasurementWorkspace.initialize() && !remoteSessionId)
+            MeasurementWorkspace.ensureDefaultJob();
         selectFirstJob();
         rememberPreparation();
         updateSubscriptions();
@@ -398,10 +399,10 @@ Design.Pane {
     }
     Component.onDestruction: {
         for (const id of observedIds)
-            measurementWorker.releaseRecording(id, observerId);
+            MeasurementWorker.releaseRecording(id, observerId);
     }
     Connections {
-        target: measurementWorkspace
+        target: MeasurementWorkspace
         function onJobsChanged() { workspace.selectFirstJob(); }
         function onSessionsChanged() {
             if (workspace.selectedSessionId && !workspace.selectedSession) {
@@ -415,7 +416,7 @@ Design.Pane {
         }
     }
     Connections {
-        target: measurementWorker
+        target: MeasurementWorker
         function onRecordingsChanged() { Qt.callLater(workspace.verifyCompleted); }
     }
 
@@ -477,7 +478,7 @@ Design.Pane {
                         font.pixelSize: 17
                         topPadding: 0
                         bottomPadding: 0
-                        enabled: measurementWorkspace.ready && !workspace.localPreparing
+                        enabled: MeasurementWorkspace.ready && !workspace.localPreparing
                         Accessible.name: qsTr("New measurement")
                         ToolTip.visible: hovered
                         ToolTip.delay: 400
@@ -577,9 +578,9 @@ Design.Pane {
                         implicitWidth: 8
                         implicitHeight: 8
                         radius: 4
-                        color: measurementWorker.connectionState === "ready" ? Design.Theme.positive :
-                            measurementWorker.connectionState === "error" ? Design.Theme.danger :
-                            measurementWorker.connectionState === "disconnected" ? Design.Theme.secondary : Design.Theme.warning
+                        color: MeasurementWorker.connectionState === "ready" ? Design.Theme.positive :
+                            MeasurementWorker.connectionState === "error" ? Design.Theme.danger :
+                            MeasurementWorker.connectionState === "disconnected" ? Design.Theme.secondary : Design.Theme.warning
                     }
                     Design.Label {
                         id: engineStatus
@@ -589,8 +590,8 @@ Design.Pane {
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
                         HoverHandler { id: engineHover }
-                        ToolTip.visible: engineHover.hovered && measurementWorker.lastError.length > 0
-                        ToolTip.text: measurementWorker.lastError
+                        ToolTip.visible: engineHover.hovered && MeasurementWorker.lastError.length > 0
+                        ToolTip.text: MeasurementWorker.lastError
                     }
                 }
                 Design.ToolButton {
@@ -700,7 +701,7 @@ Design.Pane {
                             MenuItem {
                                 objectName: "deleteMeasurementJob"
                                 text: qsTr("Delete Job…")
-                                enabled: !workspace.remoteContext && measurementWorkspace.ready && !!preparation.selectedJob
+                                enabled: !workspace.remoteContext && MeasurementWorkspace.ready && !!preparation.selectedJob
                                 onTriggered: preparation.deleteCurrentJob()
                             }
                         }
@@ -871,7 +872,7 @@ Design.Pane {
                                 objectName: "newLocalMeasurementCompact"
                                 text: workspace.localPreparing ? qsTr("Continue Preparation") : qsTr("New Measurement")
                                 highlighted: true
-                                enabled: measurementWorkspace.ready
+                                enabled: MeasurementWorkspace.ready
                                 onClicked: workspace.beginPreparation()
                             }
                             Design.Button {
@@ -947,20 +948,20 @@ Design.Pane {
                                         visible: Object.keys(point).length > 0
                                         pointName: ""
                                         point: {
-                                            const data = measurementWorker.recordings[card.modelData.id];
+                                            const data = MeasurementWorker.recordings[card.modelData.id];
                                             const points = data ? data.points || [] : card.modelData.recordingEvidence.points || [];
                                             return points[0] || {};
                                         }
                                         profileRules: {
-                                            const data = measurementWorker.recordings[card.modelData.id];
+                                            const data = MeasurementWorker.recordings[card.modelData.id];
                                             const result = card.modelData.state === "recorded" ? card.modelData.profileAssessment :
-                                                data && data.points ? measurementWorkspace.assessRecording(card.modelData.id, data.points, current) : {};
+                                                data && data.points ? MeasurementWorkspace.assessRecording(card.modelData.id, data.points, current) : {};
                                             const assessmentPoint = (result.points || []).find(function(p) { return p.id === point.id; });
                                             return assessmentPoint ? assessmentPoint.rules || [] : [];
                                         }
                                         current: {
-                                            const data = measurementWorker.recordings[card.modelData.id];
-                                            return card.modelData.state === "recorded" || workspace.recordingFresh(data) && data.state === "recording" && measurementWorker.connectionState === "ready";
+                                            const data = MeasurementWorker.recordings[card.modelData.id];
+                                            return card.modelData.state === "recorded" || workspace.recordingFresh(data) && data.state === "recording" && MeasurementWorker.connectionState === "ready";
                                         }
                                     }
                                 }
@@ -1181,7 +1182,7 @@ Design.Pane {
                                 objectName: "emptyStateNewMeasurement"
                                 text: qsTr("New Measurement")
                                 highlighted: true
-                                enabled: measurementWorkspace.ready
+                                enabled: MeasurementWorkspace.ready
                                 onClicked: workspace.beginPreparation()
                             }
                             Design.ToolButton {
@@ -1202,7 +1203,7 @@ Design.Pane {
                     mode: workspace.page === "setup" ? "setup" : "measurement"
                     workspaceBackend: workspace.remoteContext ? remoteWorkspace : workspace.localWorkspace
                     remoteHost: workspace.remoteContext ? workspace.remoteBackend : null
-                    workerBackend: workspace.remoteContext ? remoteWorker : measurementWorker
+                    workerBackend: workspace.remoteContext ? remoteWorker : MeasurementWorker
                     Binding {
                         target: preparation
                         property: "selectedJobId"
@@ -1262,7 +1263,7 @@ Design.Pane {
                     session: workspace.currentRemoteSessionId ? workspace.remoteSelectedSession : workspace.selectedSession
                     remoteHost: workspace.remoteContext ? workspace.remoteBackend : null
                     workspaceBackend: workspace.localWorkspace
-                    worker: measurementWorker
+                    worker: MeasurementWorker
                     player: workspace.audioPlayer
                     pointId: workspace.selectedPointId
                     active: workspace.page === "live" || workspace.page === "events" || workspace.page === "history"
@@ -1277,14 +1278,14 @@ Design.Pane {
     }
     PreparationReport { id: eventReport; objectName: "eventAudioReportDialog" }
     function sessionState(session) {
-        const recording = measurementWorker.recordings[session.id];
+        const recording = MeasurementWorker.recordings[session.id];
         if (session.state === "recorded")
             return qsTr("Archive verified");
         if (session.state === "preparing")
             return qsTr("Preparation · not recording");
         if (session.state === "cancelled")
             return qsTr("Cancelled");
-        if (measurementWorker.connectionState !== "ready")
+        if (MeasurementWorker.connectionState !== "ready")
             return qsTr("Recording state unknown");
         if (!recording)
             return qsTr("Awaiting capture confirmation");
@@ -1325,7 +1326,7 @@ Design.Pane {
                 destructive: true
                 onClicked: {
                     deletion.close();
-                    measurementWorkspace.deleteSession(workspace.deletionId);
+                    MeasurementWorkspace.deleteSession(workspace.deletionId);
                 }
             }
         ]
@@ -1354,7 +1355,7 @@ Design.Pane {
                 highlighted: true
                 enabled: nameField.text.trim().length > 0
                 onClicked: {
-                    if (enabled && measurementWorkspace.renameSession(workspace.selectedSessionId, nameField.text))
+                    if (enabled && MeasurementWorkspace.renameSession(workspace.selectedSessionId, nameField.text))
                         rename.close();
                 }
             }

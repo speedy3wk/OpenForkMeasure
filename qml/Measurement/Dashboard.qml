@@ -30,8 +30,8 @@ Design.Pane {
     readonly property var remoteSnapshot: remoteHost ? remoteHost.workspaceSnapshot : ({})
     readonly property var remoteRecordingCommand: remoteHost && session ?
         (remoteHost.recordingCommands || {})[session.id] || ({}) : ({})
-    readonly property bool workerReady: remoteHost ? remoteHost.connectionState === "connected" && remoteSnapshot.workerState === "ready" : measurementWorker.connectionState === "ready"
-    readonly property var recording: session ? remoteHost ? (remoteSnapshot.recordings || {})[session.id] || null : measurementWorker.recordings[session.id] || null : null
+    readonly property bool workerReady: remoteHost ? remoteHost.connectionState === "connected" && remoteSnapshot.workerState === "ready" : MeasurementWorker.connectionState === "ready"
+    readonly property var recording: session ? remoteHost ? (remoteSnapshot.recordings || {})[session.id] || null : MeasurementWorker.recordings[session.id] || null : null
     readonly property bool archiveAvailable: !!session && session.state === "recorded"
     readonly property bool showMeasurements: history ? archiveAvailable : session ?
         session.state !== "recorded" && session.state !== "cancelled" : observing
@@ -66,13 +66,13 @@ Design.Pane {
         stop.openFor(session, remoteHost);
     }
     readonly property bool current: session ? !!recording && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
-    readonly property var assessment: session ? session.state === "recorded" ? session.profileAssessment : recording ? remoteHost ? recording.assessment || ({}) : measurementWorkspace.assessRecording(session.id, recording.points || [], current) : ({}) : ({})
-    readonly property var availableProfiles: remoteHost ? remoteSnapshot.profiles || [] : measurementWorkspace.profiles
+    readonly property var assessment: session ? session.state === "recorded" ? session.profileAssessment : recording ? remoteHost ? recording.assessment || ({}) : MeasurementWorkspace.assessRecording(session.id, recording.points || [], current) : ({}) : ({})
+    readonly property var availableProfiles: remoteHost ? remoteSnapshot.profiles || [] : MeasurementWorkspace.profiles
     readonly property var profileChoices: [{id: "", name: session ?
         qsTr("Measurement profile: %1").arg(session.profile.name) : qsTr("No display limits")}].concat(availableProfiles)
     readonly property var displayProfile: availableProfiles.find(function(profile) { return profile.id === displayProfileId; }) || null
     readonly property var displayPreview: displayProfileId && !history ? displayProfile ?
-        measurementWorkspace.previewProfile(displayProfile, Object.assign({}, point, {audienceLocation: location}), current) :
+        MeasurementWorkspace.previewProfile(displayProfile, Object.assign({}, point, {audienceLocation: location}), current) :
         {rules: [], error: qsTr("The selected display profile is unavailable. Choose another profile.")} : ({})
     readonly property var rules: {
         if (displayProfileId && !history)
@@ -166,7 +166,7 @@ Design.Pane {
             }
             return;
         }
-        const result = measurementWorkspace.recordingTimeline(session.id, point.id, rangeStart, rangeEnd, 360);
+        const result = MeasurementWorkspace.recordingTimeline(session.id, point.id, rangeStart, rangeEnd, 360);
         archiveTimeline = result.intervals || [];
         timelineError = result.error || "";
     }
@@ -340,7 +340,7 @@ Design.Pane {
                     Layout.minimumWidth: 0
                     model: SourceModel {
                         id: sourceModel
-                        list: sourceList
+                        list: Sources
                         unrollGroups: true
                     }
                     textRole: "title"
@@ -557,8 +557,8 @@ Design.Pane {
                 Design.Button {
                     id: reconnectInput
                     text: qsTr("Reconnect Input")
-                    visible: !dashboard.remoteHost && !!dashboard.session && measurementWorker.connectionState !== "ready"
-                    onClicked: measurementWorker.connectToWorker(true)
+                    visible: !dashboard.remoteHost && !!dashboard.session && MeasurementWorker.connectionState !== "ready"
+                    onClicked: MeasurementWorker.connectToWorker(true)
                 }
                 Design.Button {
                     id: retryVerification
@@ -627,7 +627,7 @@ Design.Pane {
                 return;
             }
             if (!targetRemote) {
-                measurementWorker.stopRecording(targetSessionId);
+                MeasurementWorker.stopRecording(targetSessionId);
             } else {
                 const id = targetHost.workspaceCommand("stopRecording",
                     {sessionId: targetSessionId, confirmed: true});

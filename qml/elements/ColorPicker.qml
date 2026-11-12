@@ -18,6 +18,7 @@
 import QtQuick
 import QtQuick.Dialogs
 import OpenForkMeasure.Design as Design
+import OpenForkMeasure
 
 Item {
     id: picker
@@ -54,7 +55,7 @@ Item {
             if (mouseButtonClicked === Qt.LeftButton) {
                 colorDialog.open()
             } else if (mouseButtonClicked === Qt.RightButton) {
-                picker.color = sourceList.nextColor();
+                picker.color = Sources.nextColor();
             }
         }
     }

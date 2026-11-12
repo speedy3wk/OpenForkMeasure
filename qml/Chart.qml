@@ -27,6 +27,7 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: chartview
+    required property PropertiesBar propertiesBar
     property alias type: chart.type
     property alias settings: chart.settings
     property alias variableChart: chart
@@ -49,8 +50,8 @@ Item {
                            ? chartview.keyboardHeaderHeight + chartview.keyboardHeight : 0
         anchors.bottomMargin: chartview.showKeyboard && chart.keyboardPosition === 2
                               ? chartview.keyboardHeight : 0
-        sources: sourceList
-        darkMode: applicationAppearance.darkMode
+        sources: Sources
+        darkMode: ApplicationAppearance.darkMode
         function applyTheme() {
             if (chart.plot)
                 chart.plot.setPaletteColors(Design.Theme.background, Design.Theme.foreground, Design.Theme.border,
@@ -71,12 +72,12 @@ Item {
 
             function onRendererErrorChanged() {
                 if (chart.plot.rendererError) {
-                    message.showError(chart.plot.rendererError);
+                    Notifier.showError(chart.plot.rendererError);
                 }
             }
         }
         Connections {
-            target: sourceList
+            target: Sources
             function onPostItemRemoved() {
                 gcTimer.running = true;
             }
@@ -104,7 +105,7 @@ Item {
             helper.active = false;
             switch (type) {
                 case "Magnitude":
-                    let selectedSource = sourceList.selected;
+                    let selectedSource = Sources.selected;
                     if (selectedSource && selectedSource.objectName === "Equalizer") {
                         helper.equalizer = selectedSource;
                         helper.active = true;
@@ -294,6 +295,7 @@ Item {
 
         PropertiesOpener {
             id: opener
+            propertiesBar: chartview.propertiesBar
             property int mouseButtonClicked: Qt.NoButton
             pushObject: chart.plot;
             enabled: chart.plot
@@ -364,7 +366,7 @@ Item {
                     case "Level":
                         return;
                 }
-                applicationWindow.properiesbar.open(obj, calculatorProperties);
+                chartview.propertiesBar.open(obj, calculatorProperties);
             }
         }
     }
@@ -388,10 +390,10 @@ Item {
                 result += "  " + chart.frequencyNote(frequency, chart.referencePitch);
             return result;
         }
-        xRight:  chart.x + cursorX + applicationAppearance.cursorOffset + cursor.fontInfo.pixelSize / 2
-        xLeft:   chart.x + cursorX - applicationAppearance.cursorOffset - cursor.width - cursor.fontInfo.pixelSize / 2
-        yTop:    chart.y + cursorY - applicationAppearance.cursorOffset - cursor.height / 2
-        yBottom: chart.y + cursorY + applicationAppearance.cursorOffset + cursor.height / 2
+        xRight:  chart.x + cursorX + ApplicationAppearance.cursorOffset + cursor.fontInfo.pixelSize / 2
+        xLeft:   chart.x + cursorX - ApplicationAppearance.cursorOffset - cursor.width - cursor.fontInfo.pixelSize / 2
+        yTop:    chart.y + cursorY - ApplicationAppearance.cursorOffset - cursor.height / 2
+        yBottom: chart.y + cursorY + ApplicationAppearance.cursorOffset + cursor.height / 2
         x: xRight < parent.width  - width  - 50 ? xRight : xLeft
         y: yTop   < 2 * height ? yBottom : yTop + 30 + height / 2 > parent.height ? yTop - height : yTop
         visible: chart.plot && opener.containsMouse
@@ -405,7 +407,7 @@ Item {
             shadowBlur: 1
             shadowScale: 1
             shadowOpacity: 0.6
-            shadowColor: applicationAppearance.darkMode ? "#000000" : "#FFFFFF"
+            shadowColor: ApplicationAppearance.darkMode ? "#000000" : "#FFFFFF"
         }
 
         onCursorXChanged: {
@@ -438,6 +440,7 @@ Item {
         anchors.fill: chart
         active: false
         sourceComponent: EQPoints {
+            propertiesBar: chartview.propertiesBar
             plot: chart.plot
             dataObject: helper.equalizer
         }
@@ -445,6 +448,7 @@ Item {
 
     SPL.Grid {
         id: numericGrid
+        propertiesBar: chartview.propertiesBar
         enabled: chart.type == "Numeric"
         visible: chart.type == "Numeric"
         anchors.topMargin: 44
@@ -462,13 +466,13 @@ Item {
         model: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step", "Coherence", "Group Delay", "Phase Delay", "Spectrogram", "Level", "Numeric", "Crest Factor", "Nyquist"]
         currentIndex: model.indexOf(type)
         onActivated: function(index) {
-            var pb = applicationWindow.properiesbar;
+            var pb = chartview.propertiesBar;
             var reopen = chart.plot && pb.currentObject === chart.plot;
             if (chartview.ownsProperties(pb.currentObject))
                 pb.reset();
             chart.type = model[index];
             if (chart.plot && model[index] === "Spectrogram") {
-                chart.plot.selected = [sourceList.first];
+                chart.plot.selected = [Sources.first];
             }
             if (chart.plot && reopen) {
                 pb.open(chart.plot, opener.propertiesComponent);

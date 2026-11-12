@@ -3,10 +3,12 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
+import OpenForkMeasure
 
 Item {
     id: panel
     objectName: "analysisChart-" + chartId
+    required property Elements.PropertiesBar propertiesBar
     property string chartId: ""
     property var workspace
     property var viewSettings: null
@@ -31,9 +33,9 @@ Item {
     }
 
     Component.onCompleted: {
-        viewSettings = applicationSettings.getScopedGroup("analysis/charts/" + chartId, panel);
+        viewSettings = ApplicationSettings.getScopedGroup("analysis/charts/" + chartId, panel);
         if (!viewSettings) {
-            applicationWindow.message.showError(qsTr("Could not create analysis chart settings."));
+            Notifier.showError(qsTr("Could not create analysis chart settings."));
             return;
         }
         view.settings = viewSettings;
@@ -46,11 +48,11 @@ Item {
                 try {
                     ids = JSON.parse(saved);
                 } catch (error) {
-                    applicationWindow.message.showError(qsTr("The saved chart trace selection is invalid."));
+                    Notifier.showError(qsTr("The saved chart trace selection is invalid."));
                     return;
                 }
                 if (!Array.isArray(ids) || !panel.variableChart.setSelectedSourceIds(ids)) {
-                    applicationWindow.message.showError(qsTr("The saved chart trace selection is invalid."));
+                    Notifier.showError(qsTr("The saved chart trace selection is invalid."));
                     return;
                 }
             }
@@ -61,6 +63,7 @@ Item {
 
     Chart {
         id: view
+        propertiesBar: panel.propertiesBar
         anchors.fill: parent
         type: panel.viewSettings ? panel.viewSettings.value("type", "Spectrum") : "Spectrum"
         onTypeChanged: {

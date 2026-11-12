@@ -49,7 +49,7 @@ Item {
                 tooltip: qsTr("show only this source")
                 model: SourceModel {
                     unrollGroups: true
-                    list: sourceList
+                    list: Sources
                 }
                 width: wideWidth
                 height: controlHeight

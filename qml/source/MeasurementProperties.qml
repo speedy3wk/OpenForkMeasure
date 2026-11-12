@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
+import QtCore
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
@@ -30,19 +31,19 @@ import OpenForkMeasure.Menu as Menu
 Item {
     id: measurementProperties
     property var dataObject
-    readonly property var workspaceBackend: measurementWorkspace
+    readonly property var workspaceBackend: MeasurementWorkspace
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: 132
     readonly property int controlHeight: 44
     readonly property bool isLocal : dataObjectData.objectName === "Measurement"
-    readonly property bool autoShotLocked: isLocal && typeof generatorModel !== "undefined" && generatorModel !== null &&
-        generatorModel.autoShot.lockedSource === String(dataObjectData.uuid)
+    readonly property bool autoShotLocked: isLocal &&
+        GeneratorModel.autoShot.lockedSource === String(dataObjectData.uuid)
     readonly property string setupSourceId: String(dataObjectData.uuid).replace(/[{}]/g, "")
-    readonly property var setupWorkerStatus: measurementWorker.status
-    readonly property var setupWorkerRecordings: measurementWorker.recordings
-    readonly property string setupWorkerState: measurementWorker.connectionState
+    readonly property var setupWorkerStatus: MeasurementWorker.status
+    readonly property var setupWorkerRecordings: MeasurementWorker.recordings
+    readonly property string setupWorkerState: MeasurementWorker.connectionState
     readonly property bool sourceBusy: setupWorkerState && setupWorkerStatus && setupWorkerRecordings &&
-        measurementWorker.sourceMayBeRecording(setupSourceId)
+        MeasurementWorker.sourceMayBeRecording(setupSourceId)
 
     ScrollView {
         id: settingsScroll
@@ -365,13 +366,13 @@ Item {
 
             Menu.ActionShortcut {
                 actionId: "analysis.storeCurrent"
-                enabled: !applicationWindow.measurementMode
+                enabled: measurementProperties.visible
                 onActivated: measurementProperties.store()
             }
 
             Menu.ActionShortcut {
                 actionId: "analysis.applyDelay"
-                enabled: !applicationWindow.measurementMode && !measurementProperties.autoShotLocked && !calibrationAssistant.busy
+                enabled: measurementProperties.visible && !measurementProperties.autoShotLocked && !calibrationAssistant.busy
                 onActivated: {
                     delaySpin.value = dataObjectData.estimated;
                 }
@@ -519,7 +520,7 @@ Item {
         id: openCalibrationFileDialog
         fileMode: FileDialog.OpenFile
         title: qsTr("Choose microphone frequency-response file")
-        currentFolder: applicationWindow.homeFolder
+        currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
         onAccepted: dataObjectData.calibration = dataObjectData.loadCalibrationFile(selectedFile)
     }
 
@@ -537,7 +538,7 @@ Item {
         Overlay.modal: Rectangle { color: Design.Theme.dark ? "#99000000" : "#55000000" }
         contentItem: MeasureUI.CapturedCheck {
             id: calibrationAssistant
-            worker: measurementWorker
+            worker: MeasurementWorker
             workspaceBackend: measurementProperties.workspaceBackend
             sourceLocked: measurementProperties.autoShotLocked
             maximumHeight: Math.max(160, sourceCalibrationSheet.parent.height - 32)
@@ -551,7 +552,7 @@ Item {
     }
 
     function store() {
-        if (!sourceList.storeInOrigin(dataObject))
-            applicationWindow.message.showError(sourceList.traceError);
+        if (!Sources.storeInOrigin(dataObject))
+            Notifier.showError(Sources.traceError);
     }
 }

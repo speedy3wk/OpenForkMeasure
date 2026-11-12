@@ -24,6 +24,7 @@ import OpenForkMeasure.Design as Design
 Item {
     id: chartsLayout
     objectName: "analysisCharts"
+    required property Elements.PropertiesBar propertiesBar
     property alias viewState: viewState
     readonly property int count: viewState.count
     property bool completed: false
@@ -46,14 +47,14 @@ Item {
     AnalysisViewLayout {
         id: viewState
         objectName: "analysisViewState"
-        settings: applicationSettings
-        sources: sourceList
+        settings: ApplicationSettings
+        sources: Sources
         onStructureChanged: if (chartsLayout.completed) chartsLayout.renderLayout()
         onAboutToReplaceLayout: chartsLayout.discardCharts()
         onLastErrorChanged: {
             if (lastError) {
                 const error = lastError;
-                Qt.callLater(function() { applicationWindow.message.showError(error); });
+                Qt.callLater(function() { Notifier.showError(error); });
             }
         }
     }
@@ -102,8 +103,8 @@ Item {
             if (activeIds.indexOf(id) >= 0) {
                 retained[id] = item;
             } else {
-                if (item.ownsProperties(applicationWindow.properiesbar.currentObject))
-                    applicationWindow.properiesbar.reset();
+                if (item.ownsProperties(chartsLayout.propertiesBar.currentObject))
+                    chartsLayout.propertiesBar.reset();
                 item.destroy();
             }
         }
@@ -121,7 +122,7 @@ Item {
 
     function discardCharts() {
         sizeTimer.stop();
-        applicationWindow.properiesbar.reset();
+        chartsLayout.propertiesBar.reset();
         for (const id of Object.keys(chartItems)) {
             chartItems[id].anchors.fill = undefined;
             chartItems[id].parent = parking;
@@ -134,9 +135,13 @@ Item {
         if (node.kind === "chart") {
             let panel = chartItems[node.id];
             if (!panel) {
-                panel = chartComponent.createObject(parking, {chartId: node.id, workspace: chartsLayout});
+                panel = chartComponent.createObject(parking, {
+                    chartId: node.id,
+                    workspace: chartsLayout,
+                    propertiesBar: chartsLayout.propertiesBar
+                });
                 if (!panel) {
-                    applicationWindow.message.showError(qsTr("Could not create an analysis chart."));
+                    Notifier.showError(qsTr("Could not create an analysis chart."));
                     return null;
                 }
                 chartItems[node.id] = panel;
@@ -151,7 +156,7 @@ Item {
             nodeData: node
         });
         if (!split) {
-            applicationWindow.message.showError(qsTr("Could not create an analysis split."));
+            Notifier.showError(qsTr("Could not create an analysis split."));
             return null;
         }
         splitItems[node.id] = split;
@@ -256,7 +261,7 @@ Item {
             return false;
         for (const id of Object.keys(chartItems)) {
             if (!chartItems[id].persist()) {
-                applicationWindow.message.showError(qsTr("The analysis chart is not ready to save."));
+                Notifier.showError(qsTr("The analysis chart is not ready to save."));
                 return false;
             }
         }

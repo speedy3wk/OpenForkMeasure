@@ -17,6 +17,8 @@
  */
 #include "notifier.h"
 
+#include <QJSEngine>
+
 Notifier *Notifier::m_instance = nullptr;
 
 Notifier::Notifier() : QObject(nullptr)
@@ -29,4 +31,16 @@ Notifier *Notifier::getInstance()
         m_instance = new Notifier;
     }
     return m_instance;
+}
+
+Notifier *Notifier::create(QQmlEngine *, QJSEngine *)
+{
+    auto *instance = getInstance();
+    QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
+    return instance;
+}
+
+void Notifier::showError(const QString &text)
+{
+    emit errorReported(text);
 }

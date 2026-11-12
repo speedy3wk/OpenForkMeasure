@@ -101,6 +101,7 @@ private:
     static QSGRendererInterface::GraphicsApi m_backend;
 
     bool m_initialized;
+    bool m_unsupportedBackend;
 
     //! MTLTexture
     void *m_texture;

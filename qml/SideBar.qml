@@ -36,7 +36,13 @@ import OpenForkMeasure.Design as Design
  * For detail settings the bottom bar is used.
  */
 Item {
-    property Item list : sideList
+    id: sidebar
+    required property PropertiesBar propertiesBar
+    required property Charts analysisCharts
+    required property MainMenuDrawer navigationMenu
+    required property About aboutPopup
+    required property ModalDialog confirmDialog
+    required property bool analysisActive
 
     Rectangle {
         anchors.fill: parent
@@ -56,10 +62,10 @@ Item {
         onOpened: presetName.forceActiveFocus()
         onAccepted: {
             if (mode === "new")
-                applicationWindow.charts.savePreset(presetName.text);
+                sidebar.analysisCharts.savePreset(presetName.text);
             else
-                applicationWindow.charts.viewState.renamePreset(
-                    applicationWindow.charts.viewState.currentPresetId, presetName.text);
+                sidebar.analysisCharts.viewState.renamePreset(
+                    sidebar.analysisCharts.viewState.currentPresetId, presetName.text);
         }
         contentItem: ColumnLayout {
             Design.Label {
@@ -86,8 +92,8 @@ Item {
         modal: true
         title: qsTr("Delete analysis view?")
         standardButtons: Dialog.Ok | Dialog.Cancel
-        onAccepted: applicationWindow.charts.viewState.deletePreset(
-                        applicationWindow.charts.viewState.currentPresetId)
+        onAccepted: sidebar.analysisCharts.viewState.deletePreset(
+                        sidebar.analysisCharts.viewState.currentPresetId)
         contentItem: ColumnLayout {
             Design.Label {
                 Layout.preferredWidth: 340
@@ -113,22 +119,22 @@ Item {
                 Accessible.name: qsTr("Analysis view preset")
                 model: {
                     const entries = [{id: "", name: qsTr("Current view")}];
-                    for (const preset of applicationWindow.charts.viewState.presets)
+                    for (const preset of sidebar.analysisCharts.viewState.presets)
                         entries.push(preset);
                     return entries;
                 }
                 currentIndex: selectedIndex()
                 function selectedIndex() {
                     return Math.max(0, model.findIndex(function(entry) {
-                        return entry.id === applicationWindow.charts.viewState.currentPresetId;
+                        return entry.id === sidebar.analysisCharts.viewState.currentPresetId;
                     }));
                 }
                 onActivated: function(index) {
                     const id = model[index].id;
                     if (id)
-                        applicationWindow.charts.viewState.applyPreset(id);
+                        sidebar.analysisCharts.viewState.applyPreset(id);
                     else
-                        applicationWindow.charts.viewState.clearPresetSelection();
+                        sidebar.analysisCharts.viewState.clearPresetSelection();
                     currentIndex = Qt.binding(selectedIndex);
                 }
             }
@@ -154,13 +160,13 @@ Item {
                     MenuItem {
                         objectName: "updateAnalysisPreset"
                         text: qsTr("Update Selected View")
-                        enabled: !!applicationWindow.charts.viewState.currentPresetId
-                        onTriggered: applicationWindow.charts.updatePreset(applicationWindow.charts.viewState.currentPresetId)
+                        enabled: !!sidebar.analysisCharts.viewState.currentPresetId
+                        onTriggered: sidebar.analysisCharts.updatePreset(sidebar.analysisCharts.viewState.currentPresetId)
                     }
                     MenuItem {
                         objectName: "renameAnalysisPreset"
                         text: qsTr("Rename…")
-                        enabled: !!applicationWindow.charts.viewState.currentPresetId
+                        enabled: !!sidebar.analysisCharts.viewState.currentPresetId
                         onTriggered: {
                             presetNameDialog.mode = "rename";
                             presetName.text = presetSelector.currentText;
@@ -171,7 +177,7 @@ Item {
                     MenuItem {
                         objectName: "deleteAnalysisPreset"
                         text: qsTr("Delete View…")
-                        enabled: !!applicationWindow.charts.viewState.currentPresetId
+                        enabled: !!sidebar.analysisCharts.viewState.currentPresetId
                         onTriggered: deletePresetDialog.open()
                     }
                 }
@@ -181,19 +187,24 @@ Item {
                 font.pixelSize: 30
                 text: "\uf0C9"
                 flat: true
-                onClicked: applicationWindow.sideMenu.open();
-                visible: applicationAppearance.showMenuBar ? false : true
+                onClicked: sidebar.navigationMenu.open();
+                visible: ApplicationAppearance.showMenuBar ? false : true
             }
         }
 
-        Generator {}
+        Generator {
+            propertiesBar: sidebar.propertiesBar
+            analysisActive: sidebar.analysisActive
+        }
 
         TargetTrace {
-            visible: targetTraceModel.show
+            propertiesBar: sidebar.propertiesBar
+            visible: TargetTraceModel.show
         }
 
         StackView {
             id: sideList
+            objectName: "analysisSourceStack"
             Layout.fillHeight: true
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignHCenter
@@ -224,7 +235,7 @@ Item {
                     standardButtons: Dialog.Ok | Dialog.Cancel
                     onAccepted: {
                         if (!sources.averageAnalysisTraces(sourcesLayout.selectedTraceIds, averageMethod.currentIndex))
-                            applicationWindow.message.showError(sources.traceError);
+                            Notifier.showError(sources.traceError);
                     }
                     contentItem: ColumnLayout {
                         Design.Label {
@@ -262,14 +273,14 @@ Item {
                     title: qsTr("Delete selected traces?")
                     standardButtons: Dialog.Ok | Dialog.Cancel
                     onAccepted: {
-                        const current = applicationWindow.properiesbar.currentObject;
+                        const current = sidebar.propertiesBar.currentObject;
                         const currentId = current && current.uuid ? String(current.uuid) : "";
                         const resetProperties = sourcesLayout.selectedTraceIds.indexOf(currentId) >= 0;
                         if (!sources.removeAnalysisTraces(sourcesLayout.selectedTraceIds)) {
-                            applicationWindow.message.showError(sources.traceError);
+                            Notifier.showError(sources.traceError);
                         } else {
                             if (resetProperties)
-                                applicationWindow.properiesbar.reset();
+                                sidebar.propertiesBar.reset();
                             sourcesLayout.selectedTraceIds = [];
                         }
                     }
@@ -283,6 +294,7 @@ Item {
                 }
 
                 Rectangle {
+                    objectName: "analysisGroupHeader"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 50
                     visible: sideList.depth > 1
@@ -309,15 +321,16 @@ Item {
 
                     }
                     TapHandler {
+                        objectName: "analysisGroupNavigation"
                         onDoubleTapped: sideList.pop();
                         onTapped: {
                             if (group && group.data) {
                                 switch (group.data.objectName) {
                                     case "Group":
-                                        applicationWindow.properiesbar.open(group, groupProperties);
+                                        sidebar.propertiesBar.open(group, groupProperties);
                                         break;
                                     case "Equalizer":
-                                        applicationWindow.properiesbar.open(group, equalizerProperties);
+                                        sidebar.propertiesBar.open(group, equalizerProperties);
                                     break;
                                 }
                             }
@@ -335,9 +348,9 @@ Item {
                                 return;
                             }
                             if (group.objectName === "RemoteGroup") {
-                                applicationWindow.message.showError(qsTr("Remote sources cannot be moved locally."));
+                                Notifier.showError(qsTr("Remote sources cannot be moved locally."));
                             } else if (!sources.moveItemTo(target.uuid, parentSources)) {
-                                applicationWindow.message.showError(sources.traceError);
+                                Notifier.showError(sources.traceError);
                             }
                         }
                     }
@@ -404,7 +417,7 @@ Item {
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
                                     if (!sources.setTraceProtected(sourcesLayout.selectedTraceIds, true))
-                                        applicationWindow.message.showError(sources.traceError);
+                                        Notifier.showError(sources.traceError);
                                 }
                             }
                             MenuItem {
@@ -412,7 +425,7 @@ Item {
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
                                     if (!sources.setTraceProtected(sourcesLayout.selectedTraceIds, false))
-                                        applicationWindow.message.showError(sources.traceError);
+                                        Notifier.showError(sources.traceError);
                                 }
                             }
                             MenuItem {
@@ -421,7 +434,7 @@ Item {
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
                                     if (!sources.setTraceFavorite(sourcesLayout.selectedTraceIds, true))
-                                        applicationWindow.message.showError(sources.traceError);
+                                        Notifier.showError(sources.traceError);
                                 }
                             }
                             MenuItem {
@@ -429,7 +442,7 @@ Item {
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
                                     if (!sources.setTraceFavorite(sourcesLayout.selectedTraceIds, false))
-                                        applicationWindow.message.showError(sources.traceError);
+                                        Notifier.showError(sources.traceError);
                                 }
                             }
                             MenuSeparator {}
@@ -445,7 +458,7 @@ Item {
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
                                     if (!sources.storeAnalysisTraces(sourcesLayout.selectedTraceIds))
-                                        applicationWindow.message.showError(sources.traceError);
+                                        Notifier.showError(sources.traceError);
                                 }
                             }
                             MenuItem {
@@ -460,9 +473,14 @@ Item {
 
                 SourceLayout {
                     id: sourcesLayout
+                    propertiesBar: sidebar.propertiesBar
+                    confirmDialog: sidebar.confirmDialog
+                    dragContainer: sidebar
+                    analysisActive: sidebar.analysisActive
+                    onGroupOpenRequested: function(group) { sideList.openGroup(group); }
                     Layout.fillHeight: true
                     Layout.fillWidth: true
-                    sources: group ? group.data.sourceList : sourceList
+                    sources: group ? group.data.sourceList : Sources
                 }
             }
         }
@@ -477,7 +495,7 @@ Item {
                 Layout.fillWidth: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
-                    aboutpopup.open();
+                    sidebar.aboutPopup.open();
                 }
 
                 RowLayout {
@@ -534,6 +552,7 @@ Item {
                 flat: true
 
                 PropertiesOpener {
+                   propertiesBar: sidebar.propertiesBar
                    propertiesComponent: RemoteProperties {}
                    onClicked: {
                        open();

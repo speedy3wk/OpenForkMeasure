@@ -49,7 +49,7 @@ Page {
     }
     SourceModel {
         id: sources
-        list: sourceList
+        list: Sources
         unrollGroups: true
     }
 

@@ -23,10 +23,14 @@ import QtQuick.Controls.Material
 import OpenForkMeasure.Elements
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Menu as Menu
+import OpenForkMeasure
 
 Item {
-    property bool remoteControlled : remoteClient.controlledGenerator && remoteClient.controlledGenerator.data
-    property var currentGenerator : (remoteClient.controlledGenerator && remoteClient.controlledGenerator.data ? remoteClient.controlledGenerator.data : generatorModel)
+    id: generator
+    required property PropertiesBar propertiesBar
+    required property bool analysisActive
+    property bool remoteControlled : RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data
+    property var currentGenerator : (RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data : GeneratorModel)
 
 
     height: remoteControlled ? 40 : 57
@@ -43,14 +47,14 @@ Item {
             Design.Switch {
                 Layout.alignment: Qt.AlignCenter
 
-                checked: currentGenerator.enabled || (!remoteControlled && generatorModel.autoShot.busy)
+                checked: currentGenerator.enabled || (!remoteControlled && GeneratorModel.autoShot.busy)
                 onClicked: {
-                    if (!remoteControlled && generatorModel.autoShot.busy)
-                        generatorModel.autoShot.stop();
+                    if (!remoteControlled && GeneratorModel.autoShot.busy)
+                        GeneratorModel.autoShot.stop();
                     else
                         currentGenerator.enabled = checked;
                 }
-                Accessible.name: !remoteControlled && generatorModel.autoShot.busy ?
+                Accessible.name: !remoteControlled && GeneratorModel.autoShot.busy ?
                     qsTr("Stop automation") : qsTr("Generator")
             }
 
@@ -60,6 +64,7 @@ Item {
                 text:  qsTr("Generator")
 
                 PropertiesOpener {
+                   propertiesBar: generator.propertiesBar
                    propertiesComponent: GeneratorProperties {}
                    onClicked: {
                        open();
@@ -106,10 +111,10 @@ Item {
 
             Menu.ActionShortcut {
                 actionId: "analysis.toggleGenerator"
-                enabled: !applicationWindow.measurementMode
+                enabled: generator.analysisActive
                 onActivated: {
-                    if (!remoteControlled && generatorModel.autoShot.busy)
-                        generatorModel.autoShot.stop();
+                    if (!remoteControlled && GeneratorModel.autoShot.busy)
+                        GeneratorModel.autoShot.stop();
                     else
                         currentGenerator.enabled = !currentGenerator.enabled;
                 }

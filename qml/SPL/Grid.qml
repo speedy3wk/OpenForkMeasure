@@ -18,9 +18,11 @@
 import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure
+import OpenForkMeasure.Elements
 
 Item {
     id: control
+    required property PropertiesBar propertiesBar
     property alias settings: model.settings
     anchors.fill: parent
 
@@ -50,9 +52,10 @@ Item {
             id: model
         }
         Component.onCompleted: {
-            model.sourceList = sourceList;
+            model.sourceList = Sources;
         }
         delegate: Meter {
+            propertiesBar: control.propertiesBar
             gridRef: view
             gridRow: row
             gridColumn: column
@@ -62,13 +65,13 @@ Item {
         Connections {
             target: model
             function onRowsAboutToBeRemoved(parent, first, last) {
-                const bar = applicationWindow.properiesbar;
+                const bar = control.propertiesBar;
                 const current = bar && bar.currentObject;
                 if (control.ownsProperties(current) && current.row >= first && current.row <= last)
                     bar.reset();
             }
             function onColumnsAboutToBeRemoved(parent, first, last) {
-                const bar = applicationWindow.properiesbar;
+                const bar = control.propertiesBar;
                 const current = bar && bar.currentObject;
                 if (control.ownsProperties(current) && current.column >= first && current.column <= last)
                     bar.reset();

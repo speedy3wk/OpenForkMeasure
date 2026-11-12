@@ -6,7 +6,10 @@
 #include <thread>
 #include <QScopeGuard>
 #include <QAbstractItemModelTester>
+#include <QDir>
+#include <QEventPoint>
 #include <QFontDatabase>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QSurfaceFormat>
 #include <QQmlComponent>
@@ -31,6 +34,7 @@
 #include "chart/spectrogramplot.h"
 #include "chart/spectrogramhistory.h"
 #include "common/settings.h"
+#include "common/qmlservices.h"
 #include "common/workingfolder.h"
 #include "model/sourcemodel.h"
 #include "sourcelist.h"
@@ -59,6 +63,15 @@
 #include "source/filtersource.h"
 #include "source/stored.h"
 #include "source/sourcewindowing.h"
+#include "testqmlservices.h"
+
+static void provideTestAppearance(bool darkMode)
+{
+    static auto *settings = new Settings("qmlTest/appearance");
+    static auto *appearance = new Appearance(settings);
+    appearance->setDarkMode(darkMode);
+    qmlservices::provide(appearance);
+}
 
 class MeterSource : public Abstract::Source
 {
@@ -84,18 +97,6 @@ public:
     math::Leq::LiveValue live;
 signals:
     void responseChanged();
-};
-
-class FailingAutoSaver : public QObject
-{
-    Q_OBJECT
-public:
-    Q_INVOKABLE bool save() { ++saves; return false; }
-    Q_INVOKABLE void start() { ++starts; }
-    Q_INVOKABLE void stop() { ++stops; }
-    int saves = 0;
-    int starts = 0;
-    int stops = 0;
 };
 
 class MeterPlotTest : public QObject
@@ -470,14 +471,13 @@ private slots:
         auto &generator = autoShotGenerator();
         QQuickWindow window;
         window.resize(760, 600);
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("sourceList", &list);
-        engine.rootContext()->setContextProperty("generatorModel", &generator);
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        engine.rootContext()->setContextProperty("applicationWindow",
-            QVariantMap{{"homeFolder", QUrl::fromLocalFile(directory.path())}});
+        qmlservices::provide(&list);
+        qmlservices::provide(&generator);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        provideTestAppearance(false);
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
         QQmlComponent component(&engine, "OpenForkMeasure.Source", "MeasurementProperties");
         QTRY_VERIFY(!component.isLoading());
@@ -1211,12 +1211,12 @@ private slots:
         window.resize(900, 600);
         Settings settings("autoshot-ui");
         remote::Client remoteClient(settings.getGroup("apiClient"));
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("sourceList", &list);
-        engine.rootContext()->setContextProperty("generatorModel", &generator);
-        engine.rootContext()->setContextProperty("remoteClient", &remoteClient);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        engine.rootContext()->setContextProperty("applicationWindow", &window);
+        qmlservices::provide(&list);
+        qmlservices::provide(&generator);
+        qmlservices::provide(&remoteClient);
+        provideTestAppearance(false);
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
         QQmlComponent component(&engine, "OpenForkMeasure.App", "GeneratorProperties");
         QTRY_VERIFY(!component.isLoading());
@@ -2457,6 +2457,7 @@ private slots:
         remoteServer.setSourceList(sources);
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
         soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        provideTestQmlServices();
         QQmlApplicationEngine engine;
         if (phase == "read") {
             QCOMPARE(sources->count(), 2);
@@ -2467,19 +2468,17 @@ private slots:
             if (QGuiApplication::platformName() == "offscreen")
                 engine.setInitialProperties({{"measurementMode", true}});
         }
-        auto *context = engine.rootContext();
-        context->setContextProperty("appVersion", "Test");
-        context->setContextProperty("applicationSettings", &settings);
-        context->setContextProperty("applicationAppearance", &appearance);
-        context->setContextProperty("sourceList", sources.get());
-        context->setContextProperty("generatorModel", generator.get());
-        context->setContextProperty("targetTraceModel", TargetTrace::getInstance());
-        context->setContextProperty("notifier", Notifier::getInstance());
-        context->setContextProperty("measurementWorkspace", &workspace);
-        context->setContextProperty("measurementWorker", &worker);
-        context->setContextProperty("autoSaver", &autoSaver);
-        context->setContextProperty("remoteServer", &remoteServer);
-        context->setContextProperty("remoteClient", &remoteClient);
+
+        qmlservices::provide(&settings);
+        qmlservices::provide(&appearance);
+        qmlservices::provide(sources.get());
+        qmlservices::provide(generator.get());
+        qmlservices::provide(TargetTrace::getInstance());
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        qmlservices::provide(&autoSaver);
+        qmlservices::provide(&remoteServer);
+        qmlservices::provide(&remoteClient);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -2811,11 +2810,10 @@ private slots:
     void levelTimeSelectorDoesNotWriteDuringModelChanges()
     {
         SourceList list(nullptr, false);
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("sourceList", &list);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        engine.rootContext()->setContextProperty("applicationWindow",
-            QVariantMap{{"homeFolder", QUrl::fromLocalFile(QDir::tempPath())}});
+        qmlservices::provide(&list);
+        provideTestAppearance(false);
         Chart::VariableChart chart;
         chart.setTypeByString("Level");
         QQmlComponent component(&engine, "OpenForkMeasure.Plot", "LevelProperties");
@@ -2896,11 +2894,10 @@ private slots:
         QFETCH(QString, type);
         QFETCH(QString, panel);
         SourceList list(nullptr, false);
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("sourceList", &list);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        engine.rootContext()->setContextProperty("applicationWindow",
-            QVariantMap{{"homeFolder", QUrl::fromLocalFile(QDir::tempPath())}});
+        qmlservices::provide(&list);
+        provideTestAppearance(false);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -3007,8 +3004,11 @@ private slots:
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                 range->mapToScene(QPointF(range->width() / 2, range->height() / 2)).toPoint());
             QTRY_VERIFY(yMin->isVisible() && yMax->isVisible());
+            auto *maxInput = yMax->property("contentItem").value<QQuickItem *>();
+            QVERIFY(maxInput);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                 yMax->mapToScene(QPointF(yMax->width() / 2, yMax->height() / 2)).toPoint());
+            QTRY_VERIFY(maxInput->hasActiveFocus());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
             QTest::keyClick(&window, Qt::Key_0);
             QTest::keyClick(&window, Qt::Key_Return);
@@ -3016,6 +3016,7 @@ private slots:
             QCOMPARE(yMax->property("value").toFloat(), chart.plot()->property("ymax").toFloat());
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                 yMax->mapToScene(QPointF(yMax->width() / 2, yMax->height() / 2)).toPoint());
+            QTRY_VERIFY(maxInput->hasActiveFocus());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
             QTest::keyClick(&window, Qt::Key_1);
             QTest::keyClick(&window, Qt::Key_Return);
@@ -3062,12 +3063,10 @@ private slots:
             source = list.get(list.count() - 1);
         }
         QVERIFY(source);
-        QTemporaryDir directory;
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("sourceList", &list);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        engine.rootContext()->setContextProperty("applicationWindow",
-            QVariantMap{{"homeFolder", QUrl::fromLocalFile(directory.path())}});
+        qmlservices::provide(&list);
+        provideTestAppearance(false);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -3097,6 +3096,145 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void targetTraceColorUpdatesWithoutWarnings()
+    {
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        auto *target = TargetTrace::getInstance();
+        const auto originalColor = target->color();
+        const auto restoreColor = qScopeGuard([&] { target->setColor(originalColor); });
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQuickWindow window;
+        window.resize(400, 200);
+        QQmlComponent barComponent(&engine, "OpenForkMeasure.Elements", "PropertiesBar");
+        QTRY_VERIFY_WITH_TIMEOUT(!barComponent.isLoading(), 5000);
+        QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
+        std::unique_ptr<QObject> bar(barComponent.create());
+        QVERIFY2(bar, qPrintable(barComponent.errorString()));
+        QQmlComponent component(&engine, "OpenForkMeasure.App", "TargetTrace");
+        QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> object(component.createWithInitialProperties({
+            {"parent", QVariant::fromValue(window.contentItem())},
+            {"propertiesBar", QVariant::fromValue(bar.get())}
+        }));
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *checkbox = object->findChild<QObject *>("targetTraceCheckbox");
+        QVERIFY(checkbox);
+        QCOMPARE(checkbox->property("checkedColor").value<QColor>(), originalColor);
+        target->setColor(QColor("#3467a2"));
+        QTRY_COMPARE(checkbox->property("checkedColor").value<QColor>(), QColor("#3467a2"));
+        QVERIFY2(warnings.isEmpty(), "Changing the target trace color emitted a QML warning");
+    }
+
+    void removingSourcePreservesDestroyedSignal()
+    {
+        QTest::failOnWarning(QRegularExpression("^QObject::disconnect: wildcard call disconnects from destroyed signal"));
+        SourceList list(nullptr, false);
+        auto source = std::make_shared<Stored>();
+        list.appendItem(Shared::Source(source));
+        QObject receiver;
+        connect(source.get(), &Abstract::Source::activeChanged, &receiver, [held = source] { Q_UNUSED(held); });
+        QSignalSpy beforeDestroy(source.get(), &Abstract::Source::beforeDestroy);
+        QSignalSpy activeChanged(source.get(), &Abstract::Source::activeChanged);
+        QSignalSpy destroyed(source.get(), &QObject::destroyed);
+        std::weak_ptr<Stored> weak = source;
+        list.removeItem(Shared::Source(source));
+        QCOMPARE(beforeDestroy.count(), 1);
+        source->setActive(!source->active());
+        QCOMPARE(activeChanged.count(), 0);
+        source.reset();
+        QVERIFY(weak.expired());
+        QCOMPARE(destroyed.count(), 1);
+    }
+
+    void measurementShortcutsFollowOwningWindowMode()
+    {
+        SourceList list(nullptr, false);
+        audio::Stream stream({48000, 2});
+        auto source = autoShotSource(list, stream);
+        provideTestQmlServices();
+        qmlservices::provide(&list);
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQuickWindow window;
+        window.resize(800, 400);
+        QQuickItem host(window.contentItem());
+        host.setSize(QSizeF(800, 400));
+        QQmlComponent component(&engine, "OpenForkMeasure.Source", "MeasurementProperties");
+        QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        const QVariantMap sourceData{{"data", QVariant::fromValue(source.get())}};
+        std::unique_ptr<QObject> panel(component.createWithInitialProperties({{"dataObject", sourceData}}));
+        QVERIFY2(panel, qPrintable(component.errorString()));
+        auto *panelItem = qobject_cast<QQuickItem *>(panel.get());
+        QVERIFY(panelItem);
+        panelItem->setParentItem(&host);
+        window.show();
+        const auto shortcut = [&](const QString &actionId) -> QObject * {
+            for (auto *child : panel->findChildren<QObject *>())
+                if (child->property("actionId").toString() == actionId)
+                    return child;
+            return nullptr;
+        };
+        auto *store = shortcut("analysis.storeCurrent");
+        auto *applyDelay = shortcut("analysis.applyDelay");
+        QVERIFY(store && applyDelay);
+        QVERIFY(store->property("enabled").toBool());
+        QVERIFY(applyDelay->property("enabled").toBool());
+        host.setVisible(false);
+        QTRY_VERIFY(!store->property("enabled").toBool());
+        QVERIFY(!applyDelay->property("enabled").toBool());
+        host.setVisible(true);
+        QTRY_VERIFY(store->property("enabled").toBool());
+        QVERIFY(applyDelay->property("enabled").toBool());
+        QVERIFY2(warnings.isEmpty(), "Updating the measurement shortcut context emitted a QML warning");
+    }
+
+    void dropdownPositionsInItsOwnWindow()
+    {
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine, "OpenForkMeasure.Elements", "DropDown");
+        QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow firstWindow;
+        QQuickWindow secondWindow;
+        firstWindow.setGeometry(80, 80, 650, 300);
+        secondWindow.setGeometry(800, 120, 400, 300);
+        firstWindow.show();
+        secondWindow.show();
+        for (auto *window : {&firstWindow, &secondWindow}) {
+            std::unique_ptr<QObject> object(component.createWithInitialProperties({
+                {"parent", QVariant::fromValue(window->contentItem())},
+                {"width", 100},
+                {"model", QStringList{"A long selectable measurement option"}}
+            }));
+            QVERIFY2(object, qPrintable(component.errorString()));
+            auto *control = qobject_cast<QQuickItem *>(object.get());
+            QVERIFY(control);
+            control->setX(window->width() - control->width() - 10);
+            auto *popup = control->property("popup").value<QObject *>();
+            QVERIFY(popup);
+            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+            QTRY_VERIFY(popup->property("visible").toBool());
+            QTRY_VERIFY(popup->property("x").toReal() < 0);
+            QVERIFY(control->x() + popup->property("x").toReal() + popup->property("width").toReal()
+                    <= window->width());
+            QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+            QTRY_VERIFY(!popup->property("visible").toBool());
+            control->setX(10);
+            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+            QTRY_COMPARE(popup->property("x").toReal(), 0.0);
+            QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+        }
+        QVERIFY2(warnings.isEmpty(), "Opening a dropdown emitted a QML warning");
+    }
+
     void mainNavigationPreservesAnalysis_data()
     {
         QTest::addColumn<bool>("dark");
@@ -3117,7 +3255,8 @@ private slots:
         if (!m_navigationGenerator)
             m_navigationGenerator = std::make_shared<Generator>(nullptr);
         auto generator = m_navigationGenerator;
-        AutoSaver autoSaver(settings.getGroup("autosaver"), list);
+        auto *autoSaverSettings = settings.getGroup("autosaver");
+        AutoSaver autoSaver(autoSaverSettings, list);
         autoSaver.stop();
         auto *target = TargetTrace::getInstance();
         remote::Client remoteClient(settings.getGroup("apiClient"));
@@ -3126,20 +3265,19 @@ private slots:
         remoteServer.setSourceList(list);
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
         soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        provideTestQmlServices();
         QQmlApplicationEngine engine;
-        auto *context = engine.rootContext();
-        context->setContextProperty("appVersion", "Test");
-        context->setContextProperty("applicationSettings", &settings);
-        context->setContextProperty("applicationAppearance", &appearance);
-        context->setContextProperty("sourceList", list.get());
-        context->setContextProperty("generatorModel", generator.get());
-        context->setContextProperty("targetTraceModel", target);
-        context->setContextProperty("notifier", Notifier::getInstance());
-        context->setContextProperty("measurementWorkspace", &workspace);
-        context->setContextProperty("measurementWorker", &worker);
-        context->setContextProperty("autoSaver", &autoSaver);
-        context->setContextProperty("remoteServer", &remoteServer);
-        context->setContextProperty("remoteClient", &remoteClient);
+
+        qmlservices::provide(&settings);
+        qmlservices::provide(&appearance);
+        qmlservices::provide(list.get());
+        qmlservices::provide(generator.get());
+        qmlservices::provide(target);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        qmlservices::provide(&autoSaver);
+        qmlservices::provide(&remoteServer);
+        qmlservices::provide(&remoteClient);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.App", "Main");
@@ -3156,6 +3294,42 @@ private slots:
         auto *pane = window->findChild<QObject *>("measurementWorkspacePane");
         QVERIFY(measurements && analysis && pane);
         QVERIFY(charts->property("visible").toBool());
+        auto *actions = window->findChild<QObject *>("mainActions");
+        auto *modeItem = window->findChild<QObject *>("workspaceModeToggle");
+        auto *appearanceItem = window->findChild<QObject *>("appearanceToggle");
+        auto *drawer = window->property("sideMenu").value<QObject *>();
+        QVERIFY(actions && modeItem && appearanceItem && drawer);
+        auto *modeAction = actions->property("toggleMode").value<QObject *>();
+        auto *appearanceAction = actions->property("toggleAppearance").value<QObject *>();
+        auto *addMeasurementAction = actions->property("addMeasurement").value<QObject *>();
+        QVERIFY(modeAction && appearanceAction && addMeasurementAction);
+        QCOMPARE(modeItem->property("action").value<QObject *>(), modeAction);
+        QCOMPARE(appearanceItem->property("action").value<QObject *>(), appearanceAction);
+        const auto entries = drawer->property("entries").value<QJSValue>();
+        QCOMPARE(entries.property(0).property("action").toQObject(), modeAction);
+        auto *recentFiles = window->findChild<RecentFilesModel *>();
+        QVERIFY(recentFiles);
+        const auto recentUrl = QUrl::fromLocalFile(directory.filePath("recent.osm"));
+        recentFiles->addUrl(recentUrl);
+        QObject *recentItem = nullptr;
+        QTRY_VERIFY((recentItem = window->findChild<QObject *>("recentProjectItem")));
+        QCOMPARE(recentItem->property("text").toString(),
+                 recentUrl.toString(QUrl::PreferLocalFile | QUrl::RemoveUserInfo));
+        recentFiles->clear();
+        QCOMPARE(modeAction->property("text").toString(), QString("&Measurements"));
+        QCOMPARE(appearanceAction->property("text").toString(), dark ? QString("&Light Mode") : QString("&Dark Mode"));
+        QVERIFY(QMetaObject::invokeMethod(modeAction, "trigger", Q_ARG(QObject *, window)));
+        QTRY_VERIFY(pane->property("visible").toBool());
+        QTRY_COMPARE(modeAction->property("text").toString(), QString("&Analysis"));
+        QVERIFY(!addMeasurementAction->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(modeAction, "trigger", Q_ARG(QObject *, window)));
+        QTRY_VERIFY(charts->property("visible").toBool());
+        QVERIFY(addMeasurementAction->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(appearanceAction, "trigger", Q_ARG(QObject *, window)));
+        QTRY_COMPARE(appearance.darkMode(), !dark);
+        QTRY_COMPARE(appearanceAction->property("text").toString(), dark ? QString("&Dark Mode") : QString("&Light Mode"));
+        QVERIFY(QMetaObject::invokeMethod(appearanceAction, "trigger", Q_ARG(QObject *, window)));
+        QTRY_COMPARE(appearance.darkMode(), dark);
         QVERIFY(QMetaObject::invokeMethod(measurements, "clicked"));
         QTRY_VERIFY(pane->property("visible").toBool());
         QVERIFY(!charts->property("visible").toBool());
@@ -3279,7 +3453,7 @@ private slots:
         auto *chartMenu = firstPanel->findChild<QObject *>("analysisChartMenu-" + firstId);
         auto *pianoAction = firstPanel->findChild<QQuickItem *>("analysisPianoSettingsAction-" + firstId);
         auto *pianoPopup = firstPanel->findChild<QObject *>("analysisPianoSettingsPopup-" + firstId);
-        auto *plotPropertiesBar = window->property("properiesbar").value<QObject *>();
+        auto *plotPropertiesBar = window->property("propertiesBar").value<QObject *>();
         QVERIFY(keyboard && chartActions && chartMenu && pianoAction && pianoPopup && plotPropertiesBar);
         QVERIFY(!keyboard->isVisible());
         QVERIFY(!plotPropertiesBar->findChild<QObject *>("pianoKeyboardSettings"));
@@ -3568,7 +3742,7 @@ private slots:
         QTRY_VERIFY(cellFits(0, 0, 2, 2));
         QTRY_VERIFY(cellFits(1, 1, 2, 2));
 
-        auto *propertiesBar = window->property("properiesbar").value<QObject *>();
+        auto *propertiesBar = window->property("propertiesBar").value<QObject *>();
         QVERIFY(propertiesBar);
         const auto propertiesObject = [propertiesBar] {
             return propertiesBar->property("currentObject").value<QJSValue>();
@@ -3694,6 +3868,45 @@ private slots:
                     deleteTrace->isVisible());
         QVERIFY(!deleteTrace->isEnabled());
         traceSources.removeItem(trace, false);
+        const auto group = traceSources.addGroup();
+        QVERIFY(group);
+        const auto groupId = group.uuid().toString(QUuid::WithoutBraces);
+        QQuickItem *groupItem = nullptr;
+        QTRY_VERIFY((groupItem = findVisualItem(traceList, "analysisTrace-" + groupId)) && groupItem->isVisible());
+        auto *sourceStack = window->findChild<QObject *>("analysisSourceStack");
+        QVERIFY(sourceStack);
+        QCOMPARE(sourceStack->property("depth").toInt(), 1);
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier,
+                          groupItem->mapToScene(QPointF(groupItem->width() / 2,
+                                                       groupItem->height() / 2)).toPoint());
+        QTRY_COMPARE(sourceStack->property("depth").toInt(), 2);
+        auto *groupPage = sourceStack->property("currentItem").value<QQuickItem *>();
+        QVERIFY(groupPage);
+        auto *groupHeader = groupPage->findChild<QQuickItem *>("analysisGroupHeader");
+        QVERIFY(groupHeader);
+        QTRY_VERIFY(groupHeader->isVisible());
+        auto *sourceStackItem = qobject_cast<QQuickItem *>(sourceStack);
+        QVERIFY(sourceStackItem);
+        QTRY_VERIFY(std::abs(groupPage->mapToItem(sourceStackItem, QPointF()).x()) < 1);
+        auto *groupNavigation = groupHeader->findChild<QObject *>("analysisGroupNavigation");
+        QVERIFY(groupNavigation);
+        QVERIFY(QMetaObject::invokeMethod(groupNavigation, "doubleTapped",
+                                         Q_ARG(QEventPoint, QEventPoint()),
+                                         Q_ARG(Qt::MouseButton, Qt::LeftButton)));
+        QTRY_COMPARE(sourceStack->property("depth").toInt(), 1);
+        auto *rootPage = sourceStack->property("currentItem").value<QQuickItem *>();
+        QVERIFY(rootPage);
+        QTRY_VERIFY(std::abs(rootPage->mapToItem(sourceStackItem, QPointF()).x()) < 1);
+        QQuickItem *deleteGroup = nullptr;
+        QTRY_VERIFY((deleteGroup = findVisualItem(traceList, "analysisTraceDelete-" + groupId)) &&
+                    deleteGroup->isVisible());
+        QVERIFY(deleteGroup->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(deleteGroup, "clicked"));
+        auto *deleteDialog = window->property("dialog").value<QObject *>();
+        QVERIFY(deleteDialog);
+        QTRY_VERIFY(deleteDialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(deleteDialog, "accept"));
+        QTRY_COMPARE(traceSources.count(), 0);
         QVERIFY(traceList->setProperty("sources", QVariant::fromValue(list.get())));
 
         auto *restoredGrid = levelPanel->findChild<QQuickItem *>("numericMeterGrid");
@@ -3723,22 +3936,34 @@ private slots:
         QTRY_VERIFY(removedGrid.isNull());
         QVERIFY(!propertiesObject().isObject());
 
-        FailingAutoSaver failingAutoSaver;
-        context->setContextProperty("autoSaver", &failingAutoSaver);
+        const auto autosavePath = autoSaver.fileName().toLocalFile();
+        QVERIFY(!QFileInfo::exists(autosavePath));
+        QVERIFY(QDir().mkdir(autosavePath));
+        const auto removeAutosaveBlocker = qScopeGuard([autosavePath] { QDir().rmdir(autosavePath); });
         window->close();
         auto *closeDialog = window->property("dialog").value<QObject *>();
         QVERIFY(closeDialog);
         QTRY_VERIFY(closeDialog->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(closeDialog, "accept"));
-        QTRY_COMPARE(failingAutoSaver.saves, 1);
-        QCOMPARE(failingAutoSaver.stops, 1);
-        QCOMPARE(failingAutoSaver.starts, 1);
         QVERIFY(window->isVisible());
         auto *error = window->property("message").value<QObject *>();
         QVERIFY(error);
         QTRY_VERIFY(error->property("visible").toBool());
         QVERIFY(error->property("text").toString().contains("could not be saved"));
-        context->setContextProperty("autoSaver", &autoSaver);
+        Chart::VariableChart *remainingChart = nullptr;
+        for (auto *candidate : window->findChildren<Chart::VariableChart *>()) {
+            if (candidate->plot()) {
+                remainingChart = candidate;
+                break;
+            }
+        }
+        QVERIFY(remainingChart);
+        QSignalSpy reported(Notifier::getInstance(), &Notifier::errorReported);
+        remainingChart->plot()->setRendererError("Test renderer error");
+        QTRY_COMPARE(reported.count(), 1);
+        QTRY_COMPARE(error->property("text").toString(), QString("Test renderer error"));
+        emit Notifier::getInstance()->newMessage("Test title", "Native notifier");
+        QTRY_COMPARE(error->property("text").toString(), QString("Test title<br/>Native notifier"));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 

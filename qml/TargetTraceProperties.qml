@@ -20,9 +20,10 @@ import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import QtQuick.Controls
 import OpenForkMeasure.Elements
+import OpenForkMeasure
 
 Item {
-    readonly property int elementWidth: width / (targetTraceModel.size() * 2)
+    readonly property int elementWidth: width / (TargetTraceModel.size() * 2)
 
     ScrollView {
         id: targetTraceScroll
@@ -39,13 +40,13 @@ Item {
             Layout.fillHeight: true
 
             FloatSpinBox {
-                value: targetTraceModel.width
+                value: TargetTraceModel.width
                 from: -20
                 to: 20
                 step: 0.1
                 units: "dB"
                 indicators: false
-                onValueChanged: targetTraceModel.width = value
+                onValueChanged: TargetTraceModel.width = value
                 Layout.preferredWidth: elementWidth * 2
                 tooltiptext: qsTr("width")
             }
@@ -55,13 +56,13 @@ Item {
             }
 
             FloatSpinBox {
-                value: targetTraceModel.offset
+                value: TargetTraceModel.offset
                 from: 40
                 to: 1400
                 step: 0.1
                 units: "dB"
                 indicators: false
-                onValueChanged: targetTraceModel.offset = value
+                onValueChanged: TargetTraceModel.offset = value
                 Layout.preferredWidth: elementWidth * 2
                 tooltiptext: qsTr("SPL offset")
             }
@@ -72,11 +73,11 @@ Item {
 
             DropDown {
                 id: modeSelect
-                model: targetTraceModel.presets
-                currentIndex: targetTraceModel.preset
+                model: TargetTraceModel.presets
+                currentIndex: TargetTraceModel.preset
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Preset")
-                onCurrentIndexChanged: targetTraceModel.preset = currentIndex;
+                onCurrentIndexChanged: TargetTraceModel.preset = currentIndex;
                 Layout.preferredWidth: 200
             }
         }
@@ -85,14 +86,14 @@ Item {
             Layout.alignment: Qt.AlignTop
 
             Repeater {
-                model: targetTraceModel.size() < 8 ? targetTraceModel.size() : 7
+                model: TargetTraceModel.size() < 8 ? TargetTraceModel.size() : 7
 
                 ResponsiveFlow {
                     Layout.fillWidth: true
 
                     FloatSpinBox {
                         id: frequency
-                        value: targetTraceModel.frequency( index )
+                        value: TargetTraceModel.frequency( index )
                         from: 20
                         to: 40000
                         step: 1
@@ -101,7 +102,7 @@ Item {
                         Layout.preferredWidth: elementWidth
                         Layout.fillWidth: true
                         decimals: 0
-                        onValueChanged: targetTraceModel.setFrequency(index, value)
+                        onValueChanged: TargetTraceModel.setFrequency(index, value)
                         tooltiptext: qsTr("frequency " + (index + 1))
 
                         Rectangle {
@@ -112,16 +113,16 @@ Item {
                             opacity: 0.12
                         }
                         Connections {
-                            target: targetTraceModel
+                            target: TargetTraceModel
                             function onChanged() {
-                                frequency.value = targetTraceModel.frequency( index );
+                                frequency.value = TargetTraceModel.frequency( index );
                             }
                         }
                     }
 
                     FloatSpinBox {
                         id: gain
-                        value: targetTraceModel.gain( index )
+                        value: TargetTraceModel.gain( index )
                         from: -20
                         to: 20
                         step: 0.1
@@ -130,13 +131,13 @@ Item {
                         indicators: false
                         Layout.preferredWidth: elementWidth
                         Layout.fillWidth: true
-                        onValueChanged: targetTraceModel.setGain( index , value)
+                        onValueChanged: TargetTraceModel.setGain( index , value)
                         tooltiptext: qsTr("gain " + (index + 1))
 
                         Connections {
-                            target: targetTraceModel
+                            target: TargetTraceModel
                             function onChanged() {
-                                gain.value = targetTraceModel.gain( index );
+                                gain.value = TargetTraceModel.gain( index );
                             }
                         }
                     }

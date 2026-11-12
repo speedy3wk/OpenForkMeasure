@@ -24,7 +24,6 @@ import QtQuick.Window
 import QtQuick.Dialogs
 import OpenForkMeasure
 
-import OpenForkMeasure.Menu as Menu
 import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure.Measurement as SoundLevel
 import OpenForkMeasure.Design as Design
@@ -32,9 +31,8 @@ import OpenForkMeasure.Design as Design
 ApplicationWindow {
     id:applicationWindow
 
-    property alias properiesbar: bottomtab
+    property alias propertiesBar: bottomtab
     property alias charts: charts
-    property alias dataSourceList : righttab
     property alias message : message
     property alias dialog : dialog
     property alias sideMenu: sideMenu
@@ -44,15 +42,15 @@ ApplicationWindow {
     property bool layoutPersistenceReady: false
     property var soundLevelWindows: []
     property bool measurementMode: false
-    readonly property int activeRecordingCount: measurementWorkspace.sessions.filter(function(session) {
-        const recording = measurementWorker.recordings[session.id];
+    readonly property int activeRecordingCount: MeasurementWorkspace.sessions.filter(function(session) {
+        const recording = MeasurementWorker.recordings[session.id];
         return recording && (recording.state === "recording" || recording.state === "starting" || recording.state === "persistence-error");
     }).length
     function openMeasurementPreparation() {
         measurementPane.page = "preparation";
     }
-    readonly property bool unconfirmedRecording: measurementWorkspace.sessions.some(function(session) {
-        const recording = measurementWorker.recordings[session.id];
+    readonly property bool unconfirmedRecording: MeasurementWorkspace.sessions.some(function(session) {
+        const recording = MeasurementWorker.recordings[session.id];
         return session.state === "recording-requested" && (!recording || recording.fresh !== true);
     })
 
@@ -60,34 +58,34 @@ ApplicationWindow {
     flags: Qt.Window
     title: "OpenForkMeasure"
     Component.onCompleted: {
-        if (applicationAppearance.visibility === Appearance.FullScreen) {
+        if (ApplicationAppearance.visibility === Appearance.FullScreen) {
             return ;
         }
 
-        var mainwindowSettings = applicationSettings.getGroup("mainwindow");
+        var mainwindowSettings = ApplicationSettings.getGroup("mainwindow");
 
         width   = mainwindowSettings.value("width", minimumWidth);
         height  = mainwindowSettings.value("height", minimumHeight);
         x       = mainwindowSettings.value("x", (Screen.width  - width)  / 2);
         y       = mainwindowSettings.value("y", (Screen.height - height) / 2);
 
-        applicationWindow.onWidthChanged.connect(function() {applicationSettings.setValue("mainwindow/width", width)});
-        applicationWindow.onHeightChanged.connect(function() {applicationSettings.setValue("mainwindow/height", height)});
-        applicationWindow.onXChanged.connect(function() {applicationSettings.setValue("mainwindow/x", x)});
-        applicationWindow.onYChanged.connect(function() {applicationSettings.setValue("mainwindow/y", y)});
+        applicationWindow.onWidthChanged.connect(function() {ApplicationSettings.setValue("mainwindow/width", width)});
+        applicationWindow.onHeightChanged.connect(function() {ApplicationSettings.setValue("mainwindow/height", height)});
+        applicationWindow.onXChanged.connect(function() {ApplicationSettings.setValue("mainwindow/x", x)});
+        applicationWindow.onYChanged.connect(function() {ApplicationSettings.setValue("mainwindow/y", y)});
 
         Qt.callLater(function() {
-            righttab.SplitView.preferredWidth = applicationSettings.value("layout/sidebar/width", 280);
-            bottomtab.SplitView.preferredHeight = applicationSettings.value("layout/properties/height", 180);
+            righttab.SplitView.preferredWidth = ApplicationSettings.value("layout/sidebar/width", 280);
+            bottomtab.SplitView.preferredHeight = ApplicationSettings.value("layout/properties/height", 180);
             layoutPersistenceReady = true;
         });
     }
     minimumWidth: 768
     minimumHeight: 540
-    visibility: applicationAppearance.visibility
+    visibility: ApplicationAppearance.visibility
     color: Design.Theme.background
     font.family: Qt.application.font.family
-    Material.theme: applicationAppearance.darkMode ? Material.Dark : Material.Light
+    Material.theme: ApplicationAppearance.darkMode ? Material.Dark : Material.Light
     Material.background: Design.Theme.background
     Material.foreground: Design.Theme.foreground
     Material.primary: Design.Theme.surface
@@ -113,7 +111,7 @@ ApplicationWindow {
         if (!askBeforeClose) {
             return;
         }
-        if (measurementWorker.recordingMayBeActive) {
+        if (MeasurementWorker.recordingMayBeActive) {
             close.accepted = false;
             recordingExitDialog.open();
             return;
@@ -122,7 +120,7 @@ ApplicationWindow {
             close.accepted = false;
             return;
         }
-        if (!applicationSettings.flush()) {
+        if (!ApplicationSettings.flush()) {
             close.accepted = false;
             message.showError(qsTr("The current analysis view could not be saved."));
             return;
@@ -135,9 +133,9 @@ ApplicationWindow {
         dialog.open();
     }
     function closeAccepted() {
-        autoSaver.stop();
-        if (!autoSaver.save() || !applicationSettings.flush()) {
-            autoSaver.start();
+        AutoSaver.stop();
+        if (!AutoSaver.save() || !ApplicationSettings.flush()) {
+            AutoSaver.start();
             closeRejected();
             message.showError(qsTr("The analysis sources or settings could not be saved."));
             return;
@@ -153,15 +151,36 @@ ApplicationWindow {
         dialog.rejected.disconnect(closeRejected);
     }
 
-    Menu.Side {
+    MainMenuDrawer {
         id:sideMenu
-        interactive: applicationAppearance.showMenuBar ? false : true
+        actions: appActions
+        width: righttab.width
+        height: applicationWindow.height
+        interactive: ApplicationAppearance.showMenuBar ? false : true
     }
     AppActions {
         id: appActions
+        mainWindow: applicationWindow
+        measurementMode: applicationWindow.measurementMode
+        propertiesBar: bottomtab
+        confirmDialog: dialog
+        analysisCharts: charts
+        workspacePane: measurementPane
+        projectOpenDialog: openDialog
+        projectSaveDialog: saveDialog
+        importFileDialog: importDialog
+        shortcutEditor: shortcutsPopup
+        aboutPopup: aboutpopup
+        onModeToggleRequested: applicationWindow.measurementMode = !applicationWindow.measurementMode
+        onMeasurementWindowRequested: function(jobId) {
+            applicationWindow.openMeasurementWindow(jobId, "");
+        }
     }
-    Menu.Top {
+    MainMenuBar {
         id: topMenu;
+        actions: appActions
+        projectOpenDialog: openDialog
+        projectSaveDialog: saveDialog
     }
 
     Component {
@@ -217,7 +236,7 @@ ApplicationWindow {
         window.requestActivate();
     }
 
-    menuBar: (applicationAppearance.showMenuBar ? topMenu : null)
+    menuBar: (ApplicationAppearance.showMenuBar ? topMenu : null)
 
     header: Design.Pane {
         padding: 8
@@ -245,7 +264,7 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             Design.ToolButton {
                 objectName: "activeRecordings"
-                text: applicationWindow.unconfirmedRecording || measurementWorker.connectionState !== "ready" && measurementWorker.recordingMayBeActive ?
+                text: applicationWindow.unconfirmedRecording || MeasurementWorker.connectionState !== "ready" && MeasurementWorker.recordingMayBeActive ?
                           qsTr("Recording state unknown") : applicationWindow.activeRecordingCount === 1 ? qsTr("1 active recording") :
                           qsTr("%1 active recordings").arg(applicationWindow.activeRecordingCount)
                 onClicked: {
@@ -273,11 +292,12 @@ ApplicationWindow {
 
             Charts {
                 id: charts
+                propertiesBar: bottomtab
                 SplitView.fillHeight: true
                 SplitView.minimumHeight: 300
             }
 
-            PropetiesBar {
+            Elements.PropertiesBar {
                 id: bottomtab
                 SplitView.minimumHeight: 140
                 SplitView.preferredHeight: 180
@@ -288,6 +308,12 @@ ApplicationWindow {
 
         SideBar {
             id: righttab
+            propertiesBar: bottomtab
+            analysisCharts: charts
+            navigationMenu: sideMenu
+            aboutPopup: aboutpopup
+            confirmDialog: dialog
+            analysisActive: !applicationWindow.measurementMode
             SplitView.minimumWidth: 240
             SplitView.preferredWidth: 280
             SplitView.maximumWidth: Math.min(440, applicationWindow.width * 0.45)
@@ -297,7 +323,7 @@ ApplicationWindow {
 
     SoundLevel.WorkspacePane {
         id: measurementPane
-        sidebarWidth: applicationSettings.value("layout/measurements/sidebarWidth", 230)
+        sidebarWidth: ApplicationSettings.value("layout/measurements/sidebarWidth", 230)
         onSidebarWidthChanged: measurementSidebarSaveTimer.restart()
         anchors.fill: parent
         visible: applicationWindow.measurementMode
@@ -312,19 +338,19 @@ ApplicationWindow {
     Timer {
         id: measurementSidebarSaveTimer
         interval: 200
-        onTriggered: applicationSettings.setValue("layout/measurements/sidebarWidth", measurementPane.sidebarWidth)
+        onTriggered: ApplicationSettings.setValue("layout/measurements/sidebarWidth", measurementPane.sidebarWidth)
     }
 
     Timer {
         id: propertiesSaveTimer
         interval: 200
-        onTriggered: applicationSettings.setValue("layout/properties/height", bottomtab.height)
+        onTriggered: ApplicationSettings.setValue("layout/properties/height", bottomtab.height)
     }
 
     Timer {
         id: sidebarSaveTimer
         interval: 200
-        onTriggered: applicationSettings.setValue("layout/sidebar/width", righttab.width)
+        onTriggered: ApplicationSettings.setValue("layout/sidebar/width", righttab.width)
     }
 
     About {
@@ -333,7 +359,7 @@ ApplicationWindow {
         y: 100
         width: applicationWindow.width - 200
         height: applicationWindow.height - 200
-        // visible: applicationAppearance.showAboutOnStartup
+        // visible: ApplicationAppearance.showAboutOnStartup
         visible: false
     }
 
@@ -345,9 +371,12 @@ ApplicationWindow {
         id: message
 
         Connections {
-            target: notifier
+            target: Notifier
             function onNewMessage(title, text) {
                 message.showError(title + "<br/>" + text);
+            }
+            function onErrorReported(text) {
+                message.showError(text);
             }
         }
     }
@@ -398,7 +427,7 @@ ApplicationWindow {
         currentFolder: applicationWindow.homeFolder
         defaultSuffix: "osm"
         nameFilters: ["OpenForkMeasure (*.osm)"]
-        onAccepted: sourceList.save(saveDialog.selectedFile);
+        onAccepted: Sources.save(saveDialog.selectedFile);
     }
 
     FileDialog {
@@ -409,8 +438,8 @@ ApplicationWindow {
         defaultSuffix: "osm"
         nameFilters: ["OpenForkMeasure (*.osm)"]
         onAccepted: function() {
-            applicationWindow.properiesbar.clear();
-            if (!sourceList.load(openDialog.selectedFile)) {
+            bottomtab.clear();
+            if (!Sources.load(openDialog.selectedFile)) {
                 message.showError(qsTr("could not open the file"));
             }
         }
@@ -430,8 +459,8 @@ ApplicationWindow {
             "wav impulse data file (*.wav)"
         ]
         onAccepted: function() {
-            applicationWindow.properiesbar.clear();
-            if (!sourceList.import(importDialog.selectedFile, selectedNameFilter.index)) {
+            bottomtab.clear();
+            if (!Sources.import(importDialog.selectedFile, selectedNameFilter.index)) {
                 message.showError(qsTr("could not open the file"));
             }
         }

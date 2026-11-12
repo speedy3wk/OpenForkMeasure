@@ -20,8 +20,11 @@ import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Elements
+import OpenForkMeasure
 
 Item {
+    id: targetTrace
+    required property PropertiesBar propertiesBar
     height: 50
     width: parent.width
 
@@ -30,15 +33,16 @@ Item {
 
         MulticolorCheckBox {
             id: checkbox
+            objectName: "targetTraceCheckbox"
             Layout.alignment: Qt.AlignVCenter
 
-            checkedColor: (targetTraceModel ? targetTraceModel.color : "")
+            checkedColor: TargetTraceModel.color
 
             onCheckStateChanged: {
-                targetTraceModel.active = checked
+                TargetTraceModel.active = checked
             }
             Component.onCompleted: {
-                checked = targetTraceModel.active
+                checked = TargetTraceModel.active
             }
         }
 
@@ -50,6 +54,7 @@ Item {
                 text: qsTr("Target Trace")
 
                 PropertiesOpener {
+                   propertiesBar: targetTrace.propertiesBar
                    propertiesComponent: TargetTraceProperties {}
                    onClicked: {
                        open();
@@ -58,11 +63,5 @@ Item {
             }
         }
 
-        Connections {
-            target: targetTraceModel
-            function onColorChanged() {
-                checkbox.checkedColor = dataModel.color;
-            }
-        }
     }
 }

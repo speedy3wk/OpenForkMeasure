@@ -22,10 +22,13 @@ import QtQuick.Layouts
 import QtQuick.Controls.Material
 
 import OpenForkMeasure
+import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure.Source as SourceUI
 
 Item {
     id: control
+    required property Elements.PropertiesBar propertiesBar
     property var dataObject;
     property var plot;
 
@@ -82,7 +85,7 @@ Item {
                 updateCoordinates();
             }
 
-            color: applicationWindow.backgroundColor
+            color: Design.Theme.background
             border {
                 width:1;
                 color: (dataObject && dataObject.data ? dataObject.data.color : Material.accent)
@@ -156,7 +159,7 @@ Item {
                     eqpoint.beginDrag = Qt.point(eqpoint.x, eqpoint.y);
                     mouseArea.cursorShape = Qt.ClosedHandCursor
 
-                    applicationWindow.properiesbar.open(filterData, filterProperties);
+                    control.propertiesBar.open(filterData, filterProperties);
                 }
                 onReleased:{
                     responseTimer.stop()

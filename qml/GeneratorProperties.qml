@@ -24,10 +24,10 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: control
-    property var currentGenerator : (remoteClient.controlledGenerator && remoteClient.controlledGenerator.data ? remoteClient.controlledGenerator.data : generatorModel)
+    property var currentGenerator : (RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data : GeneratorModel)
     readonly property int controlHeight: 44
-    readonly property var autoShot: generatorModel.autoShot
-    readonly property bool localGenerator: currentGenerator === generatorModel
+    readonly property var autoShot: GeneratorModel.autoShot
+    readonly property bool localGenerator: currentGenerator === GeneratorModel
     onLocalGeneratorChanged: if (!localGenerator && autoShot) autoShot.stop()
 
     ScrollView {
@@ -53,7 +53,7 @@ Item {
                 width: 140
                 height: controlHeight
                 currentIndex: control.currentGenerator.type
-                model: generatorModel.types
+                model: GeneratorModel.types
                 onCurrentIndexChanged: control.currentGenerator.type = currentIndex
 
                 ToolTip.visible: hovered
@@ -188,11 +188,11 @@ Item {
             DropDown {
                 id: selectTarget
                 enabled: !control.currentGenerator.enabled
-                model: remoteClient.generatorsList
-                currentIndex: remoteClient.generatorsList.indexOf(
-                              remoteClient.controlledGenerator && remoteClient.controlledGenerator.data ? remoteClient.controlledGenerator.data.host : "Local"
+                model: RemoteClient.generatorsList
+                currentIndex: RemoteClient.generatorsList.indexOf(
+                              RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data.host : "Local"
                             )
-                onCurrentValueChanged: remoteClient.selectGenerator(currentValue)
+                onCurrentValueChanged: RemoteClient.selectGenerator(currentValue)
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Controlled generator")
@@ -220,7 +220,7 @@ Item {
 
                 width: Math.max(260, Math.min(420, control.width * 0.38))
                 height: controlHeight
-                currentIndex: model.indexOf(generatorModel.deviceId)
+                currentIndex: model.indexOf(GeneratorModel.deviceId)
                 onCurrentIndexChanged: function () {
                     deviceSelect.updateChannelNames();
                 }
@@ -236,7 +236,7 @@ Item {
 
                 function updateChannelNames() {
                     selectChannels.list = model.channelNames(currentIndex);
-                    generatorModel.deviceId = model.deviceId(currentIndex);
+                    GeneratorModel.deviceId = model.deviceId(currentIndex);
                 }
             }
 
@@ -246,7 +246,7 @@ Item {
                 height: controlHeight
                 checkable: true
                 enabled: selectTarget.currentIndex === 0
-                checked: generatorModel.evenPolarity
+                checked: GeneratorModel.evenPolarity
                 onCheckedChanged: control.currentGenerator.evenPolarity = checked
 
                 ToolTip.visible: hovered
@@ -256,7 +256,7 @@ Item {
             GeneratorChannelSelect {
                 id: selectChannels
                 tooltip: qsTr("show only selected sources")
-                dataObject: generatorModel
+                dataObject: GeneratorModel
                 enabled: selectTarget.currentIndex === 0
                 width: 240
                 height: controlHeight

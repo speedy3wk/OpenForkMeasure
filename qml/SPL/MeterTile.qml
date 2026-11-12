@@ -19,6 +19,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Controls.Material
+import OpenForkMeasure
 
 Rectangle {
     id: control
@@ -30,8 +31,8 @@ Rectangle {
     property string sourceName
     property real threshold
     border.width: 1
-    border.color: applicationAppearance.darkMode ? "#34363D" : "#D9DCE2"
-    color: applicationAppearance.darkMode ? "#1B1C20" : "#F5F6F8"
+    border.color: ApplicationAppearance.darkMode ? "#34363D" : "#D9DCE2"
+    color: ApplicationAppearance.darkMode ? "#1B1C20" : "#F5F6F8"
 
     ColumnLayout {
         id: meter

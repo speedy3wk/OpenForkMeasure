@@ -18,10 +18,11 @@
 import QtQuick
 
 MouseArea {
+    required property PropertiesBar propertiesBar
     property Component propertiesComponent
     property var pushObject
     anchors.fill: parent
     function open() {
-        applicationWindow.properiesbar.open(pushObject, propertiesComponent);
+        propertiesBar.open(pushObject, propertiesComponent);
     }
 }

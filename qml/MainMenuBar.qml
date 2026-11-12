@@ -17,17 +17,21 @@
  */
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQml.Models
 import QtQuick.Controls.Material
 import OpenForkMeasure
 
 MenuBar {
     id: menuBar;
+    required property AppActions actions
+    required property FileDialog projectOpenDialog
+    required property FileDialog projectSaveDialog
 
     Menu {
         title: qsTr("&File")
-        ActionMenuItem { action: appActions.newProject }
-        ActionMenuItem { action: appActions.openProject }
+        ActionMenuItem { action: menuBar.actions.newProject }
+        ActionMenuItem { action: menuBar.actions.openProject }
 
         Menu {
             title: qsTr("Recent Projects")
@@ -35,42 +39,46 @@ MenuBar {
 
             RecentFilesModel {
                 id: recentFilesModel
-                settings: applicationSettings.getGroup("recentFiles");
+                settings: ApplicationSettings.getGroup("recentFiles");
                 onProjectFolderChanged: {
                     let folder = recentFilesModel.projectFolder();
                     if (folder) {
-                        openDialog.currentFolder = folder;
-                        saveDialog.currentFolder = folder;
+                        menuBar.projectOpenDialog.currentFolder = folder;
+                        menuBar.projectSaveDialog.currentFolder = folder;
                     }
                 }
             }
 
             Connections {
-                target: sourceList
+                target: Sources
                 function onLoaded(url) {
                     recentFilesModel.addUrl(url);
                 }
             }
 
             Connections {
-                target: saveDialog
+                target: menuBar.projectSaveDialog
                 function onAccepted() {
-                    recentFilesModel.storeProjectFolder(saveDialog.selectedFile);
+                    recentFilesModel.storeProjectFolder(menuBar.projectSaveDialog.selectedFile);
                 }
             }
 
             Connections {
-                target: openDialog
+                target: menuBar.projectOpenDialog
                 function onAccepted() {
-                    recentFilesModel.storeProjectFolder(openDialog.selectedFile);
+                    recentFilesModel.storeProjectFolder(menuBar.projectOpenDialog.selectedFile);
                 }
             }
 
             Instantiator {
                 model: recentFilesModel
                 ActionMenuItem {
-                    text: model.fileName
-                    onTriggered: sourceList.load(model.url)
+                    id: recentItem
+                    objectName: "recentProjectItem"
+                    required property string fileName
+                    required property url url
+                    text: recentItem.fileName
+                    onTriggered: Sources.load(recentItem.url)
                 }
                 onObjectAdded: function(index, object) { recentFilesMenu.insertItem(index, object); }
                 onObjectRemoved: function(index, object) { recentFilesMenu.removeItem(object); }
@@ -86,58 +94,58 @@ MenuBar {
                 onTriggered: recentFilesModel.clear()
             }
         }
-        ActionMenuItem { action: appActions.saveProject }
-        ActionMenuItem { action: appActions.importData }
+        ActionMenuItem { action: menuBar.actions.saveProject }
+        ActionMenuItem { action: menuBar.actions.importData }
         MenuSeparator {}
-        ActionMenuItem { action: appActions.settings }
-        ActionMenuItem { action: appActions.quit }
+        ActionMenuItem { action: menuBar.actions.settings }
+        ActionMenuItem { action: menuBar.actions.quit }
     }
     Menu {
         title: qsTr("&Analysis")
-        ActionMenuItem { action: appActions.addMeasurement }
-        ActionMenuItem { action: appActions.addMath }
-        ActionMenuItem { action: appActions.addStandardLine }
-        ActionMenuItem { action: appActions.addFilter }
-        ActionMenuItem { action: appActions.addEqualizer }
-        ActionMenuItem { action: appActions.addWindowing }
-        ActionMenuItem { action: appActions.addGroup }
+        ActionMenuItem { action: menuBar.actions.addMeasurement }
+        ActionMenuItem { action: menuBar.actions.addMath }
+        ActionMenuItem { action: menuBar.actions.addStandardLine }
+        ActionMenuItem { action: menuBar.actions.addFilter }
+        ActionMenuItem { action: menuBar.actions.addEqualizer }
+        ActionMenuItem { action: menuBar.actions.addWindowing }
+        ActionMenuItem { action: menuBar.actions.addGroup }
         MenuSeparator {}
-        ActionMenuItem { action: appActions.storeAll }
-        ActionMenuItem { action: appActions.resetAverages }
+        ActionMenuItem { action: menuBar.actions.storeAll }
+        ActionMenuItem { action: menuBar.actions.resetAverages }
         MenuSeparator {}
-        ActionMenuItem { action: appActions.toggleTarget }
-        ActionMenuItem { action: appActions.layout1 }
-        ActionMenuItem { action: appActions.layout2 }
-        ActionMenuItem { action: appActions.layout3 }
-        ActionMenuItem { action: appActions.equalHeights }
+        ActionMenuItem { action: menuBar.actions.toggleTarget }
+        ActionMenuItem { action: menuBar.actions.layout1 }
+        ActionMenuItem { action: menuBar.actions.layout2 }
+        ActionMenuItem { action: menuBar.actions.layout3 }
+        ActionMenuItem { action: menuBar.actions.equalHeights }
         MenuSeparator {}
-        ActionMenuItem { action: appActions.calculator }
+        ActionMenuItem { action: menuBar.actions.calculator }
     }
     Menu {
         title: qsTr("&Measurements")
-        ActionMenuItem { action: appActions.recording }
-        ActionMenuItem { action: appActions.newWindow }
+        ActionMenuItem { action: menuBar.actions.recording }
+        ActionMenuItem { action: menuBar.actions.newWindow }
     }
     Menu {
         title: qsTr("&View")
         ActionMenuItem {
             objectName: "workspaceModeToggle"
-            action: appActions.toggleMode
+            action: menuBar.actions.toggleMode
         }
         ActionMenuItem {
             objectName: "appearanceToggle"
-            action: appActions.toggleAppearance
+            action: menuBar.actions.toggleAppearance
         }
         ActionMenuItem {
-            action: appActions.fullScreen
-            visible: appActions.fullScreenSupported
+            action: menuBar.actions.fullScreen
+            visible: menuBar.actions.fullScreenSupported
         }
     }
 
     Menu {
         title: qsTr("&Help")
-        ActionMenuItem { action: appActions.shortcuts }
-        ActionMenuItem { action: appActions.about }
+        ActionMenuItem { action: menuBar.actions.shortcuts }
+        ActionMenuItem { action: menuBar.actions.about }
         ActionMenuItem {
             text: qsTr("Check for Update")
             enabled: false

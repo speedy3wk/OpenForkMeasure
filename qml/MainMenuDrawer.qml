@@ -18,36 +18,33 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQml.Models
 
 Drawer {
     id: drawer
-
-    width: righttab.width
-    height: applicationWindow.height
+    required property AppActions actions
 
     interactive: true
     edge: Qt.RightEdge
 
     readonly property var entries: [
-        { action: appActions.toggleMode, separator: true },
-        { action: appActions.newProject },
-        { action: appActions.saveProject },
-        { action: appActions.openProject },
-        { action: appActions.importData, separator: true },
-        { action: appActions.addMeasurement },
-        { action: appActions.addMath },
-        { action: appActions.addStandardLine },
-        { action: appActions.addFilter },
-        { action: appActions.addEqualizer },
-        { action: appActions.addWindowing },
-        { action: appActions.addGroup, separator: true },
-        { action: appActions.toggleTarget },
-        { action: appActions.calculator, separator: true },
-        { action: appActions.recording },
-        { action: appActions.toggleAppearance, separator: true },
-        { action: appActions.shortcuts },
-        { action: appActions.about }
+        { action: drawer.actions.toggleMode, separator: true },
+        { action: drawer.actions.newProject },
+        { action: drawer.actions.saveProject },
+        { action: drawer.actions.openProject },
+        { action: drawer.actions.importData, separator: true },
+        { action: drawer.actions.addMeasurement },
+        { action: drawer.actions.addMath },
+        { action: drawer.actions.addStandardLine },
+        { action: drawer.actions.addFilter },
+        { action: drawer.actions.addEqualizer },
+        { action: drawer.actions.addWindowing },
+        { action: drawer.actions.addGroup, separator: true },
+        { action: drawer.actions.toggleTarget },
+        { action: drawer.actions.calculator, separator: true },
+        { action: drawer.actions.recording },
+        { action: drawer.actions.toggleAppearance, separator: true },
+        { action: drawer.actions.shortcuts },
+        { action: drawer.actions.about }
     ]
 
     ColumnLayout {
@@ -72,19 +69,20 @@ Drawer {
             ScrollIndicator.vertical: ScrollIndicator {}
 
             delegate: ColumnLayout {
+                id: entry
                 required property var modelData
                 anchors.left: parent.left
                 anchors.right: parent.right
-                visible: modelData.action.enabled
+                visible: entry.modelData.action.enabled
                 height: visible ? implicitHeight : 0
                 Button {
-                    action: modelData.action
+                    action: entry.modelData.action
                     onClicked: drawer.close()
                     flat: true
                     Layout.fillWidth: true
                 }
                 ToolSeparator {
-                    visible: !!modelData.separator
+                    visible: !!entry.modelData.separator
                     orientation: Qt.Horizontal
                     Layout.fillWidth: true
                 }

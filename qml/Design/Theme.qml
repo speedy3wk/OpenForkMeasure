@@ -1,8 +1,9 @@
 pragma Singleton
 import QtQuick
+import OpenForkMeasure
 
 QtObject {
-    readonly property bool dark: applicationAppearance.darkMode
+    readonly property bool dark: ApplicationAppearance.darkMode
     readonly property var lightPalette: ({
         background: "#FFFFFF", surface: "#F4F5F7", raised: "#FFFFFF",
         foreground: "#25282D", secondary: "#626B79", border: "#E1E5EB",

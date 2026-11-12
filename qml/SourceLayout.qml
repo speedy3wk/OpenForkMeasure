@@ -32,10 +32,15 @@ import OpenForkMeasure.Menu as Menu
 ListView {
     id: sideList
     objectName: "analysisTraceList"
+    required property PropertiesBar propertiesBar
+    required property ModalDialog confirmDialog
+    required property Item dragContainer
+    required property bool analysisActive
     property var sources : null;
     property bool selectionMode: false
     property var selectedTraceIds: []
     property int metadataRevision: 0
+    signal groupOpenRequested(var group)
 
     function selectTrace(id, selected) {
         const key = String(id);
@@ -168,11 +173,11 @@ ListView {
 
             function removeSource() {
                 if (!source || !sources.canRemoveTrace(source.uuid)) {
-                    applicationWindow.message.showError(qsTr("This trace or a trace in its group is protected."));
+                    Notifier.showError(qsTr("This trace or a trace in its group is protected."));
                     return;
                 }
-                if (applicationWindow.properiesbar.currentObject === source)
-                    applicationWindow.properiesbar.reset();
+                if (sideList.propertiesBar.currentObject === source)
+                    sideList.propertiesBar.reset();
                 sources.removeItem(source.uuid);
             }
 
@@ -202,7 +207,7 @@ ListView {
                         loaded.item.dataModel &&
                         loaded.item.propertiesComponent
                    ) {
-                    applicationWindow.properiesbar.open(loaded.item.dataModel, loaded.item.propertiesComponent);
+                    sideList.propertiesBar.open(loaded.item.dataModel, loaded.item.propertiesComponent);
                 }
                 //release drag
                 if (dragArea.held) {
@@ -244,7 +249,7 @@ ListView {
                     ) &&
                     source.data
                 ) {
-                    applicationWindow.dataSourceList.list.openGroup(source);
+                    sideList.groupOpenRequested(source);
                 }
             }
 
@@ -318,7 +323,7 @@ ListView {
                 states: State {
                     when: dragArea.held
 
-                    ParentChange { target: content; parent: applicationWindow.dataSourceList }
+                    ParentChange { target: content; parent: sideList.dragContainer }
                     AnchorChanges {
                         target: content
                         anchors { horizontalCenter: undefined; verticalCenter: undefined }
@@ -383,21 +388,21 @@ ListView {
                     enabled: !dragArea.protectedTrace
                     onClicked: {
                         if (!sources.canRemoveTrace(dragArea.source.uuid)) {
-                            applicationWindow.message.showError(qsTr("This trace or a trace in its group is protected."));
+                            Notifier.showError(qsTr("This trace or a trace in its group is protected."));
                             return;
                         }
-                        applicationWindow.dialog.accepted.connect(deleteModel);
-                        applicationWindow.dialog.rejected.connect(freeDialog);
-                        applicationWindow.dialog.title = "Delete " + dragArea.source.data.name + "?";
-                        applicationWindow.dialog.open();
+                        sideList.confirmDialog.accepted.connect(deleteModel);
+                        sideList.confirmDialog.rejected.connect(freeDialog);
+                        sideList.confirmDialog.title = "Delete " + dragArea.source.data.name + "?";
+                        sideList.confirmDialog.open();
                     }
                     function deleteModel() {
-                        dragArea.removeSource();
                         freeDialog();
+                        dragArea.removeSource();
                     }
                     function freeDialog() {
-                        applicationWindow.dialog.accepted.disconnect(deleteModel);
-                        applicationWindow.dialog.rejected.disconnect(freeDialog);
+                        sideList.confirmDialog.accepted.disconnect(deleteModel);
+                        sideList.confirmDialog.rejected.disconnect(freeDialog);
                     }
                     background: Rectangle {
                         radius: 4
@@ -462,7 +467,7 @@ ListView {
                 onDropped: {
                     if (dragArea.source.objectName === "Group") {
                         if (!sources.moveToGroup(drag.source.source.uuid, dragArea.source.uuid))
-                            applicationWindow.message.showError(sources.traceError);
+                            Notifier.showError(sources.traceError);
                     }
                 }
             }
@@ -498,7 +503,7 @@ ListView {
 
     Menu.ActionShortcut {
         actionId: "analysis.refreshTraces"
-        enabled: !applicationWindow.measurementMode
+        enabled: sideList.analysisActive
         onActivated: {
             sourceModel.layoutChanged();
         }

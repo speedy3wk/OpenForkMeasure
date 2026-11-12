@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
+import QtCore
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -195,7 +196,7 @@ Item {
         id: fileDialog
         fileMode: FileDialog.SaveFile
         title: "Please choose a file's name"
-        currentFolder: applicationWindow.homeFolder
+        currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
         defaultSuffix: saveas
         onAccepted: {
             switch (saveas) {

@@ -14,8 +14,11 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFontMetricsF>
 #include <QJsonDocument>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QLockFile>
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -39,9 +42,25 @@
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
 #include "audio/stream.h"
+#include "common/appearance.h"
+#include "common/qmlservices.h"
+#include "common/settings.h"
 #include "common/shortcutregistry.h"
 #include "remote/items/measurementitem.h"
 #include "sourcelist.h"
+#include "testqmlservices.h"
+
+namespace {
+
+void provideTestAppearance(bool darkMode)
+{
+    static auto *settings = new Settings("qmlTest/appearance");
+    static auto *appearance = new Appearance(settings);
+    appearance->setDarkMode(darkMode);
+    qmlservices::provide(appearance);
+}
+
+}
 
 namespace {
 
@@ -104,50 +123,126 @@ public:
     float threshold = 99;
 };
 
-class MeasurementViewWorker : public QObject
+class TestWorkerServer
 {
-    Q_OBJECT
-    Q_PROPERTY(QString connectionState READ connectionState CONSTANT)
-    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
-    Q_PROPERTY(QVariantMap status READ status CONSTANT)
-    Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged)
-    Q_PROPERTY(bool launchSupported READ launchSupported CONSTANT)
+private:
+    QTemporaryDir directory;
+    QLocalServer server;
+    const QString instanceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+
 public:
-    QString connectionState() const { return "ready"; }
-    QString lastError() const { return startError; }
-    QVariantMap status() const { return {{"activeSessions", 2}, {"sessionRecordingAvailable", true}}; }
-    QVariantMap recordings() const { return snapshots; }
-    bool launchSupported() const { return false; }
-    Q_INVOKABLE QVariantMap recordingFor(const QString &id) const { return snapshots.value(id).toMap(); }
-    Q_INVOKABLE bool observeRecording(const QString &id, const QString &owner) {
-        owners[id].insert(owner);
+    TestWorkerServer() : client(directory.path(), {}, {})
+    {
+    }
+
+    bool start()
+    {
+        QFile key(soundlevel::WorkerServer::keyPath(directory.path()));
+        if (!key.open(QIODevice::WriteOnly) || key.write(QByteArray(64, 'a')) != 64)
+            return false;
+        key.close();
+        QObject::connect(&server, &QLocalServer::newConnection, &server, [this] {
+            auto *socket = server.nextPendingConnection();
+            QObject::connect(socket, &QLocalSocket::readyRead, socket,
+                [this, socket, buffer = QByteArray()]() mutable {
+                    buffer.append(socket->readAll());
+                    while (buffer.contains('\n')) {
+                        const auto newline = buffer.indexOf('\n');
+                        const auto document = QJsonDocument::fromJson(buffer.first(newline));
+                        buffer.remove(0, newline + 1);
+                        if (!document.isObject())
+                            continue;
+                        respond(socket, document.object());
+                    }
+                });
+        });
+        if (!server.listen(soundlevel::WorkerServer::endpointName(directory.path())))
+            return false;
+        client.connectToWorker(false);
         return true;
     }
-    Q_INVOKABLE void releaseRecording(const QString &id, const QString &owner) {
-        owners[id].remove(owner);
+
+    void update(const QString &id, const QVariantMap &snapshot)
+    {
+        auto value = snapshot;
+        value.insert("sessionId", id);
+        snapshots.insert(id, value);
     }
-    Q_INVOKABLE bool stopRecording(const QString &id) {
-        stoppedId = id;
-        return true;
+
+    void pauseSessionStatus(const QString &id, bool pause)
+    {
+        if (pause)
+            pausedSessions.insert(id);
+        else
+            pausedSessions.remove(id);
     }
-    Q_INVOKABLE bool startRecording(const QVariantMap &request) {
-        rejectedRequest = request;
-        startError = "Start rejected by fixture";
-        emit lastErrorChanged();
-        return false;
+
+    int observerCount(const QString &id) const
+    {
+        return client.recordingFor(id).value("observerCount").toInt();
     }
-    void update(const QString &id, const QVariantMap &snapshot) {
-        snapshots[id] = snapshot;
-        emit recordingsChanged();
-    }
+
+    soundlevel::WorkerClient client;
     QVariantMap snapshots;
-    QMap<QString, QSet<QString>> owners;
+    QSet<QString> pausedSessions;
     QString stoppedId;
     QVariantMap rejectedRequest;
-    QString startError;
-signals:
-    void recordingsChanged();
-    void lastErrorChanged();
+    int startRequests = 0;
+    QString startError = "Start rejected by fixture";
+
+private:
+    void respond(QLocalSocket *socket, const QJsonObject &request)
+    {
+        const auto method = request.value("method").toString();
+        const auto id = request.value("id");
+        QJsonObject result;
+        if (method == "authenticate") {
+            result = {{"authenticated", true}, {"instanceId", instanceId}};
+        } else if (method == "status") {
+            QJsonArray sessionIds;
+            for (auto it = snapshots.cbegin(); it != snapshots.cend(); ++it) {
+                const auto state = it.value().toMap().value("state").toString();
+                if (state == "starting" || state == "recording" || state == "persistence-error")
+                    sessionIds.append(it.key());
+            }
+            const auto count = sessionIds.size();
+            result = {{"instanceId", instanceId}, {"state", count ? "recording" : "idle"},
+                      {"captureAvailable", false}, {"activeSessions", count},
+                      {"activeDevices", count ? 1 : 0}, {"sessionIds", sessionIds},
+                      {"sessionRecordingAvailable", true}};
+        } else if (method == "session-status") {
+            const auto sessionId = request.value("sessionId").toString();
+            if (pausedSessions.contains(sessionId))
+                return;
+            const auto snapshot = snapshots.value(
+                sessionId, QVariantMap{{"sessionId", sessionId}, {"state", "stopped"}}).toMap();
+            result = QJsonObject::fromVariantMap(snapshot);
+        } else if (method == "session-start") {
+            ++startRequests;
+            rejectedRequest = request.value("session").toObject().toVariantMap();
+            const auto sessionId = rejectedRequest.value("sessionId").toString();
+            snapshots.insert(sessionId, QVariantMap{{"sessionId", sessionId}, {"state", "failed"},
+                                                     {"error", startError}});
+            socket->write(QJsonDocument(QJsonObject{
+                {"protocol", soundlevel::WorkerServer::ProtocolVersion}, {"id", id},
+                {"error", QJsonObject{{"code", "fixture-rejected"}, {"message", startError}}}
+            }).toJson(QJsonDocument::Compact) + '\n');
+            return;
+        } else if (method == "session-stop") {
+            stoppedId = request.value("sessionId").toString();
+            auto snapshot = snapshots.value(stoppedId).toMap();
+            snapshot.insert("sessionId", stoppedId);
+            snapshot.insert("state", "stopped");
+            snapshots.insert(stoppedId, snapshot);
+            result = QJsonObject::fromVariantMap(snapshot);
+        } else {
+            return;
+        }
+        socket->write(QJsonDocument(QJsonObject{
+            {"protocol", soundlevel::WorkerServer::ProtocolVersion}, {"id", id}, {"result", result}
+        }).toJson(QJsonDocument::Compact) + '\n');
+    }
+
 };
 
 class EventReviewWorkspace : public QObject
@@ -609,13 +704,16 @@ private slots:
         if (sampleFrames == 8000 && requestedRate == 8000) {
             player.stop();
             const auto priorOpens = opens;
-            MeasurementViewWorker viewWorker;
+             TestWorkerServer viewWorker;
+             QVERIFY(viewWorker.start());
+             QTRY_COMPARE_WITH_TIMEOUT(viewWorker.client.connectionState(), QString("ready"), 10000);
+            provideTestQmlServices();
             QQmlEngine engine;
-            engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-            engine.rootContext()->setContextProperty("measurementWorker", &viewWorker);
-            engine.rootContext()->setContextProperty("eventAudioPlayer", &player);
-            engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-            engine.rootContext()->setContextProperty("sourceList", &m_noSources);
+            qmlservices::provide(&workspace);
+            qmlservices::provide(&viewWorker.client);
+            qmlservices::provide(&player);
+            provideTestAppearance(false);
+            qmlservices::provide(&m_noSources);
             QList<QQmlError> warnings;
             connect(&engine, &QQmlEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -684,7 +782,7 @@ private slots:
             const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
             if (!screenshots.isEmpty()) {
                 for (const bool dark : {false, true}) {
-                    engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
+                    provideTestAppearance(dark);
                     QTest::qWait(200);
                     QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(
                         QString("measurement-events-%1.png").arg(dark ? "dark" : "light"))));
@@ -947,8 +1045,9 @@ private slots:
     void eventReviewRejectsStalePointResponses()
     {
         EventReviewWorkspace backend;
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        provideTestAppearance(false);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -1016,11 +1115,12 @@ private slots:
             {"metric", "leqADb"}, {"comparison", "less-or-equal"}, {"limitDb", 75.0}}}, "Display test"));
         const auto saved = workspace.profiles().last().toMap();
         ObservationSources sources;
+        provideTestQmlServices();
         QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        engine.rootContext()->setContextProperty("sourceList", &sources.list);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        provideTestAppearance(false);
+        qmlservices::provide(&sources.list);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
@@ -1092,11 +1192,12 @@ private slots:
         const auto first = workspace.sessions().first().toMap();
         const auto original = first.value("profile").toMap();
         QVERIFY(workspace.prepareSession(jobId, "Show", "Operator"));
+        provideTestQmlServices();
         QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
-        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        provideTestAppearance(dark);
+        qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
@@ -1230,8 +1331,9 @@ private slots:
         plot.setObjectName("plot");
         QObject measurement;
         measurement.setObjectName("measurement");
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        provideTestAppearance(false);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -1248,10 +1350,10 @@ private slots:
         component.setData(R"(
             import QtQuick
             import QtQuick.Controls
-            import OpenForkMeasure.App as App
+            import OpenForkMeasure.Elements as Elements
             ApplicationWindow {
                 width: 900; height: 200
-                App.PropetiesBar {
+                Elements.PropertiesBar {
                     objectName: "propertiesBar"
                     anchors.fill: parent
                 }
@@ -1317,8 +1419,9 @@ private slots:
     {
         QFETCH(bool, dark);
         QFETCH(bool, roleModel);
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
+        provideTestAppearance(dark);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         QQmlComponent component(&engine);
@@ -1395,7 +1498,9 @@ private slots:
     {
         QTemporaryDir directory;
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        MeasurementViewWorker worker;
+        TestWorkerServer worker;
+        QVERIFY(worker.start());
+        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("First job", "custom"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
@@ -1407,11 +1512,12 @@ private slots:
         QVERIFY(workspace.prepareSession(jobId, "Second measurement", "Operator"));
         const auto secondId = workspace.sessions().last().toMap().value("id").toString();
         QVERIFY(workspace.createJob("Second job", "custom"));
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker.client);
+        provideTestAppearance(false);
+        qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
@@ -1519,7 +1625,7 @@ private slots:
             binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
             return true;
         });
-        MeasurementViewWorker worker;
+        TestWorkerServer worker;
         QStringList ids;
         for (int i = 0; i < 2; ++i) {
             QVERIFY(workspace.prepareSession(jobId, QString("User-defined measurement %1").arg(i), "Test operator"));
@@ -1539,11 +1645,14 @@ private slots:
                     {"lcpeakInterpolatedEstimateDb", 121.0 + i}, {"timeline", timeline},
                     {"droppedFrames", "0"}, {"clippedSamples", "0"}, {"invalidSamples", "0"}}}}});
         }
+        QVERIFY(worker.start());
+        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
-        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker.client);
+        provideTestAppearance(dark);
+        qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
@@ -1558,12 +1667,11 @@ private slots:
         secondWindow->resize(1100, 708);
         firstWindow->show();
         secondWindow->show();
-        QTest::qWait(200);
         auto *firstValue = findVisual(firstWindow->contentItem(), "liveMetricValue", true);
         auto *secondValue = findVisual(secondWindow->contentItem(), "liveMetricValue", true);
         QVERIFY(firstValue && secondValue);
-        QCOMPARE(firstValue->property("text").toString(), "93.0");
-        QCOMPARE(secondValue->property("text").toString(), "94.0");
+        QTRY_COMPARE_WITH_TIMEOUT(firstValue->property("text").toString(), "93.0", 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(secondValue->property("text").toString(), "94.0", 5000);
         const auto frozenSessions = workspace.sessions();
         QVERIFY(workspace.saveProfile("Live display", {QVariantMap{{"id", "leq"},
             {"metric", "leqADb"}, {"limitDb", 90.0}, {"comparison", "less-or-equal"}}}, "Display reference"));
@@ -1601,18 +1709,18 @@ private slots:
         QVERIFY(confirmation);
         QVERIFY(QMetaObject::invokeMethod(confirmation, "accept"));
         QTRY_VERIFY(!confirmation->property("visible").toBool());
-        QCOMPARE(worker.stoppedId, ids[0]);
+        QTRY_COMPARE(worker.stoppedId, ids[0]);
         QVERIFY(first->setProperty("selectedSessionId", ids[1]));
         QTRY_COMPARE(findVisual(firstWindow->contentItem(), "liveMetricValue", true)->property("text").toString(), "94.0");
         QCOMPARE(second->property("selectedSessionId").toString(), ids[1]);
-        QCOMPARE(worker.owners[ids[1]].size(), 2);
+        QTRY_COMPARE(worker.observerCount(ids[1]), 2);
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshots.isEmpty()) {
             QTest::qWait(200);
             QVERIFY(firstWindow->grabWindow().save(QDir(screenshots).filePath(QString("measurement-live-%1.png").arg(dark ? "dark" : "light"))));
         }
         first.reset();
-        QCOMPARE(worker.owners[ids[1]].size(), 1);
+        QTRY_COMPARE(worker.observerCount(ids[1]), 1);
         QQmlComponent factory(&engine);
         factory.setData(R"(
             import QtQuick
@@ -1631,10 +1739,10 @@ private slots:
         QPointer<QQuickWindow> extra(qobject_cast<QQuickWindow *>(createdWindow.value<QObject *>()));
         QVERIFY(extra);
         extra->show();
-        QCOMPARE(worker.owners[ids[1]].size(), 2);
+        QTRY_COMPARE(worker.observerCount(ids[1]), 2);
         QVERIFY(extra->close());
         QTRY_VERIFY(extra.isNull());
-        QCOMPARE(worker.owners[ids[1]].size(), 1);
+        QTRY_COMPARE(worker.observerCount(ids[1]), 1);
         QCOMPARE(worker.stoppedId, ids[0]);
         QVERIFY(second->setProperty("focusMode", true));
         QTest::qWait(100);
@@ -1677,7 +1785,14 @@ private slots:
         QVERIFY(narrowOrigin.x() >= 0 && narrowOrigin.x() + narrowStop->width() <= secondWindow->width() + 1);
         snapshot["fresh"] = false;
         worker.update(ids[1], snapshot);
-        QTRY_VERIFY(findVisual(secondWindow->contentItem(), "liveMetricValue", true)->property("opacity").toDouble() < 1);
+        worker.pauseSessionStatus(ids[1], true);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            findVisual(secondWindow->contentItem(), "liveMetricValue", true)->property("opacity").toDouble() < 1,
+            7000);
+        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("error"), 10000);
+        worker.pauseSessionStatus(ids[1], false);
+        worker.client.connectToWorker(false);
+        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
         auto *pane = second->findChild<QObject *>("measurementWorkspacePane");
         QVERIFY(pane);
         snapshot["state"] = "stopped";
@@ -1742,8 +1857,9 @@ private slots:
         } else if (state != "unavailable") {
             model.statusText = "Observed: 42.0 s / 30 min";
         }
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
+        provideTestAppearance(dark);
         engine.rootContext()->setContextProperty("testDark", dark);
         engine.rootContext()->setContextProperty("testMeter", &model);
         QList<QQmlError> warnings;
@@ -1823,11 +1939,12 @@ private slots:
         QVERIFY(workspace.initialize());
         ObservationSources locationSources(QStringLiteral("Measurement"));
         locationSources.item->setObjectName(QStringLiteral("Measurement"));
+        provideTestQmlServices();
         QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", theme == "Dark"}});
-        engine.rootContext()->setContextProperty("sourceList", &locationSources.list);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        provideTestAppearance(theme == "Dark");
+        qmlservices::provide(&locationSources.list);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -1966,11 +2083,12 @@ private slots:
              {"calibrator", "Test calibrator"}, {"sourceSnapshot", QVariantMap{{"gain", 0}}},
              {"audienceLocation", QVariantMap{{"measurementLocation", "FOH"}, {"referenceLocationA", "FOH"},
                  {"referenceLocationC", "FOH"}, {"method", "direct"}, {"correctionADb", 0}, {"correctionCDb", 0}}}}));
+        provideTestQmlServices();
         QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        provideTestAppearance(false);
+        qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -2077,8 +2195,9 @@ private slots:
     void displayingGainDoesNotRoundAcousticAdjustment()
     {
         QTemporaryDir directory;
+        provideTestQmlServices();
         QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        provideTestAppearance(false);
         const auto qml = QString(
             "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure.Elements as Elements\n"
             "ApplicationWindow { id: root; visible: true; width: 400; height: 300; property real gain: 6.041199826\n"
@@ -2108,11 +2227,12 @@ private slots:
              {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}}}));
         for (int i = 0; i < 4; ++i)
             QVERIFY(workspace.prepareSession(jobId, QString("Measurement %1").arg(i), "GUI test"));
+        provideTestQmlServices();
         QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", true}});
-        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        provideTestAppearance(true);
+        qmlservices::provide(&m_noSources);
         engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -2136,8 +2256,9 @@ private slots:
 
     void displayingRecordedLevels()
     {
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        provideTestAppearance(false);
         QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "LiveLevels");
         QVariantMap point{{"leqADb", 93.24}, {"droppedFrames", "0"}, {"invalidSamples", "0"},
             {"clippedSamples", "0"}, {"finished", false}, {"inputComplete", false}};
@@ -2186,9 +2307,10 @@ private slots:
     {
         QFETCH(int, width);
         QFETCH(bool, dark);
+        provideTestQmlServices();
         QQmlEngine engine;
         engine.rootContext()->setContextProperty("testDark", dark);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
+        provideTestAppearance(dark);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -2309,19 +2431,22 @@ private slots:
         const auto session = workspace.sessions().first().toMap();
         const auto id = session.value("id").toString();
         const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
-        MeasurementViewWorker worker;
+        TestWorkerServer worker;
+        QVERIFY(worker.start());
+        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
+        provideTestQmlServices();
         QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker.client);
+        provideTestAppearance(false);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         engine.loadData(QString(
-            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure.Measurement as Measurement\n"
+            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure\nimport OpenForkMeasure.Measurement as Measurement\n"
             "ApplicationWindow { id: harness; width: 900; height: 700; visible: true;"
-            " property var backend: measurementWorkspace\n"
-            " Measurement.Recording { objectName: \"recordingSetup\"; worker: measurementWorker;"
+            " property var backend: MeasurementWorkspace\n"
+            " Measurement.Recording { objectName: \"recordingSetup\"; worker: MeasurementWorker;"
             " workspaceBackend: harness.backend }\n}\n").toUtf8(),
             QUrl::fromLocalFile(directory.filePath("recording-recovery.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -2358,7 +2483,7 @@ private slots:
         QTRY_VERIFY(start->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
         QCOMPARE(started.count(), 0);
-        QCOMPARE(worker.rejectedRequest.value("sessionId").toString(), id);
+        QTRY_COMPARE(worker.rejectedRequest.value("sessionId").toString(), id);
         QCOMPARE(workspace.recordingRequest(id), worker.rejectedRequest);
         const auto audioRequest = worker.rejectedRequest.value("eventAudio").toMap();
         QCOMPARE(audioRequest.value("enabled").toBool(), eventAudio);
@@ -2366,12 +2491,15 @@ private slots:
             QCOMPARE(audioRequest.value("budgetBytes").toString(), QString("268435456"));
         QVERIFY(dialog->property("visible").toBool());
         QVERIFY(dialog->property("monitoring").toBool());
-        QTRY_VERIFY(!worker.owners.value(id).isEmpty());
-        bool errorVisible = false;
-        for (const auto *child : dialog->findChildren<QObject *>())
-            errorVisible |= child->property("visible").toBool() &&
-                child->property("text").toString() == worker.startError;
-        QVERIFY(errorVisible);
+        QTRY_VERIFY(worker.observerCount(id) > 0);
+        const auto errorVisible = [&] {
+            for (const auto *child : dialog->findChildren<QObject *>())
+                if (child->property("visible").toBool() &&
+                    child->property("text").toString().contains(worker.startError))
+                    return true;
+            return false;
+        };
+        QTRY_VERIFY(errorVisible());
         auto *diagnostics = dialog->findChild<QObject *>("recordingDiagnostics");
         QVERIFY(diagnostics);
         QVERIFY(diagnostics->setProperty("checked", true));
@@ -2381,6 +2509,7 @@ private slots:
         QVERIFY(retry->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(retry, "clicked"));
         QCOMPARE(started.count(), 0);
+        QTRY_COMPARE(worker.startRequests, 2);
         QCOMPARE(worker.rejectedRequest, workspace.recordingRequest(id));
         QVariant summary;
         const QVariantMap rawLevels{{"halfHourLeqA", QVariantList{QVariantMap{
@@ -2396,6 +2525,8 @@ private slots:
         rawPoint["lcpeakInterpolatedEstimateDb"] = 140.0;
         rawPoint["lcpeakThresholdExceeded"] = true;
         worker.update(id, {{"state", "failed"}, {"points", QVariantList{rawPoint}}});
+        worker.client.watchRecording(id);
+        QTRY_COMPARE_WITH_TIMEOUT(worker.client.recordingFor(id).value("points").toList().size(), 1, 5000);
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
         QTRY_VERIFY(findVisual(window->contentItem(), "recordingPointLevels", true));
@@ -2499,10 +2630,11 @@ private slots:
             error = "Input in use";
             return !worker.sourceMayBeRecording(id);
         });
+        provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        provideTestAppearance(false);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -2510,14 +2642,15 @@ private slots:
         component.setData(R"(
             import QtQuick
             import QtQuick.Controls
+            import OpenForkMeasure
             import OpenForkMeasure.Measurement as MeasureUI
             ApplicationWindow {
                 id: testWindow
-                property var backend: measurementWorkspace
+                property var backend: MeasurementWorkspace
                 width: 600; height: 600; visible: true
                 MeasureUI.CapturedCheck {
                     anchors.fill: parent
-                    worker: measurementWorker
+                    worker: MeasurementWorker
                     workspaceBackend: testWindow.backend
                 }
             }
@@ -2663,14 +2796,15 @@ private slots:
                  {"correctionADb", 3.5}, {"correctionCDb", -2.0}, {"evidence", "Comparison measurement"}}));
         }
 
+        provideTestQmlServices();
         QQmlApplicationEngine engine;
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", theme == "Dark"}});
-        engine.rootContext()->setContextProperty("sourceList", &m_noSources);
+        provideTestAppearance(theme == "Dark");
+        qmlservices::provide(&m_noSources);
         engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *root = engine.rootObjects().first();

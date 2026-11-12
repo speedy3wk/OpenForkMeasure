@@ -21,19 +21,28 @@
 #include <QtQml/qqmlregistration.h>
 #include <QObject>
 
+class QJSEngine;
+class QQmlEngine;
+
 class Notifier : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
+    QML_SINGLETON
 
 public:
     static Notifier *getInstance();
-    explicit Notifier();
+    static Notifier *create(QQmlEngine *qmlEngine, QJSEngine *jsEngine);
+
+    Q_INVOKABLE void showError(const QString &text);
 
 signals:
     void newMessage(QString title, QString text);
+    void errorReported(QString text);
 
 private:
+    // A public default constructor would bypass the QML singleton factory.
+    explicit Notifier();
     static Notifier *m_instance;
 };
 

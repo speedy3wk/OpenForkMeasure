@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
+import OpenForkMeasure
 
 Item {
     id: remoteProperties
@@ -69,7 +70,7 @@ Item {
         standardButtons: Dialog.Yes | Dialog.No
         Label { text: qsTr("This changes the sound output on the selected host."); wrapMode: Text.Wrap }
         onAccepted: {
-            if (!targetHost || targetHost !== remoteClient.selectedHost) {
+            if (!targetHost || targetHost !== RemoteClient.selectedHost) {
                 remoteProperties.generatorMessage = qsTr("Host changed; generator command was not sent.");
                 return;
             }
@@ -95,7 +96,7 @@ Item {
             text: qsTr("All paired peers must pair again. Recordings continue on this host.")
             wrapMode: Text.Wrap
         }
-        onAccepted: remoteServer.revokePairings()
+        onAccepted: RemoteServer.revokePairings()
     }
     Dialog {
         id: forgetConfirmation
@@ -107,7 +108,7 @@ Item {
             text: qsTr("This removes the saved credentials on this device. To revoke access for all peers, revoke pairings on the server.")
             wrapMode: Text.Wrap
         }
-        onAccepted: remoteClient.removeHost(targetHost)
+        onAccepted: RemoteClient.removeHost(targetHost)
     }
     ScrollView {
         id: remoteScroll
@@ -120,29 +121,29 @@ Item {
 
         RowLayout {
             Design.Button {
-                text: remoteServer.active ? qsTr("Stop server") : qsTr("Start server")
-                onClicked: remoteServer.active = !remoteServer.active
+                text: RemoteServer.active ? qsTr("Stop server") : qsTr("Start server")
+                onClicked: RemoteServer.active = !RemoteServer.active
             }
             Design.Label {
                 Layout.fillWidth: true
-                text: remoteServer.active ? qsTr("Encrypted server active") : qsTr("Server offline")
+                text: RemoteServer.active ? qsTr("Encrypted server active") : qsTr("Server offline")
             }
         }
         Design.Label {
             Layout.fillWidth: true
-            text: remoteServer.lastError
+            text: RemoteServer.lastError
             visible: text.length > 0
             wrapMode: Text.Wrap
         }
         Design.Label {
             Layout.fillWidth: true
-            visible: remoteServer.active
+            visible: RemoteServer.active
             text: qsTr("Share this pairing code privately. Pairings remain valid until revoked here.")
             wrapMode: Text.Wrap
         }
         RowLayout {
             Layout.fillWidth: true
-            visible: remoteServer.active
+            visible: RemoteServer.active
             Basic.TextArea {
                 id: pairingCode
                 padding: 8
@@ -156,7 +157,7 @@ Item {
                 readOnly: true
                 selectByMouse: true
                 wrapMode: Text.WrapAnywhere
-                text: remoteServer.pairingCode
+                text: RemoteServer.pairingCode
                 Accessible.name: qsTr("Pairing code")
             }
             Design.Button {
@@ -177,16 +178,16 @@ Item {
         Design.Switch {
             objectName: "remoteControlGrant"
             text: qsTr("Allow paired peers to control Measurements")
-            enabled: remoteServer.active
-            checked: remoteServer.controlEnabled
-            onToggled: remoteServer.controlEnabled = checked
+            enabled: RemoteServer.active
+            checked: RemoteServer.controlEnabled
+            onToggled: RemoteServer.controlEnabled = checked
         }
         Design.Switch {
             objectName: "remoteGeneratorGrant"
             text: qsTr("Additionally allow generator control")
-            enabled: remoteServer.active && remoteServer.controlEnabled
-            checked: remoteServer.generatorEnable
-            onToggled: remoteServer.generatorEnable = checked
+            enabled: RemoteServer.active && RemoteServer.controlEnabled
+            checked: RemoteServer.generatorEnable
+            onToggled: RemoteServer.generatorEnable = checked
         }
         Design.Label {
             Layout.fillWidth: true
@@ -195,18 +196,18 @@ Item {
         }
         RowLayout {
             Design.Button {
-                text: remoteClient.active ? qsTr("Stop discovery") : qsTr("Discover hosts")
-                onClicked: remoteClient.active = !remoteClient.active
+                text: RemoteClient.active ? qsTr("Stop discovery") : qsTr("Discover hosts")
+                onClicked: RemoteClient.active = !RemoteClient.active
             }
             Design.Label {
                 Layout.fillWidth: true
-                text: remoteClient.discoveredHosts.length ? qsTr("Discovered: %1").arg(remoteClient.discoveredHosts) : qsTr("No host discovered yet")
+                text: RemoteClient.discoveredHosts.length ? qsTr("Discovered: %1").arg(RemoteClient.discoveredHosts) : qsTr("No host discovered yet")
             }
             Design.Button {
-                visible: remoteClient.discoveredHosts.length > 0
+                visible: RemoteClient.discoveredHosts.length > 0
                 text: qsTr("Use discovered host")
                 onClicked: {
-                    const endpoint = remoteClient.discoveredHosts;
+                    const endpoint = RemoteClient.discoveredHosts;
                     const separator = endpoint.lastIndexOf(":");
                     if (separator <= 0)
                         return;
@@ -219,7 +220,7 @@ Item {
         Design.Disclosure {
             id: manualHost
             text: qsTr("Other host…")
-            checked: remoteClient.discoveredHosts.length === 0
+            checked: RemoteClient.discoveredHosts.length === 0
         }
         RowLayout {
             visible: manualHost.checked
@@ -247,26 +248,26 @@ Item {
             Design.Button {
                 text: qsTr("Connect")
                 onClicked: {
-                    remoteClient.addHost(hostField.text, Number(portField.text), codeField.text);
+                    RemoteClient.addHost(hostField.text, Number(portField.text), codeField.text);
                     codeField.clear();
                 }
             }
         }
         Design.Label {
             Layout.fillWidth: true
-            visible: remoteClient.lastError.length > 0
-            text: remoteClient.lastError
+            visible: RemoteClient.lastError.length > 0
+            text: RemoteClient.lastError
             wrapMode: Text.Wrap
         }
         Repeater {
-            model: remoteClient.hosts
+            model: RemoteClient.hosts
             delegate: RowLayout {
                 required property var modelData
                 objectName: "remoteHostRow"
                 Layout.fillWidth: true
                 Design.Button {
-                    text: remoteClient.selectedHost === modelData ? qsTr("Selected") : qsTr("Select")
-                    onClicked: remoteClient.selectHost(modelData)
+                    text: RemoteClient.selectedHost === modelData ? qsTr("Selected") : qsTr("Select")
+                    onClicked: RemoteClient.selectHost(modelData)
                 }
                 Design.Label {
                     Layout.fillWidth: true
@@ -276,7 +277,7 @@ Item {
                 }
                 Design.Button {
                     text: modelData.active ? qsTr("Disconnect") : qsTr("Reconnect")
-                    onClicked: modelData.active ? remoteClient.disconnectHost(modelData) : remoteClient.reconnectHost(modelData)
+                    onClicked: modelData.active ? RemoteClient.disconnectHost(modelData) : RemoteClient.reconnectHost(modelData)
                 }
                 Design.Button {
                     text: qsTr("Forget")
@@ -288,7 +289,7 @@ Item {
             }
         }
         RowLayout {
-            readonly property var host: remoteClient.selectedHost
+            readonly property var host: RemoteClient.selectedHost
             readonly property var generator: host && host.workspaceSnapshot.generator || ({})
             visible: !!host && generator.enabled !== undefined
             enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
@@ -320,7 +321,7 @@ Item {
         }
         RowLayout {
             id: outputRouting
-            readonly property var host: remoteClient.selectedHost
+            readonly property var host: RemoteClient.selectedHost
             readonly property var generator: host && host.workspaceSnapshot.generator || ({})
             readonly property var devices: generator.devices || []
             readonly property var currentDevice: devices.find(function(device) { return device.id === outputRouting.generator.deviceId; }) || null
@@ -371,7 +372,7 @@ Item {
             }
         }
         RowLayout {
-                readonly property var host: remoteClient.selectedHost
+                readonly property var host: RemoteClient.selectedHost
                 readonly property var generator: host && host.workspaceSnapshot.generator || ({})
                 visible: !!host && generator.enabled !== undefined
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
@@ -393,7 +394,7 @@ Item {
                 }
             }
             RowLayout {
-                readonly property var host: remoteClient.selectedHost
+                readonly property var host: RemoteClient.selectedHost
                 readonly property var generator: host && host.workspaceSnapshot.generator || ({})
                 visible: !!host && generator.enabled !== undefined
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
@@ -413,7 +414,7 @@ Item {
                 }
             }
             RowLayout {
-                readonly property var host: remoteClient.selectedHost
+                readonly property var host: RemoteClient.selectedHost
                 readonly property var generator: host && host.workspaceSnapshot.generator || ({})
                 visible: !!host && generator.enabled !== undefined
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
@@ -445,7 +446,7 @@ Item {
                 }
             }
             RowLayout {
-                readonly property var host: remoteClient.selectedHost
+                readonly property var host: RemoteClient.selectedHost
                 readonly property var generator: host && host.workspaceSnapshot.generator || ({})
                 visible: !!host && generator.enabled !== undefined
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId

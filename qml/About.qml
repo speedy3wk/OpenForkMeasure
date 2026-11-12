@@ -64,7 +64,7 @@ Popup {
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                         Layout.fillWidth: true
                         font.pointSize: 20
-                        text: qsTr("OpenForkMeasure %1").arg(appVersion)
+                        text: qsTr("OpenForkMeasure %1").arg(Qt.application.version)
                     }
 
                     Label {

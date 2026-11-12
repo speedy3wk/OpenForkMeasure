@@ -38,9 +38,9 @@
 #include "chart/pianokeyboard.h"
 #include "chart/viewlayout.h"
 #include "common/settings.h"
+#include "common/qmlservices.h"
 #include "common/appearance.h"
 #include "common/autosaver.h"
-#include "common/notifier.h"
 #include "common/workingfolder.h"
 #include "common/recentfilesmodel.h"
 #include "generator/channelmodel.h"
@@ -53,6 +53,15 @@
 #include "source/equalizer.h"
 #include "targettrace.h"
 #include "common/shortcutregistry.h"
+#include "testqmlservices.h"
+
+static void provideTestAppearance(bool darkMode)
+{
+    static auto *settings = new Settings("qmlTest/appearance");
+    static auto *appearance = new Appearance(settings);
+    appearance->setDarkMode(darkMode);
+    qmlservices::provide(appearance);
+}
 
 class TestRemoteSource : public Abstract::Source
 {
@@ -978,21 +987,21 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     AutoSaver autoSaver(settings.getGroup("autosaver"), clientSources);
     autoSaver.stop();
     QList<QQmlError> qmlWarnings;
+    provideTestQmlServices();
     QQmlEngine engine;
     connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &warnings) { qmlWarnings.append(warnings); });
-    engine.rootContext()->setContextProperty("remoteClient", &manager);
-    engine.rootContext()->setContextProperty("remoteServer", &service);
-    engine.rootContext()->setContextProperty("measurementWorkspace", &localWorkspace);
-    engine.rootContext()->setContextProperty("measurementWorker", &worker);
-    engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
-    engine.rootContext()->setContextProperty("sourceList", clientSources.get());
-    engine.rootContext()->setContextProperty("appVersion", "Test");
-    engine.rootContext()->setContextProperty("applicationSettings", &settings);
-    engine.rootContext()->setContextProperty("generatorModel", generatorFixture.get());
-    engine.rootContext()->setContextProperty("targetTraceModel", TargetTrace::getInstance());
-    engine.rootContext()->setContextProperty("notifier", Notifier::getInstance());
-    engine.rootContext()->setContextProperty("autoSaver", &autoSaver);
+    qmlservices::provide(&manager);
+    qmlservices::provide(&service);
+    qmlservices::provide(&localWorkspace);
+    qmlservices::provide(&worker);
+    provideTestAppearance(false);
+    qmlservices::provide(clientSources.get());
+
+    qmlservices::provide(&settings);
+    qmlservices::provide(generatorFixture.get());
+    qmlservices::provide(TargetTrace::getInstance());
+    qmlservices::provide(&autoSaver);
     QQmlComponent remotePane(&engine, "OpenForkMeasure.App", "RemoteProperties");
     QVERIFY2(remotePane.isReady(), qPrintable(remotePane.errorString()));
     std::unique_ptr<QObject> remoteView(remotePane.create());
@@ -1127,7 +1136,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
         remoteWindow.show();
         QTest::qWait(250);
         for (const bool dark : {false, true}) {
-            engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
+            provideTestAppearance(dark);
             sourceWindow.setColor(dark ? QColor("#1b1b1b") : QColor("white"));
             QTest::qWait(250);
             const auto suffix = dark ? "dark" : "light";
@@ -1302,14 +1311,15 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     otherService.setMeasurementServices(&workspace, &worker);
     QTRY_COMPARE_WITH_TIMEOUT(secondHost->workspaceSnapshot().value("sessions").toList().first().toMap().value("id").toString(),
                               sessionId, 10000);
-    engine.rootContext()->setContextProperty("applicationAppearance", &appearance);
+    qmlservices::provide(&appearance);
     QQmlComponent appComponent(&engine, "OpenForkMeasure.App", "Main");
     QVERIFY2(appComponent.isReady(), qPrintable(appComponent.errorString()));
     // The offscreen software renderer cannot render Metal series from the remote sources.
     SourceList analysisSources(nullptr, false);
     QQmlContext appContext(engine.rootContext());
-    appContext.setContextProperty("sourceList", &analysisSources);
-    std::unique_ptr<QObject> app(appComponent.create(&appContext));
+    qmlservices::provide(&analysisSources);
+    std::unique_ptr<QObject> app(appComponent.createWithInitialProperties(
+        {{"measurementMode", true}}, &appContext));
     QVERIFY2(app, qPrintable(appComponent.errorString()));
     auto *appWindow = qobject_cast<QQuickWindow *>(app.get());
     QVERIFY(appWindow);
@@ -1641,16 +1651,17 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_VERIFY_WITH_TIMEOUT(!host->workspaceSnapshot().value("sessions").toList().isEmpty(), 10000);
         const auto remotePoint = host->workspaceSnapshot().value("sessions").toList().first().toMap()
                                      .value("points").toList().first();
+        provideTestQmlServices();
         QQmlEngine engine;
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.rootContext()->setContextProperty("remoteClient", &manager);
-        engine.rootContext()->setContextProperty("remoteServer", &service);
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("sourceList", clientSources.get());
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        qmlservices::provide(&manager);
+        qmlservices::provide(&service);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        qmlservices::provide(clientSources.get());
+        provideTestAppearance(false);
         QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> window(component.createWithInitialProperties(
@@ -1788,16 +1799,17 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_COMPARE_WITH_TIMEOUT(host->connectionState(), QStringLiteral("connected"), 10000);
         QTRY_VERIFY_WITH_TIMEOUT(host->workspaceSnapshot().value("recordings").toMap()
             .value(sessionId).toMap().value("state").toString() == "recording", 10000);
+        provideTestQmlServices();
         QQmlEngine engine;
         QList<QQmlError> qmlWarnings;
         connect(&engine, &QQmlEngine::warnings, this,
                 [&](const QList<QQmlError> &warnings) { qmlWarnings.append(warnings); });
-        engine.rootContext()->setContextProperty("remoteClient", &manager);
-        engine.rootContext()->setContextProperty("remoteServer", &service);
-        engine.rootContext()->setContextProperty("measurementWorkspace", &workspace);
-        engine.rootContext()->setContextProperty("measurementWorker", &worker);
-        engine.rootContext()->setContextProperty("sourceList", clientSources.get());
-        engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", false}});
+        qmlservices::provide(&manager);
+        qmlservices::provide(&service);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        qmlservices::provide(clientSources.get());
+        provideTestAppearance(false);
         QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> window(component.createWithInitialProperties(
@@ -1825,7 +1837,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshots.isEmpty()) {
             for (const bool dark : {false, true}) {
-                engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
+                provideTestAppearance(dark);
                 QTest::qWait(250);
                 QVERIFY(quickWindow->grabWindow().save(QDir(screenshots).filePath(
                     QString("remote-recording-%1.png").arg(dark ? "dark" : "light"))));
@@ -2042,7 +2054,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
                 confirmOrigin.y() + confirmAction->height() <= navigationQuickWindow->height());
         if (!screenshots.isEmpty()) {
             for (const bool dark : {false, true}) {
-                engine.rootContext()->setContextProperty("applicationAppearance", QVariantMap{{"darkMode", dark}});
+                provideTestAppearance(dark);
                 QTest::qWait(250);
                 QVERIFY(navigationQuickWindow->grabWindow().save(QDir(screenshots).filePath(
                     QString("remote-review-%1.png").arg(dark ? "dark" : "light"))));
@@ -2112,20 +2124,19 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         Appearance appearance(&settings);
         AutoSaver autoSaver(settings.getGroup("autosaver"), clientSources);
         autoSaver.stop();
+        provideTestQmlServices();
         QQmlEngine engine;
-        auto *context = engine.rootContext();
-        context->setContextProperty("remoteClient", &manager);
-        context->setContextProperty("remoteServer", &service);
-        context->setContextProperty("measurementWorkspace", &workspace);
-        context->setContextProperty("measurementWorker", &worker);
-        context->setContextProperty("sourceList", clientSources.get());
-        context->setContextProperty("applicationAppearance", &appearance);
-        context->setContextProperty("applicationSettings", &settings);
-        context->setContextProperty("appVersion", "Test");
-        context->setContextProperty("generatorModel", generator.get());
-        context->setContextProperty("targetTraceModel", TargetTrace::getInstance());
-        context->setContextProperty("notifier", Notifier::getInstance());
-        context->setContextProperty("autoSaver", &autoSaver);
+        qmlservices::provide(&manager);
+        qmlservices::provide(&service);
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        qmlservices::provide(clientSources.get());
+        qmlservices::provide(&appearance);
+        qmlservices::provide(&settings);
+
+        qmlservices::provide(generator.get());
+        qmlservices::provide(TargetTrace::getInstance());
+        qmlservices::provide(&autoSaver);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });

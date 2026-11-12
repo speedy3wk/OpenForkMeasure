@@ -33,7 +33,7 @@ SeriesNode::SeriesNode(QQuickItem *item) : m_item(static_cast<SeriesItem *>(item
     m_clearPipeline(nullptr),
     m_colorBuffer(nullptr), m_widthBuffer(nullptr), m_sizeBuffer(nullptr),
     m_device(nullptr), m_commandQueue(nullptr), m_commandBuffer(nullptr), m_active(),
-    m_initialized(false), m_texture(nullptr),
+    m_initialized(false), m_unsupportedBackend(false), m_texture(nullptr),
     m_glTexture(nullptr), m_buffer(nullptr),
     m_window(item->window()),
     m_size(), m_renderActive(false), m_readyRender(true)
@@ -139,6 +139,15 @@ void SeriesNode::synchronize()
 
 void SeriesNode::init()
 {
+    if (m_unsupportedBackend)
+        return;
+    if (m_window->rendererInterface()->graphicsApi() != m_backend) {
+        m_unsupportedBackend = true;
+        if (auto *currentPlot = plot())
+            currentPlot->setRendererError("This Qt Quick graphics backend is unsupported.");
+        return;
+    }
+
     delete texture();
     if (m_texture) {
         [id_cast(MTLTexture, m_texture) release];
@@ -312,7 +321,7 @@ void *SeriesNode::allocPipelineStateDescriptor()
 void SeriesNode::render()
 {
     std::lock_guard guard(m_active);
-    if (!m_initialized)
+    if (!m_initialized || m_unsupportedBackend)
         return;
 
     if (!m_source || !m_renderActive || !m_source->active()) {

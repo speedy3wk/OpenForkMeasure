@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Menu as Menu
+import OpenForkMeasure
 
 ApplicationWindow {
     id: window
@@ -55,7 +56,7 @@ ApplicationWindow {
     }
     Menu.ActionShortcut {
         actionId: "view.toggleAppearance"
-        onActivated: applicationAppearance.darkMode = !applicationAppearance.darkMode
+        onActivated: ApplicationAppearance.darkMode = !ApplicationAppearance.darkMode
     }
     Menu.ActionShortcut {
         actionId: "view.fullScreen"

@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs as NativeDialogs
 import OpenForkMeasure.Design as Design
+import OpenForkMeasure
 
 Sheet {
     id: dialog
@@ -28,6 +29,11 @@ Sheet {
     scrollObjectName: "preparationReportScroll"
     title: recorded ? qsTr("Export Recording Report") : qsTr("Export Preparation Report")
     subtitle: qsTr("PDF with matching JSON data and a SHA-256 manifest")
+
+    // Reading a property of a QVariantMap return value inline crashes qmlcachegen 6.12.
+    function acceptExport(result: var) {
+        exportResult = result.reportId ? result : null;
+    }
 
     function openFor(id, recordedSession, backend, clips) {
         sessionId = id;
@@ -58,7 +64,8 @@ Sheet {
         }
     }
     Connections {
-        target: !dialog.remoteBackend && typeof measurementWorkspace !== "undefined" ? measurementWorkspace : null
+        target: MeasurementWorkspace
+        enabled: !dialog.remoteBackend
         ignoreUnknownSignals: true
         function onEventAudioExportFinished(id, result) {
             if (id !== dialog.audioExportRequestId)
@@ -130,8 +137,8 @@ Sheet {
     Design.Label {
         Layout.fillWidth: true
         visible: !dialog.exportResult && (dialog.remoteError.length > 0 ||
-                 (!dialog.remoteBackend && measurementWorkspace.lastError.length > 0))
-        text: dialog.remoteError || (!dialog.remoteBackend ? measurementWorkspace.lastError : "")
+                 (!dialog.remoteBackend && MeasurementWorkspace.lastError.length > 0))
+        text: dialog.remoteError || (!dialog.remoteBackend ? MeasurementWorkspace.lastError : "")
         color: Design.Theme.danger
         wrapMode: Text.WordWrap
         Accessible.role: Accessible.AlertMessage
@@ -217,17 +224,20 @@ Sheet {
                 }
                 if (includeAudio.checked) {
                     dialog.remoteError = "";
-                    dialog.audioExportRequestId = measurementWorkspace.exportRecordedReportWithEventAudioAsync(
+                    dialog.audioExportRequestId = MeasurementWorkspace.exportRecordedReportWithEventAudioAsync(
                         dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en",
                         dialog.selectedClips);
                     if (!dialog.audioExportRequestId)
-                        dialog.remoteError = measurementWorkspace.lastError;
+                        dialog.remoteError = MeasurementWorkspace.lastError;
                     return;
                 }
-                const exported = dialog.recorded ?
-                    measurementWorkspace.exportRecordedReport(dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en") :
-                    measurementWorkspace.exportPreparationReport(dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en");
-                dialog.exportResult = exported.reportId ? exported : null;
+                const reportLanguage = language.currentIndex === 0 ? "de" : "en";
+                let exported;
+                if (dialog.recorded)
+                    exported = MeasurementWorkspace.exportRecordedReport(dialog.sessionId, dialog.destination, reportLanguage);
+                else
+                    exported = MeasurementWorkspace.exportPreparationReport(dialog.sessionId, dialog.destination, reportLanguage);
+                dialog.acceptExport(exported);
             }
         }
     ]

@@ -151,7 +151,7 @@ Item {
                         filter: dataObjectData.uuid
                         noneTitle: "None"
                         unrollGroups: true
-                        list: sourceList
+                        list: Sources
                     }
                     currentIndex: {
                         model.indexOf(dataObjectData.sourceId)
@@ -217,8 +217,8 @@ Item {
                     implicitHeight: 44
                     text: qsTr("Store");
                     onClicked: {
-                        if (!sourceList.storeInOrigin(dataObject))
-                            applicationWindow.message.showError(sourceList.traceError);
+                        if (!Sources.storeInOrigin(dataObject))
+                            Notifier.showError(Sources.traceError);
                     }
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("store current result")

@@ -4,13 +4,14 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
+import OpenForkMeasure
 
 Item {
     id: pane
     objectName: "remoteSourceProperties"
     property var dataObject
     readonly property var item: dataObject ? dataObject.data : null
-    readonly property var host: item ? remoteClient.hosts.find(function(peer) {
+    readonly property var host: item ? RemoteClient.hosts.find(function(peer) {
         return peer.serverId === item.serverIdentity;
     }) || null : null
     readonly property var snapshot: host ? host.workspaceSnapshot : ({})

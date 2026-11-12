@@ -114,8 +114,8 @@ Item {
                 implicitHeight: 44
                 text: qsTr("Store");
                 onClicked: {
-                    if (!sourceList.storeInOrigin(dataObject))
-                        applicationWindow.message.showError(sourceList.traceError);
+                    if (!Sources.storeInOrigin(dataObject))
+                        Notifier.showError(Sources.traceError);
                 }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("store current measurement")
@@ -134,7 +134,7 @@ Item {
                         filter: dataObjectData.uuid
                         unrollGroups: true
                         noneTitle: "None"
-                        list: sourceList
+                        list: Sources
                     }
                     currentIndex: { model.indexOf(dataObjectData.getSourceId(index)) }
                     property int prevIndex: currentIndex

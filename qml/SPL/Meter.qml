@@ -21,6 +21,7 @@ import OpenForkMeasure.Elements
 
 MeterTile {
     id: control
+    required property PropertiesBar propertiesBar
     property MeterPlot dataSource
     property var gridRef
     property int gridRow
@@ -34,6 +35,7 @@ MeterTile {
     threshold: dataSource ? dataSource.threshold : 0
 
     PropertiesOpener {
+       propertiesBar: control.propertiesBar
        propertiesComponent: MeterProperties {}
        cursorShape: Qt.PointingHandCursor
        pushObject: {"meter": control.dataSource, "grid": gridRef, "row": gridRow, "column": gridColumn}

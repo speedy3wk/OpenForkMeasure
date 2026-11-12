@@ -20,6 +20,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
+import OpenForkMeasure
 
 Item {
     id: measurement
@@ -85,11 +86,11 @@ Item {
                 return;
             }
             if (!dataModelData.isColorValid()) {
-                dataModelData.color = sourceList.nextColor();
+                dataModelData.color = Sources.nextColor();
             }
             dataModelData.errorChanged.connect(function(error) {
                 if (error) {
-                    applicationWindow.message.showError(qsTr("Can't start the %1.<br/>Device is not supported or busy.").arg(dataModelData.name));
+                    Notifier.showError(qsTr("Can't start the %1.<br/>Device is not supported or busy.").arg(dataModelData.name));
                 }
             });
         }

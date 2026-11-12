@@ -17,6 +17,7 @@
  */
 
 import QtQuick
+import QtCore
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -130,7 +131,7 @@ Item {
         id: fileDialog
         fileMode: FileDialog.SaveFile
         title: "Please choose a file's name"
-        currentFolder: applicationWindow.homeFolder
+        currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
         defaultSuffix: saveas
         onAccepted: {
             switch (saveas) {
