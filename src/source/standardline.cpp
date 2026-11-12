@@ -41,6 +41,7 @@ Shared::Source StandardLine::clone() const
 {
     auto cloned = std::make_shared<StandardLine>();
     cloned->setMode(mode());
+    cloned->setTransformMode(transformMode());
     cloned->setLoudness(loudness());
     cloned->setName(name());
     cloned->setActive(active());
@@ -52,6 +53,7 @@ QJsonObject StandardLine::toJSON() const noexcept
     auto object = Abstract::Source::toJSON();
     object["mode"]      = mode();
     object["loudness"]  = loudness();
+    object["transformMode"] = transformMode();
 
     return object;
 }
@@ -59,6 +61,9 @@ QJsonObject StandardLine::toJSON() const noexcept
 void StandardLine::fromJSON(QJsonObject data, const SourceList *) noexcept
 {
     setMode(data["mode"].toInt(mode()));
+    const int transform = data["transformMode"].toInt(transformMode());
+    if (transform >= Meta::Measurement::FFT10 && transform <= Meta::Measurement::LFT)
+        setTransformMode(static_cast<Meta::Measurement::Mode>(transform));
     setLoudness(data["loudness"].toDouble());
     Abstract::Source::fromJSON(data);
 }

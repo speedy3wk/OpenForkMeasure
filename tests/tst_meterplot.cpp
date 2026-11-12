@@ -1513,6 +1513,31 @@ private slots:
         QVERIFY(source.endSourceCapture(capture));
     }
 
+    void standardLineKeepsTransformModeAcrossCloneAndJson()
+    {
+        StandardLine line;
+        line.setMode(StandardLine::FLAT);
+        line.setTransformMode(Meta::Measurement::FFT12);
+        const auto timeDomainSize = line.timeDomainSize();
+
+        const auto cloned = line.clone();
+        auto *clonedLine = qobject_cast<StandardLine *>(cloned.get());
+        QVERIFY(clonedLine);
+        QCOMPARE(clonedLine->transformMode(), Meta::Measurement::FFT12);
+        QCOMPARE(clonedLine->timeDomainSize(), timeDomainSize);
+
+        StandardLine restored;
+        restored.fromJSON(line.toJSON());
+        QCOMPARE(restored.transformMode(), Meta::Measurement::FFT12);
+        QCOMPARE(restored.timeDomainSize(), timeDomainSize);
+
+        auto invalid = line.toJSON();
+        invalid["transformMode"] = 99;
+        StandardLine rejected;
+        rejected.fromJSON(invalid);
+        QCOMPARE(rejected.transformMode(), Meta::Measurement::FFT14);
+    }
+
     void sharedSourceCorrectionsLeaveRawAndTransferSettingsUnchanged()
     {
         Measurement measurement(nullptr, false);
