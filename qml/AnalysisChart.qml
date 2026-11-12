@@ -194,14 +194,18 @@ Item {
                     text: qsTr("Add chart below")
                     onTriggered: panel.workspace.splitChart(panel.chartId, "below")
                 }
-                MenuSeparator { visible: view.supportsKeyboard }
+                MenuSeparator { 
+                    visible: view.supportsKeyboard
+                    height: visible ? implicitHeight : 0
+                } 
                 MenuItem {
                     objectName: "analysisPianoSettingsAction-" + panel.chartId
                     text: qsTr("Piano keyboard…")
-                    visible: view.supportsKeyboard
                     onTriggered: pianoSettingsPopup.open()
+                    visible: view.supportsKeyboard
+                    height: visible ? implicitHeight : 0
                 }
-                MenuSeparator {}
+                MenuSeparator { }
                 MenuItem {
                     text: qsTr("Remove chart")
                     enabled: panel.workspace.count > 1
