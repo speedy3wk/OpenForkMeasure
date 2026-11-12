@@ -159,6 +159,8 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
 }
 Measurement::~Measurement()
 {
+    // Owners such as SourceList may already be half destroyed; teardown must not notify observers.
+    const QSignalBlocker blocker(this);
     if (active())
         setActive(false);
     else
@@ -1088,19 +1090,6 @@ void Measurement::updateAudio()
             invalidateSourceCapture();
         }, Qt::DirectConnection);
         connect(audioStream, &audio::Stream::sampleRateChanged, this, &Measurement::onSampleRateChanged);
-        connect(audioStream, &QObject::destroyed, this, [this, audioStream]() {
-            bool lost = false;
-            {
-                std::lock_guard<std::mutex> guard(m_dataMutex);
-                if (m_audioStream == audioStream) {
-                    m_audioStream = nullptr;
-                    invalidateSourceCapture();
-                    lost = true;
-                }
-            }
-            if (lost)
-                setError();
-        });
         attachAudioStream(*audioStream);
         emit audioFormatChanged();
     }
@@ -1108,6 +1097,20 @@ void Measurement::updateAudio()
 
 void Measurement::attachAudioStream(audio::Stream &stream)
 {
+    auto *audioStream = &stream;
+    connect(audioStream, &QObject::destroyed, this, [this, audioStream]() {
+        bool lost = false;
+        {
+            std::lock_guard<std::mutex> guard(m_dataMutex);
+            if (m_audioStream == audioStream) {
+                m_audioStream = nullptr;
+                invalidateSourceCapture();
+                lost = true;
+            }
+        }
+        if (lost)
+            setError();
+    });
     bool changed;
     unsigned int rate;
     {

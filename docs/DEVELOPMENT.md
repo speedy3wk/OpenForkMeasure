@@ -60,6 +60,25 @@ Android requires Qt for Android, the Android SDK/NDK, a desktop Qt as host
 tools and shared OpenSSL libraries named `libcrypto_3.so`/`libssl_3.so`; see
 [Android build](BUILD_AND_PERFORMANCE.md#android-build).
 
+### Distributable packages
+
+`scripts/collect-packages.sh` copies the newest distributable package of each
+platform build into the git-ignored `packages/` directory, with uniform names
+(`OpenForkMeasure-<version>-<platform>.<ext>`) and a `MANIFEST.txt` listing
+build time and SHA-256. It only collects; build the packages first:
+
+| Platform | Package | Produced by |
+| --- | --- | --- |
+| macOS | `.zip` with a self-contained app bundle | target `OpenForkMeasureDeploy` |
+| iOS | unsigned `.ipa` | Xcode build (`Release-iphoneos`) |
+| Android | `.apk` (unsigned unless a keystore is configured) | target `apk` |
+| Linux | `.tar.gz` of `cmake --install` (needs system Qt) | target `OpenForkMeasure` |
+| Windows | zip passed via `OFM_WINDOWS_PACKAGE` | Windows build |
+
+Build directories default to `build/`, `~/ofm-cross/build-ios`,
+`~/ofm-cross/build-android` and a Lima VM `ofm-linux`; the header of the
+script lists the environment variables that override them.
+
 ## Warning policy
 
 The tree builds without compiler warnings under `-Wall -Wextra`, and

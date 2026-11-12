@@ -115,7 +115,7 @@ void runOboe(OboeStreamState &state)
 {
     QJniEnvironment environment;
     auto *input = state.direction == Plugin::Input ? qobject_cast<InputDevice *>(state.endpoint) : nullptr;
-    const auto frameBytes = qint64(state.channels) * sizeof(float);
+    const auto frameBytes = qint64(state.channels) * qint64(sizeof(float));
     auto lastProgress = std::chrono::steady_clock::now();
     const auto started = lastProgress;
     AndroidInputClock clock;

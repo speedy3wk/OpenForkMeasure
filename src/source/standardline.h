@@ -79,7 +79,7 @@ private:
     void createFlat();
 
     Mode m_mode;
-    Meta::Measurement::Mode m_transformMode;
+    Meta::Measurement::Mode m_transformMode = Meta::Measurement::FFT14;
     float m_loudness;
 
     static const std::map<Mode, QString> m_modeMap;

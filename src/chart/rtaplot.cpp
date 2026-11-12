@@ -130,7 +130,7 @@ void RTAPlot::setShowPeaks(bool showPeaks)
 
 bool RTAPlot::isPointsPerOctaveValid(unsigned int &value) const
 {
-    return value >= 0 && value <= 48;
+    return value <= 48;
 }
 
 RTAPlot::Scale RTAPlot::scale() const
@@ -227,5 +227,5 @@ void RTAPlot::TargetTraceItem::paint(QPainter *painter) noexcept
         }
         path.lineTo(convert(points[0]  + offset));
         painter->drawPath(path);
-    } catch (std::invalid_argument) {}
+    } catch (const std::invalid_argument &) {}
 }

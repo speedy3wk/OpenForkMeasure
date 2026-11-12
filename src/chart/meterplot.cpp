@@ -526,7 +526,7 @@ QString MeterPlot::typeName() const noexcept
 {
     try {
         return m_typesMap.at(m_type);
-    } catch (std::out_of_range) {}
+    } catch (const std::out_of_range &) {}
 
     return "";
 }

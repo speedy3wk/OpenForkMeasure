@@ -92,8 +92,8 @@ private:
     Shared::Source m_source;
     WindowFunction m_window;
     FourierTransform m_dataFT;
-    Mode m_usedMode;
-    bool m_resize;
+    Mode m_usedMode = FFT10;
+    bool m_resize = true;
 };
 
 #endif // SOURCE_WINDOWING_H

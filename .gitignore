@@ -76,3 +76,6 @@ Thumbs.db
 *.exe
 
 
+
+# Locally collected release packages (scripts/collect-packages.sh)
+/packages/

@@ -674,7 +674,7 @@ bool EventAudioRecorder::consume(const EnergyInterval &interval, const float *sa
                              QStringLiteral("Event audio stopped because input continuity was lost."));
     const bool clockUncertain = intervalHasUncertainClock(
         interval, m_previousInterval ? &*m_previousInterval : nullptr, m_configuration.format.sampleRate);
-    const auto quality = interval.quality | (clockUncertain ? EnergyInterval::ClockUncertain : 0);
+    const auto quality = interval.quality | (clockUncertain ? quint32{EnergyInterval::ClockUncertain} : quint32{0});
     if (!advanceAudio(samples, interval.sampleCount, quality))
         return false;
     rememberSamples(samples, interval.sampleCount, quality);

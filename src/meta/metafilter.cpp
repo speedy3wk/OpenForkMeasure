@@ -160,7 +160,6 @@ QVariant Filter::getAvailableOrders()
 
 bool Filter::isQAvailable() const
 {
-    bool r;
     switch (type()) {
     case ButterworthHPF:
     case ButterworthLPF:
@@ -168,25 +167,21 @@ bool Filter::isQAvailable() const
     case LinkwitzRileyLPF:
     case BesselHPF:
     case BesselLPF:
-        r = false;
-        break;
+        return false;
     case APF:
-        r = order() == 4 ? true : false;
-        break;
+        return order() == 4;
     case Peak:
     case HighShelf:
     case LowShelf:
     case Notch:
     case BPF:
-        r = true;
-        break;
+        return true;
     }
-    return r;
+    return false;
 }
 
 bool Filter::isGainAvailable() const
 {
-    bool r;
     switch (type()) {
     case ButterworthHPF:
     case ButterworthLPF:
@@ -195,17 +190,15 @@ bool Filter::isGainAvailable() const
     case BesselHPF:
     case BesselLPF:
     case APF:
-        r = false;
-        break;
+        return false;
     case Peak:
     case HighShelf:
     case LowShelf:
     case Notch:
     case BPF:
-        r = true;
-        break;
+        return true;
     }
-    return r;
+    return false;
 }
 
 bool Filter::limited() const

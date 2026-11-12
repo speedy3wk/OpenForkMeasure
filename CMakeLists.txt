@@ -266,6 +266,8 @@ if(ANDROID)
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
     FetchContent_MakeAvailable(openforkmeasure_oboe)
+    # Third-party code: keep the project warning policy scoped to our sources.
+    target_compile_options(oboe PRIVATE -w)
     target_link_libraries(OpenForkMeasureCore PUBLIC oboe Qt6::CorePrivate)
     set_target_properties(OpenForkMeasure PROPERTIES
         QT_ANDROID_PACKAGE_NAME "io.github.speedy3wk.openforkmeasure"
@@ -294,6 +296,8 @@ if(APPLE)
     endif()
     set_target_properties(OpenForkMeasure PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${OPENFORKMEASURE_INFO_PLIST}"
+        MACOSX_BUNDLE_GUI_IDENTIFIER io.github.speedy3wk.OpenForkMeasure
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER io.github.speedy3wk.OpenForkMeasure
         MACOSX_BUNDLE_ICON_FILE openforkmeasure.icns
     )
     target_sources(OpenForkMeasure PRIVATE icons/openforkmeasure.icns info.entitlements)

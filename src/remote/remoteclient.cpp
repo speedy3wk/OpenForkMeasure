@@ -26,6 +26,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
+#include <QPointer>
 #include <QSaveFile>
 #include <QSet>
 #include <cmath>
@@ -1256,7 +1257,17 @@ void Client::requestSource(const std::shared_ptr<ItemType> &item, const QString 
         emit dataError(serverId, sourceId, true);
     };
 
-    Network::responseErrorCallbacks callbacks = {item, callback, errorCallback ? errorCallback : onError};
+    // The item context may outlive this client, so queued answers must not reach a destroyed client.
+    const QPointer<Client> self(this);
+    Network::responseCallback guardedCallback = [self, callback](const QByteArray &answer) {
+        if (self && callback)
+            callback(answer);
+    };
+    Network::errorCallback guardedError = [self, failure = errorCallback ? errorCallback : onError]() {
+        if (self && failure)
+            failure();
+    };
+    Network::responseErrorCallbacks callbacks = {item, guardedCallback, guardedError};
     QMetaObject::invokeMethod(
         &m_network,
         "sendTCP",
