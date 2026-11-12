@@ -132,6 +132,8 @@ void SourceModel::setList(SourceList *list)
         });
         connect(m_list, &SourceList::postItemAppended, this, [ = ](auto) {
             endInsertRows();
+            if (m_hasRequestedChecked)
+                setChecked(m_requestedChecked);
         });
 
         connect(m_list, &SourceList::preItemRemoved, this, [ = ](auto uuid) {
@@ -140,6 +142,8 @@ void SourceModel::setList(SourceList *list)
         });
         connect(m_list, &SourceList::postItemRemoved, this, [ = ]() {
             endRemoveRows();
+            if (m_hasRequestedChecked)
+                setChecked(m_requestedChecked);
         });
         connect(m_list, &SourceList::preItemMoved, this, [ = ](int from, int to) {
             beginMoveRows(QModelIndex(), from, from, QModelIndex(), to > from ? to + 1 : to);
@@ -152,6 +156,8 @@ void SourceModel::setList(SourceList *list)
         connect(m_list, &SourceList::countChanged, this, &SourceModel::countChanged);
     }
     endResetModel();
+    if (m_hasRequestedChecked)
+        setChecked(m_requestedChecked);
 }
 
 int SourceModel::count() const noexcept
@@ -192,6 +198,10 @@ void SourceModel::check(const int &index, const bool &checked) noexcept
     } else {
         m_list->uncheck(get(index));
     }
+    m_requestedChecked = m_list->checked();
+    m_hasRequestedChecked = true;
+    if (rowCount() > 0)
+        emit dataChanged(this->index(0, 0), this->index(rowCount() - 1, 0), {CheckedRole});
     emit checkedChanged();
 }
 
@@ -249,12 +259,22 @@ void SourceModel::setAllTitle(const QString &allTitle)
 
 QList<QUuid> SourceModel::checked() const
 {
-    return m_list->checked();
+    return m_list ? m_list->checked() : QList<QUuid>{};
 }
 
 void SourceModel::setChecked(const QList<QUuid> &selected)
 {
+    m_requestedChecked = selected;
+    m_hasRequestedChecked = true;
+    if (!m_list)
+        return;
+    const auto previous = m_list->checked();
     m_list->setChecked(selected);
+    if (previous != m_list->checked()) {
+        if (rowCount() > 0)
+            emit dataChanged(index(0, 0), index(rowCount() - 1, 0), {CheckedRole});
+        emit checkedChanged();
+    }
 }
 
 QUuid SourceModel::filter() const

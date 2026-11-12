@@ -24,7 +24,7 @@ import OpenForkMeasure
 DropDown {
     id: control
     property SourceList sources;
-    property var dataObject
+    required property AnalysisPlot dataObject
     property string checkedRole : "checked"
     property string colorRole   : "color"
     property string tooltip : ""
@@ -42,9 +42,6 @@ DropDown {
         unrollGroups: true
         list: control.sources
         checked: control.dataObject.selected
-        onCheckedChanged: {
-            control.dataObject.selected = checked;
-        }
     }
 
     delegate: ColoredMenuItem {
@@ -70,33 +67,26 @@ DropDown {
                 } else {
                     sourceModel.check(option.index, true);
                 }
-                control.updateDisplayText();
-            }
-        }
-
-        Connections {
-            target: sourceModel
-            function onCheckedChanged() {
-                option.checked = option.model[control.checkedRole];
+                control.dataObject.selected = sourceModel.checked;
             }
         }
     }
 
-    Component.onCompleted: {
-        updateDisplayText();
-    }
+    displayText: control.updateDisplayText()
 
-    function updateDisplayText() {
-        let count = sourceModel.checkedCount();
+    function updateDisplayText(): string {
+        const checked = sourceModel.checked;
+        const count = checked.length;
+        const total = sourceModel.count;
         if (count === 0) {
-            control.displayText = qsTr("None");
+            return qsTr("None");
         } else if (count === 1) {
             const selected = control.sources.getByUUid(sourceModel.firstChecked());
-            control.displayText = selected.data ? selected.data.name : qsTr("Unavailable");
-        } else if (count === sourceModel.count) {
-            control.displayText = qsTr("All");
+            return selected.data ? selected.data.name : qsTr("Unavailable");
+        } else if (count === total) {
+            return qsTr("All");
         } else {
-            control.displayText = qsTr("Many");
+            return qsTr("Many");
         }
     }
 }

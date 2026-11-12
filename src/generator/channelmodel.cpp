@@ -106,6 +106,7 @@ QStringList GeneratorChannelModel::list() const
 
 void GeneratorChannelModel::setList(const QStringList &data)
 {
+    const auto previous = checked();
     beginResetModel();
 
     m_list = data;
@@ -114,16 +115,55 @@ void GeneratorChannelModel::setList(const QStringList &data)
     m_data.push_back({m_allTitle, 0, -1});
     m_data.push_back({m_noneTitle, 0, -1});
 
-    QSet<int> checked = (m_generator ? m_generator->channels() : QSet<int>());
+    const QSet<int> channels = m_generator ? m_generator->channels() : QSet<int>();
 
     int index = 0;
     for (auto &name : data) {
-        m_data.push_back({name, checked.contains(index), index});
+        m_data.push_back({name, channels.contains(index), index});
         ++index;
     }
 
     endResetModel();
     emit listChanged();
+    if (previous != checked())
+        emit checkedChanged();
+}
+
+Generator *GeneratorChannelModel::generator() const
+{
+    return m_generator;
+}
+
+void GeneratorChannelModel::setGenerator(Generator *generator)
+{
+    if (m_generator == generator)
+        return;
+    disconnect(m_channelsConnection);
+    m_generator = generator;
+    if (m_generator)
+        m_channelsConnection = connect(m_generator, &Generator::channelsChanged, this, &GeneratorChannelModel::syncChannels);
+    syncChannels();
+    emit generatorChanged();
+}
+
+void GeneratorChannelModel::syncChannels()
+{
+    const auto channels = m_generator ? m_generator->channels() : QSet<int>();
+    bool changed = false;
+    for (auto &row : m_data) {
+        const auto channel = std::get<2>(row);
+        if (channel < 0)
+            continue;
+        const bool selected = channels.contains(channel);
+        if (std::get<1>(row) != selected) {
+            std::get<1>(row) = selected;
+            changed = true;
+        }
+    }
+    if (changed) {
+        emit dataChanged(index(2, 0), index(rowCount() - 1, 0), {CheckedRole});
+        emit checkedChanged();
+    }
 }
 
 void GeneratorChannelModel::check(const int &index, const bool &checked) noexcept
@@ -135,6 +175,8 @@ void GeneratorChannelModel::check(const int &index, const bool &checked) noexcep
     } else {
         std::get<1>(m_data[index]) = checked;
     }
+    if (rowCount() > 2)
+        emit dataChanged(this->index(2, 0), this->index(rowCount() - 1, 0), {CheckedRole});
     emit checkedChanged();
 }
 

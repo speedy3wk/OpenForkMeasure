@@ -43,10 +43,12 @@ monitoring against legal limits, event review and verifiable reports.
 - **Flexible layouts**: split, drag and resize charts; save view presets
 - **Sources**: stored traces, vector/power/dB averages, filters, equalizers,
   windowing, groups (drag & drop, also onto charts and meters) and reference lines
-- **Generator**: pink, white and brown noise, sine, sweeps, bursts, MLS and more
+- **Generator**: pink, white and brown noise, sine, sweeps, bursts, MLS and more;
+  octave steps for sine frequency
 - **Auto Shot** assistants: level check, transfer capture, delay finder,
   top/sub alignment, delay speakers, spatial averaging, EQ proposals
 - **Calibration** with microphone response files and 94/114 dB calibrators
+- Apply the detected delay with one click; reset it to zero beside the delay field
 - Piano keyboard overlay for musical frequency reference
 
 </td>

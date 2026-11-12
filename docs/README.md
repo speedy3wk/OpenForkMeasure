@@ -198,6 +198,13 @@ unchanged and reports the missing reference. The current view and source
 autosave are restored after a normal close and restart, including changes made
 after selecting a preset; those changes do not overwrite the preset.
 
+In live measurement properties, clicking the delay-finder value (or using
+**Apply estimated delay**) applies it to the source's signal processing.
+The delay field stays synchronized when switching sources; the small reset
+button immediately to its right sets the source delay to zero.
+Chart trace selectors and generator channel selectors also follow changes
+made elsewhere, including while their menus are open.
+
 Use **Select** and the trace **⋯** menu for group-local selection, favorites,
 protection, storing and averaging. Favorites and protection are saved with the
 project or its autosave, not in the source's measurement snapshot; remote
@@ -281,6 +288,10 @@ preparation selection and measured location corrections belong in
 **Measurements**, not in the Analysis source properties.
 
 ## Generator automation
+
+For sine signals, **Octave Down** and **Octave Up** halve or double the
+selected generator's actual frequency, locally or remotely. The frequency
+field remains synchronized with later generator changes.
 
 The generator properties automate the usual system-tuning routines with the
 local pink-noise generator and the selected local Measurement, so test noise

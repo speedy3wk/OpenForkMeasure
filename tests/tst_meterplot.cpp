@@ -30,6 +30,7 @@
 #include "chart/meterplot.h"
 #include "chart/variablechart.h"
 #include "remote/items/groupitem.h"
+#include "remote/items/measurementitem.h"
 #include "chart/pianokeyboard.h"
 #include "chart/pianonotes.h"
 #include "chart/viewlayout.h"
@@ -1233,6 +1234,75 @@ private slots:
         QVERIFY(filter);
         QCOMPARE(filter->type(), Meta::Filter::Type::Peak);
         QVERIFY(!generator.getEnabled());
+    }
+
+    void generatorOctaveButtonsUpdateGenerator_data()
+    {
+        QTest::addColumn<bool>("remote");
+        QTest::newRow("local") << false;
+        QTest::newRow("remote") << true;
+    }
+
+    void generatorOctaveButtonsUpdateGenerator()
+    {
+        QFETCH(bool, remote);
+        auto &generator = autoShotGenerator();
+        QTRY_VERIFY(generator.getAvailableTypes().toStringList().contains("Sin"));
+        const auto sinType = generator.getAvailableTypes().toStringList().indexOf("Sin");
+        QVERIFY(sinType >= 0);
+        generator.setType(static_cast<int>(sinType));
+        generator.setFrequency(1000);
+        QTRY_COMPARE(generator.getType(), sinType);
+        QTRY_COMPARE(generator.frequency(), 1000);
+        remote::GeneratorRemote remoteGenerator;
+        remoteGenerator.setType(static_cast<int>(sinType));
+        remoteGenerator.setFrequency(1000);
+        provideTestQmlServices();
+        QQmlEngine engine;
+        qmlservices::provide(&generator);
+        provideTestAppearance(false);
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine, "OpenForkMeasure.App", "GeneratorProperties");
+        QTRY_VERIFY(!component.isLoading());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> panel(component.create());
+        QVERIFY2(panel, qPrintable(component.errorString()));
+        if (remote)
+            QVERIFY(panel->setProperty("currentGenerator", QVariant::fromValue(&remoteGenerator)));
+        const auto frequency = [&] { return remote ? remoteGenerator.frequency() : generator.frequency(); };
+        const auto setFrequency = [&](int value) {
+            if (remote)
+                remoteGenerator.setFrequency(value);
+            else
+                generator.setFrequency(value);
+        };
+        auto *spin = panel->findChild<QObject *>("generatorFrequency");
+        auto *down = panel->findChild<QObject *>("generatorOctaveDown");
+        auto *up = panel->findChild<QObject *>("generatorOctaveUp");
+        QVERIFY(spin && down && up);
+        QCOMPARE(spin->property("value").toInt(), 1000);
+        QVERIFY(QMetaObject::invokeMethod(up, "clicked"));
+        QTRY_COMPARE(frequency(), 2000);
+        QTRY_COMPARE(spin->property("value").toInt(), 2000);
+        QVERIFY(QMetaObject::invokeMethod(down, "clicked"));
+        QTRY_COMPARE(frequency(), 1000);
+        QTRY_COMPARE(spin->property("value").toInt(), 1000);
+
+        setFrequency(750);
+        QTRY_COMPARE(spin->property("value").toInt(), 750);
+        QVERIFY(QMetaObject::invokeMethod(down, "clicked"));
+        QTRY_COMPARE(frequency(), 375);
+        QTRY_COMPARE(spin->property("value").toInt(), 375);
+        setFrequency(96000);
+        QTRY_COMPARE(spin->property("value").toInt(), 96000);
+        QVERIFY(up->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(up, "clicked"));
+        QTRY_COMPARE(frequency(), 192000);
+        QTRY_COMPARE(spin->property("value").toInt(), 192000);
+        QVERIFY(!up->property("enabled").toBool());
+        if (remote)
+            QCOMPARE(generator.frequency(), 1000);
+        QVERIFY2(warnings.isEmpty(), "Changing generator octaves emitted a QML warning");
     }
 
     void autoShotPanelIsCompactAndSelectable()
@@ -3364,7 +3434,33 @@ private slots:
                           option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
         QTRY_COMPARE(chart.plot()->selected(), QList<QUuid>{second->uuid()});
         QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("Nested trace"));
+        chart.plot()->setSelected({first->uuid()});
+        QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("First trace"));
+        QTRY_VERIFY(QMetaObject::invokeMethod(sourceOptions, "itemAtIndex",
+                                             Q_RETURN_ARG(QQuickItem *, option), Q_ARG(int, 3)) && option);
+        QTRY_VERIFY(!option->property("checked").toBool());
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
+        QTRY_COMPARE(chart.plot()->selected(), (QList<QUuid>{first->uuid(), second->uuid()}));
+        QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("All"));
+        chart.plot()->setSelected({});
+        QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("None"));
+        chart.plot()->setSelected({second->uuid()});
+        QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("Nested trace"));
         QVERIFY(QMetaObject::invokeMethod(sourcePopup, "close"));
+        auto third = std::make_shared<Stored>();
+        third->setName("Third trace");
+        list.appendItem(Shared::Source(third));
+        QTRY_COMPARE(chart.plot()->selected(), (QList<QUuid>{second->uuid(), third->uuid()}));
+        QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("Many"));
+        list.removeItem(Shared::Source(third), false);
+        QTRY_COMPARE(chart.plot()->selected(), QList<QUuid>{second->uuid()});
+        QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("Nested trace"));
+        second->setName("Renamed trace");
+        QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("Renamed trace"));
+        group->sourceList()->removeItem(Shared::Source(second), false);
+        QTRY_VERIFY(chart.plot()->selected().isEmpty());
+        QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("None"));
 
         auto &generator = autoShotGenerator();
         const auto originalChannels = generator.channels();
@@ -3404,6 +3500,39 @@ private slots:
                           option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
         QTRY_COMPARE(generator.channels(), (QSet<int>{0, 1}));
         QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("All"));
+        generator.setChannels(QSet<int>{1});
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("Right"));
+        QTRY_VERIFY(option->property("checked").toBool());
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
+        QTRY_VERIFY(generator.channels().isEmpty());
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("None"));
+        generator.setChannels(QSet<int>{0});
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("Left"));
+        generator.setChannels(QSet<int>{0, 1});
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("All"));
+        generator.setChannels(QSet<int>{1});
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("Right"));
+        QVERIFY(channelSelector->setProperty("list", QStringList{"First", "Second"}));
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("Second"));
+        QCOMPARE(generator.channels(), QSet<int>{1});
+        QVERIFY(channelSelector->setProperty("list", QStringList{}));
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("None"));
+        QVERIFY(channelSelector->setProperty("list", QStringList{"First", "Second"}));
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("Second"));
+        auto *originalGeneratorThread = GeneratorThread::getInstance();
+        Generator otherGenerator(nullptr);
+        const auto restoreGeneratorThread = qScopeGuard([originalGeneratorThread] {
+            GeneratorThread::s_instance = originalGeneratorThread;
+        });
+        otherGenerator.setChannels(QSet<int>{0});
+        QTRY_COMPARE(otherGenerator.channels(), QSet<int>{0});
+        QVERIFY(channelSelector->setProperty("dataObject", QVariant::fromValue(&otherGenerator)));
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("First"));
+        QCOMPARE(generator.channels(), QSet<int>{1});
+        QCOMPARE(otherGenerator.channels(), QSet<int>{0});
+        QVERIFY(channelSelector->setProperty("dataObject", QVariant::fromValue(&generator)));
+        QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("Second"));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
@@ -3873,6 +4002,117 @@ private slots:
         source.reset();
         QVERIFY(weak.expired());
         QCOMPARE(destroyed.count(), 1);
+    }
+
+    void measurementDelayControlsUpdateSource_data()
+    {
+        QTest::addColumn<int>("delay");
+        QTest::newRow("positive") << 12068;
+        QTest::newRow("negative") << -480;
+    }
+
+    void measurementDelayControlsUpdateSource()
+    {
+        QFETCH(int, delay);
+        SourceList list(nullptr, false);
+        audio::Stream stream({48000, 2});
+        auto source = autoShotSource(list, stream);
+        auto other = autoShotSource(list, stream);
+        other->setDelay(96);
+        source->m_estimatedDelay = delay < 0 ? Measurement::DELAY_FINDER_SIZE + delay : delay;
+        provideTestQmlServices();
+        qmlservices::provide(&list);
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQuickWindow window;
+        window.resize(1100, 600);
+        QQmlComponent component(&engine, "OpenForkMeasure.Source", "MeasurementProperties");
+        QTRY_VERIFY(!component.isLoading());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        const auto sourceData = [](Measurement *measurement) {
+            return QVariantMap{{"data", QVariant::fromValue(measurement)}};
+        };
+        std::unique_ptr<QObject> panel(component.createWithInitialProperties({{"dataObject", sourceData(source.get())}}));
+        QVERIFY2(panel, qPrintable(component.errorString()));
+        auto *panelItem = qobject_cast<QQuickItem *>(panel.get());
+        QVERIFY(panelItem);
+        panelItem->setParentItem(window.contentItem());
+        panelItem->setSize(QSizeF(1100, 600));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *spin = panel->findChild<QQuickItem *>("measurementDelay");
+        auto *apply = panel->findChild<QQuickItem *>("applyEstimatedMeasurementDelay");
+        auto *reset = panel->findChild<QQuickItem *>("resetMeasurementDelay");
+        QVERIFY(spin && apply && reset);
+        for (const int width : {400, 760, 1100}) {
+            panelItem->setWidth(width);
+            QTRY_VERIFY2(reset->mapToItem(panelItem, QPointF()).x() + reset->width() <= width,
+                qPrintable(QString("Reset extends to %1 at width %2")
+                    .arg(reset->mapToItem(panelItem, QPointF()).x() + reset->width()).arg(width)));
+            const auto spinPosition = spin->mapToItem(panelItem, QPointF());
+            const auto resetPosition = reset->mapToItem(panelItem, QPointF());
+            QCOMPARE(resetPosition.y(), spinPosition.y());
+            QCOMPARE(resetPosition.x(), spinPosition.x() + spin->width() + 4);
+        }
+        QCOMPARE(spin->property("value").toInt(), 0);
+        QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+        QCOMPARE(source->delay(), delay);
+        QCOMPARE(spin->property("value").toInt(), delay);
+        feedAutoShot(*source, 1);
+        QCOMPARE(source->m_workingDelay, delay);
+
+        QVERIFY(panel->setProperty("dataObject", sourceData(other.get())));
+        QCOMPARE(spin->property("value").toInt(), 96);
+        QVERIFY(panel->setProperty("dataObject", sourceData(source.get())));
+        QCOMPARE(spin->property("value").toInt(), delay);
+        QVERIFY(QMetaObject::invokeMethod(reset, "clicked"));
+        QCOMPARE(source->delay(), 0);
+        QCOMPARE(spin->property("value").toInt(), 0);
+        feedAutoShot(*source, 1);
+        QCOMPARE(source->m_workingDelay, 0);
+
+        QObject *shortcut = nullptr;
+        for (auto *child : panel->findChildren<QObject *>())
+            if (child->property("actionId").toString() == "analysis.applyDelay")
+                shortcut = child;
+        QVERIFY(shortcut);
+        source->m_estimatedDelay = delay < 0 ? Measurement::DELAY_FINDER_SIZE + delay : delay;
+        emit source->estimatedChanged();
+        QVERIFY(QMetaObject::invokeMethod(shortcut, "activated"));
+        QCOMPARE(source->delay(), delay);
+        QCOMPARE(spin->property("value").toInt(), delay);
+        feedAutoShot(*source, 1);
+        QCOMPARE(source->m_workingDelay, delay);
+
+        auto *editor = spin->property("contentItem").value<QQuickItem *>();
+        QVERIFY(editor);
+        editor->forceActiveFocus();
+        QVERIFY(QMetaObject::invokeMethod(editor, "selectAll"));
+        QTest::keyClick(&window, Qt::Key_5);
+        QTest::keyClick(&window, Qt::Key_Return);
+        QTRY_COMPARE(source->delay(), 240);
+        source->setDelay(720);
+        QCOMPARE(spin->property("value").toInt(), 720);
+        QCOMPARE(other->delay(), 96);
+
+        remote::MeasurementItem remoteSource;
+        remoteSource.setSampleRate(48000);
+        remoteSource.setDelay(144);
+        remoteSource.setEstimated(delay);
+        remoteSource.setEstimatedDelta(0);
+        QVERIFY(panel->setProperty("dataObject", QVariantMap{{"data", QVariant::fromValue(&remoteSource)}}));
+        QCOMPARE(spin->property("value").toInt(), 144);
+        QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+        QCOMPARE(remoteSource.delay(), delay);
+        QCOMPARE(spin->property("value").toInt(), delay);
+        remoteSource.setDelay(480);
+        QCOMPARE(spin->property("value").toInt(), 480);
+        QVERIFY(QMetaObject::invokeMethod(reset, "clicked"));
+        QCOMPARE(remoteSource.delay(), 0);
+        QCOMPARE(spin->property("value").toInt(), 0);
+        QVERIFY(panel->setProperty("dataObject", sourceData(source.get())));
+        QVERIFY2(warnings.isEmpty(), "The measurement delay controls emitted a QML warning");
     }
 
     void measurementShortcutsFollowOwningWindowMode()

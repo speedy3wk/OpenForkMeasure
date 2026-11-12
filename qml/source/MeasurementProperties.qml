@@ -45,6 +45,10 @@ Item {
     readonly property bool sourceBusy: setupWorkerState && setupWorkerStatus && setupWorkerRecordings &&
         MeasurementWorker.sourceMayBeRecording(setupSourceId)
 
+    function applyEstimatedDelay(): void {
+        measurementProperties.dataObjectData.delay = measurementProperties.dataObjectData.estimated;
+    }
+
     ScrollView {
         id: settingsScroll
         anchors.fill: parent
@@ -191,40 +195,67 @@ Item {
                 height: measurementProperties.controlHeight
             }
 
-            SelectableSpinBox {
-                id: delaySpin
-                width: 112
-                height: measurementProperties.controlHeight
-                value: measurementProperties.dataObjectData.delay
-                from: -96000
-                to: 96000
-                editable: true
-                spacing: 0
-                leftPadding: 10
-                rightPadding: 10
-                down.indicator.visible: false
-                up.indicator.visible: false
-                onValueModified: measurementProperties.dataObjectData.delay = value
+            Row {
+                spacing: 4
 
-                textFromValue: function(value, locale) {
-                    return Number(1000 * value / measurementProperties.dataObjectData.sampleRate).toLocaleString(locale, 'f', 2) + "ms";
+                SelectableSpinBox {
+                    id: delaySpin
+                    objectName: "measurementDelay"
+                    width: 112
+                    height: measurementProperties.controlHeight
+                    value: measurementProperties.dataObjectData.delay
+                    from: -96000
+                    to: 96000
+                    editable: true
+                    spacing: 0
+                    leftPadding: 10
+                    rightPadding: 10
+                    down.indicator.visible: false
+                    up.indicator.visible: false
+                    onValueModified: measurementProperties.dataObjectData.delay = delaySpin.value
+
+                    textFromValue: function(value: int, locale: var): string {
+                        return Number(1000 * value / measurementProperties.dataObjectData.sampleRate).toLocaleString(locale, 'f', 2) + "ms";
+                    }
+
+                    valueFromText: function(text: string, locale: var): int {
+                        return Number.fromLocaleString(locale, text.replace("ms", "")) * measurementProperties.dataObjectData.sampleRate / 1000;
+                    }
+
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("estimated delay delta: <b>%L1ms</b>")
+                        .arg(Number(1000 * measurementProperties.dataObjectData.estimatedDelta / measurementProperties.dataObjectData.sampleRate).toLocaleString(delaySpin.locale, 'f', 2));
                 }
 
-                valueFromText: function(text, locale) {
-                    return Number.fromLocaleString(locale, text.replace("ms", "")) * measurementProperties.dataObjectData.sampleRate / 1000;
+                Design.Button {
+                    id: resetDelayButton
+                    objectName: "resetMeasurementDelay"
+                    font.family: "Osm"
+                    text: "\ue808"
+                    onClicked: measurementProperties.dataObjectData.delay = 0
+                    width: 36
+                    height: measurementProperties.controlHeight
+                    padding: 0
+                    flat: true
+                    font.pixelSize: 18
+                    background: Rectangle {
+                        radius: 4
+                        color: resetDelayButton.hovered
+                               ? measurementProperties.alpha(resetDelayButton.Material.accentColor, 0.10)
+                               : measurementProperties.alpha(resetDelayButton.Material.foreground, 0.06)
+                    }
+                    Accessible.name: qsTr("Reset delay to zero")
+                    ToolTip.visible: hovered
+                    ToolTip.text: Accessible.name
                 }
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("estimated delay delta: <b>%L1ms</b>")
-                    .arg(Number(1000 * measurementProperties.dataObjectData.estimatedDelta / measurementProperties.dataObjectData.sampleRate).toLocaleString(locale, 'f', 2));
             }
 
             Design.Button {
+                id: applyDelayButton
+                objectName: "applyEstimatedMeasurementDelay"
                 text: qsTr("%L1 ms")
-                    .arg(Number(1000 * measurementProperties.dataObjectData.estimated / measurementProperties.dataObjectData.sampleRate).toLocaleString(locale, 'f', 2));
-                onClicked: {
-                    delaySpin.value = measurementProperties.dataObjectData.estimated;
-                }
+                    .arg(Number(1000 * measurementProperties.dataObjectData.estimated / measurementProperties.dataObjectData.sampleRate).toLocaleString(applyDelayButton.locale, 'f', 2));
+                onClicked: measurementProperties.applyEstimatedDelay()
                 width: 112
                 height: measurementProperties.controlHeight
                 leftPadding: 8
@@ -379,9 +410,7 @@ Item {
             Menu.ActionShortcut {
                 actionId: "analysis.applyDelay"
                 enabled: measurementProperties.visible && !measurementProperties.autoShotLocked && !calibrationAssistant.busy
-                onActivated: {
-                    delaySpin.value = measurementProperties.dataObjectData.estimated;
-                }
+                onActivated: measurementProperties.applyEstimatedDelay()
             }
             }
 

@@ -102,6 +102,8 @@ signals:
 
 private:
     SourceList *m_list;
+    QList<QUuid> m_requestedChecked;
+    bool m_hasRequestedChecked = false;
     QUuid m_filter;
     bool m_addNone, m_addAll, m_unrollGroups;
     int m_noneIndex, m_allIndex;

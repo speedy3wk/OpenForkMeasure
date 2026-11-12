@@ -19,6 +19,7 @@
 #define CHANNELMODEL_H
 
 #include <QAbstractListModel>
+#include <QPointer>
 #include <QtQml>
 #include "generator.h"
 
@@ -30,7 +31,7 @@ class GeneratorChannelModel : public QAbstractListModel
     Q_PROPERTY(QSet<int> checkedIndexes READ checkedIndexes NOTIFY checkedChanged)
     Q_PROPERTY(QString noneTitle MEMBER m_noneTitle)
     Q_PROPERTY(QString allTitle  MEMBER m_allTitle )
-    Q_PROPERTY(Generator *generator  MEMBER m_generator )
+    Q_PROPERTY(Generator *generator READ generator WRITE setGenerator NOTIFY generatorChanged)
 
     QML_ELEMENT
 
@@ -52,6 +53,8 @@ public:
 
     QStringList list() const;
     void setList(const QStringList &data);
+    Generator *generator() const;
+    void setGenerator(Generator *generator);
 
     Q_INVOKABLE void check(const int &index, const bool &checked) noexcept;
     Q_INVOKABLE int checkedCount() const;
@@ -61,14 +64,17 @@ public:
 signals:
     void checkedChanged();
     void listChanged();
+    void generatorChanged();
 
 private:
     void checkAll(const bool &checked);
+    void syncChannels();
 
     QStringList m_list;
     std::vector<std::tuple<QString, bool, int>> m_data;
     QString m_noneTitle, m_allTitle;
-    Generator *m_generator;
+    QPointer<Generator> m_generator;
+    QMetaObject::Connection m_channelsConnection;
 
     static const unsigned int m_allIndex = 0, m_noneIndex = 1;
 

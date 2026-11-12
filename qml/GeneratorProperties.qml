@@ -30,6 +30,10 @@ Item {
     readonly property bool localGenerator: currentGenerator === GeneratorModel
     onLocalGeneratorChanged: if (!localGenerator && autoShot) autoShot.stop()
 
+    function setGeneratorFrequency(frequency: int): void {
+        control.currentGenerator.frequency = frequency;
+    }
+
     ScrollView {
         id: generatorScroll
         anchors.fill: parent
@@ -85,6 +89,7 @@ Item {
             //Sin frequency
             SelectableSpinBox {
                 id: frequencySpinBox
+                objectName: "generatorFrequency"
                 width: 165
                 height: control.controlHeight
                 visible: type.currentText == 'Sin' || type.currentText == 'SinBurst'
@@ -92,13 +97,13 @@ Item {
                 from: 0
                 to: 192000
                 editable: true
-                onValueModified: control.currentGenerator.frequency = value
+                onValueModified: control.setGeneratorFrequency(frequencySpinBox.value)
 
-                textFromValue: function(value, locale) {
+                textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "Hz"
                 }
 
-                valueFromText: function(text, locale) {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
 
@@ -168,21 +173,23 @@ Item {
             }
 
             Design.Button {
+                objectName: "generatorOctaveDown"
                 width: 128
                 height: control.controlHeight
                 text: qsTr("Octave Down")
                 visible: type.currentText == 'Sin';
                 enabled: frequencySpinBox.value/2 >= frequencySpinBox.from
-                onClicked: frequencySpinBox.value /= 2
+                onClicked: control.setGeneratorFrequency(frequencySpinBox.value / 2)
             }
 
             Design.Button {
+                objectName: "generatorOctaveUp"
                 width: 128
                 height: control.controlHeight
                 text: qsTr("Octave Up")
                 visible: type.currentText == 'Sin';
                 enabled: frequencySpinBox.value*2 <= frequencySpinBox.to
-                onClicked: frequencySpinBox.value *= 2
+                onClicked: control.setGeneratorFrequency(frequencySpinBox.value * 2)
             }
 
             DropDown {

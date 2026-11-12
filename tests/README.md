@@ -45,6 +45,15 @@ cover grouping selected traces, move refusals for remote and equalizer lists,
 and charts unrolling dropped groups. The tests use isolated settings
 and synthetic data.
 
+Delay-control tests check that the finder button and shortcut apply positive
+and negative delays to the existing processing pipeline, reset returns it to
+zero, and the editor stays synchronized after source switches and manual edits.
+The controls also apply and reset delays on remote measurement sources.
+Generator octave-button tests check local and remote frequency changes,
+continued synchronization after external changes, and the upper frequency limit.
+Trace and generator-channel selector tests verify external changes are reflected
+in both their labels and open menus, and subsequent clicks use the current state.
+
 Piano-keyboard tests cover equal-tempered note/cents conversion and tuning,
 semitone-bin aggregation, unavailable data, multiple selected traces and group
 visibility, stored-trace gain, chart-type changes, and settings/preset restoration.

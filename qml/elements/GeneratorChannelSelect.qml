@@ -24,10 +24,10 @@ import OpenForkMeasure
 DropDown {
     id: control
 
-    property var dataObject
+    property alias dataObject: channelModel.generator
     property string tooltip : ""
     property string checkedRole : "checked"
-    property var list: []
+    property alias list: channelModel.list
 
     textRole: "name"
     valueRole: "name"
@@ -37,15 +37,6 @@ DropDown {
 
     model: GeneratorChannelModel {
         id: channelModel
-        list: control.list
-        generator: control.dataObject
-
-        onCheckedChanged: {
-            control.dataObject.channels = checkedIndexes;
-        }
-        onListChanged: {
-            control.updateDisplayText();
-        }
     }
 
     delegate: ColoredMenuItem {
@@ -69,30 +60,20 @@ DropDown {
                 } else {
                     channelModel.check(option.index, true);
                 }
-                control.updateDisplayText();
-            }
-        }
-
-        Connections {
-            target: channelModel
-            function onCheckedChanged() {
-                option.checked = option.model[control.checkedRole];
+                channelModel.generator.channels = channelModel.checkedIndexes;
             }
         }
     }
 
-    Component.onCompleted: {
-        updateDisplayText();
-    }
-
-    function updateDisplayText() {
-        let count = channelModel.checkedCount();
+    displayText: {
+        const checked = channelModel.checked;
+        const count = checked.length;
         if (count === 0) {
-            control.displayText = qsTr("None");
+            return qsTr("None");
         } else if (count === channelModel.list.length) {
-            control.displayText = qsTr("All");
+            return qsTr("All");
         } else {
-            control.displayText = channelModel.checked.join(', ');
+            return checked.join(', ');
         }
     }
 }
