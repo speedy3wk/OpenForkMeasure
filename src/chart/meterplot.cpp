@@ -78,7 +78,7 @@ void MeterPlot::setSource(QUuid sourceId)
         m_pendingSourceId = sourceId;
         return;
     }
-    m_pendingSourceId = {};
+    m_pendingSourceId = QUuid{};
     auto source = m_sourceList ? m_sourceList->getByUUid(sourceId) : Shared::Source{};
     if (m_sourceList && !sourceId.isNull() && !source)
         qWarning() << "Numeric meter source is unavailable:" << sourceId;

@@ -167,7 +167,7 @@ SourceList::const_iterator SourceList::cend() const noexcept
 }
 int SourceList::count() const noexcept
 {
-    return m_items.size();
+    return static_cast<int>(m_items.size());
 }
 QUrl SourceList::currentFile() const noexcept
 {
@@ -185,7 +185,7 @@ const Shared::Source &SourceList::get_ref(int i) const noexcept
 
 unsigned int SourceList::size() const
 {
-    return m_items.size();
+    return static_cast<unsigned int>(m_items.size());
 }
 
 Shared::Source SourceList::get(int i) const noexcept
@@ -561,7 +561,7 @@ bool SourceList::averageAnalysisTraces(const QStringList &ids, int type)
     if (!Union::validateAverageSources(selected, averageType, &error))
         return failTrace(error);
     auto average = std::make_shared<Union>();
-    average->setCount(selected.size());
+    average->setCount(static_cast<int>(selected.size()));
     average->setType(averageType);
     average->setOperation(Union::Avg);
     for (int i = 0; i < selected.size(); ++i)
@@ -574,7 +574,7 @@ bool SourceList::averageAnalysisTraces(const QStringList &ids, int type)
 
 int SourceList::indexOf(const Shared::Source &item) const noexcept
 {
-    return m_items.indexOf(item);
+    return static_cast<int>(m_items.indexOf(item));
 }
 
 int SourceList::indexOf(const QUuid &id) const noexcept
@@ -582,7 +582,7 @@ int SourceList::indexOf(const QUuid &id) const noexcept
     for (auto &e : m_items) {
         if (e) {
             if (e->uuid() == id) {
-                return m_items.indexOf(e);
+                return static_cast<int>(m_items.indexOf(e));
             }
         }
     }
@@ -1030,7 +1030,7 @@ bool SourceList::isChecked(const QUuid &item) const noexcept
 
 int SourceList::checkedCount() const
 {
-    return m_checked.count();
+    return static_cast<int>(m_checked.count());
 }
 
 QUuid SourceList::firstChecked() const noexcept

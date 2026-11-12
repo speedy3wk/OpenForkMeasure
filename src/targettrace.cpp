@@ -79,7 +79,7 @@ void TargetTrace::setActive(bool active)
 
 unsigned TargetTrace::size() const
 {
-    return m_points.size();
+    return static_cast<unsigned>(m_points.size());
 }
 
 qreal TargetTrace::frequency(unsigned int i) const
@@ -172,13 +172,13 @@ void TargetTrace::loadSettings()
                       "preset", this, &TargetTrace::presetChanged, preset()
                   ).toUInt());
 
-        for (size_t i = 0; i < m_points.size(); ++i) {
+        for (unsigned int i = 0; i < size(); ++i) {
             setFrequency(i, m_settings->value(QString("frequency") + QString::number(i), frequency(i)).toFloat());
             setGain(i, m_settings->value(QString("gain") + QString::number(i), gain(i)).toFloat());
         }
 
         connect(this, &TargetTrace::changed, this, [this]() {
-            for (size_t i = 0; i < m_points.size(); ++i) {
+            for (unsigned int i = 0; i < size(); ++i) {
                 m_settings->setValue(QString("frequency") + QString::number(i), frequency(i));
                 m_settings->setValue(QString("gain") + QString::number(i),   gain(i));
             }

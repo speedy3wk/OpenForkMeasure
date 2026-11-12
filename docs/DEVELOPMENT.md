@@ -81,10 +81,15 @@ script lists the environment variables that override them.
 
 ## Warning policy
 
-The tree builds without compiler warnings under `-Wall -Wextra`, and
-`all_qmllint` reports no findings. Keep it that way:
+The tree builds without compiler warnings under `-Wall -Wextra` on macOS,
+iOS, Linux, Android and Windows (llvm-mingw), and `all_qmllint` reports no
+findings. Keep it that way:
 
 - Fix warnings with the supported replacement API; do not suppress them.
+- Clang also enables `-Wshorten-64-to-32`, so a 64-bit count, sample position
+  or offset can never be narrowed silently. Convert explicitly
+  (`static_cast<int>` for Qt model counts) only where the value is bounded.
+- Third-party sources (Oboe, the ASIO SDK) are compiled with warnings off.
 - [`.qmllint.ini`](../.qmllint.ini) sets `MaxWarnings=0` and treats unused
   imports as warnings. CI runs `all_qmllint` and fails on any finding.
 

@@ -167,7 +167,7 @@ void FilterSource::update()
         m_dataFT.prepare();
 
         auto frequencyList = m_dataFT.getFrequencies();
-        setFrequencyDomainSize(frequencyList.size());
+        setFrequencyDomainSize(static_cast<unsigned int>(frequencyList.size()));
 
         unsigned int i = 0;
         for (auto frequency : frequencyList) {

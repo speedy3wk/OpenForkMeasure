@@ -29,7 +29,7 @@ int GeneratorChannelModel::rowCount(const QModelIndex &parent) const
     if (parent.isValid())
         return 0;
 
-    return m_data.size();
+    return static_cast<int>(m_data.size());
 }
 
 QVariant GeneratorChannelModel::data(const QModelIndex &index, int role) const

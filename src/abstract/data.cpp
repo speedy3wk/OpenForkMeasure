@@ -26,7 +26,7 @@ Data::~Data() = default;
 
 unsigned int Data::frequencyDomainSize() const noexcept
 {
-    return m_ftdata.size();
+    return static_cast<unsigned int>(m_ftdata.size());
 }
 
 void Data::setFrequencyDomainSize(unsigned int size)
@@ -36,7 +36,7 @@ void Data::setFrequencyDomainSize(unsigned int size)
 
 unsigned int Data::timeDomainSize() const noexcept
 {
-    return m_impulseData.size();
+    return static_cast<unsigned int>(m_impulseData.size());
 }
 
 void Data::setTimeDomainSize(unsigned int size)

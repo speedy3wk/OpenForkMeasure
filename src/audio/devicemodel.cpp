@@ -42,7 +42,7 @@ int DeviceModel::rowCount(const QModelIndex &parent) const
 {
     if (parent.isValid() || m_list.empty())
         return 0;
-    return m_list.size();
+    return static_cast<int>(m_list.size());
 }
 
 QVariant DeviceModel::data(const QModelIndex &index, int role) const
@@ -123,7 +123,7 @@ int DeviceModel::indexOf(const DeviceInfo::Id &deviceId)
     });
 
     if (find != m_list.end()) {
-        return std::distance(m_list.begin(), find);
+        return static_cast<int>(std::distance(m_list.begin(), find));
     }
     return -1;
 }

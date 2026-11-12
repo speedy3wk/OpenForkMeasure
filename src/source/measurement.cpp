@@ -623,7 +623,7 @@ void Measurement::applyAutoGain(const float reference)
 void Measurement::calculateDataLength()
 {
     auto frequencyList = m_dataFT.getFrequencies();
-    setFrequencyDomainSize(frequencyList.size());
+    setFrequencyDomainSize(static_cast<unsigned int>(frequencyList.size()));
     unsigned int i = 0;
     for (auto frequency : frequencyList) {
         m_ftdata[i++].frequency = frequency;
@@ -812,8 +812,9 @@ void Measurement::transform()
     }
     averaging();
     const auto sampleRate = this->sampleRate();
-    const auto estimatedDelta = m_estimatedDelay > m_delayFinder.size() / 2 ?
-                                    m_estimatedDelay - static_cast<long>(m_delayFinder.size()) :
+    const auto delayFinderSize = static_cast<long>(m_delayFinder.size());
+    const auto estimatedDelta = m_estimatedDelay > delayFinderSize / 2 ?
+                                    m_estimatedDelay - delayFinderSize :
                                     m_estimatedDelay;
     const auto estimated = estimatedDelta + static_cast<long>(m_workingDelay);
     unlock();
@@ -902,8 +903,8 @@ void Measurement::averaging()
         }
         m_impulseData[j].time  = t * kt;//ms
     }
-    if (m_estimatedDelay != m_delayFinder.maxIndex()) {
-        m_estimatedDelay = m_delayFinder.maxIndex();
+    if (const auto maxIndex = static_cast<long>(m_delayFinder.maxIndex()); m_estimatedDelay != maxIndex) {
+        m_estimatedDelay = maxIndex;
         emit estimatedChanged();
     }
 }
@@ -999,15 +1000,13 @@ Shared::Source Measurement::clone() const
 }
 long Measurement::estimated() const noexcept
 {
-    if (m_estimatedDelay > m_delayFinder.size() / 2) {
-        return m_estimatedDelay - m_delayFinder.size() + static_cast<long>(m_workingDelay);
-    }
-    return m_estimatedDelay + static_cast<long>(m_workingDelay);
+    return estimatedDelta() + static_cast<long>(m_workingDelay);
 }
 long Measurement::estimatedDelta() const noexcept
 {
-    if (m_estimatedDelay > m_delayFinder.size() / 2) {
-        return m_estimatedDelay - m_delayFinder.size();
+    const auto delayFinderSize = static_cast<long>(m_delayFinder.size());
+    if (m_estimatedDelay > delayFinderSize / 2) {
+        return m_estimatedDelay - delayFinderSize;
     }
     return m_estimatedDelay;
 }

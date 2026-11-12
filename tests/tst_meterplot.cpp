@@ -3369,7 +3369,7 @@ private slots:
         const auto originalPoints = target->points();
         const auto restore = qScopeGuard([&] {
             target->setPreset(originalPreset);
-            for (std::size_t i = 0; i < originalPoints.size(); ++i) {
+            for (unsigned int i = 0; i < originalPoints.size(); ++i) {
                 target->setFrequency(i, originalPoints[i].x());
                 target->setGain(i, originalPoints[i].y());
             }

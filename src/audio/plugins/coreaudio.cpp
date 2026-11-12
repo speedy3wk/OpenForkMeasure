@@ -336,7 +336,7 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
     streamFormat.mBytesPerFrame       = streamFormat.mChannelsPerFrame * streamFormat.mBitsPerChannel / 8;
     streamFormat.mFramesPerPacket     = 1;
     streamFormat.mBytesPerPacket      = streamFormat.mBytesPerFrame;
-    auto bufferSize             = streamFormat.mChannelsPerFrame * 8192 * sizeof(float);
+    const auto bufferSize       = static_cast<UInt32>(streamFormat.mChannelsPerFrame * 8192 * sizeof(float));
 
     AudioQueueRef queue;
     AudioQueueBufferRef buffers[3];

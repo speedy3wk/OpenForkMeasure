@@ -305,8 +305,8 @@ Format WasapiPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Direct
         return {};
     }
     auto device = *it;
-    unsigned int channelCount = (mode == Direction::Input ? device.inputChannels().count() :
-                                 device.outputChannels().count());
+    const auto channelCount = static_cast<unsigned int>(mode == Direction::Input ? device.inputChannels().count() :
+                                                         device.outputChannels().count());
 
     return {
         device.defaultSampleRate(),

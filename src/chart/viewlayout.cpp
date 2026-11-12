@@ -213,7 +213,7 @@ void ViewLayout::setSources(SourceList *sources)
 }
 
 QVariantMap ViewLayout::layout() const { return m_layout.toVariantMap(); }
-int ViewLayout::count() const { return chartIds().size(); }
+int ViewLayout::count() const { return static_cast<int>(chartIds().size()); }
 QStringList ViewLayout::chartIds() const { return layoutCharts(m_layout); }
 QString ViewLayout::currentPresetId() const { return m_currentPresetId; }
 QString ViewLayout::lastError() const { return m_error; }

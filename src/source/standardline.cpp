@@ -108,7 +108,7 @@ void StandardLine::update()
 void StandardLine::createELC()
 {
     auto size = Math::EqualLoudnessContour::size();
-    setFrequencyDomainSize(size);
+    setFrequencyDomainSize(static_cast<unsigned int>(size));
     setTimeDomainSize(0);
     for (size_t i = 0; i < size; ++i) {
         m_ftdata[i].frequency   = Math::EqualLoudnessContour::frequency(i);
@@ -211,7 +211,7 @@ void StandardLine::createFlat()
     m_dataFT.prepare();
 
     auto frequencyList = m_dataFT.getFrequencies();
-    setFrequencyDomainSize(frequencyList.size());
+    setFrequencyDomainSize(static_cast<unsigned int>(frequencyList.size()));
 
     unsigned int i = 0;
     for (auto &frequency : frequencyList) {

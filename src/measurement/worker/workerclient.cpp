@@ -212,7 +212,7 @@ void WorkerClient::updateObservation(const QString &sessionId)
         snapshot.insert("lastError", QString());
     if (!snapshot.contains("pendingCommand"))
         snapshot.insert("pendingCommand", QString());
-    const int owners = m_observers.value(sessionId).size() + int(m_legacySession == sessionId)
+    const int owners = static_cast<int>(m_observers.value(sessionId).size()) + int(m_legacySession == sessionId)
                        + int(m_startedSessions.contains(sessionId));
     snapshot.insert("observerCount", owners);
     snapshot.insert("observing", owners > 0);

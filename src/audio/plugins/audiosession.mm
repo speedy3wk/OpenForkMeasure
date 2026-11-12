@@ -336,7 +336,8 @@ Format AudioSessionPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::
 {
     for (auto &device : m_deviceList) {
         if (device.id() == id) {
-            unsigned int count = (mode == Input ? device.inputChannels().count() : device.outputChannels().count());
+            const auto count = static_cast<unsigned int>(mode == Input ? device.inputChannels().count()
+                                                                       : device.outputChannels().count());
             return {
                 device.defaultSampleRate(),
                 count

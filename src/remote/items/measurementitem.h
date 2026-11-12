@@ -48,8 +48,8 @@ class MeasurementItem : public remote::Item, public Meta::Measurement
     Q_PROPERTY(QVariant inputFilters READ getAvailableInputFilters CONSTANT)
     Q_PROPERTY(QVariant windows READ getAvailableWindowTypes CONSTANT)
 
-    Q_PROPERTY(int estimated READ estimated WRITE setEstimated NOTIFY estimatedChanged)
-    Q_PROPERTY(int estimatedDelta READ estimatedDelta WRITE setEstimatedDelta NOTIFY estimatedChanged)
+    Q_PROPERTY(long estimated READ estimated WRITE setEstimated NOTIFY estimatedChanged)
+    Q_PROPERTY(long estimatedDelta READ estimatedDelta WRITE setEstimatedDelta NOTIFY estimatedChanged)
 
     Q_PROPERTY(Meta::Measurement::InputFilter inputFilter READ inputFilter WRITE setInputFilter NOTIFY inputFilterChanged)
 

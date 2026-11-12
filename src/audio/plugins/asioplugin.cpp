@@ -201,7 +201,8 @@ DeviceInfo::Id ASIOPlugin::defaultDeviceId(const Plugin::Direction &) const
 Format ASIOPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Direction &mode) const
 {
     auto device = deviceInfo(id);
-    unsigned int count = (mode == Input ? device.inputChannels().count() : device.outputChannels().count());
+    const auto count = static_cast<unsigned int>(mode == Input ? device.inputChannels().count()
+                                                               : device.outputChannels().count());
 
     return {
         device.defaultSampleRate(),
@@ -284,7 +285,8 @@ bool ASIOPlugin::startDevice(const DeviceInfo::Id &id)
     checkASIOCall(ASIOSetSampleRate(sampleRate), false, "ASIOSetSampleRate");
 
     auto device = deviceInfo(m_currentDevice);
-    auto channelCount = device.inputChannels().count() + device.outputChannels().count();
+    const auto inputChannelCount = static_cast<int>(device.inputChannels().count());
+    const auto channelCount = inputChannelCount + static_cast<int>(device.outputChannels().count());
 
     m_bufferSize = bufferSizes.preferd;
     m_bufferInfo.resize(channelCount);
@@ -300,7 +302,7 @@ bool ASIOPlugin::startDevice(const DeviceInfo::Id &id)
         m_currentChannelInfo[i].name[0] = '\0';
         ASIOGetChannelInfo(&m_currentChannelInfo[i]);
     }
-    for (int i = device.inputChannels().count(), j = 0; i < channelCount; ++i, ++j) {
+    for (int i = inputChannelCount, j = 0; i < channelCount; ++i, ++j) {
         m_bufferInfo[i].isInput = ASIOFalse;
         m_bufferInfo[i].channelNum = j;
         m_currentChannelInfo[i].channel = j;

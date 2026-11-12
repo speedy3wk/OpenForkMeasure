@@ -135,7 +135,7 @@ Shared::Source Union::clone() const
 
 int Union::count() const noexcept
 {
-    return m_sources.count();
+    return static_cast<int>(m_sources.count());
 }
 
 void Union::setCount(int count) noexcept
@@ -522,7 +522,7 @@ void Union::calcVector(unsigned int count, const Shared::Source &primary) noexce
             long offseted = m_operation == Avg ? static_cast<long>(i) :
                             static_cast<long>(i + (st - m_impulseData[i].time) / dt);
 
-            if (*it && it != m_sources.begin() && offseted >= 0 && offseted < timeDomainSize()) {
+            if (*it && it != m_sources.begin() && offseted >= 0 && offseted < static_cast<long>(timeDomainSize())) {
                 switch (m_operation) {
                 case Summation:
                 case Avg:
@@ -813,7 +813,7 @@ void Union::sourceDestroyed(::Abstract::Source *source)
         return p.get() == source;
     });
     if (position != m_sources.end()) {
-        auto index = std::distance(m_sources.begin(), position);
+        const auto index = static_cast<int>(std::distance(m_sources.begin(), position));
         setSource(index, Shared::Source{nullptr});
     }
 }

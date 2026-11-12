@@ -41,6 +41,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_compile_options(
     "$<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang,GNU>:-Wall;-Wextra>"
     "$<$<COMPILE_LANG_AND_ID:OBJCXX,AppleClang,Clang,GNU>:-Wall;-Wextra>"
+    "$<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang>:-Wshorten-64-to-32>"
+    "$<$<COMPILE_LANG_AND_ID:OBJCXX,AppleClang,Clang>:-Wshorten-64-to-32>"
 )
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -101,6 +103,14 @@ elseif(WIN32)
             "${OPENFORKMEASURE_ASIO_SDK_ROOT}/common/asio.cpp"
             "${OPENFORKMEASURE_ASIO_SDK_ROOT}/host/asiodrivers.cpp"
             "${OPENFORKMEASURE_ASIO_SDK_ROOT}/host/pc/asiolist.cpp"
+        )
+        # The SDK uses narrow Win32 APIs, while Qt defines UNICODE.
+        set_source_files_properties(
+            "${OPENFORKMEASURE_ASIO_SDK_ROOT}/common/asio.cpp"
+            "${OPENFORKMEASURE_ASIO_SDK_ROOT}/host/asiodrivers.cpp"
+            "${OPENFORKMEASURE_ASIO_SDK_ROOT}/host/pc/asiolist.cpp"
+            PROPERTIES COMPILE_OPTIONS
+            "$<IF:$<CXX_COMPILER_ID:MSVC>,/UUNICODE;/U_UNICODE;/w,-UUNICODE;-U_UNICODE;-w>"
         )
         set(OPENFORKMEASURE_USE_ASIO ON)
     endif()
@@ -367,7 +377,7 @@ endif()
 
 if(WIN32)
     target_sources(OpenForkMeasure PRIVATE icons/openforkmeasure.rc)
-    target_link_libraries(OpenForkMeasureCore PUBLIC ole32 avrt)
+    target_link_libraries(OpenForkMeasureCore PUBLIC ole32 avrt ksuser)
     if(OPENFORKMEASURE_USE_ASIO)
         target_compile_definitions(OpenForkMeasureCore PUBLIC USE_ASIO)
         target_include_directories(OpenForkMeasureCore PUBLIC

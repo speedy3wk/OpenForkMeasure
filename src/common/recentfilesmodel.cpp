@@ -38,7 +38,7 @@ int RecentFilesModel::rowCount(const QModelIndex &parent) const
 
     if (!m_settings)
         return 0;
-    return m_fileurls.count();
+    return static_cast<int>(m_fileurls.count());
 }
 
 QVariant RecentFilesModel::data(const QModelIndex &index, int role) const
@@ -101,7 +101,7 @@ void RecentFilesModel::setSettings(Settings *settings)
 
 int RecentFilesModel::count() const
 {
-    return m_fileurls.count();
+    return static_cast<int>(m_fileurls.count());
 }
 
 void RecentFilesModel::addUrl(QUrl url)

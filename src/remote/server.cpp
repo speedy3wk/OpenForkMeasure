@@ -693,7 +693,7 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
             else if (m_worker->status().value("activeSessions").toInt() != 0 || frozen)
                 error = tr("Source changes are locked by an active capture or frozen preparation.");
             else {
-                auto integer = [&](int low, int high) {
+                auto integer = [&](qsizetype low, qsizetype high) {
                     return value.isDouble() && value.toDouble() == double(value.toInt()) &&
                            value.toInt() >= low && value.toInt() <= high;
                 };

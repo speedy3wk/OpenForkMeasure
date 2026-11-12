@@ -29,22 +29,25 @@
 #include "abstract/source.h"
 
 #if defined(QT_NO_OPENGL) || QT_CONFIG(opengles2)
+#include <QtGui/qopengl.h>
+
+// Signature-compatible no-op stand-in where desktop OpenGL 3.3 is unavailable.
 struct QOpenGLFunctions_3_3_Core {
     void initializeOpenGLFunctions() {}
-    void glGenBuffers(int, unsigned*) {}
-    void glGenVertexArrays(int, unsigned*) {}
+    void glGenBuffers(GLsizei, GLuint *) {}
+    void glGenVertexArrays(GLsizei, GLuint *) {}
 
-    void glBindVertexArray(unsigned) {}
-    void glBindBuffer(unsigned, unsigned) {}
+    void glBindVertexArray(GLuint) {}
+    void glBindBuffer(GLenum, GLuint) {}
 
-    void glBufferData(unsigned, unsigned, void*, unsigned) {}
-    void glVertexAttribPointer(unsigned, unsigned, unsigned, bool, unsigned, const void *) {}
-    void glBufferSubData(unsigned, unsigned, unsigned, void*) {}
-    void glDrawElements(unsigned, unsigned, unsigned, unsigned) {}
+    void glBufferData(GLenum, GLsizeiptr, const void *, GLenum) {}
+    void glVertexAttribPointer(GLuint, GLint, GLenum, GLboolean, GLsizei, const void *) {}
+    void glBufferSubData(GLenum, GLintptr, GLsizeiptr, const void *) {}
+    void glDrawElements(GLenum, GLsizei, GLenum, const void *) {}
 
-    void glEnableVertexAttribArray(unsigned) {}
-    void glDrawArrays(unsigned, unsigned, unsigned) {}
-    void glDisableVertexAttribArray(unsigned) {}
+    void glEnableVertexAttribArray(GLuint) {}
+    void glDrawArrays(GLenum, GLint, GLsizei) {}
+    void glDisableVertexAttribArray(GLuint) {}
 };
 #endif
 
