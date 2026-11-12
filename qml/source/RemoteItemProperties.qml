@@ -279,6 +279,7 @@ Item {
                 }
                 Elements.FloatSpinBox {
                     id: numberValue
+                    onValueModified: function(newValue: real) { numberValue.value = newValue; }
                     objectName: "remoteSourceNumber"
                     visible: !!pane.selected && pane.selected.type === "number"
                     enabled: pane.writable && pane.available

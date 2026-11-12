@@ -52,7 +52,7 @@ Item {
                     enabled: !filterProperties.dataObjectData.limited
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
-                    onCurrentIndexChanged: filterProperties.dataObjectData.mode = currentIndex;
+                    onActivated: function(index: int) { filterProperties.dataObjectData.mode = index; }
                     implicitWidth: filterProperties.elementWidth
 
                 }
@@ -60,7 +60,7 @@ Item {
                 DropDown {
                     model: [44100, 48000, 96000, 192000]
                     currentIndex: model.indexOf(filterProperties.dataObjectData.sampleRate)
-                    onCurrentValueChanged: filterProperties.dataObjectData.sampleRate = currentValue;
+                    onActivated: function(index: int) { filterProperties.dataObjectData.sampleRate = valueAt(index); }
                     enabled: !filterProperties.dataObjectData.limited
 
                     ToolTip.visible: hovered
@@ -100,21 +100,16 @@ Item {
                     to: 100
                     units: "ms"
                     visible: !filterProperties.dataObjectData.limited
-                    onValueChanged: filterProperties.dataObjectData.delay = value
+                    onValueModified: function(newValue: real) { filterProperties.dataObjectData.delay = newValue; }
                     tooltiptext: qsTr("adjust delay")
                     Layout.alignment: Qt.AlignVCenter
                 }
 
                 ColorPicker {
                     Layout.margins: 0
+                    color: filterProperties.dataObjectData.color
 
-                    onColorChanged: {
-                        filterProperties.dataObjectData.color = color
-                    }
-
-                    Component.onCompleted: {
-                        color = filterProperties.dataObjectData.color
-                    }
+                    onColorEdited: function(selectedColor: color) { filterProperties.dataObjectData.color = selectedColor; }
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("series color")
                 }
@@ -140,10 +135,7 @@ Item {
                     currentIndex: filterProperties.dataObjectData.type
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Filter type")
-                    onCurrentIndexChanged: {
-                        filterProperties.dataObjectData.type = currentIndex;
-                        selectOrder.updateModel();
-                    }
+                    onActivated: function(index: int) { filterProperties.dataObjectData.type = index; }
                     implicitWidth: filterProperties.elementWidth
                 }
 
@@ -151,17 +143,11 @@ Item {
                     id: selectOrder
                     model: filterProperties.dataObjectData.orders
                     currentIndex: model.indexOf(filterProperties.dataObjectData.order)
-                    onCurrentValueChanged: filterProperties.dataObjectData.order = currentValue;
+                    onActivated: function(index: int) { filterProperties.dataObjectData.order = selectOrder.valueAt(index); }
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("order")
                     implicitWidth: filterProperties.elementWidth
-
-                    function updateModel() {
-                        model = filterProperties.dataObjectData.orders;
-                    }
-
-                    Component.onCompleted: updateModel();
                 }
 
                 FloatSpinBox {
@@ -174,7 +160,7 @@ Item {
                     decimals: 1
                     step: 1
                     units: "Hz"
-                    onValueChanged: filterProperties.dataObjectData.cornerFrequency = value
+                    onValueModified: function(newValue: real) { filterProperties.dataObjectData.cornerFrequency = newValue; }
 
                     tooltiptext: qsTr("frequency")
                 }
@@ -189,7 +175,7 @@ Item {
                     decimals: 1
                     step: 0.1
                     units: "dB"
-                    onValueChanged: filterProperties.dataObjectData.gain = value
+                    onValueModified: function(newValue: real) { filterProperties.dataObjectData.gain = newValue; }
 
                     visible: filterProperties.dataObjectData.gainAvailable
 
@@ -206,7 +192,7 @@ Item {
                     decimals: 2
                     step: 0.1
                     units: ""
-                    onValueChanged: filterProperties.dataObjectData.q = value
+                    onValueModified: function(newValue: real) { filterProperties.dataObjectData.q = newValue; }
 
                     visible: filterProperties.dataObjectData.qAvailable
 

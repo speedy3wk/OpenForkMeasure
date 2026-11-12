@@ -26,6 +26,7 @@ Item {
     implicitHeight: 44
     property color color
     readonly property bool hovered: mouseArea.containsMouse
+    signal colorEdited(color selectedColor)
 
     Rectangle {
         id: preview
@@ -55,7 +56,7 @@ Item {
             if (mouseButtonClicked === Qt.LeftButton) {
                 colorDialog.open()
             } else if (mouseButtonClicked === Qt.RightButton) {
-                picker.color = Sources.nextColor();
+                picker.colorEdited(Sources.nextColor());
             }
         }
     }
@@ -66,7 +67,7 @@ Item {
         selectedColor: picker.color
 
         onAccepted: {
-            picker.color = selectedColor
+            picker.colorEdited(selectedColor);
         }
     }
 }

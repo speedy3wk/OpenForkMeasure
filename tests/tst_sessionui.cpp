@@ -2202,14 +2202,57 @@ private slots:
             "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure.Elements as Elements\n"
             "ApplicationWindow { id: root; visible: true; width: 400; height: 300; property real gain: 6.041199826\n"
             " Elements.FloatSpinBox { objectName: \"gain\"; from: -90; to: 90; decimals: 1;"
-            " value: root.gain; onValueChanged: root.gain = value }\n}");
+            " anchors.centerIn: parent; width: 160; height: 44;"
+            " value: root.gain; onValueModified: function(newValue: real) { root.gain = newValue; } }\n}");
         engine.loadData(qml.toUtf8(), QUrl::fromLocalFile(directory.filePath("gain.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *root = engine.rootObjects().first();
-        QCOMPARE(root->property("gain").toDouble(), 6.041199826);
-        QVERIFY(root->setProperty("gain", -33.958800174));
-        QCOMPARE(root->property("gain").toDouble(), -33.958800174);
-        QCOMPARE(root->findChild<QObject *>("gain")->property("value").toDouble(), -33.958800174);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *spinBox = window->findChild<QQuickItem *>("gain");
+        QVERIFY(spinBox);
+        QCOMPARE(window->property("gain").toDouble(), 6.041199826);
+        QVERIFY(window->setProperty("gain", -33.958800174));
+        QCOMPARE(window->property("gain").toDouble(), -33.958800174);
+        QCOMPARE(spinBox->property("value").toDouble(), -33.958800174);
+
+        // A user edit must not detach the field from the model it is bound to.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+            spinBox->mapToScene(QPointF(spinBox->width() - 16, spinBox->height() / 2)).toPoint());
+        QTRY_VERIFY(std::abs(window->property("gain").toDouble() + 33.9) < 1e-9);
+        QVERIFY(window->setProperty("gain", 12.25));
+        QCOMPARE(spinBox->property("value").toDouble(), 12.25);
+    }
+
+    void colorPickerKeepsItsModelBinding()
+    {
+        QTemporaryDir directory;
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        QQmlApplicationEngine engine;
+        const auto qml = QString(
+            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure.Elements as Elements\n"
+            "ApplicationWindow { id: root; visible: true; width: 400; height: 300;"
+            " property color modelColor: \"#123456\";"
+            " Elements.ColorPicker { objectName: \"colorPicker\"; anchors.centerIn: parent;"
+            " color: root.modelColor;"
+            " onColorEdited: function(selectedColor: color) { root.modelColor = selectedColor; } } }\n");
+        engine.loadData(qml.toUtf8(), QUrl::fromLocalFile(directory.filePath("color-picker.qml")));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *picker = window->findChild<QObject *>("colorPicker");
+        QVERIFY(picker);
+
+        QCOMPARE(picker->property("color").value<QColor>(), QColor("#123456"));
+        QVERIFY(window->setProperty("modelColor", QColor("#345678")));
+        QTRY_COMPARE(picker->property("color").value<QColor>(), QColor("#345678"));
+
+        const QColor editedColor("#abcdef");
+        QVERIFY(QMetaObject::invokeMethod(picker, "colorEdited", Qt::DirectConnection,
+                                          Q_ARG(QColor, editedColor)));
+        QCOMPARE(window->property("modelColor").value<QColor>(), editedColor);
+        QVERIFY(window->setProperty("modelColor", QColor("#456789")));
+        QTRY_COMPARE(picker->property("color").value<QColor>(), QColor("#456789"));
     }
 
     void scrollingMeasurementHistory()

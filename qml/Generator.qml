@@ -82,7 +82,7 @@ Item {
             FloatSpinBox {
                 id: gainSpinBox
                 value: generator.currentGenerator.gain
-                onValueChanged: generator.currentGenerator.gain = value
+                onValueModified: function(newValue: real) { generator.currentGenerator.gain = newValue; }
                 Layout.alignment: Qt.AlignCenter
 
                 decimals: 0
@@ -99,13 +99,6 @@ Item {
                 Layout.preferredWidth: 45
                 bottomPadding: 8
                 fontSize: label.font.pixelSize
-
-                Connections {
-                    target: generator.currentGenerator
-                    function onGainChanged() {
-                        gainSpinBox.value = generator.currentGenerator.gain;
-                    }
-                }
             }
 
             Menu.ActionShortcut {

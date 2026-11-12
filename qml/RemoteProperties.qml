@@ -307,6 +307,7 @@ Item {
             }
             Elements.FloatSpinBox {
                 id: remoteGeneratorGain
+                onValueModified: function(newValue: real) { remoteGeneratorGain.value = newValue; }
                 Layout.preferredWidth: 130
                 from: -140
                 to: 0
@@ -455,6 +456,7 @@ Item {
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
                 Elements.FloatSpinBox {
                     id: remoteSweepDuration
+                    onValueModified: function(newValue: real) { remoteSweepDuration.value = newValue; }
                     from: 0.5
                     to: 60
                     value: parent.generator.duration === undefined ? 0.5 : parent.generator.duration

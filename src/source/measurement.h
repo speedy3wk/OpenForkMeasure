@@ -177,6 +177,7 @@ private:
     std::function<QString()> m_configurationGuard;
     QString m_configurationError;
     bool configurationChangeAllowed();
+    void applyFilterFrequency();
     QTimer m_timer;
     QThread m_timerThread;
     InputDevice m_input;

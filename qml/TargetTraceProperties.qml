@@ -49,7 +49,7 @@ Item {
                 step: 0.1
                 units: "dB"
                 indicators: false
-                onValueChanged: TargetTraceModel.width = value
+                onValueModified: function(newValue: real) { TargetTraceModel.width = value; }
                 Layout.preferredWidth: targetTraceProperties.elementWidth * 2
                 tooltiptext: qsTr("width")
             }
@@ -65,7 +65,7 @@ Item {
                 step: 0.1
                 units: "dB"
                 indicators: false
-                onValueChanged: TargetTraceModel.offset = value
+                onValueModified: function(newValue: real) { TargetTraceModel.offset = value; }
                 Layout.preferredWidth: targetTraceProperties.elementWidth * 2
                 tooltiptext: qsTr("SPL offset")
             }
@@ -80,7 +80,7 @@ Item {
                 currentIndex: TargetTraceModel.preset
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Preset")
-                onCurrentIndexChanged: TargetTraceModel.preset = currentIndex;
+                onActivated: function(index: int) { TargetTraceModel.preset = index; }
                 Layout.preferredWidth: 200
             }
         }
@@ -108,7 +108,7 @@ Item {
                         Layout.preferredWidth: targetTraceProperties.elementWidth
                         Layout.fillWidth: true
                         decimals: 0
-                        onValueChanged: TargetTraceModel.setFrequency(tracePoint.index, value)
+                        onValueModified: function(newValue: real) { TargetTraceModel.setFrequency(tracePoint.index, newValue); }
                         tooltiptext: qsTr("frequency " + (tracePoint.index + 1))
 
                         Rectangle {
@@ -138,7 +138,7 @@ Item {
                         indicators: false
                         Layout.preferredWidth: targetTraceProperties.elementWidth
                         Layout.fillWidth: true
-                        onValueChanged: TargetTraceModel.setGain(tracePoint.index, value)
+                        onValueModified: function(newValue: real) { TargetTraceModel.setGain(tracePoint.index, newValue); }
                         tooltiptext: qsTr("gain " + (tracePoint.index + 1))
 
                         Connections {

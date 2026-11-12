@@ -48,13 +48,13 @@ Item {
                     currentIndex: standardLineProperties.dataObjectData.mode
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Standard")
-                    onCurrentIndexChanged: standardLineProperties.dataObjectData.mode = currentIndex;
+                    onActivated: function(index: int) { standardLineProperties.dataObjectData.mode = index; }
                     implicitWidth: 200
                 }
 
                 SelectableSpinBox {
                     value: standardLineProperties.dataObjectData.loudness
-                    onValueChanged: standardLineProperties.dataObjectData.loudness = value
+                    onValueModified: standardLineProperties.dataObjectData.loudness = value
                     from: 20
                     to: 100
                     editable: true
@@ -74,14 +74,9 @@ Item {
 
                 ColorPicker {
                     Layout.margins: 0
+                    color: standardLineProperties.dataObjectData.color
 
-                    onColorChanged: {
-                        standardLineProperties.dataObjectData.color = color
-                    }
-
-                    Component.onCompleted: {
-                        color = standardLineProperties.dataObjectData.color
-                    }
+                    onColorEdited: function(selectedColor: color) { standardLineProperties.dataObjectData.color = selectedColor; }
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("series color")
                 }
@@ -102,7 +97,7 @@ Item {
                     enabled: !standardLineProperties.dataObjectData.limited
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
-                    onCurrentIndexChanged: standardLineProperties.dataObjectData.transformMode = currentIndex;
+                    onActivated: function(index: int) { standardLineProperties.dataObjectData.transformMode = index; }
                     implicitWidth: standardLineProperties.elementWidth
 
                 }
@@ -110,7 +105,7 @@ Item {
                 DropDown {
                     model: [44100, 48000, 96000, 192000]
                     currentIndex: model.indexOf(standardLineProperties.dataObjectData.sampleRate)
-                    onCurrentValueChanged: standardLineProperties.dataObjectData.sampleRate = currentValue;
+                    onActivated: function(index: int) { standardLineProperties.dataObjectData.sampleRate = valueAt(index); }
                     enabled: !standardLineProperties.dataObjectData.limited
 
                     ToolTip.visible: hovered

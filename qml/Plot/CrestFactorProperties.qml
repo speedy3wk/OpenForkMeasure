@@ -45,7 +45,7 @@ Item {
 
             SelectableSpinBox {
                 value: chartProperties.dataObject.xmin
-                onValueChanged: chartProperties.dataObject.xmin = value
+                onValueModified: chartProperties.dataObject.xmin = value
                 from: chartProperties.dataObject.xLowLimit
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
@@ -66,7 +66,7 @@ Item {
 
             SelectableSpinBox {
                 value: chartProperties.dataObject.xmax
-                onValueChanged: chartProperties.dataObject.xmax = value
+                onValueModified: chartProperties.dataObject.xmax = value
                 from: chartProperties.dataObject.xLowLimit
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
@@ -91,7 +91,7 @@ Item {
                 max: chartProperties.dataObject.yHighLimit
                 value: chartProperties.dataObject.ymin
                 tooltiptext: qsTr("y from")
-                onValueChanged: chartProperties.dataObject.ymin = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
             }
@@ -102,20 +102,11 @@ Item {
                 max: chartProperties.dataObject.yHighLimit
                 value: chartProperties.dataObject.ymax
                 tooltiptext: qsTr("y to")
-                onValueChanged: chartProperties.dataObject.ymax = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
             }
 
-            Connections {
-                target: chartProperties.dataObject
-                function onYminChanged() {
-                    yminFloatBox.value = chartProperties.dataObject.ymin;
-                }
-                function onYmaxChanged() {
-                    ymaxFloatBox.value = chartProperties.dataObject.ymax;
-                }
-            }
 
             Design.Button {
                 implicitHeight: 44
@@ -139,10 +130,7 @@ Item {
                     var ppo = chartProperties.dataObject.pointsPerOctave;
                     model.indexOf(ppo);
                 }
-                onCurrentIndexChanged: {
-                    var ppo = model[currentIndex];
-                    chartProperties.dataObject.pointsPerOctave = ppo;
-                }
+                onActivated: function(index: int) { chartProperties.dataObject.pointsPerOctave = model[index]; }
             }
 
             ResponsiveFlow {

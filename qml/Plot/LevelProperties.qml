@@ -49,7 +49,7 @@ Item {
                 max: chartProperties.dataObject.xHighLimit
                 value: chartProperties.dataObject.xmin
                 tooltiptext: qsTr("x from")
-                onValueChanged: chartProperties.dataObject.xmin = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.xmin = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
                 units: chartProperties.dataObject.xLabel
@@ -61,7 +61,7 @@ Item {
                 max: chartProperties.dataObject.xHighLimit
                 value: chartProperties.dataObject.xmax
                 tooltiptext: qsTr("x to")
-                onValueChanged: chartProperties.dataObject.xmax = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.xmax = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
                 units: chartProperties.dataObject.xLabel
@@ -73,7 +73,7 @@ Item {
                 max: chartProperties.dataObject.yHighLimit
                 value: chartProperties.dataObject.ymin
                 tooltiptext: qsTr("y from")
-                onValueChanged: chartProperties.dataObject.ymin = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
                 units: chartProperties.dataObject.yLabel
@@ -85,7 +85,7 @@ Item {
                 max: chartProperties.dataObject.yHighLimit
                 value: chartProperties.dataObject.ymax
                 tooltiptext: qsTr("y to")
-                onValueChanged: chartProperties.dataObject.ymax = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
                 units: chartProperties.dataObject.yLabel
@@ -101,29 +101,6 @@ Item {
                 ToolTip.text: qsTr("save chart as an image")
             }
 
-            Connections {
-                target: chartProperties.dataObject
-                function onXminChanged() {
-                    xminFloatBox.value = chartProperties.dataObject.xmin;
-                }
-                function onXmaxChanged() {
-                    xmaxFloatBox.value = chartProperties.dataObject.xmax;
-                }
-                function onYminChanged() {
-                    yminFloatBox.min = chartProperties.dataObject.yLowLimit;
-                    yminFloatBox.max = chartProperties.dataObject.yHighLimit;
-                    ymaxFloatBox.min = chartProperties.dataObject.yLowLimit;
-                    ymaxFloatBox.max = chartProperties.dataObject.yHighLimit;
-                    yminFloatBox.value = chartProperties.dataObject.ymin;
-                }
-                function onYmaxChanged() {
-                    yminFloatBox.min = chartProperties.dataObject.yLowLimit;
-                    yminFloatBox.max = chartProperties.dataObject.yHighLimit;
-                    ymaxFloatBox.min = chartProperties.dataObject.yLowLimit;
-                    ymaxFloatBox.max = chartProperties.dataObject.yHighLimit;
-                    ymaxFloatBox.value = chartProperties.dataObject.ymax;
-                }
-            }
         }
         ResponsiveFlow {
 

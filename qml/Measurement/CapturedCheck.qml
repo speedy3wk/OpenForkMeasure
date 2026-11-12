@@ -395,6 +395,7 @@ InlineEditor {
             label: qsTr("Reference level")
             Elements.FloatSpinBox {
                 id: referenceDb
+                onValueModified: function(newValue: real) { referenceDb.value = newValue; }
                 objectName: "acousticReferenceDb"
                 from: 60
                 to: 150

@@ -45,7 +45,7 @@ Item {
 
                 SelectableSpinBox {
                     value: chartProperties.dataObject.xmin
-                    onValueChanged: chartProperties.dataObject.xmin = value
+                    onValueModified: chartProperties.dataObject.xmin = value
                     from: chartProperties.dataObject.xLowLimit
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
@@ -65,7 +65,7 @@ Item {
 
                 SelectableSpinBox {
                     value: chartProperties.dataObject.xmax
-                    onValueChanged: chartProperties.dataObject.xmax = value
+                    onValueModified: chartProperties.dataObject.xmax = value
                     from: chartProperties.dataObject.xLowLimit
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
@@ -85,8 +85,9 @@ Item {
 
                 SelectableSpinBox {
                     id: rotate
+                    objectName: "phaseRotate"
                     value: chartProperties.dataObject.rotate
-                    onValueChanged: {
+                    onValueModified: {
                         if (Math.abs(value) > 180) {
                             value -= Math.abs(value) / value * 360;
                         }
@@ -116,16 +117,18 @@ Item {
                     Connections {
                         target: chartProperties.dataObject
                         function onPositivePeriodChanged() {
-                            let v =  chartProperties.dataObject.rotate;
-                            rotate.value = v + 0.1;
-                            rotate.value = v;
+                            const value = chartProperties.dataObject.rotate;
+                            rotate.value = value + 0.1;
+                            rotate.value = Qt.binding(function(): real {
+                                return chartProperties.dataObject.rotate;
+                            });
                         }
                     }
                 }
 
                 SelectableSpinBox {
                     value: chartProperties.dataObject.range
-                    onValueChanged: chartProperties.dataObject.range = value;
+                    onValueModified: chartProperties.dataObject.range = value;
                     from: 1
                     to: 360
                     editable: true
@@ -163,19 +166,14 @@ Item {
                         var ppo = chartProperties.dataObject.pointsPerOctave;
                         model.indexOf(ppo);
                     }
-                    onCurrentIndexChanged: {
-                        var ppo = model[currentIndex];
-                        chartProperties.dataObject.pointsPerOctave = ppo;
-                    }
+                    onActivated: function(index: int) { chartProperties.dataObject.pointsPerOctave = model[index]; }
                 }
 
                 Design.ComboBox {
                     id: positivePeriod
                     model: ["±180º", "0..360º"]
                     Layout.fillWidth: true
-                    onCurrentTextChanged: {
-                        chartProperties.dataObject.positivePeriod = currentIndex == 1;
-                    }
+                    onActivated: function(index: int) { chartProperties.dataObject.positivePeriod = index === 1; }
                     currentIndex: chartProperties.dataObject.positivePeriod
                 }
 
@@ -197,7 +195,7 @@ Item {
                     step: 0.05
                     value: chartProperties.dataObject.coherenceThreshold
                     tooltiptext: qsTr("coherence threshold")
-                    onValueChanged: chartProperties.dataObject.coherenceThreshold = value
+                    onValueModified: function(newValue: real) { chartProperties.dataObject.coherenceThreshold = newValue; }
                     visible: coherence.checked
                 }
 

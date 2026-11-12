@@ -32,6 +32,7 @@
 #include "chart/pianonotes.h"
 #include "chart/viewlayout.h"
 #include "chart/phaseplot.h"
+#include "chart/xyplot.h"
 #include "chart/impulseplot.h"
 #include "chart/spectrogramplot.h"
 #include "chart/spectrogramhistory.h"
@@ -1513,6 +1514,53 @@ private slots:
         QVERIFY(source.endSourceCapture(capture));
     }
 
+    void filterTypeChangeClampsOrder()
+    {
+        FilterSource filter;
+        filter.setType(Meta::Filter::ButterworthLPF);
+        filter.setOrder(3);
+        QSignalSpy orderSpy(&filter, &FilterSource::orderChanged);
+
+        filter.setType(Meta::Filter::LinkwitzRileyLPF);
+        QVERIFY(filter.getAvailableOrders().toList().contains(QVariant(static_cast<int>(filter.order()))));
+        QCOMPARE(orderSpy.count(), 1);
+
+        filter.setType(Meta::Filter::ButterworthLPF);
+        filter.setOrder(7);
+        filter.setType(Meta::Filter::BesselLPF);
+        QCOMPARE(filter.order(), 6u);
+
+        filter.setType(Meta::Filter::Peak);
+        QCOMPARE(filter.order(), 1u);
+
+        orderSpy.clear();
+        filter.setType(Meta::Filter::ButterworthHPF);
+        QCOMPARE(filter.order(), 1u);
+        QCOMPARE(orderSpy.count(), 0);
+    }
+
+    void fftModeChangeKeepsLpfFrequency()
+    {
+        Measurement source(nullptr, false);
+        source.m_timerThread.quit();
+        QVERIFY(source.m_timerThread.wait(3000));
+        source.setFiltersFrequency(Filter::Frequency::OneHz);
+        source.setMode(Meta::Measurement::FFT15);
+        source.lock();
+        source.updateFftPower();
+        source.unlock();
+
+        Filter::BesselLPF<float> expected;
+        expected.setFrequency(Filter::Frequency::OneHz);
+        const auto step = expected(1.f);
+        const auto lastModule = source.frequencyDomainSize() - 1;
+        const auto lastDeconv = source.timeDomainSize() - 1;
+        QCOMPARE(source.m_moduleLPFs[0](1.f), step);
+        QCOMPARE(source.m_magnitudeLPFs[lastModule](1.f), step);
+        QCOMPARE(source.m_deconvLPFs[lastDeconv](1.f), step);
+        QCOMPARE(source.m_phaseLPFs[0](Complex(1.f, 0.f)).real, step);
+    }
+
     void standardLineKeepsTransformModeAcrossCloneAndJson()
     {
         StandardLine line;
@@ -2842,6 +2890,52 @@ private slots:
         }
     }
 
+    void axisLimitsNotifyWhenConfigured()
+    {
+        Chart::VariableChart chart;
+        chart.setTypeByString("Magnitude");
+        auto *plot = qobject_cast<Chart::XYPlot *>(chart.plot());
+        QVERIFY(plot);
+        QSignalSpy xLimitsChanged(plot, &Chart::XYPlot::xLimitsChanged);
+        QSignalSpy yLimitsChanged(plot, &Chart::XYPlot::yLimitsChanged);
+
+        plot->xAxis()->configure(Chart::Logarithmic, 20, 20000);
+        plot->yAxis()->configure(Chart::Linear, -100, 0);
+
+        QCOMPARE(xLimitsChanged.count(), 1);
+        QCOMPARE(yLimitsChanged.count(), 1);
+        QCOMPARE(plot->property("xLowLimit").toFloat(), 20.0f);
+        QCOMPARE(plot->property("xHighLimit").toFloat(), 20000.0f);
+        QCOMPARE(plot->property("yLowLimit").toFloat(), -100.0f);
+        QCOMPARE(plot->property("yHighLimit").toFloat(), 0.0f);
+    }
+
+    void phaseRotationBindingSurvivesFormatChanges()
+    {
+        SourceList list(nullptr, false);
+        provideTestQmlServices();
+        qmlservices::provide(&list);
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        Chart::VariableChart chart;
+        chart.setTypeByString("Phase");
+        QQmlComponent component(&engine, "OpenForkMeasure.Plot", "PhaseProperties");
+        QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> panel(component.createWithInitialProperties({
+            {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart.plot()))}
+        }));
+        QVERIFY2(panel, qPrintable(component.errorString()));
+        auto *rotate = panel->findChild<QObject *>("phaseRotate");
+        QVERIFY(rotate);
+
+        QVERIFY(chart.plot()->setProperty("rotate", 30));
+        QTRY_COMPARE(rotate->property("value").toInt(), 30);
+        QVERIFY(chart.plot()->setProperty("positivePeriod", true));
+        QVERIFY(chart.plot()->setProperty("rotate", 45));
+        QTRY_COMPARE(rotate->property("value").toInt(), 45);
+    }
+
     void levelRestoresOlderLeqSettingsWithoutType()
     {
         Settings settings("oldLevel");
@@ -3400,10 +3494,10 @@ private slots:
         QVERIFY(frequency0 && frequency1 && gain0 && gain1);
         target->setFrequency(1, 333);
         QTRY_COMPARE(frequency1->property("value").toDouble(), 333.0);
-        QVERIFY(frequency0->setProperty("value", 125.0));
+        QVERIFY(QMetaObject::invokeMethod(frequency0, "valueModified", Q_ARG(double, 125.0)));
         QCOMPARE(target->frequency(0), 125.0);
         QCOMPARE(target->frequency(1), 333.0);
-        QVERIFY(gain1->setProperty("value", -4.5));
+        QVERIFY(QMetaObject::invokeMethod(gain1, "valueModified", Q_ARG(double, -4.5)));
         QCOMPARE(target->gain(1), -4.5);
         target->setGain(0, 3.2);
         QTRY_COMPARE(gain0->property("value").toDouble(), 3.2);
@@ -3857,8 +3951,10 @@ private slots:
         QTRY_COMPARE(firstChart->keyboardPosition(), int(Chart::VariableChart::KeyboardBelow));
         QTRY_VERIFY(std::abs(keyboard->y() + keyboard->height() - firstPanel->height()) < 1);
         auto *tuning = pianoPopup->findChild<QObject *>("pianoTuning");
-        QVERIFY(tuning && tuning->setProperty("value", 442.5));
+        QVERIFY(tuning && QMetaObject::invokeMethod(tuning, "valueModified", Q_ARG(double, 442.5)));
         QTRY_COMPARE(firstChart->referencePitch(), 442.5);
+        firstChart->setReferencePitch(441);
+        QCOMPARE(tuning->property("value").toDouble(), 441.);
         if (mockAudio) {
             const auto x = firstChart->plot()->v2x(440);
             QTRY_VERIFY(keyboard->descriptionAt(x).contains("Synthetic audio: RMS"));

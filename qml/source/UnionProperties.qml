@@ -46,9 +46,9 @@ Item {
             DropDown {
                 model: ["Summation", "Subtract", "Average", "Min", "Max", "Diff", "Apply"]
                 currentIndex: unionProperties.dataObjectData.operation
-                onCurrentIndexChanged: {
-                    unionProperties.dataObjectData.operation = currentIndex;
-                    if (unionProperties.dataObjectData.operation === UnionSource.Apply) {
+                onActivated: function(index: int) {
+                    unionProperties.dataObjectData.operation = index;
+                    if (index === UnionSource.Apply) {
                         unionProperties.dataObjectData.type = UnionSource.Vector;
                     }
                 }
@@ -61,7 +61,7 @@ Item {
             DropDown {
                 model: ["Vector", "Polar", "dB", "Power"]
                 currentIndex: unionProperties.dataObjectData.type
-                onCurrentIndexChanged: unionProperties.dataObjectData.type = currentIndex;
+                onActivated: function(index: int) { unionProperties.dataObjectData.type = index; }
                 enabled: unionProperties.dataObjectData.operation !== UnionSource.Apply
 
                 ToolTip.visible: hovered
@@ -93,14 +93,9 @@ Item {
 
             ColorPicker {
                 Layout.margins: 0
+                color: unionProperties.dataObjectData.color
 
-                onColorChanged: {
-                    unionProperties.dataObjectData.color = color
-                }
-
-                Component.onCompleted: {
-                    color = unionProperties.dataObjectData.color
-                }
+                onColorEdited: function(selectedColor: color) { unionProperties.dataObjectData.color = selectedColor; }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("series color")
             }
@@ -142,16 +137,16 @@ Item {
                         list: Sources
                     }
                     currentIndex: sourceModel.indexOf(unionProperties.dataObjectData.getSourceId(index))
-                    property int prevIndex: currentIndex
                     textRole: "title"
                     valueRole: "source"
                     Layout.fillWidth: true
-                    onCurrentIndexChanged: {
-                        if (!unionProperties.dataObjectData.setSource(sourceSelect.index, sourceModel.getShared(currentIndex))) {
-                            currentIndex = prevIndex;
+                    onActivated: function(index: int) {
+                        if (!unionProperties.dataObjectData.setSource(sourceSelect.index, sourceModel.getShared(index))) {
+                            sourceSelect.currentIndex = Qt.binding(function(): int {
+                                return sourceModel.indexOf(unionProperties.dataObjectData.getSourceId(sourceSelect.index));
+                            });
                             return;
                         }
-                        prevIndex = currentIndex;
                     }
                 }
             }

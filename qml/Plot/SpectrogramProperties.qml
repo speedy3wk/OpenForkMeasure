@@ -64,7 +64,7 @@ Item {
 
             SelectableSpinBox {
                 value: chartProperties.dataObject.xmin
-                onValueChanged: chartProperties.dataObject.xmin = value
+                onValueModified: chartProperties.dataObject.xmin = value
                 from: chartProperties.dataObject.xLowLimit
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
@@ -85,7 +85,7 @@ Item {
 
             SelectableSpinBox {
                 value: chartProperties.dataObject.xmax
-                onValueChanged: chartProperties.dataObject.xmax = value
+                onValueModified: chartProperties.dataObject.xmax = value
                 from: chartProperties.dataObject.xLowLimit
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
@@ -188,11 +188,8 @@ Item {
                 tooltip: qsTr("points per octave")
                 implicitWidth: 110
                 model: [1, 3, 6, 12, 24, 48]
-                Component.onCompleted: {
-                    currentIndex = model.indexOf(chartProperties.dataObject.pointsPerOctave);
-                }
                 currentIndex: model.indexOf(chartProperties.dataObject.pointsPerOctave);
-                onCurrentIndexChanged: chartProperties.dataObject.pointsPerOctave = model[currentIndex];
+                onActivated: function(index: int) { chartProperties.dataObject.pointsPerOctave = model[index]; }
             }
 
             SelectableSpinBox {
@@ -216,7 +213,7 @@ Item {
 
             SelectableSpinBox {
                 value: chartProperties.dataObject.min
-                onValueChanged: chartProperties.dataObject.min = value
+                onValueModified: chartProperties.dataObject.min = value
                 from: chartProperties.dataObject.floor + 1
                 to: chartProperties.dataObject.mid - 1
                 editable: true
@@ -243,7 +240,7 @@ Item {
 
             SelectableSpinBox {
                 value: chartProperties.dataObject.mid
-                onValueChanged: chartProperties.dataObject.mid = value
+                onValueModified: chartProperties.dataObject.mid = value
                 from: chartProperties.dataObject.min + 1
                 to: chartProperties.dataObject.max - 1
                 editable: true
@@ -271,7 +268,7 @@ Item {
 
             SelectableSpinBox {
                 value: chartProperties.dataObject.max
-                onValueChanged: chartProperties.dataObject.max = value
+                onValueModified: chartProperties.dataObject.max = value
                 from: chartProperties.dataObject.mid + 1
                 to: 20
                 editable: true

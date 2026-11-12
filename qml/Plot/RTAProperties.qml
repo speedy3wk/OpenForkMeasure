@@ -46,7 +46,7 @@ Item {
 
                 SelectableSpinBox {
                     value: chartProperties.dataObject.xmin
-                    onValueChanged: chartProperties.dataObject.xmin = value
+                    onValueModified: chartProperties.dataObject.xmin = value
                     from: chartProperties.dataObject.xLowLimit
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
@@ -67,7 +67,7 @@ Item {
 
                 SelectableSpinBox {
                     value: chartProperties.dataObject.xmax
-                    onValueChanged: chartProperties.dataObject.xmax = value
+                    onValueModified: chartProperties.dataObject.xmax = value
                     from: chartProperties.dataObject.xLowLimit
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
@@ -89,7 +89,7 @@ Item {
                 SelectableSpinBox {
                     id: ymin
                     value: chartProperties.dataObject.ymin
-                    onValueChanged: chartProperties.dataObject.ymin = value
+                    onValueModified: chartProperties.dataObject.ymin = value
                     from: chartProperties.dataObject.yLowLimit
                     to: chartProperties.dataObject.yHighLimit
                     editable: true
@@ -111,7 +111,7 @@ Item {
                 SelectableSpinBox {
                     id: ymax
                     value: chartProperties.dataObject.ymax
-                    onValueChanged: chartProperties.dataObject.ymax = value
+                    onValueModified: chartProperties.dataObject.ymax = value
                     from: chartProperties.dataObject.yLowLimit
                     to: chartProperties.dataObject.yHighLimit
                     editable: true
@@ -129,25 +129,6 @@ Item {
                         return parseInt(text)
                     }
 
-                }
-
-                function onYLimitsChanged() {
-                    ymax.from  = chartProperties.dataObject.yLowLimit;
-                    ymax.to    = chartProperties.dataObject.yHighLimit;
-                    ymax.value = chartProperties.dataObject.ymax;
-                    ymin.from  = chartProperties.dataObject.yLowLimit;
-                    ymin.to    = chartProperties.dataObject.yHighLimit;
-                    ymin.value = chartProperties.dataObject.ymin;
-                }
-
-                Connections {
-                    target: chartProperties.dataObject
-                    function onYmaxChanged() {
-                        axis.onYLimitsChanged();
-                    }
-                    function onYminChanged() {
-                        axis.onYLimitsChanged();
-                    }
                 }
 
                 Design.Button {
@@ -170,12 +151,12 @@ Item {
                     tooltip: qsTr("render data as")
                     model: ["line", "bars", "lines"]
                     currentIndex: chartProperties.dataObject.mode;
-                    onCurrentIndexChanged: {
-                        chartProperties.dataObject.mode = currentIndex;
+                    onActivated: function(index: int) {
+                        chartProperties.dataObject.mode = index;
                         if (checkModePPO) {
-                            if (model[currentIndex] === "bars" && chartProperties.dataObject.pointsPerOctave === 0) {
+                            if (model[index] === "bars" && chartProperties.dataObject.pointsPerOctave === 0) {
                                 chartProperties.dataObject.pointsPerOctave = 12;
-                            } else if (model[currentIndex] === "line") {
+                            } else if (model[index] === "line") {
                                 chartProperties.dataObject.pointsPerOctave = 0;
                             }
                         }
@@ -191,9 +172,10 @@ Item {
                         model.indexOf(chartProperties.dataObject.pointsPerOctave ? chartProperties.dataObject.pointsPerOctave : "off")
                     }
 
-                    onCurrentIndexChanged: {
-                        chartProperties.dataObject.pointsPerOctave = model[currentIndex] === "off" ? 0 : model[currentIndex];
-                        if (model[currentIndex] === "off" && chartProperties.dataObject.mode === 1 /*bars*/) {
+                    onActivated: function(index: int) {
+                        const pointsPerOctave = model[index];
+                        chartProperties.dataObject.pointsPerOctave = pointsPerOctave === "off" ? 0 : pointsPerOctave;
+                        if (pointsPerOctave === "off" && chartProperties.dataObject.mode === 1 /*bars*/) {
                             chartProperties.dataObject.mode = 0;
                         }
                     }
@@ -206,9 +188,7 @@ Item {
                     tooltip: qsTr("Show values in")
                     model: ["dBfs", "SPL", "phons"]
                     currentIndex: chartProperties.dataObject.scale;
-                    onCurrentIndexChanged: {
-                        chartProperties.dataObject.scale = currentIndex;
-                    }
+                    onActivated: function(index: int) { chartProperties.dataObject.scale = index; }
                 }
 
                 Design.CheckBox {

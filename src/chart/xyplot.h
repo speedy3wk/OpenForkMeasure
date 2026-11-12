@@ -31,10 +31,10 @@ class XYPlot : public Plot
     Q_PROPERTY(float ymin READ ymin() WRITE setYMin() NOTIFY yminChanged)
     Q_PROPERTY(float ymax READ ymax() WRITE setYMax() NOTIFY ymaxChanged)
 
-    Q_PROPERTY(float xLowLimit  READ xLowLimit() CONSTANT)
-    Q_PROPERTY(float xHighLimit READ xHighLimit() CONSTANT)
-    Q_PROPERTY(float yLowLimit  READ yLowLimit() CONSTANT)
-    Q_PROPERTY(float yHighLimit READ yHighLimit() CONSTANT)
+    Q_PROPERTY(float xLowLimit  READ xLowLimit() NOTIFY xLimitsChanged)
+    Q_PROPERTY(float xHighLimit READ xHighLimit() NOTIFY xLimitsChanged)
+    Q_PROPERTY(float yLowLimit  READ yLowLimit() NOTIFY yLimitsChanged)
+    Q_PROPERTY(float yHighLimit READ yHighLimit() NOTIFY yLimitsChanged)
 
     Q_PROPERTY(float xScale READ xScale() CONSTANT)
     Q_PROPERTY(float yScale READ yScale() CONSTANT)
@@ -123,6 +123,8 @@ signals:
     void xmaxChanged(float);
     void yminChanged(float);
     void ymaxChanged(float);
+    void xLimitsChanged();
+    void yLimitsChanged();
     void sizeChanged();
 };
 }

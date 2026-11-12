@@ -55,7 +55,7 @@ Item {
                     from: -30
                     to: 30
                     units: "dB"
-                    onValueChanged: storedProperties.dataObjectData.gain = value
+                    onValueModified: function(newValue: real) { storedProperties.dataObjectData.gain = newValue; }
                     tooltiptext: qsTr("adjust gain")
                 }
 
@@ -67,7 +67,7 @@ Item {
                     from: -100
                     to: 100
                     units: "ms"
-                    onValueChanged: storedProperties.dataObjectData.delay = value
+                    onValueModified: function(newValue: real) { storedProperties.dataObjectData.delay = newValue; }
                     tooltiptext: qsTr("adjust delay")
                 }
 
@@ -76,13 +76,9 @@ Item {
 
                     width: 32
                     height: 32
+                    color: storedProperties.dataObjectData.color
 
-                    onColorChanged: {
-                        storedProperties.dataObjectData.color = color
-                    }
-                    Component.onCompleted: {
-                        colorPicker.color = storedProperties.dataObjectData.color
-                    }
+                    onColorEdited: function(selectedColor: color) { storedProperties.dataObjectData.color = selectedColor; }
                 }
 
                 NameField {

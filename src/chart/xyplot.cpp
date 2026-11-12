@@ -40,6 +40,8 @@ XYPlot::XYPlot(Settings *settings, QQuickItem *parent) :
         emit ymaxChanged(value);
         update();
     });
+    connect(&m_x, &Axis::limitsChanged, this, &XYPlot::xLimitsChanged);
+    connect(&m_y, &Axis::limitsChanged, this, &XYPlot::yLimitsChanged);
 
     connect(&m_x, &Axis::unitChanged, this, &Plot::xLabelChanged);
     connect(&m_y, &Axis::unitChanged, this, &Plot::yLabelChanged);

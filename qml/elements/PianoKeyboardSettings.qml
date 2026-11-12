@@ -40,9 +40,9 @@ ColumnLayout {
             units: " Hz"
             value: panel.chart ? panel.chart.referencePitch : 440
             tooltiptext: qsTr("Reference frequency for A4")
-            onValueChanged: {
-                if (panel.chart && value !== panel.chart.referencePitch)
-                    panel.chart.referencePitch = value;
+            onValueModified: function(newValue: real) {
+                if (panel.chart && newValue !== panel.chart.referencePitch)
+                    panel.chart.referencePitch = newValue;
             }
             Accessible.name: qsTr("A4 reference frequency")
         }

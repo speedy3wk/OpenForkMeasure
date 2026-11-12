@@ -17,6 +17,8 @@
  */
 #include "metafilter.h"
 
+#include <limits>
+
 namespace Meta {
 
 const std::map<Filter::Type, QString>Filter::m_typeMap = {
@@ -68,7 +70,24 @@ void Filter::setType(Filter::Type newType)
     }
 
     m_type = newType;
+    const auto orders = getAvailableOrders().toList();
+    unsigned int nearest = m_order;
+    unsigned int bestDistance = std::numeric_limits<unsigned int>::max();
+    for (const auto &candidate : orders) {
+        const auto value = candidate.toUInt();
+        const auto distance = value > m_order ? value - m_order : m_order - value;
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            nearest = value;
+        }
+    }
+    const bool orderClamped = nearest != m_order;
+    m_order = nearest;
+
     emit typeChanged(m_type);
+    if (orderClamped) {
+        emit orderChanged(m_order);
+    }
     emit availableQChanged();
 }
 

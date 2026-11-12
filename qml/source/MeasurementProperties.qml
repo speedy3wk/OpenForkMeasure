@@ -89,7 +89,7 @@ Item {
                 currentIndex: measurementProperties.dataObjectData.averageType
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("average type")
-                onCurrentIndexChanged: measurementProperties.dataObjectData.averageType = currentIndex;
+                onActivated: function(index: int) { measurementProperties.dataObjectData.averageType = index; }
             }
 
             SelectableSpinBox {
@@ -100,7 +100,7 @@ Item {
                 from: 1
                 to: 100
                 editable: true
-                onValueChanged: measurementProperties.dataObjectData.average = value
+                onValueModified: measurementProperties.dataObjectData.average = value
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("average count")
@@ -114,7 +114,7 @@ Item {
                 height: measurementProperties.controlHeight
                 model: [ "0.25Hz", "0.5Hz", "1Hz" ]
                 currentIndex: measurementProperties.dataObjectData.filtersFrequency
-                onCurrentIndexChanged: measurementProperties.dataObjectData.filtersFrequency = currentIndex;
+                onActivated: function(index: int) { measurementProperties.dataObjectData.filtersFrequency = index; }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("LPF frequency")
@@ -178,14 +178,9 @@ Item {
             ColorPicker {
                 width: 32
                 height: 32
+                color: measurementProperties.dataObjectData.color
 
-                onColorChanged: {
-                    measurementProperties.dataObjectData.color = color
-                }
-
-                Component.onCompleted: {
-                    color = measurementProperties.dataObjectData.color
-                }
+                onColorEdited: function(selectedColor: color) { measurementProperties.dataObjectData.color = selectedColor; }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("series color")
             }
@@ -209,7 +204,7 @@ Item {
                 rightPadding: 10
                 down.indicator.visible: false
                 up.indicator.visible: false
-                onValueChanged: measurementProperties.dataObjectData.delay = value
+                onValueModified: measurementProperties.dataObjectData.delay = value
 
                 textFromValue: function(value, locale) {
                     return Number(1000 * value / measurementProperties.dataObjectData.sampleRate).toLocaleString(locale, 'f', 2) + "ms";
@@ -256,7 +251,7 @@ Item {
                 displayText: (measurementProperties.dataObjectData.mode === MeasurementOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Transfrom mode")
-                onCurrentIndexChanged: measurementProperties.dataObjectData.mode = currentIndex;
+                onActivated: function(index: int) { measurementProperties.dataObjectData.mode = index; }
                 width: measurementProperties.elementWidth
                 height: measurementProperties.controlHeight
             }
@@ -265,7 +260,7 @@ Item {
                 id: windowSelect
                 model: measurementProperties.dataObjectData.windows
                 currentIndex: measurementProperties.dataObjectData.window
-                onCurrentIndexChanged: measurementProperties.dataObjectData.window = currentIndex
+                onActivated: function(index: int) { measurementProperties.dataObjectData.window = index; }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("window function")
                 width: measurementProperties.elementWidth
@@ -275,7 +270,7 @@ Item {
             DropDown {
                 model: measurementProperties.dataObjectData.inputFilters
                 currentIndex: measurementProperties.dataObjectData.inputFilter
-                onCurrentIndexChanged: measurementProperties.dataObjectData.inputFilter = currentIndex
+                onActivated: function(index: int) { measurementProperties.dataObjectData.inputFilter = index; }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("apply filter on M input")
                 width: measurementProperties.elementWidth
@@ -285,8 +280,12 @@ Item {
             DropDown {
                 id: measurementChannel
                 enabled: measurementProperties.isLocal
-                currentIndex: measurementProperties.dataObjectData.dataChanel
-                onCurrentIndexChanged: measurementProperties.dataObjectData.dataChanel = currentIndex
+                currentIndex: {
+                    const channelCount = model ? model.length : 0;
+                    const channel = measurementProperties.dataObjectData.dataChanel;
+                    return channel < channelCount ? channel : -1;
+                }
+                onActivated: function(index: int) { measurementProperties.dataObjectData.dataChanel = index; }
                 displayText: "M: " + currentText
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("measurement chanel number")
@@ -297,8 +296,12 @@ Item {
             DropDown {
                 id: referenceChannel
                 enabled: measurementProperties.isLocal
-                currentIndex: measurementProperties.dataObjectData.referenceChanel
-                onCurrentIndexChanged: measurementProperties.dataObjectData.referenceChanel = currentIndex
+                currentIndex: {
+                    const channelCount = model ? model.length : 0;
+                    const channel = measurementProperties.dataObjectData.referenceChanel;
+                    return channel < channelCount ? channel : -1;
+                }
+                onActivated: function(index: int) { measurementProperties.dataObjectData.referenceChanel = index; }
                 displayText: "R: " + currentText
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("reference chanel number")
@@ -320,33 +323,30 @@ Item {
                 currentIndex: { model.indexOf(measurementProperties.dataObjectData.deviceId) }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("audio input device")
-                onCurrentIndexChanged: {
-                    var measurementIndex = measurementChannel.currentIndex;
-                    var referenceIndex = referenceChannel.currentIndex;
-                    var channelNames = deviceModel.channelNames(deviceSelect.currentIndex);
-                    channelNames.push("Loop");
-                    measurementProperties.dataObjectData.deviceId = model.deviceId(currentIndex);
-                    measurementChannel.model = channelNames;
-                    referenceChannel.model   = channelNames;
+                onActivated: function(index: int) {
+                    measurementProperties.dataObjectData.deviceId = deviceModel.deviceId(index);
+                    updateChannelModels(index);
+                }
+                onCurrentIndexChanged: updateChannelModels(currentIndex)
 
-                    measurementChannel.currentIndex = measurementIndex < channelNames.length + 1 ? measurementIndex : -1;
-                    referenceChannel.currentIndex = referenceIndex < channelNames.length + 1 ? referenceIndex : -1;
+                function updateChannelModels(index: int): void {
+                    const channelNames = deviceModel.channelNames(index);
+                    channelNames.push("Loop");
+                    measurementChannel.model = channelNames;
+                    referenceChannel.model = channelNames;
+                }
+
+                function bindDeviceIndex(): void {
+                    deviceSelect.currentIndex = Qt.binding(function(): int {
+                        return deviceModel.indexOf(measurementProperties.dataObjectData.deviceId);
+                    });
                 }
 
                 Connections {
                     target: deviceModel
                     function onModelReset() {
-                        deviceSelect.currentIndex = deviceModel.indexOf(measurementProperties.dataObjectData.deviceId);
-                        var measurementIndex = measurementChannel.currentIndex;
-                        var referenceIndex = referenceChannel.currentIndex;
-                        var channelNames = deviceModel.channelNames(deviceSelect.currentIndex);
-                        channelNames.push("Loop");
-
-                        measurementChannel.model = channelNames;
-                        referenceChannel.model   = channelNames;
-
-                        measurementChannel.currentIndex = measurementIndex < channelNames.length + 1 ? measurementIndex : -1;
-                        referenceChannel.currentIndex = referenceIndex < channelNames.length + 1 ? referenceIndex : -1;
+                        deviceSelect.bindDeviceIndex();
+                        deviceSelect.updateChannelModels(deviceSelect.currentIndex);
                     }
                 }
             }
@@ -460,12 +460,9 @@ Item {
                                 to: 90
                                 decimals: 1
                                 units: " dB"
-                                onValueChanged: {
-                                    if (Math.abs(value - measurementProperties.dataObjectData.gain) > 0.0001) {
-                                        measurementProperties.dataObjectData.gain = value
-                                        if (Math.abs(value - measurementProperties.dataObjectData.gain) > 0.0001)
-                                            value = measurementProperties.dataObjectData.gain
-                                    }
+                                onValueModified: function(newValue: real) {
+                                    if (Math.abs(newValue - measurementProperties.dataObjectData.gain) > 0.0001)
+                                        measurementProperties.dataObjectData.gain = newValue;
                                 }
                                 tooltiptext: qsTr("SPL calibration gain of the measurement input. Affects absolute levels and transfer magnitude; not microphone frequency response or reference offset.")
                                 Accessible.name: qsTr("SPL calibration gain in dB")
@@ -499,7 +496,7 @@ Item {
                         to: 90
                         decimals: 1
                         units: " dB"
-                        onValueChanged: measurementProperties.dataObjectData.offset = value
+                        onValueModified: function(newValue: real) { measurementProperties.dataObjectData.offset = newValue; }
                         tooltiptext: qsTr("Level offset of the reference input. Changes the transfer ratio; does not calibrate microphone SPL or correct the microphone location.")
                         Accessible.name: qsTr("Reference channel offset in dB")
                     }
@@ -514,12 +511,6 @@ Item {
                 text: measurementProperties.dataObjectData.configurationError || gainSpinBox.inputError || referenceOffsetSpinBox.inputError
             }
         }
-    }
-
-    Connections {
-        target: measurementProperties.dataObjectData
-        function onGainChanged() { gainSpinBox.value = measurementProperties.dataObjectData.gain }
-        function onOffsetChanged() { referenceOffsetSpinBox.value = measurementProperties.dataObjectData.offset }
     }
 
     FileDialog {

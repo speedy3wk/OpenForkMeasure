@@ -478,8 +478,16 @@ void Measurement::updateFftPower()
     m_deconvLPFs.resize(timeDomainSize());
     m_deconvAvg.setSize(timeDomainSize());
     m_deconvAvg.reset();
+
+    // Reallocated filters start at the BesselLPF default frequency.
+    applyFilterFrequency();
 }
 void Measurement::updateFilterFrequency()
+{
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    applyFilterFrequency();
+}
+void Measurement::applyFilterFrequency()
 {
     auto setFrequency = [&m_filtersFrequency = m_filtersFrequency](Filter::BesselLPF<float> *f) {
         f->setFrequency(m_filtersFrequency);
@@ -561,7 +569,7 @@ bool Measurement::updateAudioFormatLocked()
         m_dataFT.prepare();
         m_levelMeters.setSampleRate(sampleRate());
         calculateDataLength();
-        updateFilterFrequency();
+        applyFilterFrequency();
         applyInputFilters();
         return changed;
     }

@@ -45,7 +45,7 @@ Item {
 
             SelectableSpinBox {
                 value: chartProperties.dataObject.xmin
-                onValueChanged: chartProperties.dataObject.xmin = value
+                onValueModified: chartProperties.dataObject.xmin = value
                 from: chartProperties.dataObject.xLowLimit
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
@@ -66,7 +66,7 @@ Item {
 
             SelectableSpinBox {
                 value: chartProperties.dataObject.xmax
-                onValueChanged: chartProperties.dataObject.xmax = value
+                onValueModified: chartProperties.dataObject.xmax = value
                 from: chartProperties.dataObject.xLowLimit
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
@@ -91,7 +91,7 @@ Item {
                 max: chartProperties.dataObject.yHighLimit
                 value: chartProperties.dataObject.ymin
                 tooltiptext: qsTr("y from")
-                onValueChanged: chartProperties.dataObject.ymin = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
                 units: chartProperties.dataObject.yLabel
@@ -103,22 +103,10 @@ Item {
                 max: chartProperties.dataObject.yHighLimit
                 value: chartProperties.dataObject.ymax
                 tooltiptext: qsTr("y to")
-                onValueChanged: chartProperties.dataObject.ymax = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
                 units: chartProperties.dataObject.yLabel
-            }
-            Connections {
-                target: chartProperties.dataObject
-                function onYminChanged() {
-                    yminFloatBox.value = chartProperties.dataObject.ymin;
-                }
-                function onYmaxChanged() {
-                    ymaxFloatBox.value = chartProperties.dataObject.ymax;
-                }
-                function onThresholdChanged() {
-                    threshold.value = chartProperties.dataObject.threshold;
-                }
             }
 
             Design.Button {
@@ -143,9 +131,8 @@ Item {
                     var ppo = chartProperties.dataObject.pointsPerOctave;
                     model.indexOf(ppo);
                 }
-                onCurrentIndexChanged: {
-                    var ppo = model[currentIndex];
-                    chartProperties.dataObject.pointsPerOctave = ppo;
+                onActivated: function(index: int) {
+                    chartProperties.dataObject.pointsPerOctave = model[index];
                 }
             }
 
@@ -160,7 +147,7 @@ Item {
                 currentIndex: chartProperties.dataObject.type
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("value type")
-                onCurrentIndexChanged: chartProperties.dataObject.type = currentIndex;
+                onActivated: function(index: int) { chartProperties.dataObject.type = index; }
             }
 
             Design.CheckBox {
@@ -176,13 +163,9 @@ Item {
                 id: colorPicker
 
                 Layout.margins: 5
+                color: chartProperties.dataObject.thresholdColor
 
-                onColorChanged: {
-                    chartProperties.dataObject.thresholdColor = color
-                }
-                Component.onCompleted: {
-                    colorPicker.color = chartProperties.dataObject.thresholdColor
-                }
+                onColorEdited: function(selectedColor: color) { chartProperties.dataObject.thresholdColor = selectedColor; }
             }
 
             FloatSpinBox {
@@ -195,7 +178,7 @@ Item {
                 step: 0.05
                 value: chartProperties.dataObject.threshold
                 tooltiptext: qsTr("coherence threshold")
-                onValueChanged: chartProperties.dataObject.threshold = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.threshold = newValue; }
             }
 
             ResponsiveFlow {

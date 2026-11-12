@@ -54,7 +54,7 @@ Item {
                 height: control.controlHeight
                 currentIndex: control.currentGenerator.type
                 model: GeneratorModel.types
-                onCurrentIndexChanged: control.currentGenerator.type = currentIndex
+                onActivated: function(index: int) { control.currentGenerator.type = index; }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("signal type")
@@ -92,7 +92,7 @@ Item {
                 from: 0
                 to: 192000
                 editable: true
-                onValueChanged: control.currentGenerator.frequency = value
+                onValueModified: control.currentGenerator.frequency = value
 
                 textFromValue: function(value, locale) {
                     return Number(value) + "Hz"
@@ -116,7 +116,7 @@ Item {
                 from: 0.5
                 to: 60
                 units: "sec"
-                onValueChanged: control.currentGenerator.duration = value
+                onValueModified: function(newValue: real) { control.currentGenerator.duration = newValue; }
                 tooltiptext: qsTr("duration")
             }
 
@@ -129,7 +129,7 @@ Item {
                 from: 20
                 to: sinSweepEnd.value-1
                 editable: true
-                onValueChanged: control.currentGenerator.startFrequency = value
+                onValueModified: control.currentGenerator.startFrequency = value
 
                 textFromValue: function(value, locale) {
                     return Number(value) + "Hz"
@@ -153,7 +153,7 @@ Item {
                 from: sinSweepStart.value+1
                 to: 20000
                 editable: true
-                onValueChanged: control.currentGenerator.endFrequency = value
+                onValueModified: control.currentGenerator.endFrequency = value
 
                 textFromValue: function(value, locale) {
                     return Number(value) + "Hz"
@@ -192,7 +192,7 @@ Item {
                 currentIndex: RemoteClient.generatorsList.indexOf(
                               RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data.host : "Local"
                             )
-                onCurrentValueChanged: RemoteClient.selectGenerator(currentValue)
+                onActivated: function(index: int) { RemoteClient.selectGenerator(valueAt(index)); }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Controlled generator")
@@ -221,8 +221,10 @@ Item {
                 width: Math.max(260, Math.min(420, control.width * 0.38))
                 height: control.controlHeight
                 currentIndex: model.indexOf(GeneratorModel.deviceId)
-                onCurrentIndexChanged: function () {
-                    deviceSelect.updateChannelNames();
+                onCurrentIndexChanged: deviceSelect.updateChannelNames(currentIndex)
+                onActivated: function(index: int) {
+                    GeneratorModel.deviceId = deviceModel.deviceId(index);
+                    deviceSelect.updateChannelNames(index);
                 }
 
                 ToolTip.visible: hovered
@@ -230,13 +232,19 @@ Item {
                 Connections {
                     target: deviceModel
                     function onModelReset() {
-                        deviceSelect.updateChannelNames();
+                        deviceSelect.bindDeviceIndex();
+                        deviceSelect.updateChannelNames(deviceSelect.currentIndex);
                     }
                 }
 
-                function updateChannelNames() {
-                    selectChannels.list = model.channelNames(currentIndex);
-                    GeneratorModel.deviceId = model.deviceId(currentIndex);
+                function bindDeviceIndex(): void {
+                    deviceSelect.currentIndex = Qt.binding(function(): int {
+                        return deviceModel.indexOf(GeneratorModel.deviceId);
+                    });
+                }
+
+                function updateChannelNames(index: int): void {
+                    selectChannels.list = deviceModel.channelNames(index);
                 }
             }
 

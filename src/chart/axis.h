@@ -95,6 +95,7 @@ public slots:
 signals:
     void minChanged(float);
     void maxChanged(float);
+    void limitsChanged();
     void unitChanged(QString);
     void helperValueChanged();
 

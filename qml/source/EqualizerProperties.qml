@@ -53,14 +53,14 @@ Item {
                     displayText: (equalizerProperties.dataObjectData.mode === MeasurementOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
-                    onCurrentIndexChanged: equalizerProperties.dataObjectData.mode = currentIndex;
+                    onActivated: function(index: int) { equalizerProperties.dataObjectData.mode = index; }
                     implicitWidth: equalizerProperties.elementWidth
                 }
 
                 DropDown {
                     model: [44100, 48000, 96000, 192000]
                     currentIndex: model.indexOf(equalizerProperties.dataObjectData.sampleRate)
-                    onCurrentValueChanged: equalizerProperties.dataObjectData.sampleRate = currentValue;
+                    onActivated: function(index: int) { equalizerProperties.dataObjectData.sampleRate = valueAt(index); }
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Sample rate")
@@ -69,7 +69,7 @@ Item {
 
                 SelectableSpinBox {
                     value: equalizerProperties.dataObjectData.size
-                    onValueChanged: equalizerProperties.dataObjectData.size = value
+                    onValueModified: equalizerProperties.dataObjectData.size = value
                     from: 1
                     to: 32
                     editable: true
@@ -80,14 +80,9 @@ Item {
 
                 ColorPicker {
                     Layout.margins: 0
+                    color: equalizerProperties.dataObjectData.color
 
-                    onColorChanged: {
-                        equalizerProperties.dataObjectData.color = color
-                    }
-
-                    Component.onCompleted: {
-                        color = equalizerProperties.dataObjectData.color
-                    }
+                    onColorEdited: function(selectedColor: color) { equalizerProperties.dataObjectData.color = selectedColor; }
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("series color")
                 }

@@ -157,6 +157,12 @@ findings. Keep it that way:
   properties.
 - Colors come from the semantic tokens in
   [`Theme.qml`](../qml/Design/Theme.qml); shared controls live in `Design`.
+- Editors bound to a model keep their binding: bind `value`/`currentIndex` to
+  the model and write back only from user signals
+  (`FloatSpinBox.onValueModified`, `ComboBox.onActivated`), never from
+  `on…Changed` or `Connections` that assign the bound property. Standalone
+  draft fields assign `value = newValue` in `onValueModified`. `ColorPicker`
+  instances bind `color` to the model and persist only `onColorEdited`.
 
 ### Typed QML when touching a file
 

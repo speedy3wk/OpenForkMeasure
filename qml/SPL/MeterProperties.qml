@@ -68,9 +68,7 @@ Item {
                 }
                 textRole: "title"
                 valueRole: "source"
-                onCurrentIndexChanged: {
-                    meterProperties.dataObject.meter.source = model.get(currentIndex);
-                }
+                onActivated: function(index: int) { meterProperties.dataObject.meter.source = model.get(index); }
             }
 
             DropDown {
@@ -80,7 +78,7 @@ Item {
                 model: meterProperties.dataObject.meter.availableTypes
                 currentIndex: model.indexOf(meterProperties.dataObject.meter.type)
 
-                onCurrentValueChanged: meterProperties.dataObject.meter.type = currentValue
+                onActivated: function(index: int) { meterProperties.dataObject.meter.type = valueAt(index); }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("RMS: time-weighted level (e.g. C + Fast = LCF). Peak: sample peak within the Fast/Slow window, not peak hold. Leq: rolling energy average over the selected duration. Leq Raster: energy average in the current clock-aligned half-hour, with forecast and budget indication.")
@@ -92,9 +90,7 @@ Item {
                 height: meterProperties.controlHeight
                 model: ["dBFs", "SPL"]
                 currentIndex: meterProperties.dataObject.meter.mode
-                onCurrentIndexChanged: {
-                    meterProperties.dataObject.meter.mode = currentIndex;
-                }
+                onActivated: function(index: int) { meterProperties.dataObject.meter.mode = index; }
                 visible: meterProperties.usesScale
 
                 ToolTip.visible: hovered
@@ -106,7 +102,7 @@ Item {
                 height: meterProperties.controlHeight
                 model: meterProperties.dataObject.meter.availableCurves
                 currentIndex: model.indexOf(meterProperties.dataObject.meter.curve)
-                onCurrentValueChanged: meterProperties.dataObject.meter.curve = currentValue
+                onActivated: function(index: int) { meterProperties.dataObject.meter.curve = valueAt(index); }
 
                 visible: meterProperties.usesWeighting
 
@@ -120,7 +116,11 @@ Item {
 
                 model: meterProperties.dataObject.meter.availableTimes
                 currentIndex: model.indexOf(meterProperties.dataObject.meter.time)
-                onCurrentValueChanged: currentValue ? meterProperties.dataObject.meter.time = currentValue : {}
+                onActivated: function(index: int) {
+                    const selectedTime = valueAt(index);
+                    if (selectedTime)
+                        meterProperties.dataObject.meter.time = selectedTime;
+                }
 
                 visible: meterProperties.usesTime
 
@@ -135,18 +135,11 @@ Item {
                 step: 1.0
                 value: meterProperties.dataObject.meter.threshold
                 tooltiptext: qsTr("warning threshold")
-                onValueChanged: meterProperties.dataObject.meter.threshold = value
+                onValueModified: function(newValue: real) { meterProperties.dataObject.meter.threshold = newValue; }
                 width: meterProperties.wideWidth
                 height: meterProperties.controlHeight
                 units: "dB"
                 visible: meterProperties.usesThreshold
-
-                Connections {
-                    target: meterProperties.dataObject.meter
-                    function onThresholdChanged() {
-                        threshold.value = meterProperties.dataObject.meter.threshold;
-                    }
-                }
             }
         }
 
@@ -161,9 +154,7 @@ Item {
                 height: meterProperties.controlHeight
                 model: [1, 2, 3]
                 currentIndex: meterProperties.dataObject.grid.model.rows - 1
-                onCurrentIndexChanged: {
-                    meterProperties.dataObject.grid.model.rows = currentIndex + 1;
-                }
+                onActivated: function(index: int) { meterProperties.dataObject.grid.model.rows = index + 1; }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("meter rows")
             }
@@ -174,9 +165,7 @@ Item {
                 height: meterProperties.controlHeight
                 model: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
                 currentIndex: meterProperties.dataObject.grid.model.columns - 1
-                onCurrentIndexChanged: {
-                    meterProperties.dataObject.grid.model.columns = currentIndex + 1;
-                }
+                onActivated: function(index: int) { meterProperties.dataObject.grid.model.columns = index + 1; }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("meter columns")

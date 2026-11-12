@@ -42,14 +42,9 @@ Item {
                 Layout.preferredWidth: 25
                 Layout.preferredHeight: 25
                 Layout.margins: 0
+                color: groupProperties.dataObjectData.color
 
-                onColorChanged: {
-                    groupProperties.dataObjectData.color = color
-                }
-
-                Component.onCompleted: {
-                    color = groupProperties.dataObjectData.color
-                }
+                onColorEdited: function(selectedColor: color) { groupProperties.dataObjectData.color = selectedColor; }
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("series color")
             }

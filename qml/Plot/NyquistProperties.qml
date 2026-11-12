@@ -49,7 +49,7 @@ Item {
                 max: chartProperties.dataObject.xHighLimit
                 value: chartProperties.dataObject.xmin
                 tooltiptext: qsTr("x from")
-                onValueChanged: chartProperties.dataObject.xmin = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.xmin = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
                 units: ""
@@ -61,7 +61,7 @@ Item {
                 max: chartProperties.dataObject.xHighLimit
                 value: chartProperties.dataObject.xmax
                 tooltiptext: qsTr("x to")
-                onValueChanged: chartProperties.dataObject.xmax = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.xmax = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
                 units: ""
@@ -73,7 +73,7 @@ Item {
                 max: chartProperties.dataObject.yHighLimit
                 value: chartProperties.dataObject.ymin
                 tooltiptext: qsTr("y from")
-                onValueChanged: chartProperties.dataObject.ymin = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
             }
@@ -84,26 +84,11 @@ Item {
                 max: chartProperties.dataObject.yHighLimit
                 value: chartProperties.dataObject.ymax
                 tooltiptext: qsTr("y to")
-                onValueChanged: chartProperties.dataObject.ymax = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
                 implicitWidth: 170
                 Layout.fillWidth: true
             }
 
-            Connections {
-                target: chartProperties.dataObject
-                function onXminChanged() {
-                    xminFloatBox.value = chartProperties.dataObject.xmin;
-                }
-                function onXmaxChanged() {
-                    xmaxFloatBox.value = chartProperties.dataObject.xmax;
-                }
-                function onYminChanged() {
-                    yminFloatBox.value = chartProperties.dataObject.ymin;
-                }
-                function onYmaxChanged() {
-                    ymaxFloatBox.value = chartProperties.dataObject.ymax;
-                }
-            }
 
             Design.Button {
                 implicitHeight: 44
@@ -127,10 +112,7 @@ Item {
                     var ppo = chartProperties.dataObject.pointsPerOctave;
                     model.indexOf(ppo);
                 }
-                onCurrentIndexChanged: {
-                    var ppo = model[currentIndex];
-                    chartProperties.dataObject.pointsPerOctave = ppo;
-                }
+                onActivated: function(index: int) { chartProperties.dataObject.pointsPerOctave = model[index]; }
             }
 
             Design.CheckBox {
@@ -152,7 +134,7 @@ Item {
                 step: 0.05
                 value: chartProperties.dataObject.coherenceThreshold
                 tooltiptext: qsTr("coherence threshold")
-                onValueChanged: chartProperties.dataObject.coherenceThreshold = value
+                onValueModified: function(newValue: real) { chartProperties.dataObject.coherenceThreshold = newValue; }
                 visible: coherence.checked
             }
 

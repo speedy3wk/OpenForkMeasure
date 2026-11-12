@@ -49,7 +49,7 @@ Item {
                     max: chartProperties.dataObject.xHighLimit
                     value: chartProperties.dataObject.xmin
                     tooltiptext: qsTr("x from")
-                    onValueChanged: chartProperties.dataObject.xmin = value
+                    onValueModified: function(newValue: real) { chartProperties.dataObject.xmin = newValue; }
                     implicitWidth: 170
                     Layout.fillWidth: true
                     units: chartProperties.dataObject.xLabel
@@ -61,7 +61,7 @@ Item {
                     max: chartProperties.dataObject.xHighLimit
                     value: chartProperties.dataObject.xmax
                     tooltiptext: qsTr("x to")
-                    onValueChanged: chartProperties.dataObject.xmax = value
+                    onValueModified: function(newValue: real) { chartProperties.dataObject.xmax = newValue; }
                     implicitWidth: 170
                     Layout.fillWidth: true
                     units: chartProperties.dataObject.xLabel
@@ -73,7 +73,7 @@ Item {
                     max: chartProperties.dataObject.yHighLimit
                     value: chartProperties.dataObject.ymin
                     tooltiptext: qsTr("y from")
-                    onValueChanged: chartProperties.dataObject.ymin = value
+                    onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
                     implicitWidth: 170
                     Layout.fillWidth: true
                     units: chartProperties.dataObject.yLabel
@@ -86,41 +86,11 @@ Item {
                     max: chartProperties.dataObject.yHighLimit
                     value: chartProperties.dataObject.ymax
                     tooltiptext: qsTr("y to")
-                    onValueChanged: chartProperties.dataObject.ymax = value
+                    onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
                     implicitWidth: 170
                     Layout.fillWidth: true
                     units: chartProperties.dataObject.yLabel
                     step: 1
-                }
-
-                Connections {
-                    target: chartProperties.dataObject
-                    function onXminChanged() {
-                        xminFloatBox.value = chartProperties.dataObject.xmin;
-                    }
-                    function onXmaxChanged() {
-                        xmaxFloatBox.value = chartProperties.dataObject.xmax;
-                    }
-                    function onYminChanged() {
-                        yminFloatBox.min = chartProperties.dataObject.yLowLimit;
-                        yminFloatBox.max = chartProperties.dataObject.yHighLimit;
-                        ymaxFloatBox.min = chartProperties.dataObject.yLowLimit;
-                        ymaxFloatBox.max = chartProperties.dataObject.yHighLimit;
-                        yminFloatBox.value = chartProperties.dataObject.ymin;
-                    }
-                    function onYmaxChanged() {
-                        yminFloatBox.min = chartProperties.dataObject.yLowLimit;
-                        yminFloatBox.max = chartProperties.dataObject.yHighLimit;
-                        ymaxFloatBox.min = chartProperties.dataObject.yLowLimit;
-                        ymaxFloatBox.max = chartProperties.dataObject.yHighLimit;
-                        ymaxFloatBox.value = chartProperties.dataObject.ymax;
-                    }
-                    function onModeChanged() {
-                        yminFloatBox.value += 0.1;
-                        yminFloatBox.value -= 0.1;
-                        ymaxFloatBox.value += 0.1;
-                        ymaxFloatBox.value -= 0.1;
-                    }
                 }
 
                 Design.CheckBox {
@@ -151,9 +121,7 @@ Item {
                     model: ["dB", "Linear", "Impedance"]
 
                     currentIndex: chartProperties.dataObject.mode
-                    onCurrentIndexChanged: {
-                        chartProperties.dataObject.mode = currentIndex;
-                    }
+                    onActivated: function(index: int) { chartProperties.dataObject.mode = index; }
                     implicitWidth: 140
                 }
 
@@ -170,10 +138,7 @@ Item {
                         var ppo = chartProperties.dataObject.pointsPerOctave;
                         model.indexOf(ppo);
                     }
-                    onCurrentIndexChanged: {
-                        var ppo = model[currentIndex];
-                        chartProperties.dataObject.pointsPerOctave = ppo;
-                    }
+                    onActivated: function(index: int) { chartProperties.dataObject.pointsPerOctave = model[index]; }
                 }
 
                 Design.CheckBox {
@@ -194,7 +159,7 @@ Item {
                     step: 0.05
                     value: chartProperties.dataObject.coherenceThreshold
                     tooltiptext: qsTr("coherence threshold")
-                    onValueChanged: chartProperties.dataObject.coherenceThreshold = value
+                    onValueModified: function(newValue: real) { chartProperties.dataObject.coherenceThreshold = newValue; }
                     visible: coherence.checked
                 }
 
@@ -204,7 +169,7 @@ Item {
                     step: 1.0
                     value: chartProperties.dataObject.sensor
                     tooltiptext: qsTr("Senosr resistance")
-                    onValueChanged: chartProperties.dataObject.sensor = value
+                    onValueModified: function(newValue: real) { chartProperties.dataObject.sensor = newValue; }
                     implicitWidth: 200
                     visible: mode.currentText == "Impedance"
                     units: "Ohm"

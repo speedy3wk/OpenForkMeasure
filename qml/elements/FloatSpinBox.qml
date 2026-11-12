@@ -39,58 +39,53 @@ Item {
 
     property string units: ""
     property string inputError: ""
-    property bool updatingDisplay: false
+
+    // Emitted only for user edits. `value` is never assigned internally, so a caller's
+    // binding to its model stays intact; bound callers write newValue to the model,
+    // standalone editors assign it to `value`.
+    signal valueModified(real newValue)
 
     onValueChanged: {
         inputError = "";
-        updatingDisplay = true;
         spinbox.updateValue();
-        updatingDisplay = false;
     }
 
     onUnitsChanged: {
-        //force update
-        var v = value;
-        value ++;
-        value = v;
+        // textFromValue depends on units but SpinBox only refreshes its text on value changes.
+        const current = spinbox.value;
+        spinbox.value = current === spinbox.to ? current - 1 : current + 1;
+        spinbox.value = current;
     }
 
     SelectableSpinBox {
         id: spinbox
-        property bool completed: false
         implicitWidth: floatspinbox.implicitWidth
         anchors.fill: parent
         font.pixelSize: floatspinbox.fontSize
         bottomPadding: floatspinbox.bottomPadding
 
-        /*
-        value changes before a component is completed while applying limits (from and to)
-        so we have to stop this event until the component is completed
-        */
+        // from/to are applied after value during creation and may clamp the display.
         Component.onCompleted: function() {
-            completed = true;
-            floatspinbox.updatingDisplay = true;
             updateValue();
-            floatspinbox.updatingDisplay = false;
 
             if (!floatspinbox.background) {
                 spinbox.background = null
             }
         }
 
-        function updateValue() {
-            var newValue = Math.round(floatspinbox.value * floatspinbox.valueScale * Math.pow(10, floatspinbox.decimals));
-            if (spinbox.value != newValue) {
+        function updateValue(): void {
+            const newValue = Math.round(floatspinbox.value * floatspinbox.valueScale * Math.pow(10, floatspinbox.decimals));
+            if (spinbox.value !== newValue) {
                 spinbox.value = newValue;
             }
         }
 
-        onValueChanged: function() {
-            if (completed && !floatspinbox.updatingDisplay) {
-                floatspinbox.value = value / (floatspinbox.valueScale * Math.pow(10, floatspinbox.decimals))
-            }
+        onValueModified: {
+            floatspinbox.inputError = "";
+            floatspinbox.valueModified(value / (floatspinbox.valueScale * Math.pow(10, floatspinbox.decimals)));
+            // Show the model's value if it rejected or clamped the edit.
+            updateValue();
         }
-        onValueModified: floatspinbox.inputError = ""
         from:       Math.round(floatspinbox.min * floatspinbox.valueScale * Math.pow(10, floatspinbox.decimals))
         to:         Math.round(floatspinbox.max * floatspinbox.valueScale * Math.pow(10, floatspinbox.decimals))
         stepSize:   Math.round(floatspinbox.step * Math.pow(10, floatspinbox.decimals))

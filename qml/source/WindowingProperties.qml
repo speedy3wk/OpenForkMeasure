@@ -49,7 +49,7 @@ Item {
                     currentIndex: windowingProperties.dataObjectData.domain
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Take data from")
-                    onCurrentIndexChanged: windowingProperties.dataObjectData.domain = currentIndex;
+                    onActivated: function(index: int) { windowingProperties.dataObjectData.domain = index; }
                     implicitWidth: windowingProperties.elementWidth
                 }
 
@@ -59,22 +59,11 @@ Item {
                     to: 10000
                     units: "ms"
                     value: windowingProperties.dataObjectData.wide
-                    property bool completed: false
-                    onValueChanged: {if (completed) { windowingProperties.dataObjectData.wide = value; } }
+                    onValueModified: function(newValue: real) { windowingProperties.dataObjectData.wide = newValue; }
                     tooltiptext: qsTr("Wide of Tukey window, ms")
                     Layout.alignment: Qt.AlignVCenter
                     implicitWidth: windowingProperties.elementWidth
                     visible: windowingProperties.dataObjectData.domain === 0
-                    Connections {
-                        target: windowingProperties.dataObjectData
-                        function onWideChanged() {
-                            wideSpinBox.value = windowingProperties.dataObjectData.wide;
-                        }
-                    }
-                    Component.onCompleted: {
-                        completed = true;
-                        wideSpinBox.value = windowingProperties.dataObjectData.wide;
-                    }
                 }
 
                 FloatSpinBox {
@@ -83,7 +72,7 @@ Item {
                     to: 2000
                     units: "ms"
                     value: windowingProperties.dataObjectData.offset
-                    onValueChanged: windowingProperties.dataObjectData.offset = value
+                    onValueModified: function(newValue: real) { windowingProperties.dataObjectData.offset = newValue; }
                     tooltiptext: qsTr("offset zero point, ms")
                     Layout.alignment: Qt.AlignVCenter
                     implicitWidth: windowingProperties.elementWidth
@@ -97,7 +86,7 @@ Item {
                     decimals: 1
                     step: 1
                     units: "Hz"
-                    onValueChanged: windowingProperties.dataObjectData.minFrequency = value
+                    onValueModified: function(newValue: real) { windowingProperties.dataObjectData.minFrequency = newValue; }
 
                     tooltiptext: qsTr("min frequency")
                     implicitWidth: windowingProperties.elementWidth
@@ -112,7 +101,7 @@ Item {
                     decimals: 1
                     step: 1
                     units: "Hz"
-                    onValueChanged: windowingProperties.dataObjectData.maxFrequency = value
+                    onValueModified: function(newValue: real) { windowingProperties.dataObjectData.maxFrequency = newValue; }
 
                     tooltiptext: qsTr("max frequency")
                     implicitWidth: windowingProperties.elementWidth
@@ -128,13 +117,9 @@ Item {
                     id: colorPicker
 
                     Layout.margins: 5
+                    color: windowingProperties.dataObjectData.color
 
-                    onColorChanged: {
-                        windowingProperties.dataObjectData.color = color
-                    }
-                    Component.onCompleted: {
-                        colorPicker.color = windowingProperties.dataObjectData.color
-                    }
+                    onColorEdited: function(selectedColor: color) { windowingProperties.dataObjectData.color = selectedColor; }
                 }
 
                 NameField {
@@ -161,9 +146,7 @@ Item {
                     textRole: "title"
                     valueRole: "source"
                     implicitWidth: windowingProperties.elementWidth
-                    onCurrentIndexChanged: {
-                        windowingProperties.dataObjectData.source = model.getShared(currentIndex);
-                    }
+                    onActivated: function(index: int) { windowingProperties.dataObjectData.source = model.getShared(index); }
                 }
 
                 DropDown {
@@ -197,7 +180,7 @@ Item {
                     }
 
                     currentIndex: windowingProperties.dataObjectData.mode
-                    onCurrentIndexChanged: windowingProperties.dataObjectData.mode = currentIndex;
+                    onActivated: function(index: int) { windowingProperties.dataObjectData.mode = index; }
                     implicitWidth: windowingProperties.elementWidth
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
@@ -207,7 +190,7 @@ Item {
                     id: windowSelect
                     model: windowingProperties.dataObjectData.windows
                     currentIndex: windowingProperties.dataObjectData.window
-                    onCurrentIndexChanged: windowingProperties.dataObjectData.window = currentIndex
+                    onActivated: function(index: int) { windowingProperties.dataObjectData.window = index; }
                     visible: windowingProperties.dataObjectData.domain === 0
                     implicitWidth: windowingProperties.elementWidth
                     ToolTip.visible: hovered
