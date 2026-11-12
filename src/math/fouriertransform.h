@@ -22,6 +22,8 @@
 #include "windowfunction.h"
 #include "container/array.h"
 
+#include <vector>
+
 #if defined(Q_PROCESSOR_X86_64)
 #include "ssemath.h"
 #endif
@@ -132,9 +134,12 @@ private:
     struct LogBasisVector {
         unsigned int N;
         float frequency;
-        std::vector<v4sf> w;
+        std::vector<Complex> w;
     };
     Container::array<LogBasisVector> m_logBasis;
+    std::vector<unsigned int> m_logStart;
+    //! unwrapped input for the log transform: interleaved (B, A) pairs
+    std::vector<float> m_logInput;
 
     //! containers for fast transform
     Container::array<Complex> m_fastA, m_fastB, m_wlen;

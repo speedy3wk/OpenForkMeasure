@@ -1431,6 +1431,30 @@ The earlier unoptimized CMake prototype had no `CMAKE_BUILD_TYPE`; single-config
 
 These figures are regression baselines, not universal performance guarantees. Compare like-for-like build types and hardware when investigating rendering changes.
 
+## Log transform benchmark
+
+`tst_fouriertransform` compares the log (LTW) transform bit-for-bit with a
+literal copy of the original per-bin accumulation for Hann/Blackman-Harris,
+Sqrt/Lin norm, right/center alignment, window denominators 1/10/25 and
+circular-buffer wrap positions. Its `logBenchmark` case times one `log()` call:
+
+```sh
+./build/tests/tst_fouriertransform logBenchmark -minimumtotal 2000
+```
+
+The kernel unwraps the needed input once per call and runs four bins per pass
+so their independent add chains overlap; every bin keeps its ascending sample
+order and separate SIMD multiply/add, so results stay bit-identical. Apple
+M-series, RelWithDebInfo, 48 kHz, 264 bins:
+
+| Window | Before | After |
+| --- | ---: | ---: |
+| 1:1 (right/center) | 4.25 ms | 1.2 ms |
+| 1:10 | 0.42 ms | 0.11 ms |
+| 1:25 | 0.17 ms | 0.045 ms |
+
+The coefficient table stores one complex value per sample (about 24 MB for 1:1).
+
 ## Bounded recording assessment profiles
 
 `soundlevel::Assessment::profileCatalog()` supplies six workspace profiles:

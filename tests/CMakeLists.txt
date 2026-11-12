@@ -43,6 +43,15 @@ target_link_libraries(tst_math PRIVATE
     Qt6::Test
 )
 
+add_executable(tst_fouriertransform
+    tst_fouriertransform.cpp
+    ../src/math/fouriertransform.cpp
+    ../src/math/windowfunction.cpp
+    ../src/math/complex.cpp
+)
+target_include_directories(tst_fouriertransform PRIVATE ../src)
+target_link_libraries(tst_fouriertransform PRIVATE Qt6::Core Qt6::Test)
+
 add_executable(tst_energyaccumulator
     tst_energyaccumulator.cpp
     ../src/measurement/dsp/energyaccumulator.cpp
@@ -322,7 +331,7 @@ add_test(NAME shortcutregistry COMMAND tst_shortcutregistry)
 set_tests_properties(shortcutregistry PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 set(OPENFORKMEASURE_TEST_TARGETS
-    tst_assessment tst_math tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
+    tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
     tst_meterplot tst_remote tst_shortcutregistry
@@ -355,6 +364,7 @@ if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleCla
 endif()
 
 add_test(NAME math COMMAND tst_math)
+add_test(NAME fouriertransform COMMAND tst_fouriertransform)
 add_test(NAME energyaccumulator COMMAND tst_energyaccumulator)
 add_test(NAME zleveldetector COMMAND tst_zleveldetector)
 add_test(NAME fieldcheckaccumulator COMMAND tst_fieldcheckaccumulator)

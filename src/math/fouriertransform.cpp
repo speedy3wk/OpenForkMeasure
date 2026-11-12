@@ -17,6 +17,7 @@
  */
 #include "fouriertransform.h"
 #include <QtMath>
+#include <algorithm>
 #ifndef USE_SSE2
 #define USE_SSE2
 #endif
@@ -423,14 +424,29 @@ void FourierTransform::ufast()
     fast(false, true);
 }
 
+namespace {
+
+// Lanes (3..0): A·imag, A·real, B·imag, B·real. Separate SIMD mul/add keep the original rounding;
+// a scalar a*b+c could be contracted to FMA and change the result bits.
+inline v4sf logTerm(const float *input, const Complex &w)
+{
+    const v4sf t = _mm_set_ps(input[1], input[1], input[0], input[0]);
+    const v4sf c = _mm_set_ps(w.imag, w.real, w.imag, w.real);
+    return _mm_mul_ps(t, c);
+}
+
+}
+
 GNU_ALIGN void FourierTransform::log()
 {
-    v4sf data, t, m;
-    float stored[4];
-    for (unsigned int i = 0; i < m_logBasis.size(); ++i) {
+    const auto bins = static_cast<unsigned int>(m_logBasis.size());
+    if (bins == 0)
+        return;
 
-        data = _mm_set1_ps(0.f);
-
+    // Offset of each window's first sample, counted from m_pointer, as in the circular read.
+    m_logStart.resize(bins);
+    unsigned int first = m_size, last = 0;
+    for (unsigned int i = 0; i < bins; ++i) {
         int pointer = static_cast<int>(m_pointer);
         switch (m_align) {
         case Center:
@@ -441,24 +457,64 @@ GNU_ALIGN void FourierTransform::log()
             pointer -= m_logBasis[i].N;
             break;
         }
-
         while (pointer < 0) {
             pointer += m_size;
         }
+        const unsigned int start = (static_cast<unsigned int>(pointer) + m_size - m_pointer) % m_size;
+        m_logStart[i] = start;
+        first = std::min(first, start);
+        last = std::max(last, start + m_logBasis[i].N);
+    }
 
-        for (unsigned int j = 0; j < m_logBasis[i].N; ++j, ++pointer) {
-            if (pointer >= static_cast<int>(m_size)) pointer -= m_size;
-            //_fastA[i] +=  w * inA[j];
-            //_fastB[i] +=  w * inB[j];
-            t    = _mm_set_ps(m_inA[pointer], m_inA[pointer], m_inB[pointer], m_inB[pointer]);
-            m    = _mm_mul_ps(t, m_logBasis[i].w[j]);
-            data = _mm_add_ps(data, m);
+    // Unwrap the needed samples into interleaved (B, A) pairs, so the kernel has no wrap branch.
+    if (m_logInput.size() < 2 * static_cast<std::size_t>(last))
+        m_logInput.resize(2 * static_cast<std::size_t>(last));
+    unsigned int source = (m_pointer + first) % m_size;
+    for (unsigned int k = first; k < last; ++k) {
+        m_logInput[2 * k]     = m_inB[source];
+        m_logInput[2 * k + 1] = m_inA[source];
+        if (++source == m_size)
+            source = 0;
+    }
+
+    // Several bins share one pass to overlap their independent add chains;
+    // each bin still accumulates its samples in ascending order.
+    constexpr unsigned int group = 4;
+    v4sf data[group];
+    const float *input[group];
+    const Complex *basis[group];
+    unsigned int length[group];
+    float stored[4];
+    for (unsigned int i = 0; i < bins; i += group) {
+        const unsigned int count = std::min(group, bins - i);
+        unsigned int common = m_logBasis[i].N;
+        for (unsigned int g = 0; g < count; ++g) {
+            data[g]   = _mm_set1_ps(0.f);
+            input[g]  = m_logInput.data() + 2 * static_cast<std::size_t>(m_logStart[i + g]);
+            basis[g]  = m_logBasis[i + g].w.data();
+            length[g] = m_logBasis[i + g].N;
+            common    = std::min(common, length[g]);
         }
-        _mm_store_ps(stored, data);
-        m_fastA[i].real = std::move(stored[3]);
-        m_fastA[i].imag = std::move(stored[2]);
-        m_fastB[i].real = std::move(stored[1]);
-        m_fastB[i].imag = std::move(stored[0]);
+
+        unsigned int j = 0;
+        if (count == group) {
+            for (; j < common; ++j) {
+                data[0] = _mm_add_ps(data[0], logTerm(input[0] + 2 * j, basis[0][j]));
+                data[1] = _mm_add_ps(data[1], logTerm(input[1] + 2 * j, basis[1][j]));
+                data[2] = _mm_add_ps(data[2], logTerm(input[2] + 2 * j, basis[2][j]));
+                data[3] = _mm_add_ps(data[3], logTerm(input[3] + 2 * j, basis[3][j]));
+            }
+        }
+        for (unsigned int g = 0; g < count; ++g) {
+            for (unsigned int k = j; k < length[g]; ++k) {
+                data[g] = _mm_add_ps(data[g], logTerm(input[g] + 2 * k, basis[g][k]));
+            }
+            _mm_store_ps(stored, data[g]);
+            m_fastA[i + g].real = stored[3];
+            m_fastA[i + g].imag = stored[2];
+            m_fastB[i + g].real = stored[1];
+            m_fastB[i + g].imag = stored[0];
+        }
     }
 }
 GNU_ALIGN void FourierTransform::prepareLog()
@@ -482,7 +538,7 @@ GNU_ALIGN void FourierTransform::prepareLog()
 
         m_logBasis[i].N = N / m_logWindowDenominator;
         m_logBasis[i].frequency = frequency;
-        m_logBasis[i].w.resize(N);
+        m_logBasis[i].w.resize(m_logBasis[i].N);
         float gain(0);
         for (unsigned int j = 0; j < m_logBasis[i].N; ++j) {
             gain += m_window.pointGain(j, m_logBasis[i].N) / m_logBasis[i].N;
@@ -492,7 +548,7 @@ GNU_ALIGN void FourierTransform::prepareLog()
         for (unsigned int j = 0; j < m_logBasis[i].N; ++j, ++phase) {
             w.polar(-2.f  * M_PI * phase * frequency);
             w *= m_window.pointGain(j, m_logBasis[i].N) / (norm * gain);
-            m_logBasis[i].w[j] = _mm_set_ps(w.imag, w.real, w.imag, w.real);
+            m_logBasis[i].w[j] = w;
         }
     }
 }

@@ -3192,6 +3192,10 @@ private slots:
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                 range->mapToScene(QPointF(range->width() / 2, range->height() / 2)).toPoint());
             QTRY_VERIFY(yMin->isVisible() && yMax->isVisible());
+            // Click only after the reshown fields have been laid out in a rendered frame.
+            QSignalSpy shownFrames(&window, &QQuickWindow::frameSwapped);
+            window.update();
+            QTRY_VERIFY(!shownFrames.isEmpty());
             auto *maxInput = yMax->property("contentItem").value<QQuickItem *>();
             QVERIFY(maxInput);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,

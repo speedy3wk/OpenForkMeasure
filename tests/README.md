@@ -1,7 +1,7 @@
 # Tests
 
 The suite covers DSP, measurement, recording, remote and UI behavior with
-synthetic data. `ctest` runs 23 suites; build `OpenForkMeasureTests` first.
+synthetic data. `ctest` runs 24 suites; build `OpenForkMeasureTests` first.
 
 Covered behavior:
 
@@ -10,6 +10,9 @@ Covered behavior:
   eviction; transfer magnitude and phase recover after a silent reference
   without resetting the average
 - Z-weighting pass-through
+- Log (LTW) transform bit-identical to the original accumulation across
+  windows, norms, alignments, denominators and buffer wrap; `logBenchmark`
+  times one transform
 - A- and C-weighting response points at 48 kHz
 - RMS, peak, and rolling-window metering
 - Weighting and meter name mappings
