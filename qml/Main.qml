@@ -75,7 +75,7 @@ ApplicationWindow {
         applicationWindow.onYChanged.connect(function() {ApplicationSettings.setValue("mainwindow/y", y)});
 
         Qt.callLater(function() {
-            righttab.SplitView.preferredWidth = ApplicationSettings.value("layout/sidebar/width", 280);
+            righttab.SplitView.preferredWidth = ApplicationSettings.value("layout/sidebar/width", righttab.defaultWidth);
             bottomtab.SplitView.preferredHeight = ApplicationSettings.value("layout/properties/height", 180);
             layoutPersistenceReady = true;
         });
@@ -307,14 +307,15 @@ ApplicationWindow {
 
         SideBar {
             id: righttab
+            objectName: "analysisSidebar"
             propertiesBar: bottomtab
             analysisCharts: charts
             navigationMenu: sideMenu
             aboutPopup: aboutpopup
             confirmDialog: dialog
             analysisActive: !applicationWindow.measurementMode
-            SplitView.minimumWidth: 240
-            SplitView.preferredWidth: 280
+            SplitView.minimumWidth: 200
+            SplitView.preferredWidth: defaultWidth
             SplitView.maximumWidth: Math.min(440, applicationWindow.width * 0.45)
             onWidthChanged: if (layoutPersistenceReady) sidebarSaveTimer.restart()
         }

@@ -110,7 +110,11 @@ Item {
         }
     }
 
+    // Default width keeps the generator controls on one row.
+    readonly property int defaultWidth: Math.ceil(generator.singleRowWidth + 2 * sidebarContent.anchors.margins)
+
     ColumnLayout {
+        id: sidebarContent
         anchors.fill: parent
         anchors.margins: 8
         spacing: 6
@@ -199,10 +203,16 @@ Item {
             }
         }
 
+        Design.Divider {}
+
         Generator {
+            id: generator
+            objectName: "analysisGenerator"
             propertiesBar: sidebar.propertiesBar
             analysisActive: sidebar.analysisActive
         }
+
+        Design.Divider {}
 
         TargetTrace {
             propertiesBar: sidebar.propertiesBar

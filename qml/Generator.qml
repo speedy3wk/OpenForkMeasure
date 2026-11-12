@@ -32,19 +32,42 @@ Item {
     property var currentGenerator : (RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data : GeneratorModel)
 
 
-    height: remoteControlled ? 40 : 57
-    width: parent.width
+    readonly property real singleRowWidth: generatorSwitch.implicitWidth + label.implicitWidth +
+                                           gainSpinBox.Layout.preferredWidth + 2 * generatorRow.columnSpacing
+    readonly property bool compact: width < singleRowWidth
+
+    Layout.fillWidth: true
+    implicitHeight: content.implicitHeight
+
+    Menu.ActionShortcut {
+        actionId: "analysis.toggleGenerator"
+        enabled: generator.analysisActive
+        onActivated: {
+            if (!generator.remoteControlled && GeneratorModel.autoShot.busy)
+                GeneratorModel.autoShot.stop();
+            else
+                generator.currentGenerator.enabled = !generator.currentGenerator.enabled;
+        }
+    }
 
     ColumnLayout {
+        id: content
         anchors.fill: parent
-        anchors.rightMargin: 10
+        spacing: 0
 
-        RowLayout {
-            spacing: 0
-            Layout.preferredHeight: 40
+        // The level field wraps below the switch when the sidebar is too narrow for one row.
+        GridLayout {
+            id: generatorRow
+            objectName: "generatorRow"
+            columns: generator.compact ? 2 : 3
+            columnSpacing: 6
+            rowSpacing: 0
+            Layout.fillWidth: true
 
             Design.Switch {
-                Layout.alignment: Qt.AlignCenter
+                id: generatorSwitch
+                Layout.alignment: Qt.AlignVCenter
+                Layout.preferredHeight: 44
 
                 checked: generator.currentGenerator.enabled || (!generator.remoteControlled && GeneratorModel.autoShot.busy)
                 onClicked: {
@@ -59,7 +82,9 @@ Item {
 
             Design.Label {
                 id: label
-                Layout.alignment: Qt.AlignCenter
+                Layout.alignment: Qt.AlignVCenter
+                Layout.fillWidth: true
+                elide: Text.ElideRight
                 text:  qsTr("Generator")
 
                 PropertiesOpener {
@@ -71,45 +96,26 @@ Item {
                 }
             }
 
-            Rectangle {
-                Layout.preferredWidth: 15
-                Layout.preferredHeight: label.implicitHeight
-                color: "transparent"
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignCenter
-            }
-
-            FloatSpinBox {
+            SelectableSpinBox {
                 id: gainSpinBox
+                objectName: "sidebarGeneratorGain"
+                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                Layout.columnSpan: generator.compact ? 2 : 1
+                Layout.bottomMargin: generator.compact ? 6 : 0
+                Layout.preferredWidth: 100
+                Layout.preferredHeight: 34
                 value: generator.currentGenerator.gain
-                onValueModified: function(newValue: real) { generator.currentGenerator.gain = newValue; }
-                Layout.alignment: Qt.AlignCenter
-
-                decimals: 0
-                from: -90
-                step: 1
+                from: -140
                 to: 0
-                units: "dB"
-                Accessible.name: qsTr("Generator level")
-
                 editable: true
-                indicators: false
-                background: false
-
-                Layout.preferredWidth: 45
-                bottomPadding: 8
-                fontSize: label.font.pixelSize
-            }
-
-            Menu.ActionShortcut {
-                actionId: "analysis.toggleGenerator"
-                enabled: generator.analysisActive
-                onActivated: {
-                    if (!generator.remoteControlled && GeneratorModel.autoShot.busy)
-                        GeneratorModel.autoShot.stop();
-                    else
-                        generator.currentGenerator.enabled = !generator.currentGenerator.enabled;
+                onValueModified: generator.currentGenerator.gain = gainSpinBox.value
+                textFromValue: function(value: int, locale: var): string {
+                    return Number(value) + "dB";
                 }
+                valueFromText: function(text: string, locale: var): int {
+                    return parseInt(text);
+                }
+                Accessible.name: qsTr("Generator level")
             }
         }
 

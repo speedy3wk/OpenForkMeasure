@@ -16,6 +16,7 @@
 #include <QTemporaryDir>
 #include <QQmlComponent>
 #include <QQmlContext>
+#include <QQmlProperty>
 #include <QQmlEngine>
 #include <QQmlApplicationEngine>
 #include <QJSValue>
@@ -4548,6 +4549,26 @@ private slots:
                     .value<Chart::MeterPlot *>();
         QVERIFY(meter);
         QCOMPARE(meter->type(), Chart::MeterPlot::Time);
+
+        auto *analysisSidebar = window->findChild<QQuickItem *>("analysisSidebar");
+        auto *generatorRow = window->findChild<QQuickItem *>("analysisGenerator");
+        auto *generatorGain = window->findChild<QQuickItem *>("sidebarGeneratorGain");
+        QVERIFY(analysisSidebar && generatorRow && generatorGain);
+        QTRY_COMPARE(analysisSidebar->width(), analysisSidebar->property("defaultWidth").toReal());
+        QVERIFY(!generatorRow->property("compact").toBool());
+        QVERIFY(generatorGain->mapToItem(generatorRow, QPointF()).y() < generatorRow->height() / 2);
+        QVERIFY(generatorGain->mapToItem(analysisSidebar, QPointF(generatorGain->width(), 0)).x() <= analysisSidebar->width());
+        QQmlProperty sidebarWidth(analysisSidebar, "SplitView.preferredWidth", qmlContext(analysisSidebar));
+        QQmlProperty sidebarMinimum(analysisSidebar, "SplitView.minimumWidth", qmlContext(analysisSidebar));
+        QVERIFY(sidebarWidth.isValid() && sidebarMinimum.isValid());
+        const auto defaultSidebarWidth = sidebarWidth.read();
+        QVERIFY(sidebarWidth.write(sidebarMinimum.read()));
+        QTRY_COMPARE(analysisSidebar->width(), sidebarMinimum.read().toReal());
+        QTRY_VERIFY(generatorRow->property("compact").toBool());
+        QTRY_VERIFY(generatorGain->mapToItem(generatorRow, QPointF()).y() >= 40);
+        QVERIFY(generatorGain->mapToItem(analysisSidebar, QPointF(generatorGain->width(), 0)).x() <= analysisSidebar->width());
+        QVERIFY(sidebarWidth.write(defaultSidebarWidth));
+        QTRY_VERIFY(!generatorRow->property("compact").toBool());
 
         auto *traceList = window->findChild<QQuickItem *>("analysisTraceList");
         auto *selectionToggle = window->findChild<QQuickItem *>("analysisTraceSelectionToggle");

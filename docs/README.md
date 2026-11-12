@@ -184,6 +184,10 @@ the canvas scrolls if the layout needs more space. By default Ctrl+1/2/3
 (⌘ on macOS) select a quick one-, two- or three-chart layout, and Ctrl+4
 redistributes split sizes.
 
+The Analysis sidebar opens wide enough to keep the generator switch and level
+on one row; when narrowed toward its 200 px minimum, the level moves below the
+switch.
+
 The sidebar view selector and **⋯** menu save, update, rename and delete
 analysis view presets. A preset contains only the layout, chart settings and
 trace selections, including numeric meter configuration. It does not change
