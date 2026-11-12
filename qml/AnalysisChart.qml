@@ -79,6 +79,32 @@ Item {
         function onSelectedChanged() { panel.saveSelection(); }
     }
 
+    DropArea {
+        id: traceDrop
+        objectName: "analysisChartTraceDrop-" + panel.chartId
+        anchors.fill: parent
+        z: 4
+        enabled: view.type !== "Numeric"
+        onEntered: function(event) {
+            if (!(event.source as Elements.TraceDragProxy))
+                event.accepted = false;
+        }
+        onDropped: function(event) {
+            const drag = event.source as Elements.TraceDragProxy;
+            if (!drag || !panel.variableChart.showSource(drag.source))
+                event.accepted = false;
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: traceDrop.containsDrag
+        z: 5
+        color: "transparent"
+        border.color: Design.Theme.accent
+        border.width: 2
+    }
+
     Rectangle {
         anchors.fill: parent
         visible: panel.workspace && panel.workspace.dropTarget === panel.chartId

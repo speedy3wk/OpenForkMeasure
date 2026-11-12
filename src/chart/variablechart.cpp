@@ -31,6 +31,7 @@
 #include "levelplot.h"
 #include "src/sourcelist.h"
 #include "source/group.h"
+#include "remote/items/groupitem.h"
 
 #include <cmath>
 
@@ -253,6 +254,46 @@ bool VariableChart::setSelectedSourceIds(const QStringList &ids)
         }
         selected.append(id);
     }
+    m_plot->setSelected(selected);
+    return true;
+}
+
+namespace {
+void appendTraceIds(const SourceList *list, QList<QUuid> &ids);
+
+void appendTraceIds(const Shared::Source &source, QList<QUuid> &ids)
+{
+    if (auto group = std::dynamic_pointer_cast<Source::Group>(source))
+        appendTraceIds(group->sourceList(), ids);
+    else if (auto remoteGroup = std::dynamic_pointer_cast<remote::GroupItem>(source))
+        appendTraceIds(remoteGroup->sourceList(), ids);
+    else if (source && !ids.contains(source.uuid()))
+        ids.append(source.uuid());
+}
+
+void appendTraceIds(const SourceList *list, QList<QUuid> &ids)
+{
+    for (const auto &item : list->items())
+        appendTraceIds(item, ids);
+}
+}
+
+bool VariableChart::showSource(const Shared::Source &source)
+{
+    if (!m_plot || !source)
+        return false;
+    QList<QUuid> ids;
+    appendTraceIds(source, ids);
+    if (ids.isEmpty())
+        return false;
+    if (m_selected == Spectrogram) {
+        m_plot->setSelected({ids.first()});
+        return true;
+    }
+    auto selected = m_plot->selected();
+    for (const auto &id : ids)
+        if (!selected.contains(id))
+            selected.append(id);
     m_plot->setSelected(selected);
     return true;
 }

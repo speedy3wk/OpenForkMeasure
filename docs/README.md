@@ -207,7 +207,14 @@ Double-click a local group to open it. Its colored header identifies the current
 group; click the header to edit its name and color, or double-click it to
 return to the parent list. Press and hold a trace, then drag it onto a local
 group to move it inside, or onto the open group's header to move it to the
-parent.
+parent. Holding a dragged trace for 1.5 s over a group opens that group, and
+over the header returns to the parent list, so traces can be dropped at any
+depth. Remote traces cannot be moved locally, and nothing can be moved into an
+equalizer or remote group. The **⋯** menu's **New group** adds an empty group; in
+selection mode it becomes **Create group from selection** and moves the
+selected traces into a new group at the position of the first one. Dropping a trace or group on an Analysis chart shows it there
+(groups contribute all their traces; a spectrogram uses only the first), and
+dropping a trace on a non-time Numeric meter tile makes it that tile's source.
 
 **Average selected…** creates a live Union source without changing its inputs.
 Vector averaging is coherent; the other options use linear magnitude, dB

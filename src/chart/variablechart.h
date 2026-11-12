@@ -56,6 +56,7 @@ public:
     Q_INVOKABLE QString urlForGrab(QUrl url) const;
     Q_INVOKABLE QStringList selectedSourceIds() const;
     Q_INVOKABLE bool setSelectedSourceIds(const QStringList &ids);
+    Q_INVOKABLE bool showSource(const Shared::Source &source);
     Q_INVOKABLE void persistPlotSettings();
     Q_INVOKABLE QString frequencyNote(double frequency, double referencePitch) const;
 

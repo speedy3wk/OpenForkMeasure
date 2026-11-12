@@ -39,7 +39,10 @@ take retained charts out of the old split views before those are destroyed. A
 normal window-close/restart test checks that later edits, split sizes, trace
 selections and numeric meter sources survive without overwriting the selected
 preset. A trace-group test checks that the closed group's color indicators
-follow child reorder, removal and color edits. The tests use isolated settings
+follow child reorder, removal and color edits. Trace drag tests hover into and
+out of groups, drop on a chart and use the new-group menu items; unit tests
+cover grouping selected traces, move refusals for remote and equalizer lists,
+and charts unrolling dropped groups. The tests use isolated settings
 and synthetic data.
 
 Piano-keyboard tests cover equal-tempered note/cents conversion and tuning,

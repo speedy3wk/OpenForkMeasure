@@ -44,10 +44,11 @@ Item {
     required property About aboutPopup
     required property ModalDialog confirmDialog
     required property bool analysisActive
+    readonly property int springLoadInterval: 1500
 
     component SourcePage: ColumnLayout {
-        property var group: null
-        property SourceList sources
+        final property var group: null
+        final property SourceList sources
     }
 
     Rectangle {
@@ -345,20 +346,52 @@ Item {
                         }
                     }
 
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        height: 3
+                        width: headerSpring.running ? parent.width : 0
+                        visible: headerDrop.containsDrag
+                        color: Design.Theme.accent
+                        Behavior on width {
+                            enabled: headerSpring.running
+                            NumberAnimation { duration: headerSpring.interval }
+                        }
+                    }
+
+                    Timer {
+                        id: headerSpring
+                        interval: sidebar.springLoadInterval
+                        onTriggered: {
+                            if (headerDrop.containsDrag && sourcePage.StackView.status === StackView.Active)
+                                sideList.pop();
+                        }
+                    }
+
                     DropArea {
+                        id: headerDrop
+                        objectName: "analysisGroupHeaderDrop"
                         anchors { fill: parent; margins: 0 }
-                        onDropped: function(event) {
-                            const parentPage = sideList.get(sourcePage.StackView.index - 1, StackView.DontLoad) as SourcePage;
-                            const target = sourcesLayout.sourceForDrag(event.source);
-                            if (!sourcePage.sources || !sourcePage.group || !parentPage || !target) {
+                        onEntered: function(event) {
+                            if (!(event.source as TraceDragProxy)) {
                                 event.accepted = false;
                                 return;
                             }
-                            if (sourcePage.group.objectName === "RemoteGroup") {
-                                Notifier.showError(qsTr("Remote sources cannot be moved locally."));
-                            } else if (!sourcePage.sources.moveItemTo(target.uuid, parentPage.sources)) {
-                                Notifier.showError(sourcePage.sources.traceError);
+                            headerSpring.restart();
+                        }
+                        onExited: headerSpring.stop()
+                        onDropped: function(event) {
+                            headerSpring.stop();
+                            const parentPage = sideList.get(sourcePage.StackView.index - 1, StackView.DontLoad) as SourcePage;
+                            const drag = event.source as TraceDragProxy;
+                            const origin = drag ? drag.origin : null;
+                            const destination = parentPage ? parentPage.sources : null;
+                            if (!sourcePage.group || !origin || !destination) {
+                                event.accepted = false;
+                                return;
                             }
+                            if (origin !== destination && !origin.moveItemTo(drag.source.uuid, destination))
+                                Notifier.showError(origin.traceError);
                         }
                     }
                 }
@@ -454,6 +487,22 @@ Item {
                             }
                             MenuSeparator {}
                             MenuItem {
+                                objectName: "newAnalysisGroup"
+                                text: sourcesLayout.selectionMode ? qsTr("Create group from selection")
+                                                                  : qsTr("New group")
+                                enabled: !!sourcePage.sources && sourcePage.sources.acceptsTraces &&
+                                         (!sourcesLayout.selectionMode || sourcesLayout.selectedTraceIds.length > 0)
+                                onTriggered: {
+                                    if (sourcesLayout.selectionMode
+                                            ? sourcePage.sources.groupAnalysisTraces(sourcesLayout.selectedTraceIds)
+                                            : sourcePage.sources.groupAnalysisTraces([]))
+                                        sourcesLayout.selectedTraceIds = [];
+                                    else
+                                        Notifier.showError(sourcePage.sources.traceError);
+                                }
+                            }
+                            MenuSeparator {}
+                            MenuItem {
                                 objectName: "averageAnalysisTraces"
                                 text: qsTr("Average selected…")
                                 enabled: sourcesLayout.selectedTraceIds.length >= 2
@@ -482,7 +531,8 @@ Item {
                     id: sourcesLayout
                     propertiesBar: sidebar.propertiesBar
                     confirmDialog: sidebar.confirmDialog
-                    dragContainer: sidebar
+                    dragProxy: traceDragProxy
+                    springLoadInterval: sidebar.springLoadInterval
                     analysisActive: sidebar.analysisActive
                     onGroupOpenRequested: function(group) { sideList.openGroup(group); }
                     Layout.fillHeight: true
@@ -575,4 +625,10 @@ Item {
 
     Component { id: groupProperties; GroupProperties {} }
     Component { id: equalizerProperties; EqualizerProperties {} }
+
+    TraceDragProxy {
+        id: traceDragProxy
+        anchors.fill: parent
+        z: 100
+    }
 }

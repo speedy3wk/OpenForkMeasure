@@ -27,46 +27,32 @@ Item {
     property var dataObjectData : dataObject.data
     readonly property int elementWidth: 200
 
-    ColumnLayout {
-        spacing: 0
-        anchors.fill: parent
+    RowLayout {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        spacing: 8
 
-        RowLayout {
-            Layout.fillWidth: true
+        ColorPicker {
+            Layout.preferredWidth: 25
+            Layout.preferredHeight: 25
+            Layout.margins: 0
+            color: groupProperties.dataObjectData.color
 
-            RowLayout {
-                Layout.fillWidth: true
-            }
-
-            ColorPicker {
-                Layout.preferredWidth: 25
-                Layout.preferredHeight: 25
-                Layout.margins: 0
-                color: groupProperties.dataObjectData.color
-
-                onColorEdited: function(selectedColor: color) { groupProperties.dataObjectData.color = selectedColor; }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("series color")
-            }
-
-            NameField {
-                target: groupProperties.dataObject
-                Layout.preferredWidth: groupProperties.elementWidth - 30
-                Layout.minimumWidth: 100
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-            }
+            onColorEdited: function(selectedColor: color) { groupProperties.dataObjectData.color = selectedColor; }
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("series color")
         }
 
-        RowLayout {
-            Layout.fillWidth: true
+        NameField {
+            target: groupProperties.dataObject
+            Layout.preferredWidth: groupProperties.elementWidth - 30
+            Layout.minimumWidth: 100
+            Layout.alignment: Qt.AlignVCenter
+        }
 
-            Item {
-                Layout.fillWidth: true
-            }
+        Item {
+            Layout.fillWidth: true
         }
     }
 }

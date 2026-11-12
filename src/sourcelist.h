@@ -48,7 +48,9 @@ class SourceList : public QObject
     Q_PROPERTY(Shared::Source selected READ selected NOTIFY selectedChanged)
     Q_PROPERTY(QColor highlightColor READ highlightColor NOTIFY selectedChanged)
     Q_PROPERTY(bool isRoot READ isRoot CONSTANT)
-    Q_PROPERTY(QString traceError READ traceError NOTIFY traceErrorChanged)
+    Q_PROPERTY(QString traceError READ traceError NOTIFY traceErrorChanged FINAL)
+    Q_PROPERTY(bool acceptsTraces READ acceptsTraces CONSTANT FINAL)
+    Q_PROPERTY(bool remote READ isRemote CONSTANT FINAL)
     using iterator = QVector<Shared::Source>::iterator;
     using const_iterator = QVector<Shared::Source>::const_iterator;
 
@@ -84,6 +86,7 @@ public:
     Q_INVOKABLE bool move(int from, int to) noexcept;
     Q_INVOKABLE bool moveToGroup(QUuid targetId, QUuid groupId);
     Q_INVOKABLE bool moveItemTo(QUuid id, SourceList *destination);
+    Q_INVOKABLE SourceList *groupList(int index) const;
     Q_INVOKABLE int indexOf(const Shared::Source &item) const noexcept;
     Q_INVOKABLE int indexOf(const QUuid &id) const noexcept;
 
@@ -97,6 +100,7 @@ public:
     Q_INVOKABLE bool storeAnalysisTraces(const QStringList &ids);
     Q_INVOKABLE bool storeInOrigin(const Shared::Source &item);
     Q_INVOKABLE bool averageAnalysisTraces(const QStringList &ids, int type);
+    Q_INVOKABLE bool groupAnalysisTraces(const QStringList &ids);
 
     int selectedIndex() const;
     Shared::Source selected() const noexcept;
@@ -112,6 +116,9 @@ public:
     bool isChecked(const QUuid &item) const noexcept;
     int checkedCount() const;
     QUuid firstChecked() const noexcept;
+
+    bool acceptsTraces() const;
+    bool isRemote() const;
 
     bool isRoot() const
     {

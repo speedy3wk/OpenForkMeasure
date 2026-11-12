@@ -42,7 +42,7 @@ monitoring against legal limits, event review and verifiable reports.
   crest factor, Nyquist and level
 - **Flexible layouts**: split, drag and resize charts; save view presets
 - **Sources**: stored traces, vector/power/dB averages, filters, equalizers,
-  windowing, groups and reference lines
+  windowing, groups (drag & drop, also onto charts and meters) and reference lines
 - **Generator**: pink, white and brown noise, sine, sweeps, bursts, MLS and more
 - **Auto Shot** assistants: level check, transfer capture, delay finder,
   top/sub alignment, delay speakers, spatial averaging, EQ proposals

@@ -51,12 +51,12 @@ public:
     Q_PROPERTY(QVariant availableTimes READ getAvailableTimes NOTIFY typeChanged)
     Q_PROPERTY(QVariant availableTypes READ getAvailableTypes CONSTANT)
 
-    Q_PROPERTY(QUuid source READ source WRITE setSource NOTIFY sourceChanged)
+    Q_PROPERTY(QUuid source READ source WRITE setSource NOTIFY sourceChanged FINAL)
     Q_PROPERTY(SourceList *list READ sourceList WRITE setSourceList NOTIFY sourceListChanged)
 
     Q_PROPERTY(QString curve READ curveName WRITE setCurve NOTIFY curveChanged)
     Q_PROPERTY(QString time READ timeName WRITE setTime NOTIFY timeChanged)
-    Q_PROPERTY(QString type READ typeName WRITE setType NOTIFY typeChanged)
+    Q_PROPERTY(QString type READ typeName WRITE setType NOTIFY typeChanged FINAL)
     Q_PROPERTY(Chart::LevelObject::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(QString modeName READ modeName NOTIFY modeChanged)
 

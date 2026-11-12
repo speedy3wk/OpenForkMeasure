@@ -28,6 +28,7 @@
 #include "chart/seriesesitem.h"
 #include "chart/meterplot.h"
 #include "chart/variablechart.h"
+#include "remote/items/groupitem.h"
 #include "chart/pianokeyboard.h"
 #include "chart/pianonotes.h"
 #include "chart/viewlayout.h"
@@ -2223,6 +2224,96 @@ private slots:
         sources.removeItem(groupSource, false);
         QCOMPARE(chart.selectedSourceIds(), QStringList());
         QTRY_VERIFY(chart.plot()->selected().isEmpty());
+    }
+
+    void analysisChartShowSourceUnrollsGroups()
+    {
+        SourceList sources(nullptr, false);
+        auto direct = Shared::Source(std::make_shared<Stored>());
+        auto first = Shared::Source(std::make_shared<Stored>());
+        auto second = Shared::Source(std::make_shared<Stored>());
+        sources.appendItem(direct);
+        const auto groupSource = sources.addGroup();
+        const auto group = std::dynamic_pointer_cast<Source::Group>(groupSource);
+        QVERIFY(group);
+        group->sourceList()->appendItem(first);
+        const auto nestedSource = group->sourceList()->addGroup();
+        const auto nested = std::dynamic_pointer_cast<Source::Group>(nestedSource);
+        QVERIFY(nested);
+        nested->sourceList()->appendItem(second);
+
+        Chart::VariableChart chart;
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({direct.uuid().toString()}));
+        QVERIFY(chart.showSource(groupSource));
+        QCOMPARE(chart.plot()->selected(), QList<QUuid>({direct.uuid(), first.uuid(), second.uuid()}));
+        QVERIFY(chart.showSource(first));
+        QCOMPARE(chart.plot()->selected().size(), 3);
+        QVERIFY(!chart.showSource(sources.addGroup()));
+
+        chart.setType(Chart::Spectrogram);
+        QVERIFY(chart.showSource(groupSource));
+        QCOMPARE(chart.plot()->selected(), QList<QUuid>({first.uuid()}));
+    }
+
+    void analysisTracesGroupIntoNewGroup()
+    {
+        SourceList sources(nullptr, false);
+        QList<Shared::Source> traces;
+        for (int i = 0; i < 4; ++i) {
+            traces.append(Shared::Source(std::make_shared<Stored>()));
+            sources.appendItem(traces.last());
+        }
+        QVERIFY(sources.setTraceProtected({traces.at(2).uuid().toString()}, true));
+
+        QVERIFY(sources.groupAnalysisTraces({}));
+        QCOMPARE(sources.count(), 5);
+        const auto empty = std::dynamic_pointer_cast<Source::Group>(sources.get(4));
+        QVERIFY(empty);
+        QCOMPARE(empty->sourceList()->count(), 0);
+        sources.removeItem(sources.get(4), false);
+
+        QVERIFY2(sources.groupAnalysisTraces({traces.at(3).uuid().toString(), traces.at(1).uuid().toString(),
+                                              traces.at(2).uuid().toString()}),
+                 qPrintable(sources.traceError()));
+        QCOMPARE(sources.count(), 2);
+        QCOMPARE(sources.get(0).uuid(), traces.at(0).uuid());
+        const auto group = std::dynamic_pointer_cast<Source::Group>(sources.get(1));
+        QVERIFY(group);
+        QCOMPARE(group->sourceList()->count(), 3);
+        for (int i = 0; i < 3; ++i)
+            QCOMPARE(group->sourceList()->get(i).uuid(), traces.at(i + 1).uuid());
+        QVERIFY(group->sourceList()->traceProtected(traces.at(2).uuid()));
+
+        QVERIFY(!sources.groupAnalysisTraces({traces.at(1).uuid().toString()}));
+        QCOMPARE(sources.count(), 2);
+
+        const auto equalizer = std::dynamic_pointer_cast<Source::Equalizer>(sources.addEqualizer());
+        QVERIFY(equalizer);
+        equalizer->setSize(1);
+        const int filters = equalizer->sourceList()->count();
+        QVERIFY(!equalizer->sourceList()->groupAnalysisTraces({}));
+        QCOMPARE(equalizer->sourceList()->count(), filters);
+        QVERIFY(!equalizer->sourceList()->acceptsTraces());
+        QVERIFY(sources.acceptsTraces());
+        QCOMPARE(sources.groupList(1), group->sourceList());
+        QVERIFY(!sources.groupList(0));
+        QVERIFY(!sources.groupList(sources.count() - 1));
+        QVERIFY(!sources.moveItemTo(traces.at(0).uuid(), equalizer->sourceList()));
+        QCOMPARE(sources.get(0).uuid(), traces.at(0).uuid());
+        QCOMPARE(equalizer->sourceList()->count(), filters);
+        QVERIFY(sources.moveItemTo(traces.at(0).uuid(), sources.groupList(1)));
+        QCOMPARE(group->sourceList()->count(), 4);
+
+        remote::GroupItem remoteGroup;
+        auto remoteTrace = Shared::Source(std::make_shared<Stored>());
+        remoteGroup.sourceList()->appendItem(remoteTrace);
+        QVERIFY(remoteGroup.sourceList()->isRemote());
+        QVERIFY(!remoteGroup.sourceList()->acceptsTraces());
+        QVERIFY(!remoteGroup.sourceList()->moveItemTo(remoteTrace.uuid(), &sources));
+        QVERIFY(remoteGroup.sourceList()->traceError().contains("Remote"));
+        QCOMPARE(remoteGroup.sourceList()->count(), 1);
+        QVERIFY(!sources.moveItemTo(sources.get(0).uuid(), remoteGroup.sourceList()));
     }
 
     void analysisChartSelectionSurvivesGroupMoves()
@@ -4486,7 +4577,7 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           traceCheckbox->mapToScene(QPointF(traceCheckbox->width() / 2,
                                                            traceCheckbox->height() / 2)).toPoint());
-        QTRY_COMPARE(traceList->property("selectedTraceIds").value<QJSValue>().toVariant().toList().size(), 1);
+        QTRY_COMPARE(traceList->property("selectedTraceIds").toStringList().size(), 1);
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           traceActions->mapToScene(QPointF(traceActions->width() / 2,
                                                         traceActions->height() / 2)).toPoint());
@@ -4570,6 +4661,8 @@ private slots:
         QCOMPARE(groupData->sourceList()->count(), 1);
         QTRY_VERIFY((nestedItem = findVisualItem(groupTraceList, "analysisTrace-" + nestedId)) &&
                     nestedItem->isVisible());
+        // The drop updates delegate positions on the next polish; settle before clicking.
+        QVERIFY(QMetaObject::invokeMethod(groupTraceList, "forceLayout"));
         QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier,
                           nestedItem->mapToScene(QPointF(nestedItem->width() / 2,
                                                         nestedItem->height() / 2)).toPoint());
@@ -4598,7 +4691,6 @@ private slots:
         QVERIFY2(dragTrace(movingItem, groupHeader), "Trace drag out of group did not start");
         QTRY_COMPARE_WITH_TIMEOUT(groupData->sourceList()->count(), 1, 2000);
         QCOMPARE(traceSources.count(), 2);
-        traceSources.removeItem(movingTrace, false);
         auto *groupNavigation = groupHeader->findChild<QObject *>("analysisGroupNavigation");
         QVERIFY(groupNavigation);
         QVERIFY(QMetaObject::invokeMethod(groupNavigation, "doubleTapped",
@@ -4608,6 +4700,105 @@ private slots:
         auto *rootPage = sourceStack->property("currentItem").value<QQuickItem *>();
         QVERIFY(rootPage);
         QTRY_VERIFY(std::abs(rootPage->mapToItem(sourceStackItem, QPointF()).x()) < 1);
+        QTRY_VERIFY(!sourceStack->property("busy").toBool());
+
+        // Holding a dragged trace over a group opens it; holding over the header leaves it again.
+        const auto holdTrace = [window](QQuickItem *from) {
+            const auto start = from->mapToScene(QPointF(from->width() * 0.4, from->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+            QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 100);
+            const bool held = from->property("held").toBool();
+            const int threshold = QGuiApplication::styleHints()->startDragDistance() + 1;
+            QTest::mouseMove(window, start + QPoint(0, threshold), 50);
+            return held;
+        };
+        const auto centerOf = [](QQuickItem *item) {
+            return item->mapToScene(QPointF(item->width() * 0.4, item->height() / 2)).toPoint();
+        };
+        const auto emptyListPoint = [](QQuickItem *list) {
+            return list->mapToScene(QPointF(list->width() * 0.4, list->height() - 10)).toPoint();
+        };
+        QTRY_VERIFY((movingItem = findVisualItem(traceList, "analysisTrace-" + movingTraceId)) &&
+                    movingItem->isVisible());
+        QTRY_VERIFY((groupItem = findVisualItem(traceList, "analysisTrace-" + groupId)) && groupItem->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(traceList, "forceLayout"));
+        QVERIFY2(holdTrace(movingItem), "Spring-loaded trace drag did not start");
+        QTest::mouseMove(window, centerOf(groupItem), 50);
+        QTest::qWait(500);
+        QCOMPARE(sourceStack->property("depth").toInt(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(sourceStack->property("depth").toInt(), 2, 3000);
+        QTRY_VERIFY(!sourceStack->property("busy").toBool());
+        auto *springPage = sourceStack->property("currentItem").value<QQuickItem *>();
+        QVERIFY(springPage);
+        auto *springList = springPage->findChild<QQuickItem *>("analysisTraceList");
+        auto *springHeader = springPage->findChild<QQuickItem *>("analysisGroupHeader");
+        QVERIFY(springList && springHeader);
+        QTest::mouseMove(window, emptyListPoint(springList), 50);
+        QTest::qWait(50);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, emptyListPoint(springList));
+        QTRY_COMPARE_WITH_TIMEOUT(groupData->sourceList()->count(), 2, 2000);
+        QCOMPARE(traceSources.count(), 1);
+
+        QTRY_VERIFY((movingItem = findVisualItem(springList, "analysisTrace-" + movingTraceId)) &&
+                    movingItem->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(springList, "forceLayout"));
+        QVERIFY2(holdTrace(movingItem), "Spring-loaded drag out of group did not start");
+        QTest::mouseMove(window, centerOf(springHeader), 50);
+        QTRY_COMPARE_WITH_TIMEOUT(sourceStack->property("depth").toInt(), 1, 3000);
+        QTRY_VERIFY(!sourceStack->property("busy").toBool());
+        QTest::mouseMove(window, emptyListPoint(traceList), 50);
+        QTest::qWait(50);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, emptyListPoint(traceList));
+        QTRY_COMPARE_WITH_TIMEOUT(traceSources.count(), 2, 2000);
+        QCOMPARE(groupData->sourceList()->count(), 1);
+
+        QQuickItem *dropPanel = nullptr;
+        Chart::VariableChart *dropChart = nullptr;
+        for (const auto &chartId : layout->chartIds()) {
+            auto *panel = window->findChild<QQuickItem *>("analysisChart-" + chartId);
+            auto *chart = panel ? panel->findChild<Chart::VariableChart *>() : nullptr;
+            if (chart && chart->typeString() != "Numeric" && chart->typeString() != "Spectrogram") {
+                dropPanel = panel;
+                dropChart = chart;
+                break;
+            }
+        }
+        QVERIFY(dropPanel && dropChart);
+        const auto chartSelection = dropChart->plot()->selected();
+        QVERIFY(!chartSelection.contains(movingTrace.uuid()));
+        QTRY_VERIFY((movingItem = findVisualItem(traceList, "analysisTrace-" + movingTraceId)) &&
+                    movingItem->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(traceList, "forceLayout"));
+        QVERIFY2(dragTrace(movingItem, dropPanel), "Trace drag onto a chart did not start");
+        QTRY_VERIFY(dropChart->plot()->selected().contains(movingTrace.uuid()));
+        QCOMPARE(traceSources.count(), 2);
+        dropChart->plot()->setSelected(chartSelection);
+
+        auto *newGroupAction = window->findChild<QObject *>("newAnalysisGroup");
+        QVERIFY(newGroupAction);
+        QVERIFY(!traceList->property("selectionMode").toBool());
+        QCOMPARE(newGroupAction->property("text").toString(), QStringLiteral("New group"));
+        QVERIFY(newGroupAction->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(newGroupAction, "triggered"));
+        QTRY_COMPARE(traceSources.count(), 3);
+        const auto emptyGroup = std::dynamic_pointer_cast<Source::Group>(traceSources.get(2));
+        QVERIFY(emptyGroup);
+        QCOMPARE(emptyGroup->sourceList()->count(), 0);
+        traceSources.removeItem(traceSources.get(2), false);
+        QVERIFY(traceList->setProperty("selectionMode", true));
+        QTRY_COMPARE(newGroupAction->property("text").toString(), QStringLiteral("Create group from selection"));
+        QVERIFY(!newGroupAction->property("enabled").toBool());
+        QVERIFY(traceList->setProperty("selectedTraceIds", QStringList{movingTrace.uuid().toString()}));
+        QTRY_VERIFY(newGroupAction->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(newGroupAction, "triggered"));
+        QTRY_COMPARE(traceSources.count(), 2);
+        const auto selectedGroup = std::dynamic_pointer_cast<Source::Group>(traceSources.get(1));
+        QVERIFY(selectedGroup);
+        QCOMPARE(selectedGroup->sourceList()->count(), 1);
+        QCOMPARE(selectedGroup->sourceList()->get(0).uuid(), movingTrace.uuid());
+        QCOMPARE(traceList->property("selectedTraceIds").toStringList().size(), 0);
+        QVERIFY(traceList->setProperty("selectionMode", false));
+        traceSources.removeItem(traceSources.get(1), false);
         QQuickItem *deleteGroup = nullptr;
         QTRY_VERIFY((deleteGroup = findVisualItem(traceList, "analysisTraceDelete-" + groupId)) &&
                     deleteGroup->isVisible());

@@ -15,6 +15,7 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+#include <algorithm>
 #include <qmath.h>
 #include <QUrl>
 #include <QJsonDocument>
@@ -320,6 +321,10 @@ bool SourceList::moveItemTo(QUuid id, SourceList *destination)
     const auto item = get(index);
     if (!item)
         return failTrace(tr("The source is unavailable."));
+    if (isRemote() || item->objectName().startsWith("Remote"))
+        return failTrace(tr("Remote sources cannot be moved locally."));
+    if (!destination->acceptsTraces())
+        return failTrace(tr("Sources can only be moved into a local analysis group."));
     if (auto group = std::dynamic_pointer_cast<Source::Group>(item))
         if (group->sourceList()->containsList(destination))
             return failTrace(tr("A group cannot be moved into itself."));
@@ -331,6 +336,22 @@ bool SourceList::moveItemTo(QUuid id, SourceList *destination)
     destination->appendItem(item);
     destination->setTraceFlags(id, flags);
     return true;
+}
+
+SourceList *SourceList::groupList(int index) const
+{
+    const auto group = std::dynamic_pointer_cast<Source::Group>(get(index));
+    return group ? group->sourceList() : nullptr;
+}
+
+bool SourceList::acceptsTraces() const
+{
+    return !qobject_cast<Source::Equalizer *>(parent()) && !isRemote();
+}
+
+bool SourceList::isRemote() const
+{
+    return qobject_cast<remote::GroupItem *>(parent());
 }
 
 bool SourceList::containsList(const SourceList *list) const
@@ -543,6 +564,33 @@ bool SourceList::storeAnalysisTraces(const QStringList &ids)
         copy->setActive(true);
         appendItem(copy, true);
     }
+    return true;
+}
+
+bool SourceList::groupAnalysisTraces(const QStringList &ids)
+{
+    clearTraceError();
+    QVector<Shared::Source> selected;
+    if (!ids.isEmpty() && !selectedAnalysisTraces(ids, selected))
+        return false;
+    if (!acceptsTraces())
+        return failTrace(tr("Groups can only be added to a local analysis group."));
+    for (const auto &item : selected)
+        if (item->objectName().startsWith("Remote"))
+            return failTrace(tr("Remote sources cannot be moved locally."));
+    std::sort(selected.begin(), selected.end(), [this](const auto &a, const auto &b) {
+        return indexOf(a) < indexOf(b);
+    });
+    const int position = selected.isEmpty() ? -1 : indexOf(selected.first());
+    auto group = std::dynamic_pointer_cast<Source::Group>(add<Source::Group>());
+    if (!group)
+        return failTrace(tr("The group could not be created."));
+    for (const auto &item : selected)
+        if (!moveItemTo(item.uuid(), group->sourceList()))
+            return false;
+    const int groupIndex = indexOf(group->uuid());
+    if (position >= 0 && groupIndex != position)
+        move(groupIndex, position);
     return true;
 }
 

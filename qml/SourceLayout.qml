@@ -20,7 +20,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQml
-import QtQml.Models
 import QtQuick.Controls.Material
 
 import OpenForkMeasure
@@ -34,11 +33,12 @@ ListView {
     objectName: "analysisTraceList"
     required property PropertiesBar propertiesBar
     required property ModalDialog confirmDialog
-    required property Item dragContainer
+    required property TraceDragProxy dragProxy
     required property bool analysisActive
+    required property int springLoadInterval
     property SourceList sources: null
     property bool selectionMode: false
-    property var selectedTraceIds: []
+    property list<string> selectedTraceIds: []
     property int metadataRevision: 0
     signal groupOpenRequested(var group)
 
@@ -46,9 +46,10 @@ ListView {
         required property var source
     }
 
-    function sourceForDrag(dragSource) {
-        const area = dragSource as TraceDragArea;
-        return area ? area.source : null;
+    function moveDraggedTo(drag: TraceDragProxy, destination: SourceList): void {
+        const origin = drag.origin;
+        if (origin && destination && origin !== destination && !origin.moveItemTo(drag.source.uuid, destination))
+            Notifier.showError(origin.traceError);
     }
 
     function selectTrace(id, selected) {
@@ -85,6 +86,7 @@ ListView {
     }
 
     spacing: 0
+    interactive: !sideList.dragProxy.dragging
     reuseItems: false
     model: SourceModel {
         id: sourceModel
@@ -126,13 +128,27 @@ ListView {
             height: content.height
             clip: true
 
-            drag.target:    dragArea.held && !sideList.selectionMode ? content : undefined
-            drag.axis:      Drag.YAxis
             cursorShape:    Qt.PointingHandCursor
             hoverEnabled: true
-            onPressAndHold: if (!sideList.selectionMode) dragArea.held = true;
+            // Without a drag target the list would otherwise steal the held pointer and flick.
+            preventStealing: dragArea.held
+            onPressAndHold: {
+                if (sideList.selectionMode || !sideList.sources)
+                    return;
+                if (!sideList.dragProxy.begin(sideList.sources.get(dragArea.index), sideList.sources,
+                                              dragArea.name === "Group" || dragArea.name === "RemoteGroup"))
+                    return;
+                dragArea.held = true;
+                content.opacity = 0.4;
+            }
+            onCanceled: {
+                dragArea.held = false;
+                content.opacity = 1;
+            }
             onReleased: {
-                if (sideList.selectionMode) {
+                if (sideList.selectionMode || dragArea.held) {
+                    // The drag proxy delivers the drop when the pointer is released.
+                    dragArea.held = false;
                     content.opacity = 1;
                     return;
                 }
@@ -145,13 +161,6 @@ ListView {
                    ) {
                     sideList.propertiesBar.open(loaded.traceItem.dataModel, loaded.traceItem.propertiesComponent);
                 }
-                //release drag
-                if (dragArea.held) {
-                    content.Drag.drop();
-                    dragArea.held = false;
-                    sourceModel.layoutChanged();
-                }
-
                 //swipe delete:
                 if ((swipeStart - mouseX) / content.width >= 1) {
                     dragArea.removeSource();
@@ -190,7 +199,7 @@ ListView {
             }
 
             onPositionChanged: {
-                if (pressed && !sideList.selectionMode) {
+                if (pressed && !dragArea.held && !sideList.selectionMode) {
                     let opacity = 1 - Math.abs(mouseX - swipeStart) / content.width;
                     if (opacity > 0.6) opacity = 1.0;
                     content.opacity = opacity;
@@ -201,10 +210,6 @@ ListView {
                 id: content
                 anchors { left: parent.left; right: parent.right }
                 height: loaded.height
-                Drag.active: dragArea.held
-                Drag.source: dragArea
-                Drag.hotSpot.x: width / 2
-                Drag.hotSpot.y: height / 2
 
                 Loader {
                     id: loaded
@@ -327,16 +332,6 @@ ListView {
                     Accessible.name: qsTr("Select trace %1").arg(
                         dragArea.source && dragArea.source.data ? dragArea.source.data.name : "")
                     onClicked: sideList.selectTrace(dragArea.source.uuid, checked)
-                }
-
-                states: State {
-                    when: dragArea.held
-
-                    ParentChange { target: content; parent: sideList.dragContainer }
-                    AnchorChanges {
-                        target: content
-                        anchors { horizontalCenter: undefined; verticalCenter: undefined }
-                    }
                 }
 
                 Design.Button {
@@ -463,30 +458,62 @@ ListView {
                 }
             }
 
+            readonly property bool localGroupRow: dragArea.name === "Group"
+            readonly property bool groupRow: dragArea.localGroupRow || dragArea.name === "RemoteGroup" ||
+                                             dragArea.name === "Equalizer"
+
+            Timer {
+                id: groupSpring
+                interval: sideList.springLoadInterval
+                onTriggered: {
+                    if (rowDrop.containsDrag)
+                        sideList.groupOpenRequested(dragArea.source);
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                height: 3
+                width: groupSpring.running ? parent.width : 0
+                visible: rowDrop.containsDrag && dragArea.groupRow
+                color: Design.Theme.accent
+                Behavior on width {
+                    enabled: groupSpring.running
+                    NumberAnimation { duration: groupSpring.interval }
+                }
+            }
+
             DropArea {
+                id: rowDrop
                 anchors { fill: parent; margins: 0 }
                 onEntered: function(event) {
-                    const dragged = event.source as TraceDragArea;
-                    if (!dragged) {
+                    const drag = event.source as TraceDragProxy;
+                    if (!drag) {
                         event.accepted = false;
                         return;
                     }
-                    if (dragArea.source.objectName === "Group") {
-                        return;
+                    const from = drag.origin === sideList.sources ? sideList.sources.indexOf(drag.source.uuid) : -1;
+                    if (dragArea.groupRow) {
+                        if (from !== dragArea.index)
+                            groupSpring.restart();
+                    } else if (from >= 0) {
+                        sideList.sources.move(from, dragArea.index);
                     }
-                    sideList.sources.move(
-                            dragged.DelegateModel.itemsIndex,
-                               dragArea.DelegateModel.itemsIndex)
                 }
+                onExited: groupSpring.stop()
                 onDropped: function(event) {
-                    const dragged = event.source as TraceDragArea;
-                    if (!dragged) {
+                    groupSpring.stop();
+                    const drag = event.source as TraceDragProxy;
+                    if (!drag) {
                         event.accepted = false;
                         return;
                     }
-                    if (dragArea.source.objectName === "Group") {
-                        if (!sideList.sources.moveToGroup(dragged.source.uuid, dragArea.source.uuid))
-                            Notifier.showError(sideList.sources.traceError);
+                    if (dragArea.localGroupRow) {
+                        if (drag.origin !== sideList.sources || sideList.sources.indexOf(drag.source.uuid) !== dragArea.index)
+                            sideList.moveDraggedTo(drag, sideList.sources.groupList(dragArea.index));
+                    } else {
+                        sideList.moveDraggedTo(drag, sideList.sources);
                     }
                 }
             }
@@ -494,6 +521,24 @@ ListView {
             Behavior on height {
                 NumberAnimation { duration:  200 }
             }
+        }
+    }
+
+    DropArea {
+        objectName: "analysisTraceListDrop"
+        parent: sideList
+        anchors.fill: parent
+        z: -1
+        onEntered: function(event) {
+            if (!(event.source as TraceDragProxy))
+                event.accepted = false;
+        }
+        onDropped: function(event) {
+            const drag = event.source as TraceDragProxy;
+            if (drag)
+                sideList.moveDraggedTo(drag, sideList.sources);
+            else
+                event.accepted = false;
         }
     }
 

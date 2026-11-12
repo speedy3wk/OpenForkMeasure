@@ -18,6 +18,7 @@
 import QtQuick
 import OpenForkMeasure
 import OpenForkMeasure.Elements
+import OpenForkMeasure.Design as Design
 
 MeterTile {
     id: control
@@ -33,6 +34,34 @@ MeterTile {
     indication: dataSource ? dataSource.indication : ""
     sourceName: dataSource ? dataSource.sourceName : ""
     threshold: dataSource ? dataSource.threshold : 0
+
+    DropArea {
+        id: traceDrop
+        objectName: "numericMeterTraceDrop"
+        anchors.fill: parent
+        enabled: !!control.dataSource && control.dataSource.type !== "Time"
+        onEntered: function(event) {
+            const drag = event.source as TraceDragProxy;
+            if (!drag || drag.isGroup)
+                event.accepted = false;
+        }
+        onDropped: function(event) {
+            const drag = event.source as TraceDragProxy;
+            if (drag && !drag.isGroup && control.dataSource)
+                control.dataSource.source = drag.source.uuid;
+            else
+                event.accepted = false;
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: traceDrop.containsDrag
+        z: 5
+        color: "transparent"
+        border.color: Design.Theme.accent
+        border.width: 2
+    }
 
     PropertiesOpener {
        propertiesBar: control.propertiesBar
