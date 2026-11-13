@@ -71,8 +71,8 @@ Item {
             if (mode === "new")
                 sidebar.analysisCharts.savePreset(presetName.text);
             else
-                sidebar.analysisCharts.viewState.renamePreset(
-                    sidebar.analysisCharts.viewState.currentPresetId, presetName.text);
+                sidebar.analysisCharts.renamePreset(
+                    sidebar.analysisCharts.currentPresetId, presetName.text);
         }
         contentItem: ColumnLayout {
             Design.Label {
@@ -99,8 +99,8 @@ Item {
         modal: true
         title: qsTr("Delete analysis view?")
         standardButtons: Dialog.Ok | Dialog.Cancel
-        onAccepted: sidebar.analysisCharts.viewState.deletePreset(
-                        sidebar.analysisCharts.viewState.currentPresetId)
+        onAccepted: sidebar.analysisCharts.deletePreset(
+                        sidebar.analysisCharts.currentPresetId)
         contentItem: ColumnLayout {
             Design.Label {
                 Layout.preferredWidth: 340
@@ -130,22 +130,22 @@ Item {
                 Accessible.name: qsTr("Analysis view preset")
                 model: {
                     const entries = [{id: "", name: qsTr("Current view")}];
-                    for (const preset of sidebar.analysisCharts.viewState.presets)
+                    for (const preset of sidebar.analysisCharts.presets)
                         entries.push(preset);
                     return entries;
                 }
                 currentIndex: selectedIndex()
                 function selectedIndex(): int {
                     return Math.max(0, model.findIndex(function(entry) {
-                        return entry.id === sidebar.analysisCharts.viewState.currentPresetId;
+                        return entry.id === sidebar.analysisCharts.currentPresetId;
                     }));
                 }
                 onActivated: function(index) {
                     const id = model[index].id;
                     if (id)
-                        sidebar.analysisCharts.viewState.applyPreset(id);
+                        sidebar.analysisCharts.applyPreset(id);
                     else
-                        sidebar.analysisCharts.viewState.clearPresetSelection();
+                        sidebar.analysisCharts.clearPresetSelection();
                     currentIndex = Qt.binding(selectedIndex);
                 }
             }
@@ -171,13 +171,13 @@ Item {
                     Design.MenuItem {
                         objectName: "updateAnalysisPreset"
                         text: qsTr("Update Selected View")
-                        enabled: !!sidebar.analysisCharts.viewState.currentPresetId
-                        onTriggered: sidebar.analysisCharts.updatePreset(sidebar.analysisCharts.viewState.currentPresetId)
+                        enabled: !!sidebar.analysisCharts.currentPresetId
+                        onTriggered: sidebar.analysisCharts.updatePreset(sidebar.analysisCharts.currentPresetId)
                     }
                     Design.MenuItem {
                         objectName: "renameAnalysisPreset"
                         text: qsTr("Rename…")
-                        enabled: !!sidebar.analysisCharts.viewState.currentPresetId
+                        enabled: !!sidebar.analysisCharts.currentPresetId
                         onTriggered: {
                             presetNameDialog.mode = "rename";
                             presetName.text = presetSelector.currentText;
@@ -188,7 +188,7 @@ Item {
                     Design.MenuItem {
                         objectName: "deleteAnalysisPreset"
                         text: qsTr("Delete View…")
-                        enabled: !!sidebar.analysisCharts.viewState.currentPresetId
+                        enabled: !!sidebar.analysisCharts.currentPresetId
                         onTriggered: deletePresetDialog.open()
                     }
                 }

@@ -85,6 +85,14 @@ classify() {
             echo "ignore" ;;
         *"not implemented"*)
             echo "ignore" ;;
+        # audio::DeviceInfo::Id is `using Id = QString`; the compiler cannot see
+        # through the alias and reports a mismatch that does not exist.
+        *"audio::DeviceInfo::Id"*)
+            echo "ignore" ;;
+        # Generator and remote::GeneratorRemote share no QML base type and
+        # disagree on signal signatures, so the property is correctly untyped.
+        *"Generator::currentGenerator"*)
+            echo "ignore" ;;
         *"Cannot load property"*"QVariant"*)
             echo "qvariant" ;;
         *"without type annotations"*|*"without return type annotation"*)

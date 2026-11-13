@@ -28,6 +28,8 @@ Item {
     required property PropertiesBar propertiesBar
     required property bool analysisActive
     property bool remoteControlled : RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data
+    // Holds either GeneratorModel or a remote GeneratorRemote. The two share no
+    // QML base type and disagree on signal signatures, so this stays untyped.
     property var currentGenerator : (RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data : GeneratorModel)
 
 

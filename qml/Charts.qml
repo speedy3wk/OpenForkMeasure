@@ -293,6 +293,27 @@ Item {
         return preparePreset() && analysisViewState.updatePreset(id);
     }
 
+    // Preset accessors. SideBar drives the preset menu through these instead of
+    // reaching into viewState, whose type the compiler cannot trust.
+    readonly property var presets: analysisViewState.presets
+    readonly property string currentPresetId: analysisViewState.currentPresetId
+
+    function renamePreset(id: string, name: string): bool {
+        return analysisViewState.renamePreset(id, name);
+    }
+
+    function deletePreset(id: string): bool {
+        return analysisViewState.deletePreset(id);
+    }
+
+    function applyPreset(id: string): bool {
+        return analysisViewState.applyPreset(id);
+    }
+
+    function clearPresetSelection(): void {
+        analysisViewState.clearPresetSelection();
+    }
+
     function beginChartDrag(id, x, y) {
         draggedChart = id;
         dragStartX = x;
