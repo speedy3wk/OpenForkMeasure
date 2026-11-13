@@ -36,6 +36,9 @@ namespace Abstract {
 class Source : public QObject, public Data
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(AbstractSource)
+    QML_UNCREATABLE("Sources are created by the source list")
+
     Q_PROPERTY(QString  name       READ name       WRITE setName       NOTIFY nameChanged)
     Q_PROPERTY(QColor   color      READ color      WRITE setColor      NOTIFY colorChanged FINAL)
     Q_PROPERTY(bool     active     READ active     WRITE setActive     NOTIFY activeChanged)

@@ -205,7 +205,7 @@ Design.Frame {
             Design.Label {
                 objectName: "additionalMicrophoneValues"
                 Layout.fillWidth: true
-                text: qsTr("At the microphone · LAF %1 · LAS %2 · LC Fast %3 · LAFmax %4 · LZeq %5").arg(panel.reading(panel.point.fastADb)).arg(panel.reading(panel.point.slowADb)).arg(panel.reading(panel.point.fastCDb)).arg(panel.reading(panel.point.fastMaximumADb)).arg(panel.reading(panel.point.leqZDb))
+                text: qsTr("At the microphone · LAF %1 · LAS %2 · LC Fast %3 · LAFmax %4 · LZeq %5").arg(panel.reading(panel.point.fastADb, false)).arg(panel.reading(panel.point.slowADb, false)).arg(panel.reading(panel.point.fastCDb, false)).arg(panel.reading(panel.point.fastMaximumADb, false)).arg(panel.reading(panel.point.leqZDb, false))
                 color: Design.Theme.secondary
                 font.pixelSize: Design.Theme.fontSizeBody
                 wrapMode: Text.WordWrap
@@ -218,7 +218,7 @@ Design.Frame {
                     wrapMode: Text.WordWrap
                     color: Design.Theme.secondary
                     font.pixelSize: Design.Theme.fontSizeBody
-                    text: qsTr("%1 · maximum %2 · limit %3 %4 · correction %5 dB").arg(modelData.label).arg(panel.reading(modelData.observedDb)).arg(Number(modelData.limitDb).toFixed(1)).arg(modelData.unit).arg(modelData.correctionDb)
+                    text: qsTr("%1 · maximum %2 · limit %3 %4 · correction %5 dB").arg(modelData.label).arg(panel.reading(modelData.observedDb, false)).arg(Number(modelData.limitDb).toFixed(1)).arg(modelData.unit).arg(modelData.correctionDb)
                 }
             }
         }

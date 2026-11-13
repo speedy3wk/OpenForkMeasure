@@ -28,7 +28,7 @@ import OpenForkMeasure.Design as Design
 Item {
     id: windowingProperties
     property var dataObject
-    property var dataObjectData : dataObject.data
+    readonly property Windowing dataObjectData: dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 5))
 
     ScrollView {

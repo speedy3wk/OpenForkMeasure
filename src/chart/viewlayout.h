@@ -22,8 +22,8 @@ class ViewLayout : public QObject
     Q_PROPERTY(SourceList *sources READ sources WRITE setSources NOTIFY sourcesChanged)
     Q_PROPERTY(QVariantMap layout READ layout NOTIFY layoutChanged)
     Q_PROPERTY(int count READ count NOTIFY layoutChanged)
-    Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
-    Q_PROPERTY(QString currentPresetId READ currentPresetId NOTIFY currentPresetChanged)
+    Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged FINAL)
+    Q_PROPERTY(QString currentPresetId READ currentPresetId NOTIFY currentPresetChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
 
 public:

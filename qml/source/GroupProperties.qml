@@ -19,12 +19,13 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import OpenForkMeasure
 import OpenForkMeasure.Elements
 
 Item {
     id: groupProperties
     property var dataObject
-    property var dataObjectData : dataObject.data
+    readonly property SourceGroup dataObjectData: dataObject.data
     readonly property int elementWidth: 200
 
     RowLayout {

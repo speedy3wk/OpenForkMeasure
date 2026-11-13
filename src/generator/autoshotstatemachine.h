@@ -31,8 +31,8 @@ class AutoShotStateMachine : public QObject
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool noiseActive READ noiseActive NOTIFY changed)
     Q_PROPERTY(QString step READ step NOTIFY changed)
-    Q_PROPERTY(QString message READ message NOTIFY changed)
-    Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QString message READ message NOTIFY changed FINAL)
+    Q_PROPERTY(QString error READ error NOTIFY changed FINAL)
     Q_PROPERTY(QString result READ result NOTIFY changed)
     Q_PROPERTY(QString primaryAction READ primaryAction NOTIFY changed)
     Q_PROPERTY(QString secondaryAction READ secondaryAction NOTIFY changed)
@@ -52,9 +52,9 @@ class AutoShotStateMachine : public QObject
     Q_PROPERTY(double referenceRms READ referenceRms NOTIFY monitorChanged)
     Q_PROPERTY(double referencePeak READ referencePeak NOTIFY monitorChanged)
     Q_PROPERTY(double noiseFloor READ noiseFloor NOTIFY monitorChanged)
-    Q_PROPERTY(double snr READ snr NOTIFY monitorChanged)
+    Q_PROPERTY(double snr READ snr NOTIFY monitorChanged FINAL)
     Q_PROPERTY(int levelStatus READ levelStatus NOTIFY monitorChanged)
-    Q_PROPERTY(QStringList guidance READ guidance NOTIFY monitorChanged)
+    Q_PROPERTY(QStringList guidance READ guidance NOTIFY monitorChanged FINAL)
 
 public:
     enum Workflow { LevelCheck, Transfer, DelayFind, TopSub, DelayCompare, SpatialAverage, EqProposal };

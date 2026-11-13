@@ -22,13 +22,14 @@ import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import QtQuick.Dialogs
 
+import OpenForkMeasure
 import OpenForkMeasure.Elements
 import OpenForkMeasure.Design as Design
 
 Item {
     id: storedProperties
     property var dataObject
-    property var dataObjectData : dataObject.data
+    readonly property Stored dataObjectData: dataObject.data
     property string saveas: "osm"
     readonly property int controlHeight: 44
 

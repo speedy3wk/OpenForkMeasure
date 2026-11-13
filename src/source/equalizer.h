@@ -28,6 +28,8 @@ namespace Source {
 class Equalizer : public Abstract::Source, public Meta::Equalizer
 {
     Q_OBJECT
+    QML_ELEMENT
+
     Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
     Q_PROPERTY(unsigned size READ size WRITE setSize NOTIFY sizeChanged)
     Q_PROPERTY(Meta::Measurement::Mode mode READ mode WRITE setMode NOTIFY modeChanged)

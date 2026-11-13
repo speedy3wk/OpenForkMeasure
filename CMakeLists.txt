@@ -172,8 +172,15 @@ qt_add_qml_module(OpenForkMeasureCore
         src/generator/channelmodel.h
         src/meta/metameasurement.h
         src/model/metertablemodel.h
+        src/abstract/source.h
+        src/source/equalizer.h
         src/source/filtersource.h
+        src/source/group.h
+        src/source/measurement.h
         src/source/sourcewindowing.h
+        src/source/standardline.h
+        src/source/stored.h
+        src/source/union.h
 )
 
 target_include_directories(OpenForkMeasureCore PUBLIC

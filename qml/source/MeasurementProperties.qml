@@ -32,7 +32,9 @@ Item {
     id: measurementProperties
     property var dataObject
     readonly property var workspaceBackend: MeasurementWorkspace
-    property var dataObjectData : dataObject.data
+    // Serves both Measurement and remote::MeasurementItem, which share no
+    // QML base type, so this stays untyped.
+    readonly property var dataObjectData: dataObject.data
     readonly property int elementWidth: 132
     readonly property int controlHeight: 44
     readonly property bool isLocal : dataObjectData.objectName === "Measurement"

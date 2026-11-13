@@ -26,7 +26,7 @@ import OpenForkMeasure.Design as Design
 Item {
     id: standardLineProperties
     property var dataObject
-    property var dataObjectData : dataObject.data
+    readonly property StandardLine dataObjectData: dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 6))
 
     ScrollView {
@@ -94,7 +94,6 @@ Item {
                     model: standardLineProperties.dataObjectData.transformModes
                     currentIndex: standardLineProperties.dataObjectData.transformMode
                     displayText: (standardLineProperties.dataObjectData.transformMode === MeasurementOptions.LFT ? "LTW" : (transformModeSelect.width > 120 ? "Power:" : "") + currentText)
-                    enabled: !standardLineProperties.dataObjectData.limited
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
                     onActivated: function(index: int) { standardLineProperties.dataObjectData.transformMode = index; }
@@ -106,7 +105,6 @@ Item {
                     model: [44100, 48000, 96000, 192000]
                     currentIndex: model.indexOf(standardLineProperties.dataObjectData.sampleRate)
                     onActivated: function(index: int) { standardLineProperties.dataObjectData.sampleRate = valueAt(index); }
-                    enabled: !standardLineProperties.dataObjectData.limited
 
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Sample rate")

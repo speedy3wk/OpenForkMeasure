@@ -28,7 +28,7 @@ import OpenForkMeasure.Design as Design
 Item {
     id: unionProperties
     property var dataObject
-    property var dataObjectData : dataObject.data
+    readonly property UnionSource dataObjectData: dataObject.data
 
     ScrollView {
         id: unionScroll

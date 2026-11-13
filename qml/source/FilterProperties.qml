@@ -27,7 +27,7 @@ import OpenForkMeasure.Design as Design
 Item {
     id: filterProperties
     property var dataObject
-    property var dataObjectData : dataObject.data
+    readonly property FilterSource dataObjectData: dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 6))
 
     ScrollView {

@@ -28,7 +28,7 @@ import OpenForkMeasure.Elements
 Item {
     id: equalizerProperties
     property var dataObject
-    property var dataObjectData : dataObject.data
+    readonly property Equalizer dataObjectData: dataObject.data
     readonly property int elementWidth: 200
     property string saveas: "osm"
 
