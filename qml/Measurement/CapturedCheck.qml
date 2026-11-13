@@ -59,20 +59,20 @@ InlineEditor {
     readonly property bool guidedAvailable: !remoteHost || remoteHost.workspaceSnapshot.guidedCaptureWorkflows === true
     busy: captureActive || !!remoteCommandId
     title: phase === "post" ? qsTr("Final calibration check") : qsTr("Microphone calibration")
-    function remoteSourceBlocked() {
+    function remoteSourceBlocked(): bool {
         const status = remoteHost.workspaceSnapshot.workerStatus || {};
         return remoteHost.workspaceSnapshot.workerState !== "ready" ||
             (Number(status.activeSessions || 0) > 0 &&
              (!status.activeSourceIds || status.activeSourceIds.includes(point ? point.snapshot.sourceId : "")));
     }
 
-    function openForSource(sourceId, sourceName) {
+    function openForSource(sourceId: string, sourceName: string): void {
         openConfigured(null, "pre", sourceId, sourceName);
     }
-    function openFor(nextPoint, nextPhase = "pre") {
+    function openFor(nextPoint: var, nextPhase: string): void {
         openConfigured(nextPoint, nextPhase, "", "");
     }
-    function openConfigured(nextPoint, nextPhase, sourceId, sourceName) {
+    function openConfigured(nextPoint: var, nextPhase: string, sourceId: string, sourceName: string): void {
         if (busy)
             return;
         if (sourceId && measurementWorkspace)
@@ -105,7 +105,7 @@ InlineEditor {
         }
         open();
     }
-    function syncObservation() {
+    function syncObservation(): void {
         const id = visible && capture && capture.state ? operationId : "";
         if (observedWorker && (observedWorker !== worker || observedId !== id)) {
             observedWorker.releaseRecording(observedId, observerId);
@@ -118,7 +118,7 @@ InlineEditor {
             worker.observeRecording(id, observerId);
         }
     }
-    function remoteCommand(action, args) {
+    function remoteCommand(action: string, args: var): void {
         inspectionError = "";
         remoteAction = action;
         remoteCommandId = remoteHost.workspaceCommand(action, args);
@@ -138,7 +138,7 @@ InlineEditor {
         }
         return path;
     }
-    function inspect() {
+    function inspect(): void {
         inspectionError = "";
         if (remoteHost) {
             remoteCommand("inspectCapturedCheck", {pointId: point.id, checkSessionId: operationId});
@@ -153,7 +153,7 @@ InlineEditor {
             inspectionError = measurementWorkspace.lastError;
         }
     }
-    function inspectFinishedCapture() {
+    function inspectFinishedCapture(): void {
         if (!visible || !captureFresh || captureInspected || capture.state !== "stopped")
             return;
         captureInspected = true;
@@ -161,7 +161,7 @@ InlineEditor {
             archivePath.directory = capture.directory + "/" + capturePointId;
         inspect();
     }
-    function startCapture() {
+    function startCapture(): void {
         operationId = "";
         preview = null;
         savedCheckId = "";
@@ -193,7 +193,7 @@ InlineEditor {
             inspectionError = qsTr("The measurement point is unavailable. Refresh this preparation.");
             return;
         }
-        openFor(nextPoint);
+        openFor(nextPoint, "pre");
         Qt.callLater(startCapture);
     }
     function saveCheck(adjust) {
@@ -339,7 +339,7 @@ InlineEditor {
             return qsTr("Apply the correction to align the input with the calibrator. The check then runs again.");
         return qsTr("Keep the check to document it for this measurement.");
     }
-    function formatDb(value) {
+    function formatDb(value: real): string {
         return Number(value).toFixed(2);
     }
     scrollObjectName: "capturedCheckScroll"

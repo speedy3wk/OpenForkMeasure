@@ -93,6 +93,10 @@ classify() {
         # disagree on signal signatures, so the property is correctly untyped.
         *"Generator::currentGenerator"*)
             echo "ignore" ;;
+        # Workspace data is QVariantMap by design: it crosses SQLite, worker IPC
+        # and remote JSON, and typed structs would make every new field more
+        # expensive to add. The findings are real but the refactor is not worth
+        # it; see docs/DEVELOPMENT.md.
         *"Cannot load property"*"QVariant"*)
             echo "qvariant" ;;
         *"without type annotations"*|*"without return type annotation"*)

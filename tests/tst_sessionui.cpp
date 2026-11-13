@@ -2705,10 +2705,10 @@ private slots:
         QVERIFY(assistant);
         if (prepared) {
             QVERIFY(QMetaObject::invokeMethod(assistant, "openFor",
-                Q_ARG(QVariant, preparedPoint), Q_ARG(QVariant, QString("pre"))));
+                Q_ARG(QVariant, preparedPoint), Q_ARG(QString, QString("pre"))));
         } else {
             QVERIFY(QMetaObject::invokeMethod(assistant, "openForSource",
-                Q_ARG(QVariant, sourceId), Q_ARG(QVariant, QString("Analysis microphone"))));
+                Q_ARG(QString, sourceId), Q_ARG(QString, QString("Analysis microphone"))));
         }
         auto *start = root->findChild<QObject *>("startAcousticCheck");
         QVERIFY(start);

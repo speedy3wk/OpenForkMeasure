@@ -343,7 +343,7 @@ Item {
                                     enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
                                     onClicked: {
                                         locationDialog.close();
-                                        capturedDialog.openFor(sessionPoint.modelData);
+                                        capturedDialog.openFor(sessionPoint.modelData, "pre");
                                     }
                                 }
                             }

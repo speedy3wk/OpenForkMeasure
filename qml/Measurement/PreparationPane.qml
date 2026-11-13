@@ -44,8 +44,8 @@ Page {
         property var sessions: []
         property var profiles: []
         property string lastError: ""
-        function initialize() { return false; }
-        function reload() { return false; }
+        function initialize(): bool { return false; }
+        function reload(): bool { return false; }
     }
     SourceModel {
         id: sources
@@ -53,7 +53,7 @@ Page {
         unrollGroups: true
     }
 
-    function remoteCommand(action, args) {
+    function remoteCommand(action: string, args: var): void {
         if (!remoteHost || remoteCommandId)
             return;
         measurementWorkspace.lastError = "";
@@ -124,7 +124,7 @@ Page {
         }
     }
 
-    function selectFirstJob() {
+    function selectFirstJob(): void {
         if (!measurementWorkspace.jobs.some(function(job) { return job.id === selectedJobId; })) {
             const first = measurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
             selectedJobId = first ? first.id : measurementWorkspace.jobs.length ? measurementWorkspace.jobs[0].id : "";

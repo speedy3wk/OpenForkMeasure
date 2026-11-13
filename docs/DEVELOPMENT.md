@@ -181,6 +181,13 @@ not a bug, but typos there only surface at runtime. Reduce it incrementally:
 - Prefer typed C++ properties and `Q_INVOKABLE` functions over `QVariant`
   maps when a value crosses into QML.
 
+The sound-level workspace is the deliberate exception. Its jobs, sessions,
+points and checks stay `QVariantMap` because the same data crosses SQLite,
+the worker IPC and the remote JSON snapshot, and a typed hierarchy would make
+every new field more expensive to add. The resulting `Cannot load property
+... from QVariant` findings are expected; `scripts/qml-report.sh` reports
+them as a separate bucket rather than as work to do.
+
 [`SpectrogramProperties.qml`](../qml/Plot/SpectrogramProperties.qml) is the
 reference example. To see what the compiler cannot handle in a file, run
 `qmllint` with `--compiler info`; these findings are not part of the CI gate,

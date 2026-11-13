@@ -1675,7 +1675,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         auto *location = window->findChild<QObject *>("guidedLocationCorrection");
         QVERIFY(calibration && location);
         QVERIFY(QMetaObject::invokeMethod(calibration, "openFor",
-            Q_ARG(QVariant, remotePoint), Q_ARG(QVariant, QString("pre"))));
+            Q_ARG(QVariant, remotePoint), Q_ARG(QString, QString("pre"))));
         auto *duration = calibration->findChild<QObject *>("acousticDuration");
         auto *startCheck = calibration->findChild<QObject *>("startAcousticCheck");
         auto *stopCheck = calibration->findChild<QObject *>("stopAcousticCheck");
