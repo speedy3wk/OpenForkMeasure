@@ -34,7 +34,7 @@ MenuItem {
         verticalAlignment: Text.AlignVCenter
     }
     background: Rectangle {
-        radius: 4
+        radius: Design.Theme.radiusSmall
         color: control.highlighted ? Design.Theme.selection : control.hovered ? Design.Theme.surface : Design.Theme.raised
     }
     indicator: Rectangle {
@@ -43,17 +43,17 @@ MenuItem {
         visible: control.checkable
         width: 18
         height: 18
-        radius: 4
+        radius: Design.Theme.radiusSmall
         color: control.checked ? control.checkedColor : "transparent"
         border.color: control.checked ? control.checkedColor : Design.Theme.border
 
         Text {
             anchors.centerIn: parent
             text: "\u2713"
-            color: "#FFFFFF"
-            font.pixelSize: 13
+            color: Design.Theme.onSwatch
+            font.pixelSize: Design.Theme.fontSizeLabel
             scale: control.checked ? 1 : 0
-            Behavior on scale { NumberAnimation { duration: 100 } }
+            Behavior on scale { NumberAnimation { duration: Design.Theme.durationFast } }
         }
     }
 }

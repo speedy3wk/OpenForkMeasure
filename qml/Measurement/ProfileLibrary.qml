@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 
@@ -74,7 +73,7 @@ Sheet {
                     visible: text.length > 0
                     text: library.caption(row.modelData)
                     color: Design.Theme.secondary
-                    font.pixelSize: 12
+                    font.pixelSize: Design.Theme.fontSizeBody
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
@@ -94,25 +93,25 @@ Sheet {
             Design.ToolButton {
                 id: more
                 text: "⋯"
-                font.pixelSize: 17
+                font.pixelSize: Design.Theme.fontSizeTitle
                 visible: !!row.modelData.saved || row.modelData.id === "custom"
                 enabled: library.editable && !library.commandId
                 Accessible.name: qsTr("Actions for %1").arg(row.modelData.name)
                 onClicked: rowMenu.open()
-                Menu {
+                Design.Menu {
                     id: rowMenu
                     y: more.height
-                    MenuItem {
+                    Design.MenuItem {
                         text: qsTr("Edit…")
                         visible: !!row.modelData.saved
                         height: visible ? implicitHeight : 0
                         onTriggered: editor.openFor(row.modelData, false)
                     }
-                    MenuItem {
+                    Design.MenuItem {
                         text: qsTr("Duplicate…")
                         onTriggered: editor.openFor(row.modelData, true)
                     }
-                    MenuItem {
+                    Design.MenuItem {
                         text: qsTr("Delete…")
                         visible: !!row.modelData.saved
                         height: visible ? implicitHeight : 0

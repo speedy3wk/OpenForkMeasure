@@ -49,7 +49,7 @@ Source {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.bold: standardLineItem.highlight
+                font.weight: standardLineItem.highlight ? Font.DemiBold : Font.Normal
                 text:  (standardLineItem.dataModel ? standardLineItem.dataModelData.name : "")
             }
 

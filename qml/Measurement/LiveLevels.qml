@@ -89,8 +89,8 @@ Design.Frame {
             Layout.fillWidth: true
             visible: panel.pointName.length > 0
             text: panel.pointName
-            font.pixelSize: 16
-            font.bold: true
+            font.pixelSize: Design.Theme.fontSizeLarge
+            font.weight: Font.DemiBold
             elide: Text.ElideRight
         }
         Design.Label {
@@ -127,7 +127,7 @@ Design.Frame {
                         Layout.fillWidth: true
                         text: metric.modelData.label || qsTr("Level")
                         color: Design.Theme.secondary
-                        font.pixelSize: 12
+                        font.pixelSize: Design.Theme.fontSizeBody
                         font.weight: Font.DemiBold
                         wrapMode: Text.WordWrap
                     }
@@ -138,9 +138,9 @@ Design.Frame {
                         objectName: panel.profileRules.length ? "profileMetricValue" : "liveMetricValue"
                         text: panel.reading(panel.metricValue(metric.modelData), metric.modelData.lowerBound === true ||
                             panel.profileRules.length === 0 && panel.clipped)
-                        font.pixelSize: panel.compact ? 36 : panel.focusMode ? 80 : 52
+                        font.pixelSize: panel.compact ? Design.Theme.fontSizeMeterCompact : panel.focusMode ? Design.Theme.fontSizeMeterFocus : Design.Theme.fontSizeMeter
                         font.weight: Font.DemiBold
-                        font.features: { "tnum": 1 }
+                        font.features: Design.Theme.tabularFigures
                         fontSizeMode: Text.Fit
                         minimumPixelSize: 24
                         opacity: panel.current ? 1 : 0.5
@@ -151,7 +151,7 @@ Design.Frame {
                         objectName: "profileMetricDetail"
                         Layout.fillWidth: true
                         color: Design.Theme.secondary
-                        font.pixelSize: 11
+                        font.pixelSize: Design.Theme.fontSizeCaption
                         wrapMode: Text.WordWrap
                         text: (metric.modelData.unit || "dB") + " · " + (metric.modelData.occupational ?
                             qsTr("microphone position") : panel.displayProfile ? qsTr("display reference") :
@@ -168,7 +168,7 @@ Design.Frame {
                         text: metric.modelData.status === "over-limit" ? panel.displayProfile ?
                             qsTr("Above display reference") : qsTr("Above profile limit") : qsTr("Profile warning")
                         color: metric.modelData.status === "over-limit" ? Design.Theme.danger : Design.Theme.warning
-                        font.pixelSize: 11
+                        font.pixelSize: Design.Theme.fontSizeCaption
                         wrapMode: Text.WordWrap
                     }
                     Design.Label {
@@ -176,7 +176,7 @@ Design.Frame {
                         objectName: "metricWindowNote"
                         visible: text.length > 0
                         color: metric.modelData.lowerBound === true ? Design.Theme.warning : Design.Theme.secondary
-                        font.pixelSize: 11
+                        font.pixelSize: Design.Theme.fontSizeCaption
                         wrapMode: Text.WordWrap
                         text: panel.windowText(metric.modelData)
                     }
@@ -207,7 +207,7 @@ Design.Frame {
                 Layout.fillWidth: true
                 text: qsTr("At the microphone · LAF %1 · LAS %2 · LC Fast %3 · LAFmax %4 · LZeq %5").arg(panel.reading(panel.point.fastADb)).arg(panel.reading(panel.point.slowADb)).arg(panel.reading(panel.point.fastCDb)).arg(panel.reading(panel.point.fastMaximumADb)).arg(panel.reading(panel.point.leqZDb))
                 color: Design.Theme.secondary
-                font.pixelSize: 12
+                font.pixelSize: Design.Theme.fontSizeBody
                 wrapMode: Text.WordWrap
             }
             Repeater {
@@ -217,7 +217,7 @@ Design.Frame {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: Design.Theme.secondary
-                    font.pixelSize: 12
+                    font.pixelSize: Design.Theme.fontSizeBody
                     text: qsTr("%1 · maximum %2 · limit %3 %4 · correction %5 dB").arg(modelData.label).arg(panel.reading(modelData.observedDb)).arg(Number(modelData.limitDb).toFixed(1)).arg(modelData.unit).arg(modelData.correctionDb)
                 }
             }

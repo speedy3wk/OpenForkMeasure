@@ -106,7 +106,7 @@ Item {
 
             Design.Button {
                 implicitHeight: 44
-                font.family: "Osm"
+                font.family: Design.Theme.iconFontFamily
                 text: "\ue809"
                 implicitWidth: 60
                 checkable: true
@@ -124,7 +124,7 @@ Item {
 
             Design.Button {
                 implicitHeight: 44
-                font.family: "Osm"
+                font.family: Design.Theme.iconFontFamily
                 text: "\ue804"
                 implicitWidth: 60
                 onClicked: fileDialog.open();
@@ -233,7 +233,7 @@ Item {
                     color: "#2196F3"
                     anchors.fill: parent
                     anchors.margins: 1
-                    radius: 4
+                    radius: Design.Theme.radiusSmall
                     opacity: 0.15
                 }
             }
@@ -261,7 +261,7 @@ Item {
                     color: "#8BC34A"
                     anchors.fill: parent
                     anchors.margins: 1
-                    radius: 4
+                    radius: Design.Theme.radiusSmall
                     opacity: 0.15
                 }
             }
@@ -289,7 +289,7 @@ Item {
                     color: "#F44336"
                     anchors.fill: parent
                     anchors.margins: 1
-                    radius: 4
+                    radius: Design.Theme.radiusSmall
                     opacity: 0.15
                 }
             }

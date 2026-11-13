@@ -244,7 +244,7 @@ ApplicationWindow {
         RowLayout {
             anchors.fill: parent
             anchors.margins: 8
-            Design.Label { text: "OpenForkMeasure"; font.bold: true; color: Design.Theme.secondary }
+            Design.Label { text: "OpenForkMeasure"; font.weight: Font.DemiBold; color: Design.Theme.secondary }
             Item { Layout.fillWidth: true }
             Design.ToolButton {
                 objectName: "analysisMode"

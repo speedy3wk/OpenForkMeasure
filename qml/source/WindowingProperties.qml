@@ -174,7 +174,7 @@ Item {
                         width: ListView.view.width
                         text: modelData[modeSelect.textRole]
                         enabled: modelData["enabled"]
-                        font.bold: modeSelect.currentIndex === index
+                        font.weight: modeSelect.currentIndex === index ? Font.DemiBold : Font.Normal
                         highlighted: modeSelect.highlightedIndex === index
                         hoverEnabled: modeSelect.hoverEnabled
                     }

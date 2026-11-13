@@ -53,7 +53,7 @@ Source {
             topPadding: 3
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
-            font.bold: store.highlight
+            font.weight: store.highlight ? Font.DemiBold : Font.Normal
             text:  (store.dataModelData ? store.dataModelData.name : "")
         }
 

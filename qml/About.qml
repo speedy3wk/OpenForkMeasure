@@ -18,7 +18,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Controls.Material
+import OpenForkMeasure.Design as Design
 
 Popup {
     id: popup
@@ -103,8 +103,8 @@ Popup {
 
         Label {
             id: closeLabel
-            font.family: "Osm"
-            font.pixelSize: 20
+            font.family: Design.Theme.iconFontFamily
+            font.pixelSize: Design.Theme.fontSizeGlyph
             text: "\ue803"
         }
         onClicked: {

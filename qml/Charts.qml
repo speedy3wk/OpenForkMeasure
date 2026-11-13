@@ -380,7 +380,7 @@ Item {
         z: 100
         width: dragLabel.implicitWidth + 24
         height: 32
-        radius: 5
+        radius: Design.Theme.radiusMedium
         color: Design.Theme.raised
         border.color: Design.Theme.accent
         Design.Label {

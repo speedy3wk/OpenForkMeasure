@@ -29,7 +29,7 @@ Item {
     readonly property int wideWidth: 220
     readonly property int middleWidth: 160
     readonly property int narrowWidth: 120
-    readonly property int controlHeight: 44
+    readonly property int controlHeight: Design.Theme.controlHeightLarge
     readonly property string meterType: dataObject.meter.type
     readonly property bool usesSource: meterType !== "Time"
     readonly property bool usesScale: meterType === "RMS" || meterType === "Peak"
@@ -200,7 +200,7 @@ Item {
             Layout.fillWidth: true
             visible: meterProperties.needsReference
             wrapMode: Text.WordWrap
-            font.pixelSize: 12
+            font.pixelSize: Design.Theme.fontSizeBody
             opacity: 0.7
             text: meterProperties.meterType === "THD+N" ?
                       qsTr("THD+N compares the notch-filtered measurement with its reference channel: requires a reference input and the 1 kHz notch filter on the measurement; otherwise the value is unavailable or meaningless.") :

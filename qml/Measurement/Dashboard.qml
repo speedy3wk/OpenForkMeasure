@@ -235,7 +235,7 @@ Design.Pane {
             Layout.alignment: Qt.AlignVCenter
             implicitWidth: 8
             implicitHeight: 8
-            radius: 4
+            radius: Design.Theme.radiusSmall
             color: dashboard.history ? Design.Theme.positive :
                    !dashboard.current ? Design.Theme.secondary :
                    dashboard.session ? Design.Theme.danger : Design.Theme.positive
@@ -256,9 +256,9 @@ Design.Pane {
         Design.Label {
             objectName: "recordingElapsed"
             visible: dashboard.showMeasurements && !!dashboard.session
-            font.pixelSize: 15
+            font.pixelSize: Design.Theme.fontSizeLarge
             font.weight: Font.DemiBold
-            font.features: { "tnum": 1 }
+            font.features: Design.Theme.tabularFigures
             text: {
                 const seconds = Math.floor(dashboard.duration);
                 return String(Math.floor(seconds / 3600)).padStart(2, "0") + ":" + String(Math.floor(seconds / 60) % 60).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
@@ -404,7 +404,7 @@ Design.Pane {
                 visible: !dashboard.history && dashboard.displayProfileId.length > 0
                 text: qsTr("Shown for reference only. The recording and its assessment keep the measurement profile.")
                 color: Design.Theme.secondary
-                font.pixelSize: 12
+                font.pixelSize: Design.Theme.fontSizeBody
             }
             Design.Label {
                 Layout.fillWidth: true
@@ -530,7 +530,7 @@ Design.Pane {
             }
             Design.Label {
                 Layout.fillWidth: true
-                font.pixelSize: 12
+                font.pixelSize: Design.Theme.fontSizeBody
                 color: Design.Theme.secondary
                 visible: dashboard.showMeasurements
                 wrapMode: Text.WordWrap

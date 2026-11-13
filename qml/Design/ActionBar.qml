@@ -18,6 +18,6 @@ GridLayout {
     }
     readonly property bool stacked: requiredWidth > availableWidth
     columns: stacked ? 1 : children.length
-    columnSpacing: 8
-    rowSpacing: 8
+    columnSpacing: Theme.spacingMedium
+    rowSpacing: Theme.spacingMedium
 }

@@ -150,7 +150,7 @@ Item {
                 padding: 8
                 color: Design.Theme.foreground
                 background: Rectangle {
-                    radius: 5
+                    radius: Design.Theme.radiusMedium
                     color: Design.Theme.surface
                     border.color: pairingCode.activeFocus ? Design.Theme.accent : Design.Theme.border
                 }

@@ -15,12 +15,12 @@ GridLayout {
     Layout.topMargin: 6
     Layout.bottomMargin: 6
     columns: stacked ? 1 : 2
-    columnSpacing: 12
-    rowSpacing: 8
+    columnSpacing: Theme.spacingLarge
+    rowSpacing: Theme.spacingMedium
     ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
-        spacing: 2
+        spacing: Theme.spacingTiny
         Label {
             Layout.fillWidth: true
             visible: text.length > 0
@@ -40,6 +40,6 @@ GridLayout {
         id: rowActions
         Layout.minimumWidth: implicitWidth
         Layout.maximumWidth: implicitWidth
-        spacing: 8
+        spacing: Theme.spacingMedium
     }
 }

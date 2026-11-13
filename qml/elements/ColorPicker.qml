@@ -33,7 +33,7 @@ Item {
         anchors.centerIn: parent
         width: Math.min(picker.width, picker.height, 28)
         height: width
-        radius: 5
+        radius: Design.Theme.radiusMedium
         color: picker.color
         border.color: picker.hovered ? Design.Theme.accent : Design.Theme.border
     }

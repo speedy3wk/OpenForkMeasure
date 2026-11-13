@@ -51,7 +51,7 @@ Source {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.bold: unionItem.highlight
+                font.weight: unionItem.highlight ? Font.DemiBold : Font.Normal
                 text:  (unionItem.dataModel && unionItem.dataModelData ? unionItem.dataModelData.name : "")
             }
 

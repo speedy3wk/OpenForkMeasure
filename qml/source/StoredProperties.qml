@@ -175,7 +175,7 @@ Item {
                 color: Design.Theme.foreground
                 placeholderTextColor: Design.Theme.secondary
                 background: Rectangle {
-                    radius: 5
+                    radius: Design.Theme.radiusMedium
                     color: Design.Theme.background
                     border.color: ta.activeFocus ? Design.Theme.accent : Design.Theme.border
                     border.width: ta.activeFocus ? 2 : 1

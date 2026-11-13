@@ -153,13 +153,13 @@ Item {
                 id: presetActions
                 objectName: "analysisPresetActions"
                 text: "⋯"
-                font.pixelSize: 17
+                font.pixelSize: Design.Theme.fontSizeTitle
                 Accessible.name: qsTr("Analysis preset actions")
                 onClicked: presetMenu.open()
-                Menu {
+                Design.Menu {
                     id: presetMenu
                     y: presetActions.height
-                    MenuItem {
+                        Design.MenuItem {
                         objectName: "newAnalysisPreset"
                         text: qsTr("Save View As…")
                         onTriggered: {
@@ -168,13 +168,13 @@ Item {
                             presetNameDialog.open();
                         }
                     }
-                    MenuItem {
+                    Design.MenuItem {
                         objectName: "updateAnalysisPreset"
                         text: qsTr("Update Selected View")
                         enabled: !!sidebar.analysisCharts.viewState.currentPresetId
                         onTriggered: sidebar.analysisCharts.updatePreset(sidebar.analysisCharts.viewState.currentPresetId)
                     }
-                    MenuItem {
+                    Design.MenuItem {
                         objectName: "renameAnalysisPreset"
                         text: qsTr("Rename…")
                         enabled: !!sidebar.analysisCharts.viewState.currentPresetId
@@ -184,8 +184,8 @@ Item {
                             presetNameDialog.open();
                         }
                     }
-                    MenuSeparator {}
-                    MenuItem {
+                    Design.MenuSeparator {}
+                    Design.MenuItem {
                         objectName: "deleteAnalysisPreset"
                         text: qsTr("Delete View…")
                         enabled: !!sidebar.analysisCharts.viewState.currentPresetId
@@ -194,8 +194,8 @@ Item {
                 }
             }
             Design.Button {
-                font.family: "Osm"
-                font.pixelSize: 30
+                font.family: Design.Theme.iconFontFamily
+                font.pixelSize: Design.Theme.fontSizeGlyphLarge
                 text: "\uf0C9"
                 flat: true
                 onClicked: sidebar.navigationMenu.open();
@@ -326,7 +326,7 @@ Item {
 
                         Design.Label {
                             Layout.preferredWidth: 28+16
-                            font.family: "Osm"
+                            font.family: Design.Theme.iconFontFamily
                             text: "\ue80A"
                             horizontalAlignment: Qt.AlignHCenter
                         }
@@ -335,7 +335,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignVCenter
                             text: sourcePage.group && sourcePage.group.data ? sourcePage.group.data.name : ""
-                            font.bold: true
+                            font.weight: Font.DemiBold
                         }
 
                     }
@@ -431,37 +431,37 @@ Item {
                         id: traceActions
                         objectName: "analysisTraceActions"
                         text: "⋯"
-                        font.pixelSize: 17
+                        font.pixelSize: Design.Theme.fontSizeTitle
                         Accessible.name: qsTr("Trace actions")
                         onClicked: traceMenu.open()
-                        Menu {
+                        Design.Menu {
                             id: traceMenu
                             objectName: "analysisTraceMenu"
                             y: traceActions.height
-                            MenuItem {
+                                        Design.MenuItem {
                                 objectName: "selectAllAnalysisTraces"
-                                text: qsTr("Select all in this group")
+                                text: qsTr("Select all")
                                 enabled: sourcePage.sources && sourcePage.sources.count > 0
                                 onTriggered: {
                                     sourcesLayout.selectionMode = true;
                                     sourcesLayout.selectAllTraces(false);
                                 }
                             }
-                            MenuItem {
-                                text: qsTr("Select favorites in this group")
+                            Design.MenuItem {
+                                text: qsTr("Select favorites")
                                 enabled: sourcePage.sources && sourcePage.sources.count > 0
                                 onTriggered: {
                                     sourcesLayout.selectionMode = true;
                                     sourcesLayout.selectAllTraces(true);
                                 }
                             }
-                            MenuItem {
+                            Design.MenuItem {
                                 text: qsTr("Clear selection")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: sourcesLayout.selectedTraceIds = []
                             }
-                            MenuSeparator {}
-                            MenuItem {
+                            Design.MenuSeparator {}
+                            Design.MenuItem {
                                 objectName: "protectAnalysisTraces"
                                 text: qsTr("Protect selected")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
@@ -470,7 +470,7 @@ Item {
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
-                            MenuItem {
+                            Design.MenuItem {
                                 text: qsTr("Remove protection")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
@@ -478,7 +478,7 @@ Item {
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
-                            MenuItem {
+                            Design.MenuItem {
                                 objectName: "favoriteAnalysisTraces"
                                 text: qsTr("Add to favorites")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
@@ -487,7 +487,7 @@ Item {
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
-                            MenuItem {
+                            Design.MenuItem {
                                 text: qsTr("Remove from favorites")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
                                 onTriggered: {
@@ -495,8 +495,8 @@ Item {
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
-                            MenuSeparator {}
-                            MenuItem {
+                            Design.MenuSeparator {}
+                            Design.MenuItem {
                                 objectName: "newAnalysisGroup"
                                 text: sourcesLayout.selectionMode ? qsTr("Create group from selection")
                                                                   : qsTr("New group")
@@ -511,14 +511,14 @@ Item {
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
-                            MenuSeparator {}
-                            MenuItem {
+                            Design.MenuSeparator {}
+                            Design.MenuItem {
                                 objectName: "averageAnalysisTraces"
                                 text: qsTr("Average selected…")
                                 enabled: sourcesLayout.selectedTraceIds.length >= 2
                                 onTriggered: averageTracesDialog.open()
                             }
-                            MenuItem {
+                            Design.MenuItem {
                                 objectName: "storeAnalysisTraces"
                                 text: qsTr("Store selected")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
@@ -527,7 +527,7 @@ Item {
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
-                            MenuItem {
+                            Design.MenuItem {
                                 objectName: "deleteAnalysisTraces"
                                 text: qsTr("Delete selected…")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
@@ -583,7 +583,7 @@ Item {
                             id: rotateImage
                             from: 0
                             to: 360
-                            duration: 1200
+                            duration: Design.Theme.durationSlow
                         }
 
                         Timer {
@@ -614,7 +614,7 @@ Item {
             }
 
             Design.Button {
-                font.family: "Osm"
+                font.family: Design.Theme.iconFontFamily
                 text: "\ue807"
                 flat: true
 

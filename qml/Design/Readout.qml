@@ -9,24 +9,24 @@ ColumnLayout {
     property string unit: ""
     property string caption: ""
     property color valueColor: Theme.foreground
-    property int valueSize: 34
-    spacing: 2
+    property int valueSize: Theme.fontSizeDisplay
+    spacing: Theme.spacingTiny
     Label {
         Layout.fillWidth: true
         visible: text.length > 0
         text: readout.label
         color: Theme.secondary
-        font.pixelSize: 12
+        font.pixelSize: Theme.fontSizeBody
         elide: Text.ElideRight
     }
     RowLayout {
-        spacing: 4
+        spacing: Theme.spacingSmall
         Label {
             text: readout.value
             color: readout.valueColor
             font.pixelSize: readout.valueSize
             font.weight: Font.DemiBold
-            font.features: { "tnum": 1 }
+            font.features: Theme.tabularFigures
         }
         Label {
             Layout.alignment: Qt.AlignBaseline
@@ -40,7 +40,7 @@ ColumnLayout {
         visible: text.length > 0
         text: readout.caption
         color: Theme.secondary
-        font.pixelSize: 12
+        font.pixelSize: Theme.fontSizeBody
         wrapMode: Text.WordWrap
     }
 }

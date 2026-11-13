@@ -17,7 +17,7 @@
  */
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
+import OpenForkMeasure.Design as Design
 
 ProgressBar {
     id:meter
@@ -35,24 +35,24 @@ ProgressBar {
                   id: green
                   width: Math.min(meter.value, meter.yellowLevel) * parent.width
                   height: parent.height
-                  radius: 2
-                  color: Material.color(Material.Green)
+                  radius: Design.Theme.radiusTiny
+                  color: Design.Theme.meterOk
               }
               Rectangle {
                   id: yellow
                   anchors.left: green.right
                   width: (meter.value > meter.yellowLevel ? Math.min(meter.value, meter.redLevel) - meter.yellowLevel : 0) * parent.width
                   height: parent.height
-                  radius: 2
-                  color: Material.color(Material.Orange)
+                  radius: Design.Theme.radiusTiny
+                  color: Design.Theme.meterWarn
               }
               Rectangle {
                   id: red
                   anchors.left: yellow.right
                   width: (meter.value > meter.redLevel ? meter.value - meter.redLevel : 0) * parent.width
                   height: parent.height
-                  radius: 2
-                  color: Material.color(Material.Red)
+                  radius: Design.Theme.radiusTiny
+                  color: Design.Theme.meterOver
               }
 
               Rectangle {
@@ -60,8 +60,8 @@ ProgressBar {
                   anchors.leftMargin: meter.peakValue * parent.width
                   width: 2
                   height: parent.height
-                  radius: 2
-                  color: (meter.peakValue > meter.redLevel ? Material.color(Material.Red) : (meter.peakValue > meter.yellowLevel ? Material.color(Material.Orange) : Material.color(Material.Green)))
+                  radius: Design.Theme.radiusTiny
+                  color: (meter.peakValue > meter.redLevel ? Design.Theme.meterOver : (meter.peakValue > meter.yellowLevel ? Design.Theme.meterWarn : Design.Theme.meterOk))
               }
           }
 }

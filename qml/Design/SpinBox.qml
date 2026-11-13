@@ -7,7 +7,7 @@ Basic.SpinBox {
     implicitHeight: 34
     leftPadding: 30
     rightPadding: 30
-    font.features: { "tnum": 1 }
+    font.features: Theme.tabularFigures
     contentItem: TextInput {
         text: control.displayText
         font: control.font
@@ -29,14 +29,14 @@ Basic.SpinBox {
         Rectangle {
             anchors.fill: parent
             anchors.margins: 4
-            radius: 4
+            radius: Theme.radiusSmall
             color: control.down.pressed ? Theme.selection : Theme.surface
             visible: parent.enabled && (control.down.pressed || control.down.hovered)
         }
         Text {
             anchors.centerIn: parent
             text: "\u2212"
-            font.pixelSize: 16
+            font.pixelSize: Theme.fontSizeLarge
             color: !parent.enabled ? Theme.secondary
                  : control.down.pressed || control.down.hovered ? Theme.accent : Theme.foreground
         }
@@ -50,22 +50,22 @@ Basic.SpinBox {
         Rectangle {
             anchors.fill: parent
             anchors.margins: 4
-            radius: 4
+            radius: Theme.radiusSmall
             color: control.up.pressed ? Theme.selection : Theme.surface
             visible: parent.enabled && (control.up.pressed || control.up.hovered)
         }
         Text {
             anchors.centerIn: parent
             text: "+"
-            font.pixelSize: 16
+            font.pixelSize: Theme.fontSizeLarge
             color: !parent.enabled ? Theme.secondary
                  : control.up.pressed || control.up.hovered ? Theme.accent : Theme.foreground
         }
     }
     background: Rectangle {
-        radius: 5
+        radius: Theme.radiusMedium
         color: control.enabled ? Theme.background : Theme.surface
         border.color: control.activeFocus ? Theme.accent : Theme.border
-        border.width: control.activeFocus ? 2 : 1
+        border.width: control.activeFocus ? Theme.borderWidthFocus : Theme.borderWidth
     }
 }

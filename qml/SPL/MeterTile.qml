@@ -18,8 +18,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
-import QtQuick.Controls.Material
-import OpenForkMeasure
+import OpenForkMeasure.Design as Design
 
 Rectangle {
     id: control
@@ -31,8 +30,8 @@ Rectangle {
     property string sourceName
     property real threshold
     border.width: 1
-    border.color: ApplicationAppearance.darkMode ? "#34363D" : "#D9DCE2"
-    color: ApplicationAppearance.darkMode ? "#1B1C20" : "#F5F6F8"
+    border.color: Design.Theme.meterBorder
+    color: Design.Theme.meterSurface
 
     ColumnLayout {
         id: meter
@@ -58,13 +57,13 @@ Rectangle {
             Layout.minimumWidth: 0
 
             color:
-                control.indication === "red" ? Material.color(Material.Red) :
-                control.indication === "yellow" ? Material.color(Material.Amber) :
-                control.indication === "unknown" ? Material.color(Material.Grey) :
-                control.indication === "green" ? Material.color(Material.LightGreen) :
+                control.indication === "red" ? Design.Theme.meterOver :
+                control.indication === "yellow" ? Design.Theme.meterWarn :
+                control.indication === "unknown" ? Design.Theme.meterUnknown :
+                control.indication === "green" ? Design.Theme.meterOk :
                 Number(control.value) > control.threshold ?
-                    Material.color(Material.Red) :
-                    Material.color(Material.LightGreen)
+                    Design.Theme.meterOver :
+                    Design.Theme.meterOk
 
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -99,7 +98,7 @@ Rectangle {
             visible: text.length > 0
             text: control.previewText
             horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: 12
+            font.pixelSize: Design.Theme.fontSizeBody
             fontSizeMode: Text.Fit
             minimumPixelSize: 9
             clip: true

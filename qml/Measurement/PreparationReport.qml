@@ -177,7 +177,7 @@ Sheet {
             visible: resultDetails.checked && !!dialog.exportResult
             wrapMode: Text.WrapAnywhere
             color: Design.Theme.secondary
-            font.pixelSize: 12
+            font.pixelSize: Design.Theme.fontSizeBody
             text: !dialog.exportResult ? "" : dialog.remoteBackend ? qsTr("Folder: %1").arg(dialog.exportResult.directory) :
                 qsTr("Report ID: %1\nFolder: %2\nSnapshot SHA-256: %3").arg(dialog.exportResult.reportId)
                     .arg(dialog.exportResult.directory).arg(dialog.exportResult.snapshotSha256)

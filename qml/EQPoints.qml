@@ -93,7 +93,7 @@ Item {
                 width:1;
                 color: (control.dataObject && control.dataObject.data ? control.dataObject.data.color : Material.accent)
             }
-            radius: 45
+            radius: width / 2
 
             Drag.active: mouseArea.drag.active
             Drag.hotSpot.x: width / 2

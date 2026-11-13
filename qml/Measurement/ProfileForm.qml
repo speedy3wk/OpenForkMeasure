@@ -162,7 +162,7 @@ ColumnLayout {
             Layout.fillWidth: limit.stacked || !limit.inline
             Layout.minimumWidth: 0
             horizontalAlignment: TextInput.AlignRight
-            font.features: { "tnum": 1 }
+            font.features: Design.Theme.tabularFigures
             placeholderText: qsTr("No limit")
             validator: DoubleValidator { locale: "C"; notation: DoubleValidator.ScientificNotation }
             inputMethodHints: Qt.ImhFormattedNumbersOnly
@@ -198,7 +198,7 @@ ColumnLayout {
         visible: !form.customOnly && text.length > 0
         text: form.selectedProfile ? form.selectedProfile.scope : ""
         color: Design.Theme.secondary
-        font.pixelSize: 12
+        font.pixelSize: Design.Theme.fontSizeBody
     }
     Design.SectionHeader {
         Layout.topMargin: form.customOnly ? 0 : 6
@@ -288,7 +288,7 @@ ColumnLayout {
         visible: form.custom
         wrapMode: Text.WordWrap
         color: Design.Theme.secondary
-        font.pixelSize: 12
+        font.pixelSize: Design.Theme.fontSizeBody
         text: qsTr("Leave all limits empty to record without limits.")
     }
     Design.SectionHeader {

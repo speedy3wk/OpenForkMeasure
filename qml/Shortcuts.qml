@@ -132,8 +132,8 @@ Popup {
             spacing: 12
             Design.Label {
                 text: qsTr("Keyboard Shortcuts")
-                font.pixelSize: 18
-                font.bold: true
+                font.pixelSize: Design.Theme.fontSizeHeading
+                font.weight: Font.DemiBold
                 color: Design.Theme.foreground
             }
             Item { Layout.fillWidth: true }
@@ -175,7 +175,7 @@ Popup {
                 topPadding: 12
                 bottomPadding: 4
                 text: section
-                font.bold: true
+                font.weight: Font.DemiBold
                 color: Design.Theme.secondary
             }
             delegate: Rectangle {
@@ -184,7 +184,7 @@ Popup {
                 readonly property bool recording: popup.recordingId === modelData.id
                 width: ListView.view.width
                 implicitHeight: rowLayout.implicitHeight + 8
-                radius: 5
+                radius: Design.Theme.radiusMedium
                 color: recording ? Design.Theme.selection : "transparent"
 
                 RowLayout {
@@ -266,7 +266,7 @@ Popup {
         Design.Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            font.pixelSize: 11
+            font.pixelSize: Design.Theme.fontSizeCaption
             color: Design.Theme.secondary
             text: qsTr("Analysis shortcuts only work in Analysis, measurement shortcuts only in Measurements. Starting or stopping a recording always asks for confirmation.")
         }

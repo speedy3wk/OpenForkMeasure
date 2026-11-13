@@ -19,7 +19,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQml.Models
-import QtQuick.Controls.Material
 import OpenForkMeasure
 
 MenuBar {

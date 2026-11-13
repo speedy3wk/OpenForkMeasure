@@ -232,7 +232,7 @@ Item {
                                 Rectangle {
                                     implicitWidth: 8
                                     implicitHeight: 8
-                                    radius: 4
+                                    radius: Design.Theme.radiusSmall
                                     color: sessionFrame.preparing ? Design.Theme.warning :
                                         sessionFrame.recorded ? Design.Theme.positive :
                                         sessionFrame.modelData.state === "cancelled" ? Design.Theme.secondary : Design.Theme.danger
@@ -240,7 +240,7 @@ Item {
                                 Design.Label {
                                     Layout.fillWidth: true
                                     text: pane.recordingStateText(sessionFrame.modelData)
-                                    font.bold: true
+                                    font.weight: Font.DemiBold
                                     wrapMode: Text.WordWrap
                                 }
                             }
@@ -317,7 +317,7 @@ Item {
                                 Layout.topMargin: 6
                                 Layout.bottomMargin: 4
                                 text: sessionPoint.modelData.snapshot.name
-                                font.bold: true
+                                font.weight: Font.DemiBold
                                 wrapMode: Text.WordWrap
                             }
                             Design.Divider {}
@@ -477,7 +477,7 @@ Item {
                                                 (observation.kind === "captured-observation" ? qsTr("captured") : qsTr("external instrument")) +
                                                 " · " + pane.formatTime(observation.observedUtc) +
                                                 (checkRecord.superseded ? qsTr(" · corrected") : "")
-                                            font.bold: true
+                                            font.weight: Font.DemiBold
                                             wrapMode: Text.WordWrap
                                         }
                                         Design.Label {
@@ -564,8 +564,8 @@ Item {
         modal: true
         padding: 0
         closePolicy: Popup.NoAutoClose
-        background: Rectangle { color: "transparent"; radius: 12 }
-        Overlay.modal: Rectangle { color: Design.Theme.dark ? "#99000000" : "#55000000" }
+        background: Rectangle { color: "transparent"; radius: Design.Theme.radiusXLarge }
+        Overlay.modal: Rectangle { color: Design.Theme.scrim }
         contentItem: CapturedCheck {
             id: capturedDialog
             worker: pane.worker
@@ -587,8 +587,8 @@ Item {
         modal: true
         padding: 0
         closePolicy: Popup.NoAutoClose
-        background: Rectangle { color: "transparent"; radius: 12 }
-        Overlay.modal: Rectangle { color: Design.Theme.dark ? "#99000000" : "#55000000" }
+        background: Rectangle { color: "transparent"; radius: Design.Theme.radiusXLarge }
+        Overlay.modal: Rectangle { color: Design.Theme.scrim }
         contentItem: LocationCheck {
             id: locationDialog
             worker: pane.worker
@@ -915,7 +915,7 @@ Item {
             Layout.fillWidth: true
             text: qsTr("Use a period as decimal separator.")
             color: Design.Theme.secondary
-            font.pixelSize: 12
+            font.pixelSize: Design.Theme.fontSizeBody
         }
         Design.Label {
             Layout.fillWidth: true

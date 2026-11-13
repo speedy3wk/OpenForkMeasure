@@ -433,7 +433,7 @@ Item {
                 Design.Label {
                     objectName: "eventAudioStatus"
                     color: Design.Theme.secondary
-                    font.pixelSize: 12
+                    font.pixelSize: Design.Theme.fontSizeBody
                     text: review.contextError ? qsTr("Status unavailable") :
                         !review.audioEnabled ? qsTr("Event audio off") :
                         review.inspectionId ? qsTr("Checking…") :
@@ -507,7 +507,7 @@ Item {
                                 Layout.alignment: Qt.AlignTop
                                 Layout.preferredWidth: 56
                                 font.weight: Font.DemiBold
-                                font.features: { "tnum": 1 }
+                                font.features: Design.Theme.tabularFigures
                                 text: review.positionText(eventCard.modelData.triggerSample, eventCard.modelData.sampleRate)
                             }
                             ColumnLayout {
@@ -523,7 +523,7 @@ Item {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     color: Design.Theme.secondary
-                                    font.pixelSize: 12
+                                    font.pixelSize: Design.Theme.fontSizeBody
                                     text: [review.clipStateText(eventCard.modelData.state),
                                         review.integrityText(review.verifiedClip && review.verifiedClip.id === eventCard.modelData.id ?
                                             review.verifiedClip.integrity : eventCard.modelData.integrity),
@@ -685,7 +685,7 @@ Item {
                             review.player.state === "stopping" ? qsTr("Stopping…") :
                             qsTr("Output names do not prove physical isolation.")
                         color: review.player && review.player.lastError ? Design.Theme.danger : Design.Theme.secondary
-                        font.pixelSize: 12
+                        font.pixelSize: Design.Theme.fontSizeBody
                     }
                     Design.Button {
                         objectName: "stopEventAudio"
@@ -725,7 +725,7 @@ Item {
                     Layout.topMargin: 10
                     wrapMode: Text.WordWrap
                     color: Design.Theme.secondary
-                    font.pixelSize: 12
+                    font.pixelSize: Design.Theme.fontSizeBody
                     text: qsTr("The input was overloaded at these times. Levels that include them are lower bounds.")
                 }
                 Repeater {
@@ -804,7 +804,7 @@ Item {
                     wrapMode: Text.WordWrap
                     text: qsTr("Notes are your assessment and are kept separate from the measured values.")
                     color: Design.Theme.secondary
-                    font.pixelSize: 12
+                    font.pixelSize: Design.Theme.fontSizeBody
                 }
                 RowLayout {
                     Layout.fillWidth: true

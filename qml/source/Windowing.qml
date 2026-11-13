@@ -52,13 +52,13 @@ Source {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.bold: windowing.highlight
+                font.weight: windowing.highlight ? Font.DemiBold : Font.Normal
                 text:  (windowing.dataModelData ? windowing.dataModelData.name : "")
             }
 
             Design.Label {
                 Layout.fillWidth: true
-                font.pixelSize: 10
+                font.pixelSize: Design.Theme.fontSizeTiny
                 text:  (windowing.dataModelData ? windowing.dataModelData.tipName : "")
             }
 

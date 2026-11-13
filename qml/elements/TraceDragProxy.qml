@@ -77,7 +77,7 @@ Item {
         opacity: 0.9
         color: Design.Theme.raised
         border.color: proxy.traceColor
-        border.width: 2
+        border.width: Design.Theme.borderWidthEmphasis
         Drag.active: proxy.dragging
         Drag.source: proxy
         Drag.hotSpot.x: ghost.width / 2

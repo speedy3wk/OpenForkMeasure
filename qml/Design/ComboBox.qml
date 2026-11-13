@@ -6,7 +6,7 @@ import QtQuick.Controls.Basic as Basic
 Basic.ComboBox {
     id: control
     implicitWidth: Math.max(140, implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Math.max(34, implicitContentHeight + topPadding + bottomPadding)
+    implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
     palette.text: Theme.foreground
     palette.buttonText: Theme.foreground
     palette.window: Theme.background
@@ -17,9 +17,14 @@ Basic.ComboBox {
         id: option
         required property int index
         objectName: "comboBoxOption-" + index
-        width: control.popup.width
+        width: control.popup.availableWidth
+        implicitHeight: Math.max(41, implicitContentHeight + topPadding + bottomPadding)
+        leftPadding: 12
+        rightPadding: 12
+        topPadding: 10
+        bottomPadding: 10
         text: control.textAt(index)
-        font: control.font
+        font.pixelSize: Theme.fontSizeHeading
         highlighted: control.highlightedIndex === index
         contentItem: Text {
             objectName: "comboBoxOptionText"
@@ -31,19 +36,22 @@ Basic.ComboBox {
         }
         background: Rectangle {
             objectName: "comboBoxOptionBackground"
-            radius: 4
-            color: option.highlighted ? Theme.selection : option.hovered ? Theme.surface : Theme.raised
+            radius: Theme.radiusSmall
+            color: option.highlighted ? Theme.selection : option.hovered ? Theme.surface : "transparent"
         }
     }
+    // No popup padding: Qt sizes the popup to the raw content height, so any
+    // padding here leaves the list a few pixels short and shows a scrollbar.
+    popup.padding: 0
     popup.background: Rectangle {
         radius: Theme.radius
         color: Theme.raised
         border.color: Theme.border
     }
     background: Rectangle {
-        radius: 5
+        radius: Theme.radiusMedium
         color: Theme.background
         border.color: control.activeFocus ? Theme.accent : Theme.border
-        border.width: control.activeFocus ? 2 : 1
+        border.width: control.activeFocus ? Theme.borderWidthFocus : Theme.borderWidth
     }
 }

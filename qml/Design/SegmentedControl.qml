@@ -34,7 +34,7 @@ Rectangle {
         id: row
         anchors.fill: parent
         anchors.margins: 2
-        spacing: 2
+        spacing: Theme.spacingTiny
         Repeater {
             id: segments
             model: control.model

@@ -11,7 +11,7 @@ Rectangle {
     Layout.fillWidth: true
     implicitWidth: column.implicitWidth + 2 * horizontalPadding
     implicitHeight: column.implicitHeight + 2 * verticalPadding
-    radius: 10
+    radius: Theme.radiusLarge
     color: Theme.surface
     border.color: Theme.border
     ColumnLayout {

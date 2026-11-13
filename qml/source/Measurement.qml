@@ -54,7 +54,7 @@ Source {
                 Layout.fillWidth: true
                 rightPadding: 76
                 elide: Text.ElideRight
-                font.bold: measurement.highlight
+                font.weight: measurement.highlight ? Font.DemiBold : Font.Normal
                 text:  (measurement.dataModelData ? measurement.dataModelData.name : "")
             }
 

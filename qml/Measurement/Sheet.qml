@@ -25,10 +25,10 @@ Basic.Popup {
     width: Math.min(parent ? parent.width - 32 : preferredWidth, preferredWidth)
     height: Math.min(maximumHeight, layout.implicitHeight + topPadding + bottomPadding)
     padding: 0
-    Overlay.modal: Rectangle { color: Design.Theme.dark ? "#99000000" : "#55000000" }
+    Overlay.modal: Rectangle { color: Design.Theme.scrim }
     background: Rectangle {
         color: Design.Theme.raised
-        radius: 12
+        radius: Design.Theme.radiusXLarge
         border.color: Design.Theme.border
     }
     contentItem: SheetLayout {

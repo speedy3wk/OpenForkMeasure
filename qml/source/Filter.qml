@@ -50,7 +50,7 @@ Source {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.bold: filterItem.highlight
+                font.weight: filterItem.highlight ? Font.DemiBold : Font.Normal
                 text:  (filterItem.dataModelData ? filterItem.dataModelData.name : "")
             }
 

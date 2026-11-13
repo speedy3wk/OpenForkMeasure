@@ -18,7 +18,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Controls.Material
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
 
@@ -51,7 +50,7 @@ Source {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.bold: item.highlight
+                font.weight: item.highlight ? Font.DemiBold : Font.Normal
                 text:  (item.dataModel && item.dataModelData ? item.dataModelData.name : "")
             }
 
@@ -66,13 +65,13 @@ Source {
                         if (item.dataModel && item.dataModelData) {
                             switch(item.dataModelData.state) {
                                 case 1:
-                                    return Material.color(Material.Orange);
+                                    return Design.Theme.meterWarn;
                                 case 2:
-                                    return Material.color(Material.Green);
+                                    return Design.Theme.meterOk;
                             }
                         }
                         //error or unknown state
-                        return Material.color(Material.Red);
+                        return Design.Theme.meterOver;
                     }
                     Connections {
                         target: item.dataModelData
@@ -84,8 +83,8 @@ Source {
 
                 Design.Label {
                     Layout.fillWidth: true
-                    font.bold: item.highlight
-                    font.pixelSize: 10
+                    font.weight: item.highlight ? Font.DemiBold : Font.Normal
+                    font.pixelSize: Design.Theme.fontSizeTiny
                     text:  (item.dataModel && item.dataModelData ? "@" + item.dataModelData.host : "")
                 }
             }
@@ -106,11 +105,11 @@ Source {
         anchors.right: parent.right
         anchors.top: parent.top
 
-        font.family: "Osm"
-        font.bold: false
+        font.family: Design.Theme.iconFontFamily
+        font.weight: Font.Normal
         text: "\ue808"
 
-        font.pixelSize: 12
+        font.pixelSize: Design.Theme.fontSizeBody
         rightPadding: 31
         leftPadding: 4
 

@@ -17,7 +17,7 @@
  */
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
+import OpenForkMeasure.Design as Design
 
 Popup {
     id: popup
@@ -40,8 +40,8 @@ Popup {
 
     Rectangle {
         anchors.fill: parent
-        border.width: 4
-        radius: 4
+        border.width: Design.Theme.borderWidthThick
+        radius: Design.Theme.radiusSmall
         border.color: popup.color;
         anchors.margins: 8
 
@@ -57,7 +57,7 @@ Popup {
     }
 
     function showError(message) {
-        color = Material.color(Material.Red);
+        color = Design.Theme.meterOver;
         text = message;
         open();
     }

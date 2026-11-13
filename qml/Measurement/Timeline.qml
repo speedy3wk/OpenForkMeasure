@@ -164,7 +164,7 @@ Design.Frame {
         Design.Label {
             Layout.fillWidth: true
             color: Design.Theme.secondary
-            font.pixelSize: 11
+            font.pixelSize: Design.Theme.fontSizeCaption
             text: qsTr("LAeq, interval · LCeq, interval · elapsed time · gaps remain unknown")
             wrapMode: Text.WordWrap
         }
@@ -173,7 +173,7 @@ Design.Frame {
             visible: chart.markerCoverage.length > 0
             text: chart.markerCoverage
             color: Design.Theme.secondary
-            font.pixelSize: 11
+            font.pixelSize: Design.Theme.fontSizeCaption
             wrapMode: Text.WordWrap
         }
     }

@@ -102,7 +102,7 @@ Item {
         z: 5
         color: "transparent"
         border.color: Design.Theme.accent
-        border.width: 2
+        border.width: Design.Theme.borderWidthEmphasis
     }
 
     Rectangle {
@@ -111,7 +111,7 @@ Item {
         z: 5
         color: "transparent"
         border.color: Design.Theme.accent
-        border.width: 2
+        border.width: Design.Theme.borderWidthEmphasis
         Rectangle {
             readonly property string edge: panel.workspace ? panel.workspace.dropEdge : ""
             x: edge === "right" ? parent.width / 2 : 0
@@ -132,8 +132,8 @@ Item {
         Rectangle {
             width: 34
             height: 34
-            radius: 5
-            color: dragHandle.containsMouse || dragHandle.pressed ? Design.Theme.raised : Design.Theme.surface
+            radius: Design.Theme.radiusMedium
+            color: dragHandle.containsMouse || dragHandle.pressed ? Design.Theme.hover : Design.Theme.surface
             border.color: Design.Theme.border
 
             Design.Label {
@@ -174,39 +174,39 @@ Item {
             width: 34
             height: 34
             text: "⋯"
-            font.pixelSize: 17
+            font.pixelSize: Design.Theme.fontSizeTitle
             Accessible.name: qsTr("Chart actions")
             onClicked: chartMenu.open()
             background: Rectangle {
                 radius: Design.Theme.radius
-                color: chartActions.down || chartActions.hovered ? Design.Theme.raised : Design.Theme.background
+                color: chartActions.down || chartActions.hovered ? Design.Theme.hover : Design.Theme.background
                 border.color: chartActions.activeFocus ? Design.Theme.accent : "transparent"
             }
-            Menu {
+            Design.Menu {
                 id: chartMenu
                 objectName: "analysisChartMenu-" + panel.chartId
                 y: chartActions.height
-                MenuItem {
-                    text: qsTr("Add chart to the right")
+                Design.MenuItem {
+                    text: qsTr("Add chart right")
                     onTriggered: panel.workspace.splitChart(panel.chartId, "right")
                 }
-                MenuItem {
+                Design.MenuItem {
                     text: qsTr("Add chart below")
                     onTriggered: panel.workspace.splitChart(panel.chartId, "below")
                 }
-                MenuSeparator { 
+                Design.MenuSeparator { 
                     visible: view.supportsKeyboard
                     height: visible ? implicitHeight : 0
                 } 
-                MenuItem {
+                Design.MenuItem {
                     objectName: "analysisPianoSettingsAction-" + panel.chartId
                     text: qsTr("Piano keyboard…")
                     onTriggered: pianoSettingsPopup.open()
                     visible: view.supportsKeyboard
                     height: visible ? implicitHeight : 0
                 }
-                MenuSeparator { }
-                MenuItem {
+                Design.MenuSeparator { }
+                Design.MenuItem {
                     text: qsTr("Remove chart")
                     enabled: panel.workspace.count > 1
                     onTriggered: panel.workspace.removeChart(panel.chartId)

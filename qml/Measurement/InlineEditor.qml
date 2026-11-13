@@ -33,7 +33,7 @@ Design.Frame {
     }
     background: Rectangle {
         color: Design.Theme.raised
-        radius: 12
+        radius: Design.Theme.radiusXLarge
         border.color: Design.Theme.border
     }
     contentItem: SheetLayout {

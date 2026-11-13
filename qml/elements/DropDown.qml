@@ -35,7 +35,7 @@ Design.ComboBox {
     }
 
     background: Rectangle {
-        radius: 5
+        radius: Design.Theme.radiusMedium
         color: control.enabled ? Design.Theme.background : Design.Theme.surface
         border.color: control.activeFocus || control.hovered || control.down ? Design.Theme.accent : Design.Theme.border
         border.width: control.activeFocus ? 2 : 1
@@ -67,7 +67,7 @@ Design.ComboBox {
     Text {
         id: text
         text: ""
-        font.pixelSize: 18
+        font.pixelSize: Design.Theme.fontSizeHeading
         visible: false
     }
 }

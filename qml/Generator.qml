@@ -18,7 +18,6 @@
 import QtQuick
 import QtQuick.Window
 import QtQuick.Layouts
-import QtQuick.Controls.Material
 import OpenForkMeasure.Elements
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Menu as Menu
@@ -137,13 +136,13 @@ Item {
                     if (generator.remoteControlled && generator.currentGenerator) {
                         switch(generator.currentGenerator.state) {
                             case 1:
-                                return Material.color(Material.Red);
+                                return Design.Theme.meterOver;
                             case 2:
-                                return Material.color(Material.Green);
+                                return Design.Theme.meterOk;
                         }
                     }
                     //error or unknown state
-                    return Material.color(Material.Red);
+                    return Design.Theme.meterOver;
                 }
                 Connections {
                     target: generator.remoteControlled ? generator.currentGenerator : null
@@ -155,7 +154,7 @@ Item {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.pixelSize: 10
+                font.pixelSize: Design.Theme.fontSizeTiny
                 text:  (generator.remoteControlled && generator.currentGenerator ? "@" + generator.currentGenerator.host : "")
             }
         }

@@ -251,22 +251,22 @@ InlineEditor {
                 Rectangle {
                     implicitWidth: 22
                     implicitHeight: 22
-                    radius: 11
+                    radius: width / 2
                     color: stepItem.current || stepItem.done ? Design.Theme.accent : "transparent"
                     border.color: stepItem.current || stepItem.done ? Design.Theme.accent : Design.Theme.border
                     Design.Label {
                         anchors.centerIn: parent
                         text: stepItem.done ? "\u2713" : String(stepItem.index + 1)
-                        font.pixelSize: 12
-                        font.bold: true
-                        color: stepItem.current || stepItem.done ? (Design.Theme.dark ? "#152540" : "#FFFFFF") : Design.Theme.secondary
+                        font.pixelSize: Design.Theme.fontSizeBody
+                        font.weight: Font.DemiBold
+                        color: stepItem.current || stepItem.done ? Design.Theme.onAccent : Design.Theme.secondary
                     }
                 }
                 Design.Label {
                     Layout.fillWidth: true
                     text: stepItem.modelData
                     elide: Text.ElideRight
-                    font.bold: stepItem.current
+                    font.weight: stepItem.current ? Font.DemiBold : Font.Normal
                     color: stepItem.current ? Design.Theme.foreground : Design.Theme.secondary
                 }
             }
@@ -434,7 +434,7 @@ InlineEditor {
         Design.Label {
             Layout.fillWidth: true
             text: editor.measurementCapture ? qsTr("Measuring the target location") : qsTr("Measuring the monitoring location")
-            font.bold: true
+            font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
         }
         ProgressBar {

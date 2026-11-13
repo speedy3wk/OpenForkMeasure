@@ -569,7 +569,7 @@ InlineEditor {
         visible: !editor.guided && !!editor.preview
         verticalPadding: 14
         spacing: 8
-        Design.Label { text: qsTr("Documentation"); font.bold: true }
+        Design.Label { text: qsTr("Documentation"); font.weight: Font.DemiBold }
         Design.TextField { id: operatorName; objectName: "capturedOperator"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("Operator") }
         ObservationTimeField {
             id: observedUtc

@@ -66,7 +66,7 @@ Source {
 
                 Design.Label {
                     Layout.fillWidth: true
-                    font.bold: group.highlight
+                    font.weight: group.highlight ? Font.DemiBold : Font.Normal
                     text:  (group.sharedEqualizer ? group.sharedEqualizer.name : "")
                 }
             }

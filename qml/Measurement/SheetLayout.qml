@@ -42,7 +42,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: layout.title
                     font.pixelSize: Math.max(17, layout.baseFontSize * 1.15)
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     wrapMode: Text.Wrap
                     Accessible.role: Accessible.Heading
                 }

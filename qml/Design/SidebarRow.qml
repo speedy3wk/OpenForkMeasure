@@ -10,18 +10,18 @@ Basic.ItemDelegate {
     property color dotColor: "transparent"
     property bool selected: false
     hoverEnabled: true
-    implicitHeight: Math.max(30, content.implicitHeight + 10)
+    implicitHeight: Math.max(Theme.controlHeightRow, content.implicitHeight + 10)
     leftPadding: 10
     rightPadding: 10
     Accessible.name: detail ? title + ", " + detail : title
     contentItem: RowLayout {
         id: content
-        spacing: 8
+        spacing: Theme.spacingMedium
         Rectangle {
             visible: row.dotColor.a > 0
             Layout.preferredWidth: 8
             Layout.preferredHeight: 8
-            radius: 4
+            radius: Theme.radiusSmall
             color: row.dotColor
         }
         Label {
@@ -33,15 +33,15 @@ Basic.ItemDelegate {
         Label {
             visible: text.length > 0
             text: row.detail
-            font.pixelSize: 11
+            font.pixelSize: Theme.fontSizeCaption
             color: Theme.secondary
             elide: Text.ElideRight
             Layout.maximumWidth: row.width * 0.45
         }
     }
     background: Rectangle {
-        radius: 6
-        color: row.selected ? Theme.selection : row.hovered ? Theme.raised : "transparent"
+        radius: Theme.radiusMedium
+        color: row.selected ? Theme.selection : row.hovered ? Theme.hover : "transparent"
         border.color: row.activeFocus ? Theme.accent : "transparent"
     }
 }

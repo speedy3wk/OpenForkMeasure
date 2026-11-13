@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
+import OpenForkMeasure.Design as Design
 
 Item {
     id: handle
@@ -25,7 +26,7 @@ Item {
                                  : handle.alpha(Material.foreground, 0.18)
 
         Behavior on color {
-            ColorAnimation { duration: 120 }
+            ColorAnimation { duration: Design.Theme.durationNormal }
         }
     }
 

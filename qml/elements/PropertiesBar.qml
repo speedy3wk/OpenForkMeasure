@@ -17,7 +17,6 @@
  */
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import OpenForkMeasure.Design as Design
 
 Item {
@@ -40,7 +39,7 @@ Item {
         horizontalAlignment: Label.AlignHCenter
         verticalAlignment: Label.AlignVCenter
         wrapMode: Text.Wrap
-        font.pixelSize: 13
+        font.pixelSize: Design.Theme.fontSizeLabel
         font.weight: Font.Light
         text: propertiesBar.errorMessage || qsTr("Select an item in the right bar to change its properties")
         color: propertiesBar.errorMessage ? Design.Theme.danger : Design.Theme.secondary

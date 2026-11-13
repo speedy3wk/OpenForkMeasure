@@ -5,11 +5,11 @@ RowLayout {
     id: header
     property string text: ""
     Layout.fillWidth: true
-    spacing: 4
+    spacing: Theme.spacingSmall
     Label {
         Layout.fillWidth: true
         text: header.text.toUpperCase()
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontSizeCaption
         font.weight: Font.DemiBold
         font.letterSpacing: 0.4
         color: Theme.secondary

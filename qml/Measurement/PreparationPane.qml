@@ -189,7 +189,7 @@ Page {
                     Design.Label {
                         Layout.fillWidth: true
                         text: workspace.selectedJob ? workspace.selectedJob.profile.name : ""
-                        font.bold: true
+                        font.weight: Font.DemiBold
                         wrapMode: Text.WordWrap
                     }
                     Design.Label {
@@ -243,7 +243,7 @@ Page {
                                 Layout.minimumWidth: 0
                                 Layout.preferredWidth: 1
                                 text: pointRow.modelData.name
-                                font.bold: true
+                                font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
                             Design.Label {

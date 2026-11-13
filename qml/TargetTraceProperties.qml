@@ -114,7 +114,7 @@ Item {
                         Rectangle {
                             anchors.fill: parent
                             anchors.margins: 1
-                            radius: 4
+                            radius: Design.Theme.radiusSmall
                             color: Design.Theme.secondary
                             opacity: 0.12
                         }

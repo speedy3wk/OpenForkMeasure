@@ -144,9 +144,9 @@ Item {
                 height: measurementProperties.controlHeight
                 padding: 0
                 flat: true
-                font.pixelSize: 17
+                font.pixelSize: Design.Theme.fontSizeTitle
                 background: Rectangle {
-                    radius: 4
+                    radius: Design.Theme.radiusSmall
                     color: polarityButton.checked
                            ? measurementProperties.alpha(polarityButton.Material.accentColor, 0.22)
                            : polarityButton.hovered
@@ -160,16 +160,16 @@ Item {
 
             Design.Button {
                 id: resetAverageButton
-                font.family: "Osm"
+                font.family: Design.Theme.iconFontFamily
                 text: "\ue808"
                 onClicked: measurementProperties.dataObjectData.resetAverage()
                 width: 48
                 height: measurementProperties.controlHeight
                 padding: 0
                 flat: true
-                font.pixelSize: 18
+                font.pixelSize: Design.Theme.fontSizeHeading
                 background: Rectangle {
-                    radius: 4
+                    radius: Design.Theme.radiusSmall
                     color: resetAverageButton.hovered
                            ? measurementProperties.alpha(resetAverageButton.Material.accentColor, 0.10)
                            : measurementProperties.alpha(resetAverageButton.Material.foreground, 0.06)
@@ -230,16 +230,16 @@ Item {
                 Design.Button {
                     id: resetDelayButton
                     objectName: "resetMeasurementDelay"
-                    font.family: "Osm"
+                    font.family: Design.Theme.iconFontFamily
                     text: "\ue808"
                     onClicked: measurementProperties.dataObjectData.delay = 0
                     width: 36
                     height: measurementProperties.controlHeight
                     padding: 0
                     flat: true
-                    font.pixelSize: 18
+                    font.pixelSize: Design.Theme.fontSizeHeading
                     background: Rectangle {
-                        radius: 4
+                        radius: Design.Theme.radiusSmall
                         color: resetDelayButton.hovered
                                ? measurementProperties.alpha(resetDelayButton.Material.accentColor, 0.10)
                                : measurementProperties.alpha(resetDelayButton.Material.foreground, 0.06)
@@ -260,7 +260,7 @@ Item {
                 height: measurementProperties.controlHeight
                 leftPadding: 8
                 rightPadding: 8
-                font.pixelSize: 13
+                font.pixelSize: Design.Theme.fontSizeLabel
 
                 font.capitalization: Font.AllLowercase
                 ToolTip.visible: hovered
@@ -560,8 +560,8 @@ Item {
         modal: true
         padding: 0
         closePolicy: Popup.NoAutoClose
-        background: Rectangle { color: "transparent"; radius: 12 }
-        Overlay.modal: Rectangle { color: Design.Theme.dark ? "#99000000" : "#55000000" }
+        background: Rectangle { color: "transparent"; radius: Design.Theme.radiusXLarge }
+        Overlay.modal: Rectangle { color: Design.Theme.scrim }
         contentItem: MeasureUI.CapturedCheck {
             id: calibrationAssistant
             worker: MeasurementWorker

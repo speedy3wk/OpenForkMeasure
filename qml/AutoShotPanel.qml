@@ -164,7 +164,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: !panel.shot.busy && !panel.levelCheck
         wrapMode: Text.WordWrap
-        font.pixelSize: 12
+        font.pixelSize: Design.Theme.fontSizeBody
         color: panel.shot.hasSessionLevel ? Design.Theme.secondary : Design.Theme.warning
         text: panel.shot.hasSessionLevel ?
                   qsTr("Test level %1 dBFS (from the level check, this session).").arg(panel.formatDb(panel.shot.sessionLevel)) :
@@ -176,7 +176,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: details.checked && !panel.shot.busy
         wrapMode: Text.WordWrap
-        font.pixelSize: 12
+        font.pixelSize: Design.Theme.fontSizeBody
         color: Design.Theme.secondary
         text: panel.shot.description + "\n" + panel.shot.presetSummary
     }

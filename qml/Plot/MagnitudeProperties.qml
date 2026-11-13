@@ -104,7 +104,7 @@ Item {
 
                 Design.Button {
                     implicitHeight: 44
-                    font.family: "Osm"
+                    font.family: Design.Theme.iconFontFamily
                     text: "\ue804"
                     implicitWidth: 60
                     onClicked: fileDialog.open();

@@ -19,6 +19,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Controls.Material.impl
+import OpenForkMeasure.Design as Design
 
 /**
  * Rewriting of QtQuick Controls 2 CheckBox
@@ -53,12 +54,12 @@ CheckBox {
         height: 14
         text: "\u2713"
         color: Material.backgroundColor
-        font.pixelSize: 14
+        font.pixelSize: Design.Theme.fontSizeLabel
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
 
         scale: checkbox.checkState === Qt.Checked ? 1 : 0
-        Behavior on scale { NumberAnimation { duration: 100 } }
+        Behavior on scale { NumberAnimation { duration: Design.Theme.durationFast } }
     }
 
     Label {
@@ -67,7 +68,7 @@ CheckBox {
         z: checkImage.z
         font.pixelSize: checkImage.height - 2
         text: "X"
-        color: Material.color(Material.Red)
+        color: Design.Theme.meterOver
         visible: checkbox.error
     }
 

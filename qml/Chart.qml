@@ -407,7 +407,7 @@ Item {
             shadowBlur: 1
             shadowScale: 1
             shadowOpacity: 0.6
-            shadowColor: ApplicationAppearance.darkMode ? "#000000" : "#FFFFFF"
+            shadowColor: Design.Theme.shadow
         }
 
         onCursorXChanged: {

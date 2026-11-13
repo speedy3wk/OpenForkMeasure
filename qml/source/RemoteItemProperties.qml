@@ -30,7 +30,7 @@ Item {
                                      snapshot.controlEnabled === true && !commandId
     property string commandId: ""
     property string message: ""
-    property color selectedColor: "white"
+    property color selectedColor: Design.Theme.defaultSourceColor
     readonly property var controls: !source ? [] : [
         {key: "name", label: qsTr("Name"), type: "text"},
         {key: "color", label: qsTr("Color"), type: "color"},
@@ -166,7 +166,7 @@ Item {
         if (selected.type === "number")
             numberValue.value = Number(selectedData[selected.key] || 0);
         else if (selected.type === "color")
-            pane.selectedColor = selectedData[selected.key] || "white";
+            pane.selectedColor = selectedData[selected.key] || Design.Theme.defaultSourceColor;
         if (selected.type === "device")
             choices.currentIndex = inputDevices.findIndex(function(device) { return device.id === source.deviceId; });
         else if (selected.type === "source" || selected.type === "unionInput") {
@@ -271,7 +271,7 @@ Item {
                     Rectangle {
                         Layout.preferredWidth: 28
                         Layout.preferredHeight: 28
-                        radius: 4
+                        radius: Design.Theme.radiusSmall
                         color: pane.selectedColor
                         border.color: Design.Theme.border
                         Accessible.name: qsTr("Selected color")

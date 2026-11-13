@@ -6,7 +6,7 @@ Basic.AbstractButton {
     id: control
     checkable: true
     hoverEnabled: true
-    implicitHeight: 28
+    implicitHeight: Theme.controlHeightSmall
     implicitWidth: label.implicitWidth + chevron.width + 10
     Accessible.role: Accessible.Button
     Accessible.name: text
@@ -16,11 +16,11 @@ Basic.AbstractButton {
             anchors.verticalCenter: parent.verticalCenter
             width: 12
             text: "\u203A"
-            font.pixelSize: 16
+            font.pixelSize: Theme.fontSizeLarge
             color: Theme.secondary
             rotation: control.checked ? 90 : 0
             horizontalAlignment: Text.AlignHCenter
-            Behavior on rotation { NumberAnimation { duration: 120 } }
+            Behavior on rotation { NumberAnimation { duration: Theme.durationNormal } }
         }
         Text {
             id: label
@@ -35,7 +35,7 @@ Basic.AbstractButton {
         }
     }
     background: Rectangle {
-        radius: 4
+        radius: Theme.radiusSmall
         color: "transparent"
         border.color: control.activeFocus ? Theme.accent : "transparent"
     }

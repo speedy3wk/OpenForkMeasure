@@ -67,13 +67,13 @@ Source {
 
             RowLayout {
                 Design.Label {
-                    font.family: "Osm"
+                    font.family: Design.Theme.iconFontFamily
                     text: "\uf114"
                 }
 
                 Design.Label {
                     Layout.fillWidth: true
-                    font.bold: group.highlight
+                    font.weight: group.highlight ? Font.DemiBold : Font.Normal
                     text:  (group.sharedGroup ? group.sharedGroup.name : "")
                 }
             }

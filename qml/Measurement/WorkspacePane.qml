@@ -445,8 +445,8 @@ Design.Pane {
                     Layout.leftMargin: 10
                     Layout.bottomMargin: 6
                     text: qsTr("Measurements")
-                    font.pixelSize: 18
-                    font.bold: true
+                    font.pixelSize: Design.Theme.fontSizeHeading
+                    font.weight: Font.DemiBold
                 }
                 Design.SidebarRow {
                     objectName: "measurementOverview"
@@ -475,7 +475,7 @@ Design.Pane {
                         id: newLocalMeasurement
                         objectName: "newLocalMeasurement"
                         text: "+"
-                        font.pixelSize: 17
+                        font.pixelSize: Design.Theme.fontSizeTitle
                         topPadding: 0
                         bottomPadding: 0
                         enabled: MeasurementWorkspace.ready && !workspace.localPreparing
@@ -515,7 +515,7 @@ Design.Pane {
                     visible: !workspace.remoteSessionId && sessionList.count === 0
                     text: qsTr("None yet")
                     color: Design.Theme.secondary
-                    font.pixelSize: 12
+                    font.pixelSize: Design.Theme.fontSizeBody
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -527,7 +527,7 @@ Design.Pane {
                         id: newRemoteMeasurement
                         objectName: "newRemoteMeasurement"
                         text: "+"
-                        font.pixelSize: 17
+                        font.pixelSize: Design.Theme.fontSizeTitle
                         topPadding: 0
                         bottomPadding: 0
                         visible: !workspace.remoteSessionId && !!workspace.remoteBackend
@@ -577,7 +577,7 @@ Design.Pane {
                     Rectangle {
                         implicitWidth: 8
                         implicitHeight: 8
-                        radius: 4
+                        radius: Design.Theme.radiusSmall
                         color: MeasurementWorker.connectionState === "ready" ? Design.Theme.positive :
                             MeasurementWorker.connectionState === "error" ? Design.Theme.danger :
                             MeasurementWorker.connectionState === "disconnected" ? Design.Theme.secondary : Design.Theme.warning
@@ -587,7 +587,7 @@ Design.Pane {
                         Layout.fillWidth: true
                         text: workspace.engineStatus()
                         color: Design.Theme.secondary
-                        font.pixelSize: 12
+                        font.pixelSize: Design.Theme.fontSizeBody
                         wrapMode: Text.WordWrap
                         HoverHandler { id: engineHover }
                         ToolTip.visible: engineHover.hovered && MeasurementWorker.lastError.length > 0
@@ -597,7 +597,7 @@ Design.Pane {
                 Design.ToolButton {
                     Layout.leftMargin: 4
                     text: qsTr("About methods & limits")
-                    font.pixelSize: 12
+                    font.pixelSize: Design.Theme.fontSizeBody
                     onClicked: limits.open()
                 }
             }
@@ -658,13 +658,13 @@ Design.Pane {
                         id: jobActionsButton
                         objectName: "measurementJobActions"
                         text: "⋯"
-                        font.pixelSize: 17
+                        font.pixelSize: Design.Theme.fontSizeTitle
                         Accessible.name: qsTr("Job actions")
                         onClicked: jobMenu.open()
-                        Menu {
+                        Design.Menu {
                             id: jobMenu
                             y: jobActionsButton.height
-                            MenuItem {
+                            Design.MenuItem {
                                 objectName: "newMeasurementJob"
                                 text: qsTr("New Job…")
                                 enabled: preparation.measurementWorkspace.ready
@@ -673,32 +673,32 @@ Design.Pane {
                                     preparation.createJob(false);
                                 }
                             }
-                            MenuItem {
+                            Design.MenuItem {
                                 objectName: "renameMeasurementJob"
                                 text: qsTr("Rename Job…")
                                 enabled: preparation.measurementWorkspace.ready && !!preparation.selectedJob
                                 onTriggered: preparation.renameCurrentJob()
                             }
-                            MenuSeparator {}
-                            MenuItem {
+                            Design.MenuSeparator {}
+                            Design.MenuItem {
                                 text: qsTr("Procedure & Limits…")
                                 enabled: preparation.jobEditable
                                 onTriggered: preparation.editProcedure()
                             }
-                            MenuItem {
+                            Design.MenuItem {
                                 objectName: "manageMeasurementProfiles"
                                 text: qsTr("Profile Library…")
                                 enabled: preparation.measurementWorkspace.ready
                                 onTriggered: preparation.openProfileLibrary()
                             }
-                            MenuSeparator {}
-                            MenuItem {
+                            Design.MenuSeparator {}
+                            Design.MenuItem {
                                 objectName: "archiveMeasurementJob"
                                 text: qsTr("Archive Job…")
                                 enabled: preparation.jobEditable
                                 onTriggered: preparation.archiveCurrentJob()
                             }
-                            MenuItem {
+                            Design.MenuItem {
                                 objectName: "deleteMeasurementJob"
                                 text: qsTr("Delete Job…")
                                 enabled: !workspace.remoteContext && MeasurementWorkspace.ready && !!preparation.selectedJob
@@ -728,8 +728,8 @@ Design.Pane {
                               workspace.remoteSelectedSession.displayName || workspace.remoteSelectedSession.name :
                           workspace.selectedSession ? workspace.selectedSession.displayName || workspace.selectedSession.name :
                           workspace.page === "live" ? qsTr("Live") : qsTr("Measurement")
-                    font.pixelSize: 22
-                    font.bold: true
+                    font.pixelSize: Design.Theme.fontSizePageTitle
+                    font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
                 Design.ToolButton {
@@ -749,15 +749,15 @@ Design.Pane {
                     id: measurementActionsButton
                     objectName: "measurementActions"
                     text: "⋯"
-                    font.pixelSize: 17
+                    font.pixelSize: Design.Theme.fontSizeTitle
                     visible: !!workspace.selectedSession && workspace.page !== "overview" && workspace.page !== "setup" &&
                              !workspace.focusMode
                     Accessible.name: qsTr("Measurement actions")
                     onClicked: measurementMenu.open()
-                    Menu {
+                    Design.Menu {
                         id: measurementMenu
                         y: measurementActionsButton.height
-                        MenuItem {
+                        Design.MenuItem {
                             objectName: "renameMeasurement"
                             text: qsTr("Rename…")
                             onTriggered: {
@@ -765,13 +765,13 @@ Design.Pane {
                                 rename.open();
                             }
                         }
-                        MenuItem {
+                        Design.MenuItem {
                             objectName: "measurementWindow"
                             text: qsTr("Open in New Window")
                             onTriggered: workspace.newWindowRequested(workspace.selectedJobId, workspace.selectedSessionId)
                         }
-                        MenuSeparator {}
-                        MenuItem {
+                        Design.MenuSeparator {}
+                        Design.MenuItem {
                             objectName: "deleteMeasurement"
                             text: qsTr("Delete Measurement…")
                             enabled: workspace.deletable
@@ -831,7 +831,7 @@ Design.Pane {
                          qsTr("updated %1").arg(new Date(workspace.remoteSnapshot.lastUpdateUtc).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)) :
                          qsTr("no data yet")) : ""
                 color: Design.Theme.secondary
-                font.pixelSize: 12
+                font.pixelSize: Design.Theme.fontSizeBody
                 elide: Text.ElideRight
             }
             StackLayout {
@@ -894,8 +894,8 @@ Design.Pane {
                                 Layout.leftMargin: 20
                                 Layout.rightMargin: 20
                                 implicitHeight: cardContent.implicitHeight + 28
-                                radius: 10
-                                color: cardHover.hovered ? Design.Theme.raised : Design.Theme.surface
+                                radius: Design.Theme.radiusLarge
+                                color: cardHover.hovered ? Design.Theme.hover : Design.Theme.surface
                                 border.color: Design.Theme.border
                                 Accessible.role: Accessible.Button
                                 Accessible.name: (modelData.displayName || modelData.name) + ", " + workspace.sessionState(modelData)
@@ -913,14 +913,14 @@ Design.Pane {
                                         Rectangle {
                                             implicitWidth: 8
                                             implicitHeight: 8
-                                            radius: 4
+                                            radius: Design.Theme.radiusSmall
                                             color: workspace.stateColor(card.modelData)
                                         }
                                         Design.Label {
                                             Layout.fillWidth: true
                                             text: card.modelData.displayName || card.modelData.name
-                                            font.pixelSize: 16
-                                            font.bold: true
+                                            font.pixelSize: Design.Theme.fontSizeLarge
+                                            font.weight: Font.DemiBold
                                             elide: Text.ElideRight
                                         }
                                         Design.Label {
@@ -931,7 +931,7 @@ Design.Pane {
                                         }
                                         Design.Label {
                                             text: "›"
-                                            font.pixelSize: 18
+                                            font.pixelSize: Design.Theme.fontSizeHeading
                                             color: Design.Theme.secondary
                                         }
                                     }
@@ -974,7 +974,7 @@ Design.Pane {
                                         text: workspace.remoteBackend ? qsTr("Remote · %1:%2 · %3 · %4")
                                               .arg(workspace.remoteBackend.peerHost).arg(workspace.remoteBackend.peerPort).arg(workspace.remoteBackend.connectionState)
                                               .arg(workspace.remoteSnapshot.controlEnabled ? qsTr("control granted") : qsTr("read-only")) : ""
-                                        font.bold: true
+                                        font.weight: Font.DemiBold
                                     }
                                     Repeater {
                                         model: workspace.overviewRemoteEntries
@@ -1051,8 +1051,8 @@ Design.Pane {
                                                 Design.Label {
                                                     Layout.fillWidth: true
                                                     text: remoteCard.session.displayName || remoteCard.session.name
-                                                    font.pixelSize: 18
-                                                    font.bold: true
+                                                    font.pixelSize: Design.Theme.fontSizeHeading
+                                                    font.weight: Font.DemiBold
                                                     elide: Text.ElideRight
                                                 }
                                                 Design.Label {
@@ -1163,8 +1163,8 @@ Design.Pane {
                             Design.Label {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: qsTr("No measurements yet")
-                                font.pixelSize: 18
-                                font.bold: true
+                                font.pixelSize: Design.Theme.fontSizeHeading
+                                font.weight: Font.DemiBold
                             }
                             Design.Label {
                                 Layout.alignment: Qt.AlignHCenter

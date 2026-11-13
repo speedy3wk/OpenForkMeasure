@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 
 Basic.Frame {
-    padding: 16
+    padding: Theme.spacingXLarge
     background: Rectangle {
         color: Theme.background
         radius: Theme.radius

@@ -336,7 +336,7 @@ ListView {
 
                 Design.Button {
                     id: cloneButton
-                    font.family: "Osm"
+                    font.family: Design.Theme.iconFontFamily
                     text: "\uf24d"
                     anchors.right: spacer.left
                     anchors.top: parent.top
@@ -346,14 +346,14 @@ ListView {
                     height: 32
                     padding: 0
                     z: 3
-                    font.pixelSize: 16
+                    font.pixelSize: Design.Theme.fontSizeLarge
                     visible: !sideList.selectionMode &&
                              (dragArea.source && dragArea.source.data ? dragArea.source.data.cloneable : false)
                     onClicked: {
                         sideList.sources.cloneItem(dragArea.source);
                     }
                     background: Rectangle {
-                        radius: 4
+                        radius: Design.Theme.radiusSmall
                         color: cloneButton.down
                                ? Qt.rgba(cloneButton.Material.accentColor.r, cloneButton.Material.accentColor.g, cloneButton.Material.accentColor.b, 0.22)
                                : cloneButton.hovered
@@ -377,7 +377,7 @@ ListView {
                     id: deleteButton
                     objectName: dragArea.source
                                 ? "analysisTraceDelete-" + String(dragArea.source.uuid).replace(/[{}]/g, "") : ""
-                    font.family: "Osm"
+                    font.family: Design.Theme.iconFontFamily
                     text: "\ue801"
                     anchors.right: parent.right
                     anchors.top: parent.top
@@ -387,7 +387,7 @@ ListView {
                     height: 32
                     padding: 0
                     z: 3
-                    font.pixelSize: 16
+                    font.pixelSize: Design.Theme.fontSizeLarge
                     visible: !sideList.selectionMode
                     enabled: !dragArea.protectedTrace
                     onClicked: {
@@ -409,11 +409,11 @@ ListView {
                         sideList.confirmDialog.rejected.disconnect(freeDialog);
                     }
                     background: Rectangle {
-                        radius: 4
+                        radius: Design.Theme.radiusSmall
                         color: deleteButton.down
-                               ? "#40EF5350"
+                               ? Design.Theme.dangerHover
                                : deleteButton.hovered
-                                 ? "#24EF5350"
+                                 ? Design.Theme.dangerPressed
                                  : "transparent"
                     }
                 }
@@ -427,16 +427,16 @@ ListView {
                     visible: !sideList.selectionMode
                     Design.Label {
                         visible: dragArea.favoriteTrace
-                        font.family: "Osm"
-                        font.pixelSize: 11
+                        font.family: Design.Theme.iconFontFamily
+                        font.pixelSize: Design.Theme.fontSizeCaption
                         text: "\uf005"
                         color: Design.Theme.accent
                         Accessible.name: qsTr("Favorite trace")
                     }
                     Design.Label {
                         visible: dragArea.protectedTrace
-                        font.family: "Osm"
-                        font.pixelSize: 11
+                        font.family: Design.Theme.iconFontFamily
+                        font.pixelSize: Design.Theme.fontSizeCaption
                         text: "\uf023"
                         color: Design.Theme.secondary
                         Accessible.name: qsTr("Protected trace")
@@ -551,7 +551,7 @@ ListView {
     highlight: Rectangle {
         z: 2
         border.color: sideList.sources ? sideList.sources.highlightColor : "transparent"
-        border.width: 0.5
+        border.width: Design.Theme.borderWidthHairline
         visible: sideList.sources && sideList.sources.selectedIndex >= 0
         color: "transparent"
     }
