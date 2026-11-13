@@ -21,6 +21,9 @@ class Measurement;
 class AutoShotStateMachine : public QObject
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(AutoShotStateMachine)
+    QML_UNCREATABLE("AutoShotStateMachine is owned by Generator")
+
     Q_PROPERTY(int workflow READ workflow WRITE setWorkflow NOTIFY changed)
     Q_PROPERTY(QStringList workflows READ workflows CONSTANT)
     Q_PROPERTY(QString description READ description NOTIFY changed)

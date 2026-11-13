@@ -34,6 +34,8 @@ public:
 class CoherencePlot : public FrequencyBasedPlot
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(CoherencePlot)
+    QML_UNCREATABLE("Analysis plots are created by VariableChart")
     Q_PROPERTY(unsigned int pointsPerOctave READ pointsPerOctave WRITE setPointsPerOctave NOTIFY
                pointsPerOctaveChanged)
     Q_PROPERTY(Type type READ type WRITE setType NOTIFY typeChanged)

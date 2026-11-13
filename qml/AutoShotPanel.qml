@@ -10,7 +10,7 @@ import OpenForkMeasure
 // Controls for the generator automation (AutoShotStateMachine).
 ColumnLayout {
     id: panel
-    required property var shot
+    required property AutoShotStateMachine shot
     property int controlHeight: 44
     readonly property bool levelCheck: shot.workflow === 0
     readonly property var selectedSource: Sources.selected ? Sources.selected.data : null
@@ -19,7 +19,7 @@ ColumnLayout {
     readonly property bool showMonitor: shot.busy && (levelCheck || shot.noiseActive)
     spacing: 8
 
-    function formatDb(value) {
+    function formatDb(value: real): string {
         return value <= -139.9 ? "\u2212\u221e" : value.toFixed(1).replace("-", "\u2212")
     }
 

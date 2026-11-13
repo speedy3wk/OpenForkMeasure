@@ -154,9 +154,21 @@ qt_add_qml_module(OpenForkMeasureCore
         src/chart/xyplot.h
         src/chart/frequencybasedplot.h
         src/chart/spectrogramplot.h
+        src/chart/coherenceplot.h
+        src/chart/crestfactorplot.h
+        src/chart/groupdelayplot.h
+        src/chart/impulseplot.h
+        src/chart/levelplot.h
+        src/chart/magnitudeplot.h
+        src/chart/nyquistplot.h
+        src/chart/phasedelayplot.h
+        src/chart/phaseplot.h
+        src/chart/rtaplot.h
+        src/chart/stepplot.h
         src/common/qmlservices.h
         src/common/recentfilesmodel.h
         src/common/shortcutregistry.h
+        src/generator/autoshotstatemachine.h
         src/generator/channelmodel.h
         src/meta/metameasurement.h
         src/model/metertablemodel.h

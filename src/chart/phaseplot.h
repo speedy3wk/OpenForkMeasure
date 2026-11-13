@@ -24,6 +24,8 @@ namespace Chart {
 class PhasePlot : public FrequencyBasedPlot
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(PhasePlot)
+    QML_UNCREATABLE("Analysis plots are created by VariableChart")
 
     Q_PROPERTY(int rotate READ rotate WRITE setRotate NOTIFY rotateChanged)
     Q_PROPERTY(int range READ range WRITE setRange NOTIFY rangeChanged)

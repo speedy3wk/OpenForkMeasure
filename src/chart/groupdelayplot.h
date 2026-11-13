@@ -24,6 +24,8 @@ namespace Chart {
 class GroupDelayPlot : public FrequencyBasedPlot
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(GroupDelayPlot)
+    QML_UNCREATABLE("Analysis plots are created by VariableChart")
 
 protected:
     virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;

@@ -24,6 +24,8 @@ namespace Chart {
 class NyquistPlot : public FrequencyBasedPlot
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(NyquistPlot)
+    QML_UNCREATABLE("Analysis plots are created by VariableChart")
 
 public:
     NyquistPlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);

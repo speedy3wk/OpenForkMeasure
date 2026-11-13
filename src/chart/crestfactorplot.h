@@ -25,6 +25,8 @@ namespace Chart {
 class CrestFactorPlot : public Chart::FrequencyBasedPlot
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(CrestFactorPlot)
+    QML_UNCREATABLE("Analysis plots are created by VariableChart")
     Q_PROPERTY(unsigned int pointsPerOctave READ pointsPerOctave WRITE setPointsPerOctave NOTIFY
                pointsPerOctaveChanged)
 

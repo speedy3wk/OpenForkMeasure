@@ -27,7 +27,7 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: chartProperties
-    property var dataObject
+    required property RTAPlot dataObject
 
     ScrollView {
         id: propertiesScroll
@@ -222,7 +222,7 @@ Item {
                     defaultSuffix: "png"
                     onAccepted: {
                         chartProperties.dataObject.parent.grabToImage(function(result) {
-                            result.saveToFile(chartProperties.dataObject.parent.urlForGrab(fileDialog.selectedFile));
+                            result.saveToFile((chartProperties.dataObject.parent as VariableChart).urlForGrab(fileDialog.selectedFile));
                         });
                     }
                 }
