@@ -125,7 +125,7 @@ InlineEditor {
         if (!remoteCommandId)
             inspectionError = qsTr("Remote control is unavailable.");
     }
-    function localFolderPath(folderUrl) {
+    function localFolderPath(folderUrl: url): string {
         const url = folderUrl.toString();
         if (!url.startsWith("file://"))
             return url;
@@ -183,7 +183,7 @@ InlineEditor {
             inspectionError = measurementWorkspace.lastError || worker.lastError;
     }
     // The gain changes in place; the same point then needs a fresh calibration check.
-    function finishAdjustment(session) {
+    function finishAdjustment(session: var): void {
         if (!session.id) {
             inspectionError = measurementWorkspace.lastError || qsTr("Calibration adjustment failed.");
             return;
@@ -196,7 +196,7 @@ InlineEditor {
         openFor(nextPoint, "pre");
         Qt.callLater(startCapture);
     }
-    function saveCheck(adjust) {
+    function saveCheck(adjust: bool): void {
         if (sourceOnly) {
             if (!adjust) {
                 close();

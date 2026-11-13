@@ -38,7 +38,7 @@ Design.Pane {
     readonly property var points: history ? archiveAvailable ? session.recordingEvidence.points || [] : [] :
         recording ? recording.points || [] : []
     readonly property var point: session ? points[pointIndex] || {} : observation
-    readonly property var preparedPoint: session && points[pointIndex] ? session.points.find(function(p) { return p.id === points[pointIndex].id; }) || null : null
+    readonly property var preparedPoint: session && points[pointIndex] ? session.points.find(function(p: var): bool { return p.id === points[pointIndex].id; }) || null : null
     readonly property var location: preparedPoint ? preparedPoint.snapshot.chain.audienceLocation || {} :
         observation.audienceLocation || ({})
     readonly property int ageSeconds: {
@@ -70,20 +70,20 @@ Design.Pane {
     readonly property var availableProfiles: remoteHost ? remoteSnapshot.profiles || [] : MeasurementWorkspace.profiles
     readonly property var profileChoices: [{id: "", name: session ?
         qsTr("Measurement profile: %1").arg(session.profile.name) : qsTr("No display limits")}].concat(availableProfiles)
-    readonly property var displayProfile: availableProfiles.find(function(profile) { return profile.id === displayProfileId; }) || null
+    readonly property var displayProfile: availableProfiles.find(function(profile: var): bool { return profile.id === displayProfileId; }) || null
     readonly property var displayPreview: displayProfileId && !history ? displayProfile ?
         MeasurementWorkspace.previewProfile(displayProfile, Object.assign({}, point, {audienceLocation: location}), current) :
         {rules: [], error: qsTr("The selected display profile is unavailable. Choose another profile.")} : ({})
     readonly property var rules: {
         if (displayProfileId && !history)
             return displayPreview.rules || [];
-        const result = (assessment.points || []).find(function(p) { return p.id === point.id; });
+        const result = (assessment.points || []).find(function(p: var): bool { return p.id === point.id; });
         return result ? result.rules || [] : [];
     }
     readonly property bool occupational: (displayProfileId && !history ? displayProfile : session ? session.profile : null)?.kind === "occupational"
-    readonly property real appliedCorrectionADb: !occupational && location.enabled !== false && (location.enabled === true || rules.some(function(rule) { return rule.correction === "A"; })) ?
+    readonly property real appliedCorrectionADb: !occupational && location.enabled !== false && (location.enabled === true || rules.some(function(rule: var): bool { return rule.correction === "A"; })) ?
         Number(location.correctionADb || 0) : 0
-    readonly property real appliedCorrectionCDb: !occupational && location.enabled !== false && (location.enabled === true || rules.some(function(rule) { return rule.correction === "C"; })) ?
+    readonly property real appliedCorrectionCDb: !occupational && location.enabled !== false && (location.enabled === true || rules.some(function(rule: var): bool { return rule.correction === "C"; })) ?
         Number(location.correctionCDb || 0) : 0
     readonly property real duration: history ? Number(point.durationSeconds || 0) :
                                      Number(point.committedFrames || 0) / Math.max(1, Number(point.sampleRate || 1))

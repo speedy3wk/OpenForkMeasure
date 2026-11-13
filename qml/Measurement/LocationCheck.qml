@@ -50,7 +50,7 @@ InlineEditor {
     readonly property real signalAboveBackground: liveLevel.cDb !== undefined && backgroundLevel ?
         liveLevel.cDb - backgroundLevel.cDb : NaN
 
-    function openFor(nextPoint) {
+    function openFor(nextPoint: var): void {
         if (busy)
             return;
         point = nextPoint;
@@ -66,13 +66,13 @@ InlineEditor {
         returned.checked = false;
         open();
     }
-    function remoteCommand(operation, args) {
+    function remoteCommand(operation: string, args: var): void {
         action = operation;
         remoteCommandId = remoteHost.workspaceCommand(operation, args);
         if (!remoteCommandId)
             error = qsTr("Remote control is unavailable.");
     }
-    function start() {
+    function start(): void {
         error = "";
         inspected = false;
         const args = {pointId: point.id, position: measurementCapture ? "target" : "measurement",
@@ -91,11 +91,11 @@ InlineEditor {
             takeError(worker.lastError);
     }
     // The sheet is the only place that shows its errors, so the shared workspace error is consumed here.
-    function takeError(fallback) {
+    function takeError(fallback: string): string {
         error = workspaceBackend.lastError || fallback;
         workspaceBackend.clearError();
     }
-    function setGenerator(on) {
+    function setGenerator(on: bool): void {
         if (!localGenerator || on === internalNoise)
             return;
         if (on) {
@@ -106,12 +106,12 @@ InlineEditor {
         }
         generator.enabled = on;
     }
-    function stopStartedGenerator() {
+    function stopStartedGenerator(): void {
         if (generatorStarted && localGenerator)
             generator.enabled = false;
         generatorStarted = false;
     }
-    function sourceLevel() {
+    function sourceLevel(): real {
         if (remoteHost || !point)
             return null;
         const shared = Sources.getByUUid(point.snapshot.sourceId);

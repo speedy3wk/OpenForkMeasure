@@ -11,19 +11,19 @@ Item {
     objectName: "remoteSourceProperties"
     property var dataObject
     readonly property var item: dataObject ? dataObject.data : null
-    readonly property var host: item ? RemoteClient.hosts.find(function(peer) {
+    readonly property var host: item ? RemoteClient.hosts.find(function(peer: var): bool {
         return peer.serverId === item.serverIdentity;
     }) || null : null
     readonly property var snapshot: host ? host.workspaceSnapshot : ({})
-    readonly property var source: item ? (snapshot.analysisSources || []).find(function(entry) {
+    readonly property var source: item ? (snapshot.analysisSources || []).find(function(entry: var): bool {
         return entry.uuid === item.sourceIdentity;
     }) || null : null
     readonly property var inputDevices: snapshot.inputDevices || []
-    readonly property var inputDevice: source ? inputDevices.find(function(device) {
+    readonly property var inputDevice: source ? inputDevices.find(function(device: var): bool {
         return device.id === source.deviceId;
     }) || null : null
     readonly property var sourceOptions: source ? [{name: qsTr("None"), uuid: ""}].concat(
-        (snapshot.analysisSources || []).filter(function(candidate) {
+        (snapshot.analysisSources || []).filter(function(candidate: var): bool {
             return candidate.uuid !== source.uuid && candidate.selectableInput !== false;
         })) : []
     readonly property bool writable: !!source && !!host && host.connectionState === "connected" &&
@@ -159,7 +159,7 @@ Item {
         onAccepted: pane.selectedColor = selectedColor
     }
 
-    function syncValue() {
+    function syncValue(): void {
         if (!selected || !source)
             return;
         sourceValue.text = selectedData[selected.key] === undefined ? "" : String(selectedData[selected.key]);
@@ -168,10 +168,10 @@ Item {
         else if (selected.type === "color")
             pane.selectedColor = selectedData[selected.key] || Design.Theme.defaultSourceColor;
         if (selected.type === "device")
-            choices.currentIndex = inputDevices.findIndex(function(device) { return device.id === source.deviceId; });
+            choices.currentIndex = inputDevices.findIndex(function(device: var): bool { return device.id === source.deviceId; });
         else if (selected.type === "source" || selected.type === "unionInput") {
             const id = selected.type === "source" ? source.input : (source.inputs || [])[slot.currentIndex] || "";
-            choices.currentIndex = sourceOptions.findIndex(function(option) { return option.uuid === id; });
+            choices.currentIndex = sourceOptions.findIndex(function(option: var): bool { return option.uuid === id; });
         } else if (selected.type === "values")
             choices.currentIndex = selectedChoices.indexOf(selectedData[selected.key]);
         else if (selected.type === "bool")
@@ -181,7 +181,7 @@ Item {
     }
     Connections {
         target: pane.host
-        function onWorkspaceCommandFinished(id, response) {
+        function onWorkspaceCommandFinished(id: string, response: var): void {
             if (id !== pane.commandId)
                 return;
             pane.commandId = "";
@@ -243,8 +243,8 @@ Item {
                     visible: !!pane.selected && ["choice", "values", "bool", "device", "channel", "source", "unionInput"].indexOf(pane.selected.type) >= 0
                     enabled: pane.writable && pane.available
                     model: !pane.selected ? [] : pane.selected.type === "bool" ? [qsTr("Off"), qsTr("On")] :
-                           pane.selected.type === "device" ? pane.inputDevices.map(function(d) { return d.name; }) :
-                           pane.selected.type === "source" || pane.selected.type === "unionInput" ? pane.sourceOptions.map(function(s) { return s.name; }) :
+                           pane.selected.type === "device" ? pane.inputDevices.map(function(d: var): string { return d.name; }) :
+                           pane.selected.type === "source" || pane.selected.type === "unionInput" ? pane.sourceOptions.map(function(s: var): string { return s.name; }) :
                            pane.selected.type === "channel" ? (pane.inputDevice ? pane.inputDevice.channels.concat([qsTr("Loop")]) : []) :
                            pane.selectedChoices
                 }
@@ -252,7 +252,7 @@ Item {
                     id: slot
                     visible: !!pane.selected && (pane.selected.type === "unionInput" || !!pane.selected.band)
                     model: pane.source ? Array.from({length: pane.selected && pane.selected.band ?
-                        (pane.source.bands || []).length : (pane.source.count || 0)}, function(_, i) {
+                        (pane.source.bands || []).length : (pane.source.count || 0)}, function(_: var, i: int): string {
                             return pane.selected.band ? qsTr("Band %1").arg(i + 1) : qsTr("Input %1").arg(i + 1);
                         }) : []
                     onCurrentIndexChanged: if (visible) pane.syncValue()
