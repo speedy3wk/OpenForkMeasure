@@ -27,15 +27,15 @@ Page {
     property string newRemoteJobId: ""
     property bool awaitRemotePoint: false
     readonly property bool jobEditable: measurementWorkspace.ready && !!selectedJob && selectedJob.state === "draft"
-    function createJob(continueToMeasurement) { newJob.openFor(!!continueToMeasurement); }
-    function addPoint(continueToMeasurement) { pointDialog.openFor(!!continueToMeasurement); }
-    function prepareNew() { sessionPreparation.prepareNew(); }
-    function setUpRecording(session) { sessionPreparation.setUpRecording(session); }
-    function renameCurrentJob() { if (selectedJob) renameJob.openFor(selectedJob); }
-    function archiveCurrentJob() { if (selectedJob) archiveDialog.open(); }
-    function deleteCurrentJob() { if (selectedJob) jobDeletion.openFor(selectedJob); }
-    function editProcedure() { if (selectedJob) profileDialog.openFor(selectedJob); }
-    function openProfileLibrary() { profileLibrary.open(); }
+    function createJob(continueToMeasurement: bool): void { newJob.openFor(!!continueToMeasurement); }
+    function addPoint(continueToMeasurement: bool): void { pointDialog.openFor(!!continueToMeasurement); }
+    function prepareNew(): void { sessionPreparation.prepareNew(); }
+    function setUpRecording(session: var): void { sessionPreparation.setUpRecording(session); }
+    function renameCurrentJob(): void { if (selectedJob) renameJob.openFor(selectedJob); }
+    function archiveCurrentJob(): void { if (selectedJob) archiveDialog.open(); }
+    function deleteCurrentJob(): void { if (selectedJob) jobDeletion.openFor(selectedJob); }
+    function editProcedure(): void { if (selectedJob) profileDialog.openFor(selectedJob); }
+    function openProfileLibrary(): void { profileLibrary.open(); }
     background: Rectangle { color: Design.Theme.background }
     QtObject {
         id: emptyWorkspace

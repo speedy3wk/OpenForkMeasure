@@ -352,8 +352,8 @@ InlineEditor {
                 editable: true
                 value: editor.localGenerator ? Math.round(editor.generator.gain) : -20
                 enabled: !editor.measurementCapture && !editor.busy
-                textFromValue: function(value) { return qsTr("%1 dBFS").arg(value); }
-                valueFromText: function(text) { return parseInt(text.replace("\u2212", "-")); }
+                textFromValue: function(value: int): string { return qsTr("%1 dBFS").arg(value); }
+                valueFromText: function(text: string): int { return parseInt(text.replace("\u2212", "-")); }
                 Accessible.name: qsTr("Test noise level in decibels relative to full scale")
                 onValueModified: editor.generator.gain = value
             }

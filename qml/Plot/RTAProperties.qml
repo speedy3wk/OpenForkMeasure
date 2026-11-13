@@ -56,11 +56,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("x from")
 
-                    textFromValue: function(value, locale) {
+                    textFromValue: function(value: int, locale: Locale): string {
                         return Number(value) + "Hz"
                     }
 
-                    valueFromText: function(text, locale) {
+                    valueFromText: function(text: string, locale: Locale): int {
                         return parseInt(text)
                     }
                 }
@@ -77,11 +77,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("x to")
 
-                    textFromValue: function(value, locale) {
+                    textFromValue: function(value: int, locale: Locale): string {
                         return Number(value) + "Hz"
                     }
 
-                    valueFromText: function(text, locale) {
+                    valueFromText: function(text: string, locale: Locale): int {
                         return parseInt(text)
                     }
                 }
@@ -99,11 +99,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("y from")
 
-                    textFromValue: function(value, locale) {
+                    textFromValue: function(value: int, locale: Locale): string {
                         return Number(value) + "dB"
                     }
 
-                    valueFromText: function(text, locale) {
+                    valueFromText: function(text: string, locale: Locale): int {
                         return parseInt(text)
                     }
                 }
@@ -121,11 +121,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("y to")
 
-                    textFromValue: function(value, locale) {
+                    textFromValue: function(value: int, locale: Locale): string {
                         return Number(value) + "dB"
                     }
 
-                    valueFromText: function(text, locale) {
+                    valueFromText: function(text: string, locale: Locale): int {
                         return parseInt(text)
                     }
 

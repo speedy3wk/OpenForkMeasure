@@ -132,7 +132,7 @@ Item {
                 Layout.preferredHeight: 7
                 radius: width /2
                 color: updateColor()
-                function updateColor() {
+                function updateColor(): color {
                     if (generator.remoteControlled && generator.currentGenerator) {
                         switch(generator.currentGenerator.state) {
                             case 1:

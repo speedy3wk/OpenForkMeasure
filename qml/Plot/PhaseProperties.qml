@@ -54,11 +54,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("x from")
 
-                    textFromValue: function(value, locale) {
+                    textFromValue: function(value: int, locale: Locale): string {
                         return Number(value) + "Hz"
                     }
 
-                    valueFromText: function(text, locale) {
+                    valueFromText: function(text: string, locale: Locale): int {
                         return parseInt(text)
                     }
                 }
@@ -74,11 +74,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("x to")
 
-                    textFromValue: function(value, locale) {
+                    textFromValue: function(value: int, locale: Locale): string {
                         return Number(value) + "Hz"
                     }
 
-                    valueFromText: function(text, locale) {
+                    valueFromText: function(text: string, locale: Locale): int {
                         return parseInt(text)
                     }
                 }
@@ -103,14 +103,14 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("rotate")
 
-                    textFromValue: function(value, locale) {
+                    textFromValue: function(value: int, locale: Locale): string {
                         if (positivePeriod.currentIndex && value < 0) {
                             value += 360;
                         }
                         return Number(value) + "º"
                     }
 
-                    valueFromText: function(text, locale) {
+                    valueFromText: function(text: string, locale: Locale): int {
                         return parseInt(text)
                     }
 
@@ -137,11 +137,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("range")
 
-                    textFromValue: function(value, locale) {
+                    textFromValue: function(value: int, locale: Locale): string {
                         return Number(value) + "º"
                     }
 
-                    valueFromText: function(text, locale) {
+                    valueFromText: function(text: string, locale: Locale): int {
                         return parseInt(text)
                     }
                 }

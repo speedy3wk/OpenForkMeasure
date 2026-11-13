@@ -135,7 +135,7 @@ Item {
                     return entries;
                 }
                 currentIndex: selectedIndex()
-                function selectedIndex() {
+                function selectedIndex(): int {
                     return Math.max(0, model.findIndex(function(entry) {
                         return entry.id === sidebar.analysisCharts.viewState.currentPresetId;
                     }));

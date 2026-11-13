@@ -46,30 +46,30 @@ Design.Frame {
             {label: qsTr("LAeq %1 min").arg(point.shortLeqWindowMinutes || windowMinutes), unit: "dB(A)", currentDb: corrected(point.shortLeqADb, correctionADb), note: qsTr("rolling")},
             {label: qsTr("LC peak estimate"), unit: "dB(C)", currentDb: corrected(point.lcpeakInterpolatedEstimateDb, correctionCDb), note: qsTr("interpolated, since start")}];
     }
-    readonly property var triggeredRules: profileRules.filter(function(rule) {
+    readonly property var triggeredRules: profileRules.filter(function(rule: var): bool {
         return rule.status === "over-limit" || rule.status === "warning";
     })
-    readonly property bool profileOverLimit: triggeredRules.some(function(rule) { return rule.status === "over-limit"; })
-    function corrected(value, offset) {
+    readonly property bool profileOverLimit: triggeredRules.some(function(rule: var): bool { return rule.status === "over-limit"; })
+    function corrected(value: var, offset: real): var {
         return typeof value === "number" && Number.isFinite(value) ? value + offset : value;
     }
-    function reading(value, lowerBound) {
+    function reading(value: var, lowerBound: bool): string {
         if (value === "-inf")
             return "-inf";
         if (typeof value !== "number" || !Number.isFinite(value))
             return "--";
         return (lowerBound ? "≥ " : "") + value.toFixed(1);
     }
-    function clock(seconds) {
+    function clock(seconds: real): string {
         const whole = Math.max(0, Math.floor(seconds));
         return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
     }
-    function metricValue(metric) {
+    function metricValue(metric: var): var {
         if (panel.history && metric.observedDb !== undefined && metric.observedDb !== null)
             return metric.observedDb;
         return metric.currentDb === undefined ? metric.observedDb : metric.currentDb;
     }
-    function windowText(metric) {
+    function windowText(metric: var): string {
         const window = metric.window;
         if (!window)
             return metric.lowerBound ? qsTr("Lower bound because the input clipped.") : metric.reason || "";

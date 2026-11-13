@@ -61,7 +61,7 @@ Source {
                     Layout.preferredHeight: 7
                     radius: width /2
                     color: updateColor()
-                    function updateColor() {
+                    function updateColor(): color {
                         if (item.dataModel && item.dataModelData) {
                             switch(item.dataModelData.state) {
                                 case 1:

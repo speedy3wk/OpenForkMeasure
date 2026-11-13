@@ -59,7 +59,7 @@ Design.Pane {
                                          !["session-start", "session-stop"].includes(recording.pendingCommand) :
                                          (recording.state === "recording" || recording.state === "starting" || recording.state === "persistence-error"))
     readonly property bool stopAvailable: stopVisible && stopEnabled
-    function requestStop() {
+    function requestStop(): void {
         if (!stopAvailable)
             return;
         remoteCommandMessage = "";
@@ -96,13 +96,13 @@ Design.Pane {
     signal pointSelected(string pointId)
     signal eventRequested(var marker)
 
-    function selectPoint(id) {
-        const index = points.findIndex(function(p) { return p.id === id; });
+    function selectPoint(id: string): void {
+        const index = points.findIndex(function(p: var): bool { return p.id === id; });
         if (index >= 0 && pointIndex !== index)
             pointIndex = index;
     }
 
-    function recordingStateText() {
+    function recordingStateText(): string {
         if (!recording || !workerReady)
             return qsTr("Recording state unknown · reconnect");
         switch (recording.state) {
@@ -117,13 +117,13 @@ Design.Pane {
         }
     }
 
-    function stopObservation() {
+    function stopObservation(): void {
         observing = false;
         observedSource = null;
         observation = {};
         observationError = "";
     }
-    function startObservation() {
+    function startObservation(): void {
         const shared = sourceModel.getShared(sourceChoice.currentIndex);
         observedSource = shared ? shared.data : null;
         if (!observedSource || typeof observedSource.liveMeasurement !== "function") {
@@ -134,7 +134,7 @@ Design.Pane {
         observing = true;
         refreshObservation();
     }
-    function refreshObservation() {
+    function refreshObservation(): void {
         nowSeconds = Math.floor(Date.now() / 1000);
         if (!history && !session && observing) {
             if (!observedSource) {
@@ -151,7 +151,7 @@ Design.Pane {
             observationError = observation.available ? "" : observation.reason || qsTr("Source unavailable");
         }
     }
-    function refreshTimeline() {
+    function refreshTimeline(): void {
         timelineRequestId = "";
         if (!history || !archiveAvailable || !point.id || duration <= 0) {
             archiveTimeline = [];
