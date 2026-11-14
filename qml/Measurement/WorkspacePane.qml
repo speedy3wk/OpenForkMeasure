@@ -124,6 +124,7 @@ Design.Pane {
         property string lastError: ""
         function initialize() { return true; }
         function reload() { return true; }
+        function clearError() { lastError = ""; }
     }
     QtObject {
         id: remoteWorker

@@ -35,7 +35,7 @@ Item {
     function remoteCommand(action, args) {
         if (!remoteHost || remoteCommandId)
             return;
-        measurementWorkspace.lastError = "";
+        measurementWorkspace.clearError();
         remoteAction = action;
         remoteCommandId = remoteHost.workspaceCommand(action, args);
         if (!remoteCommandId)

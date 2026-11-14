@@ -56,7 +56,7 @@ Page {
     function remoteCommand(action: string, args: var): void {
         if (!remoteHost || remoteCommandId)
             return;
-        measurementWorkspace.lastError = "";
+        measurementWorkspace.clearError();
         remoteAction = action;
         remoteCommandId = remoteHost.workspaceCommand(action, args);
         if (!remoteCommandId)
