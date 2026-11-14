@@ -38,6 +38,8 @@ public:
     void setHoverX(qreal x);
     quint64 revision() const;
     Q_INVOKABLE QString descriptionAt(qreal x) const;
+    Q_INVOKABLE void setKeyColors(const QColor &whiteKey, const QColor &blackKey,
+                                  const QColor &keyBorder, const QColor &keyLabel);
 
     void paint(QPainter *painter) override;
 
@@ -72,6 +74,10 @@ private:
     bool m_sourcesRefreshPending = false;
     qreal m_hoverX = -1;
     quint64 m_revision = 0;
+    QColor m_whiteKey = QColor("#f2f3f4");
+    QColor m_blackKey = QColor("#252a31");
+    QColor m_keyBorder = QColor("#8d949e");
+    QColor m_keyLabel = QColor("#30343a");
 };
 
 }

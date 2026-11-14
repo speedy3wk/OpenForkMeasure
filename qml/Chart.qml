@@ -54,8 +54,9 @@ Item {
         darkMode: ApplicationAppearance.darkMode
         function applyTheme() {
             if (variablePlot.plot)
-                variablePlot.plot.setPaletteColors(Design.Theme.background, Design.Theme.foreground, Design.Theme.border,
-                                            Design.Theme.secondary, Design.Theme.accent);
+                variablePlot.plot.setPaletteColors(Design.Theme.chartBackground, Design.Theme.chartText,
+                                                   Design.Theme.chartGrid, Design.Theme.chartCenterLine,
+                                                   Design.Theme.chartCursor);
         }
         onDarkModeChanged: Qt.callLater(applyTheme)
         Connections {
@@ -168,6 +169,16 @@ Item {
         visible: chartview.showKeyboard && height > 0
         Accessible.name: qsTr("Frequency piano keyboard")
         Accessible.description: qsTr("RMS bands and spectral bin peaks use the visible Spectrum traces")
+
+        function applyTheme(): void {
+            piano.setKeyColors(Design.Theme.pianoWhiteKey, Design.Theme.pianoBlackKey,
+                               Design.Theme.pianoKeyBorder, Design.Theme.pianoKeyLabel);
+        }
+        Component.onCompleted: piano.applyTheme()
+        Connections {
+            target: Design.Theme
+            function onPaletteChanged(): void { piano.applyTheme(); }
+        }
 
         MouseArea {
             id: pianoHover
@@ -370,7 +381,9 @@ Item {
             }
         }
     }
-    Label {
+    // Cursor readout: a plate with the values on top, so they stay legible
+    // over traces and grid lines in both themes.
+    Rectangle {
         id: cursor
         objectName: "analysisCursor"
         property int xRight;
@@ -379,19 +392,32 @@ Item {
         property int yBottom;
         property int cursorX : 0
         property int cursorY : 0
+        readonly property alias text: readout.text
 
-        text: {
-            if (!variablePlot.plot)
-                return "";
-            const frequency = variablePlot.plot.x2v(cursor.cursorX);
-            let result = "%1".arg(variablePlot.plot.y2v(cursor.cursorY).toFixed(2)) + variablePlot.plot.yLabel + "\n" +
-                         "%1".arg(frequency.toFixed(2)) + variablePlot.plot.xLabel;
-            if (chartview.showKeyboard && frequency >= variablePlot.plot.xmin && frequency <= variablePlot.plot.xmax)
-                result += "  " + variablePlot.frequencyNote(frequency, variablePlot.referencePitch);
-            return result;
+        implicitWidth: readout.implicitWidth + 2 * Design.Theme.spacingSmall
+        implicitHeight: readout.implicitHeight + 2 * Design.Theme.spacingTiny
+        radius: Design.Theme.radiusSmall
+        color: Design.Theme.raised
+        border.color: Design.Theme.border
+        border.width: Design.Theme.borderWidth
+
+        Label {
+            id: readout
+            anchors.centerIn: parent
+            text: {
+                if (!variablePlot.plot)
+                    return "";
+                const frequency = variablePlot.plot.x2v(cursor.cursorX);
+                let result = "%1".arg(variablePlot.plot.y2v(cursor.cursorY).toFixed(2)) + variablePlot.plot.yLabel + "\n" +
+                             "%1".arg(frequency.toFixed(2)) + variablePlot.plot.xLabel;
+                if (chartview.showKeyboard && frequency >= variablePlot.plot.xmin && frequency <= variablePlot.plot.xmax)
+                    result += "  " + variablePlot.frequencyNote(frequency, variablePlot.referencePitch);
+                return result;
+            }
         }
-        xRight:  variablePlot.x + cursorX + ApplicationAppearance.cursorOffset + cursor.fontInfo.pixelSize / 2
-        xLeft:   variablePlot.x + cursorX - ApplicationAppearance.cursorOffset - cursor.width - cursor.fontInfo.pixelSize / 2
+
+        xRight:  variablePlot.x + cursorX + ApplicationAppearance.cursorOffset + readout.fontInfo.pixelSize / 2
+        xLeft:   variablePlot.x + cursorX - ApplicationAppearance.cursorOffset - cursor.width - readout.fontInfo.pixelSize / 2
         yTop:    variablePlot.y + cursorY - ApplicationAppearance.cursorOffset - cursor.height / 2
         yBottom: variablePlot.y + cursorY + ApplicationAppearance.cursorOffset + cursor.height / 2
         x: xRight < parent.width  - width  - 50 ? xRight : xLeft
@@ -408,13 +434,6 @@ Item {
             shadowScale: 1
             shadowOpacity: 0.6
             shadowColor: Design.Theme.shadow
-        }
-
-        onCursorXChanged: {
-            if (variablePlot.plot) variablePlot.plot.setHelper(cursorX, cursorY);
-        }
-        onCursorYChanged: {
-            if (variablePlot.plot) variablePlot.plot.setHelper(cursorX, cursorY);
         }
 
         Connections {

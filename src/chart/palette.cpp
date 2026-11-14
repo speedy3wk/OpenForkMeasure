@@ -29,18 +29,21 @@ void Palette::initColors() noexcept
 {
     if (m_darkMode) {
         m_lineColor         = QColor(255, 255, 255, 40);
-        m_cursorLineColor   = QColor("#607D8B");
         m_centerLineColor   = QColor(255, 255, 255, 128);
         m_textColor         = QColor(255, 255, 255, 255);
         m_backgroundColor   = QColor(Qt::black);
     } else {
         m_lineColor         = QColor(0, 0, 0, 25);
-        m_cursorLineColor   = QColor("#B0BEC5");
         m_centerLineColor   = QColor(0, 0, 0, 128);
         m_textColor         = QColor(0, 0, 0, 255);
         m_backgroundColor   = QColor(Qt::white);
     }
-    m_cursorLineColor.setAlpha(128);
+    // The cursor color is owned by the theme (Plot::setPaletteColors), so a
+    // dark-mode switch must not replace it with a built-in default.
+    if (!m_cursorLineColor.isValid()) {
+        m_cursorLineColor = m_darkMode ? QColor("#607D8B") : QColor("#B0BEC5");
+        m_cursorLineColor.setAlpha(128);
+    }
 }
 const bool &Palette::darkMode() const noexcept
 {

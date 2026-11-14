@@ -20,10 +20,13 @@ QtObject {
     // ------------------------------------------------------------------
 
     // Light palette: raw values for every semantic color role.
+    // The page is a soft off-white so that `raised` (pure white) reads as a
+    // layer above it, and every step between background, surface, hover and
+    // border stays visibly separated instead of collapsing into near-white.
     readonly property var lightPalette: ({
-        background: "#FFFFFF", surface: "#F4F5F7", raised: "#FFFFFF",
-        foreground: "#25282D", secondary: "#626B79", border: "#E1E5EB",
-        accent: "#2764EF", selection: "#EDF3FD", warning: "#8C5A0D", danger: "#C53E36", positive: "#2A7459"
+        background: "#F6F7F9", surface: "#E9EDF2", raised: "#FFFFFF",
+        foreground: "#1E2228", secondary: "#59626F", border: "#CBD3DE",
+        accent: "#1F5AE0", selection: "#D6E4FA", warning: "#8A560A", danger: "#BE3A31", positive: "#256B52"
     })
 
     // Dark palette: the same roles, tuned for dark surfaces.
@@ -48,7 +51,7 @@ QtObject {
     readonly property color raised: palette.raised
     // Hover/press feedback for interactive rows and buttons. Distinct from
     // `raised` so hover stays visible when `raised` equals `background`.
-    readonly property color hover: dark ? "#272B31" : "#F0F2F5"
+    readonly property color hover: dark ? "#272B31" : "#DFE4EB"
     // Primary text and icons.
     readonly property color foreground: palette.foreground
     // Secondary text: captions, hints, disabled labels.
@@ -98,6 +101,30 @@ QtObject {
     // Destructive hover/press tints for delete affordances.
     readonly property color dangerHover: "#40EF5350"
     readonly property color dangerPressed: "#24EF5350"
+
+    // ------------------------------------------------------------------
+    // Chart colors
+    // ------------------------------------------------------------------
+
+    // Chart plot background. Matches `background` so charts sit flush in the
+    // page; the grid and axes carry the separation instead.
+    readonly property color chartBackground: background
+    // Regular grid lines: the faintest visible step above the plot background.
+    readonly property color chartGrid: dark ? "#333A43" : "#D4DCE6"
+    // Zero/center grid line: clearly stronger than `chartGrid` so the
+    // reference axis stays readable without competing with the traces.
+    readonly property color chartCenterLine: dark ? "#8A94A3" : "#6E7A8B"
+    // Axis tick labels.
+    readonly property color chartText: foreground
+    // Crosshair under the pointer. Uses the accent so the cursor reads as an
+    // interactive element in both themes.
+    readonly property color chartCursor: accent
+    // Piano keyboard keys and their outlines.
+    readonly property color pianoWhiteKey: dark ? "#D7DBE1" : "#F2F3F4"
+    readonly property color pianoBlackKey: dark ? "#15181C" : "#252A31"
+    readonly property color pianoKeyBorder: dark ? "#5A626D" : "#8D949E"
+    // Note labels drawn on the white keys; the keys stay light in both themes.
+    readonly property color pianoKeyLabel: "#30343A"
 
     // ------------------------------------------------------------------
     // Typography

@@ -655,6 +655,15 @@ dark-mode preference controls both Analysis and Measurements.
 Dropdown popups use the shared foreground and selection colors in both themes,
 including the highlighted entry and models with named display roles.
 
+Charts read their own tokens from the same file: `chartBackground`, `chartGrid`,
+`chartCenterLine`, `chartText` and `chartCursor` are pushed into the plot palette
+by `Chart.qml`, and `pianoWhiteKey`/`pianoBlackKey`/`pianoKeyBorder`/`pianoKeyLabel`
+into the piano keyboard. The cursor crosshair uses the accent color, and the
+cursor readout sits on a `raised` plate so the values stay legible over traces.
+The light palette keeps a soft off-white page (`background`) so that `raised`
+reads as a layer above it and `surface`, `hover` and `border` stay visibly
+separated instead of collapsing into near-white.
+
 The Measurement level option changes **Fast/Slow time weighting**, not FFT
 windowing or FFT averaging. **Moving average** weights all samples within the last
 125 ms (Fast) or 1 s (Slow) equally. **Exponential Fast / Slow** progressively reduces

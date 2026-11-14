@@ -299,6 +299,19 @@ QString PianoKeyboard::descriptionAt(qreal x) const
     return lines.join('\n');
 }
 
+void PianoKeyboard::setKeyColors(const QColor &whiteKey, const QColor &blackKey,
+                                 const QColor &keyBorder, const QColor &keyLabel)
+{
+    if (m_whiteKey == whiteKey && m_blackKey == blackKey &&
+        m_keyBorder == keyBorder && m_keyLabel == keyLabel)
+        return;
+    m_whiteKey = whiteKey;
+    m_blackKey = blackKey;
+    m_keyBorder = keyBorder;
+    m_keyLabel = keyLabel;
+    update();
+}
+
 void PianoKeyboard::paint(QPainter *painter)
 {
     if (!painter || !m_chart || !m_plot || width() <= 60 || height() <= 0)
@@ -334,9 +347,9 @@ void PianoKeyboard::paint(QPainter *painter)
     const double cursorFrequency = m_hoverX >= left && m_hoverX <= right ?
         m_plot->x2v(m_hoverX) : m_plot->xAxis()->helperValue();
     const auto cursor = Piano::pitch(cursorFrequency, reference);
-    const QColor whiteKey("#f2f3f4");
-    const QColor blackKey("#252a31");
-    const QColor keyBorder("#8d949e");
+    const QColor whiteKey = m_whiteKey;
+    const QColor blackKey = m_blackKey;
+    const QColor keyBorder = m_keyBorder;
     QColor highlight = m_plot->palette().cursorLineColor();
     highlight.setAlpha(100);
     const auto xFor = [this, reference](double note) {
@@ -372,7 +385,7 @@ void PianoKeyboard::paint(QPainter *painter)
     QFont labelFont = painter->font();
     labelFont.setPixelSize(9);
     painter->setFont(labelFont);
-    painter->setPen(QColor("#30343a"));
+    painter->setPen(m_keyLabel);
     qreal lastLabelRight = left - 1;
     for (int note = low->note - 3; note <= high->note + 3; ++note) {
         if ((note % 12 + 12) % 12 != 0 || keyHeight < 15)
