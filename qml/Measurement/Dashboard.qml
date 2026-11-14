@@ -197,14 +197,14 @@ Design.Pane {
     }
     Connections {
         target: dashboard.remoteHost
-        function onRecordingTimelineFinished(id, result) {
+        function onRecordingTimelineFinished(id: string, result: var): void {
             if (id !== dashboard.timelineRequestId)
                 return;
             dashboard.timelineRequestId = "";
             dashboard.archiveTimeline = result.intervals || [];
             dashboard.timelineError = result.error || "";
         }
-        function onWorkspaceCommandFinished(id, response) {
+        function onWorkspaceCommandFinished(id: string, response: var): void {
             if (id !== dashboard.remoteCommandId)
                 return;
             dashboard.remoteCommandId = "";
@@ -313,7 +313,7 @@ Design.Pane {
                         Design.Label {
                             Layout.fillWidth: true
                             visible: dashboard.history && dashboard.archiveAvailable
-                            text: dashboard.session && dashboard.session.points.some(function(p) { return p.postCheckStatus === "missing"; }) ?
+                            text: dashboard.session && dashboard.session.points.some(function(p: var): bool { return p.postCheckStatus === "missing"; }) ?
                                 qsTr("Next: document the post-check in Preparation, then export the report.") :
                                 qsTr("Post-check documented. The report is ready to export.")
                             wrapMode: Text.WordWrap

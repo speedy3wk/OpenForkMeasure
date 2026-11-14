@@ -25,7 +25,7 @@ ColumnLayout {
 
     Connections {
         target: panel.shot
-        function onAnnouncement(text) {
+        function onAnnouncement(text: string): void {
             if (text.length > 0)
                 status.Accessible.announce(text)
         }

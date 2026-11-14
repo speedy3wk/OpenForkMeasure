@@ -56,7 +56,7 @@ Popup {
         }
     }
 
-    function showError(message) {
+    function showError(message: string): void {
         color = Design.Theme.meterOver;
         text = message;
         open();

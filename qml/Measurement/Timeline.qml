@@ -92,7 +92,7 @@ Design.Frame {
                 }
                 const span = Math.max(1, chart.toSeconds - chart.fromSeconds);
                 const timeStep = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200]
-                    .find(function(candidate) { return span / candidate <= 5; }) || Math.ceil(span / 5 / 3600) * 3600;
+                    .find(function(candidate: real): bool { return span / candidate <= 5; }) || Math.ceil(span / 5 / 3600) * 3600;
                 for (let seconds = Math.ceil(chart.fromSeconds / timeStep) * timeStep; seconds <= chart.toSeconds; seconds += timeStep) {
                     const whole = Math.round(seconds);
                     const minutes = Math.floor(whole / 60);

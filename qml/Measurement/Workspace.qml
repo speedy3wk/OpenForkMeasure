@@ -32,7 +32,7 @@ ApplicationWindow {
     title: workspace.remoteSessionId && workspace.remoteHostContext ? workspace.remoteHostContext.peerHost + ":" + workspace.remoteHostContext.peerPort + " · " + qsTr("Measurements") :
            workspace.selectedSession ? (workspace.selectedSession.displayName || workspace.selectedSession.name) + " · " + qsTr("Measurements") : qsTr("Measurements")
     function selectFirstJob() { workspace.selectFirstJob(); }
-    function selectSession(id) { workspace.selectSession(id); }
+    function selectSession(id: string): void { workspace.selectSession(id); }
     onClosing: {
         windowClosing();
         Qt.callLater(function() { window.destroy(); });

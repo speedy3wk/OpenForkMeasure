@@ -29,11 +29,11 @@ Item {
     property var mode: 0 //0 - meter | 1 - foot
     property var dataObject
 
-    function speedOfSound() {
+    function speedOfSound(): real {
         return 20.05 * Math.sqrt(273.15 + temp);
     }
 
-    function waveLength() {
+    function waveLength(): real {
         return wave = (mode ? 3.281 : 1) * speed / frequency;
     }
 

@@ -50,7 +50,7 @@ MenuBar {
 
             Connections {
                 target: Sources
-                function onLoaded(url) {
+                function onLoaded(url: url): void {
                     recentFilesModel.addUrl(url);
                 }
             }

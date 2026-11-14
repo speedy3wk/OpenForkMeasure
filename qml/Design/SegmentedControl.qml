@@ -66,7 +66,7 @@ Rectangle {
                     text: segment.modelData.text
                 }
                 onClicked: {
-                    checked = Qt.binding(function() { return control.currentValue === segment.modelData.value; });
+                    checked = Qt.binding(function(): bool { return control.currentValue === segment.modelData.value; });
                     control.activated(modelData.value);
                 }
                 background: Rectangle {

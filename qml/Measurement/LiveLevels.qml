@@ -103,7 +103,7 @@ Design.Frame {
             Accessible.name: text
             text: (panel.profileOverLimit ? panel.displayProfile ? qsTr("Above display reference: ") :
                 qsTr("Above profile limit: ") : qsTr("Profile warning: ")) +
-                panel.triggeredRules.map(function(rule) {
+                panel.triggeredRules.map(function(rule: var): string {
                     return rule.label + ": " + panel.reading(panel.metricValue(rule), rule.lowerBound) +
                         " / " + Number(rule.limitDb).toFixed(1) + " " + rule.unit;
                 }).join(" · ")

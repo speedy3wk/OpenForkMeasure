@@ -353,7 +353,7 @@ Item {
         }
     }
 
-    function endChartDrag(x, y) {
+    function endChartDrag(x: real, y: real): void {
         updateChartDrag(x, y);
         const source = draggedChart;
         const target = dropTarget;

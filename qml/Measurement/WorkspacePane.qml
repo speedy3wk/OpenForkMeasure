@@ -642,7 +642,7 @@ Design.Pane {
                         Layout.fillWidth: workspace.compactNavigation
                         model: workspace.contextJobs
                         textRole: "name"
-                        currentIndex: workspace.contextJobs.findIndex(function(job) { return job.id === workspace.contextJobId; })
+                        currentIndex: workspace.contextJobs.findIndex(function(job: var): bool { return job.id === workspace.contextJobId; })
                         Accessible.name: qsTr("Select measurement job")
                         onActivated: function(index) { workspace.selectJob(workspace.contextJobs[index].id); }
                     }
@@ -956,7 +956,7 @@ Design.Pane {
                                             const data = MeasurementWorker.recordings[card.modelData.id];
                                             const result = card.modelData.state === "recorded" ? card.modelData.profileAssessment :
                                                 data && data.points ? MeasurementWorkspace.assessRecording(card.modelData.id, data.points, current) : {};
-                                            const assessmentPoint = (result.points || []).find(function(p) { return p.id === point.id; });
+                                            const assessmentPoint = (result.points || []).find(function(p: var): bool { return p.id === point.id; });
                                             return assessmentPoint ? assessmentPoint.rules || [] : [];
                                         }
                                         current: {
@@ -1005,7 +1005,7 @@ Design.Pane {
                                                 property string targetAction: ""
                                                 readonly property var targetCommand: targetHost ?
                                                     (targetHost.recordingCommands || {})[targetSessionId] || ({}) : ({})
-                                                function openFor(host, session, action) {
+                                                function openFor(host: var, session: var, action: string): void {
                                                     targetHost = host;
                                                     targetSessionId = session.id;
                                                     targetName = session.displayName || session.name || "";

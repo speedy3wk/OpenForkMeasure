@@ -39,7 +39,7 @@ Item {
                               height - keyboardHeaderHeight - 90))
         : 0
 
-    function ownsProperties(object) {
+    function ownsProperties(object: var): bool {
         return object && (object === variablePlot.plot || numericGrid.ownsProperties(object));
     }
 

@@ -150,7 +150,7 @@ InlineEditor {
         }
         acceptResult(workspaceBackend.inspectLocationCheck(point.id, operationId));
     }
-    function acceptResult(result) {
+    function acceptResult(result: var): void {
         if (!result.captureId) {
             takeError(qsTr("The comparison capture could not be verified."));
             operationId = "";
@@ -164,7 +164,7 @@ InlineEditor {
         operationId = "";
         unchanged.checked = false;
     }
-    function finish(session) {
+    function finish(session: var): void {
         if (!session.id) {
             takeError(qsTr("The measured correction could not be applied."));
             return;
@@ -206,7 +206,7 @@ InlineEditor {
     }
     Connections {
         target: editor.remoteHost
-        function onWorkspaceCommandFinished(id, response) {
+        function onWorkspaceCommandFinished(id: string, response: var): void {
             if (id !== editor.remoteCommandId)
                 return;
             editor.remoteCommandId = "";
@@ -226,10 +226,10 @@ InlineEditor {
     readonly property int step: target ? 2 : measurementCapture ? 1 : 0
     readonly property real progress: capture && capture.points && capture.points.length ?
         Number(capture.points[0].committedFrames) / Number(capture.points[0].sampleRate) / 20 : 0
-    function signedDb(value) {
+    function signedDb(value: real): string {
         return (value >= 0 ? "+" : "\u2212") + Math.abs(value).toFixed(2);
     }
-    function levels(capture) {
+    function levels(capture: var): string {
         return qsTr("A %1 dB · C %2 dB").arg(Number(capture.leqADb).toFixed(1)).arg(Number(capture.leqCDb).toFixed(1));
     }
     title: qsTr("Location correction")
@@ -337,7 +337,7 @@ InlineEditor {
                 Accessible.name: qsTr("Play pink noise from this computer")
                 onToggled: {
                     editor.setGenerator(checked);
-                    checked = Qt.binding(function() { return editor.internalNoise; });
+                    checked = Qt.binding(function(): bool { return editor.internalNoise; });
                 }
             }
         }

@@ -10,7 +10,7 @@ Sheet {
     property var remoteHost: null
     property string jobId: ""
     property string commandId: ""
-    function openFor(job, profile) {
+    function openFor(job: var, profile: var): void {
         jobId = job.id;
         form.openFor(profile || job.profile);
         open();
@@ -53,7 +53,7 @@ Sheet {
     ]
     Connections {
         target: dialog.remoteHost
-        function onWorkspaceCommandFinished(id, response) {
+        function onWorkspaceCommandFinished(id: string, response: var): void {
             if (id !== dialog.commandId)
                 return;
             dialog.commandId = "";

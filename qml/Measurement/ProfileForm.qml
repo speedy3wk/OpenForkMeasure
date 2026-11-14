@@ -113,11 +113,11 @@ ColumnLayout {
             }
         }
     }
-    function openFor(profile) {
+    function openFor(profile: var): void {
         choices = profiles.slice();
         const id = profile ? profile.templateId || profile.id : "";
-        const index = choices.findIndex(function(p) { return p.id === id; });
-        const customIndex = choices.findIndex(function(p) { return p.id === "custom"; });
+        const index = choices.findIndex(function(p: var): bool { return p.id === id; });
+        const customIndex = choices.findIndex(function(p: var): bool { return p.id === "custom"; });
         selector.currentIndex = index >= 0 ? index : customIndex >= 0 ? customIndex : 0;
         loadRules(profile && (profile.id === "custom" || profile.saved) ? profile : null);
     }
