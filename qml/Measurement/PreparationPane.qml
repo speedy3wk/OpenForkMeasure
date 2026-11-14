@@ -617,7 +617,8 @@ Page {
                              chain: chain, location: chain.audienceLocation || {}});
                         return;
                     }
-                    if (workspace.backend.addPoint(workspace.selectedJobId, pointName.text, sources.get(source.currentIndex), chain)) {
+                    if (workspace.backend.addPoint(workspace.selectedJobId, pointName.text,
+                                                   workspace.sourceUuidAt(source.currentIndex), chain)) {
                         const proceed = pointDialog.continueToMeasurement;
                         pointDialog.close();
                         if (proceed)

@@ -32,14 +32,14 @@ Q_MOC_INCLUDE("abstract/source.h")
 
 namespace Shared {
 
-class Source : public std::shared_ptr<Abstract::Source>
+class Source final : public std::shared_ptr<Abstract::Source>
 {
     Q_GADGET
     QML_VALUE_TYPE(sourceShared)
     QML_UNCREATABLE("sourceShared should not be created in QML")
-    Q_PROPERTY(Abstract::Source *data READ get CONSTANT)
-    Q_PROPERTY(QUuid uuid READ uuid CONSTANT)
-    Q_PROPERTY(QString objectName READ objectName CONSTANT)
+    Q_PROPERTY(Abstract::Source *data READ get CONSTANT FINAL)
+    Q_PROPERTY(QUuid uuid READ uuid CONSTANT FINAL)
+    Q_PROPERTY(QString objectName READ objectName CONSTANT FINAL)
 
 public:
     Source(std::shared_ptr<Abstract::Source> ptr = nullptr);

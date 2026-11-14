@@ -1048,7 +1048,7 @@ Design.Pane {
                                                             const report = remoteReportLoader.item as PreparationReport;
                                                             report.backend.remoteHost = remoteCard.host;
                                                             report.openFor(remoteCard.session.id,
-                                                                remoteCard.session.state === "recorded");
+                                                                remoteCard.session.state === "recorded", []);
                                                         }
                                                     }
                                                     Design.Button {
