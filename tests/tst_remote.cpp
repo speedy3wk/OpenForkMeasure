@@ -119,6 +119,7 @@ private slots:
     void remoteDelayUsesSourceSamplesAndRate();
     void recordingContinuesAcrossNetworkLoss();
     void reportRejectsCorruptAndOversizedChunks();
+    void remoteCommandFailureSurfacesAndClears();
     void cleanupTestCase();
 };
 
@@ -1427,6 +1428,110 @@ void RemoteIdentityTest::remoteDelayUsesSourceSamplesAndRate()
     source->setSampleRate(48000);
     source->setEstimatedDelta(480);
     QCOMPARE(plot.value(), QStringLiteral("10.0"));
+}
+
+void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
+{
+    // A failed remote command must reach the user through the workspace error,
+    // and a later command must clear it. This covers the QML dispatch path that
+    // the other remote tests never exercise.
+    QTemporaryDir state(QDir(QCoreApplication::applicationDirPath()).filePath("remote-command-error-XXXXXX"));
+    QVERIFY(state.isValid());
+    const auto workerDirectory = QDir(state.path()).filePath("worker");
+    soundlevel::WorkerServer workerServer(workerDirectory);
+    QCOMPARE(workerServer.start(), soundlevel::WorkerServer::StartResult::Started);
+    soundlevel::WorkerClient worker(workerDirectory, {}, {});
+    worker.connectToWorker(false);
+    QTRY_COMPARE_WITH_TIMEOUT(worker.connectionState(), QStringLiteral("ready"), 10000);
+    soundlevel::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
+    QVERIFY(workspace.initialize());
+    QVERIFY(workspace.createJob("Remote error", "custom"));
+    const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+    QVERIFY(workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(),
+        {{"microphone", "Mic"}, {"interface", "Input"}, {"calibrator", "Calibrator"},
+         {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+    QVERIFY(workspace.prepareSession(jobId, "Session", "Operator"));
+    const auto sessionId = workspace.sessions().first().toMap().value("id").toString();
+
+    QSslCertificate certificate;
+    QSslKey key;
+    QString error;
+    QVERIFY2(remote::Identity::loadOrCreate(QDir(state.path()).filePath("identity"), certificate, key, error),
+             qPrintable(error));
+    const auto pairingCode = remote::Identity::createPairingCode(certificate);
+    remote::PairingCode pairing;
+    QVERIFY(remote::Identity::parsePairingCode(pairingCode, pairing));
+    auto generator = std::make_shared<Generator>(nullptr);
+    remote::Server service(generator);
+    service.setSourceList(std::make_shared<SourceList>(nullptr, false));
+    service.setMeasurementServices(&workspace, &worker);
+    service.setControlEnabled(true);
+    remote::Network server, client;
+    QVERIFY(server.configureServer(certificate, key, pairing.secret, 0));
+    // Reject every renameJob so the QML error path is exercised.
+    server.setTcpCallback([&](const QHostAddress &&address, const QByteArray &&data) {
+        const auto request = QJsonDocument::fromJson(data).object();
+        if (request.value("message") == "workspaceCommand" &&
+            request.value("operation") == "renameJob") {
+            return QJsonDocument(QJsonObject{{"message", "workspaceCommandResult"},
+                {"protocolVersion", remote::PROTOCOL_VERSION},
+                {"commandId", request.value("commandId")},
+                {"operation", "renameJob"}, {"state", "rejected"},
+                {"error", "The job name is not allowed."}}).toJson(QJsonDocument::Compact);
+        }
+        return service.tcpCallback(std::move(address), std::move(data));
+    });
+    QVERIFY(server.startTCPServer());
+    client.setPeerCredentials(pairing.fingerprint, pairing.secret);
+
+    remote::Client manager(nullptr);
+    manager.setDiscoveryEnabled(false);
+    auto clientSources = std::make_shared<SourceList>(nullptr, false);
+    manager.setSourceList(clientSources);
+    manager.addHost("127.0.0.1", server.port(), pairingCode);
+    auto *host = qobject_cast<remote::Client *>(manager.hosts().first().value<QObject *>());
+    QVERIFY(host);
+    QTRY_COMPARE_WITH_TIMEOUT(host->connectionState(), QString("connected"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!host->workspaceSnapshot().value("sessions").toList().isEmpty(), 10000);
+
+    provideTestQmlServices();
+    QQmlEngine engine;
+    qmlservices::provide(&manager);
+    qmlservices::provide(&service);
+    qmlservices::provide(&workspace);
+    qmlservices::provide(&worker);
+    qmlservices::provide(clientSources.get());
+    provideTestAppearance(false);
+    QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> window(component.createWithInitialProperties(
+        {{"remoteHostContext", QVariant::fromValue(static_cast<QObject *>(host))},
+         {"remoteSessionId", sessionId}}));
+    QVERIFY2(window, qPrintable(component.errorString()));
+    auto *quickWindow = qobject_cast<QQuickWindow *>(window.get());
+    QVERIFY(quickWindow);
+    quickWindow->show();
+    QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
+
+    auto *preparation = window->findChild<QObject *>("preparationPane");
+    QVERIFY(preparation);
+    QVERIFY(preparation->property("measurementWorkspace").value<QObject *>());
+
+    // Issue a command the server rejects, then confirm the error is visible.
+    QVERIFY(QMetaObject::invokeMethod(preparation, "remoteCommand",
+        Q_ARG(QString, QString("renameJob")),
+        Q_ARG(QVariant, (QVariantMap{{"jobId", jobId}, {"name", "Rejected"}}))));
+    auto *workspaceBackend = preparation->property("measurementWorkspace").value<QObject *>();
+    QVERIFY(workspaceBackend);
+    QTRY_VERIFY_WITH_TIMEOUT(!workspaceBackend->property("lastError").toString().isEmpty(), 10000);
+    QVERIFY(workspaceBackend->property("lastError").toString().contains("not allowed"));
+
+    // A second command must clear the previous error before it completes.
+    QVERIFY(QMetaObject::invokeMethod(preparation, "remoteCommand",
+        Q_ARG(QString, QString("renameJob")),
+        Q_ARG(QVariant, (QVariantMap{{"jobId", jobId}, {"name", "Rejected again"}}))));
+    QTRY_VERIFY_WITH_TIMEOUT(workspaceBackend->property("lastError").toString().isEmpty() ||
+                             !workspaceBackend->property("lastError").toString().contains("not allowed"), 10000);
 }
 
 void RemoteIdentityTest::reportRejectsCorruptAndOversizedChunks()
