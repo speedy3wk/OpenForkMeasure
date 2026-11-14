@@ -41,13 +41,13 @@ Popup {
 
     readonly property var filteredActions: {
         const query = search.text.trim().toLowerCase();
-        return ShortcutRegistry.actions.filter(function(action) {
+        return ShortcutRegistry.actions.filter(function(action: var): bool {
             return !query || action.title.toLowerCase().includes(query) || action.group.toLowerCase().includes(query) ||
                    action.text.toLowerCase().includes(query);
         });
     }
 
-    function startRecording(id) {
+    function startRecording(id: string): void {
         recordingId = id;
         pendingId = "";
         pendingSequence = "";
@@ -55,11 +55,11 @@ Popup {
         message = qsTr("Press the new shortcut for “%1”. Esc cancels.").arg(ShortcutRegistry.title(id));
         capture.forceActiveFocus();
     }
-    function stopRecording() {
+    function stopRecording(): void {
         recordingId = "";
         list.forceActiveFocus();
     }
-    function apply(id, sequence) {
+    function apply(id: string, sequence: var): void {
         ShortcutRegistry.assign(id, sequence);
         pendingId = "";
         pendingSequence = "";
@@ -67,7 +67,7 @@ Popup {
         message = qsTr("“%1” now uses %2.").arg(ShortcutRegistry.title(id)).arg(ShortcutRegistry.displayText(sequence));
         stopRecording();
     }
-    function record(sequence) {
+    function record(sequence: var): void {
         const id = recordingId;
         const error = ShortcutRegistry.validate(sequence);
         if (error) {

@@ -15,12 +15,12 @@ Design.Frame {
     property string unavailableReason: ""
     property var markers: []
     property string markerCoverage: ""
-    readonly property var series: intervals.filter(function(point) {
+    readonly property var series: intervals.filter(function(point: var): bool {
         return point.endSeconds > fromSeconds && point.startSeconds < toSeconds;
     })
     implicitHeight: 255
     signal markerActivated(var marker)
-    function repaint() { canvas.requestPaint(); }
+    function repaint(): void { canvas.requestPaint(); }
     onIntervalsChanged: repaint()
     onFromSecondsChanged: repaint()
     onToSecondsChanged: repaint()
@@ -28,7 +28,7 @@ Design.Frame {
     onCorrectionADbChanged: repaint()
     onCorrectionCDbChanged: repaint()
     onMarkersChanged: repaint()
-    function markerAt(x, width) {
+    function markerAt(x: real, width: real): var {
         const left = 35, right = width - 12;
         if (right <= left)
             return null;
@@ -48,7 +48,7 @@ Design.Frame {
     }
     Connections {
         target: Design.Theme
-        function onPaletteChanged() { chart.repaint(); }
+        function onPaletteChanged(): void { chart.repaint(); }
     }
     ColumnLayout {
         anchors.fill: parent
@@ -81,7 +81,7 @@ Design.Frame {
                 const min = values.length ? Math.floor((Math.min.apply(null, values) - 3) / 10) * 10 : 60;
                 const max = values.length ? Math.max(min + 20, Math.ceil((Math.max.apply(null, values) + 3) / 10) * 10) : 110;
                 const step = max - min > 60 ? 20 : 10;
-                function x(seconds) { return left + (seconds - chart.fromSeconds) / Math.max(1, chart.toSeconds - chart.fromSeconds) * (right - left); }
+                function x(seconds: real): real { return left + (seconds - chart.fromSeconds) / Math.max(1, chart.toSeconds - chart.fromSeconds) * (right - left); }
                 function y(db) { return bottom - (db - min) / (max - min) * (bottom - top); }
                 ctx.font = "10px sans-serif";
                 ctx.fillStyle = Design.Theme.secondary;

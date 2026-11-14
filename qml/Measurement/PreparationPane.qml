@@ -73,7 +73,7 @@ Page {
     }
     Connections {
         target: workspace.remoteHost
-        function onWorkspaceCommandFinished(id, response) {
+        function onWorkspaceCommandFinished(id: string, response: var): void {
             if (id !== workspace.remoteCommandId)
                 return;
             workspace.remoteCommandId = "";
@@ -99,7 +99,7 @@ Page {
     }
 
     property string selectedJobId: ""
-    readonly property var selectedJob: measurementWorkspace.jobs.find(function(job) {
+    readonly property var selectedJob: measurementWorkspace.jobs.find(function(job: var): bool {
         return job.id === workspace.selectedJobId;
     }) || null
 
@@ -125,8 +125,8 @@ Page {
     }
 
     function selectFirstJob(): void {
-        if (!measurementWorkspace.jobs.some(function(job) { return job.id === selectedJobId; })) {
-            const first = measurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
+        if (!measurementWorkspace.jobs.some(function(job: var): bool { return job.id === selectedJobId; })) {
+            const first = measurementWorkspace.jobs.find(function(job: var): bool { return job.state === "draft"; });
             selectedJobId = first ? first.id : measurementWorkspace.jobs.length ? measurementWorkspace.jobs[0].id : "";
         }
     }
@@ -314,10 +314,10 @@ Page {
         property string jobId: ""
         property string jobName: ""
         property int measurementCount: 0
-        function openFor(job) {
+        function openFor(job: var): void {
             jobDeletion.jobId = job.id;
             jobDeletion.jobName = job.name;
-            jobDeletion.measurementCount = workspace.measurementWorkspace.sessions.filter(function(s) { return s.jobId === job.id; }).length;
+            jobDeletion.measurementCount = workspace.measurementWorkspace.sessions.filter(function(s: var): bool { return s.jobId === job.id; }).length;
             open();
         }
         title: qsTr("Delete “%1”?").arg(jobDeletion.jobName)
@@ -373,7 +373,7 @@ Page {
         id: renameJob
         objectName: "renameMeasurementJobEditor"
         property string jobId: ""
-        function openFor(job) {
+        function openFor(job: var): void {
             jobId = job.id;
             renamedJobName.text = job.name;
             open();
@@ -419,7 +419,7 @@ Page {
         objectName: "newMeasurementJobDialog"
         scrollObjectName: "newMeasurementJobScroll"
         property bool continueToMeasurement: false
-        function openFor(proceed) {
+        function openFor(proceed: bool): void {
             continueToMeasurement = proceed;
             jobName.text = "";
             profileForm.openFor(null);
@@ -493,8 +493,8 @@ Page {
             const sourceId = workspace.remoteHost ?
                 ((workspace.remoteHost.workspaceSnapshot.measurementSources || [])[source.currentIndex] || {}).uuid :
                 source.currentIndex >= 0 ? String(sources.get(source.currentIndex)).replace(/[{}]/g, "") : "";
-            const points = workspace.measurementWorkspace.jobs.reduce(function(result, job) { return result.concat(job.points || []); }, []);
-            const previous = points.find(function(point) { return point.sourceId === sourceId; });
+            const points = workspace.measurementWorkspace.jobs.reduce(function(result: var, job: var): var { return result.concat(job.points || []); }, []);
+            const previous = points.find(function(point: var): bool { return point.sourceId === sourceId; });
             if (previous) {
                 microphone.text = previous.chain.microphone || "";
                 audioInterface.text = previous.chain.interface || "";
@@ -516,7 +516,7 @@ Page {
                 calibrator.text = latest.calibrator || "";
         }
         property string inheritedInterface: ""
-        function openFor(proceed) {
+        function openFor(proceed: bool): void {
             continueToMeasurement = !!proceed;
             pointName.text = "";
             microphone.text = "";
@@ -600,8 +600,8 @@ Page {
                         return;
                     }
                     // Name an unused default live measurement after its point so Analysis shows where it measures.
-                    const sourceUsed = workspace.measurementWorkspace.jobs.some(function(job) {
-                        return (job.points || []).some(function(point) { return selected && point.sourceId === String(selected.uuid).replace(/[{}]/g, ""); });
+                    const sourceUsed = workspace.measurementWorkspace.jobs.some(function(job: var): bool {
+                        return (job.points || []).some(function(point: var): bool { return selected && point.sourceId === String(selected.uuid).replace(/[{}]/g, ""); });
                     });
                     if (selected && !sourceUsed && /^Measurement( \d+)?$/.test(selected.name))
                         selected.name = pointName.text.trim();

@@ -27,7 +27,7 @@ Item {
     property alias settings: meterTableModel.settings
     anchors.fill: parent
 
-    function ownsProperties(object) {
+    function ownsProperties(object: var): bool {
         return object && object.grid === view;
     }
 
@@ -43,9 +43,9 @@ Item {
         property int cellWidth: Math.max(1, Math.floor(width / Math.max(1, columns)) - columnSpacing)
         property int cellHeight: Math.max(1, Math.floor(height / Math.max(1, rows)) - rowSpacing)
 
-        columnWidthProvider : function() {return control.width > 0 ? cellWidth : 1; }
-        rowHeightProvider : function() { return control.height > 0 ? cellHeight : 1; }
-        function updateCellLayout() { forceLayout(); }
+        columnWidthProvider : function(): real {return control.width > 0 ? cellWidth : 1; }
+        rowHeightProvider : function(): real { return control.height > 0 ? cellHeight : 1; }
+        function updateCellLayout(): void { forceLayout(); }
         onCellWidthChanged: Qt.callLater(updateCellLayout)
         onCellHeightChanged: Qt.callLater(updateCellLayout)
 
@@ -69,7 +69,7 @@ Item {
 
         Connections {
             target: meterTableModel
-            function onRowsAboutToBeRemoved(parent, first, last) {
+            function onRowsAboutToBeRemoved(parent: var, first: int, last: int): void {
                 const bar = control.propertiesBar;
                 const current = bar && bar.currentObject;
                 if (control.ownsProperties(current) && current.row >= first && current.row <= last)

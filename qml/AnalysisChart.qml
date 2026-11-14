@@ -14,16 +14,16 @@ Item {
     property bool selectionReady: false
     readonly property var variableChart: view.variableChart
 
-    function ownsProperties(object) {
+    function ownsProperties(object: var): bool {
         return view.ownsProperties(object);
     }
 
-    function saveSelection() {
+    function saveSelection(): void {
         if (selectionReady && viewSettings && variableChart.plot)
             viewSettings.setValue("selectedSources", JSON.stringify(variableChart.selectedSourceIds()));
     }
 
-    function persist() {
+    function persist(): bool {
         if (!viewSettings || !selectionReady)
             return false;
         variableChart.persistPlotSettings();
@@ -76,7 +76,7 @@ Item {
 
     Connections {
         target: panel.variableChart.plot
-        function onSelectedChanged() { panel.saveSelection(); }
+        function onSelectedChanged(): void { panel.saveSelection(); }
     }
 
     DropArea {

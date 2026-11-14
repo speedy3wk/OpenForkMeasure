@@ -123,7 +123,7 @@ InlineEditor {
         const live = source.liveMeasurement();
         return live.available ? {aDb: live.slowADb, cDb: live.slowCDb} : null;
     }
-    function refreshLevel() {
+    function refreshLevel(): void {
         const live = capture && capture.points && capture.points.length ?
             {aDb: capture.points[0].slowADb, cDb: capture.points[0].slowCDb} : sourceLevel();
         liveLevel = live && typeof live.aDb === "number" && typeof live.cDb === "number" ? live : {};

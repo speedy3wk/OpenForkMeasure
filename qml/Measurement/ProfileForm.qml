@@ -14,7 +14,7 @@ ColumnLayout {
     property int extraRevision: 0
     property var leqRule: null
     property var peakRule: null
-    readonly property var availableMetrics: metrics.filter(function(metric) {
+    readonly property var availableMetrics: metrics.filter(function(metric: var): bool {
         return metric.customRule === true && metric.recordingAvailable === true;
     })
     readonly property real comparisonTextWidth: Math.max(atOrBelowMetrics.width, belowMetrics.width)
@@ -25,7 +25,7 @@ ColumnLayout {
     readonly property string rationale: custom ? reason.text : ""
     // The revision makes edits to ListModel roles invalidate these derived values.
     readonly property var rules: buildRules(form.extraRevision)
-    function buildRules(revision) {
+    function buildRules(revision: var): var {
         if (!custom)
             return [];
         const result = [];
@@ -57,14 +57,14 @@ ColumnLayout {
     }
     TextMetrics { id: atOrBelowMetrics; font: selector.font; text: qsTr("At or below") }
     TextMetrics { id: belowMetrics; font: selector.font; text: qsTr("Below") }
-    function uniqueId(base, existing) {
+    function uniqueId(base: string, existing: var): string {
         let id = base;
         let suffix = 2;
-        while (existing.some(function(rule) { return rule.id === id; }))
+        while (existing.some(function(rule: var): bool { return rule.id === id; }))
             id = base + "-" + suffix++;
         return id;
     }
-    function finiteNumber(text) {
+    function finiteNumber(text: string): real {
         const value = text.trim();
         return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value) &&
             Number.isFinite(Number(value));

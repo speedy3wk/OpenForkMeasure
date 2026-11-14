@@ -2058,7 +2058,7 @@ private slots:
         QTRY_VERIFY(!locationEditor->property("visible").toBool());
         QCOMPARE(root->property("page").toString(), QString("setup"));
         QVERIFY(!find("prepareDialog")->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(locationEditor, "openFor", Q_ARG(QVariant, false)));
+        QVERIFY(QMetaObject::invokeMethod(locationEditor, "openFor", Q_ARG(bool, false)));
         QTRY_VERIFY(locationEditor->property("visible").toBool());
         QCOMPARE(find("remotePointName")->property("text").toString(), QString());
         QCOMPARE(find("remotePointMicrophone")->property("text").toString(), QString("Test mic"));
