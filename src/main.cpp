@@ -153,6 +153,7 @@ int main(int argc, char *argv[])
     soundlevel::Workspace measurementWorkspace(
         QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
             .filePath("soundlevel/workspace.sqlite"));
+    soundlevel::WorkspaceProxy workspaceProxy(&measurementWorkspace);
     const soundlevel::Workspace::RecordingSourceResolver resolveMeasurementInput =
         [sourceList, audioClient](const QString &sourceId, const QJsonObject &snapshot,
                                    QJsonObject &binding, QString &error) {
@@ -433,6 +434,7 @@ int main(int argc, char *argv[])
     qmlservices::provide(generator.get());
     qmlservices::provide(t);
     qmlservices::provide(&measurementWorkspace);
+    qmlservices::provide(&workspaceProxy);
     qmlservices::provide(&measurementWorker);
     qmlservices::provide(&eventAudioPlayer);
     qmlservices::provide(&autoSaver);

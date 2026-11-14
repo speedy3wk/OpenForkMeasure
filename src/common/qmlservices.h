@@ -27,6 +27,7 @@
 #include "measurement/eventaudioplayer.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/workspace.h"
+#include "measurement/workspaceproxy.h"
 #include "remote/remoteclient.h"
 #include "remote/server.h"
 #include "sourcelist.h"
@@ -129,6 +130,19 @@ struct MeasurementWorkspaceSingleton
 
 public:
     static soundlevel::Workspace *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<soundlevel::Workspace>::create(engine); }
+};
+
+// QML talks to the workspace through this proxy, which selects the local or the
+// remote backend once instead of at every call site.
+struct WorkspaceProxySingleton
+{
+    Q_GADGET
+    QML_FOREIGN(soundlevel::WorkspaceProxy)
+    QML_SINGLETON
+    QML_NAMED_ELEMENT(Workspace)
+
+public:
+    static soundlevel::WorkspaceProxy *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<soundlevel::WorkspaceProxy>::create(engine); }
 };
 
 struct MeasurementWorkerSingleton
