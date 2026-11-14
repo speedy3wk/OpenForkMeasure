@@ -43,7 +43,7 @@ ListView {
     signal groupOpenRequested(var group)
 
     component TraceDragArea: MouseArea {
-        required property var source
+        required property sourceShared source
     }
 
     function moveDraggedTo(drag: TraceDragProxy, destination: SourceList): void {
