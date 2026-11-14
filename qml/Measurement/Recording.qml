@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
+import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
 // Recording setup. Once started, the measurement continues in Live; this sheet only remains open
@@ -36,18 +37,14 @@ Sheet {
             return qsTr("Unknown recording state");
         }
     }
-    readonly property bool connected: !!worker && worker.connectionState === "ready"
+    readonly property bool connected: backend.workerState === "ready"
     readonly property bool fresh: connected && !!recording && recording.fresh === true && secondsSinceUpdate < 5
     readonly property bool finished: !!recording && (recording.state === "stopped" || recording.state === "incomplete" || recording.state === "failed" || recording.state === "interrupted")
     property var frozenRequest: ({})
     readonly property bool monitoring: !!session && session.state !== "preparing"
-    readonly property var recording: {
-        const snapshots = worker ? worker.recordings : {};
-        return session && snapshots[session.id] ? worker.recordingFor(session.id) : null;
-    }
+    readonly property var recording: session ? backend.recordings[session.id] || null : null
     readonly property string observerId: "recording-dialog-" + Date.now() + "-" + Math.random()
     property string observedSessionId: ""
-    property var observedWorker: null
     property bool archiveInspected: false
     property string archiveError: ""
     property string lastSessionUpdate: ""
@@ -60,54 +57,49 @@ Sheet {
         const metric = catalog.find(function(entry) { return entry.id === "shortLeqADb"; });
         return metric ? metric.windowOptionsMinutes || [] : [];
     }
-    readonly property bool eventAudioSupported: !remoteHost ||
-        remoteHost.workspaceSnapshot.eventAudioRecordingAvailable === true
+    readonly property bool eventAudioSupported: backend.eventAudioRecordingAvailable
     readonly property bool hasEventTrigger: !!session && (session.profile.assessmentRules || []).some(function(rule) {
         return (measurementWorkspace.metricCatalog || []).some(function(metric) {
             return metric.id === rule.metric && metric.eventTriggerAvailable === true;
         });
     })
-    property var worker: null
-    property var remoteHost: null
-    property var workspaceBackend: emptyWorkspace
-    readonly property var measurementWorkspace: workspaceBackend
-    QtObject { id: emptyWorkspace; property string lastError: ""; property var metricCatalog: [] }
-    property string remoteCommandId: ""
-    property string remoteAction: ""
+    required property WorkspaceProxy backend
+    readonly property var measurementWorkspace: backend
+    property string pendingRequestId: ""
+    property string pendingAction: ""
     property bool remoteStarting: false
-    readonly property var remoteRecordingCommand: remoteHost && session ?
-        (remoteHost.recordingCommands || {})[session.id] || ({}) : ({})
+    readonly property var remoteRecordingCommand: backend.remote && session ?
+        (backend.recordingCommands || {})[session.id] || ({}) : ({})
 
     signal recordingStarted(string sessionId)
-    function remoteCommand(action, args) {
-        if (!remoteHost || remoteCommandId)
+    function runCommand(action: string, args: var): void {
+        if (pendingRequestId)
             return;
         archiveError = "";
-        remoteAction = action;
-        remoteCommandId = remoteHost.workspaceCommand(action, args);
-        if (!remoteCommandId)
-            archiveError = qsTr("Remote control is unavailable.");
+        pendingAction = action;
+        pendingRequestId = backend.call(action, args);
     }
     Connections {
-        target: dialog.remoteHost
-        function onWorkspaceCommandFinished(id, response) {
-            if (id !== dialog.remoteCommandId)
+        target: dialog.backend
+        function onCommandFinished(requestId: string, operation: string, state: string,
+                                   error: string, result: var): void {
+            if (requestId !== dialog.pendingRequestId)
                 return;
-            dialog.remoteCommandId = "";
-            if (dialog.remoteAction === "prepareRecording" && response.state === "completed") {
-                dialog.frozenRequest = response.result || {};
+            dialog.pendingRequestId = "";
+            if (dialog.pendingAction === "prepareRecording" && state === "completed") {
+                dialog.frozenRequest = result || {};
                 dialog.session = Object.assign({}, dialog.session, {state: "recording-requested"});
-                dialog.remoteCommand("startRecording", {sessionId: dialog.session.id, confirmed: true});
-            } else if (dialog.remoteAction === "startRecording" && response.state === "pending") {
+                dialog.runCommand("startRecording", {sessionId: dialog.session.id, confirmed: true});
+            } else if (dialog.pendingAction === "startRecording" && state === "pending") {
                 dialog.remoteStarting = true;
                 dialog.archiveError = qsTr("Waiting for worker confirmation.");
                 dialog.updateRecording();
-            } else if (dialog.remoteAction === "stopRecording" && response.state === "pending") {
+            } else if (dialog.pendingAction === "stopRecording" && state === "pending") {
                 dialog.archiveError = qsTr("Waiting for worker confirmation.");
-            } else if (response.state !== "completed") {
+            } else if (state !== "completed") {
                 dialog.remoteStarting = false;
-                dialog.archiveError = response.error || qsTr("Remote result unknown; check the worker before retrying.");
-            } else if (dialog.remoteAction === "importRecordedSession") {
+                dialog.archiveError = error || qsTr("Remote result unknown; check the worker before retrying.");
+            } else if (dialog.pendingAction === "importRecordedSession") {
                 dialog.archiveError = "";
                 dialog.session = Object.assign({}, dialog.session, {state: "recorded"});
             }
@@ -116,15 +108,13 @@ Sheet {
 
     function syncObservation() {
         const id = visible && monitoring && session ? session.id : "";
-        if (observedWorker && (observedWorker !== worker || observedSessionId !== id)) {
-            observedWorker.releaseRecording(observedSessionId, observerId);
+        if (observedSessionId && observedSessionId !== id) {
+            backend.releaseRecording(observedSessionId, observerId);
             observedSessionId = "";
-            observedWorker = null;
         }
-        if (worker && id && !observedSessionId) {
+        if (id && !observedSessionId) {
             observedSessionId = id;
-            observedWorker = worker;
-            worker.observeRecording(id, observerId);
+            backend.observeRecording(id, observerId);
         }
     }
     function reviewArchive() {
@@ -132,8 +122,8 @@ Sheet {
             (recording.state !== "stopped" && recording.state !== "incomplete") || session.state === "recorded")
             return;
         archiveInspected = true;
-        if (remoteHost) {
-            remoteCommand("importRecordedSession", {sessionId: session.id});
+        if (backend.remote) {
+            runCommand("importRecordedSession", {sessionId: session.id});
             return;
         }
         if (measurementWorkspace.importRecordedSession(session.id, recording.directory)) {
@@ -147,15 +137,15 @@ Sheet {
         if (!recording)
             return;
         const stamp = recording.lastUpdateUtc || "";
-        if (remoteHost) {
-            const age = remoteHost.recordingStatusAgeMs(session.id);
+        if (backend.remote) {
+            const age = backend.recordingAgeMs(session.id);
             secondsSinceUpdate = age < 0 ? 5 : Math.floor(age / 1000);
         } else if (stamp !== lastSessionUpdate) {
             const age = stamp ? (Date.now() - Date.parse(stamp)) / 1000 : 5;
             secondsSinceUpdate = Number.isFinite(age) ? Math.max(0, Math.floor(age)) : 5;
         }
         lastSessionUpdate = stamp;
-        if ((remoteStarting || !remoteHost && visible && monitoring) && fresh && recording.state === "recording") {
+        if ((remoteStarting || !backend.remote && visible && monitoring) && fresh && recording.state === "recording") {
             remoteStarting = false;
             archiveError = "";
             recordingStarted(session.id);
@@ -197,9 +187,9 @@ Sheet {
     }
     function openFor(session) {
         dialog.session = session;
-        frozenRequest = !remoteHost && (session.state === "recording-requested" || session.state === "recorded") ? measurementWorkspace.recordingRequest(session.id) : {};
+        frozenRequest = !backend.remote && (session.state === "recording-requested" || session.state === "recorded") ? measurementWorkspace.recordingRequest(session.id) : {};
         const suggestions = {};
-        if (!remoteHost && session.state === "preparing") {
+        if (!backend.remote && session.state === "preparing") {
             session.points.forEach(function(point) {
                 suggestions[point.id] = measurementWorkspace.recordingScaleSuggestion(point.id);
             });
@@ -262,10 +252,10 @@ Sheet {
         updateRecording();
     }
     onSessionChanged: syncObservation()
-    onWorkerChanged: syncObservation()
+    onBackendChanged: syncObservation()
     Component.onDestruction: {
-        if (observedWorker && observedSessionId)
-            observedWorker.releaseRecording(observedSessionId, observerId);
+        if (observedSessionId)
+            backend.releaseRecording(observedSessionId, observerId);
     }
 
     Timer {
@@ -274,7 +264,7 @@ Sheet {
         running: dialog.visible && dialog.monitoring
 
         onTriggered: {
-            if (dialog.remoteHost)
+            if (dialog.backend.remote)
                 dialog.updateRecording();
             else
                 dialog.secondsSinceUpdate += 1;
@@ -285,18 +275,18 @@ Sheet {
             dialog.updateRecording();
         }
 
-        target: dialog.worker
+        target: dialog.backend
     }
 
     Design.Card {
-        visible: !dialog.remoteHost && !dialog.connected && !dialog.monitoring
+        visible: !dialog.backend.remote && !dialog.connected && !dialog.monitoring
         Design.SettingRow {
             label: qsTr("Audio capture not connected")
             value: qsTr("Connect it to record levels.")
             Design.Button {
                 text: qsTr("Connect")
-                enabled: !!dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
-                onClicked: dialog.worker.connectToWorker(true)
+                enabled: dialog.backend.workerState === "disconnected" || dialog.backend.workerState === "error"
+                onClicked: dialog.backend.connectWorker()
             }
         }
     }
@@ -497,7 +487,7 @@ Sheet {
         Accessible.role: Accessible.AlertMessage
         Layout.fillWidth: true
         color: Design.Theme.danger
-        text: dialog.archiveError || (dialog.recording ? dialog.recording.lastError || dialog.recording.error || "" : dialog.worker ? dialog.worker.lastError : "") || measurementWorkspace.lastError || dialog.remoteRecordingCommand.message || ""
+        text: dialog.archiveError || (dialog.recording ? dialog.recording.lastError || dialog.recording.error || "" : "") || measurementWorkspace.lastError || dialog.remoteRecordingCommand.message || ""
         visible: text.length > 0
         wrapMode: Text.WordWrap
     }
@@ -515,12 +505,12 @@ Sheet {
         visible: dialog.monitoring && diagnostics.checked
 
         Design.Button {
-            enabled: dialog.worker && dialog.worker.connectionState === "ready"
+            enabled: dialog.backend.workerState === "ready"
             objectName: "refreshSessionRecording"
             text: qsTr("Refresh Status")
             visible: dialog.session && (dialog.session.state === "recording-requested" || dialog.session.state === "recorded")
 
-            onClicked: dialog.worker.observeRecording(dialog.session.id, dialog.observerId)
+            onClicked: dialog.backend.observeRecording(dialog.session.id, dialog.observerId)
         }
         Design.Label {
             Layout.fillWidth: true
@@ -560,28 +550,24 @@ Sheet {
         },
         Design.Button {
             text: qsTr("Reconnect")
-            visible: !dialog.remoteHost && dialog.monitoring && !dialog.connected
-            enabled: !!dialog.worker && (dialog.worker.connectionState === "disconnected" || dialog.worker.connectionState === "error")
-            onClicked: dialog.worker.connectToWorker(true)
+            visible: !dialog.backend.remote && dialog.monitoring && !dialog.connected
+            enabled: dialog.backend.workerState === "disconnected" || dialog.backend.workerState === "error"
+            onClicked: dialog.backend.connectWorker()
         },
         Design.Button {
             objectName: "retrySessionRecording"
             highlighted: true
             text: qsTr("Try Again")
-            enabled: !!dialog.worker && dialog.worker.connectionState === "ready"
-            visible: !dialog.remoteHost && !!dialog.session && dialog.session.state === "recording-requested" &&
+            enabled: dialog.backend.workerState === "ready"
+            visible: !dialog.backend.remote && !!dialog.session && dialog.session.state === "recording-requested" &&
                 (!dialog.recording || (!dialog.recording.pendingCommand &&
                     (!dialog.recording.state || dialog.recording.state === "failed")))
 
-            onClicked: {
-                const request = measurementWorkspace.recordingRequest(dialog.session.id);
-                if (request.sessionId)
-                    dialog.worker.startRecording(request);
-            }
+            onClicked: dialog.backend.startRecording(dialog.session.id)
         },
         Design.Button {
 
-            enabled: !dialog.remoteCommandId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.worker.status.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.currentIndex >= 0) && shortLeqWindow.currentIndex >= 0 && shortLeqWindow.currentIndex < dialog.shortLeqChoices.length && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
+            enabled: !dialog.pendingRequestId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.backend.workerStatus.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.currentIndex >= 0) && shortLeqWindow.currentIndex >= 0 && shortLeqWindow.currentIndex < dialog.shortLeqChoices.length && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
                 return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
             })
             highlighted: true
@@ -590,8 +576,8 @@ Sheet {
             visible: !dialog.monitoring
 
             onClicked: {
-                if (dialog.remoteHost) {
-                    dialog.remoteCommand("prepareRecording", {sessionId: dialog.session.id,
+                if (dialog.backend.remote) {
+                    dialog.runCommand("prepareRecording", {sessionId: dialog.session.id,
                         pressureScales: dialog.scales, confirmedUnvalidated: true,
                         shortLeqWindowMinutes: dialog.shortLeqChoices[shortLeqWindow.currentIndex],
                         eventAudioEnabled: eventAudio.checked,
@@ -606,7 +592,7 @@ Sheet {
                     dialog.session = Object.assign({}, dialog.session, {
                         state: "recording-requested"
                     });
-                    dialog.worker.startRecording(request);
+                    dialog.backend.startRecordingRequest(request);
                 }
             }
         }

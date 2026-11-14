@@ -1518,7 +1518,7 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     QVERIFY(preparation->property("measurementWorkspace").value<QObject *>());
 
     // Issue a command the server rejects, then confirm the error is visible.
-    QVERIFY(QMetaObject::invokeMethod(preparation, "remoteCommand",
+    QVERIFY(QMetaObject::invokeMethod(preparation, "runCommand",
         Q_ARG(QString, QString("renameJob")),
         Q_ARG(QVariant, (QVariantMap{{"jobId", jobId}, {"name", "Rejected"}}))));
     auto *workspaceBackend = preparation->property("measurementWorkspace").value<QObject *>();
@@ -1527,7 +1527,7 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     QVERIFY(workspaceBackend->property("lastError").toString().contains("not allowed"));
 
     // A second command must clear the previous error before it completes.
-    QVERIFY(QMetaObject::invokeMethod(preparation, "remoteCommand",
+    QVERIFY(QMetaObject::invokeMethod(preparation, "runCommand",
         Q_ARG(QString, QString("renameJob")),
         Q_ARG(QVariant, (QVariantMap{{"jobId", jobId}, {"name", "Rejected again"}}))));
     QTRY_VERIFY_WITH_TIMEOUT(workspaceBackend->property("lastError").toString().isEmpty() ||
@@ -1793,11 +1793,11 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_VERIFY_WITH_TIMEOUT(stopCheck->property("enabled").toBool(), 10000);
         QSignalSpy commandReplies(host, &remote::Client::workspaceCommandFinished);
         QVERIFY(QMetaObject::invokeMethod(stopCheck, "clicked"));
-        const auto stopCheckId = calibration->property("remoteCommandId").toString();
-        QVERIFY(!stopCheckId.isEmpty());
+        // The proxy owns the remote command id, so the pane only tracks its own
+        // request id; the reply itself still has to arrive as pending.
+        QVERIFY(!calibration->property("pendingRequestId").toString().isEmpty());
         QVERIFY(!stopCheck->property("enabled").toBool());
         QTRY_VERIFY_WITH_TIMEOUT(!commandReplies.isEmpty(), 10000);
-        QCOMPARE(commandReplies.first().at(0).toString(), stopCheckId);
         QCOMPARE(commandReplies.first().at(1).toMap().value("state").toString(), QString("pending"));
         QVERIFY(calibration->property("inspectionError").toString().isEmpty());
         QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(calibrationId).value("state").toString(), QString("stopped"), 10000);
@@ -1832,11 +1832,9 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_VERIFY_WITH_TIMEOUT(stopLocation->property("enabled").toBool(), 10000);
         commandReplies.clear();
         QVERIFY(QMetaObject::invokeMethod(stopLocation, "clicked"));
-        const auto stopLocationId = location->property("remoteCommandId").toString();
-        QVERIFY(!stopLocationId.isEmpty());
+        QVERIFY(!location->property("pendingRequestId").toString().isEmpty());
         QVERIFY(!stopLocation->property("enabled").toBool());
         QTRY_VERIFY_WITH_TIMEOUT(!commandReplies.isEmpty(), 10000);
-        QCOMPARE(commandReplies.first().at(0).toString(), stopLocationId);
         QCOMPARE(commandReplies.first().at(1).toMap().value("state").toString(), QString("pending"));
         // The early stop may already have been inspected; then only the short-capture message is acceptable.
         const auto locationError = location->property("error").toString();

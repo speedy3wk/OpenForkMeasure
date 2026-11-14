@@ -191,6 +191,7 @@ target_include_directories(OpenForkMeasureCore PUBLIC
     src/common
     src/remote
     src/generator
+    src/measurement
     src/source
     src/model
     src/audio

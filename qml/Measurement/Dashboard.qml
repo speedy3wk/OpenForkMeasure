@@ -9,7 +9,7 @@ Design.Pane {
     id: dashboard
     objectName: "measurementDashboard"
     property var session: null
-    property var remoteHost: null
+    required property WorkspaceProxy backend
     property bool history: false
     property bool focusMode: false
     property int pointIndex: 0
@@ -25,13 +25,13 @@ Design.Pane {
     property var archiveTimeline: []
     property string timelineError: ""
     property string timelineRequestId: ""
-    property string remoteCommandId: ""
+    property string pendingRequestId: ""
     property string remoteCommandMessage: ""
-    readonly property var remoteSnapshot: remoteHost ? remoteHost.workspaceSnapshot : ({})
-    readonly property var remoteRecordingCommand: remoteHost && session ?
-        (remoteHost.recordingCommands || {})[session.id] || ({}) : ({})
-    readonly property bool workerReady: remoteHost ? remoteHost.connectionState === "connected" && remoteSnapshot.workerState === "ready" : MeasurementWorker.connectionState === "ready"
-    readonly property var recording: session ? remoteHost ? (remoteSnapshot.recordings || {})[session.id] || null : MeasurementWorker.recordings[session.id] || null : null
+    readonly property var remoteRecordingCommand: backend.remote && session ?
+        (backend.recordingCommands || {})[session.id] || ({}) : ({})
+    readonly property bool workerReady: backend.workerState === "ready"
+    readonly property var recording: session ? backend.recordings[session.id] || null : null
+
     readonly property bool archiveAvailable: !!session && session.state === "recorded"
     readonly property bool showMeasurements: history ? archiveAvailable : session ?
         session.state !== "recorded" && session.state !== "cancelled" : observing
@@ -42,10 +42,10 @@ Design.Pane {
     readonly property var location: preparedPoint ? preparedPoint.snapshot.chain.audienceLocation || {} :
         observation.audienceLocation || ({})
     readonly property int ageSeconds: {
-        if (session && remoteHost) {
+        if (session && backend.remote) {
             if (!recording || nowSeconds <= 0)
                 return 999;
-            const age = remoteHost.recordingStatusAgeMs(session.id);
+            const age = backend.recordingAgeMs(session.id);
             return age < 0 ? 999 : Math.floor(age / 1000);
         }
         const stamp = session ? recording ? recording.lastUpdateUtc : "" : observation.updatedUtc;
@@ -54,8 +54,8 @@ Design.Pane {
     readonly property bool stopVisible: !!session && session.state === "recording-requested" &&
                                         (!recording || !["stopped", "incomplete", "failed", "interrupted"].includes(recording.state))
     readonly property bool stopEnabled: workerReady && !!recording && recording.fresh === true &&
-                                        (remoteHost ? remoteSnapshot.controlEnabled && current &&
-                                         remoteRecordingCommand.busy !== true && !remoteCommandId &&
+                                        (backend.remote ? backend.controlEnabled && current &&
+                                         remoteRecordingCommand.busy !== true && !pendingRequestId &&
                                          !["session-start", "session-stop"].includes(recording.pendingCommand) :
                                          (recording.state === "recording" || recording.state === "starting" || recording.state === "persistence-error"))
     readonly property bool stopAvailable: stopVisible && stopEnabled
@@ -63,16 +63,16 @@ Design.Pane {
         if (!stopAvailable)
             return;
         remoteCommandMessage = "";
-        stop.openFor(session, remoteHost);
+        stop.openFor(session, backend);
     }
     readonly property bool current: session ? !!recording && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
-    readonly property var assessment: session ? session.state === "recorded" ? session.profileAssessment : recording ? remoteHost ? recording.assessment || ({}) : MeasurementWorkspace.assessRecording(session.id, recording.points || [], current) : ({}) : ({})
-    readonly property var availableProfiles: remoteHost ? remoteSnapshot.profiles || [] : MeasurementWorkspace.profiles
+    readonly property var assessment: session ? session.state === "recorded" ? session.profileAssessment : recording ? backend.remote ? recording.assessment || ({}) : backend.assessRecording(session.id, recording.points || [], current) : ({}) : ({})
+    readonly property var availableProfiles: backend.profiles
     readonly property var profileChoices: [{id: "", name: session ?
         qsTr("Measurement profile: %1").arg(session.profile.name) : qsTr("No display limits")}].concat(availableProfiles)
     readonly property var displayProfile: availableProfiles.find(function(profile: var): bool { return profile.id === displayProfileId; }) || null
     readonly property var displayPreview: displayProfileId && !history ? displayProfile ?
-        MeasurementWorkspace.previewProfile(displayProfile, Object.assign({}, point, {audienceLocation: location}), current) :
+        backend.previewProfile(displayProfile, Object.assign({}, point, {audienceLocation: location}), current) :
         {rules: [], error: qsTr("The selected display profile is unavailable. Choose another profile.")} : ({})
     readonly property var rules: {
         if (displayProfileId && !history)
@@ -158,17 +158,7 @@ Design.Pane {
             timelineError = history ? qsTr("No verified recording timeline available") : "";
             return;
         }
-        if (remoteHost) {
-            timelineRequestId = remoteHost.recordingTimeline(session.id, point.id, rangeStart, rangeEnd);
-            if (!timelineRequestId) {
-                archiveTimeline = [];
-                timelineError = qsTr("Remote timeline is unavailable.");
-            }
-            return;
-        }
-        const result = MeasurementWorkspace.recordingTimeline(session.id, point.id, rangeStart, rangeEnd, 360);
-        archiveTimeline = result.intervals || [];
-        timelineError = result.error || "";
+        timelineRequestId = backend.recordingTimeline(session.id, point.id, rangeStart, rangeEnd, 360);
     }
     onHistoryChanged: { if (history) stopObservation(); timelineQuery.restart(); }
     onSelectedPointIdChanged: selectPoint(selectedPointId)
@@ -196,20 +186,21 @@ Design.Pane {
         timelineQuery.restart();
     }
     Connections {
-        target: dashboard.remoteHost
-        function onRecordingTimelineFinished(id: string, result: var): void {
-            if (id !== dashboard.timelineRequestId)
+        target: dashboard.backend
+        function onRecordingTimelineFinished(sessionId: string, pointId: string, result: var): void {
+            if (sessionId !== dashboard.session.id || pointId !== dashboard.point.id)
                 return;
             dashboard.timelineRequestId = "";
             dashboard.archiveTimeline = result.intervals || [];
             dashboard.timelineError = result.error || "";
         }
-        function onWorkspaceCommandFinished(id: string, response: var): void {
-            if (id !== dashboard.remoteCommandId)
+        function onCommandFinished(requestId: string, operation: string, state: string,
+                                   error: string, result: var): void {
+            if (requestId !== dashboard.pendingRequestId)
                 return;
-            dashboard.remoteCommandId = "";
-            dashboard.remoteCommandMessage = response.state === "pending" ?
-                qsTr("Waiting for worker confirmation.") : response.error || response.state;
+            dashboard.pendingRequestId = "";
+            dashboard.remoteCommandMessage = state === "pending" ?
+                qsTr("Waiting for worker confirmation.") : error || state;
         }
     }
     Component.onCompleted: refreshObservation()
@@ -247,7 +238,7 @@ Design.Pane {
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
             text: dashboard.history ? dashboard.archiveAvailable ? qsTr("Recorded measurement") : qsTr("No completed recording") :
-                !dashboard.session ? dashboard.remoteHost ? qsTr("Remote measurement unavailable · reconnect") :
+                !dashboard.session ? dashboard.backend.remote ? qsTr("Remote measurement unavailable · reconnect") :
                 !dashboard.observing ? qsTr("Not observing") : dashboard.current ? qsTr("Observing · not recorded") : qsTr("Observing · waiting for input") :
                 dashboard.session.state === "recorded" ? qsTr("Recording finished") : dashboard.session.state === "preparing" ? qsTr("Prepared · not recording") : dashboard.recordingStateText()
             color: dashboard.current || dashboard.history ? Design.Theme.foreground : Design.Theme.secondary
@@ -332,7 +323,7 @@ Design.Pane {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                visible: !dashboard.history && !dashboard.session && !dashboard.remoteHost
+                visible: !dashboard.history && !dashboard.session && !dashboard.backend.remote
                 Design.ComboBox {
                     id: sourceChoice
                     objectName: "liveObservationSource"
@@ -448,7 +439,7 @@ Design.Pane {
                     objectName: "reviewUnconfirmedRemoteCommand"
                     text: qsTr("Review…")
                     enabled: dashboard.workerReady && dashboard.remoteRecordingCommand.reviewable === true
-                    onClicked: { dashboard.remoteCommandMessage = ""; reviewRemoteCommand.openFor(dashboard.remoteHost, dashboard.session); }
+                    onClicked: { dashboard.remoteCommandMessage = ""; reviewRemoteCommand.openFor(dashboard.session); }
                 }
             }
             Design.Label {
@@ -557,8 +548,8 @@ Design.Pane {
                 Design.Button {
                     id: reconnectInput
                     text: qsTr("Reconnect Input")
-                    visible: !dashboard.remoteHost && !!dashboard.session && MeasurementWorker.connectionState !== "ready"
-                    onClicked: MeasurementWorker.connectToWorker(true)
+                    visible: !dashboard.backend.remote && !!dashboard.session && dashboard.backend.workerState !== "ready"
+                    onClicked: dashboard.backend.connectWorker()
                 }
                 Design.Button {
                     id: retryVerification
@@ -566,15 +557,14 @@ Design.Pane {
                     text: qsTr("Retry Verification")
                     highlighted: true
                     visible: !!dashboard.session && dashboard.session.state === "recording-requested" && !!dashboard.recording && (dashboard.recording.state === "stopped" || dashboard.recording.state === "incomplete")
-                    enabled: !dashboard.remoteHost || (dashboard.remoteSnapshot.controlEnabled === true && !dashboard.remoteCommandId)
+                    enabled: !dashboard.backend.remote || (dashboard.backend.controlEnabled && !dashboard.pendingRequestId)
                     onClicked: {
-                        if (!dashboard.remoteHost) {
+                        if (!dashboard.backend.remote) {
                             dashboard.verificationRequested();
                         } else {
-                            dashboard.remoteCommandId = dashboard.remoteHost.workspaceCommand("importRecordedSession",
-                                {sessionId: dashboard.session.id});
-                            dashboard.remoteCommandMessage = dashboard.remoteCommandId ? qsTr("Sending request…") :
-                                qsTr("Remote control is unavailable.");
+                            dashboard.backend.importRecordedSession(dashboard.session.id, "");
+                            dashboard.pendingRequestId = dashboard.backend.lastRequestId;
+                            dashboard.remoteCommandMessage = qsTr("Sending request…");
                         }
                     }
                 }
@@ -584,7 +574,7 @@ Design.Pane {
                     text: qsTr("Export Report…")
                     highlighted: true
                     visible: !!dashboard.session && dashboard.session.state === "recorded"
-                    onClicked: report.openFor(dashboard.session.id, true, dashboard.remoteHost)
+                    onClicked: report.openFor(dashboard.session.id, true)
                 }
             }
         }
@@ -594,15 +584,13 @@ Design.Pane {
         objectName: "dashboardStopConfirmation"
         property string targetSessionId: ""
         property string targetName: ""
-        property var targetHost: null
         property bool targetRemote: false
-        readonly property var targetCommand: targetHost ?
-            (targetHost.recordingCommands || {})[targetSessionId] || ({}) : ({})
-        function openFor(session, host) {
+        readonly property var targetCommand: targetRemote ?
+            (dashboard.backend.recordingCommands || {})[targetSessionId] || ({}) : ({})
+        function openFor(session) {
             targetSessionId = session.id;
             targetName = session.displayName || session.name || "";
-            targetHost = host;
-            targetRemote = !!host;
+            targetRemote = dashboard.backend.remote;
             open();
         }
         title: qsTr("Stop this recording?")
@@ -613,36 +601,29 @@ Design.Pane {
                 "\n\n" + qsTr("The previous request was not confirmed. Check the current recording status before retrying.") : "")
         onAccepted: {
             if (!dashboard.session || dashboard.session.id !== targetSessionId ||
-                !!dashboard.remoteHost !== targetRemote || (targetRemote && dashboard.remoteHost !== targetHost)) {
+                dashboard.backend.remote !== targetRemote) {
                 dashboard.remoteCommandMessage = qsTr("The selected measurement changed; no request was sent.");
                 return;
             }
             dashboard.nowSeconds = Math.floor(Date.now() / 1000);
-            const remoteAge = targetRemote ? targetHost.recordingStatusAgeMs(targetSessionId) : -1;
+            const remoteAge = targetRemote ? dashboard.backend.recordingAgeMs(targetSessionId) : -1;
             if (targetRemote && (!dashboard.current || remoteAge < 0 || remoteAge >= 5000 ||
-                                 dashboard.remoteSnapshot.controlEnabled !== true ||
+                                 !dashboard.backend.controlEnabled ||
                                  targetCommand.busy === true ||
                                  ["session-start", "session-stop"].includes(dashboard.recording.pendingCommand))) {
                 dashboard.remoteCommandMessage = qsTr("The remote recording status changed; review it before retrying.");
                 return;
             }
-            if (!targetRemote) {
-                MeasurementWorker.stopRecording(targetSessionId);
-            } else {
-                const id = targetHost.workspaceCommand("stopRecording",
-                    {sessionId: targetSessionId, confirmed: true});
-                dashboard.remoteCommandMessage = !id && targetCommand.busy !== true ?
-                    qsTr("Remote control is unavailable.") : "";
-            }
+            dashboard.backend.stopRecording(targetSessionId);
+            dashboard.pendingRequestId = dashboard.backend.lastRequestId;
+            dashboard.remoteCommandMessage = "";
         }
     }
     ConfirmationDialog {
         id: reviewRemoteCommand
         objectName: "remoteRetryConfirmation"
-        property var targetHost: null
         property string targetSessionId: ""
-        function openFor(host, session) {
-            targetHost = host;
+        function openFor(session) {
             targetSessionId = session.id;
             open();
         }
@@ -650,13 +631,13 @@ Design.Pane {
         confirmText: qsTr("Allow retry")
         message: qsTr("The previous request may have reached the host. Check the recording status, including on the host if needed, before allowing another request. This does not start or stop recording.")
         onAccepted: {
-            if (!targetHost || dashboard.remoteHost !== targetHost || !dashboard.session ||
+            if (!dashboard.backend.remote || !dashboard.session ||
                 dashboard.session.id !== targetSessionId ||
-                !targetHost.acknowledgeUnknownRecordingCommand(targetSessionId))
+                !dashboard.backend.acknowledgeUnknownRecordingCommand(targetSessionId))
                 dashboard.remoteCommandMessage = qsTr("An updated remote worker status is required before retrying.");
             else
                 dashboard.remoteCommandMessage = "";
         }
     }
-    PreparationReport { id: report }
+    PreparationReport { id: report; backend: dashboard.backend }
 }

@@ -1,15 +1,16 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
 Sheet {
     id: dialog
     objectName: "measurementProfileDialog"
-    property var workspaceBackend: null
-    property var remoteHost: null
+    required property WorkspaceProxy backend
+    readonly property var workspaceBackend: backend
     property string jobId: ""
-    property string commandId: ""
+    property string pendingRequestId: ""
     function openFor(job: var, profile: var): void {
         jobId = job.id;
         form.openFor(profile || job.profile);
@@ -39,29 +40,27 @@ Sheet {
             objectName: "applyMeasurementProfile"
             text: qsTr("Apply")
             highlighted: true
-            enabled: form.valid && !dialog.commandId && !!dialog.workspaceBackend && dialog.workspaceBackend.ready
+            enabled: form.valid && !dialog.pendingRequestId && dialog.backend.ready
             onClicked: {
-                if (dialog.remoteHost) {
-                    dialog.commandId = dialog.remoteHost.workspaceCommand("updateJobProfile",
-                        {jobId: dialog.jobId, profileId: form.profileId, assessmentRules: form.rules, rationale: form.rationale});
-                    if (!dialog.commandId)
-                        dialog.workspaceBackend.lastError = qsTr("Remote control is unavailable.");
-                } else if (dialog.workspaceBackend.updateJobProfile(dialog.jobId, form.profileId, form.rules, form.rationale))
+                if (dialog.backend.remote) {
+                    dialog.backend.updateJobProfile(dialog.jobId, form.profileId, form.rules, form.rationale);
+                    dialog.pendingRequestId = dialog.backend.lastRequestId;
+                } else if (dialog.backend.updateJobProfile(dialog.jobId, form.profileId, form.rules, form.rationale)) {
                     dialog.close();
+                }
             }
         }
     ]
     Connections {
-        target: dialog.remoteHost
-        function onWorkspaceCommandFinished(id: string, response: var): void {
-            if (id !== dialog.commandId)
+        target: dialog.backend
+        function onCommandFinished(requestId: string, operation: string, state: string,
+                                   error: string, result: var): void {
+            if (requestId !== dialog.pendingRequestId)
                 return;
-            dialog.commandId = "";
-            if (response.state === "completed")
+            dialog.pendingRequestId = "";
+            if (state === "completed")
                 dialog.close();
-            else
-                dialog.workspaceBackend.lastError = response.error || qsTr("Remote result is unknown; refresh before retrying.");
         }
     }
-    onRemoteHostChanged: { commandId = ""; close(); }
+    onBackendChanged: { pendingRequestId = ""; close(); }
 }

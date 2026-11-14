@@ -196,10 +196,21 @@ Item {
                 id: selectTarget
                 enabled: !control.currentGenerator.enabled
                 model: RemoteClient.generatorsList
-                currentIndex: RemoteClient.generatorsList.indexOf(
-                              RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data.host : "Local"
-                            )
+                currentIndex: selectTarget.generatorIndex()
                 onActivated: function(index: int) { RemoteClient.selectGenerator(valueAt(index)); }
+
+                // QStringList::indexOf returns qsizetype, which the compiler cannot
+                // narrow into the int currentIndex; search the list explicitly.
+                function generatorIndex(): int {
+                    const generator = RemoteClient.controlledGenerator;
+                    const host = generator && generator.data ? generator.data.host : "Local";
+                    const list = RemoteClient.generatorsList;
+                    for (let i = 0; i < list.length; ++i) {
+                        if (list[i] === host)
+                            return i;
+                    }
+                    return -1;
+                }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Controlled generator")

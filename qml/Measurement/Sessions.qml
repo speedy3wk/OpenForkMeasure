@@ -3,24 +3,18 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
 Item {
     id: pane
     objectName: "measurementSessions"
     property var job: null
-    property var worker: null
-    property var measurementWorkspace: emptyWorkspace
-    property var remoteHost: null
-    property string remoteCommandId: ""
-    property string remoteAction: ""
+    required property WorkspaceProxy backend
+    readonly property var measurementWorkspace: backend
+    property string pendingRequestId: ""
+    property string pendingAction: ""
     property string selectedSessionId: ""
-    QtObject {
-        id: emptyWorkspace
-        property bool ready: false
-        property var sessions: []
-        property string lastError: ""
-    }
     signal measurementSelected(string sessionId)
     signal liveRequested(string sessionId)
     signal historyRequested(string sessionId)
@@ -32,38 +26,36 @@ Item {
             operatorName.text = previous[previous.length - 1].operatorName;
         prepareDialog.open();
     }
-    function remoteCommand(action, args) {
-        if (!remoteHost || remoteCommandId)
+    // Every command returns a request id; only the reply carrying that id is
+    // handled here, so a second pane issuing the same operation is unaffected.
+    function runCommand(action: string, args: var): void {
+        if (pendingRequestId)
             return;
-        measurementWorkspace.clearError();
-        remoteAction = action;
-        remoteCommandId = remoteHost.workspaceCommand(action, args);
-        if (!remoteCommandId)
-            measurementWorkspace.lastError = qsTr("Remote control is unavailable.");
+        pendingAction = action;
+        pendingRequestId = backend.call(action, args);
     }
-    onRemoteHostChanged: remoteCommandId = ""
+    onBackendChanged: pendingRequestId = ""
     Connections {
-        target: pane.remoteHost
-        function onWorkspaceCommandFinished(id, response) {
-            if (id !== pane.remoteCommandId)
+        target: pane.backend
+        function onCommandFinished(requestId: string, operation: string, state: string,
+                                   error: string, result: var): void {
+            if (requestId !== pane.pendingRequestId)
                 return;
-            pane.remoteCommandId = "";
-            if (response.state !== "completed") {
-                pane.measurementWorkspace.lastError = response.error || qsTr("Remote result is unknown; refresh before retrying.");
+            pane.pendingRequestId = "";
+            if (state !== "completed")
                 return;
-            }
-            if (pane.remoteAction === "prepareSession") {
-                const sessionId = (response.result || {}).sessionId;
+            if (pane.pendingAction === "prepareSession") {
+                const sessionId = (result || {}).sessionId;
                 prepareDialog.close();
                 if (sessionId)
                     pane.measurementSelected(sessionId);
-            } else if (pane.remoteAction === "externalPreCheck" || pane.remoteAction === "externalPostCheck") {
+            } else if (pane.pendingAction === "externalPreCheck" || pane.pendingAction === "externalPostCheck") {
                 checkDialog.close();
-            } else if (pane.remoteAction === "cancelPreparation") {
+            } else if (pane.pendingAction === "cancelPreparation") {
                 cancelDialog.close();
-            } else if (pane.remoteAction === "applyCapturedGain" && gainConfirmation.point) {
+            } else if (pane.pendingAction === "applyCapturedGain" && gainConfirmation.point) {
                 capturedDialog.point = gainConfirmation.point;
-                capturedDialog.finishAdjustment(response.result || {});
+                capturedDialog.finishAdjustment(result || {});
             }
         }
     }
@@ -73,7 +65,7 @@ Item {
     implicitHeight: content.implicitHeight
     implicitWidth: content.implicitWidth
     function setUpRecording(session) {
-        if (pane.worker && session && session.state === "preparing")
+        if (session && session.state === "preparing")
             recordingDialog.openFor(session);
     }
     function assessmentStatus(status) {
@@ -189,9 +181,9 @@ Item {
     function recordingStateText(session) {
         if (session.state !== "recording-requested")
             return sessionStateText(session.state);
-        if (!worker || worker.connectionState !== "ready")
+        if (backend.workerState !== "ready")
             return qsTr("Recording state unknown - reconnect audio capture");
-        const recording = worker.recordings[session.id];
+        const recording = backend.recordings[session.id];
         if (!recording)
             return qsTr("Start requested - open live measurement to check capture");
         switch (recording.state) {
@@ -284,7 +276,7 @@ Item {
                             highlighted: true
                             text: sessionFrame.preparing ? qsTr("Set Up Recording…") :
                                 sessionFrame.recorded ? qsTr("Open History") : qsTr("Open Live")
-                            enabled: !!pane.worker && sessionFrame.modelData.state !== "cancelled"
+                            enabled: pane.backend.workerState === "ready" && sessionFrame.modelData.state !== "cancelled"
                             onClicked: {
                                 if (sessionFrame.preparing)
                                     recordingDialog.openFor(sessionFrame.modelData);
@@ -377,13 +369,8 @@ Item {
                                     checked: (sessionPoint.modelData.snapshot.chain.audienceLocation || {}).enabled === true
                                     enabled: sessionPoint.preparing && !capturedDialog.busy && !locationDialog.busy
                                     Accessible.name: qsTr("Apply location correction")
-                                    onClicked: {
-                                        if (pane.remoteHost) {
-                                            pane.remoteCommand("setLocationEnabled", {pointId: sessionPoint.modelData.id, enabled: checked});
-                                        } else {
-                                            measurementWorkspace.setLocationEnabled(sessionPoint.modelData.id, checked);
-                                        }
-                                    }
+                                    onClicked: pane.runCommand("setLocationEnabled",
+                                        {pointId: sessionPoint.modelData.id, enabled: checked})
                                 }
                                 Design.Button {
                                     objectName: "determineLocationCorrection"
@@ -534,9 +521,8 @@ Item {
                     Design.Button {
                         objectName: "prepareReport"
                         text: sessionFrame.recorded ? qsTr("Export Report…") : qsTr("Export Preparation…")
-                        enabled: (pane.remoteHost ? pane.remoteHost.connectionState === "connected" : measurementWorkspace.ready) &&
-                                 sessionFrame.modelData.state !== "recording-requested"
-                        onClicked: reportDialog.openFor(sessionFrame.modelData.id, sessionFrame.recorded, pane.remoteHost)
+                        enabled: pane.backend.ready && sessionFrame.modelData.state !== "recording-requested"
+                        onClicked: reportDialog.openFor(sessionFrame.modelData.id, sessionFrame.recorded)
                     }
                     Item { Layout.fillWidth: true }
                     Design.Button {
@@ -568,9 +554,7 @@ Item {
         Overlay.modal: Rectangle { color: Design.Theme.scrim }
         contentItem: CapturedCheck {
             id: capturedDialog
-            worker: pane.worker
-            remoteHost: pane.remoteHost
-            workspaceBackend: pane.measurementWorkspace
+            backend: pane.backend
             maximumHeight: Math.max(160, Math.min(680, calibrationSheet.parent.height - 32))
             onOpened: calibrationSheet.open()
             onClosed: calibrationSheet.close()
@@ -591,9 +575,7 @@ Item {
         Overlay.modal: Rectangle { color: Design.Theme.scrim }
         contentItem: LocationCheck {
             id: locationDialog
-            worker: pane.worker
-            remoteHost: pane.remoteHost
-            workspaceBackend: pane.measurementWorkspace
+            backend: pane.backend
             maximumHeight: Math.max(160, Math.min(680, locationSheet.parent.height - 32))
             onOpened: locationSheet.open()
             onClosed: locationSheet.close()
@@ -620,15 +602,15 @@ Item {
                 objectName: "confirmAcousticGain"
                 text: qsTr("Apply and Recheck")
                 highlighted: true
-                enabled: !pane.remoteCommandId && !capturedDialog.busy && !locationDialog.busy
+                enabled: !pane.pendingRequestId && !capturedDialog.busy && !locationDialog.busy
                 onClicked: {
-                    if (pane.remoteHost) {
-                        pane.remoteCommand("applyCapturedGain", {pointId: gainConfirmation.point.id,
+                    if (pane.backend.remote) {
+                        pane.runCommand("applyCapturedGain", {pointId: gainConfirmation.point.id,
                             checkId: gainConfirmation.checkId, confirmed: true});
                         gainConfirmation.close();
                         return;
                     }
-                    const session = pane.measurementWorkspace.applyCapturedGain(
+                    const session = pane.backend.applyCapturedGain(
                         gainConfirmation.point.id, gainConfirmation.checkId, true);
                     if (session.id) {
                         gainConfirmation.close();
@@ -641,12 +623,11 @@ Item {
     }
     PreparationReport {
         id: reportDialog
+        backend: pane.backend
     }
     Recording {
         id: recordingDialog
-        worker: pane.worker
-        workspaceBackend: pane.measurementWorkspace
-        remoteHost: pane.remoteHost
+        backend: pane.backend
         onRecordingStarted: function(sessionId) {
             recordingDialog.close();
             pane.liveRequested(sessionId);
@@ -701,16 +682,16 @@ Item {
                 objectName: "confirmPreparation"
                 text: qsTr("Create")
                 highlighted: true
-                enabled: !pane.remoteCommandId && !!pane.job && measurementName.text.trim().length > 0 && operatorName.text.trim().length > 0
+                enabled: !pane.pendingRequestId && !!pane.job && measurementName.text.trim().length > 0 && operatorName.text.trim().length > 0
                 onClicked: {
                     if (!enabled)
                         return;
-                    if (pane.remoteHost) {
-                        pane.remoteCommand("prepareSession", {jobId: pane.job.id, name: measurementName.text,
-                                                             operatorName: operatorName.text});
+                    if (pane.backend.remote) {
+                        pane.runCommand("prepareSession", {jobId: pane.job.id, name: measurementName.text,
+                                                          operatorName: operatorName.text});
                         return;
                     }
-                    if (measurementWorkspace.prepareSession(pane.job.id, measurementName.text, operatorName.text)) {
+                    if (pane.backend.prepareSession(pane.job.id, measurementName.text, operatorName.text)) {
                         pane.measurementSelected(measurementWorkspace.sessions[measurementWorkspace.sessions.length - 1].id);
                         measurementName.clear();
                         prepareDialog.close();
@@ -754,11 +735,11 @@ Item {
                 destructive: true
                 enabled: cancellationReason.text.trim().length > 0
                 onClicked: {
-                    if (pane.remoteHost) {
-                        pane.remoteCommand("cancelPreparation", {sessionId: cancelDialog.sessionId, reason: cancellationReason.text});
+                    if (pane.backend.remote) {
+                        pane.runCommand("cancelPreparation", {sessionId: cancelDialog.sessionId, reason: cancellationReason.text});
                         return;
                     }
-                    if (measurementWorkspace.cancelPreparation(cancelDialog.sessionId, cancellationReason.text)) {
+                    if (pane.backend.cancelPreparation(cancelDialog.sessionId, cancellationReason.text)) {
                         cancellationReason.clear();
                         cancelDialog.close();
                     }
@@ -933,7 +914,7 @@ Item {
                 objectName: "saveExternalCheck"
                 text: qsTr("Save")
                 highlighted: true
-                enabled: !pane.remoteCommandId && checkOperator.text.trim().length > 0 && observedUtc.text.trim().length > 0 && reference.acceptableInput && reading.acceptableInput && frequency.acceptableInput && duration.acceptableInput && stability.acceptableInput && evidence.text.trim().length > 0 && (!checkDialog.supersedesId || correctionReason.text.trim().length > 0)
+                enabled: !pane.pendingRequestId && checkOperator.text.trim().length > 0 && observedUtc.text.trim().length > 0 && reference.acceptableInput && reading.acceptableInput && frequency.acceptableInput && duration.acceptableInput && stability.acceptableInput && evidence.text.trim().length > 0 && (!checkDialog.supersedesId || correctionReason.text.trim().length > 0)
                 onClicked: {
                     const observation = {
                         operatorName: checkOperator.text,
@@ -948,14 +929,14 @@ Item {
                         supersedesId: checkDialog.supersedesId,
                         reason: correctionReason.text
                     };
-                    if (pane.remoteHost) {
-                        pane.remoteCommand(checkDialog.phase === "post" ? "externalPostCheck" : "externalPreCheck",
-                                           {pointId: checkDialog.point.id, observation: observation});
+                    if (pane.backend.remote) {
+                        pane.runCommand(checkDialog.phase === "post" ? "externalPostCheck" : "externalPreCheck",
+                                        {pointId: checkDialog.point.id, observation: observation});
                         return;
                     }
                     const saved = checkDialog.phase === "post" ?
-                        measurementWorkspace.recordExternalPostCheck(checkDialog.point.id, observation) :
-                        measurementWorkspace.recordExternalPreCheck(checkDialog.point.id, observation);
+                        pane.backend.recordExternalPostCheck(checkDialog.point.id, observation) :
+                        pane.backend.recordExternalPreCheck(checkDialog.point.id, observation);
                     if (saved)
                         checkDialog.close();
                 }

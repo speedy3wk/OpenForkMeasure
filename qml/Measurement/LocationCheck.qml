@@ -9,11 +9,10 @@ InlineEditor {
     id: editor
     objectName: "guidedLocationCorrection"
     property var point: null
-    property var worker: null
-    property var workspaceBackend: null
-    property var remoteHost: null
+    required property WorkspaceProxy backend
+    readonly property var workspaceBackend: backend
     property string operationId: ""
-    property string remoteCommandId: ""
+    property string pendingRequestId: ""
     property string action: ""
     property string error: ""
     property var measurementCapture: null
@@ -24,28 +23,27 @@ InlineEditor {
     property var backgroundLevel: null
     property bool generatorStarted: false
     readonly property var generator: GeneratorModel
-    readonly property bool guidedAvailable: !remoteHost || remoteHost.workspaceSnapshot.guidedCaptureWorkflows === true
-    readonly property var capture: worker && operationId ? worker.recordings[operationId] || null : null
-    readonly property var remoteRecordingCommand: remoteHost && operationId ?
-        (remoteHost.recordingCommands || {})[operationId] || ({}) : ({})
+    readonly property bool guidedAvailable: backend.guidedCaptureWorkflows
+    readonly property var capture: operationId ? backend.recordings[operationId] || null : null
+    readonly property var remoteRecordingCommand: backend.remote && operationId ?
+        (backend.recordingCommands || {})[operationId] || ({}) : ({})
     readonly property real captureAgeMs: {
         if (!capture)
             return NaN;
-        if (remoteHost) {
-            const age = remoteHost.recordingStatusAgeMs(operationId);
+        if (backend.remote) {
+            const age = backend.recordingAgeMs(operationId);
             return nowMs > 0 && age >= 0 ? age : NaN;
         }
         return nowMs - Date.parse(capture.lastUpdateUtc);
     }
     readonly property bool fresh: capture && capture.fresh === true &&
-        worker.connectionState === "ready" && Number.isFinite(captureAgeMs) && captureAgeMs < 5000
+        backend.workerState === "ready" && Number.isFinite(captureAgeMs) && captureAgeMs < 5000
     readonly property bool activeCapture: !!operationId && (!capture || !capture.state ?
         !(capture && capture.lastError) : ["starting", "recording", "persistence-error"].includes(capture.state))
     readonly property string observer: "location-" + Date.now() + "-" + Math.random()
     property string observedId: ""
-    property var observedWorker: null
-    busy: activeCapture || !!remoteCommandId
-    readonly property bool localGenerator: !!generator && !remoteHost
+    busy: activeCapture || !!pendingRequestId
+    readonly property bool localGenerator: !!generator && !backend.remote
     readonly property bool internalNoise: localGenerator && generator.enabled && generator.type === 0
     readonly property real signalAboveBackground: liveLevel.cDb !== undefined && backgroundLevel ?
         liveLevel.cDb - backgroundLevel.cDb : NaN
@@ -66,11 +64,9 @@ InlineEditor {
         returned.checked = false;
         open();
     }
-    function remoteCommand(operation: string, args: var): void {
+    function runCommand(operation: string, args: var): void {
         action = operation;
-        remoteCommandId = remoteHost.workspaceCommand(operation, args);
-        if (!remoteCommandId)
-            error = qsTr("Remote control is unavailable.");
+        pendingRequestId = backend.call(operation, args);
     }
     function start(): void {
         error = "";
@@ -79,16 +75,18 @@ InlineEditor {
             locationName: measurementCapture ? targetName.text : point.snapshot.name,
             durationSeconds: 20, signalSettings: {kind: internalNoise ? "internal-pink-noise" : "external-pink-noise", unchangedConfirmed: true},
             baselineId: measurementCapture ? measurementCapture.captureId : ""};
-        if (remoteHost) {
-            remoteCommand("captureLocation", args);
+        if (backend.remote) {
+            action = "captureLocation";
+            pendingRequestId = backend.captureLocation(args.pointId, args.position, args.locationName,
+                args.durationSeconds, args.signalSettings, args.baselineId);
             return;
         }
-        const request = workspaceBackend.prepareLocationCheck(args.pointId, args.position, args.locationName,
+        const request = backend.prepareLocationCheck(args.pointId, args.position, args.locationName,
             args.durationSeconds, args.signalSettings, args.baselineId);
-        if (request.sessionId && worker.startRecording(request))
+        if (request.sessionId && backend.startRecordingRequest(request))
             operationId = request.sessionId;
         else
-            takeError(worker.lastError);
+            takeError(backend.lastError);
     }
     // The sheet is the only place that shows its errors, so the shared workspace error is consumed here.
     function takeError(fallback: string): string {
@@ -112,7 +110,7 @@ InlineEditor {
         generatorStarted = false;
     }
     function sourceLevel(): real {
-        if (remoteHost || !point)
+        if (backend.remote || !point)
             return null;
         const shared = Sources.getByUUid(point.snapshot.sourceId);
         return levelFromSource(shared ? shared.data : null);
@@ -144,8 +142,8 @@ InlineEditor {
         returned.checked = false;
     }
     function inspect() {
-        if (remoteHost) {
-            remoteCommand("inspectLocation", {pointId: point.id, captureId: operationId});
+        if (backend.remote) {
+            runCommand("inspectLocation", {pointId: point.id, captureId: operationId});
             return;
         }
         acceptResult(workspaceBackend.inspectLocationCheck(point.id, operationId));
@@ -174,15 +172,13 @@ InlineEditor {
     }
     function sync() {
         const id = visible && capture && capture.state ? operationId : "";
-        if (observedWorker && (observedWorker !== worker || observedId !== id)) {
-            observedWorker.releaseRecording(observedId, observer);
-            observedWorker = null;
+        if (observedId && observedId !== id) {
+            backend.releaseRecording(observedId, observer);
             observedId = "";
         }
-        if (worker && id && !observedId) {
-            observedWorker = worker;
+        if (id && !observedId) {
             observedId = id;
-            worker.observeRecording(id, observer);
+            backend.observeRecording(id, observer);
         }
         if (visible && fresh && capture.state === "stopped" && !inspected) {
             inspected = true;
@@ -190,9 +186,9 @@ InlineEditor {
         }
     }
     onCaptureChanged: Qt.callLater(sync)
-    onWorkerChanged: Qt.callLater(sync)
+    onBackendChanged: Qt.callLater(sync)
     onVisibleChanged: Qt.callLater(sync)
-    Component.onDestruction: if (observedWorker) observedWorker.releaseRecording(observedId, observer)
+    Component.onDestruction: if (observedId) backend.releaseRecording(observedId, observer)
     onClosed: stopStartedGenerator()
     Timer {
         interval: 500
@@ -205,21 +201,22 @@ InlineEditor {
         }
     }
     Connections {
-        target: editor.remoteHost
-        function onWorkspaceCommandFinished(id: string, response: var): void {
-            if (id !== editor.remoteCommandId)
+        target: editor.backend
+        function onCommandFinished(requestId: string, operation: string, state: string,
+                                   error: string, result: var): void {
+            if (requestId !== editor.pendingRequestId)
                 return;
-            editor.remoteCommandId = "";
-            if (response.state === "pending" && editor.action === "captureLocation") {
-                editor.operationId = (response.result || {}).captureId || "";
-            } else if (response.state === "pending" && editor.action === "stopRecording") {
+            editor.pendingRequestId = "";
+            if (state === "pending" && editor.action === "captureLocation") {
+                editor.operationId = (result || {}).captureId || "";
+            } else if (state === "pending" && editor.action === "stopRecording") {
                 editor.error = "";
-            } else if (response.state !== "completed") {
-                editor.error = response.error || qsTr("Capture state is unknown; verify before retrying.");
+            } else if (state !== "completed") {
+                editor.error = error || qsTr("Capture state is unknown; verify before retrying.");
             } else if (editor.action === "inspectLocation") {
-                editor.acceptResult(response.result);
+                editor.acceptResult(result);
             } else if (editor.action === "applyLocation") {
-                editor.finish(response.result);
+                editor.finish(result);
             }
         }
     }
@@ -276,11 +273,11 @@ InlineEditor {
     }
 
     Design.Card {
-        visible: !editor.remoteHost && !!editor.worker && editor.worker.connectionState !== "ready"
+        visible: !editor.backend.remote && editor.backend.workerState !== "ready"
         Design.SettingRow {
             label: qsTr("Recording engine not connected")
             value: qsTr("Connect it to compare both locations.")
-            Design.Button { text: qsTr("Connect"); onClicked: editor.worker.connectToWorker(true) }
+            Design.Button { text: qsTr("Connect"); onClicked: editor.backend.connectWorker() }
         }
     }
     Design.Card {
@@ -545,7 +542,7 @@ InlineEditor {
             highlighted: true
             visible: !editor.target && !editor.activeCapture
             text: editor.error ? qsTr("Measure Again") : editor.measurementCapture ? qsTr("Measure Target") : qsTr("Measure")
-            enabled: !!editor.worker && editor.worker.connectionState === "ready" && !editor.busy &&
+            enabled: editor.backend.workerState === "ready" && !editor.busy &&
                 unchanged.checked && editor.guidedAvailable && (!editor.measurementCapture || !!targetName.text.trim())
             onClicked: editor.start()
         },
@@ -553,9 +550,8 @@ InlineEditor {
             objectName: "stopLocationCheck"
             text: qsTr("Stop")
             visible: editor.activeCapture
-            enabled: editor.fresh && !editor.remoteCommandId && editor.remoteRecordingCommand.busy !== true
-            onClicked: editor.remoteHost ? editor.remoteCommand("stopRecording", {sessionId: editor.operationId, confirmed: true}) :
-                editor.worker.stopRecording(editor.operationId)
+            enabled: editor.fresh && !editor.pendingRequestId && editor.remoteRecordingCommand.busy !== true
+            onClicked: editor.runCommand("stopRecording", {sessionId: editor.operationId, confirmed: true})
         },
         Design.Button {
             objectName: "applyMeasuredLocation"
@@ -563,10 +559,16 @@ InlineEditor {
             highlighted: true
             visible: !!editor.target
             enabled: !editor.busy && !!editor.target && returned.checked
-            onClicked: editor.remoteHost ? editor.remoteCommand("applyLocation", {
-                pointId: editor.point.id, baselineId: editor.measurementCapture.captureId, targetId: editor.target.captureId, confirmed: true}) :
-                editor.finish(editor.workspaceBackend.applyCapturedLocation(editor.point.id,
-                    editor.measurementCapture.captureId, editor.target.captureId, true))
+            onClicked: {
+                if (editor.backend.remote) {
+                    editor.runCommand("applyLocation", {pointId: editor.point.id,
+                        baselineId: editor.measurementCapture.captureId,
+                        targetId: editor.target.captureId, confirmed: true});
+                    return;
+                }
+                editor.finish(editor.backend.applyCapturedLocation(editor.point.id,
+                    editor.measurementCapture.captureId, editor.target.captureId, true));
+            }
         }
     ]
 }

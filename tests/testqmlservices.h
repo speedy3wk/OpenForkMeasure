@@ -28,8 +28,7 @@ public:
           autoSaver(settings.getGroup("autosaver"), sources),
           remoteClient(settings.getGroup("remoteClient")),
           remoteGenerator(std::make_shared<Generator>(settings.getGroup("remoteGenerator"))),
-          remoteServer(remoteGenerator),
-          workspaceProxy(&workspace)
+          remoteServer(remoteGenerator)
     {
         workspace.initialize();
         autoSaver.stop();
@@ -49,7 +48,6 @@ public:
     remote::Client remoteClient;
     std::shared_ptr<Generator> remoteGenerator;
     remote::Server remoteServer;
-    soundlevel::WorkspaceProxy workspaceProxy;
 };
 
 inline void provideTestQmlServices()
@@ -60,7 +58,6 @@ inline void provideTestQmlServices()
     qmlservices::provide(&services->generator);
     qmlservices::provide(&services->targetTrace);
     qmlservices::provide(&services->workspace);
-    qmlservices::provide(&services->workspaceProxy);
     qmlservices::provide(&services->worker);
     qmlservices::provide(&services->eventAudioPlayer);
     qmlservices::provide(&services->autoSaver);

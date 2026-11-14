@@ -251,6 +251,8 @@ class EventReviewWorkspace : public QObject
     Q_OBJECT
     Q_PROPERTY(QString lastError MEMBER lastError)
     Q_PROPERTY(QVariantList metricCatalog MEMBER metricCatalog CONSTANT)
+    // This double stands in for a local backend, so it is never remote.
+    Q_PROPERTY(bool remote MEMBER remote CONSTANT)
 public:
     struct Inspection {
         QString id;
@@ -260,6 +262,7 @@ public:
     };
     QString lastError;
     QVariantList metricCatalog;
+    bool remote = false;
     QList<Inspection> inspections;
     Q_INVOKABLE QVariantMap recordingRequest(const QString &session) const {
         return {{"sessionId", session}, {"eventAudio", QVariantMap{{"enabled", true}}}};
@@ -1060,7 +1063,7 @@ private slots:
         QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "EventReview");
         std::unique_ptr<QObject> root(component.createWithInitialProperties(
             {{"session", session}, {"pointId", "point-a"}, {"active", true},
-             {"workspaceBackend", QVariant::fromValue(static_cast<QObject *>(&backend))}}));
+             {"backend", QVariant::fromValue(static_cast<QObject *>(&backend))}}));
         QVERIFY2(root, qPrintable(component.errorString()));
         auto *item = qobject_cast<QQuickItem *>(root.get());
         QVERIFY(item);
@@ -2490,8 +2493,8 @@ private slots:
             "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure\nimport OpenForkMeasure.Measurement as Measurement\n"
             "ApplicationWindow { id: harness; width: 900; height: 700; visible: true;"
             " property var backend: MeasurementWorkspace\n"
-            " Measurement.Recording { objectName: \"recordingSetup\"; worker: MeasurementWorker;"
-            " workspaceBackend: harness.backend }\n}\n").toUtf8(),
+            " Measurement.Recording { objectName: \"recordingSetup\";"
+            " backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker } }\n}\n").toUtf8(),
             QUrl::fromLocalFile(directory.filePath("recording-recovery.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *dialog = engine.rootObjects().first()->findChild<QObject *>("recordingSetup");
@@ -2694,8 +2697,7 @@ private slots:
                 width: 600; height: 600; visible: true
                 MeasureUI.CapturedCheck {
                     anchors.fill: parent
-                    worker: MeasurementWorker
-                    workspaceBackend: testWindow.backend
+                    backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker }
                 }
             }
         )", inlineUrl("SourceCalibrationTest.qml"));

@@ -566,8 +566,11 @@ Item {
         Overlay.modal: Rectangle { color: Design.Theme.scrim }
         contentItem: MeasureUI.CapturedCheck {
             id: calibrationAssistant
-            worker: MeasurementWorker
-            workspaceBackend: measurementProperties.workspaceBackend
+            // Analysis always works on the local measurement computer.
+            backend: WorkspaceProxy {
+                localWorkspace: MeasurementWorkspace
+                localWorker: MeasurementWorker
+            }
             sourceLocked: measurementProperties.autoShotLocked
             maximumHeight: Math.max(160, sourceCalibrationSheet.parent.height - 32)
             onOpened: sourceCalibrationSheet.open()

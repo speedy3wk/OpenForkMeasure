@@ -14,8 +14,8 @@ Sheet {
     property url destination: ""
     property var exportResult: null
     property bool recorded: false
-    property var remoteBackend: null
-    property string remoteRequestId: ""
+    required property WorkspaceProxy backend
+    property string pendingRequestId: ""
     property string remoteError: ""
     property string audioExportRequestId: ""
     property var selectedClips: []
@@ -24,7 +24,7 @@ Sheet {
         const text = destination.toString();
         return text.startsWith("file://") ? decodeURIComponent(text.substring(7)) : text;
     }
-    readonly property bool exporting: !!remoteRequestId || !!audioExportRequestId
+    readonly property bool exporting: !!pendingRequestId || !!audioExportRequestId
     preferredWidth: 560
     scrollObjectName: "preparationReportScroll"
     title: recorded ? qsTr("Export Recording Report") : qsTr("Export Preparation Report")
@@ -35,14 +35,13 @@ Sheet {
         exportResult = result.reportId ? result : null;
     }
 
-    function openFor(id: string, recordedSession: var, backend: var, clips: var): void {
+    function openFor(id: string, recordedSession: var, clips: var): void {
         sessionId = id;
         recorded = recordedSession === true;
-        remoteBackend = backend || null;
-        selectedClips = !remoteBackend && recorded && clips ? clips.slice() : [];
+        selectedClips = !backend.remote && recorded && clips ? clips.slice() : [];
         includeAudio.checked = selectedClips.length > 0;
         audioExportRequestId = "";
-        remoteRequestId = "";
+        pendingRequestId = "";
         remoteError = "";
         exportResult = null;
         destination = "";
@@ -52,20 +51,19 @@ Sheet {
     }
 
     Connections {
-        target: dialog.remoteBackend
-        ignoreUnknownSignals: true
-        function onReportExportFinished(id: string, directory: string, error: string): void {
-            if (id !== dialog.remoteRequestId)
+        target: dialog.backend
+        function onReportExportFinished(requestId: string, directory: url, error: string): void {
+            if (requestId !== dialog.pendingRequestId)
                 return;
-            dialog.remoteRequestId = "";
+            dialog.pendingRequestId = "";
             dialog.remoteError = error;
             if (!error)
                 dialog.exportResult = {directory: directory, pdf: directory.toString() + "/report.pdf"};
         }
     }
     Connections {
-        target: MeasurementWorkspace
-        enabled: !dialog.remoteBackend
+        target: dialog.backend
+        enabled: !dialog.backend.remote
         ignoreUnknownSignals: true
         function onEventAudioExportFinished(id: string, result: var): void {
             if (id !== dialog.audioExportRequestId)
@@ -128,7 +126,7 @@ Sheet {
             Design.Switch {
                 id: includeAudio
                 objectName: "includeSelectedEventAudio"
-                visible: dialog.recorded && !dialog.remoteBackend && dialog.selectedClips.length > 0
+                visible: dialog.recorded && !dialog.backend.remote && dialog.selectedClips.length > 0
                 enabled: !dialog.exporting && !dialog.exportResult
                 Accessible.name: qsTr("Include selected event clips")
             }
@@ -137,8 +135,8 @@ Sheet {
     Design.Label {
         Layout.fillWidth: true
         visible: !dialog.exportResult && (dialog.remoteError.length > 0 ||
-                 (!dialog.remoteBackend && MeasurementWorkspace.lastError.length > 0))
-        text: dialog.remoteError || (!dialog.remoteBackend ? MeasurementWorkspace.lastError : "")
+                 (!dialog.backend.remote && dialog.backend.lastError.length > 0))
+        text: dialog.remoteError || (!dialog.backend.remote ? dialog.backend.lastError : "")
         color: Design.Theme.danger
         wrapMode: Text.WordWrap
         Accessible.role: Accessible.AlertMessage
@@ -163,7 +161,7 @@ Sheet {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: Design.Theme.secondary
-            text: !dialog.exportResult ? "" : dialog.remoteBackend ? qsTr("The original report from the measurement computer was saved.") :
+            text: !dialog.exportResult ? "" : dialog.backend.remote ? qsTr("The original report from the measurement computer was saved.") :
                 (Number(dialog.exportResult.pages) === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(dialog.exportResult.pages)) +
                 (dialog.exportResult.eventAudioIncluded ? qsTr(" · event audio included") : "") + " · " + dialog.destinationPath
         }
@@ -178,7 +176,7 @@ Sheet {
             wrapMode: Text.WrapAnywhere
             color: Design.Theme.secondary
             font.pixelSize: Design.Theme.fontSizeBody
-            text: !dialog.exportResult ? "" : dialog.remoteBackend ? qsTr("Folder: %1").arg(dialog.exportResult.directory) :
+            text: !dialog.exportResult ? "" : dialog.backend.remote ? qsTr("Folder: %1").arg(dialog.exportResult.directory) :
                 qsTr("Report ID: %1\nFolder: %2\nSnapshot SHA-256: %3").arg(dialog.exportResult.reportId)
                     .arg(dialog.exportResult.directory).arg(dialog.exportResult.snapshotSha256)
         }
@@ -214,29 +212,23 @@ Sheet {
             text: qsTr("Export")
             enabled: !dialog.exportResult && !dialog.exporting && dialog.destination.toString().length > 0
             onClicked: {
-                if (dialog.remoteBackend) {
+                if (dialog.backend.remote) {
                     dialog.remoteError = "";
-                    dialog.remoteRequestId = dialog.remoteBackend.exportReport(dialog.sessionId, dialog.destination,
+                    dialog.pendingRequestId = dialog.backend.exportReport(dialog.sessionId, dialog.destination,
                         language.currentIndex === 0 ? "de" : "en", dialog.recorded);
-                    if (!dialog.remoteRequestId)
-                        dialog.remoteError = qsTr("The remote report request could not be started.");
                     return;
                 }
                 if (includeAudio.checked) {
                     dialog.remoteError = "";
-                    dialog.audioExportRequestId = MeasurementWorkspace.exportRecordedReportWithEventAudioAsync(
+                    dialog.audioExportRequestId = dialog.backend.exportRecordedReportWithEventAudioAsync(
                         dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en",
                         dialog.selectedClips);
-                    if (!dialog.audioExportRequestId)
-                        dialog.remoteError = MeasurementWorkspace.lastError;
                     return;
                 }
                 const reportLanguage = language.currentIndex === 0 ? "de" : "en";
-                let exported;
-                if (dialog.recorded)
-                    exported = MeasurementWorkspace.exportRecordedReport(dialog.sessionId, dialog.destination, reportLanguage);
-                else
-                    exported = MeasurementWorkspace.exportPreparationReport(dialog.sessionId, dialog.destination, reportLanguage);
+                const exported = dialog.recorded ?
+                    dialog.backend.exportRecordedReport(dialog.sessionId, dialog.destination, reportLanguage) :
+                    dialog.backend.exportPreparationReport(dialog.sessionId, dialog.destination, reportLanguage);
                 dialog.acceptExport(exported);
             }
         }

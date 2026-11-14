@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs as NativeDialogs
 import QtCore as Core
 import QtQuick.Layouts
+import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
 
@@ -12,10 +13,8 @@ InlineEditor {
     objectName: "capturedCheckDialog"
     property var point: null
     property var preview: null
-    property var worker: null
-    property var remoteHost: null
-    property var workspaceBackend: null
-    readonly property var measurementWorkspace: workspaceBackend
+    required property WorkspaceProxy backend
+    readonly property var measurementWorkspace: backend
     property string calibrationSourceId: ""
     property string calibrationSourceName: ""
     property bool sourceLocked: false
@@ -25,47 +24,38 @@ InlineEditor {
     property string phase: "pre"
     property string operationId: ""
     property string inspectionError: ""
-    property string remoteCommandId: ""
-    property string remoteAction: ""
+    property string pendingRequestId: ""
+    property string pendingAction: ""
     property bool adjusting: false
     property string savedCheckId: ""
     property bool captureInspected: false
     property double currentTimeMs: Date.now()
     readonly property string observerId: "guided-calibration-" + Date.now() + "-" + Math.random()
-    property var observedWorker: null
     property string observedId: ""
-    readonly property var capture: worker && operationId ? worker.recordings[operationId] || null : null
-    readonly property var remoteRecordingCommand: remoteHost && operationId ?
-        (remoteHost.recordingCommands || {})[operationId] || ({}) : ({})
+    readonly property var capture: operationId ? backend.recordings[operationId] || null : null
+    readonly property var remoteRecordingCommand: backend.remote && operationId ?
+        (backend.recordingCommands || {})[operationId] || ({}) : ({})
     readonly property var liveCheck: capture && capture.points && capture.points.length ? capture.points[0].fieldCheck : null
     readonly property real captureAgeMs: {
         if (!capture)
             return NaN;
-        if (remoteHost) {
-            const age = remoteHost.recordingStatusAgeMs(operationId);
+        if (backend.remote) {
+            const age = backend.recordingAgeMs(operationId);
             return currentTimeMs > 0 && age >= 0 ? age : NaN;
         }
         return currentTimeMs - Date.parse(capture.lastUpdateUtc);
     }
-    readonly property bool captureFresh: !!worker && worker.connectionState === "ready" && !!capture &&
+    readonly property bool captureFresh: backend.workerState === "ready" && !!capture &&
         capture.fresh === true && Number.isFinite(captureAgeMs) && captureAgeMs < 5000
     readonly property bool captureActive: operationId !== "" &&
         (!capture || !capture.state ? !(capture && capture.lastError) :
             capture.state === "starting" || capture.state === "recording" || capture.state === "persistence-error")
     readonly property bool guided: !!operationId
-    readonly property bool sourceBlocked: sourceLocked || (remoteHost ? remoteSourceBlocked() :
-        currentTimeMs > 0 && worker && inputSourceId && typeof worker.sourceMayBeRecording === "function" ?
-            worker.sourceMayBeRecording(inputSourceId) : true)
-    readonly property bool guidedAvailable: !remoteHost || remoteHost.workspaceSnapshot.guidedCaptureWorkflows === true
-    busy: captureActive || !!remoteCommandId
+    readonly property bool sourceBlocked: sourceLocked ||
+        (currentTimeMs > 0 && inputSourceId ? backend.sourceMayBeRecording(inputSourceId) : true)
+    readonly property bool guidedAvailable: backend.guidedCaptureWorkflows
+    busy: captureActive || !!pendingRequestId
     title: phase === "post" ? qsTr("Final calibration check") : qsTr("Microphone calibration")
-    function remoteSourceBlocked(): bool {
-        const status = remoteHost.workspaceSnapshot.workerStatus || {};
-        return remoteHost.workspaceSnapshot.workerState !== "ready" ||
-            (Number(status.activeSessions || 0) > 0 &&
-             (!status.activeSourceIds || status.activeSourceIds.includes(point ? point.snapshot.sourceId : "")));
-    }
-
     function openForSource(sourceId: string, sourceName: string): void {
         openConfigured(null, "pre", sourceId, sourceName);
     }
@@ -107,23 +97,19 @@ InlineEditor {
     }
     function syncObservation(): void {
         const id = visible && capture && capture.state ? operationId : "";
-        if (observedWorker && (observedWorker !== worker || observedId !== id)) {
-            observedWorker.releaseRecording(observedId, observerId);
-            observedWorker = null;
+        if (observedId && observedId !== id) {
+            backend.releaseRecording(observedId, observerId);
             observedId = "";
         }
-        if (worker && id && !observedId) {
-            observedWorker = worker;
+        if (id && !observedId) {
             observedId = id;
-            worker.observeRecording(id, observerId);
+            backend.observeRecording(id, observerId);
         }
     }
-    function remoteCommand(action: string, args: var): void {
+    function runCommand(action: string, args: var): void {
         inspectionError = "";
-        remoteAction = action;
-        remoteCommandId = remoteHost.workspaceCommand(action, args);
-        if (!remoteCommandId)
-            inspectionError = qsTr("Remote control is unavailable.");
+        pendingAction = action;
+        pendingRequestId = backend.call(action, args);
     }
     function localFolderPath(folderUrl: url): string {
         const url = folderUrl.toString();
@@ -140,14 +126,14 @@ InlineEditor {
     }
     function inspect(): void {
         inspectionError = "";
-        if (remoteHost) {
-            remoteCommand("inspectCapturedCheck", {pointId: point.id, checkSessionId: operationId});
+        if (backend.remote) {
+            runCommand("inspectCapturedCheck", {pointId: point.id, checkSessionId: operationId});
             return;
         }
         preview = sourceOnly ? measurementWorkspace.inspectSourceAcousticCheck(calibrationSourceId, operationId) :
             guided ? measurementWorkspace.inspectGuidedCheck(point.id, archivePath.directory, phase === "post") :
-            phase === "post" ? measurementWorkspace.inspectCapturedPostCheck(point.id, archivePath.directory) :
-                               measurementWorkspace.inspectCapturedPreCheck(point.id, archivePath.directory);
+            measurementWorkspace.inspectCapturedCheck(point.id, operationId, archivePath.directory,
+                                                      phase === "post");
         if (!preview.digest) {
             preview = null;
             inspectionError = measurementWorkspace.lastError;
@@ -157,7 +143,7 @@ InlineEditor {
         if (!visible || !captureFresh || captureInspected || capture.state !== "stopped")
             return;
         captureInspected = true;
-        if (!remoteHost)
+        if (!backend.remote)
             archivePath.directory = capture.directory + "/" + capturePointId;
         inspect();
     }
@@ -167,20 +153,20 @@ InlineEditor {
         savedCheckId = "";
         inspectionError = "";
         captureInspected = false;
-        if (remoteHost) {
-            remoteCommand("captureCheck", {pointId: point.id, phase: phase,
-                referenceDb: referenceDb.value, frequencyHz: frequencyHz.value,
-                durationSeconds: duration.value, confirmed: true});
+        if (backend.remote) {
+            pendingAction = "captureCheck";
+            pendingRequestId = backend.captureCheck(point.id, phase, referenceDb.value,
+                frequencyHz.value, duration.value);
             return;
         }
-        const request = sourceOnly ? measurementWorkspace.prepareSourceAcousticCheck(calibrationSourceId,
+        const request = sourceOnly ? backend.prepareSourceAcousticCheck(calibrationSourceId,
             referenceDb.value, frequencyHz.value, duration.value) :
-            measurementWorkspace.prepareAcousticCheck(point.id, phase,
+            backend.prepareAcousticCheck(point.id, phase,
                 referenceDb.value, frequencyHz.value, duration.value);
-        if (request.sessionId && worker.startRecording(request))
+        if (request.sessionId && backend.startRecordingRequest(request))
             operationId = request.sessionId;
         else
-            inspectionError = measurementWorkspace.lastError || worker.lastError;
+            inspectionError = backend.lastError;
     }
     // The gain changes in place; the same point then needs a fresh calibration check.
     function finishAdjustment(session: var): void {
@@ -210,24 +196,22 @@ InlineEditor {
         }
         adjusting = adjust;
         if (adjust && savedCheckId) {
-            if (remoteHost)
-                remoteCommand("applyCapturedGain", {pointId: point.id, checkId: savedCheckId, confirmed: true});
+            if (backend.remote)
+                runCommand("applyCapturedGain", {pointId: point.id, checkId: savedCheckId, confirmed: true});
             else
                 finishAdjustment(measurementWorkspace.applyCapturedGain(point.id, savedCheckId, true));
             return;
         }
-        if (remoteHost) {
-            remoteCommand("recordCapturedCheck", {pointId: point.id, checkSessionId: operationId,
-                expectedDigest: preview.digest, guided: true});
+        if (backend.remote) {
+            runCommand("recordCapturedCheck", {pointId: point.id, checkSessionId: operationId,
+                expectedDigest: preview.digest, guided: guided});
             return;
         }
-        const saved = guided ? measurementWorkspace.recordGuidedCheck(point.id, archivePath.directory, preview.digest, phase === "post") :
-            phase === "post" ? measurementWorkspace.recordCapturedPostCheck(point.id, archivePath.directory, preview.digest, {
+        const saved = measurementWorkspace.recordCapturedCheck(point.id, operationId, archivePath.directory,
+            preview.digest, {
                 operatorName: operatorName.text, observedUtc: observedUtc.text, calibrator: point.snapshot.chain.calibrator,
-                evidenceReference: protocol.text, confirmedForThisMeasurement: confirmation.checked}) :
-            measurementWorkspace.recordCapturedPreCheck(point.id, archivePath.directory, preview.digest, {
-                operatorName: operatorName.text, observedUtc: observedUtc.text, calibrator: point.snapshot.chain.calibrator,
-                evidenceReference: protocol.text, confirmedForThisMeasurement: confirmation.checked});
+                evidenceReference: protocol.text, confirmedForThisMeasurement: confirmation.checked},
+            phase === "post", guided);
         if (!saved) {
             inspectionError = measurementWorkspace.lastError;
             return;
@@ -248,47 +232,45 @@ InlineEditor {
         finishAdjustment(measurementWorkspace.applyCapturedGain(point.id, savedCheckId, true));
     }
     Connections {
-        target: editor.worker
+        target: editor.backend
         function onRecordingsChanged() {
             editor.currentTimeMs = Date.now();
             Qt.callLater(editor.syncObservation);
             editor.inspectFinishedCapture();
         }
-    }
-    Connections {
-        target: editor.remoteHost
-        function onWorkspaceCommandFinished(id: string, response: var): void {
-            if (id !== editor.remoteCommandId)
+        function onCommandFinished(requestId: string, operation: string, state: string,
+                                   error: string, result: var): void {
+            if (requestId !== editor.pendingRequestId)
                 return;
-            editor.remoteCommandId = "";
-            if (response.state === "pending" && editor.remoteAction === "captureCheck") {
-                editor.operationId = (response.result || {}).checkSessionId || "";
-            } else if (response.state === "pending" && editor.remoteAction === "stopRecording") {
+            editor.pendingRequestId = "";
+            if (state === "pending" && editor.pendingAction === "captureCheck") {
+                editor.operationId = (result || {}).checkSessionId || "";
+            } else if (state === "pending" && editor.pendingAction === "stopRecording") {
                 editor.inspectionError = "";
-            } else if (response.state !== "completed") {
-                editor.inspectionError = response.error || qsTr("Capture state is unknown. Refresh before retrying.");
-            } else if (editor.remoteAction === "inspectCapturedCheck") {
-                editor.preview = response.result;
-            } else if (editor.remoteAction === "recordCapturedCheck") {
+            } else if (state !== "completed") {
+                editor.inspectionError = error || qsTr("Capture state is unknown. Refresh before retrying.");
+            } else if (editor.pendingAction === "inspectCapturedCheck") {
+                editor.preview = result;
+            } else if (editor.pendingAction === "recordCapturedCheck") {
                 if (editor.adjusting) {
-                    editor.savedCheckId = (response.result || {}).checkId || "";
+                    editor.savedCheckId = (result || {}).checkId || "";
                     if (!editor.savedCheckId)
                         editor.inspectionError = qsTr("The host did not return the documented check. Refresh this preparation.");
                     else
-                        editor.remoteCommand("applyCapturedGain", {pointId: editor.point.id,
+                        editor.runCommand("applyCapturedGain", {pointId: editor.point.id,
                             checkId: editor.savedCheckId, confirmed: true});
                 } else {
                     editor.close();
                 }
-            } else if (editor.remoteAction === "applyCapturedGain") {
-                editor.finishAdjustment(response.result || {});
+            } else if (editor.pendingAction === "applyCapturedGain") {
+                editor.finishAdjustment(result || {});
             }
         }
     }
     onVisibleChanged: Qt.callLater(syncObservation)
-    onWorkerChanged: Qt.callLater(syncObservation)
+    onBackendChanged: Qt.callLater(syncObservation)
     onCaptureChanged: Qt.callLater(syncObservation)
-    Component.onDestruction: if (observedWorker) observedWorker.releaseRecording(observedId, observerId)
+    Component.onDestruction: if (observedId) backend.releaseRecording(observedId, observerId)
     Timer {
         interval: 1000
         repeat: true
@@ -347,14 +329,14 @@ InlineEditor {
         qsTr("%1 · %2").arg(point.snapshot.name).arg(point.snapshot.chain.calibrator) : point.snapshot.name) : ""
 
     Design.Card {
-        visible: !editor.remoteHost && !!editor.worker && editor.worker.connectionState !== "ready"
+        visible: !editor.backend.remote && editor.backend.workerState !== "ready"
         Design.SettingRow {
             label: qsTr("Recording engine not connected")
             value: qsTr("Connect it to measure the calibrator.")
             Design.Button {
                 text: qsTr("Connect")
-                enabled: !!editor.worker && !editor.captureActive
-                onClicked: editor.worker.connectToWorker(true)
+                enabled: !editor.captureActive
+                onClicked: editor.backend.connectWorker()
             }
         }
     }
@@ -437,7 +419,7 @@ InlineEditor {
         id: importArchive
         objectName: "importAcousticArchive"
         Layout.fillWidth: true
-        visible: !editor.sourceOnly && !editor.remoteHost && !editor.captureActive && !editor.guided && !editor.preview
+        visible: !editor.sourceOnly && !editor.backend.remote && !editor.captureActive && !editor.guided && !editor.preview
         text: qsTr("Use a check recorded by another instrument")
     }
     Design.Card {
@@ -603,7 +585,7 @@ InlineEditor {
         wrapMode: Text.WordWrap
         color: Design.Theme.secondary
         visible: editor.sourceBlocked && !editor.captureActive && !editor.busy &&
-            (editor.offersCorrection || editor.setupStep && !editor.importing && !!editor.worker && editor.worker.connectionState === "ready")
+            (editor.offersCorrection || editor.setupStep && !editor.importing && editor.backend.workerState === "ready")
         text: editor.sourceLocked ? qsTr("Stop generator automation before calibrating this source.") :
             editor.offersCorrection ? qsTr("Waiting for the input to become free before changing calibration.") :
             qsTr("This input is in use by a running recording.")
@@ -629,7 +611,7 @@ InlineEditor {
             text: qsTr("Measure")
             highlighted: true
             visible: editor.setupStep && !editor.importing
-            enabled: !!editor.worker && editor.worker.connectionState === "ready" && !editor.busy &&
+            enabled: editor.backend.workerState === "ready" && !editor.busy &&
                 editor.guidedAvailable && !editor.sourceBlocked
             onClicked: editor.startCapture()
         },
@@ -645,9 +627,8 @@ InlineEditor {
             objectName: "stopAcousticCheck"
             text: qsTr("Stop")
             visible: editor.captureActive
-            enabled: editor.captureFresh && !editor.remoteCommandId && editor.remoteRecordingCommand.busy !== true
-            onClicked: editor.remoteHost ? editor.remoteCommand("stopRecording", {sessionId: editor.operationId, confirmed: true}) :
-                editor.worker.stopRecording(editor.operationId)
+            enabled: editor.captureFresh && !editor.pendingRequestId && editor.remoteRecordingCommand.busy !== true
+            onClicked: editor.runCommand("stopRecording", {sessionId: editor.operationId, confirmed: true})
         },
         Design.Button {
             objectName: "saveCapturedCheck"

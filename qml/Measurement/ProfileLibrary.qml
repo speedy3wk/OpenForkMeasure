@@ -1,27 +1,25 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
 Sheet {
     id: library
     objectName: "measurementProfileLibrary"
-    property var workspaceBackend: null
-    property var remoteHost: null
+    required property WorkspaceProxy backend
+    readonly property var workspaceBackend: backend
     property bool canChoose: false
-    property string commandId: ""
+    property string pendingRequestId: ""
     property string action: ""
     readonly property var profiles: workspaceBackend ? workspaceBackend.profiles : []
     readonly property var builtInProfiles: profiles.filter(function(profile) { return !profile.saved; })
     readonly property var savedProfiles: profiles.filter(function(profile) { return !!profile.saved; })
-    readonly property bool editable: !!workspaceBackend && workspaceBackend.ready &&
-        (!remoteHost || remoteHost.workspaceSnapshot.profileTemplatesAvailable === true)
+    readonly property bool editable: backend.ready && backend.profileTemplatesAvailable
     signal profileSelected(var profile)
-    function command(operation, args) {
+    function command(operation: string, args: var): void {
         action = operation;
-        commandId = remoteHost.workspaceCommand(operation, args);
-        if (!commandId)
-            workspaceBackend.lastError = qsTr("Remote control is unavailable.");
+        pendingRequestId = backend.call(operation, args);
     }
     function ruleSummary(profile) {
         const metrics = workspaceBackend ? workspaceBackend.metricCatalog || [] : [];
@@ -83,7 +81,7 @@ Sheet {
                 objectName: "useMeasurementProfile_" + row.modelData.id
                 text: qsTr("Use")
                 visible: library.canChoose
-                enabled: !!library.workspaceBackend && library.workspaceBackend.ready && !library.commandId
+                enabled: library.backend.ready && !library.pendingRequestId
                 onClicked: { library.profileSelected(row.modelData); library.close(); }
             }
             Item {
@@ -95,7 +93,7 @@ Sheet {
                 text: "⋯"
                 font.pixelSize: Design.Theme.fontSizeTitle
                 visible: !!row.modelData.saved || row.modelData.id === "custom"
-                enabled: library.editable && !library.commandId
+                enabled: library.editable && !library.pendingRequestId
                 Accessible.name: qsTr("Actions for %1").arg(row.modelData.name)
                 onClicked: rowMenu.open()
                 Design.Menu {
@@ -140,7 +138,7 @@ Sheet {
         Design.ToolButton {
             objectName: "newSavedMeasurementProfile"
             text: qsTr("New Profile…")
-            enabled: library.editable && !library.commandId
+            enabled: library.editable && !library.pendingRequestId
             onClicked: editor.openFor(null, false)
         }
     }
@@ -214,13 +212,14 @@ Sheet {
                 objectName: "saveMeasurementProfileTemplate"
                 text: qsTr("Save")
                 highlighted: true
-                enabled: form.valid && name.text.trim().length > 0 && !library.commandId && library.editable
+                enabled: form.valid && name.text.trim().length > 0 && !library.pendingRequestId && library.editable
                 onClicked: {
-                    if (library.remoteHost)
+                    if (library.backend.remote) {
                         library.command("saveProfile", {name: name.text, assessmentRules: form.rules,
                             rationale: form.rationale, profileId: editor.profileId});
-                    else if (library.workspaceBackend.saveProfile(name.text, form.rules, form.rationale, editor.profileId))
+                    } else if (library.backend.saveProfile(name.text, form.rules, form.rationale, editor.profileId)) {
                         editor.close();
+                    }
                 }
             }
         ]
@@ -232,26 +231,25 @@ Sheet {
         confirmText: qsTr("Delete")
         destructive: true
         onAccepted: {
-            if (library.remoteHost)
+            if (library.backend.remote)
                 library.command("deleteProfile", {profileId: profileId});
             else
-                library.workspaceBackend.deleteProfile(profileId);
+                library.backend.deleteProfile(profileId);
         }
     }
     Connections {
-        target: library.remoteHost
-        function onWorkspaceCommandFinished(id, response) {
-            if (id !== library.commandId)
+        target: library.backend
+        function onCommandFinished(requestId: string, operation: string, state: string,
+                                   error: string, result: var): void {
+            if (requestId !== library.pendingRequestId)
                 return;
-            library.commandId = "";
-            if (response.state !== "completed")
-                library.workspaceBackend.lastError = response.error || qsTr("Remote result is unknown; refresh before retrying.");
-            else if (library.action === "saveProfile")
+            library.pendingRequestId = "";
+            if (state === "completed" && library.action === "saveProfile")
                 editor.close();
         }
     }
-    onRemoteHostChanged: {
-        commandId = "";
+    onBackendChanged: {
+        pendingRequestId = "";
         editor.close();
         deletion.close();
         close();

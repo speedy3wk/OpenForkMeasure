@@ -9,9 +9,10 @@ Item {
     id: review
     objectName: "eventReview"
     property var session: null
-    property var remoteHost: null
-    property var workspaceBackend: null
-    property var worker: null
+    // The backend interface: WorkspaceProxy in the app, a double in tests.
+    property var backend: null
+    readonly property var workspaceBackend: backend
+    readonly property bool remote: !!backend && backend.remote === true
     property var player: null
     property string pointId: ""
     property bool active: false
@@ -47,7 +48,7 @@ Item {
         return p.id === review.pointId;
     }) || (session.points || [])[0] || null : null
     readonly property var selectedClip: clips.find(function(clip) { return clip.id === review.selectedClipId; }) || null
-    readonly property bool localRecording: !!session && !remoteHost &&
+    readonly property bool localRecording: !!session && !remote &&
         (session.state === "recording-requested" || session.state === "recorded")
     readonly property bool playerBusy: !!player && ["preparing", "playing", "stopping"].includes(player.state)
     readonly property var outputChannels: {
@@ -122,7 +123,7 @@ Item {
     }
     function currentContextKey() {
         return (session ? session.id : "") + "|" + (session ? session.state : "") + "|" +
-            (point ? point.id : "") + "|" + (!!remoteHost);
+            (point ? point.id : "") + "|" + remote;
     }
     function syncContext() {
         const id = session ? session.id : "";
@@ -311,7 +312,7 @@ Item {
 
     onSessionChanged: Qt.callLater(syncContext)
     onPointIdChanged: Qt.callLater(syncContext)
-    onRemoteHostChanged: Qt.callLater(syncContext)
+    onBackendChanged: Qt.callLater(syncContext)
     onActiveChanged: if (active) Qt.callLater(syncContext)
     onPlayerChanged: Qt.callLater(resetOutputs)
     Component.onCompleted: Qt.callLater(syncContext)
@@ -400,7 +401,7 @@ Item {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: Design.Theme.secondary
-                text: review.remoteHost ? qsTr("Event audio and notes are reviewed locally on the measurement computer.") :
+                text: review.remote ? qsTr("Event audio and notes are reviewed locally on the measurement computer.") :
                     !review.session ? qsTr("Select a measurement to review events.") :
                     !review.localRecording ? qsTr("Events and notes are available once recording has started.") :
                     qsTr("Event clips are the audio around a limit decision. They show context, not the cause.")

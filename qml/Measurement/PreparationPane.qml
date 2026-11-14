@@ -19,12 +19,12 @@ Page {
     // "setup": procedure and points of the job; "measurement": the selected measurement only.
     property string mode: "setup"
     property string selectedSessionId: ""
-    property var workspaceBackend: emptyWorkspace
-    property var workerBackend: null
-    property var remoteHost: null
-    readonly property var measurementWorkspace: workspaceBackend
-    property string remoteCommandId: ""
-    property string remoteAction: ""
+    // The proxy hides whether this pane talks to the local workspace or a remote
+    // host; the pane only ever sees one backend.
+    required property WorkspaceProxy backend
+    readonly property var measurementWorkspace: backend
+    property string pendingRequestId: ""
+    property string pendingAction: ""
     property string newRemoteJobId: ""
     property bool awaitRemotePoint: false
     readonly property bool jobEditable: measurementWorkspace.ready && !!selectedJob && selectedJob.state === "draft"
@@ -38,33 +38,33 @@ Page {
     function editProcedure(): void { if (selectedJob) profileDialog.openFor(selectedJob); }
     function openProfileLibrary(): void { profileLibrary.open(); }
     background: Rectangle { color: Design.Theme.background }
-    QtObject {
-        id: emptyWorkspace
-        property bool ready: false
-        property var jobs: []
-        property var sessions: []
-        property var profiles: []
-        property string lastError: ""
-        function initialize(): bool { return false; }
-        function reload(): bool { return false; }
-    }
     SourceModel {
         id: sources
         list: Sources
         unrollGroups: true
     }
-
-    function remoteCommand(action: string, args: var): void {
-        if (!remoteHost || remoteCommandId)
-            return;
-        measurementWorkspace.clearError();
-        remoteAction = action;
-        remoteCommandId = remoteHost.workspaceCommand(action, args);
-        if (!remoteCommandId)
-            measurementWorkspace.lastError = qsTr("Remote control is unavailable.");
+    // The local source list is a live model owned by QML; a remote host sends a
+    // plain list. This is the only place that knows the difference.
+    readonly property var sourceModel: backend.remote ? backend.measurementSources : sources
+    readonly property string sourceTextRole: backend.remote ? "name" : "title"
+    function sourceUuidAt(index: int): string {
+        if (index < 0)
+            return "";
+        if (backend.remote)
+            return (backend.measurementSources[index] || {}).uuid || "";
+        return String(sources.get(index)).replace(/[{}]/g, "");
     }
-    onRemoteHostChanged: {
-        remoteCommandId = "";
+
+    // Every command returns a request id; only the reply carrying that id is
+    // handled here, so a second pane issuing the same operation is unaffected.
+    function runCommand(action: string, args: var): void {
+        if (pendingRequestId)
+            return;
+        pendingAction = action;
+        pendingRequestId = backend.call(action, args);
+    }
+    onBackendChanged: {
+        pendingRequestId = "";
         newRemoteJobId = "";
         newJob.close();
         renameJob.close();
@@ -73,27 +73,27 @@ Page {
         jobDeletion.close();
     }
     Connections {
-        target: workspace.remoteHost
-        function onWorkspaceCommandFinished(id: string, response: var): void {
-            if (id !== workspace.remoteCommandId)
+        target: workspace.backend
+        function onCommandFinished(requestId: string, operation: string, state: string,
+                                   error: string, result: var): void {
+            if (requestId !== workspace.pendingRequestId)
                 return;
-            workspace.remoteCommandId = "";
-            if (response.state !== "completed") {
-                workspace.measurementWorkspace.lastError = response.error || qsTr("Remote result is unknown; refresh before retrying.");
-                if (workspace.remoteAction === "addPoint" || workspace.remoteAction === "updateAudienceLocation")
-                    pointError.text = workspace.measurementWorkspace.lastError;
+            workspace.pendingRequestId = "";
+            if (state !== "completed") {
+                if (workspace.pendingAction === "addPoint" || workspace.pendingAction === "updateAudienceLocation")
+                    pointError.text = error || qsTr("The request failed; refresh before retrying.");
                 return;
             }
-            if (workspace.remoteAction === "createJob") {
-                workspace.newRemoteJobId = (response.result || {}).jobId || "";
+            if (workspace.pendingAction === "createJob") {
+                workspace.newRemoteJobId = (result || {}).jobId || "";
                 workspace.selectedJobId = workspace.newRemoteJobId;
                 newJob.close();
-            } else if (workspace.remoteAction === "renameJob") {
+            } else if (workspace.pendingAction === "renameJob") {
                 renameJob.close();
-            } else if (workspace.remoteAction === "addPoint") {
+            } else if (workspace.pendingAction === "addPoint") {
                 workspace.awaitRemotePoint = pointDialog.continueToMeasurement;
                 pointDialog.close();
-            } else if (workspace.remoteAction === "updateAudienceLocation") {
+            } else if (workspace.pendingAction === "updateAudienceLocation") {
                 pointDialog.close();
             }
         }
@@ -279,9 +279,7 @@ Page {
 
             Sessions {
                 id: sessionPreparation
-                measurementWorkspace: workspace.measurementWorkspace
-                remoteHost: workspace.remoteHost
-                worker: workspace.workerBackend
+                backend: workspace.backend
                 Layout.fillWidth: true
                 visible: workspace.mode === "measurement" && !!workspace.selectedJob
                 job: workspace.selectedJob
@@ -298,13 +296,11 @@ Page {
 
     ProfileDialog {
         id: profileDialog
-        workspaceBackend: workspace.measurementWorkspace
-        remoteHost: workspace.remoteHost
+        backend: workspace.backend
     }
     ProfileLibrary {
         id: profileLibrary
-        workspaceBackend: workspace.measurementWorkspace
-        remoteHost: workspace.remoteHost
+        backend: workspace.backend
         canChoose: workspace.jobEditable
         onProfileSelected: function(profile) { profileDialog.openFor(workspace.selectedJob, profile); }
     }
@@ -358,14 +354,14 @@ Page {
                 text: qsTr("Delete")
                 highlighted: true
                 destructive: true
-                enabled: !workspace.remoteHost && workspace.measurementWorkspace.ready
+                enabled: !workspace.backend.remote && workspace.backend.ready
                 onClicked: {
-                    if (workspace.measurementWorkspace.deleteJob(jobDeletion.jobId)) {
-                        jobDeletion.close();
-                        if (workspace.selectedSessionId)
-                            workspace.measurementSelected("");
-                        workspace.selectFirstJob();
-                    }
+                    if (!workspace.backend.deleteJob(jobDeletion.jobId))
+                        return;
+                    jobDeletion.close();
+                    if (workspace.selectedSessionId)
+                        workspace.measurementSelected("");
+                    workspace.selectFirstJob();
                 }
             }
         ]
@@ -403,14 +399,11 @@ Page {
                 objectName: "saveMeasurementJobName"
                 text: qsTr("Rename")
                 highlighted: true
-                enabled: !workspace.remoteCommandId && renamedJobName.text.trim().length > 0
+                enabled: !workspace.pendingRequestId && renamedJobName.text.trim().length > 0
                 onClicked: {
                     if (!enabled)
                         return;
-                    if (workspace.remoteHost)
-                        workspace.remoteCommand("renameJob", {jobId: renameJob.jobId, name: renamedJobName.text});
-                    else if (workspace.measurementWorkspace.renameJob(renameJob.jobId, renamedJobName.text))
-                        renameJob.close();
+                    workspace.runCommand("renameJob", {jobId: renameJob.jobId, name: renamedJobName.text});
                 }
             }
         ]
@@ -462,18 +455,18 @@ Page {
                 objectName: "createMeasurementJob"
                 text: qsTr("Create")
                 highlighted: true
-                enabled: !workspace.remoteCommandId && jobName.text.trim().length > 0 && profileForm.valid
+                enabled: !workspace.pendingRequestId && jobName.text.trim().length > 0 && profileForm.valid
                 onClicked: {
                     const rules = profileForm.rules;
                     const id = profileForm.profileId;
                     const rationale = profileForm.rationale;
-                    if (workspace.remoteHost) {
-                        workspace.remoteCommand("createJob",
+                    if (workspace.backend.remote) {
+                        workspace.runCommand("createJob",
                             {name: jobName.text, profileId: id,
                              assessmentRules: rules, rationale: rationale});
                         return;
                     }
-                    if (workspace.measurementWorkspace.createJob(jobName.text, id, rules, rationale)) {
+                    if (workspace.backend.createJob(jobName.text, id, rules, rationale)) {
                         const jobs = workspace.measurementWorkspace.jobs;
                         workspace.selectedJobId = jobs[jobs.length - 1].id;
                         const proceed = newJob.continueToMeasurement;
@@ -491,9 +484,7 @@ Page {
         scrollObjectName: "audiencePointScroll"
         property bool continueToMeasurement: false
         function inheritEquipment() {
-            const sourceId = workspace.remoteHost ?
-                ((workspace.remoteHost.workspaceSnapshot.measurementSources || [])[source.currentIndex] || {}).uuid :
-                source.currentIndex >= 0 ? String(sources.get(source.currentIndex)).replace(/[{}]/g, "") : "";
+            const sourceId = workspace.sourceUuidAt(source.currentIndex);
             const points = workspace.measurementWorkspace.jobs.reduce(function(result: var, job: var): var { return result.concat(job.points || []); }, []);
             const previous = points.find(function(point: var): bool { return point.sourceId === sourceId; });
             if (previous) {
@@ -505,7 +496,7 @@ Page {
             }
             // Otherwise suggest the most recently documented equipment and the source's audio device.
             const latest = points.length ? points[points.length - 1].chain || {} : {};
-            const selected = !workspace.remoteHost && source.currentIndex >= 0 ? sources.getShared(source.currentIndex) : null;
+            const selected = !workspace.backend.remote && source.currentIndex >= 0 ? sources.getShared(source.currentIndex) : null;
             const device = selected && selected.data && typeof selected.data.toJSON === "function" ?
                 selected.data.toJSON().deviceName || "" : "";
             if (!microphone.text.trim().length)
@@ -546,8 +537,8 @@ Page {
             id: source
             objectName: "remotePointSource"
             Layout.fillWidth: true
-            model: workspace.remoteHost ? workspace.remoteHost.workspaceSnapshot.measurementSources || [] : sources
-            textRole: workspace.remoteHost ? "name" : "title"
+            model: workspace.sourceModel
+            textRole: workspace.sourceTextRole
             Accessible.name: qsTr("Measurement source")
             onActivated: pointDialog.inheritEquipment()
         }
@@ -592,11 +583,11 @@ Page {
                 objectName: "saveAudienceLocations"
                 text: qsTr("Add")
                 highlighted: true
-                enabled: !workspace.remoteCommandId && pointName.text.trim().length > 0 && source.currentIndex >= 0 &&
+                enabled: !workspace.pendingRequestId && pointName.text.trim().length > 0 && source.currentIndex >= 0 &&
                     microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0
                 onClicked: {
-                    const selected = workspace.remoteHost ? null : sources.getShared(source.currentIndex).data;
-                    if (!workspace.remoteHost && (!selected || selected.objectName !== "Measurement")) {
+                    const selected = workspace.backend.remote ? null : sources.getShared(source.currentIndex).data;
+                    if (!workspace.backend.remote && (!selected || selected.objectName !== "Measurement")) {
                         pointError.text = qsTr("Choose a live measurement, not a stored, calculated or remote source.");
                         return;
                     }
@@ -619,15 +610,14 @@ Page {
                             referenceLocationC: pointName.text.trim(),
                             method: "direct", correctionADb: 0, correctionCDb: 0, evidence: ""
                         };
-                    if (workspace.remoteHost) {
-                        const remoteSources = workspace.remoteHost.workspaceSnapshot.measurementSources || [];
-                        workspace.remoteCommand("addPoint",
-                            {jobId: workspace.selectedJobId,
-                             name: pointName.text, sourceId: remoteSources[source.currentIndex].uuid,
+                    if (workspace.backend.remote) {
+                        workspace.runCommand("addPoint",
+                            {jobId: workspace.selectedJobId, name: pointName.text,
+                             sourceId: workspace.sourceUuidAt(source.currentIndex),
                              chain: chain, location: chain.audienceLocation || {}});
                         return;
                     }
-                    if (workspace.measurementWorkspace.addPoint(workspace.selectedJobId, pointName.text, sources.get(source.currentIndex), chain)) {
+                    if (workspace.backend.addPoint(workspace.selectedJobId, pointName.text, sources.get(source.currentIndex), chain)) {
                         const proceed = pointDialog.continueToMeasurement;
                         pointDialog.close();
                         if (proceed)
@@ -646,11 +636,6 @@ Page {
         title: qsTr("Archive this job?")
         message: qsTr("The job and its measurements are kept, but its setup can no longer be changed or used for new measurements. Cancel measurements still in preparation first.")
         confirmText: qsTr("Archive")
-        onAccepted: {
-            if (workspace.remoteHost)
-                workspace.remoteCommand("archiveDraft", {jobId: workspace.selectedJobId});
-            else
-                workspace.measurementWorkspace.archiveDraft(workspace.selectedJobId);
-        }
+        onAccepted: workspace.runCommand("archiveDraft", {jobId: workspace.selectedJobId})
     }
 }
