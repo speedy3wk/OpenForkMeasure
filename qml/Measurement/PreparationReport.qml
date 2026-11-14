@@ -35,7 +35,7 @@ Sheet {
         exportResult = result.reportId ? result : null;
     }
 
-    function openFor(id, recordedSession, backend, clips) {
+    function openFor(id: string, recordedSession: var, backend: var, clips: var): void {
         sessionId = id;
         recorded = recordedSession === true;
         remoteBackend = backend || null;
@@ -54,7 +54,7 @@ Sheet {
     Connections {
         target: dialog.remoteBackend
         ignoreUnknownSignals: true
-        function onReportExportFinished(id, directory, error) {
+        function onReportExportFinished(id: string, directory: string, error: string): void {
             if (id !== dialog.remoteRequestId)
                 return;
             dialog.remoteRequestId = "";
@@ -67,7 +67,7 @@ Sheet {
         target: MeasurementWorkspace
         enabled: !dialog.remoteBackend
         ignoreUnknownSignals: true
-        function onEventAudioExportFinished(id, result) {
+        function onEventAudioExportFinished(id: string, result: var): void {
             if (id !== dialog.audioExportRequestId)
                 return;
             dialog.audioExportRequestId = "";

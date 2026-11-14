@@ -82,7 +82,7 @@ Design.Frame {
                 const max = values.length ? Math.max(min + 20, Math.ceil((Math.max.apply(null, values) + 3) / 10) * 10) : 110;
                 const step = max - min > 60 ? 20 : 10;
                 function x(seconds: real): real { return left + (seconds - chart.fromSeconds) / Math.max(1, chart.toSeconds - chart.fromSeconds) * (right - left); }
-                function y(db) { return bottom - (db - min) / (max - min) * (bottom - top); }
+                function y(db: real): real { return bottom - (db - min) / (max - min) * (bottom - top); }
                 ctx.font = "10px sans-serif";
                 ctx.fillStyle = Design.Theme.secondary;
                 for (let db = Math.ceil(min / step) * step; db <= max; db += step) {

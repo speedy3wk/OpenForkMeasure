@@ -69,7 +69,7 @@ ColumnLayout {
         return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value) &&
             Number.isFinite(Number(value));
     }
-    function extraInputsValid(revision) {
+    function extraInputsValid(revision: var): bool {
         for (let i = 0; i < additionalRules.count; ++i) {
             const entry = additionalRules.get(i);
             if (!finiteNumber(entry.thresholdText))
@@ -77,7 +77,7 @@ ColumnLayout {
         }
         return true;
     }
-    function metricFor(id) {
+    function metricFor(id: string): var {
         return metrics.find(function(metric) { return metric.id === id; }) || null;
     }
     function addRule() {

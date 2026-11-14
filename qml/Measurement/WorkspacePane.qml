@@ -42,7 +42,7 @@ Design.Pane {
     readonly property var remoteBackend: remoteSessionId ? remoteHostContext : remoteContext ? selectedRemoteHost :
         RemoteClient.selectedHost
     readonly property var remoteSnapshot: remoteBackend ? remoteBackend.workspaceSnapshot : ({})
-    readonly property var remoteSelectedSession: (remoteSnapshot.sessions || []).find(function(session) {
+    readonly property var remoteSelectedSession: (remoteSnapshot.sessions || []).find(function(session: var): bool {
         return session.id === workspace.currentRemoteSessionId;
     }) || null
     readonly property var remoteSidebarEntries: {
@@ -60,13 +60,13 @@ Design.Pane {
     readonly property var overviewRemoteEntries: {
         if (!remoteContext)
             return compactNavigation ? remoteSidebarEntries : [];
-        return (remoteSnapshot.sessions || []).filter(function(session) {
+        return (remoteSnapshot.sessions || []).filter(function(session: var): bool {
             return remoteSessionId ? session.id === remoteSessionId : session.jobId === selectedRemoteJobId;
-        }).map(function(session) { return {host: remoteBackend, session: session}; });
+        }).map(function(session: var): var { return {host: remoteBackend, session: session}; });
     }
     readonly property string visibleError: remoteSessionId ? "" : verificationErrors[selectedSessionId] || (
-        Object.keys(verificationErrors).some(function(id) { return verificationErrors[id] === MeasurementWorkspace.lastError; }) ? "" : MeasurementWorkspace.lastError)
-    readonly property var selectedJob: MeasurementWorkspace.jobs.find(function(job) { return job.id === selectedJobId; }) || null
+        Object.keys(verificationErrors).some(function(id: string): bool { return verificationErrors[id] === MeasurementWorkspace.lastError; }) ? "" : MeasurementWorkspace.lastError)
+    readonly property var selectedJob: MeasurementWorkspace.jobs.find(function(job: var): bool { return job.id === selectedJobId; }) || null
     readonly property var selectedSession: MeasurementWorkspace.sessions.find(function(session) { return session.id === selectedSessionId; }) || null
     readonly property var contextJobs: remoteContext ? remoteSnapshot.jobs || [] : MeasurementWorkspace.jobs
     readonly property string contextJobId: remoteContext ? selectedRemoteJobId : selectedJobId

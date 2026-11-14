@@ -15,17 +15,17 @@ RowLayout {
     readonly property bool hasValue: text.length > 0
     spacing: 6
 
-    function showMonth(value) {
+    function showMonth(value: var): void {
         displayedMonth = new Date(value.getFullYear(), value.getMonth(), 1);
     }
 
-    function calendarDate(index) {
+    function calendarDate(index: int): var {
         const first = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth(), 1);
         const offset = (first.getDay() + 6) % 7;
         return new Date(displayedMonth.getFullYear(), displayedMonth.getMonth(), index - offset + 1);
     }
 
-    function syncFromText() {
+    function syncFromText(): void {
         const parsed = text ? new Date(text) : new Date();
         if (Number.isNaN(parsed.getTime()))
             return;
@@ -39,7 +39,7 @@ RowLayout {
         synchronizing = false;
     }
 
-    function commit() {
+    function commit(): void {
         if (synchronizing)
             return;
         const value = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate(),

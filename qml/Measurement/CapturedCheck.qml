@@ -188,7 +188,7 @@ InlineEditor {
             inspectionError = measurementWorkspace.lastError || qsTr("Calibration adjustment failed.");
             return;
         }
-        const nextPoint = session.points.find(function(p) { return p.id === editor.point.id; });
+        const nextPoint = session.points.find(function(p: var): bool { return p.id === editor.point.id; });
         if (!nextPoint) {
             inspectionError = qsTr("The measurement point is unavailable. Refresh this preparation.");
             return;
@@ -236,10 +236,10 @@ InlineEditor {
             close();
             return;
         }
-        const session = measurementWorkspace.sessions.find(function(s) {
-            return s.points.some(function(p) { return p.id === editor.point.id; });
+        const session = measurementWorkspace.sessions.find(function(s: var): bool {
+            return s.points.some(function(p: var): bool { return p.id === editor.point.id; });
         });
-        const updatedPoint = session ? session.points.find(function(p) { return p.id === editor.point.id; }) : null;
+        const updatedPoint = session ? session.points.find(function(p: var): bool { return p.id === editor.point.id; }) : null;
         if (!updatedPoint || !updatedPoint.checks.length) {
             inspectionError = qsTr("The documented calibration check is unavailable. Refresh this preparation.");
             return;
@@ -257,7 +257,7 @@ InlineEditor {
     }
     Connections {
         target: editor.remoteHost
-        function onWorkspaceCommandFinished(id, response) {
+        function onWorkspaceCommandFinished(id: string, response: var): void {
             if (id !== editor.remoteCommandId)
                 return;
             editor.remoteCommandId = "";

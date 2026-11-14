@@ -136,11 +136,11 @@ Item {
                 }
                 currentIndex: selectedIndex()
                 function selectedIndex(): int {
-                    return Math.max(0, model.findIndex(function(entry) {
+                    return Math.max(0, model.findIndex(function(entry: var): bool {
                         return entry.id === sidebar.analysisCharts.currentPresetId;
                     }));
                 }
-                onActivated: function(index) {
+                onActivated: function(index: int): void {
                     const id = model[index].id;
                     if (id)
                         sidebar.analysisCharts.applyPreset(id);
@@ -229,7 +229,7 @@ Item {
 
             initialItem: sourceLayoutComponent
 
-            function openGroup(group) {
+            function openGroup(group: var): void {
                 sideList.push(sourceLayoutComponent, { group: group });
             }
         }
