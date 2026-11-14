@@ -54,10 +54,10 @@ Item {
                 Accessible.name: qsTr("Spectrogram history")
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("History duration; longer windows average spectral power within time bins")
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return qsTr("%1 s history").arg(value)
                 }
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
             }
@@ -74,11 +74,11 @@ Item {
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("x from")
 
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "Hz"
                 }
 
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
             }
@@ -95,11 +95,11 @@ Item {
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("x to")
 
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "Hz"
                 }
 
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
             }
@@ -155,10 +155,10 @@ Item {
                 Accessible.name: qsTr("View range from")
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Visible range starts this many seconds ago")
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return qsTr("%1 s from").arg(value)
                 }
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
             }
@@ -175,10 +175,10 @@ Item {
                 Accessible.name: qsTr("View range to")
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Visible range ends this many seconds ago")
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return qsTr("%1 s to").arg(value)
                 }
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
             }
@@ -203,10 +203,10 @@ Item {
                 Accessible.name: qsTr("Spectrogram floor")
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Levels at or below this threshold are transparent")
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return qsTr("%1 dB floor").arg(value)
                 }
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
             }
@@ -222,11 +222,11 @@ Item {
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("min dB point")
 
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "dB"
                 }
 
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
                 Rectangle {
@@ -249,11 +249,11 @@ Item {
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("mid dB point")
 
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "dB"
                 }
 
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
 
@@ -277,11 +277,11 @@ Item {
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("max dB point")
 
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "dB"
                 }
 
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
 

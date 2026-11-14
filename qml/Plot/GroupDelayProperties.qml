@@ -55,11 +55,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("x from")
 
-                    textFromValue: function(value: int, locale: Locale): string {
+                    textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "Hz"
                     }
 
-                    valueFromText: function(text: string, locale: Locale): int {
+                    valueFromText: function(text: string, locale: var): int {
                         return parseInt(text)
                     }
                 }
@@ -76,11 +76,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("x to")
 
-                    textFromValue: function(value: int, locale: Locale): string {
+                    textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "Hz"
                     }
 
-                    valueFromText: function(text: string, locale: Locale): int {
+                    valueFromText: function(text: string, locale: var): int {
                         return parseInt(text)
                     }
                 }

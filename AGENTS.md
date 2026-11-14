@@ -25,7 +25,8 @@ full CTest suite.
   change: concrete property types instead of `var`, typed function
   parameters/returns, `required property` for delegates, id-qualified lookups.
   Reference: `qml/Plot/SpectrogramProperties.qml`. Do not add new
-  `qmllint --compiler info` findings to a touched file.
+  `qmllint --compiler info` findings to a touched file. Use `locale: var` for
+  SpinBox callbacks: Qt's locale value type is anonymous.
 - **QML structure.** One static QML module per `qml/` subdirectory. Register
   C++ types with `QML_ELEMENT`/`QML_NAMED_ELEMENT` and list the header in the
   `OpenForkMeasureCore` QML module; services are typed singletons in

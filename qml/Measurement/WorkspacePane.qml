@@ -28,6 +28,7 @@ Design.Pane {
     property var observedIds: []
     property var verificationAttempts: ({})
     property var verificationErrors: ({})
+    property string contextWarning: ""
     property var remoteHostContext: null
     property string remoteSessionId: ""
     property var selectedRemoteHost: null
@@ -97,8 +98,8 @@ Design.Pane {
             return false;
         if (selectedSession.state !== "recording-requested")
             return true;
-        const data = workspaceProxy.recordingFor(selectedSessionId);
-        return workspaceProxy.workerState === "ready" && !!data && data.fresh === true &&
+        const data = localProxy.recordingFor(selectedSessionId);
+        return localProxy.workerState === "ready" && !!data && data.fresh === true &&
             (data.state === "stopped" || data.state === "incomplete" || data.state === "failed");
     }
     signal newWindowRequested(string jobId, string sessionId)
@@ -204,32 +205,34 @@ Design.Pane {
             remoteInitialPagePending = false;
         }
     }
-    function updateSubscriptions() {
-        const ids = remoteSessionId ? [] : MeasurementWorkspace.sessions.filter(function(s) { return s.state === "recording-requested"; }).map(function(s) { return s.id; });
-        for (const id of observedIds)
+    function updateSubscriptions(): void {
+        const ids = workspace.remoteSessionId ? [] : MeasurementWorkspace.sessions.filter(function(s: var): bool {
+            return s.state === "recording-requested";
+        }).map(function(s: var): string { return s.id; });
+        for (const id of workspace.observedIds)
             if (ids.indexOf(id) < 0)
-                workspaceProxy.releaseRecording(id, observerId);
+                localProxy.releaseRecording(id, workspace.observerId);
         for (const id of ids)
-            if (observedIds.indexOf(id) < 0)
-                workspaceProxy.observeRecording(id, observerId);
-        observedIds = ids;
+            if (workspace.observedIds.indexOf(id) < 0)
+                localProxy.observeRecording(id, workspace.observerId);
+        workspace.observedIds = ids;
     }
-    function verifyCompleted() {
-        if (remoteSessionId || workspaceProxy.workerState !== "ready")
+    function verifyCompleted(): void {
+        if (workspace.remoteSessionId || localProxy.workerState !== "ready")
             return;
         for (const session of MeasurementWorkspace.sessions) {
             if (session.state !== "recording-requested")
                 continue;
-            const recording = workspaceProxy.recordingFor(session.id);
+            const recording = localProxy.recordingFor(session.id);
             if (!recording || recording.fresh !== true || (recording.state !== "stopped" && recording.state !== "incomplete") || !recording.directory)
                 continue;
-            if (verificationAttempts[session.id] === recording.directory)
+            if (workspace.verificationAttempts[session.id] === recording.directory)
                 continue;
-            const attempts = Object.assign({}, verificationAttempts);
+            const attempts = Object.assign({}, workspace.verificationAttempts);
             attempts[session.id] = recording.directory;
-            verificationAttempts = attempts;
+            workspace.verificationAttempts = attempts;
             const imported = MeasurementWorkspace.importRecordedSession(session.id, recording.directory);
-            const errors = Object.assign({}, verificationErrors);
+            const errors = Object.assign({}, workspace.verificationErrors);
             if (imported) {
                 delete errors[session.id];
                 if (workspace.selectedSessionId === session.id && workspace.page === "live")
@@ -237,7 +240,7 @@ Design.Pane {
             } else {
                 errors[session.id] = MeasurementWorkspace.lastError;
             }
-            verificationErrors = errors;
+            workspace.verificationErrors = errors;
         }
     }
     function retryVerification(id) {
@@ -301,14 +304,14 @@ Design.Pane {
                 preparation.prepareNew();
         });
     }
-    function shortState(session) {
+    function shortState(session: var): string {
         if (session.state === "preparing")
             return qsTr("Preparing");
         if (session.state === "recorded")
             return qsTr("Recorded");
         if (session.state === "cancelled")
             return qsTr("Cancelled");
-        const recording = remoteSessionId || remoteContext ? null : workspaceProxy.recordingFor(session.id);
+        const recording = localProxy.recordingFor(session.id);
         if (!recording)
             return qsTr("Starting");
         switch (recording.state) {
@@ -365,7 +368,7 @@ Design.Pane {
     }
     Component.onDestruction: {
         for (const id of observedIds)
-            workspaceProxy.releaseRecording(id, observerId);
+            localProxy.releaseRecording(id, observerId);
     }
     Connections {
         target: MeasurementWorkspace
@@ -382,8 +385,17 @@ Design.Pane {
         }
     }
     Connections {
-        target: workspaceProxy
+        target: localProxy
         function onRecordingsChanged() { Qt.callLater(workspace.verifyCompleted); }
+        function onWorkerStateChanged() { Qt.callLater(workspace.verifyCompleted); }
+    }
+    Connections {
+        target: workspaceProxy
+        function onCommandFinished(requestId: string, operation: string, state: string,
+                                   error: string, result: var): void {
+            if (state === "unknown" && error)
+                workspace.contextWarning = error;
+        }
     }
 
     SplitView {
@@ -733,6 +745,26 @@ Design.Pane {
                 currentValue: workspace.page
                 onActivated: function(value) { workspace.page = value; }
             }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.bottomMargin: 6
+                visible: workspace.contextWarning.length > 0
+                Design.Label {
+                    objectName: "measurementContextWarning"
+                    Layout.fillWidth: true
+                    text: workspace.contextWarning
+                    color: Design.Theme.danger
+                    wrapMode: Text.WordWrap
+                    Accessible.role: Accessible.AlertMessage
+                }
+                Design.Button {
+                    objectName: "dismissMeasurementContextWarning"
+                    text: qsTr("Dismiss")
+                    onClicked: workspace.contextWarning = ""
+                }
+            }
             Design.Label {
                 Layout.fillWidth: true
                 Layout.leftMargin: 20
@@ -887,20 +919,20 @@ Design.Pane {
                                         visible: Object.keys(point).length > 0
                                         pointName: ""
                                         point: {
-                                            const data = workspaceProxy.recordingFor(card.modelData.id);
+                                            const data = localProxy.recordingFor(card.modelData.id);
                                             const points = data ? data.points || [] : card.modelData.recordingEvidence.points || [];
                                             return points[0] || {};
                                         }
                                         profileRules: {
-                                            const data = workspaceProxy.recordingFor(card.modelData.id);
+                                            const data = localProxy.recordingFor(card.modelData.id);
                                             const result = card.modelData.state === "recorded" ? card.modelData.profileAssessment :
                                                 data && data.points ? MeasurementWorkspace.assessRecording(card.modelData.id, data.points, current) : {};
                                             const assessmentPoint = (result.points || []).find(function(p: var): bool { return p.id === point.id; });
                                             return assessmentPoint ? assessmentPoint.rules || [] : [];
                                         }
                                         current: {
-                                            const data = workspaceProxy.recordingFor(card.modelData.id);
-                                            return card.modelData.state === "recorded" || workspace.recordingFresh(data) && data.state === "recording" && workspaceProxy.workerState === "ready";
+                                            const data = localProxy.recordingFor(card.modelData.id);
+                                            return card.modelData.state === "recorded" || workspace.recordingFresh(data) && data.state === "recording" && localProxy.workerState === "ready";
                                         }
                                     }
                                 }
@@ -1149,6 +1181,7 @@ Design.Pane {
                         value: workspace.remoteContext ? workspace.selectedRemoteJobId : workspace.selectedJobId
                     }
                     selectedSessionId: workspace.remoteContext ? workspace.currentRemoteSessionId : workspace.selectedSessionId
+                    onContextWarning: function(warning: string): void { workspace.contextWarning = warning; }
                     onSelectedJobIdChanged: {
                         if (workspace.remoteContext)
                             workspace.selectedRemoteJobId = selectedJobId;
@@ -1214,6 +1247,12 @@ Design.Pane {
         }
     }
     PreparationReport { id: eventReport; objectName: "eventAudioReportDialog"; backend: workspaceProxy }
+    // Local recordings remain observed even while this window displays a remote host.
+    WorkspaceProxy {
+        id: localProxy
+        localWorkspace: MeasurementWorkspace
+        localWorker: MeasurementWorker
+    }
     // The context backend: the local workspace and worker, or the remote host
     // this pane is showing. Every child pane talks to this and nothing else.
     WorkspaceProxy {
@@ -1222,15 +1261,15 @@ Design.Pane {
         localWorker: MeasurementWorker
         remoteHost: workspace.contextHost
     }
-    function sessionState(session) {
-        const recording = workspaceProxy.recordingFor(session.id);
+    function sessionState(session: var): string {
+        const recording = localProxy.recordingFor(session.id);
         if (session.state === "recorded")
             return qsTr("Archive verified");
         if (session.state === "preparing")
             return qsTr("Preparation · not recording");
         if (session.state === "cancelled")
             return qsTr("Cancelled");
-        if (workspaceProxy.workerState !== "ready")
+        if (localProxy.workerState !== "ready")
             return qsTr("Recording state unknown");
         if (!recording)
             return qsTr("Awaiting capture confirmation");

@@ -10,6 +10,7 @@
 #include <QQuickStyle>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -17,6 +18,7 @@
 #include <QFile>
 #include <QFontMetricsF>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
@@ -35,6 +37,7 @@
 #include "common/wavfile.h"
 #include "measurement/eventaudioplayer.h"
 #include "measurement/workspace.h"
+#include "measurement/workspaceproxy.h"
 #include "measurement/report/preparationreport.h"
 #include "measurement/storage/eventaudioarchive.h"
 #include "measurement/storage/timeseriesarchive.h"
@@ -43,11 +46,14 @@
 #include "measurement/worker/workerserver.h"
 #include "audio/stream.h"
 #include "common/appearance.h"
+#include "common/notifier.h"
 #include "common/qmlservices.h"
 #include "common/settings.h"
 #include "common/shortcutregistry.h"
 #include "remote/items/measurementitem.h"
+#include "remote/remoteclient.h"
 #include "source/group.h"
+#include "source/measurement.h"
 #include "sourcelist.h"
 #include "testqmlservices.h"
 
@@ -2196,6 +2202,36 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void floatingPointControlsHonorLocale()
+    {
+        QTest::failOnWarning(QRegularExpression("should be coerced to void"));
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QQmlComponent component(&engine, "OpenForkMeasure.Elements", "FloatSpinBox");
+        std::unique_ptr<QObject> editor(component.createWithInitialProperties(
+            {{"from", -90.0}, {"to", 90.0}, {"value", 6.5}, {"decimals", 1}}));
+        QVERIFY2(editor, qPrintable(component.errorString()));
+        QObject *spinBox = nullptr;
+        for (auto *child : editor->findChildren<QObject *>()) {
+            if (child->inherits("QQuickSpinBox")) {
+                spinBox = child;
+                break;
+            }
+        }
+        QVERIFY(spinBox);
+        for (const QLocale &locale : {QLocale("de_DE"), QLocale("en_US")}) {
+            QVERIFY(spinBox->setProperty("locale", QVariant::fromValue(locale)));
+            QCOMPARE(spinBox->property("displayText").toString(), locale.toString(6.5, 'f', 1));
+            QJSValue parse = spinBox->property("valueFromText").value<QJSValue>();
+            QVERIFY(parse.isCallable());
+            const auto result = parse.call({QJSValue(locale.toString(-12.5, 'f', 1)),
+                                            engine.toScriptValue(locale)});
+            QVERIFY2(!result.isError(), qPrintable(result.toString()));
+            QCOMPARE(result.toInt(), -125);
+        }
+    }
+
     void displayingGainDoesNotRoundAcousticAdjustment()
     {
         QTemporaryDir directory;
@@ -2259,6 +2295,463 @@ private slots:
         QTRY_COMPARE(picker->property("color").value<QColor>(), QColor("#456789"));
     }
 
+    void measurementErrorNotificationUsesBoolean()
+    {
+        provideTestQmlServices();
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<Measurement>(nullptr, false);
+        qmlservices::provide(&sources);
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine, "OpenForkMeasure.Source", "Measurement");
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> item(component.createWithInitialProperties({
+            {"dataModel", QVariantMap{{"data", QVariant::fromValue(source.get())}}}}));
+        QVERIFY2(item, qPrintable(component.errorString()));
+
+        QSignalSpy errors(Notifier::getInstance(), &Notifier::errorReported);
+        emit source->errorChanged(false);
+        QCOMPARE(errors.size(), 0);
+        emit source->errorChanged(true);
+        QCOMPARE(errors.size(), 1);
+        QVERIFY(errors.first().first().toString().contains("Device is not supported or busy"));
+        QVERIFY(warnings.isEmpty());
+    }
+
+    void locationCheckUsesLiveLevelsAndAppliesCorrection()
+    {
+        using namespace soundlevel;
+        QTemporaryDir directory;
+        Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        ObservationSources sources;
+        sources.item->setLiveMeasurement({{"available", true}, {"slowADb", 70.0}, {"slowCDb", 72.0}});
+        const auto sourceId = sources.item->uuid().toString(QUuid::WithoutBraces);
+        const QVariantMap sourceSnapshot{{"gain", 0}, {"dataChanel", 1}, {"deviceName", "Fixture"}};
+        QVERIFY(workspace.createJob("Location", "custom"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "FOH", sourceId,
+            {{"microphone", "Mic"}, {"interface", "Input"}, {"calibrator", "Calibrator"},
+             {"sourceSnapshot", sourceSnapshot}}));
+        QVERIFY(workspace.prepareSession(jobId, "Comparison", "Operator"));
+        const auto sessionId = workspace.sessions().first().toMap().value("id").toString();
+        const auto connectionName = "location-ui-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        {
+            auto connection = QSqlDatabase::addDatabase("QSQLITE", connectionName);
+            connection.setDatabaseName(directory.filePath("workspace.sqlite"));
+            QVERIFY(connection.open());
+            QSqlQuery query(connection);
+            query.prepare("UPDATE sessions SET created_utc=? WHERE id=?");
+            query.addBindValue(QDateTime::currentDateTimeUtc().addSecs(-90).toString(Qt::ISODateWithMs));
+            query.addBindValue(sessionId);
+            QVERIFY(query.exec());
+            query.finish();
+            connection.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+        QVERIFY(workspace.reload());
+        const auto point = workspace.sessions().first().toMap().value("points").toList().first().toMap();
+        const auto pointId = point.value("id").toString();
+        auto source = QJsonObject::fromVariantMap(sourceSnapshot);
+        const auto originalSource = source;
+        workspace.setRecordingSourceResolver([&](const QString &, const QJsonObject &expected,
+                                                  QJsonObject &binding, QString &error) {
+            if (expected != source) {
+                error = "source changed";
+                return false;
+            }
+            binding = {{"device", "fixture"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 8000}};
+            return true;
+        });
+        workspace.setLocationAdjuster([&](const QString &, const QJsonObject &expected,
+                                           const QJsonObject &location, QJsonObject &updated, QString &error) {
+            if (expected != source) {
+                error = "source changed";
+                return false;
+            }
+            source["locationCorrection"] = location;
+            updated = source;
+            return true;
+        });
+        const QVariantMap signal{{"kind", "external-pink-noise"}, {"unchangedConfirmed", true}};
+        const auto writeCapture = [&](const QVariantMap &request, bool isTarget) {
+            const auto captureId = request.value("sessionId").toString();
+            const auto root = directory.filePath("worker/recordings/" + captureId);
+            const auto specification = QJsonObject::fromVariantMap(request.value("points").toList().first().toMap());
+            constexpr int rate = 8000;
+            TimeSeriesArchive archive(QDir(root).filePath(pointId),
+                {QUuid(sessionId), QUuid(pointId), rate, specification.value("pascalsPerFullScale").toDouble()});
+            QVERIFY(archive.open());
+            const SourceArchiveStart start{QUuid(specification.value("sourceId").toString()),
+                specification.value("sourceSnapshot").toObject(), 2, 1, std::nullopt};
+            QVERIFY(archive.recordSourceStart(start));
+            const auto began = QDateTime::currentDateTimeUtc().addSecs(isTarget ? -30 : -60);
+            QVector<EnergyInterval> intervals;
+            for (int second = 0; second < 15; ++second) {
+                EnergyInterval interval;
+                interval.firstSample = quint64(second * rate);
+                interval.sampleCount = rate;
+                interval.sumSquaredFullScale = 0.001 * rate;
+                interval.peakFullScale = std::sqrt(0.001);
+                interval.utcStartMs = began.addSecs(second).toMSecsSinceEpoch();
+                interval.monotonicStartNs = qint64(second) * 1000000000;
+                const auto aMean = 0.00001 * (isTarget ? std::pow(10.0, 3.5 / 10) : 1.0);
+                const auto cMean = 0.00002 * (isTarget ? std::pow(10.0, -2.0 / 10) : 1.0);
+                interval.a = {true, aMean * rate, std::sqrt(aMean), 0, 0, 0, 0};
+                interval.c = {true, cMean * rate, std::sqrt(cMean), 0, 0, 0, 0};
+                intervals.append(interval);
+            }
+            QVERIFY(archive.append(intervals));
+            const SourceArchiveClosure closure{start.sourceId, start.sourceSnapshot, 2, 1,
+                SourceArchiveClosure::Reason::Stopped, quint64(15 * rate), 0, 0, false};
+            QVERIFY(archive.finalize(closure));
+            QFile file(QDir(root).filePath("session.json"));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            const QJsonObject manifest{{"schema", 1}, {"kind", "unvalidated-recording"},
+                {"sessionId", captureId}, {"request", QJsonObject::fromVariantMap(request)},
+                {"state", "stopped"}, {"startedUtc", began.toString(Qt::ISODateWithMs)},
+                {"updatedUtc", began.addSecs(15).toString(Qt::ISODateWithMs)}};
+            QVERIFY(file.write(QJsonDocument(manifest).toJson()) > 0);
+        };
+        const auto baseline = workspace.prepareLocationCheck(pointId, "measurement", "FOH", 15, signal);
+        QVERIFY2(!baseline.isEmpty(), qPrintable(workspace.lastError()));
+        writeCapture(baseline, false);
+        const auto target = workspace.prepareLocationCheck(pointId, "target", "Audience", 15, signal,
+                                                            baseline.value("sessionId").toString());
+        QVERIFY2(!target.isEmpty(), qPrintable(workspace.lastError()));
+        writeCapture(target, true);
+        const auto baselineResult = workspace.inspectLocationCheck(pointId, baseline.value("sessionId").toString());
+        QVERIFY2(!baselineResult.isEmpty(), qPrintable(workspace.lastError()));
+        const auto targetResult = workspace.inspectLocationCheck(pointId, target.value("sessionId").toString());
+        QVERIFY2(!targetResult.isEmpty(), qPrintable(workspace.lastError()));
+
+        provideTestQmlServices();
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&sources.list);
+        provideTestAppearance(false);
+        WorkspaceProxy proxy;
+        proxy.setLocalWorkspace(&workspace);
+        QSignalSpy finished(&proxy, &WorkspaceProxy::commandFinished);
+        QVERIFY(!proxy.inspectLocationCheck(pointId, baseline.value("sessionId").toString()).isEmpty());
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(2).toString(), QString("completed"));
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "LocationCheck");
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> editor(component.createWithInitialProperties({{"backend", QVariant::fromValue(&proxy)}}));
+        QVERIFY2(editor, qPrintable(component.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(editor.get(), "openFor", Q_ARG(QVariant, QVariant(point))));
+        QVERIFY(editor->property("expanded").toBool());
+        QVERIFY(QMetaObject::invokeMethod(editor.get(), "refreshLevel"));
+        const auto live = editor->property("liveLevel").toMap();
+        QCOMPARE(live.value("aDb").toDouble(), 70.0);
+        QCOMPARE(live.value("cDb").toDouble(), 72.0);
+        auto *background = editor->findChild<QObject *>("locationMeasureBackground");
+        QVERIFY(background);
+        QVERIFY(QMetaObject::invokeMethod(background, "clicked"));
+        sources.item->setLiveMeasurement({{"available", true}, {"slowADb", 82.0}, {"slowCDb", 85.0}});
+        QVERIFY(QMetaObject::invokeMethod(editor.get(), "refreshLevel"));
+        QCOMPARE(editor->property("signalAboveBackground").toDouble(), 13.0);
+
+        QVERIFY(editor->setProperty("measurementCapture", baselineResult));
+        auto invalidTarget = targetResult;
+        invalidTarget["captureId"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QVERIFY(editor->setProperty("target", invalidTarget));
+        QVERIFY(editor->findChild<QObject *>("microphoneReturnedToMonitoringLocation")->setProperty("checked", true));
+        auto *apply = editor->findChild<QObject *>("applyMeasuredLocation");
+        QVERIFY(apply);
+        QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+        QVERIFY(editor->property("expanded").toBool());
+        QVERIFY(!editor->property("error").toString().isEmpty());
+        QCOMPARE(source, originalSource);
+        QVERIFY(editor->setProperty("target", targetResult));
+        QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+        QVERIFY(!editor->property("expanded").toBool());
+        const auto correction = source.value("locationCorrection").toObject();
+        QVERIFY(std::abs(correction.value("correctionADb").toDouble() - 3.5) < 1e-10);
+        QVERIFY(std::abs(correction.value("correctionCDb").toDouble() + 2.0) < 1e-10);
+        QCOMPARE(source.value("gain"), originalSource.value("gain"));
+        QVERIFY(warnings.isEmpty());
+    }
+
+    void proxyObservationsAndWorkerErrors()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        soundlevel::WorkerClient first(directory.filePath("first"), {}, {});
+        soundlevel::WorkerClient second(directory.filePath("second"), {}, {});
+        remote::Client remote(nullptr);
+        remote.setDiscoveryEnabled(false);
+        soundlevel::WorkspaceProxy proxy;
+        proxy.setLocalWorkspace(&workspace);
+        proxy.setLocalWorker(&first);
+        const auto localId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto remoteId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+
+        proxy.observeRecording(localId, "dialog");
+        QCOMPARE(first.recordingFor(localId).value("observerCount").toInt(), 1);
+        proxy.setRemoteHost(&remote);
+        QCOMPARE(first.recordingFor(localId).value("observerCount").toInt(), 0);
+        proxy.observeRecording(remoteId, "dialog");
+        QVERIFY(!first.recordings().contains(remoteId));
+        proxy.setRemoteHost(nullptr);
+        proxy.observeRecording(localId, "dialog");
+        QCOMPARE(first.recordingFor(localId).value("observerCount").toInt(), 1);
+        proxy.setLocalWorker(&second);
+        QCOMPARE(first.recordingFor(localId).value("observerCount").toInt(), 0);
+        proxy.observeRecording(localId, "dialog");
+        QCOMPARE(second.recordingFor(localId).value("observerCount").toInt(), 1);
+        proxy.releaseRecording(localId, "dialog");
+        QCOMPARE(second.recordingFor(localId).value("observerCount").toInt(), 0);
+        {
+            soundlevel::WorkspaceProxy window;
+            window.setLocalWorker(&second);
+            window.observeRecording(localId, "window");
+            QCOMPARE(second.recordingFor(localId).value("observerCount").toInt(), 1);
+        }
+        QCOMPARE(second.recordingFor(localId).value("observerCount").toInt(), 0);
+
+        QVERIFY(!proxy.stopRecording("invalid"));
+        QVERIFY(proxy.lastError().contains("valid recording session ID"));
+        QVERIFY(!second.lastError().isEmpty());
+        proxy.clearError();
+        QVERIFY(proxy.lastError().isEmpty());
+        QVERIFY(!second.lastError().isEmpty());
+        QVERIFY(!proxy.renameJob("missing", "Example"));
+        QVERIFY(!proxy.lastError().isEmpty());
+        QVERIFY(!proxy.lastError().contains("valid recording session ID"));
+
+        proxy.setLocalWorker(nullptr);
+        QCoreApplication::processEvents();
+        QSignalSpy finished(&proxy, &soundlevel::WorkspaceProxy::commandFinished);
+        const auto requestId = proxy.captureLocation("missing", "measurement", "FOH", 20, {}, {});
+        QCOMPARE(finished.size(), 0);
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(0).toString(), requestId);
+        QCOMPARE(finished.first().at(2).toString(), QString("failed"));
+        QVERIFY(finished.first().at(3).toString().contains("worker"));
+
+        finished.clear();
+        const auto payloadId = proxy.call("inspectLocation", {{"pointId", "missing"}, {"captureId", "invalid"}});
+        QCOMPARE(finished.size(), 0);
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(0).toString(), payloadId);
+        QCOMPARE(finished.first().at(2).toString(), QString("failed"));
+        QVERIFY(!finished.first().at(3).toString().isEmpty());
+
+        finished.clear();
+        const auto clipping = proxy.clippingEvents("missing", "missing");
+        QVERIFY(!clipping.value("error").toString().isEmpty());
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(2).toString(), QString("failed"));
+        QCOMPARE(finished.first().at(3).toString(), clipping.value("error").toString());
+
+        soundlevel::WorkspaceProxy unavailable;
+        QSignalSpy unavailableFinished(&unavailable, &soundlevel::WorkspaceProxy::commandFinished);
+        QVERIFY(unavailable.prepareRecording("missing", {}, true).isEmpty());
+        QTRY_COMPARE(unavailableFinished.size(), 1);
+        QCOMPARE(unavailableFinished.first().at(2).toString(), QString("failed"));
+        QVERIFY(!unavailableFinished.first().at(3).toString().isEmpty());
+        unavailable.clearError();
+        QVERIFY(unavailable.exportRecordedReportWithEventAudioAsync("missing", {}, "en", {}).isEmpty());
+        QVERIFY(unavailable.lastError().contains("workspace"));
+    }
+
+    void recordingObservationFollowsBackend()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        soundlevel::WorkerClient first(directory.filePath("first"), {}, {});
+        soundlevel::WorkerClient second(directory.filePath("second"), {}, {});
+        remote::Client remote(nullptr);
+        remote.setDiscoveryEnabled(false);
+        soundlevel::WorkspaceProxy proxy;
+        proxy.setLocalWorkspace(&workspace);
+        proxy.setLocalWorker(&first);
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import OpenForkMeasure
+            import OpenForkMeasure.Measurement as Measurement
+            ApplicationWindow {
+                property WorkspaceProxy testBackend
+                visible: true
+                width: 800
+                height: 600
+                Measurement.Recording { objectName: "recording"; backend: testBackend }
+            }
+        )", inlineUrl("RecordingObservation.qml"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> window(component.createWithInitialProperties(
+            {{"testBackend", QVariant::fromValue(&proxy)}}));
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto *dialog = window->findChild<QObject *>("recording");
+        QVERIFY(dialog);
+        const auto sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QVERIFY(dialog->setProperty("session", QVariantMap{{"id", sessionId}, {"state", "recording-requested"},
+            {"name", "Synthetic"}, {"profile", QVariantMap{{"name", "Custom"}, {"assessmentRules", QVariantList{}}}},
+            {"points", QVariantList{}}}));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_COMPARE(first.recordingFor(sessionId).value("observerCount").toInt(), 1);
+        proxy.setRemoteHost(&remote);
+        QTRY_COMPARE(first.recordingFor(sessionId).value("observerCount").toInt(), 0);
+        proxy.setRemoteHost(nullptr);
+        QTRY_COMPARE(first.recordingFor(sessionId).value("observerCount").toInt(), 1);
+        proxy.setLocalWorker(&second);
+        QTRY_COMPARE(first.recordingFor(sessionId).value("observerCount").toInt(), 0);
+        QTRY_COMPARE(second.recordingFor(sessionId).value("observerCount").toInt(), 1);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_COMPARE(second.recordingFor(sessionId).value("observerCount").toInt(), 0);
+        QVERIFY(warnings.isEmpty());
+    }
+
+    void guidedChecksWarnWhenHostChanges()
+    {
+        TestWorkerServer worker;
+        QVERIFY(worker.start());
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        worker.update(id, {{"state", "stopped"}});
+        QVERIFY(worker.client.observeRecording(id, "fixture"));
+        QTRY_COMPARE(worker.client.recordingFor(id).value("state").toString(), QString("stopped"));
+
+        remote::Client originalHost(nullptr);
+        originalHost.setDiscoveryEnabled(false);
+        soundlevel::WorkspaceProxy proxy;
+        proxy.setLocalWorker(&worker.client);
+        proxy.setRemoteHost(&originalHost);
+        bool incomingStoppedSeen = false;
+        bool incomingAppearedInactive = false;
+        QObject *calibration = nullptr;
+        QObject *location = nullptr;
+        connect(&proxy, &soundlevel::WorkspaceProxy::remoteHostChanged, &proxy, [&]() {
+            emit proxy.recordingsChanged();
+            incomingStoppedSeen = proxy.recordings().value(id).toMap().value("state") == "stopped";
+            if (incomingStoppedSeen && calibration && location)
+                incomingAppearedInactive = !calibration->property("captureActive").toBool() &&
+                    !location->property("activeCapture").toBool();
+        });
+
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import OpenForkMeasure
+            import OpenForkMeasure.Measurement as Measurement
+            ApplicationWindow {
+                id: window
+                required property WorkspaceProxy testBackend
+                Measurement.CapturedCheck { objectName: "calibration"; backend: window.testBackend }
+                Measurement.LocationCheck { objectName: "location"; backend: window.testBackend }
+            }
+        )", inlineUrl("GuidedCheckHostSwitch.qml"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> window(component.createWithInitialProperties(
+            {{"testBackend", QVariant::fromValue(&proxy)}}));
+        QVERIFY2(window, qPrintable(component.errorString()));
+        calibration = window->findChild<QObject *>("calibration");
+        location = window->findChild<QObject *>("location");
+        QVERIFY(calibration);
+        QVERIFY(location);
+        QSignalSpy calibrationWarnings(calibration, SIGNAL(contextWarning(QString)));
+        QSignalSpy locationWarnings(location, SIGNAL(contextWarning(QString)));
+        QVERIFY(calibrationWarnings.isValid());
+        QVERIFY(locationWarnings.isValid());
+        QVERIFY(calibration->setProperty("operationId", id));
+        QVERIFY(location->setProperty("operationId", id));
+        QVERIFY(calibration->property("captureActive").toBool());
+        QVERIFY(location->property("activeCapture").toBool());
+
+        proxy.setRemoteHost(nullptr);
+        QVERIFY(incomingStoppedSeen);
+        QVERIFY(incomingAppearedInactive);
+        QCOMPARE(calibrationWarnings.size(), 1);
+        QCOMPARE(locationWarnings.size(), 1);
+        QVERIFY(calibrationWarnings.first().first().toString().contains("original host"));
+        QVERIFY(locationWarnings.first().first().toString().contains("original host"));
+        QVERIFY(calibration->property("operationId").toString().isEmpty());
+        QVERIFY(location->property("operationId").toString().isEmpty());
+
+        proxy.setRemoteHost(&originalHost);
+        QVERIFY(calibration->setProperty("operationId", id));
+        QVERIFY(location->setProperty("operationId", id));
+        QVERIFY(calibration->setProperty("captureInspected", true));
+        QVERIFY(location->setProperty("inspected", true));
+        proxy.setRemoteHost(nullptr);
+        QCOMPARE(calibrationWarnings.size(), 1);
+        QCOMPARE(locationWarnings.size(), 1);
+        QVERIFY(warnings.isEmpty());
+    }
+
+    void workspaceDisplaysContextWarnings()
+    {
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import OpenForkMeasure.Measurement as Measurement
+            ApplicationWindow {
+                width: 900
+                height: 700
+                visible: true
+                Measurement.WorkspacePane { anchors.fill: parent }
+            }
+        )", inlineUrl("ContextWarnings.qml"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        auto *pane = root->findChild<QObject *>("measurementWorkspacePane");
+        auto *calibration = root->findChild<QObject *>("capturedCheckDialog");
+        auto *location = root->findChild<QObject *>("guidedLocationCorrection");
+        auto *preparation = root->findChild<QObject *>("preparationPane");
+        QVERIFY(pane);
+        QVERIFY(calibration);
+        QVERIFY(location);
+        QVERIFY(preparation);
+        auto *proxy = qvariant_cast<soundlevel::WorkspaceProxy *>(preparation->property("backend"));
+        QVERIFY(proxy);
+        auto *label = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "measurementContextWarning"));
+        auto *dismiss = findVisual(window->contentItem(), "dismissMeasurementContextWarning");
+        QVERIFY(label);
+        QVERIFY(dismiss);
+
+        for (auto *editor : {calibration, location}) {
+            const QString message = "Synthetic guided check warning";
+            QVERIFY(QMetaObject::invokeMethod(editor, "contextWarning", Q_ARG(QString, message)));
+            QCOMPARE(pane->property("contextWarning").toString(), message);
+            QTRY_VERIFY(label->isVisible());
+            QCOMPARE(label->property("text").toString(), message);
+            QVERIFY(QMetaObject::invokeMethod(dismiss, "clicked"));
+            QTRY_VERIFY(!label->isVisible());
+        }
+
+        const QString message = "Check the original host";
+        emit proxy->commandFinished("request", "stopRecording", "unknown", message, {});
+        QCOMPARE(pane->property("contextWarning").toString(), message);
+        QTRY_VERIFY(label->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(dismiss, "clicked"));
+        QTRY_VERIFY(!label->isVisible());
+        QVERIFY(warnings.isEmpty());
+    }
+
     void scrollingMeasurementHistory()
     {
         QTemporaryDir directory;
@@ -2299,6 +2792,12 @@ private slots:
         QVERIFY2(bottom <= flickable->property("contentHeight").toDouble(),
             qPrintable(QString("First recording action bottom %1 exceeds scrollable height %2")
                 .arg(bottom).arg(flickable->property("contentHeight").toDouble())));
+        QCOMPARE(worker.connectionState(), QString("disconnected"));
+        QVERIFY(action->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(action, "clicked"));
+        auto *setup = window->findChild<QObject *>("recordingDialog");
+        QVERIFY(setup);
+        QTRY_VERIFY(setup->property("visible").toBool());
     }
 
     void displayingRecordedLevels()
@@ -3161,6 +3660,10 @@ private slots:
         QTRY_VERIFY(!find("preparationReportDialog")->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("sessionRecording"), "clicked"));
         QTRY_VERIFY(find("recordingDialog")->property("visible").toBool());
+        auto *inputDescription = find("recordingInputDescription");
+        QVERIFY(inputDescription);
+        QVERIFY(inputDescription->property("text").toString().contains("Measurement Mic 2"));
+        QVERIFY(inputDescription->property("text").toString().contains("USB Audio"));
         QVERIFY(!find("startSessionRecording")->property("enabled").toBool());
         QCOMPARE(find("shortLeqWindow")->property("currentIndex").toInt(), 0);
         QVERIFY(find("recordingPressureScale")->setProperty("text", "2.0"));
@@ -3214,9 +3717,24 @@ private slots:
         QTest::qWait(50);
         QVERIFY(QMetaObject::invokeMethod(find("stopSessionRecording"), "clicked"));
         QVERIFY(QMetaObject::invokeMethod(find("dashboardStopConfirmation"), "accept"));
+        remote::Client selectedHost(nullptr);
+        selectedHost.setDiscoveryEnabled(false);
+        auto *workspacePane = find("measurementWorkspacePane");
+        QVERIFY(workspacePane);
+        const bool verifyWhileRemote = theme == "Light" && windowWidth == 760 && fontPixelSize == 0 && !audience;
+        if (verifyWhileRemote) {
+            QVERIFY(workspacePane->setProperty("selectedRemoteHost",
+                QVariant::fromValue(static_cast<QObject *>(&selectedHost))));
+            QVERIFY(workspacePane->setProperty("remotePreparationContext", true));
+            QTRY_VERIFY(workspacePane->property("remoteContext").toBool());
+        }
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("stopped"));
         QTRY_VERIFY(!find("dashboardStopConfirmation")->property("visible").toBool());
         QTRY_COMPARE(workspace.sessions().first().toMap().value("state").toString(), QString("recorded"));
+        if (verifyWhileRemote) {
+            QVERIFY(workspacePane->setProperty("remotePreparationContext", false));
+            QVERIFY(workspacePane->setProperty("selectedRemoteHost", QVariant::fromValue(static_cast<QObject *>(nullptr))));
+        }
         QTRY_VERIFY(!worker.recordingMayBeActive());
         const auto levels = worker.recording().value("points").toList().first().toMap();
         QVERIFY(levels.value("levelsValid").toBool());
@@ -3291,6 +3809,21 @@ private slots:
                  qPrintable(QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(comparison)).toJson())));
         QVERIFY(root->setProperty("page", "history"));
         QTRY_VERIFY(find("historyTimeRange") && find("historyTimeRange")->property("visible").toBool());
+        if (verifyWhileRemote) {
+            auto *dashboard = find("measurementDashboard");
+            QVERIFY(dashboard);
+            auto *backend = qvariant_cast<soundlevel::WorkspaceProxy *>(dashboard->property("backend"));
+            QVERIFY(backend);
+            const auto priorTimeline = dashboard->property("archiveTimeline").toList();
+            QVERIFY(dashboard->setProperty("timelineRequestId", "new-request"));
+            emit backend->recordingTimelineFinished("old-request", sessionId, sessionPointId,
+                {{"intervals", QVariantList{QVariantMap{{"startSeconds", 0}, {"endSeconds", 1}, {"leqADb", 11.0}}}}});
+            QCOMPARE(dashboard->property("archiveTimeline").toList(), priorTimeline);
+            const QVariantList currentTimeline{QVariantMap{{"startSeconds", 0}, {"endSeconds", 1}, {"leqADb", 87.0}}};
+            emit backend->recordingTimelineFinished("new-request", sessionId, sessionPointId,
+                {{"intervals", currentTimeline}});
+            QCOMPARE(dashboard->property("archiveTimeline").toList(), currentTimeline);
+        }
         auto *historyRange = find("historyTimeRange");
         QVERIFY(historyRange->setProperty("currentIndex", 2));
         QTRY_COMPARE(historyRange->property("currentText").toString(), QString("Whole recording"));
@@ -3306,6 +3839,19 @@ private slots:
                 QString("history-range-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
         QVERIFY(root->setProperty("page", "preparation"));
+        if (verifyWhileRemote) {
+            worker.disconnectFromWorker();
+            QCOMPARE(worker.connectionState(), QString("disconnected"));
+            auto *historyAction = find("sessionRecording");
+            QVERIFY(historyAction);
+            QVERIFY(historyAction->property("text").toString().contains("History"));
+            QVERIFY(historyAction->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(historyAction, "clicked"));
+            QTRY_COMPARE(root->property("page").toString(), QString("history"));
+            QVERIFY(root->setProperty("page", "preparation"));
+            worker.connectToWorker(false);
+            QTRY_COMPARE_WITH_TIMEOUT(worker.connectionState(), QString("ready"), 10000);
+        }
         if (audience) {
             QCOMPARE(comparison.value("status"), finalProfileAssessment.value("status"));
             QCOMPARE(comparison.value("points").toList().first().toMap().value("rules"),

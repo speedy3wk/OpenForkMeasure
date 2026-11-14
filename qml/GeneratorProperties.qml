@@ -74,11 +74,11 @@ Item {
                 to: 0
                 editable: true
                 onValueModified: control.currentGenerator.gain = value
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "dB"
                 }
 
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
 
@@ -136,11 +136,11 @@ Item {
                 editable: true
                 onValueModified: control.currentGenerator.startFrequency = value
 
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "Hz"
                 }
 
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
 
@@ -160,11 +160,11 @@ Item {
                 editable: true
                 onValueModified: control.currentGenerator.endFrequency = value
 
-                textFromValue: function(value: int, locale: Locale): string {
+                textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "Hz"
                 }
 
-                valueFromText: function(text: string, locale: Locale): int {
+                valueFromText: function(text: string, locale: var): int {
                     return parseInt(text)
                 }
 

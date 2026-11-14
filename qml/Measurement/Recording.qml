@@ -81,6 +81,14 @@ Sheet {
     }
     Connections {
         target: dialog.backend
+        function onRemoteHostChanged(): void {
+            dialog.observedSessionId = "";
+            Qt.callLater(dialog.syncObservation);
+        }
+        function onLocalWorkerChanged(): void {
+            dialog.observedSessionId = "";
+            Qt.callLater(dialog.syncObservation);
+        }
         function onCommandFinished(requestId: string, operation: string, state: string,
                                    error: string, result: var): void {
             if (requestId !== dialog.pendingRequestId)
@@ -310,10 +318,11 @@ Sheet {
 
             Design.SettingRow {
                 label: point.modelData.snapshot.name
+                valueObjectName: "recordingInputDescription"
                 value: [qsTr("Calibration %1").arg(dialog.checkStatus(point.modelData.preCheckStatus)),
-                    point.source.dataChanel === undefined ? "" : measurementWorkspace.inputChannelName(point.source),
+                    point.source.dataChanel === undefined ? "" : dialog.backend.inputChannelName(point.source),
                     typeof point.source.gain === "number" ? qsTr("Gain %1 dB").arg(point.source.gain.toFixed(1)) : ""]
-                    .filter(function(part) { return part.length > 0; }).join(" · ")
+                    .filter(function(part: string): bool { return part.length > 0; }).join(" · ")
             }
             RangeWarning {
                 Layout.bottomMargin: 6

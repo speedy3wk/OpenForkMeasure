@@ -18,6 +18,7 @@ Item {
     signal measurementSelected(string sessionId)
     signal liveRequested(string sessionId)
     signal historyRequested(string sessionId)
+    signal contextWarning(string warning)
     function prepareNew() {
         measurementName.text = pane.job ? qsTr("Measurement %1").arg(
             pane.measurementWorkspace.sessions.filter(function(s) { return s.jobId === pane.job.id; }).length + 1) : "";
@@ -34,9 +35,19 @@ Item {
         pendingAction = action;
         pendingRequestId = backend.call(action, args);
     }
-    onBackendChanged: pendingRequestId = ""
+    function resetContext(): void {
+        pane.pendingRequestId = "";
+        pane.pendingAction = "";
+        prepareDialog.close();
+        cancelDialog.close();
+        checkDialog.close();
+        gainConfirmation.close();
+        recordingDialog.close();
+    }
+    onBackendChanged: resetContext()
     Connections {
         target: pane.backend
+        function onRemoteHostChanged(): void { pane.resetContext(); }
         function onCommandFinished(requestId: string, operation: string, state: string,
                                    error: string, result: var): void {
             if (requestId !== pane.pendingRequestId)
@@ -276,7 +287,7 @@ Item {
                             highlighted: true
                             text: sessionFrame.preparing ? qsTr("Set Up Recording…") :
                                 sessionFrame.recorded ? qsTr("Open History") : qsTr("Open Live")
-                            enabled: pane.backend.workerState === "ready" && sessionFrame.modelData.state !== "cancelled"
+                            enabled: sessionFrame.modelData.state !== "cancelled"
                             onClicked: {
                                 if (sessionFrame.preparing)
                                     recordingDialog.openFor(sessionFrame.modelData);
@@ -558,6 +569,7 @@ Item {
             maximumHeight: Math.max(160, Math.min(680, calibrationSheet.parent.height - 32))
             onOpened: calibrationSheet.open()
             onClosed: calibrationSheet.close()
+            onContextWarning: function(warning: string): void { pane.contextWarning(warning); }
         }
     }
 
@@ -579,6 +591,7 @@ Item {
             maximumHeight: Math.max(160, Math.min(680, locationSheet.parent.height - 32))
             onOpened: locationSheet.open()
             onClosed: locationSheet.close()
+            onContextWarning: function(warning: string): void { pane.contextWarning(warning); }
         }
     }
 

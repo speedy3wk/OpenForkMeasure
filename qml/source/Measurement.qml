@@ -85,7 +85,7 @@ Source {
             if (!measurement.dataModelData.isColorValid()) {
                 measurement.dataModelData.color = Sources.nextColor();
             }
-            measurement.dataModelData.errorChanged.connect(function(error: string): void {
+            measurement.dataModelData.errorChanged.connect(function(error: bool): void {
                 if (error) {
                     Notifier.showError(qsTr("Can't start the %1.<br/>Device is not supported or busy.").arg(measurement.dataModelData.name));
                 }

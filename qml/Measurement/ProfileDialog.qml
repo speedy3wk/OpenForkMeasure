@@ -53,6 +53,7 @@ Sheet {
     ]
     Connections {
         target: dialog.backend
+        function onRemoteHostChanged(): void { dialog.resetContext(); }
         function onCommandFinished(requestId: string, operation: string, state: string,
                                    error: string, result: var): void {
             if (requestId !== dialog.pendingRequestId)
@@ -62,5 +63,9 @@ Sheet {
                 dialog.close();
         }
     }
-    onBackendChanged: { pendingRequestId = ""; close(); }
+    function resetContext(): void {
+        dialog.pendingRequestId = "";
+        dialog.close();
+    }
+    onBackendChanged: resetContext()
 }

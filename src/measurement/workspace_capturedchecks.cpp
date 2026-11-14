@@ -53,12 +53,17 @@ void Workspace::setInputChannelNamer(const InputChannelNamer &namer)
 
 QString Workspace::inputChannelName(const QVariantMap &sourceSnapshot) const
 {
+    return formatInputChannelName(sourceSnapshot, m_inputChannelNamer);
+}
+
+QString Workspace::formatInputChannelName(const QVariantMap &sourceSnapshot, const InputChannelNamer &namer)
+{
     bool ok = false;
     const auto channel = sourceSnapshot.value("dataChanel").toInt(&ok);
     if (!ok || channel < 0)
         return {};
     const auto device = sourceSnapshot.value("deviceName").toString();
-    auto name = m_inputChannelNamer ? m_inputChannelNamer(device, channel) : QString();
+    auto name = namer ? namer(device, channel) : QString();
     if (name.isEmpty())
         name = tr("Input %1").arg(channel + 1);
     return device.isEmpty() ? name : tr("%1 · %2").arg(name, device);

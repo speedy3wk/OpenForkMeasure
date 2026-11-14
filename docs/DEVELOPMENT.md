@@ -175,6 +175,9 @@ not a bug, but typos there only surface at runtime. Reduce it incrementally:
   dataObject`, not `property var dataObject` or `QtObject`.
 - Give JavaScript functions parameter and return types:
   `function format(value: real): string`.
+- In SpinBox `textFromValue`/`valueFromText` callbacks, use `locale: var`;
+  Qt exposes locale values as an anonymous QML type, and annotating them as
+  `Locale` causes a runtime coercion warning. Keep the other types concrete.
 - Access members through an id or a typed property (`root.foo`), not through
   unqualified lookups from an outer scope.
 - Use `required property` for delegate model data instead of `model.x`.

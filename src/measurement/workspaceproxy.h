@@ -4,6 +4,8 @@
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 #include <QHash>
+#include <QPointer>
+#include <QSet>
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
@@ -26,9 +28,9 @@ class WorkerClient;
 // call site, which duplicated the same decision across the UI. This proxy makes
 // that decision once.
 //
-// Every command is asynchronous. A local command completes before the call
-// returns and emits commandFinished immediately; a remote command emits it when
-// the reply arrives. Callers handle one contract either way.
+// Local commands return their result synchronously, but their completion signal
+// is queued so callers can save the request id first. Remote commands emit the
+// completion when the reply arrives.
 class WorkspaceProxy : public QObject
 {
     Q_OBJECT
@@ -207,7 +209,7 @@ public:
     Q_INVOKABLE QString exportRecordedReportWithEventAudioAsync(const QString &sessionId, const QUrl &directory,
                                                              const QString &language,
                                                              const QVariantList &clips);
-    Q_INVOKABLE QVariantMap inputChannelName(const QVariantMap &sourceSnapshot);
+    Q_INVOKABLE QString inputChannelName(const QVariantMap &sourceSnapshot) const;
 
     // Worker commands. A remote host runs them on its own worker.
     Q_INVOKABLE bool startRecording(const QString &sessionId);
@@ -253,9 +255,9 @@ signals:
     void eventAudioRecordingAvailableChanged();
 
     // Emitted once per command, keyed by the id the call returned. `state` is
-    // "completed", "rejected", "denied" or "unavailable"; `result` carries the
-    // payload for commands that return one. Callers compare the id, so two panes
-    // issuing the same operation never react to each other's reply.
+    // "completed", "pending", "failed", "rejected", "denied", "unavailable"
+    // or "unknown"; `result` carries the payload for commands that return one.
+    // Callers compare the id, so panes never react to each other's reply.
     void commandFinished(const QString &requestId, const QString &operation,
                          const QString &state, const QString &error, const QVariantMap &result);
 
@@ -272,14 +274,15 @@ signals:
     void reportExportFinished(const QString &requestId, const QUrl &directory, const QString &error);
 
     // Emitted once per timeline request, for both backends.
-    void recordingTimelineFinished(const QString &sessionId, const QString &pointId,
-                                   const QVariantMap &result);
+    void recordingTimelineFinished(const QString &requestId, const QString &sessionId,
+                                   const QString &pointId, const QVariantMap &result);
 
 private:
     void connectWorkspace();
     void connectWorkerSignals();
     void connectRemoteHost();
     void emitAllChanged();
+    void clearLocalObservations();
 
     // Which local object a command needs. QML evaluates the localWorkspace and
     // localWorker bindings in any order, so a command must not run before the
@@ -302,18 +305,26 @@ private:
     void setError(const QString &message);
     void emitFinished(const QString &requestId, const QString &operation, const QString &state,
                       const QString &error, const QVariantMap &result);
+    void queueFinished(const QString &requestId, const QString &operation, const QString &state,
+                       const QString &error, const QVariantMap &result);
     bool hasLocalBackend(LocalBackend backend) const;
     QString nextRequestId();
 
     Workspace *m_workspace = nullptr;
-    WorkerClient *m_worker = nullptr;
+    QPointer<WorkerClient> m_worker;
     remote::Client *m_remoteHost = nullptr;
+    QString m_localError;
     QString m_remoteError;
+    QHash<QString, QSet<QString>> m_localObservations;
     QHash<QString, QString> m_pendingOperations;
     quint64 m_requestCounter = 0;
     QString m_lastRequestId;
-    // Timeline request id -> "sessionId\npointId", so the reply can be routed.
-    QHash<QString, QString> m_pendingTimelines;
+    struct PendingTimeline {
+        QString requestId;
+        QString sessionId;
+        QString pointId;
+    };
+    QHash<QString, PendingTimeline> m_pendingTimelines;
     // Remote report request id -> proxy request id.
     QHash<QString, QString> m_pendingReports;
 };

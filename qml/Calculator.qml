@@ -66,11 +66,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("frequency")
 
-                    textFromValue: function(value: int, locale: Locale): string {
+                    textFromValue: function(value: int, locale: var): string {
                         return Number(value) + " Hz";
                     }
 
-                    valueFromText: function(text: string, locale: Locale): int {
+                    valueFromText: function(text: string, locale: var): int {
                         return parseInt(text);
                     }
                 }
@@ -89,11 +89,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("period")
 
-                    textFromValue: function(value: int, locale: Locale): string {
+                    textFromValue: function(value: int, locale: var): string {
                         return Number(value / decimals).toLocaleString(locale, 'f', 3) + " ms";
                     }
 
-                    valueFromText: function(text: string, locale: Locale): int {
+                    valueFromText: function(text: string, locale: var): int {
                         return parseFloat(text.replace(',', '.')) * decimals;
                     }
                 }
@@ -113,11 +113,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: Number(value * 9 / 5 + 32).toLocaleString(locale, 'f', 0) + "ºF"
 
-                    textFromValue: function(value: int, locale: Locale): string {
+                    textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "ºC";
                     }
 
-                    valueFromText: function(text: string, locale: Locale): int {
+                    valueFromText: function(text: string, locale: var): int {
                         return parseInt(text);
                     }
                 }
@@ -134,7 +134,7 @@ Item {
                     down.indicator.enabled: false
                     up.indicator.enabled: false
 
-                    textFromValue: function(value: int, locale: Locale): string {
+                    textFromValue: function(value: int, locale: var): string {
                         return Number(calculator.speed).toLocaleString(locale, 'f', 1) + " m/s";
                     }
 
@@ -157,11 +157,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("wave length")
 
-                    textFromValue: function(value: int, locale: Locale): string {
+                    textFromValue: function(value: int, locale: var): string {
                         return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.mode ? " ft" : " m");
                     }
 
-                    valueFromText: function(text: string, locale: Locale): int {
+                    valueFromText: function(text: string, locale: var): int {
                         return parseFloat(text.replace(',', '.')) * decimals;
                     }
                 }
@@ -178,11 +178,11 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("wave length / 2")
 
-                    textFromValue: function(value: int, locale: Locale): string {
+                    textFromValue: function(value: int, locale: var): string {
                         return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.mode ? " ft" : " m");
                     }
 
-                    valueFromText: function(text: string, locale: Locale): int {
+                    valueFromText: function(text: string, locale: var): int {
                         return parseFloat(text.replace(',', '.')) * decimals;
                     }
                 }

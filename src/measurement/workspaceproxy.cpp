@@ -4,6 +4,8 @@
 #include "measurement/worker/workerclient.h"
 #include "remote/remoteclient.h"
 
+#include <utility>
+
 namespace soundlevel {
 
 namespace {
@@ -22,7 +24,10 @@ WorkspaceProxy::WorkspaceProxy(QObject *parent) :
 {
 }
 
-WorkspaceProxy::~WorkspaceProxy() = default;
+WorkspaceProxy::~WorkspaceProxy()
+{
+    clearLocalObservations();
+}
 
 Workspace *WorkspaceProxy::localWorkspace() const
 {
@@ -50,9 +55,11 @@ void WorkspaceProxy::setLocalWorker(WorkerClient *worker)
 {
     if (m_worker == worker)
         return;
+    clearLocalObservations();
     if (m_worker)
         disconnect(m_worker, nullptr, this, nullptr);
     m_worker = worker;
+    m_localError.clear();
     connectWorkerSignals();
     emit localWorkerChanged();
     emitAllChanged();
@@ -63,7 +70,11 @@ void WorkspaceProxy::connectWorkspace()
     if (!m_workspace)
         return;
     connect(m_workspace, &Workspace::readyChanged, this, &WorkspaceProxy::readyChanged);
-    connect(m_workspace, &Workspace::lastErrorChanged, this, &WorkspaceProxy::lastErrorChanged);
+    connect(m_workspace, &Workspace::lastErrorChanged, this, [this]() {
+        if (m_workspace && !m_workspace->lastError().isEmpty())
+            m_localError.clear();
+        emit lastErrorChanged();
+    });
     connect(m_workspace, &Workspace::jobsChanged, this, &WorkspaceProxy::jobsChanged);
     connect(m_workspace, &Workspace::sessionsChanged, this, &WorkspaceProxy::sessionsChanged);
     connect(m_workspace, &Workspace::profilesChanged, this, &WorkspaceProxy::profilesChanged);
@@ -79,18 +90,31 @@ void WorkspaceProxy::connectWorkerSignals()
 {
     if (!m_worker)
         return;
+    connect(m_worker, &QObject::destroyed, this, [this]() {
+        m_localObservations.clear();
+        m_localError.clear();
+        emit localWorkerChanged();
+        emitAllChanged();
+    });
     connect(m_worker, &WorkerClient::connectionStateChanged, this, &WorkspaceProxy::workerStateChanged);
     connect(m_worker, &WorkerClient::statusChanged, this, &WorkspaceProxy::workerStatusChanged);
     connect(m_worker, &WorkerClient::statusChanged, this, &WorkspaceProxy::lastUpdateUtcChanged);
     connect(m_worker, &WorkerClient::statusChanged, this, &WorkspaceProxy::recordingMayBeActiveChanged);
     connect(m_worker, &WorkerClient::recordingsChanged, this, &WorkspaceProxy::recordingsChanged);
-    connect(m_worker, &WorkerClient::lastErrorChanged, this, &WorkspaceProxy::lastErrorChanged);
+    connect(m_worker, &WorkerClient::lastErrorChanged, this, [this]() {
+        if (m_worker && !m_worker->lastError().isEmpty()) {
+            m_localError = m_worker->lastError();
+            if (!m_remoteHost)
+                emit lastErrorChanged();
+        }
+    });
 }
 
 void WorkspaceProxy::connectRemoteHost()
 {
     if (!m_remoteHost)
         return;
+    connect(m_remoteHost, &QObject::destroyed, this, [this]() { setRemoteHost(nullptr); });
     connect(m_remoteHost, &remote::Client::workspaceSnapshotChanged, this, &WorkspaceProxy::emitAllChanged);
     connect(m_remoteHost, &remote::Client::recordingCommandsChanged, this,
             &WorkspaceProxy::recordingCommandsChanged);
@@ -107,11 +131,10 @@ void WorkspaceProxy::connectRemoteHost()
             });
     connect(m_remoteHost, &remote::Client::recordingTimelineFinished, this,
             [this](const QString &remoteRequestId, const QVariantMap &result) {
-                const auto key = m_pendingTimelines.take(remoteRequestId);
-                if (key.isEmpty())
+                const auto pending = m_pendingTimelines.take(remoteRequestId);
+                if (pending.requestId.isEmpty())
                     return;
-                const auto parts = key.split(QLatin1Char('\n'));
-                emit recordingTimelineFinished(parts.value(0), parts.value(1), result);
+                emit recordingTimelineFinished(pending.requestId, pending.sessionId, pending.pointId, result);
             });
     connect(m_remoteHost, &remote::Client::workspaceCommandFinished, this,
             [this](const QString &commandId, const QVariantMap &response) {
@@ -159,16 +182,27 @@ void WorkspaceProxy::setRemoteHost(remote::Client *host)
 {
     if (m_remoteHost == host)
         return;
+    if (!m_remoteHost)
+        clearLocalObservations();
+    const auto pendingOperations = std::exchange(m_pendingOperations, {});
+    const auto pendingTimelines = std::exchange(m_pendingTimelines, {});
+    const auto pendingReports = std::exchange(m_pendingReports, {});
     if (m_remoteHost)
         disconnect(m_remoteHost, nullptr, this, nullptr);
     m_remoteHost = host;
-    m_pendingOperations.clear();
-    m_pendingTimelines.clear();
-    m_pendingReports.clear();
     m_remoteError.clear();
     connectRemoteHost();
     emit remoteHostChanged();
     emitAllChanged();
+    const auto message = tr("The host changed before confirmation. Check the original host before retrying.");
+    for (const auto &pending : pendingOperations) {
+        const auto parts = pending.split(QLatin1Char('\n'));
+        emitFinished(parts.value(0), parts.value(1), QStringLiteral("unknown"), message, {});
+    }
+    for (const auto &pending : pendingTimelines)
+        emit recordingTimelineFinished(pending.requestId, pending.sessionId, pending.pointId, {{"error", message}});
+    for (const auto &requestId : pendingReports)
+        emit reportExportFinished(requestId, {}, message);
 }
 
 QString WorkspaceProxy::lastRequestId() const
@@ -194,6 +228,8 @@ QString WorkspaceProxy::lastError() const
 {
     if (m_remoteHost)
         return m_remoteError;
+    if (!m_localError.isEmpty())
+        return m_localError;
     return m_workspace ? m_workspace->lastError() : QString();
 }
 
@@ -304,20 +340,25 @@ bool WorkspaceProxy::eventAudioRecordingAvailable() const
 
 void WorkspaceProxy::setError(const QString &message)
 {
-    if (m_remoteHost) {
-        if (m_remoteError == message)
-            return;
-        m_remoteError = message;
-        emit lastErrorChanged();
+    auto &error = m_remoteHost ? m_remoteError : m_localError;
+    if (error == message)
         return;
-    }
-    // The local workspace owns its error text; fail() already emitted.
+    error = message;
+    emit lastErrorChanged();
 }
 
 void WorkspaceProxy::emitFinished(const QString &requestId, const QString &operation, const QString &state,
                                   const QString &error, const QVariantMap &result)
 {
     emit commandFinished(requestId, operation, state, error, result);
+}
+
+void WorkspaceProxy::queueFinished(const QString &requestId, const QString &operation, const QString &state,
+                                   const QString &error, const QVariantMap &result)
+{
+    QMetaObject::invokeMethod(this, [this, requestId, operation, state, error, result]() {
+        emitFinished(requestId, operation, state, error, result);
+    }, Qt::QueuedConnection);
 }
 
 bool WorkspaceProxy::hasLocalBackend(LocalBackend backend) const
@@ -341,21 +382,23 @@ bool WorkspaceProxy::runCommand(const QString &operation, const QVariantMap &arg
     m_lastRequestId = requestId;
     emit lastRequestIdChanged();
     if (!m_remoteHost) {
-        // A local command answers through its return value. commandFinished is
-        // still emitted, but queued: the caller has not stored the request id
-        // yet, so a synchronous signal could not be correlated.
-        const auto ok = hasLocalBackend(backend) && local();
+        clearError();
+        const bool available = hasLocalBackend(backend);
+        if (!available)
+            setError(backend == LocalBackend::Worker ? tr("The measurement worker is unavailable.")
+                                                      : tr("The measurement workspace is unavailable."));
+        const auto ok = available && local();
+        if (!ok && lastError().isEmpty())
+            setError(tr("The measurement action could not be completed."));
         const auto error = ok ? QString() : lastError();
-        QMetaObject::invokeMethod(this, [this, requestId, operation, ok, error]() {
-            emitFinished(requestId, operation, ok ? QStringLiteral("completed") : QStringLiteral("failed"),
-                         error, {});
-        }, Qt::QueuedConnection);
+        queueFinished(requestId, operation, ok ? QStringLiteral("completed") : QStringLiteral("failed"),
+                      error, {});
         return ok;
     }
     if (localOnly) {
         const auto message = tr("This action is only available on the measurement host.");
         setError(message);
-        emitFinished(requestId, operation, QStringLiteral("denied"), message, {});
+        queueFinished(requestId, operation, QStringLiteral("denied"), message, {});
         return false;
     }
     m_remoteError.clear();
@@ -364,7 +407,7 @@ bool WorkspaceProxy::runCommand(const QString &operation, const QVariantMap &arg
     if (commandId.isEmpty()) {
         const auto message = tr("Remote control is unavailable.");
         setError(message);
-        emitFinished(requestId, operation, QStringLiteral("unavailable"), message, {});
+        queueFinished(requestId, operation, QStringLiteral("unavailable"), message, {});
         return false;
     }
     m_pendingOperations.insert(commandId, requestId + QLatin1Char('\n') + operation);
@@ -379,10 +422,18 @@ QVariantMap WorkspaceProxy::runPayload(const QString &operation, const QVariantM
         const auto requestId = nextRequestId();
         m_lastRequestId = requestId;
         emit lastRequestIdChanged();
-        const auto result = hasLocalBackend(backend) ? local() : QVariantMap();
-        QMetaObject::invokeMethod(this, [this, requestId, operation, result]() {
-            emitFinished(requestId, operation, QStringLiteral("completed"), {}, result);
-        }, Qt::QueuedConnection);
+        const bool available = hasLocalBackend(backend);
+        const auto result = available ? local() : QVariantMap();
+        auto error = available ? result.value("error").toString() :
+            backend == LocalBackend::Worker ? tr("The measurement worker is unavailable.") :
+                                              tr("The measurement workspace is unavailable.");
+        if (available && result.isEmpty() && error.isEmpty())
+            error = m_workspace && !m_workspace->lastError().isEmpty() ? m_workspace->lastError() :
+                tr("The measurement action could not be completed.");
+        if (!error.isEmpty() && lastError() != error)
+            setError(error);
+        queueFinished(requestId, operation, error.isEmpty() ? QStringLiteral("completed") : QStringLiteral("failed"),
+                      error, result);
         return result;
     }
     // A remote payload arrives with the reply; the caller correlates it through
@@ -522,8 +573,14 @@ bool WorkspaceProxy::initialize()
     const auto requestId = nextRequestId();
     m_lastRequestId = requestId;
     emit lastRequestIdChanged();
+    if (!m_remoteHost)
+        clearError();
     const auto ok = m_remoteHost || (m_workspace && m_workspace->initialize());
-    emitFinished(requestId, QStringLiteral("initialize"), QStringLiteral("completed"), {}, {});
+    if (!ok && lastError().isEmpty())
+        setError(tr("The measurement workspace is unavailable."));
+    queueFinished(requestId, QStringLiteral("initialize"),
+                  ok ? QStringLiteral("completed") : QStringLiteral("failed"),
+                  ok ? QString() : lastError(), {});
     return ok;
 }
 
@@ -532,8 +589,14 @@ bool WorkspaceProxy::reload()
     const auto requestId = nextRequestId();
     m_lastRequestId = requestId;
     emit lastRequestIdChanged();
+    if (!m_remoteHost)
+        clearError();
     const auto ok = m_remoteHost || (m_workspace && m_workspace->reload());
-    emitFinished(requestId, QStringLiteral("reload"), QStringLiteral("completed"), {}, {});
+    if (!ok && lastError().isEmpty())
+        setError(tr("The measurement workspace is unavailable."));
+    queueFinished(requestId, QStringLiteral("reload"),
+                  ok ? QStringLiteral("completed") : QStringLiteral("failed"),
+                  ok ? QString() : lastError(), {});
     return ok;
 }
 
@@ -546,8 +609,12 @@ void WorkspaceProxy::clearError()
         emit lastErrorChanged();
         return;
     }
-    if (m_workspace)
+    const bool hadLocalError = !m_localError.isEmpty();
+    m_localError.clear();
+    if (m_workspace && !m_workspace->lastError().isEmpty())
         m_workspace->clearError();
+    else if (hadLocalError)
+        emit lastErrorChanged();
 }
 
 bool WorkspaceProxy::ensureDefaultJob()
@@ -698,25 +765,27 @@ QVariantMap WorkspaceProxy::recordingRequest(const QString &sessionId)
 QString WorkspaceProxy::recordingTimeline(const QString &sessionId, const QString &pointId,
                                           double fromSeconds, double toSeconds, int maxBuckets)
 {
-    // Both backends answer through recordingTimelineFinished, so callers do not
-    // have to know whether the timeline arrives now or after a round trip.
     const auto requestId = nextRequestId();
     m_lastRequestId = requestId;
     emit lastRequestIdChanged();
     if (!m_remoteHost) {
         const auto result = m_workspace ? m_workspace->recordingTimeline(sessionId, pointId, fromSeconds,
                                                                         toSeconds, maxBuckets)
-                                        : QVariantMap();
-        emit recordingTimelineFinished(sessionId, pointId, result);
+                                        : QVariantMap{{"error", tr("The measurement workspace is unavailable.")}};
+        QMetaObject::invokeMethod(this, [this, requestId, sessionId, pointId, result]() {
+            emit recordingTimelineFinished(requestId, sessionId, pointId, result);
+        }, Qt::QueuedConnection);
         return requestId;
     }
     const auto remoteRequestId = m_remoteHost->recordingTimeline(sessionId, pointId, fromSeconds, toSeconds);
     if (remoteRequestId.isEmpty()) {
-        emit recordingTimelineFinished(sessionId, pointId,
-                                       {{"error", tr("Remote timeline is unavailable.")}});
+        const auto error = tr("Remote timeline is unavailable.");
+        QMetaObject::invokeMethod(this, [this, requestId, sessionId, pointId, error]() {
+            emit recordingTimelineFinished(requestId, sessionId, pointId, {{"error", error}});
+        }, Qt::QueuedConnection);
         return requestId;
     }
-    m_pendingTimelines.insert(remoteRequestId, sessionId + QLatin1Char('\n') + pointId);
+    m_pendingTimelines.insert(remoteRequestId, {requestId, sessionId, pointId});
     return requestId;
 }
 
@@ -809,9 +878,13 @@ QString WorkspaceProxy::captureCheck(const QString &sessionPointId, const QStrin
                 {"frequencyHz", frequencyHz}, {"durationSeconds", durationSeconds},
                 {"confirmed", true}},
                [this, sessionPointId, phase, referenceDb, frequencyHz, durationSeconds]() {
+                   if (!m_worker) {
+                       setError(tr("The measurement worker is unavailable."));
+                       return false;
+                   }
                    const auto request = m_workspace->prepareAcousticCheck(
                        sessionPointId, phase, referenceDb, frequencyHz, durationSeconds);
-                   return !request.value("sessionId").toString().isEmpty() && m_worker &&
+                   return !request.value("sessionId").toString().isEmpty() &&
                        m_worker->startRecording(request);
                });
     return m_lastRequestId;
@@ -883,9 +956,13 @@ QString WorkspaceProxy::captureLocation(const QString &sessionPointId, const QSt
                 {"durationSeconds", durationSeconds}, {"signalSettings", signalSettings},
                 {"baselineId", baselineId}},
                [this, sessionPointId, position, locationName, durationSeconds, signalSettings, baselineId]() {
+                   if (!m_worker) {
+                       setError(tr("The measurement worker is unavailable."));
+                       return false;
+                   }
                    const auto request = m_workspace->prepareLocationCheck(
                        sessionPointId, position, locationName, durationSeconds, signalSettings, baselineId);
-                   return !request.value("sessionId").toString().isEmpty() && m_worker &&
+                   return !request.value("sessionId").toString().isEmpty() &&
                        m_worker->startRecording(request);
                });
     return m_lastRequestId;
@@ -976,11 +1053,12 @@ QVariantMap WorkspaceProxy::assessRecording(const QString &sessionId, const QVar
 
 QVariantMap WorkspaceProxy::previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current)
 {
-    return runPayload(QStringLiteral("previewProfile"),
-                      {{"profile", profile}, {"point", point}, {"current", current}},
-                      [this, profile, point, current]() {
-                          return m_workspace->previewProfile(profile, point, current);
-                      }, true);
+    if (!m_workspace) {
+        const auto error = tr("The measurement workspace is unavailable.");
+        setError(error);
+        return {{"rules", QVariantList{}}, {"error", error}};
+    }
+    return m_workspace->previewProfile(profile, point, current);
 }
 
 QString WorkspaceProxy::exportReport(const QString &sessionId, const QUrl &directory,
@@ -990,18 +1068,25 @@ QString WorkspaceProxy::exportReport(const QString &sessionId, const QUrl &direc
     m_lastRequestId = requestId;
     emit lastRequestIdChanged();
     if (!m_remoteHost) {
-        const auto result = recorded ? m_workspace->exportRecordedReport(sessionId, directory, language)
-                                     : m_workspace->exportPreparationReport(sessionId, directory, language);
+        const auto result = !m_workspace ? QVariantMap() :
+            recorded ? m_workspace->exportRecordedReport(sessionId, directory, language)
+                     : m_workspace->exportPreparationReport(sessionId, directory, language);
         const auto error = result.value("reportId").toString().isEmpty()
-            ? (m_workspace->lastError().isEmpty() ? tr("The report could not be exported.")
+            ? (!m_workspace ? tr("The measurement workspace is unavailable.") :
+               m_workspace->lastError().isEmpty() ? tr("The report could not be exported.")
                                                   : m_workspace->lastError())
             : QString();
-        emit reportExportFinished(requestId, directory, error);
+        QMetaObject::invokeMethod(this, [this, requestId, directory, error]() {
+            emit reportExportFinished(requestId, directory, error);
+        }, Qt::QueuedConnection);
         return requestId;
     }
     const auto remoteRequestId = m_remoteHost->exportReport(sessionId, directory, language, recorded);
     if (remoteRequestId.isEmpty()) {
-        emit reportExportFinished(requestId, directory, tr("The remote report request could not be started."));
+        const auto error = tr("The remote report request could not be started.");
+        QMetaObject::invokeMethod(this, [this, requestId, directory, error]() {
+            emit reportExportFinished(requestId, directory, error);
+        }, Qt::QueuedConnection);
         return requestId;
     }
     m_pendingReports.insert(remoteRequestId, requestId);
@@ -1037,17 +1122,18 @@ QString WorkspaceProxy::exportRecordedReportWithEventAudioAsync(const QString &s
         runCommand(QStringLiteral("exportRecordedReportWithEventAudio"), {}, []() { return false; }, true);
         return {};
     }
-    return m_workspace ? m_workspace->exportRecordedReportWithEventAudioAsync(sessionId, directory, language,
-                                                                             clips)
-                       : QString();
+    if (!m_workspace) {
+        setError(tr("The measurement workspace is unavailable."));
+        return {};
+    }
+    return m_workspace->exportRecordedReportWithEventAudioAsync(sessionId, directory, language, clips);
 }
 
-QVariantMap WorkspaceProxy::inputChannelName(const QVariantMap &sourceSnapshot)
+QString WorkspaceProxy::inputChannelName(const QVariantMap &sourceSnapshot) const
 {
-    return runPayload(QStringLiteral("inputChannelName"), {{"sourceSnapshot", sourceSnapshot}},
-                      [this, sourceSnapshot]() {
-                          return QVariantMap{{"name", m_workspace->inputChannelName(sourceSnapshot)}};
-                      }, true);
+    if (m_remoteHost || !m_workspace)
+        return Workspace::formatInputChannelName(sourceSnapshot);
+    return m_workspace->inputChannelName(sourceSnapshot);
 }
 
 bool WorkspaceProxy::startRecording(const QString &sessionId)
@@ -1057,7 +1143,11 @@ bool WorkspaceProxy::startRecording(const QString &sessionId)
     return runCommand(QStringLiteral("startRecording"), {{"sessionId", sessionId}, {"confirmed", true}},
                       [this, sessionId]() {
                           QVariantMap request;
-                          if (!m_workspace || !m_workspace->validateRecordingRequest(sessionId, request))
+                          if (!m_workspace) {
+                              setError(tr("The measurement workspace is unavailable."));
+                              return false;
+                          }
+                          if (!m_workspace->validateRecordingRequest(sessionId, request))
                               return false;
                           return m_worker && m_worker->startRecording(request);
                       }, false, LocalBackend::Worker);
@@ -1082,21 +1172,43 @@ bool WorkspaceProxy::stopRecording(const QString &sessionId)
 
 void WorkspaceProxy::observeRecording(const QString &sessionId, const QString &observerId)
 {
-    // Observation is a local subscription; a remote host streams its own status.
-    if (m_worker)
-        m_worker->observeRecording(sessionId, observerId);
+    if (!m_remoteHost && m_worker && m_worker->observeRecording(sessionId, observerId))
+        m_localObservations[sessionId].insert(observerId);
 }
 
 void WorkspaceProxy::releaseRecording(const QString &sessionId, const QString &observerId)
 {
+    auto observations = m_localObservations.find(sessionId);
+    if (observations == m_localObservations.end() || !observations->remove(observerId))
+        return;
+    if (observations->isEmpty())
+        m_localObservations.erase(observations);
     if (m_worker)
         m_worker->releaseRecording(sessionId, observerId);
 }
 
+void WorkspaceProxy::clearLocalObservations()
+{
+    const auto observations = std::exchange(m_localObservations, {});
+    if (!m_worker)
+        return;
+    for (auto it = observations.cbegin(); it != observations.cend(); ++it)
+        for (const auto &observerId : it.value())
+            m_worker->releaseRecording(it.key(), observerId);
+}
+
 void WorkspaceProxy::connectWorker()
 {
-    if (m_worker)
-        m_worker->connectToWorker(true);
+    if (m_remoteHost) {
+        setError(tr("Connect to the worker on the measurement host."));
+        return;
+    }
+    if (!m_worker) {
+        setError(tr("The measurement worker is unavailable."));
+        return;
+    }
+    clearError();
+    m_worker->connectToWorker(true);
 }
 
 QVariantMap WorkspaceProxy::recordingFor(const QString &sessionId) const

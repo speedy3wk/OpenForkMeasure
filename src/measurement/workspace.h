@@ -120,6 +120,8 @@ public:
     QVariantMap testSignalSettings() const;
     using InputChannelNamer = std::function<QString(const QString &deviceName, int channel)>;
     void setInputChannelNamer(const InputChannelNamer &namer);
+    static QString formatInputChannelName(const QVariantMap &sourceSnapshot,
+                                          const InputChannelNamer &namer = {});
     // Human channel label of a source snapshot, e.g. "Mic 1 · USB Interface".
     Q_INVOKABLE QString inputChannelName(const QVariantMap &sourceSnapshot) const;
     Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,

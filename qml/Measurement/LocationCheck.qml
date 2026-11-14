@@ -15,6 +15,7 @@ InlineEditor {
     property string pendingRequestId: ""
     property string action: ""
     property string error: ""
+    signal contextWarning(string warning)
     property var measurementCapture: null
     property var target: null
     property bool inspected: false
@@ -89,7 +90,7 @@ InlineEditor {
             takeError(backend.lastError);
     }
     // The sheet is the only place that shows its errors, so the shared workspace error is consumed here.
-    function takeError(fallback: string): string {
+    function takeError(fallback: string): void {
         error = workspaceBackend.lastError || fallback;
         workspaceBackend.clearError();
     }
@@ -105,11 +106,23 @@ InlineEditor {
         generator.enabled = on;
     }
     function stopStartedGenerator(): void {
-        if (generatorStarted && localGenerator)
+        if (generatorStarted && generator)
             generator.enabled = false;
         generatorStarted = false;
     }
-    function sourceLevel(): real {
+    function resetContext(): void {
+        const mayBeRunning = editor.operationId !== "" && !editor.inspected;
+        editor.stopStartedGenerator();
+        editor.pendingRequestId = "";
+        editor.operationId = "";
+        editor.observedId = "";
+        editor.measurementCapture = null;
+        editor.target = null;
+        editor.close();
+        if (mayBeRunning)
+            editor.contextWarning(qsTr("The location check may still be running on the original host. Review it before starting another."));
+    }
+    function sourceLevel(): var {
         if (backend.remote || !point)
             return null;
         const shared = Sources.getByUUid(point.snapshot.sourceId);
@@ -162,8 +175,8 @@ InlineEditor {
         operationId = "";
         unchanged.checked = false;
     }
-    function finish(session: var): void {
-        if (!session.id) {
+    function finish(success: bool): void {
+        if (!success) {
             takeError(qsTr("The measured correction could not be applied."));
             return;
         }
@@ -202,6 +215,13 @@ InlineEditor {
     }
     Connections {
         target: editor.backend
+        function onRemoteHostChanged(): void {
+            editor.resetContext();
+        }
+        function onLocalWorkerChanged(): void {
+            editor.observedId = "";
+            Qt.callLater(editor.sync);
+        }
         function onCommandFinished(requestId: string, operation: string, state: string,
                                    error: string, result: var): void {
             if (requestId !== editor.pendingRequestId)
@@ -216,7 +236,7 @@ InlineEditor {
             } else if (editor.action === "inspectLocation") {
                 editor.acceptResult(result);
             } else if (editor.action === "applyLocation") {
-                editor.finish(result);
+                editor.finish(!!result && !!result.id);
             }
         }
     }
@@ -349,8 +369,8 @@ InlineEditor {
                 editable: true
                 value: editor.localGenerator ? Math.round(editor.generator.gain) : -20
                 enabled: !editor.measurementCapture && !editor.busy
-                textFromValue: function(value: int): string { return qsTr("%1 dBFS").arg(value); }
-                valueFromText: function(text: string): int { return parseInt(text.replace("\u2212", "-")); }
+                textFromValue: function(value: int, locale: var): string { return qsTr("%1 dBFS").arg(value); }
+                valueFromText: function(text: string, locale: var): int { return parseInt(text.replace("\u2212", "-")); }
                 Accessible.name: qsTr("Test noise level in decibels relative to full scale")
                 onValueModified: editor.generator.gain = value
             }

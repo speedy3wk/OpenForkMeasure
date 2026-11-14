@@ -552,7 +552,9 @@ substituted or inferred, and display comparisons are not report assessments.
 **History** shows only verified recordings: whole-recording levels, recorded
 maxima and a navigable archive timeline. It does not offer source observation or
 display-profile overrides. With no verified recording selected, it explains how
-to reach History rather than showing another Live dashboard.
+to reach History rather than showing another Live dashboard. Local recording
+setup and verified history remain accessible while the worker is disconnected;
+capture commands still require the worker.
 
 **Open in own window** adds an independent view of the selected measurement.
 Multiple views share session-specific snapshots, errors and freshness. Closing
@@ -747,6 +749,11 @@ view changes and windows. An unknown result blocks another request until an
 updated worker status is available and the operator explicitly reviews it in
 Live. Reviewing does not itself start or stop recording; retrying requires a
 separate confirmation. A queued request is not presented as completed.
+If the selected host changes before a command is confirmed, its result is
+unknown: a warning remains in that measurement window until dismissed. A
+guided check that may still be running also warns on a host change; check the
+original host before retrying. Local archive verification
+continues independently while the main window displays a remote host.
 Recording and guided-check freshness uses elapsed times from the host and the
 client, including the snapshot request duration, rather than assuming their
 clocks agree. Missing or outdated status is not treated as current.

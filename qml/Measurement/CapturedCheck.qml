@@ -26,6 +26,7 @@ InlineEditor {
     property string inspectionError: ""
     property string pendingRequestId: ""
     property string pendingAction: ""
+    signal contextWarning(string warning)
     property bool adjusting: false
     property string savedCheckId: ""
     property bool captureInspected: false
@@ -105,6 +106,16 @@ InlineEditor {
             observedId = id;
             backend.observeRecording(id, observerId);
         }
+    }
+    function resetContext(): void {
+        const mayBeRunning = editor.operationId !== "" && !editor.captureInspected;
+        editor.pendingRequestId = "";
+        editor.operationId = "";
+        editor.observedId = "";
+        editor.preview = null;
+        editor.close();
+        if (mayBeRunning)
+            editor.contextWarning(qsTr("The calibration check may still be running on the original host. Review it before starting another."));
     }
     function runCommand(action: string, args: var): void {
         inspectionError = "";
@@ -233,6 +244,13 @@ InlineEditor {
     }
     Connections {
         target: editor.backend
+        function onRemoteHostChanged(): void {
+            editor.resetContext();
+        }
+        function onLocalWorkerChanged(): void {
+            editor.observedId = "";
+            Qt.callLater(editor.syncObservation);
+        }
         function onRecordingsChanged() {
             editor.currentTimeMs = Date.now();
             Qt.callLater(editor.syncObservation);

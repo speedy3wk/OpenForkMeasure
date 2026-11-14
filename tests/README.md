@@ -53,6 +53,11 @@ Generator octave-button tests check local and remote frequency changes,
 continued synchronization after external changes, and the upper frequency limit.
 Trace and generator-channel selector tests verify external changes are reflected
 in both their labels and open menus, and subsequent clicks use the current state.
+The session UI tests exercise localized SpinBox formatting and input, measured
+location corrections, worker errors, offline setup/history and observation
+subscription cleanup using synthetic recordings and temporary workspaces.
+They also check guided-check warnings when hosts reuse a recording ID, and
+warning visibility and dismissal in the measurement window.
 
 Piano-keyboard tests cover equal-tempered note/cents conversion and tuning,
 semitone-bin aggregation, unavailable data, multiple selected traces and group
@@ -93,7 +98,8 @@ It does not open physical audio inputs or modify normal application settings.
 Additional coverage checks persistent pairing/revocation, compressed-frame
 rejection without expansion, the shared remote preparation/check workflow,
 and actual main-window permissions/navigation. Multi-host tests reuse IDs and
-check independent host/session windows and nonempty recorded history.
+check independent host/session windows, pending-command handling on host
+switches, and nonempty recorded history.
 
 ```sh
 cmake --build build --target tst_remote

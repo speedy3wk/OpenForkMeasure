@@ -108,13 +108,13 @@ Item {
             top:  Math.max(spinbox.from, spinbox.to)
         }
 
-        textFromValue: function(value: int, locale: Locale): string {
+        textFromValue: function(value: int, locale: var): string {
             return Number(value / Math.pow(10, floatspinbox.decimals)).
                    toLocaleString(locale, 'f', floatspinbox.decimals) +
                    floatspinbox.units;
         }
 
-        valueFromText: function(text: string, locale: Locale): int {
+        valueFromText: function(text: string, locale: var): int {
             const factor = Math.pow(10, floatspinbox.decimals);
             const input = text.replace(floatspinbox.units, "").trim();
             let parsed;

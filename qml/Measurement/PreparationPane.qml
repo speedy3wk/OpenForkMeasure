@@ -16,6 +16,7 @@ Page {
     signal measurementSelected(string sessionId)
     signal liveRequested(string sessionId)
     signal historyRequested(string sessionId)
+    signal contextWarning(string warning)
     // "setup": procedure and points of the job; "measurement": the selected measurement only.
     property string mode: "setup"
     property string selectedSessionId: ""
@@ -63,17 +64,21 @@ Page {
         pendingAction = action;
         pendingRequestId = backend.call(action, args);
     }
-    onBackendChanged: {
-        pendingRequestId = "";
-        newRemoteJobId = "";
+    function resetContext(): void {
+        workspace.pendingRequestId = "";
+        workspace.pendingAction = "";
+        workspace.newRemoteJobId = "";
+        workspace.awaitRemotePoint = false;
         newJob.close();
         renameJob.close();
         pointDialog.close();
         archiveDialog.close();
         jobDeletion.close();
     }
+    onBackendChanged: resetContext()
     Connections {
         target: workspace.backend
+        function onRemoteHostChanged(): void { workspace.resetContext(); }
         function onCommandFinished(requestId: string, operation: string, state: string,
                                    error: string, result: var): void {
             if (requestId !== workspace.pendingRequestId)
@@ -290,6 +295,7 @@ Page {
                 }
                 onLiveRequested: function(id) { workspace.liveRequested(id); }
                 onHistoryRequested: function(id) { workspace.historyRequested(id); }
+                onContextWarning: function(warning: string): void { workspace.contextWarning(warning); }
             }
         }
     }

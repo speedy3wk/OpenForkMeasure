@@ -239,6 +239,7 @@ Sheet {
     }
     Connections {
         target: library.backend
+        function onRemoteHostChanged(): void { library.resetContext(); }
         function onCommandFinished(requestId: string, operation: string, state: string,
                                    error: string, result: var): void {
             if (requestId !== library.pendingRequestId)
@@ -248,10 +249,11 @@ Sheet {
                 editor.close();
         }
     }
-    onBackendChanged: {
-        pendingRequestId = "";
+    function resetContext(): void {
+        library.pendingRequestId = "";
         editor.close();
         deletion.close();
-        close();
+        library.close();
     }
+    onBackendChanged: resetContext()
 }

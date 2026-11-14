@@ -18,6 +18,7 @@ Sheet {
     property string pendingRequestId: ""
     property string remoteError: ""
     property string audioExportRequestId: ""
+    property bool contextChanged: false
     property var selectedClips: []
     closePolicy: audioExportRequestId ? Popup.NoAutoClose : Popup.CloseOnEscape
     readonly property string destinationPath: {
@@ -42,6 +43,7 @@ Sheet {
         includeAudio.checked = selectedClips.length > 0;
         audioExportRequestId = "";
         pendingRequestId = "";
+        contextChanged = false;
         remoteError = "";
         exportResult = null;
         destination = "";
@@ -52,6 +54,13 @@ Sheet {
 
     Connections {
         target: dialog.backend
+        function onRemoteHostChanged(): void {
+            if (!dialog.visible)
+                return;
+            dialog.contextChanged = true;
+            dialog.remoteError = qsTr("The measurement host changed. Close this report and open it again for the selected host.");
+            dialog.exportResult = null;
+        }
         function onReportExportFinished(requestId: string, directory: url, error: string): void {
             if (requestId !== dialog.pendingRequestId)
                 return;
@@ -63,7 +72,6 @@ Sheet {
     }
     Connections {
         target: dialog.backend
-        enabled: !dialog.backend.remote
         ignoreUnknownSignals: true
         function onEventAudioExportFinished(id: string, result: var): void {
             if (id !== dialog.audioExportRequestId)
@@ -210,7 +218,7 @@ Sheet {
             visible: !dialog.exportResult
             highlighted: true
             text: qsTr("Export")
-            enabled: !dialog.exportResult && !dialog.exporting && dialog.destination.toString().length > 0
+            enabled: !dialog.contextChanged && !dialog.exportResult && !dialog.exporting && dialog.destination.toString().length > 0
             onClicked: {
                 if (dialog.backend.remote) {
                     dialog.remoteError = "";

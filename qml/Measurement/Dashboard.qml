@@ -63,7 +63,7 @@ Design.Pane {
         if (!stopAvailable)
             return;
         remoteCommandMessage = "";
-        stop.openFor(session, backend);
+        stop.openFor(session);
     }
     readonly property bool current: session ? !!recording && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
     readonly property var assessment: session ? session.state === "recorded" ? session.profileAssessment : recording ? backend.remote ? recording.assessment || ({}) : backend.assessRecording(session.id, recording.points || [], current) : ({}) : ({})
@@ -187,8 +187,18 @@ Design.Pane {
     }
     Connections {
         target: dashboard.backend
-        function onRecordingTimelineFinished(sessionId: string, pointId: string, result: var): void {
-            if (sessionId !== dashboard.session.id || pointId !== dashboard.point.id)
+        function onRemoteHostChanged(): void {
+            dashboard.timelineRequestId = "";
+            dashboard.archiveTimeline = [];
+            dashboard.timelineError = "";
+            stop.close();
+            reviewRemoteCommand.close();
+            timelineQuery.restart();
+        }
+        function onRecordingTimelineFinished(requestId: string, sessionId: string, pointId: string,
+                                             result: var): void {
+            if (requestId !== dashboard.timelineRequestId || !dashboard.session ||
+                sessionId !== dashboard.session.id || pointId !== dashboard.point.id)
                 return;
             dashboard.timelineRequestId = "";
             dashboard.archiveTimeline = result.intervals || [];
@@ -585,13 +595,15 @@ Design.Pane {
         property string targetSessionId: ""
         property string targetName: ""
         property bool targetRemote: false
+        property QtObject targetHost: null
         readonly property var targetCommand: targetRemote ?
             (dashboard.backend.recordingCommands || {})[targetSessionId] || ({}) : ({})
-        function openFor(session) {
-            targetSessionId = session.id;
-            targetName = session.displayName || session.name || "";
-            targetRemote = dashboard.backend.remote;
-            open();
+        function openFor(session: var): void {
+            stop.targetSessionId = session.id;
+            stop.targetName = session.displayName || session.name || "";
+            stop.targetRemote = dashboard.backend.remote;
+            stop.targetHost = dashboard.backend.remoteHost;
+            stop.open();
         }
         title: qsTr("Stop this recording?")
         confirmText: qsTr("Stop Recording")
@@ -601,7 +613,7 @@ Design.Pane {
                 "\n\n" + qsTr("The previous request was not confirmed. Check the current recording status before retrying.") : "")
         onAccepted: {
             if (!dashboard.session || dashboard.session.id !== targetSessionId ||
-                dashboard.backend.remote !== targetRemote) {
+                dashboard.backend.remote !== targetRemote || dashboard.backend.remoteHost !== targetHost) {
                 dashboard.remoteCommandMessage = qsTr("The selected measurement changed; no request was sent.");
                 return;
             }

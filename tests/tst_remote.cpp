@@ -26,6 +26,7 @@
 #include "sourcelist.h"
 #include "source/measurement.h"
 #include "measurement/workspace.h"
+#include "measurement/workspaceproxy.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
 #include "audio/stream.h"
@@ -119,6 +120,7 @@ private slots:
     void remoteDelayUsesSourceSamplesAndRate();
     void recordingContinuesAcrossNetworkLoss();
     void reportRejectsCorruptAndOversizedChunks();
+    void proxyImmediateFailuresAreQueued();
     void remoteCommandFailureSurfacesAndClears();
     void cleanupTestCase();
 };
@@ -1430,6 +1432,97 @@ void RemoteIdentityTest::remoteDelayUsesSourceSamplesAndRate()
     QCOMPARE(plot.value(), QStringLiteral("10.0"));
 }
 
+void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
+{
+    QTemporaryDir directory;
+    soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+    QVERIFY(workspace.initialize());
+    workspace.setInputChannelNamer([](const QString &, int channel) {
+        return QString("Local mic %1").arg(channel + 1);
+    });
+    soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+    remote::Client host(nullptr);
+    host.setDiscoveryEnabled(false);
+    soundlevel::WorkspaceProxy proxy;
+    proxy.setLocalWorkspace(&workspace);
+    proxy.setLocalWorker(&worker);
+    const QVariantMap source{{"dataChanel", 1}, {"deviceName", "USB Audio"}};
+    QCOMPARE(proxy.inputChannelName(source), QString::fromUtf8("Local mic 2 · USB Audio"));
+    proxy.setRemoteHost(&host);
+    QCOMPARE(proxy.inputChannelName(source), QString::fromUtf8("Input 2 · USB Audio"));
+
+    QSignalSpy commands(&proxy, &soundlevel::WorkspaceProxy::commandFinished);
+    QVERIFY(!proxy.renameJob("missing", "First"));
+    const auto firstId = proxy.lastRequestId();
+    QCOMPARE(commands.size(), 0);
+    QTRY_COMPARE(commands.size(), 1);
+    QCOMPARE(commands.takeFirst().at(0).toString(), firstId);
+    QVERIFY(!proxy.renameJob("missing", "Retry"));
+    const auto secondId = proxy.lastRequestId();
+    QVERIFY(secondId != firstId);
+    QCOMPARE(commands.size(), 0);
+    QTRY_COMPARE(commands.size(), 1);
+    auto reply = commands.takeFirst();
+    QCOMPARE(reply.at(0).toString(), secondId);
+    QCOMPARE(reply.at(2).toString(), QString("unavailable"));
+    QVERIFY(!reply.at(3).toString().isEmpty());
+    QVERIFY(!proxy.deleteJob("missing"));
+    const auto deniedId = proxy.lastRequestId();
+    QCOMPARE(commands.size(), 0);
+    QTRY_COMPARE(commands.size(), 1);
+    reply = commands.takeFirst();
+    QCOMPARE(reply.at(0).toString(), deniedId);
+    QCOMPARE(reply.at(2).toString(), QString("denied"));
+
+    QSignalSpy timelines(&proxy, &soundlevel::WorkspaceProxy::recordingTimelineFinished);
+    const auto timelineId = proxy.recordingTimeline("session", "point", 0, 10, 360);
+    QCOMPARE(timelines.size(), 0);
+    QTRY_COMPARE(timelines.size(), 1);
+    QCOMPARE(timelines.first().at(0).toString(), timelineId);
+    QVERIFY(!timelines.first().at(3).toMap().value("error").toString().isEmpty());
+    QSignalSpy reports(&proxy, &soundlevel::WorkspaceProxy::reportExportFinished);
+    const auto reportId = proxy.exportReport("session", QUrl::fromLocalFile(directory.path()), "en", false);
+    QCOMPARE(reports.size(), 0);
+    QTRY_COMPARE(reports.size(), 1);
+    QCOMPARE(reports.first().at(0).toString(), reportId);
+    QVERIFY(!reports.first().at(2).toString().isEmpty());
+
+    proxy.clearError();
+    const auto profile = workspace.profiles().first().toMap();
+    const QVariantMap point{{"leqADb", 93.0}, {"sampledPeakCDb", 120.0}};
+    const auto expected = workspace.previewProfile(profile, point, true);
+    QVERIFY(!expected.value("rules").toList().isEmpty());
+    QCOMPARE(proxy.previewProfile(profile, point, true), expected);
+    QVERIFY(proxy.lastError().isEmpty());
+
+    provideTestQmlServices();
+    qmlservices::provide(&workspace);
+    qmlservices::provide(&worker);
+    provideTestAppearance(false);
+    QQmlEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "PreparationPane");
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> pane(component.createWithInitialProperties({{"backend", QVariant::fromValue(&proxy)}}));
+    QVERIFY2(pane, qPrintable(component.errorString()));
+    const QVariant args = QVariantMap{{"jobId", "missing"}, {"name", "Retry"}};
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        QVERIFY(QMetaObject::invokeMethod(pane.get(), "runCommand",
+            Q_ARG(QString, QString("renameJob")), Q_ARG(QVariant, args)));
+        QVERIFY(!pane->property("pendingRequestId").toString().isEmpty());
+        QTRY_VERIFY(pane->property("pendingRequestId").toString().isEmpty());
+    }
+    QVERIFY(warnings.isEmpty());
+
+    soundlevel::WorkspaceProxy unavailable;
+    QSignalSpy initialization(&unavailable, &soundlevel::WorkspaceProxy::commandFinished);
+    QVERIFY(!unavailable.initialize());
+    QCOMPARE(initialization.size(), 0);
+    QTRY_COMPARE(initialization.size(), 1);
+    QCOMPARE(initialization.first().at(2).toString(), QString("failed"));
+    QVERIFY(!initialization.first().at(3).toString().isEmpty());
+}
+
 void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
 {
     // A failed remote command must reach the user through the workspace error,
@@ -1494,6 +1587,36 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     QTRY_COMPARE_WITH_TIMEOUT(host->connectionState(), QString("connected"), 10000);
     QTRY_VERIFY_WITH_TIMEOUT(!host->workspaceSnapshot().value("sessions").toList().isEmpty(), 10000);
 
+    soundlevel::WorkspaceProxy transition;
+    transition.setLocalWorkspace(&workspace);
+    transition.setLocalWorker(&worker);
+    transition.setRemoteHost(host);
+    QSignalSpy transitionCommands(&transition, &soundlevel::WorkspaceProxy::commandFinished);
+    QSignalSpy transitionTimelines(&transition, &soundlevel::WorkspaceProxy::recordingTimelineFinished);
+    QSignalSpy transitionReports(&transition, &soundlevel::WorkspaceProxy::reportExportFinished);
+    QVERIFY(transition.renameJob(jobId, "Pending"));
+    const auto pendingCommand = transition.lastRequestId();
+    const auto pointId = workspace.sessions().first().toMap().value("points").toList().first().toMap()
+                             .value("id").toString();
+    const auto pendingTimeline = transition.recordingTimeline(sessionId, pointId, 0, 10, 360);
+    const auto pendingReport = transition.exportReport(sessionId, QUrl::fromLocalFile(state.path()), "en", false);
+    QCOMPARE(transitionCommands.size(), 0);
+    QCOMPARE(transitionTimelines.size(), 0);
+    QCOMPARE(transitionReports.size(), 0);
+    transition.setRemoteHost(nullptr);
+    QCOMPARE(transitionCommands.size(), 1);
+    QCOMPARE(transitionCommands.first().at(0).toString(), pendingCommand);
+    QCOMPARE(transitionCommands.first().at(2).toString(), QString("unknown"));
+    QVERIFY(transitionCommands.first().at(3).toString().contains("original host"));
+    QCOMPARE(transitionTimelines.size(), 1);
+    QCOMPARE(transitionTimelines.first().at(0).toString(), pendingTimeline);
+    QCOMPARE(transitionTimelines.first().at(1).toString(), sessionId);
+    QCOMPARE(transitionTimelines.first().at(2).toString(), pointId);
+    QVERIFY(!transitionTimelines.first().at(3).toMap().value("error").toString().isEmpty());
+    QCOMPARE(transitionReports.size(), 1);
+    QCOMPARE(transitionReports.first().at(0).toString(), pendingReport);
+    QVERIFY(!transitionReports.first().at(2).toString().isEmpty());
+
     provideTestQmlServices();
     QQmlEngine engine;
     qmlservices::provide(&manager);
@@ -1532,6 +1655,36 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
         Q_ARG(QVariant, (QVariantMap{{"jobId", jobId}, {"name", "Rejected again"}}))));
     QTRY_VERIFY_WITH_TIMEOUT(workspaceBackend->property("lastError").toString().isEmpty() ||
                              !workspaceBackend->property("lastError").toString().contains("not allowed"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(preparation->property("pendingRequestId").toString().isEmpty(), 10000);
+    QTest::qWait(100);
+    QCOMPARE(transitionCommands.size(), 1);
+    QCOMPARE(transitionTimelines.size(), 1);
+    QCOMPARE(transitionReports.size(), 1);
+
+    auto *profile = window->findChild<QObject *>("measurementProfileDialog");
+    QVERIFY(profile);
+    const QVariant job = workspace.jobs().first().toMap();
+    QVERIFY(QMetaObject::invokeMethod(profile, "openFor", Q_ARG(QVariant, job), Q_ARG(QVariant, QVariant())));
+    QTRY_VERIFY(profile->property("visible").toBool());
+    QVERIFY(profile->setProperty("pendingRequestId", "old-profile-request"));
+    QVERIFY(preparation->setProperty("awaitRemotePoint", true));
+    remote::Client otherHost(nullptr);
+    otherHost.setDiscoveryEnabled(false);
+    QVERIFY(window->setProperty("remoteHostContext", QVariant::fromValue(static_cast<QObject *>(&otherHost))));
+    QTRY_VERIFY(!profile->property("visible").toBool());
+    QVERIFY(profile->property("pendingRequestId").toString().isEmpty());
+    QVERIFY(!preparation->property("awaitRemotePoint").toBool());
+    window.reset();
+
+    transition.setRemoteHost(host);
+    transitionCommands.clear();
+    QVERIFY(transition.renameJob(jobId, "Before host removal"));
+    const auto removedHostCommand = transition.lastRequestId();
+    manager.removeHost(host);
+    QTRY_VERIFY(transition.remoteHost() == nullptr);
+    QTRY_COMPARE(transitionCommands.size(), 1);
+    QCOMPARE(transitionCommands.first().at(0).toString(), removedHostCommand);
+    QCOMPARE(transitionCommands.first().at(2).toString(), QString("unknown"));
 }
 
 void RemoteIdentityTest::reportRejectsCorruptAndOversizedChunks()
