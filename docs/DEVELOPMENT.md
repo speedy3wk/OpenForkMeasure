@@ -187,9 +187,12 @@ not a bug, but typos there only surface at runtime. Reduce it incrementally:
 The sound-level workspace is the deliberate exception. Its jobs, sessions,
 points and checks stay `QVariantMap` because the same data crosses SQLite,
 the worker IPC and the remote JSON snapshot, and a typed hierarchy would make
-every new field more expensive to add. The resulting `Cannot load property
-... from QVariant` findings are expected; `scripts/qml-report.sh` reports
-them as a separate bucket rather than as work to do.
+every new field more expensive to add. QVariant-based compiler findings are
+fallbacks, not by themselves runtime defects
+or an instruction to type every dynamic model boundary. Some findings may
+still reveal a stable value that can be typed cleanly; inspect them
+individually. Do not add awkward adapters just to raise the compiler-coverage
+percentage. `scripts/qml-report.sh` lists these findings separately.
 
 [`SpectrogramProperties.qml`](../qml/Plot/SpectrogramProperties.qml) is the
 reference example. To see what the compiler cannot handle in a file, run
