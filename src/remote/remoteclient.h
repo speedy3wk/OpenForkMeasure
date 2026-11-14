@@ -36,7 +36,7 @@ class Client : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
-    Q_PROPERTY(QStringList generatorsList READ generatorsList NOTIFY generatorsListChanged)
+    Q_PROPERTY(QStringList generatorsList READ generatorsList NOTIFY generatorsListChanged FINAL)
     Q_PROPERTY(SharedGeneratorRemote controlledGenerator READ controlledGenerator NOTIFY controlledGeneratorChanged FINAL)
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY connectionStateChanged)
@@ -46,7 +46,7 @@ class Client : public QObject
     Q_PROPERTY(QString peerHost READ peerHost NOTIFY connectionStateChanged)
     Q_PROPERTY(int peerPort READ peerPort NOTIFY connectionStateChanged)
     Q_PROPERTY(QString serverId READ serverId NOTIFY connectionStateChanged)
-    Q_PROPERTY(QVariantList hosts READ hosts NOTIFY hostsChanged)
+    Q_PROPERTY(QVariantList hosts READ hosts NOTIFY hostsChanged FINAL)
     Q_PROPERTY(QObject *selectedHost READ selectedHost NOTIFY selectedHostChanged)
 
     const static int TIMER_INTERVAL = 250;

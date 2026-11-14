@@ -56,7 +56,7 @@ class Generator : public QObject
 
     Q_PROPERTY(bool evenPolarity READ evenPolarity WRITE setEvenPolarity NOTIFY evenPolarityChanged)
 
-    Q_PROPERTY(AutoShotStateMachine *autoShot READ autoShot CONSTANT)
+    Q_PROPERTY(AutoShotStateMachine *autoShot READ autoShot CONSTANT FINAL)
 
 private:
     friend class MeterPlotTest;

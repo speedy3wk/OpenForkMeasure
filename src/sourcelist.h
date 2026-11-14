@@ -45,7 +45,7 @@ class SourceList : public QObject
     Q_PROPERTY(QUrl currentFile READ currentFile)
     Q_PROPERTY(QUuid first READ firstSource)
     Q_PROPERTY(int selectedIndex READ selectedIndex WRITE setSelected NOTIFY selectedChanged)//TODO: toUUID
-    Q_PROPERTY(Shared::Source selected READ selected NOTIFY selectedChanged)
+    Q_PROPERTY(Shared::Source selected READ selected NOTIFY selectedChanged FINAL)
     Q_PROPERTY(QColor highlightColor READ highlightColor NOTIFY selectedChanged)
     Q_PROPERTY(bool isRoot READ isRoot CONSTANT)
     Q_PROPERTY(QString traceError READ traceError NOTIFY traceErrorChanged FINAL)
