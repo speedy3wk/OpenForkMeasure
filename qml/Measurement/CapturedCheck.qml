@@ -331,7 +331,7 @@ InlineEditor {
     Design.Card {
         visible: !editor.backend.remote && editor.backend.workerState !== "ready"
         Design.SettingRow {
-            label: qsTr("Recording engine not connected")
+            label: qsTr("Audio engine not connected")
             value: qsTr("Connect it to measure the calibrator.")
             Design.Button {
                 text: qsTr("Connect")

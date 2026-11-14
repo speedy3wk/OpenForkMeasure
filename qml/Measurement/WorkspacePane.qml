@@ -301,23 +301,6 @@ Design.Pane {
                 preparation.prepareNew();
         });
     }
-    function engineStatus() {
-        switch (workspaceProxy.workerState) {
-        case "ready": {
-            const active = (workspaceProxy.workerStatus || {}).activeSessions || 0;
-            return active > 0 ? active === 1 ? qsTr("Recording engine ready · 1 recording") : qsTr("Recording engine ready · %1 recordings").arg(active) : qsTr("Recording engine ready");
-        }
-        case "connecting":
-        case "authenticating":
-            return qsTr("Recording engine starting…");
-        case "reconnecting":
-            return qsTr("Recording engine reconnecting…");
-        case "error":
-            return qsTr("Recording engine unavailable");
-        default:
-            return qsTr("Recording engine stopped");
-        }
-    }
     function shortState(session) {
         if (session.state === "preparing")
             return qsTr("Preparing");
@@ -549,33 +532,6 @@ Design.Pane {
                 Item {
                     Layout.fillHeight: true
                     visible: !sessionList.visible && !remoteSessionList.visible
-                }
-                RowLayout {
-                    objectName: "recordingEngineStatus"
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 10
-                    Layout.topMargin: 8
-                    visible: !workspace.remoteSessionId
-                    spacing: 8
-                    Rectangle {
-                        implicitWidth: 8
-                        implicitHeight: 8
-                        radius: Design.Theme.radiusSmall
-                        color: workspaceProxy.workerState === "ready" ? Design.Theme.positive :
-                            workspaceProxy.workerState === "error" ? Design.Theme.danger :
-                            workspaceProxy.workerState === "disconnected" ? Design.Theme.secondary : Design.Theme.warning
-                    }
-                    Design.Label {
-                        id: engineStatus
-                        Layout.fillWidth: true
-                        text: workspace.engineStatus()
-                        color: Design.Theme.secondary
-                        font.pixelSize: Design.Theme.fontSizeBody
-                        wrapMode: Text.WordWrap
-                        HoverHandler { id: engineHover }
-                        ToolTip.visible: engineHover.hovered && workspaceProxy.lastError.length > 0
-                        ToolTip.text: workspaceProxy.lastError
-                    }
                 }
                 Design.ToolButton {
                     Layout.leftMargin: 4

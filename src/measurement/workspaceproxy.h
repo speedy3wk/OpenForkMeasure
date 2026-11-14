@@ -37,39 +37,39 @@ class WorkspaceProxy : public QObject
     // One proxy per measurement window: two windows can show different backends
     // at the same time, so the selection cannot live in a singleton.
     Q_PROPERTY(soundlevel::Workspace *localWorkspace READ localWorkspace WRITE setLocalWorkspace
-               NOTIFY localWorkspaceChanged)
+               NOTIFY localWorkspaceChanged FINAL)
     Q_PROPERTY(soundlevel::WorkerClient *localWorker READ localWorker WRITE setLocalWorker
-               NOTIFY localWorkerChanged)
+               NOTIFY localWorkerChanged FINAL)
     // Null selects the local workspace; a host selects the remote one.
-    Q_PROPERTY(remote::Client *remoteHost READ remoteHost WRITE setRemoteHost NOTIFY remoteHostChanged)
-    Q_PROPERTY(bool remote READ isRemote NOTIFY remoteHostChanged)
+    Q_PROPERTY(remote::Client *remoteHost READ remoteHost WRITE setRemoteHost NOTIFY remoteHostChanged FINAL)
+    Q_PROPERTY(bool remote READ isRemote NOTIFY remoteHostChanged FINAL)
     // Request id of the most recent command. Commands that return a payload use
     // it to correlate the reply when the backend is remote.
-    Q_PROPERTY(QString lastRequestId READ lastRequestId NOTIFY lastRequestIdChanged)
+    Q_PROPERTY(QString lastRequestId READ lastRequestId NOTIFY lastRequestIdChanged FINAL)
 
-    Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
-    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
-    Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
-    Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged)
-    Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
-    Q_PROPERTY(QVariantList metricCatalog READ metricCatalog NOTIFY metricCatalogChanged)
-    Q_PROPERTY(QVariantList measurementSources READ measurementSources NOTIFY measurementSourcesChanged)
+    Q_PROPERTY(bool ready READ ready NOTIFY readyChanged FINAL)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
+    Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged FINAL)
+    Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged FINAL)
+    Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged FINAL)
+    Q_PROPERTY(QVariantList metricCatalog READ metricCatalog NOTIFY metricCatalogChanged FINAL)
+    Q_PROPERTY(QVariantList measurementSources READ measurementSources NOTIFY measurementSourcesChanged FINAL)
 
     // Worker state. A remote host reports its worker through the snapshot.
-    Q_PROPERTY(QString workerState READ workerState NOTIFY workerStateChanged)
-    Q_PROPERTY(QVariantMap workerStatus READ workerStatus NOTIFY workerStatusChanged)
-    Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged)
-    Q_PROPERTY(QVariantMap recordingCommands READ recordingCommands NOTIFY recordingCommandsChanged)
-    Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY recordingMayBeActiveChanged)
-    Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY lastUpdateUtcChanged)
+    Q_PROPERTY(QString workerState READ workerState NOTIFY workerStateChanged FINAL)
+    Q_PROPERTY(QVariantMap workerStatus READ workerStatus NOTIFY workerStatusChanged FINAL)
+    Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged FINAL)
+    Q_PROPERTY(QVariantMap recordingCommands READ recordingCommands NOTIFY recordingCommandsChanged FINAL)
+    Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY recordingMayBeActiveChanged FINAL)
+    Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY lastUpdateUtcChanged FINAL)
 
     // Capabilities. A local backend supports everything, so these are true
     // locally and mirror the remote host's advertised features otherwise.
-    Q_PROPERTY(bool controlEnabled READ controlEnabled NOTIFY controlEnabledChanged)
-    Q_PROPERTY(bool guidedCaptureWorkflows READ guidedCaptureWorkflows NOTIFY guidedCaptureWorkflowsChanged)
-    Q_PROPERTY(bool profileTemplatesAvailable READ profileTemplatesAvailable NOTIFY profileTemplatesAvailableChanged)
+    Q_PROPERTY(bool controlEnabled READ controlEnabled NOTIFY controlEnabledChanged FINAL)
+    Q_PROPERTY(bool guidedCaptureWorkflows READ guidedCaptureWorkflows NOTIFY guidedCaptureWorkflowsChanged FINAL)
+    Q_PROPERTY(bool profileTemplatesAvailable READ profileTemplatesAvailable NOTIFY profileTemplatesAvailableChanged FINAL)
     Q_PROPERTY(bool eventAudioRecordingAvailable READ eventAudioRecordingAvailable
-               NOTIFY eventAudioRecordingAvailableChanged)
+               NOTIFY eventAudioRecordingAvailableChanged FINAL)
 
 public:
     explicit WorkspaceProxy(QObject *parent = nullptr);

@@ -35,7 +35,7 @@ Page {
     function renameCurrentJob(): void { if (selectedJob) renameJob.openFor(selectedJob); }
     function archiveCurrentJob(): void { if (selectedJob) archiveDialog.open(); }
     function deleteCurrentJob(): void { if (selectedJob) jobDeletion.openFor(selectedJob); }
-    function editProcedure(): void { if (selectedJob) profileDialog.openFor(selectedJob); }
+    function editProcedure(): void { if (selectedJob) profileDialog.openFor(selectedJob, null); }
     function openProfileLibrary(): void { profileLibrary.open(); }
     background: Rectangle { color: Design.Theme.background }
     SourceModel {

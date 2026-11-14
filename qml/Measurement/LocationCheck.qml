@@ -275,7 +275,7 @@ InlineEditor {
     Design.Card {
         visible: !editor.backend.remote && editor.backend.workerState !== "ready"
         Design.SettingRow {
-            label: qsTr("Recording engine not connected")
+            label: qsTr("Audio engine not connected")
             value: qsTr("Connect it to compare both locations.")
             Design.Button { text: qsTr("Connect"); onClicked: editor.backend.connectWorker() }
         }

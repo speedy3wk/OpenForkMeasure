@@ -53,6 +53,28 @@ ApplicationWindow {
         const recording = MeasurementWorker.recordings[session.id];
         return session.state === "recording-requested" && (!recording || recording.fresh !== true);
     })
+    // The audio engine serves both the measurement and the analysis section, so
+    // its state belongs in the always-visible header rather than a measurement
+    // sidebar. The dot colour is the state; the text names it.
+    readonly property string workerState: MeasurementWorker.connectionState
+    readonly property string workerStateText: {
+        switch (workerState) {
+        case "ready":
+            return qsTr("Audio engine ready");
+        case "connecting":
+        case "authenticating":
+            return qsTr("Audio engine starting…");
+        case "reconnecting":
+            return qsTr("Audio engine reconnecting…");
+        case "error":
+            return qsTr("Audio engine unavailable");
+        default:
+            return qsTr("Audio engine stopped");
+        }
+    }
+    readonly property string workerStateKind: workerState === "ready" ? "ready" :
+        workerState === "error" ? "error" :
+        workerState === "disconnected" ? "idle" : "busy"
 
     visible: true
     flags: Qt.Window
@@ -261,6 +283,12 @@ ApplicationWindow {
                 onClicked: applicationWindow.measurementMode = true
             }
             Item { Layout.fillWidth: true }
+            Design.StatusIndicator {
+                objectName: "audioEngineStatus"
+                status: applicationWindow.workerStateKind
+                text: applicationWindow.workerStateText
+                detail: MeasurementWorker.lastError
+            }
             Design.ToolButton {
                 objectName: "activeRecordings"
                 text: applicationWindow.unconfirmedRecording || MeasurementWorker.connectionState !== "ready" && MeasurementWorker.recordingMayBeActive ?
