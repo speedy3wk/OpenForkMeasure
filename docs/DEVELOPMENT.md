@@ -183,6 +183,16 @@ not a bug, but typos there only surface at runtime. Reduce it incrementally:
 - Use `required property` for delegate model data instead of `model.x`.
 - Prefer typed C++ properties and `Q_INVOKABLE` functions over `QVariant`
   maps when a value crosses into QML.
+- Do not re-erase a typed value through a `var` alias (`readonly property var
+  workspace: backend`); keep the concrete type or use the singleton directly.
+  When a dynamic container holds a stable object, type it once at the edge
+  (`readonly property MeterPlot meter: dataObject.meter as MeterPlot`). Typed
+  object properties become `null` when the object is destroyed, so bindings
+  that can outlive it need `?.`/`??` guards.
+- Expose C++ enums to QML with `Q_ENUM(Name)` (unqualified, or moc drops it)
+  and, for gadgets, a `QML_FOREIGN_NAMESPACE` such as `MeasurementOptions` or
+  `LevelOptions`. Enum keys must start with an uppercase letter to be
+  reachable from QML; write enum values, not combo-box indexes.
 
 The sound-level workspace is the deliberate exception. Its jobs, sessions,
 points and checks stay `QVariantMap` because the same data crosses SQLite,

@@ -21,10 +21,11 @@ import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
+import OpenForkMeasure
 
 Source {
     id: unionItem
-    property var dataModelData : dataModel.data
+    property UnionSource dataModelData: dataModel.data as UnionSource
     propertiesComponent: UnionProperties {}
     height: 50
     width: parent.width

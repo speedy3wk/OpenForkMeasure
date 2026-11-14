@@ -19,11 +19,12 @@ import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
+import OpenForkMeasure
 
 Source {
     id: filterItem
     dataModel: ({ data: null })
-    property var dataModelData : dataModel.data
+    property FilterSource dataModelData: dataModel.data as FilterSource
     propertiesComponent: FilterProperties {}
     height: 50
     width: parent.width

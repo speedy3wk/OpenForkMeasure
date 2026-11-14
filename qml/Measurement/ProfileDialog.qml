@@ -8,7 +8,7 @@ Sheet {
     id: dialog
     objectName: "measurementProfileDialog"
     required property WorkspaceProxy backend
-    readonly property var workspaceBackend: backend
+    readonly property WorkspaceProxy workspaceBackend: backend
     property string jobId: ""
     property string pendingRequestId: ""
     function openFor(job: var, profile: var): void {

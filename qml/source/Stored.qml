@@ -19,12 +19,13 @@ import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
+import OpenForkMeasure as Core
 
 Source {
     id: store
 
     dataModel: []
-    property var dataModelData : dataModel.data
+    property Core.Stored dataModelData: dataModel.data as Core.Stored
     propertiesComponent: StoredProperties {}
     height: 50
     width: parent.width

@@ -14,7 +14,7 @@ InlineEditor {
     property var point: null
     property var preview: null
     required property WorkspaceProxy backend
-    readonly property var measurementWorkspace: backend
+    readonly property WorkspaceProxy measurementWorkspace: backend
     property string calibrationSourceId: ""
     property string calibrationSourceName: ""
     property bool sourceLocked: false

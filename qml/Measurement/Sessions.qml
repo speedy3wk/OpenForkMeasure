@@ -11,7 +11,7 @@ Item {
     objectName: "measurementSessions"
     property var job: null
     required property WorkspaceProxy backend
-    readonly property var measurementWorkspace: backend
+    readonly property WorkspaceProxy measurementWorkspace: backend
     property string pendingRequestId: ""
     property string pendingAction: ""
     property string selectedSessionId: ""

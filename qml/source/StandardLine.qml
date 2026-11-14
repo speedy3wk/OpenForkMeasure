@@ -19,10 +19,11 @@ import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
+import OpenForkMeasure as Core
 
 Source {
     id: standardLineItem
-    property var dataModelData : dataModel.data
+    property Core.StandardLine dataModelData: dataModel.data as Core.StandardLine
     propertiesComponent: StandardLineProperties {}
     height: 50
     width: parent.width

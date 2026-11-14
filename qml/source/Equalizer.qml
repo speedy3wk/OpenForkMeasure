@@ -19,12 +19,13 @@ import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
+import OpenForkMeasure as Core
 
 Source {
     id: group
 
     dataModel: []
-    property var sharedEqualizer : dataModel.data
+    property Core.Equalizer sharedEqualizer: dataModel.data as Core.Equalizer
     propertiesComponent: EqualizerProperties {}
 
     width: parent.width

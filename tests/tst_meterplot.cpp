@@ -1786,7 +1786,7 @@ private slots:
         QCOMPARE(meter.value().toDouble(), uncorrected + 3.5);
         meter.setCurve("C");
         QCOMPARE(meter.value().toDouble(), 140.0 + source->level(Weighting::C, Meter::Slow) - 2);
-        meter.setMode(Chart::LevelObject::dBfs);
+        meter.setMode(Chart::LevelObject::DBFS);
         QCOMPARE(meter.value().toDouble(), double(source->level(Weighting::C, Meter::Slow)));
         meter.setType(Chart::MeterPlot::Crest);
         QCOMPARE(meter.value().toDouble(), double(source->crest));
@@ -3421,6 +3421,41 @@ private slots:
                     QCOMPARE(chart.plot()->property("time").toString(), time);
                 }
             }
+        QVERIFY2(warnings.isEmpty(), "Level property panel emitted QML warnings");
+    }
+
+    void levelScaleSelectorMapsToLevelMode()
+    {
+        SourceList list(nullptr, false);
+        provideTestQmlServices();
+        QQmlEngine engine;
+        qmlservices::provide(&list);
+        provideTestAppearance(false);
+        Chart::VariableChart chart;
+        chart.setTypeByString("Level");
+        auto *plot = chart.plot();
+        QVERIFY(plot->setProperty("type", QString("RMS")));
+        QQmlComponent component(&engine, "OpenForkMeasure.Plot", "LevelProperties");
+        QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        std::unique_ptr<QObject> panel(component.createWithInitialProperties({
+            {"dataObject", QVariant::fromValue(static_cast<QObject *>(plot))}
+        }));
+        QVERIFY2(panel, qPrintable(component.errorString()));
+        auto *scale = panel->findChild<QObject *>("levelScale");
+        QVERIFY(scale);
+
+        const auto mode = [plot] { return plot->property("mode").value<Chart::LevelObject::Mode>(); };
+        QCOMPARE(mode(), Chart::LevelObject::SPL);
+        QCOMPARE(scale->property("currentIndex").toInt(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(scale, "activated", Q_ARG(int, 0)));
+        QCOMPARE(mode(), Chart::LevelObject::DBFS);
+        QCOMPARE(scale->property("currentIndex").toInt(), 0);
+
+        QVERIFY(plot->setProperty("mode", QVariant::fromValue(Chart::LevelObject::SPL)));
+        QCOMPARE(scale->property("currentIndex").toInt(), 1);
         QVERIFY2(warnings.isEmpty(), "Level property panel emitted QML warnings");
     }
 
@@ -5267,7 +5302,7 @@ private slots:
         for (const int response : {Meter::RollingWindow, Meter::Exponential})
             for (const auto curve : Weighting::allCurves)
                 for (const auto time : Meter::allTimes)
-                    for (const int mode : {Chart::LevelObject::dBfs, Chart::LevelObject::SPL})
+                    for (const int mode : {Chart::LevelObject::DBFS, Chart::LevelObject::SPL})
                         for (const int type : {Chart::MeterPlot::RMS, Chart::MeterPlot::Peak, Chart::MeterPlot::Crest})
                             for (const bool hold : {false, true})
                                 QTest::newRow(qPrintable(QString("%1-%2-%3-%4-%5-%6")
@@ -5317,7 +5352,7 @@ private slots:
         meter.setSourceList(&list);
         meter.setPeakHold(true);
         QVERIFY(meter.value().toDouble() > 0);
-        meter.setMode(Chart::LevelObject::dBfs);
+        meter.setMode(Chart::LevelObject::DBFS);
         QCOMPARE(meter.value().toDouble(), double(source->level(Weighting::A, Meter::Slow)));
         meter.setType(Chart::MeterPlot::Crest);
         QCOMPARE(meter.value().toDouble(), 6.0);

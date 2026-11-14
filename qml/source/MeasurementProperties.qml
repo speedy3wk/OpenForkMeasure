@@ -31,7 +31,6 @@ import OpenForkMeasure.Menu as Menu
 Item {
     id: measurementProperties
     property var dataObject
-    readonly property var workspaceBackend: MeasurementWorkspace
     // Serves both Measurement and remote::MeasurementItem, which share no
     // QML base type, so this stays untyped.
     readonly property var dataObjectData: dataObject.data

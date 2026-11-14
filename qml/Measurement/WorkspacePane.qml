@@ -36,8 +36,6 @@ Design.Pane {
     property string selectedRemoteJobId: ""
     property bool remotePreparationContext: false
     property bool remoteInitialPagePending: false
-    readonly property var localWorkspace: MeasurementWorkspace
-    readonly property var audioPlayer: EventAudioPlayer
     readonly property string currentRemoteSessionId: remoteSessionId || selectedRemoteSessionId
     readonly property bool remoteContext: !!currentRemoteSessionId || remotePreparationContext
     readonly property var remoteBackend: remoteSessionId ? remoteHostContext : remoteContext ? selectedRemoteHost :
@@ -687,7 +685,7 @@ Design.Pane {
                     objectName: "stopEventAudioGlobal"
                     text: qsTr("Stop Audio")
                     visible: eventReview.playerBusy
-                    onClicked: workspace.audioPlayer.stop()
+                    onClicked: EventAudioPlayer.stop()
                 }
                 Design.ToolButton {
                     objectName: "measurementFocus"
@@ -780,9 +778,9 @@ Design.Pane {
                 Layout.fillWidth: true
                 Layout.leftMargin: 20
                 Layout.bottomMargin: 6
-                visible: !!workspace.audioPlayer && workspace.audioPlayer.state === "error" &&
+                visible: EventAudioPlayer.state === "error" &&
                          workspace.page !== "events"
-                text: workspace.audioPlayer ? workspace.audioPlayer.lastError : ""
+                text: EventAudioPlayer.lastError
                 color: Design.Theme.danger
                 wrapMode: Text.WordWrap
                 Accessible.role: Accessible.AlertMessage
@@ -1234,7 +1232,7 @@ Design.Pane {
                     id: eventReview
                     session: workspace.currentRemoteSessionId ? workspace.remoteSelectedSession : workspace.selectedSession
                     backend: workspaceProxy
-                    player: workspace.audioPlayer
+                    player: EventAudioPlayer
                     pointId: workspace.selectedPointId
                     active: workspace.page === "live" || workspace.page === "events" || workspace.page === "history"
                     onPointChosen: function(id) { workspace.selectedPointId = id; }

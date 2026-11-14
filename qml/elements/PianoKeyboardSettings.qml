@@ -1,10 +1,11 @@
 import QtQuick
 import QtQuick.Layouts
+import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
 ColumnLayout {
     id: panel
-    property var chart: null
+    property VariableChart chart: null
     spacing: 6
 
     Design.SectionHeader { text: qsTr("Piano keyboard") }

@@ -158,6 +158,7 @@ qt_add_qml_module(OpenForkMeasureCore
         src/chart/crestfactorplot.h
         src/chart/groupdelayplot.h
         src/chart/impulseplot.h
+        src/chart/levelobject.h
         src/chart/levelplot.h
         src/chart/magnitudeplot.h
         src/chart/nyquistplot.h

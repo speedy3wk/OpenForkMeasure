@@ -19,6 +19,7 @@
 #define CHART_LEVEL_H
 
 #include <unordered_map>
+#include <QtQmlIntegration/qqmlintegration.h>
 #include "math/weighting.h"
 #include "math/meter.h"
 #include "math/calibration.h"
@@ -30,10 +31,10 @@ class LevelObject
     Q_GADGET
 public:
     enum Mode {
-        dBfs    = 0x00,
+        DBFS    = 0x00,
         SPL     = 0x01
     };
-    Q_ENUM(Chart::LevelObject::Mode);
+    Q_ENUM(Mode)
 
     static constexpr float SPL_OFFSET = math::Calibration::splOffsetDb;
 
@@ -76,5 +77,11 @@ private:
 } // namespace chart
 
 Q_DECLARE_METATYPE(Chart::LevelObject::Mode);
+
+namespace QmlLevelOptions {
+Q_NAMESPACE
+QML_FOREIGN_NAMESPACE(Chart::LevelObject)
+QML_NAMED_ELEMENT(LevelOptions)
+}
 
 #endif // CHART_LEVEL_H

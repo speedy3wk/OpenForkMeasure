@@ -8,7 +8,7 @@ Sheet {
     id: library
     objectName: "measurementProfileLibrary"
     required property WorkspaceProxy backend
-    readonly property var workspaceBackend: backend
+    readonly property WorkspaceProxy workspaceBackend: backend
     property bool canChoose: false
     property string pendingRequestId: ""
     property string action: ""

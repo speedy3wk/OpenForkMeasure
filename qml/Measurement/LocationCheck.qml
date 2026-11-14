@@ -10,7 +10,7 @@ InlineEditor {
     objectName: "guidedLocationCorrection"
     property var point: null
     required property WorkspaceProxy backend
-    readonly property var workspaceBackend: backend
+    readonly property WorkspaceProxy workspaceBackend: backend
     property string operationId: ""
     property string pendingRequestId: ""
     property string action: ""

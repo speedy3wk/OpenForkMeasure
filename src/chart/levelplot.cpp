@@ -137,7 +137,7 @@ void LevelPlot::updateAxes()
         m_y.reset();
         break;
 
-    case dBfs:
+    case DBFS:
         m_y.configure(AxisType::Linear, -144.f, 0.f,  24);
         m_y.setCentralLabel(m_y.min() - 1.f);
         m_y.setReset(-140.f, 0.f);

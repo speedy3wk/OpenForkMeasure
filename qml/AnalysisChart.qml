@@ -12,7 +12,7 @@ Item {
     property var workspace
     property var viewSettings: null
     property bool selectionReady: false
-    readonly property var variableChart: view.variableChart
+    readonly property VariableChart variableChart: view.variableChart
 
     function ownsProperties(object: var): bool {
         return view.ownsProperties(object);

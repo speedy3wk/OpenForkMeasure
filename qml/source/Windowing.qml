@@ -19,12 +19,13 @@ import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
+import OpenForkMeasure as Core
 
 Source {
     id: windowing
 
     dataModel: []
-    property var dataModelData : dataModel.data
+    property Core.Windowing dataModelData: dataModel.data as Core.Windowing
     propertiesComponent: WindowingProperties {}
     height: 50
     width: parent.width

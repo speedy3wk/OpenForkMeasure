@@ -78,7 +78,7 @@ LevelObject::Mode LevelObject::mode() const
 }
 
 const std::unordered_map<LevelObject::Mode, QString>LevelObject::m_modeMap = {
-    {LevelObject::dBfs,  "dBfs"},
+    {LevelObject::DBFS,  "dBfs"},
     {LevelObject::SPL,   "SPL"}
 };
 

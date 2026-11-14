@@ -27,7 +27,7 @@ Source {
     id: group
 
     dataModel: []
-    property var sharedGroup : dataModel.data
+    property SourceGroup sharedGroup: dataModel.data as SourceGroup
     propertiesComponent: GroupProperties {}
 
     width: parent.width

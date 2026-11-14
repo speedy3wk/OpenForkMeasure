@@ -118,11 +118,14 @@ Item {
 
             TitledCombo {
                 id: type
+                objectName: "levelScale"
                 implicitWidth: 100
                 model: ["dBFs", "SPL"]
                 visible: chartProperties.dataObject.type === "RMS"
-                currentIndex: Number(chartProperties.dataObject.mode)
-                onActivated: function(index) { chartProperties.dataObject.mode = index; }
+                currentIndex: chartProperties.dataObject.mode === LevelOptions.SPL ? 1 : 0
+                onActivated: function(index: int): void {
+                    chartProperties.dataObject.mode = index === 1 ? LevelOptions.SPL : LevelOptions.DBFS;
+                }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("scale")

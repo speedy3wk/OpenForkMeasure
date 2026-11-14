@@ -7,7 +7,7 @@ import OpenForkMeasure.Design as Design
 // Output device and channels of the local signal generator, shown as optional detail.
 ColumnLayout {
     id: output
-    property var generator: null
+    property GeneratorModel generator: null
     spacing: 0
 
     Design.SettingRow {

@@ -26,11 +26,12 @@ import OpenForkMeasure
 Item {
     id: meterProperties
     property var dataObject
+    readonly property MeterPlot meter: dataObject.meter as MeterPlot
     readonly property int wideWidth: 220
     readonly property int middleWidth: 160
     readonly property int narrowWidth: 120
     readonly property int controlHeight: Design.Theme.controlHeightLarge
-    readonly property string meterType: dataObject.meter.type
+    readonly property string meterType: meter?.type ?? ""
     readonly property bool usesSource: meterType !== "Time"
     readonly property bool usesScale: meterType === "RMS" || meterType === "Peak"
     readonly property bool usesWeighting: ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
@@ -64,21 +65,21 @@ Item {
                 width: meterProperties.wideWidth
                 height: meterProperties.controlHeight
                 currentIndex: {
-                    model.indexOf(meterProperties.dataObject.meter.source)
+                    meterProperties.meter ? model.indexOf(meterProperties.meter.source) : -1
                 }
                 textRole: "title"
                 valueRole: "source"
-                onActivated: function(index: int) { meterProperties.dataObject.meter.source = model.get(index); }
+                onActivated: function(index: int) { meterProperties.meter.source = model.get(index); }
             }
 
             DropDown {
                 width: meterProperties.middleWidth
                 height: meterProperties.controlHeight
 
-                model: meterProperties.dataObject.meter.availableTypes
-                currentIndex: model.indexOf(meterProperties.dataObject.meter.type)
+                model: meterProperties.meter?.availableTypes ?? []
+                currentIndex: model.indexOf(meterProperties.meter?.type)
 
-                onActivated: function(index: int) { meterProperties.dataObject.meter.type = valueAt(index); }
+                onActivated: function(index: int) { meterProperties.meter.type = valueAt(index); }
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("RMS: time-weighted level (e.g. C + Fast = LCF). Peak: sample peak within the Fast/Slow window, not peak hold. Leq: rolling energy average over the selected duration. Leq Raster: energy average in the current clock-aligned half-hour, with forecast and budget indication.")
@@ -89,8 +90,10 @@ Item {
                 width: meterProperties.narrowWidth
                 height: meterProperties.controlHeight
                 model: ["dBFs", "SPL"]
-                currentIndex: meterProperties.dataObject.meter.mode
-                onActivated: function(index: int) { meterProperties.dataObject.meter.mode = index; }
+                currentIndex: meterProperties.meter?.mode === LevelOptions.SPL ? 1 : 0
+                onActivated: function(index: int): void {
+                    meterProperties.meter.mode = index === 1 ? LevelOptions.SPL : LevelOptions.DBFS;
+                }
                 visible: meterProperties.usesScale
 
                 ToolTip.visible: hovered
@@ -100,9 +103,9 @@ Item {
             DropDown {
                 width: meterProperties.narrowWidth
                 height: meterProperties.controlHeight
-                model: meterProperties.dataObject.meter.availableCurves
-                currentIndex: model.indexOf(meterProperties.dataObject.meter.curve)
-                onActivated: function(index: int) { meterProperties.dataObject.meter.curve = valueAt(index); }
+                model: meterProperties.meter?.availableCurves ?? []
+                currentIndex: model.indexOf(meterProperties.meter?.curve)
+                onActivated: function(index: int) { meterProperties.meter.curve = valueAt(index); }
 
                 visible: meterProperties.usesWeighting
 
@@ -114,12 +117,12 @@ Item {
                 width: meterProperties.narrowWidth
                 height: meterProperties.controlHeight
 
-                model: meterProperties.dataObject.meter.availableTimes
-                currentIndex: model.indexOf(meterProperties.dataObject.meter.time)
+                model: meterProperties.meter?.availableTimes ?? []
+                currentIndex: model.indexOf(meterProperties.meter?.time)
                 onActivated: function(index: int) {
                     const selectedTime = valueAt(index);
                     if (selectedTime)
-                        meterProperties.dataObject.meter.time = selectedTime;
+                        meterProperties.meter.time = selectedTime;
                 }
 
                 visible: meterProperties.usesTime
@@ -133,9 +136,9 @@ Item {
                 min: -150
                 max: 150
                 step: 1.0
-                value: meterProperties.dataObject.meter.threshold
+                value: meterProperties.meter?.threshold ?? 0
                 tooltiptext: qsTr("warning threshold")
-                onValueModified: function(newValue: real) { meterProperties.dataObject.meter.threshold = newValue; }
+                onValueModified: function(newValue: real) { meterProperties.meter.threshold = newValue; }
                 width: meterProperties.wideWidth
                 height: meterProperties.controlHeight
                 units: "dB"
@@ -176,8 +179,8 @@ Item {
                 width: 110
                 height: meterProperties.controlHeight
                 checkable: true
-                checked: meterProperties.dataObject.meter.peakHold
-                onCheckedChanged: meterProperties.dataObject.meter.peakHold = checked
+                checked: meterProperties.meter?.peakHold ?? false
+                onCheckedChanged: meterProperties.meter.peakHold = checked
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Hold the highest displayed value until reset; independent of the selected meter type.")
@@ -188,7 +191,7 @@ Item {
                 text: "reset"
                 width: 80
                 height: meterProperties.controlHeight
-                onClicked: meterProperties.dataObject.meter.reset()
+                onClicked: meterProperties.meter.reset()
 
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("reset peak")

@@ -23,7 +23,7 @@ Page {
     // The proxy hides whether this pane talks to the local workspace or a remote
     // host; the pane only ever sees one backend.
     required property WorkspaceProxy backend
-    readonly property var measurementWorkspace: backend
+    readonly property WorkspaceProxy measurementWorkspace: backend
     property string pendingRequestId: ""
     property string pendingAction: ""
     property string newRemoteJobId: ""
