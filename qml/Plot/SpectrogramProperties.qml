@@ -306,7 +306,7 @@ Item {
                     list: Sources
                 }
                 implicitWidth: 160
-                function selectedIndex() {
+                function selectedIndex(): int {
                     return model.count && chartProperties.dataObject.selected.length ? model.indexOf(chartProperties.dataObject.selected[0]) : -1;
                 }
                 currentIndex: selectedIndex()
@@ -327,7 +327,7 @@ Item {
                 defaultSuffix: "png"
                 onAccepted: {
                     const chart = chartProperties.dataObject.parent as VariableChart;
-                    chart.grabToImage(function(result) {
+                    chart.grabToImage(function(result: var): void {
                         result.saveToFile(chart.urlForGrab(fileDialog.selectedFile));
                     });
                 }

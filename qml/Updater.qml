@@ -51,7 +51,7 @@ Popup {
         // check();
     }
 
-    function check (openonavailable) {
+    function check(openonavailable: bool): void {
         update.text = qsTr("Update checks are not available for this fork yet.");
         if (openonavailable) {
             popup.open();

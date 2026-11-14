@@ -221,7 +221,7 @@ Item {
                     currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
                     defaultSuffix: "png"
                     onAccepted: {
-                        chartProperties.dataObject.parent.grabToImage(function(result) {
+                        chartProperties.dataObject.parent.grabToImage(function(result: var): void {
                             result.saveToFile((chartProperties.dataObject.parent as VariableChart).urlForGrab(fileDialog.selectedFile));
                         });
                     }

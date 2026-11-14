@@ -75,7 +75,7 @@ ListView {
             if (source && source.data)
                 available.push(String(source.uuid));
         }
-        selectedTraceIds = selectedTraceIds.filter(function(id) { return available.indexOf(id) >= 0; });
+        selectedTraceIds = selectedTraceIds.filter(function(id: string): bool { return available.indexOf(id) >= 0; });
     }
 
     onSourcesChanged: selectedTraceIds = []

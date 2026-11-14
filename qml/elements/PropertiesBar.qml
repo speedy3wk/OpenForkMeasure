@@ -68,7 +68,7 @@ Item {
         }
     }
 
-    function open(pushObject, propertiesComponent) {
+    function open(pushObject: var, propertiesComponent: var): void {
         if (currentObject === pushObject && currentComponent === propertiesComponent)
             return;
         if (!propertiesComponent) {
@@ -92,7 +92,7 @@ Item {
         currentComponent = propertiesComponent;
     }
 
-    function failToOpen(message) {
+    function failToOpen(message: string): void {
         reset();
         errorMessage = message;
         console.error("Could not open item properties:", message);

@@ -8,7 +8,7 @@ Item {
 
     property bool vertical: false
 
-    function alpha(color, opacity) {
+    function alpha(color: color, opacity: real): color {
         return Qt.rgba(color.r, color.g, color.b, opacity)
     }
 

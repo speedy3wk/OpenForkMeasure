@@ -75,7 +75,7 @@ Item {
                 if (control.ownsProperties(current) && current.row >= first && current.row <= last)
                     bar.reset();
             }
-            function onColumnsAboutToBeRemoved(parent, first, last) {
+            function onColumnsAboutToBeRemoved(parent: var, first: int, last: int): void {
                 const bar = control.propertiesBar;
                 const current = bar && bar.currentObject;
                 if (control.ownsProperties(current) && current.column >= first && current.column <= last)
