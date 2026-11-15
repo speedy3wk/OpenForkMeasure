@@ -110,25 +110,44 @@ void MeterPlot::setSource(QUuid sourceId)
 
 QString MeterPlot::title() const
 {
-    const auto response = m_source ? m_source->property("levelResponse") : QVariant{};
-    const auto suffix = !response.isValid() ? QString{} :
-                        response.toInt() == Meter::Exponential ? tr(" [exponential]") : tr(" [moving average]");
     switch (m_type) {
     case Time:
     case Gain:
     case Delay:
     case THDN:
-        return typeName() + (m_peakHold ? " max" : "");;
+        return typeName() + (m_peakHold ? " max" : "");
     case Crest:
-        return typeName() + " " + curveName() + " " + timeName() + suffix + (m_peakHold ? " max" : "");
+        return typeName() + " " + curveName() + " " + timeName() + (m_peakHold ? " max" : "");
     case Leq:
-        return "L" + curveName() + "eq " + (m_peakHold ? "Max" : "") + timeName() +
-            tr(" [rolling]");
+        return "L" + curveName() + "eq " + (m_peakHold ? "Max" : "") + timeName();
     case LeqRaster:
         return "L" + curveName() + "eq Raster 30 min";
     default:
-        return typeName() + " " + modeName() + " " + curveName() + " " + timeName() + suffix +
+        return typeName() + " " + modeName() + " " + curveName() + " " + timeName() +
             (m_peakHold ? " max" : "");
+    }
+}
+
+QString MeterPlot::titleDetail() const
+{
+    // The detector and the Leq window are qualifiers of the reading, not part
+    // of its name, so they sit on their own line under the title.
+    const auto response = m_source ? m_source->property("levelResponse") : QVariant{};
+    const auto detector = !response.isValid() ? QString{} :
+                          response.toInt() == Meter::Exponential ? tr("exponential")
+                                                                 : tr("moving average");
+    switch (m_type) {
+    case Leq:
+        return tr("rolling");
+    case LeqRaster:
+        return {};
+    case Time:
+    case Gain:
+    case Delay:
+    case THDN:
+        return {};
+    default:
+        return detector;
     }
 }
 
@@ -286,7 +305,7 @@ QString MeterPlot::sourceName() const
     case Time:
         return "System";
     default:
-        return (m_source ? m_source->name() : "");
+        return m_source ? QStringLiteral("(%1)").arg(m_source->name()) : QString{};
     }
 }
 

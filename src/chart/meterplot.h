@@ -61,6 +61,7 @@ public:
     Q_PROPERTY(QString modeName READ modeName NOTIFY modeChanged)
 
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
+    Q_PROPERTY(QString titleDetail READ titleDetail NOTIFY titleChanged)
     Q_PROPERTY(QString value READ value NOTIFY valueChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY valueChanged)
     Q_PROPERTY(QString previewText READ previewText NOTIFY valueChanged)
@@ -79,6 +80,7 @@ public:
     void setSource(QUuid sourceId);
 
     QString title() const;
+    QString titleDetail() const;
     QString value() const;
     QString statusText() const;
     QString previewText() const;

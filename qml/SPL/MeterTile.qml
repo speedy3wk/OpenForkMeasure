@@ -26,6 +26,7 @@ import OpenForkMeasure.Design as Design
 Rectangle {
     id: control
     property string title
+    property string titleDetail
     property string value
     property string statusText
     property string previewText
@@ -65,6 +66,11 @@ Rectangle {
     readonly property int padding: Math.max(Design.Theme.spacingTiny,
         Math.min(Design.Theme.spacingMedium, Math.round(control.height * 0.05)))
 
+    // Header and footer are supporting text, so they sit one step below the
+    // context captions.
+    readonly property int headerSize: Math.max(Design.Theme.fontSizeTiny,
+        control.captionSize - 1)
+
     // One caption line including its leading.
     readonly property int lineHeight: Math.ceil(control.captionSize * 1.4)
 
@@ -81,8 +87,10 @@ Rectangle {
         && control.height >= control.padding * 2 + control.lineHeight * 3 + control.contextLine * 3
     readonly property bool showVerdict: control.previewVerdict.length > 0
         && control.height >= control.padding * 2 + control.lineHeight * 3 + control.contextLine * 4
+    // The footer is the cheapest line to keep: it only needs the header, the
+    // value and itself, so it stays visible whenever that much room exists.
     readonly property bool showSource: control.sourceName.length > 0
-        && control.height >= control.padding * 2 + control.lineHeight * 3 + control.contextLine * 5
+        && control.height >= control.padding * 2 + control.lineHeight * 3
 
     // Header (title) and footer (source) are pinned to the tile edges with
     // padding; the readout itself is the content in between and is centred.
@@ -92,16 +100,36 @@ Rectangle {
         anchors.margins: control.padding
         spacing: Design.Theme.spacingTiny
 
-        Label {
-            objectName: "numericMeterTitle"
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
-            text: control.title
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-            font.pixelSize: control.captionSize
-            color: Design.Theme.secondary
+            spacing: 0
+
+            Label {
+                objectName: "numericMeterTitle"
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                text: control.title
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+                font.pixelSize: control.headerSize
+                color: Design.Theme.secondary
+            }
+
+            // Detector and window qualifiers, one step down from the title.
+            Label {
+                objectName: "numericMeterTitleDetail"
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                visible: control.titleDetail.length > 0
+                text: control.titleDetail
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                font.pixelSize: control.headerSize
+                color: Design.Theme.secondary
+                opacity: 0.75
+            }
         }
 
         // Content: value plus the Leq context. The context belongs to the
@@ -192,7 +220,7 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
-            font.pixelSize: control.captionSize
+            font.pixelSize: control.headerSize
             color: Design.Theme.secondary
         }
     }

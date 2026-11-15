@@ -28,6 +28,7 @@ MeterTile {
     property int gridRow
     property int gridColumn
     title: dataSource ? dataSource.title : ""
+    titleDetail: dataSource ? dataSource.titleDetail : ""
     value: dataSource ? dataSource.value : ""
     statusText: dataSource ? dataSource.statusText : ""
     previewText: dataSource ? dataSource.previewText : ""
