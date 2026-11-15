@@ -63,7 +63,7 @@ outputs are located under `~/ofm-cross`:
 | `OFM_QT_VERSION_ROOT` | Newest version directory under `$OFM_CROSS_ROOT/Qt` |
 | `OFM_QT_IOS_ROOT`, `OFM_QT_ANDROID_ROOT` | iOS or Android Qt kit; inferred from the Qt version root |
 | `OFM_QT_HOST_ROOT` | Desktop Qt host tools for a cross-build; inferred from the host OS |
-| `OFM_IOS_BUILD`, `OFM_ANDROID_BUILD` | Cross-build output directories under `OFM_CROSS_ROOT` |
+| `OFM_IOS_BUILD`, `OFM_ANDROID_BUILD` | Cross-build output directories, `build-ios` and `build-android` in the workspace |
 | `ANDROID_SDK_ROOT`, `ANDROID_NDK_ROOT` | Android SDK/NDK; inferred from `ANDROID_HOME` and the SDK's newest NDK |
 | `OFM_OPENSSL_IOS_ROOT`, `OFM_OPENSSL_ANDROID_ROOT` | Platform-specific OpenSSL installs under `OFM_CROSS_ROOT` |
 
@@ -115,9 +115,15 @@ build time and SHA-256. It only collects; build the packages first:
 | Linux | `.tar.gz` of `cmake --install` (needs system Qt) | target `OpenForkMeasure` |
 | Windows | zip passed via `OFM_WINDOWS_PACKAGE` | Windows build (MSVC, or llvm-mingw cross-build from macOS) |
 
-Build directories default to `build/`, `~/ofm-cross/build-ios`,
-`~/ofm-cross/build-android` and a Lima VM `ofm-linux`; the header of the
-script lists the environment variables that override them.
+Build directories default to `build/`, `build-ios`, `build-android` and a
+Lima VM `ofm-linux`; the header of the script lists the environment variables
+that override them. Only the Qt kits and the platform SDKs live under
+`OFM_CROSS_ROOT`, so a cross-build leaves its output in the workspace where
+`/build*/` already ignores it.
+
+A native build prints the Qt kit it selected. On macOS the script prefers the
+newest kit under `$OFM_CROSS_ROOT/Qt` over a system installation; set
+`OFM_QT_PREFIX` to use a different one.
 
 The CI workflow builds the same packages for `v*` tags and drafts a release.
 Signing for every platform (local and via repository secrets) is described in

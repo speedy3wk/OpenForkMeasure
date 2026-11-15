@@ -76,6 +76,9 @@ setup_native_qt_prefix() {
 			CMAKE_PREFIX_PATH=$OFM_QT_PREFIX
 		fi
 		export CMAKE_PREFIX_PATH
+		printf 'Qt kit: %s\n' "$OFM_QT_PREFIX"
+	else
+		printf 'Qt kit: from CMAKE_PREFIX_PATH or the system default\n'
 	fi
 }
 
@@ -90,7 +93,7 @@ setup_ios() {
 	OFM_QT_IOS_ROOT=${OFM_QT_IOS_ROOT:-"$version_root/ios"}
 	OFM_QT_HOST_ROOT=${OFM_QT_HOST_ROOT:-"$version_root/macos"}
 	OFM_OPENSSL_IOS_ROOT=${OFM_OPENSSL_IOS_ROOT:-"$cross_root/openssl-ios"}
-	OFM_IOS_BUILD=${OFM_IOS_BUILD:-"$cross_root/build-ios"}
+	OFM_IOS_BUILD=${OFM_IOS_BUILD:-"$repo_dir/build-ios"}
 
 	[ -f "$OFM_QT_IOS_ROOT/lib/cmake/Qt6/qt.toolchain.cmake" ] ||
 		fail "Qt for iOS toolchain not found under $OFM_QT_IOS_ROOT."
@@ -142,7 +145,7 @@ setup_android() {
 		ANDROID_NDK_ROOT=$(latest_version_dir "$ANDROID_SDK_ROOT/ndk" || true)
 	fi
 	OFM_OPENSSL_ANDROID_ROOT=${OFM_OPENSSL_ANDROID_ROOT:-"$cross_root/openssl-android"}
-	OFM_ANDROID_BUILD=${OFM_ANDROID_BUILD:-"$cross_root/build-android"}
+	OFM_ANDROID_BUILD=${OFM_ANDROID_BUILD:-"$repo_dir/build-android"}
 
 	[ -f "$OFM_QT_ANDROID_ROOT/lib/cmake/Qt6/qt.toolchain.cmake" ] ||
 		fail "Qt for Android toolchain not found under $OFM_QT_ANDROID_ROOT."
