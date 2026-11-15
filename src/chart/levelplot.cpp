@@ -39,6 +39,20 @@ LevelPlot::LevelPlot(Settings *settings, QQuickItem *parent): XYPlot(settings, p
     m_x.setUnit("s");
     m_y.setUnit("dB");
 
+    // The trace is anchored to a live clock, so it has to be redrawn every frame to
+    // scroll smoothly instead of jumping once per sample.
+    m_repaintTimer.setInterval(16);
+    connect(&m_repaintTimer, &QTimer::timeout, this, [this]() {
+        if (!pause() && isVisible())
+            update();
+    });
+    m_repaintTimer.start();
+
+    // A pause toggle needs one render so the series can record/apply the pause offset.
+    connect(this, &LevelPlot::pauseChanged, this, [this]() {
+        update();
+    });
+
     connect(this, &LevelPlot::modeChanged, this, &LevelPlot::updateAxes);
     connect(this, &LevelPlot::typeChanged, this, [this]() {
         if (m_settings)

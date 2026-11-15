@@ -51,17 +51,27 @@ private:
     LevelPlot::Type m_type = LevelPlot::RMS;
     int m_response = -1;
     double m_sampleLeq = NAN;
-    QElapsedTimer m_timer;
+    //! Monotonic clock for sample timestamps; restarted only when the history resets.
+    QElapsedTimer m_clock;
+    //! Clock time the next sample is due, kept phase-locked to the sample interval.
+    qint64 m_nextSampleMs = 0;
+    //! Accumulated pause duration, added to stored timestamps so the trace does not jump.
+    qint64 m_shiftMs = 0;
+    qint64 m_pauseStartMs = 0;
     math::Leq m_leq;
 
     bool m_pause = false;
 
     struct timePoint {
-        float time;
+        qint64 timeMs;
         float value;
     };
     static const unsigned int MAX_HISTORY_SIZE = 750;
     std::deque<timePoint> m_history;
+
+    qint64 sampleIntervalMs() const;
+    qint64 currentTimeMs() const;
+    void resetHistory();
 };
 
 } // namespace chart

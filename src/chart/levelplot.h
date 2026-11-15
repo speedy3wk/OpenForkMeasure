@@ -24,6 +24,8 @@
 #include "math/meter.h"
 #include "math/leq.h"
 
+#include <QTimer>
+
 namespace Chart {
 
 class LevelPlot : public XYPlot, public LevelObject
@@ -81,6 +83,8 @@ private slots:
 private:
     Type m_type;
     math::Leq m_leq;
+    //! Drives the scrolling trace between samples; the series anchor to the live clock.
+    QTimer m_repaintTimer;
     static const std::map<Type, QString> m_typesMap;
 };
 
