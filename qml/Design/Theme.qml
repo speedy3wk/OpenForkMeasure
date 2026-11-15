@@ -131,6 +131,10 @@ QtObject {
     readonly property color pianoKeyLabel: "#30343A"
     // Note label size. The keys are narrow, so the labels stay small.
     readonly property int pianoKeyLabelFontSize: 9
+    // Chart overlay controls that sit on top of a plot: the per-chart action
+    // button and the draggable EQ point handle.
+    readonly property int chartActionButtonSize: 34
+    readonly property int chartPointHandleSize: 24
 
     // ------------------------------------------------------------------
     // Typography

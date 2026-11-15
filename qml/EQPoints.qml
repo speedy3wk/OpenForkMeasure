@@ -81,8 +81,8 @@ Item {
                     y = control.plot.v2y(filterData && filterData.data ? filterData.data.gain : 0) - height/2;
                 }
             }
-            width: 24
-            height: 24
+            width: Design.Theme.chartPointHandleSize
+            height: Design.Theme.chartPointHandleSize
             z: mouseArea.drag.active ||  mouseArea.pressed ? 2 : 1
             Component.onCompleted: {
                 updateCoordinates();

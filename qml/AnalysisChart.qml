@@ -135,8 +135,8 @@ Item {
         Design.ToolButton {
             id: chartActions
             objectName: "analysisChartActions-" + panel.chartId
-            width: 34
-            height: 34
+            width: Design.Theme.chartActionButtonSize
+            height: Design.Theme.chartActionButtonSize
             text: "\u2630"
             font.pixelSize: Design.Theme.fontSizeLarge
             Accessible.name: qsTr("Chart menu and drag handle")
