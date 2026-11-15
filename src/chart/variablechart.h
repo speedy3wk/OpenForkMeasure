@@ -38,6 +38,8 @@ class VariableChart : public QQuickItem
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
     Q_PROPERTY(int keyboardPosition READ keyboardPosition WRITE setKeyboardPosition NOTIFY keyboardPositionChanged)
     Q_PROPERTY(double referencePitch READ referencePitch WRITE setReferencePitch NOTIFY referencePitchChanged)
+    Q_PROPERTY(bool keyboardHarmonics READ keyboardHarmonics WRITE setKeyboardHarmonics NOTIFY keyboardHarmonicsChanged)
+    Q_PROPERTY(bool keyboardHighlight READ keyboardHighlight WRITE setKeyboardHighlight NOTIFY keyboardHighlightChanged)
 
 public:
     enum KeyboardPosition { KeyboardOff, KeyboardAbove, KeyboardBelow };
@@ -64,6 +66,10 @@ public:
     void setKeyboardPosition(int position);
     double referencePitch() const noexcept;
     void setReferencePitch(double frequency);
+    bool keyboardHarmonics() const noexcept;
+    void setKeyboardHarmonics(bool enabled);
+    bool keyboardHighlight() const noexcept;
+    void setKeyboardHighlight(bool enabled);
 
     XYPlot *plot() const noexcept;
     SourceList *sources() const noexcept;
@@ -82,6 +88,8 @@ signals:
     void darkModeChanged();
     void keyboardPositionChanged(int);
     void referencePitchChanged(double);
+    void keyboardHarmonicsChanged(bool);
+    void keyboardHighlightChanged(bool);
 
 protected:
     void initType();
@@ -95,6 +103,8 @@ private:
     bool m_darkMode;
     int m_keyboardPosition = KeyboardOff;
     double m_referencePitch = 440.0;
+    bool m_keyboardHarmonics = true;
+    bool m_keyboardHighlight = true;
 
 };
 

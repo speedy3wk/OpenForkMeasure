@@ -8,7 +8,9 @@
 #include <QPointer>
 #include <QQuickPaintedItem>
 #include <QSet>
+#include <QElapsedTimer>
 #include <QTimer>
+#include <limits>
 #include <vector>
 
 class SourceList;
@@ -52,6 +54,16 @@ private:
     struct Trace {
         Shared::Source source;
         Piano::Bands bands;
+        // Loudest note of this trace, highlighted in the trace colour.
+        int loudestNote = 0;
+        double loudestLevel = std::numeric_limits<double>::quiet_NaN();
+        // Harmonics of the loudest note as (note, level relative to the
+        // fundamental). They are marked on the keys they land on.
+        std::vector<std::pair<int, double>> harmonics;
+        // Fade state of the loudest-note highlight, so it eases in and out
+        // instead of snapping between keys.
+        int shownNote = 0;
+        double fade = 0.0;
     };
 
     void reconnectPlot();
@@ -63,6 +75,13 @@ private:
     double displayLevel(double power, int note) const;
     QString formatLevel(double power, bool available, int note) const;
     const Piano::Band *bandFor(const Trace &trace, int note) const;
+    // Per-trace loudest note, with hysteresis so the highlight does not flicker
+    // between neighbouring notes.
+    void updateLoudestNotes();
+    // Measures how much of each harmonic of the loudest note is present.
+    void updateHarmonics();
+    // Advances the highlight fade towards the current loudest note.
+    void updateHighlightFade();
 
     QPointer<VariableChart> m_chart;
     QPointer<FrequencyBasedPlot> m_plot;
@@ -71,6 +90,7 @@ private:
     std::vector<Trace> m_traces;
     QSet<QUuid> m_invalidFrequencySources;
     QTimer m_levelTimer;
+    QElapsedTimer m_fadeClock;
     bool m_sourcesRefreshPending = false;
     qreal m_hoverX = -1;
     quint64 m_revision = 0;

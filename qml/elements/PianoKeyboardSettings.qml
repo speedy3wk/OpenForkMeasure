@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
@@ -22,6 +23,36 @@ ColumnLayout {
                 panel.chart.keyboardPosition = index;
         }
         Accessible.name: qsTr("Piano keyboard position")
+    }
+
+    Design.CheckBox {
+        objectName: "pianoHighlight"
+        Layout.fillWidth: true
+        visible: panel.chart && panel.chart.keyboardPosition !== 0
+        text: qsTr("Loudest Note")
+        checked: panel.chart ? panel.chart.keyboardHighlight : true
+        onCheckStateChanged: {
+            if (panel.chart)
+                panel.chart.keyboardHighlight = checked;
+        }
+        ToolTip.visible: hovered
+        ToolTip.text: qsTr("Highlight each trace's loudest note in its colour")
+        Accessible.name: qsTr("Piano keyboard loudest note highlight")
+    }
+
+    Design.CheckBox {
+        objectName: "pianoHarmonics"
+        Layout.fillWidth: true
+        visible: panel.chart && panel.chart.keyboardPosition !== 0
+        text: qsTr("Harmonics")
+        checked: panel.chart ? panel.chart.keyboardHarmonics : true
+        onCheckStateChanged: {
+            if (panel.chart)
+                panel.chart.keyboardHarmonics = checked;
+        }
+        ToolTip.visible: hovered
+        ToolTip.text: qsTr("Mark the harmonics of each trace's loudest note on the keys")
+        Accessible.name: qsTr("Piano keyboard harmonics")
     }
 
     RowLayout {

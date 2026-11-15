@@ -35,8 +35,7 @@ Item {
     readonly property bool showKeyboard: supportsKeyboard && variablePlot.keyboardPosition !== 0
     readonly property real keyboardHeaderHeight: showKeyboard && variablePlot.keyboardPosition === 1 ? 36 : 0
     readonly property real keyboardHeight: showKeyboard
-        ? Math.max(0, Math.min(variablePlot.type === "Spectrum" ? 64 : 40,
-                              height - keyboardHeaderHeight - 90))
+        ? Math.max(0, Math.min(40, height - keyboardHeaderHeight - 90))
         : 0
 
     function ownsProperties(object: var): bool {

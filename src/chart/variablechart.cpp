@@ -190,6 +190,8 @@ void VariableChart::setSettings(Settings *settings) noexcept
         bool pitchOk = false;
         const int position = m_settings->value("keyboardPosition", KeyboardOff).toInt(&positionOk);
         const double pitch = m_settings->value("referencePitch", 440.0).toDouble(&pitchOk);
+        const bool harmonics = m_settings->value("keyboardHarmonics", true).toBool();
+        const bool highlight = m_settings->value("keyboardHighlight", true).toBool();
         if (positionOk)
             setKeyboardPosition(position);
         else
@@ -198,6 +200,8 @@ void VariableChart::setSettings(Settings *settings) noexcept
             setReferencePitch(pitch);
         else
             qWarning("Invalid saved piano reference pitch.");
+        setKeyboardHarmonics(harmonics);
+        setKeyboardHighlight(highlight);
     }
     if (m_plot) {
         m_plot->setSettings(m_settings);
@@ -345,6 +349,36 @@ void VariableChart::setReferencePitch(double frequency)
     if (m_settings)
         m_settings->setValue("referencePitch", frequency);
     emit referencePitchChanged(frequency);
+}
+
+bool VariableChart::keyboardHarmonics() const noexcept
+{
+    return m_keyboardHarmonics;
+}
+
+void VariableChart::setKeyboardHarmonics(bool enabled)
+{
+    if (m_keyboardHarmonics == enabled)
+        return;
+    m_keyboardHarmonics = enabled;
+    if (m_settings)
+        m_settings->setValue("keyboardHarmonics", enabled);
+    emit keyboardHarmonicsChanged(enabled);
+}
+
+bool VariableChart::keyboardHighlight() const noexcept
+{
+    return m_keyboardHighlight;
+}
+
+void VariableChart::setKeyboardHighlight(bool enabled)
+{
+    if (m_keyboardHighlight == enabled)
+        return;
+    m_keyboardHighlight = enabled;
+    if (m_settings)
+        m_settings->setValue("keyboardHighlight", enabled);
+    emit keyboardHighlightChanged(enabled);
 }
 
 SourceList *VariableChart::sources() const noexcept

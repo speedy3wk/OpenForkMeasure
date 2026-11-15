@@ -1967,6 +1967,266 @@ private slots:
         QVERIFY(!collect(source, 440, 69, 70).validFrequencyAxis);
     }
 
+    void pianoKeyboardFollowsLevelChangesWithoutLag()
+    {
+        QQuickItem root;
+        root.setSize(QSizeF(1000, 500));
+        Chart::VariableChart chart(&root);
+        chart.setSize(root.size());
+        chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<MeterSource>();
+        source->setName("Trace");
+        source->setColor(Qt::red);
+        const auto setPeak = [&source](float frequency, float mean) {
+            Abstract::Data::FTData bin;
+            bin.frequency = frequency;
+            bin.meanSquared = mean;
+            bin.peakSquared = mean;
+            source->setFrequencyDomainData({bin});
+            emit source->readyRead();
+        };
+        setPeak(220, 1e-7f);
+        sources.appendItem(Shared::Source(source));
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
+
+        Chart::PianoKeyboard keyboard(&root);
+        keyboard.setSize(QSizeF(1000, 64));
+        keyboard.setChart(&chart);
+        const auto lowX = chart.plot()->v2x(220);
+        const auto highX = chart.plot()->v2x(880);
+        QTRY_VERIFY(keyboard.descriptionAt(lowX).contains("RMS -"));
+
+        // The highlight must follow a real level change within a couple of
+        // refresh cycles, not stay on the previous note.
+        const auto tintedAt = [&keyboard](qreal x) {
+            QImage image(1000, 64, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            keyboard.paint(&painter);
+            painter.end();
+            int count = 0;
+            const int px = static_cast<int>(x);
+            for (int y = image.height() / 2; y < image.height(); ++y) {
+                const auto color = image.pixelColor(px, y);
+                if (color.lightness() < 200 && color.lightness() > 40)
+                    ++count;
+            }
+            return count;
+        };
+        QTRY_VERIFY(tintedAt(lowX) > 4);
+        QVERIFY(tintedAt(highX) <= 4);
+
+        setPeak(880, 1e-7f);
+        // The highlight eases in over 250 ms, so allow that plus a refresh
+        // cycle; anything slower than that is visible lag.
+        QTRY_VERIFY_WITH_TIMEOUT(tintedAt(highX) > 4, 600);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedAt(lowX) <= 4, 600);
+
+        // And back again, so the highlight is not sticky in one direction.
+        setPeak(220, 1e-7f);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedAt(lowX) > 4, 600);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedAt(highX) <= 4, 600);
+    }
+
+    void pianoBandCollectionStaysCheap()
+    {
+        // The keyboard refreshes on every audio block. collect() walks every
+        // FFT bin, so a large transform must not make the refresh expensive.
+        MeterSource source;
+        std::vector<Abstract::Data::FTData> bins;
+        bins.reserve(65536);
+        for (int i = 0; i < 65536; ++i) {
+            Abstract::Data::FTData bin;
+            bin.frequency = 20.0 * std::exp2(i / 4096.0);
+            bin.meanSquared = 1e-7f;
+            bin.peakSquared = 1e-7f;
+            bins.push_back(bin);
+        }
+        source.setFrequencyDomainData(std::move(bins));
+
+        QElapsedTimer timer;
+        timer.start();
+        constexpr int iterations = 50;
+        for (int i = 0; i < iterations; ++i) {
+            const auto bands = Chart::Piano::collect(source, 440, 21, 108);
+            QVERIFY(bands.validFrequencyAxis);
+        }
+        const auto perCall = timer.nsecsElapsed() / iterations / 1000.0;
+        // One refresh must stay well inside a 33 ms frame budget.
+        QVERIFY2(perCall < 5000.0, qPrintable(QString("collect took %1 us").arg(perCall)));
+    }
+
+    void pianoKeyboardMovesHighlightAcrossBroadPeaks()
+    {
+        QQuickItem root;
+        root.setSize(QSizeF(1000, 500));
+        Chart::VariableChart chart(&root);
+        chart.setSize(root.size());
+        chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<MeterSource>();
+        source->setName("Trace");
+        source->setColor(Qt::red);
+        // A realistic spectrum: a broad peak, so neighbouring notes are within
+        // a fraction of a dB of each other.
+        const auto setBroadPeak = [&source](float centre) {
+            std::vector<Abstract::Data::FTData> bins;
+            for (int i = -3; i <= 3; ++i) {
+                Abstract::Data::FTData bin;
+                bin.frequency = centre * std::exp2(i / 12.0);
+                bin.meanSquared = static_cast<float>(1e-7 * std::exp2(-std::abs(i) / 6.0));
+                bin.peakSquared = bin.meanSquared;
+                bins.push_back(bin);
+            }
+            source->setFrequencyDomainData(std::move(bins));
+            emit source->readyRead();
+        };
+        setBroadPeak(220);
+        sources.appendItem(Shared::Source(source));
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
+
+        Chart::PianoKeyboard keyboard(&root);
+        keyboard.setSize(QSizeF(1000, 64));
+        keyboard.setChart(&chart);
+        const auto tintedAt = [&keyboard](qreal x) {
+            QImage image(1000, 64, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            keyboard.paint(&painter);
+            painter.end();
+            int count = 0;
+            const int px = static_cast<int>(x);
+            for (int y = image.height() / 2; y < image.height(); ++y) {
+                const auto color = image.pixelColor(px, y);
+                if (color.lightness() < 200 && color.lightness() > 40)
+                    ++count;
+            }
+            return count;
+        };
+        const auto lowX = chart.plot()->v2x(220);
+        const auto highX = chart.plot()->v2x(880);
+        QTRY_VERIFY(tintedAt(lowX) > 4);
+
+        // The peak moves a whole octave. Even though the old note is still
+        // within a dB of the new one, the highlight has to follow.
+        setBroadPeak(880);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedAt(highX) > 4, 400);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedAt(lowX) <= 4, 400);
+    }
+
+    void pianoKeyboardHighlightsEachTraceLoudestNote()
+    {
+        QQuickItem root;
+        root.setSize(QSizeF(1000, 500));
+        Chart::VariableChart chart(&root);
+        chart.setSize(root.size());
+        chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+        SourceList sources(nullptr, false);
+        // Two traces peaking on different notes, so each has its own loudest
+        // key to highlight.
+        const auto makeSource = [](const QString &name, const QColor &color,
+                                   float frequency, float mean) {
+            auto source = std::make_shared<MeterSource>();
+            source->setName(name);
+            source->setColor(color);
+            Abstract::Data::FTData bin;
+            bin.frequency = frequency;
+            bin.meanSquared = mean;
+            bin.peakSquared = mean;
+            source->setFrequencyDomainData({bin});
+            return source;
+        };
+        auto low = makeSource("Low", Qt::red, 220, 1e-9f);
+        auto high = makeSource("High", Qt::cyan, 880, 1e-7f);
+        sources.appendItem(Shared::Source(low));
+        sources.appendItem(Shared::Source(high));
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({low->uuid().toString(), high->uuid().toString()}));
+
+        Chart::PianoKeyboard keyboard(&root);
+        keyboard.setSize(QSizeF(1000, 64));
+        keyboard.setChart(&chart);
+        // Wait for the level timer to fill the bands, not just for the traces
+        // to be listed.
+        QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(220)).contains("Low: RMS -"));
+        QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(880)).contains("High: RMS -"));
+
+        // Each trace tints its own loudest key. The tint is semi-transparent
+        // over the white key, so compare against the plain key colour instead
+        // of matching an exact value.
+        const auto tintedPixels = [&keyboard](qreal x) {
+            QImage image(1000, 64, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            keyboard.paint(&painter);
+            painter.end();
+            int count = 0;
+            const int px = static_cast<int>(x);
+            for (int y = image.height() / 2; y < image.height(); ++y) {
+                const auto color = image.pixelColor(px, y);
+                if (color.lightness() < 200 && color.lightness() > 40)
+                    ++count;
+            }
+            return count;
+        };
+        // Both loudest keys are tinted; a key between them only shows its
+        // border, so it has far fewer tinted pixels.
+        // The highlight eases in over 250 ms, so wait for it to be fully
+        // visible before comparing.
+        QTRY_VERIFY_WITH_TIMEOUT(tintedPixels(chart.plot()->v2x(220)) > 4, 600);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedPixels(chart.plot()->v2x(880)) > 4, 600);
+        const int lowTint = tintedPixels(chart.plot()->v2x(220));
+        const int highTint = tintedPixels(chart.plot()->v2x(880));
+        const int neutralTint = tintedPixels(chart.plot()->v2x(440));
+        QVERIFY(lowTint > neutralTint + 4);
+        QVERIFY(highTint > neutralTint + 4);
+    }
+
+    void pianoKeyboardWorksOnEveryFrequencyChart()
+    {
+        // The keyboard reads FFT power, which every frequency plot carries.
+        // Only the Spectrum chart has a selectable scale, so the others must
+        // fall back to dBFS instead of showing nothing.
+        const QStringList types{"Spectrum", "Spectrogram", "Magnitude", "Phase",
+                                "Coherence", "GroupDelay", "PhaseDelay"};
+        for (const auto &type : types) {
+            QQuickItem root;
+            root.setSize(QSizeF(1000, 500));
+            Chart::VariableChart chart(&root);
+            chart.setSize(root.size());
+            chart.setTypeByString(type);
+            chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+            SourceList sources(nullptr, false);
+            auto source = std::make_shared<MeterSource>();
+            source->setName("Trace");
+            source->setColor(Qt::red);
+            Abstract::Data::FTData bin;
+            bin.frequency = 440;
+            bin.meanSquared = 1e-7f;
+            bin.peakSquared = 1e-7f;
+            source->setFrequencyDomainData({bin});
+            emit source->readyRead();
+            sources.appendItem(Shared::Source(source));
+            chart.setSources(&sources);
+            QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
+
+            Chart::PianoKeyboard keyboard(&root);
+            keyboard.setSize(QSizeF(1000, 40));
+            keyboard.setChart(&chart);
+            const qreal x = chart.plot()->v2x(440);
+            // The bands are filled by the level timer, so wait for the first
+            // refresh instead of reading straight after setChart().
+            QTRY_VERIFY_WITH_TIMEOUT(keyboard.descriptionAt(x).contains("Trace: RMS -"), 600);
+            // Only the Spectrum chart has a scale selector; the rest report the
+            // raw FFT power as dBFS.
+            QVERIFY2(keyboard.descriptionAt(x).contains("dBFS"),
+                     qPrintable(QStringLiteral("%1 does not report dBFS").arg(type)));
+        }
+    }
+
     void pianoKeyboardTracksVisibleSources()
     {
         QQuickItem root;
@@ -2007,14 +2267,16 @@ private slots:
         QPainter painter(&image);
         keyboard.paint(&painter);
         painter.end();
-        int red = 0, cyan = 0;
-        for (int y = 0; y < image.height(); ++y)
+        // Both traces peak on the same note, so the key is tinted rather than
+        // painted in one exact colour: the highlight is semi-transparent.
+        int tinted = 0;
+        for (int y = image.height() / 2; y < image.height(); ++y)
             for (int px = 0; px < image.width(); ++px) {
-                red += image.pixelColor(px, y) == QColor(Qt::red);
-                cyan += image.pixelColor(px, y) == QColor(Qt::cyan);
+                const auto color = image.pixelColor(px, y);
+                if (color.lightness() < 200 && color.lightness() > 40)
+                    ++tinted;
             }
-        QVERIFY(red > 0);
-        QVERIFY(cyan > 0);
+        QVERIFY(tinted > 4);
 
         auto stored = std::make_shared<Stored>();
         stored->setName("Stored");
