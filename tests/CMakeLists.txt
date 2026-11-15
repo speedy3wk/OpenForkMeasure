@@ -134,6 +134,18 @@ list(TRANSFORM OPENFORKMEASURE_APP_TEST_RESOURCES PREPEND "${PROJECT_SOURCE_DIR}
 function(openforkmeasure_add_app_test target)
     add_executable(${target} ${target}.cpp ${OPENFORKMEASURE_APP_TEST_RESOURCES})
     target_link_libraries(${target} PRIVATE OpenForkMeasureQmlPlugins Qt6::Test)
+    # The Metal renderer resolves lib.metallib through the main bundle, which a
+    # plain test executable does not have. Without it every chart reports a
+    # renderer error, and the modal error popup swallows the synthetic mouse
+    # events these tests drive the UI with.
+    if(OPENFORKMEASURE_METAL_LIBRARY)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${OPENFORKMEASURE_METAL_LIBRARY}"
+                "$<TARGET_FILE_DIR:${target}>/lib.metallib"
+            VERBATIM
+        )
+    endif()
 endfunction()
 
 openforkmeasure_add_app_test(tst_sessionui)

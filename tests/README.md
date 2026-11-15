@@ -87,6 +87,11 @@ on a native display (without the offscreen platform). A Metal test executable
 must run inside an app bundle with the generated `lib.metallib` in Resources.
 It opens no physical audio device.
 
+The app test targets copy `lib.metallib` next to the executable at build time.
+Without it the Metal renderer reports a renderer error for every chart, and the
+modal error popup swallows the synthetic mouse events the UI tests drive the
+interface with, so those tests fail for reasons unrelated to what they check.
+
 ## Remote integration
 
 The `remote` suite uses temporary identities/workspaces and loopback endpoints.
