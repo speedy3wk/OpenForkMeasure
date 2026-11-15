@@ -64,6 +64,8 @@ public:
     Q_PROPERTY(QString value READ value NOTIFY valueChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY valueChanged)
     Q_PROPERTY(QString previewText READ previewText NOTIFY valueChanged)
+    Q_PROPERTY(QString previewVerdict READ previewVerdict NOTIFY valueChanged)
+    Q_PROPERTY(QString budget READ budget NOTIFY valueChanged)
     Q_PROPERTY(QString indication READ indication NOTIFY valueChanged)
     Q_PROPERTY(QString sourceName READ sourceName NOTIFY sourceNameChanged)
     Q_PROPERTY(float threshold READ threshold WRITE setThreshold NOTIFY thresholdChanged)
@@ -80,6 +82,8 @@ public:
     QString value() const;
     QString statusText() const;
     QString previewText() const;
+    QString previewVerdict() const;
+    QString budget() const;
     QString indication() const;
     QString sourceName() const;
 
@@ -137,6 +141,8 @@ private:
     QString delayValue() const;
     bool sampleEnergyLeq() const;
     math::Leq::LiveValue liveLeq() const;
+    // Compact elapsed time: "42 s", "1 min 05 s", "2 h 07 min", "3 d 04 h".
+    static QString formatElapsed(double seconds);
 
     Shared::Source m_source;
     QUuid m_pendingSourceId;

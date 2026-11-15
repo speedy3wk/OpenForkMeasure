@@ -31,6 +31,8 @@ MeterTile {
     value: dataSource ? dataSource.value : ""
     statusText: dataSource ? dataSource.statusText : ""
     previewText: dataSource ? dataSource.previewText : ""
+    previewVerdict: dataSource ? dataSource.previewVerdict : ""
+    budget: dataSource ? dataSource.budget : ""
     indication: dataSource ? dataSource.indication : ""
     sourceName: dataSource ? dataSource.sourceName : ""
     threshold: dataSource ? dataSource.threshold : 0

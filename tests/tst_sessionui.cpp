@@ -118,6 +118,8 @@ class NumericMeterFixture : public QObject
     Q_PROPERTY(QString sourceName MEMBER sourceName CONSTANT)
     Q_PROPERTY(QString statusText MEMBER statusText CONSTANT)
     Q_PROPERTY(QString previewText MEMBER previewText CONSTANT)
+    Q_PROPERTY(QString previewVerdict MEMBER previewVerdict CONSTANT)
+    Q_PROPERTY(QString budget MEMBER budget CONSTANT)
     Q_PROPERTY(QString indication MEMBER indication CONSTANT)
     Q_PROPERTY(float threshold MEMBER threshold CONSTANT)
 public:
@@ -126,6 +128,8 @@ public:
     QString sourceName = "Measurement";
     QString statusText;
     QString previewText;
+    QString previewVerdict;
+    QString budget;
     QString indication;
     float threshold = 99;
 };
@@ -1853,19 +1857,25 @@ private slots:
         NumericMeterFixture model;
         model.value = state == "unavailable" ? "unavailable" : "98.7";
         model.indication = state == "unavailable" ? "unknown" : state;
-        model.statusText = state == "unavailable" ? "Waiting for audio" : "Provisional: 42.0 s / 30 min";
+        model.statusText = state == "unavailable" ? "Waiting for audio" : "Provisional: 42 s / 30 min";
         const auto advice = state == "red" ? "Energy budget exhausted" :
                             state == "green" ? "Below forecast limit" :
                             state == "yellow" ? "Reduce level" : "Earlier exposure unknown";
         model.previewText = state == "unavailable" ? "Half-hour forecast: waiting for audio" :
-            QString("09:00-09:30 forecast: %1 dB(A)\n%2 (limit 99.0 dB)")
-                .arg(state == "green" || state == "unknown" ? "98.7" : "100.2", advice);
+            QString("09:00-09:30 forecast: %1 dB(A) (limit 99.0 dB)")
+                .arg(state == "green" || state == "unknown" ? "98.7" : "100.2");
+        model.previewVerdict = state == "unavailable" ? QString() : advice;
+        model.budget = state == "red" ? "exhausted" :
+                       state == "green" ? "safe" :
+                       state == "yellow" ? "reduce" : "unknown";
         if (state == "rolling") {
             model.title = "LAeq 30 min [rolling]";
             model.indication.clear();
             model.previewText.clear();
+            model.previewVerdict.clear();
+            model.budget.clear();
         } else if (state != "unavailable") {
-            model.statusText = "Observed: 42.0 s / 30 min";
+            model.statusText = "Observed: 42 s / 30 min";
         }
         provideTestQmlServices();
         QQmlEngine engine;
@@ -1890,6 +1900,8 @@ private slots:
                     value: testMeter.value
                     statusText: testMeter.statusText
                     previewText: testMeter.previewText
+                    previewVerdict: testMeter.previewVerdict
+                    budget: testMeter.budget
                     indication: testMeter.indication
                     sourceName: testMeter.sourceName
                     threshold: testMeter.threshold

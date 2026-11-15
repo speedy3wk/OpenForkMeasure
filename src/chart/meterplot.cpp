@@ -21,6 +21,7 @@
 #include "remote/items/measurementitem.h"
 #include <QDebug>
 #include <QMetaProperty>
+#include <cmath>
 
 namespace Chart {
 
@@ -173,6 +174,24 @@ math::Leq::LiveValue MeterPlot::liveLeq() const
     return result;
 }
 
+QString MeterPlot::formatElapsed(double seconds)
+{
+    if (!std::isfinite(seconds) || seconds < 0)
+        return {};
+    const auto total = static_cast<qint64>(std::floor(seconds));
+    const auto days = total / 86400;
+    const auto hours = (total % 86400) / 3600;
+    const auto minutes = (total % 3600) / 60;
+    const auto secs = total % 60;
+    if (days > 0)
+        return tr("%1 d %2 h").arg(days).arg(hours, 2, 10, QLatin1Char('0'));
+    if (hours > 0)
+        return tr("%1 h %2 min").arg(hours).arg(minutes, 2, 10, QLatin1Char('0'));
+    if (minutes > 0)
+        return tr("%1 min %2 s").arg(minutes).arg(secs, 2, 10, QLatin1Char('0'));
+    return tr("%1 s").arg(secs);
+}
+
 QString MeterPlot::statusText() const
 {
     if (m_type == LeqRaster && !sampleEnergyLeq())
@@ -183,13 +202,13 @@ QString MeterPlot::statusText() const
     if (m_type == LeqRaster) {
         if (std::isnan(live.windowDb))
             return tr("Waiting for timed audio");
-        return (live.windowCovered ? tr("Elapsed: %1 s / 30 min") : tr("Observed: %1 s / 30 min"))
-            .arg(live.windowSeconds, 0, 'f', 1);
+        return (live.windowCovered ? tr("Elapsed: %1 / 30 min") : tr("Observed: %1 / 30 min"))
+            .arg(formatElapsed(live.windowSeconds));
     }
     if (std::isnan(live.db))
         return tr("Waiting for audio");
     return live.complete ? QString{} :
-        tr("Provisional: %1 s / %2").arg(live.seconds, 0, 'f', 1).arg(m_leq.timeName().trimmed());
+        tr("Provisional: %1 / %2").arg(formatElapsed(live.seconds), m_leq.timeName().trimmed());
 }
 
 QString MeterPlot::indication() const
@@ -223,17 +242,42 @@ QString MeterPlot::previewText() const
         return tr("Half-hour forecast: insufficient valid audio");
     const auto start = QDateTime::fromMSecsSinceEpoch(live.windowStartUtcMs).toLocalTime().toString("HH:mm");
     const auto end = QDateTime::fromMSecsSinceEpoch(live.windowEndUtcMs).toLocalTime().toString("HH:mm");
-    QString advice;
-    switch (live.budget(threshold() - SPL_OFFSET - m_source->splCorrection(curve()))) {
-    case math::Leq::LiveValue::Safe: advice = tr("Below forecast limit"); break;
-    case math::Leq::LiveValue::Reduce: advice = tr("Reduce level"); break;
-    case math::Leq::LiveValue::Exhausted: advice = tr("Energy budget exhausted"); break;
-    default: advice = tr("Earlier exposure unknown"); break;
-    }
-    return tr("%1-%2 forecast: %3 dB(A)\n%4 (limit %5 dB)")
+    // Two short lines instead of one long one: the tile is narrow, and a single
+    // line would run into the border.
+    return tr("%1-%2 forecast: %3 dB(A)\nlimit %4 dB")
         .arg(start, end)
         .arg(live.projectedEndDb + SPL_OFFSET + m_source->splCorrection(curve()), 0, 'f', 1)
-        .arg(advice).arg(threshold(), 0, 'f', 1);
+        .arg(threshold(), 0, 'f', 1);
+}
+
+QString MeterPlot::previewVerdict() const
+{
+    if (m_type != LeqRaster || !sampleEnergyLeq() || curve() != Weighting::A)
+        return {};
+    const auto live = liveLeq();
+    if (!live.windowEndUtcMs || std::isnan(live.projectedEndDb))
+        return {};
+    switch (live.budget(threshold() - SPL_OFFSET - m_source->splCorrection(curve()))) {
+    case math::Leq::LiveValue::Safe: return tr("Below forecast limit");
+    case math::Leq::LiveValue::Reduce: return tr("Reduce level");
+    case math::Leq::LiveValue::Exhausted: return tr("Energy budget exhausted");
+    default: return tr("Earlier exposure unknown");
+    }
+}
+
+QString MeterPlot::budget() const
+{
+    if (m_type != LeqRaster || !sampleEnergyLeq() || curve() != Weighting::A)
+        return {};
+    const auto live = liveLeq();
+    if (!live.windowEndUtcMs || std::isnan(live.projectedEndDb))
+        return {};
+    switch (live.budget(threshold() - SPL_OFFSET - m_source->splCorrection(curve()))) {
+    case math::Leq::LiveValue::Safe: return "safe";
+    case math::Leq::LiveValue::Reduce: return "reduce";
+    case math::Leq::LiveValue::Exhausted: return "exhausted";
+    default: return "unknown";
+    }
 }
 
 QString MeterPlot::sourceName() const

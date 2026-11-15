@@ -129,59 +129,62 @@ Item {
         z: 10
         spacing: 0
 
-        Rectangle {
+        // One control, two gestures: a click opens the chart menu, a drag
+        // rearranges the chart. The press only starts a drag once the pointer
+        // actually moves, so a plain click stays a click.
+        Design.ToolButton {
+            id: chartActions
+            objectName: "analysisChartActions-" + panel.chartId
             width: 34
             height: 34
-            radius: Design.Theme.radiusMedium
-            color: dragHandle.containsMouse || dragHandle.pressed ? Design.Theme.hover : Design.Theme.surface
-            border.color: Design.Theme.border
-
-            Design.Label {
-                anchors.centerIn: parent
-                text: "\u2630"
-                color: Design.Theme.secondary
+            text: "\u2630"
+            font.pixelSize: Design.Theme.fontSizeLarge
+            Accessible.name: qsTr("Chart menu and drag handle")
+            Accessible.description: qsTr("Click for chart actions, drag to rearrange")
+            background: Rectangle {
+                radius: Design.Theme.radiusMedium
+                color: chartActions.down || chartActions.hovered ? Design.Theme.hover : Design.Theme.surface
+                border.color: chartActions.activeFocus ? Design.Theme.accent : Design.Theme.border
             }
+
             MouseArea {
                 id: dragHandle
                 objectName: "analysisChartDrag-" + panel.chartId
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                Accessible.name: qsTr("Drag chart to rearrange")
+                // Set once the pointer leaves the click slop, so releasing a
+                // drag does not also open the menu.
+                property bool dragged: false
                 onPressed: function(mouse) {
+                    dragged = false;
                     const point = mapToItem(panel.workspace, mouse.x, mouse.y);
                     panel.workspace.beginChartDrag(panel.chartId, point.x, point.y);
                 }
                 onPositionChanged: function(mouse) {
-                    if (pressed) {
-                        const point = mapToItem(panel.workspace, mouse.x, mouse.y);
-                        panel.workspace.updateChartDrag(point.x, point.y);
-                    }
+                    if (!pressed)
+                        return;
+                    const point = mapToItem(panel.workspace, mouse.x, mouse.y);
+                    panel.workspace.updateChartDrag(point.x, point.y);
+                    if (panel.workspace.draggingChart)
+                        dragged = true;
                 }
                 onReleased: function(mouse) {
                     const point = mapToItem(panel.workspace, mouse.x, mouse.y);
                     panel.workspace.endChartDrag(point.x, point.y);
                 }
                 onCanceled: panel.workspace.cancelChartDrag()
+                onClicked: {
+                    if (!dragged)
+                        chartMenu.opened ? chartMenu.close() : chartMenu.open();
+                }
                 ToolTip.visible: containsMouse && !pressed
-                ToolTip.text: qsTr("Drag to rearrange charts")
+                ToolTip.text: qsTr("Click for chart actions, drag to rearrange")
             }
-        }
 
-        Design.ToolButton {
-            id: chartActions
-            objectName: "analysisChartActions-" + panel.chartId
-            width: 34
-            height: 34
-            text: "⋯"
-            font.pixelSize: Design.Theme.fontSizeTitle
-            Accessible.name: qsTr("Chart actions")
-            onClicked: chartMenu.open()
-            background: Rectangle {
-                radius: Design.Theme.radius
-                color: chartActions.down || chartActions.hovered ? Design.Theme.hover : Design.Theme.background
-                border.color: chartActions.activeFocus ? Design.Theme.accent : "transparent"
-            }
+            // The menu lives inside the button so that Design.Menu's
+            // CloseOnPressOutsideParent refers to the button: a press anywhere
+            // else in the chart closes it.
             Design.Menu {
                 id: chartMenu
                 objectName: "analysisChartMenu-" + panel.chartId
@@ -194,10 +197,10 @@ Item {
                     text: qsTr("Add chart below")
                     onTriggered: panel.workspace.splitChart(panel.chartId, "below")
                 }
-                Design.MenuSeparator { 
+                Design.MenuSeparator {
                     visible: view.supportsKeyboard
                     height: visible ? implicitHeight : 0
-                } 
+                }
                 Design.MenuItem {
                     objectName: "analysisPianoSettingsAction-" + panel.chartId
                     text: qsTr("Piano keyboard…")
