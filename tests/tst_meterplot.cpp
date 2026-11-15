@@ -89,6 +89,20 @@ static QQuickItem *findVisualItem(QQuickItem *item, const QString &name)
     return nullptr;
 }
 
+// Press-and-hold is delivered by a timer, so a fixed wait races the event loop
+// under load. Poll the property the handler sets instead.
+static bool waitForProperty(QQuickItem *item, const char *name, int timeout = 3000)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (!item->property(name).toBool()) {
+        if (timer.elapsed() > timeout)
+            return false;
+        QTest::qWait(10);
+    }
+    return true;
+}
+
 class MeterSource : public Abstract::Source
 {
     Q_OBJECT
@@ -5392,8 +5406,7 @@ private slots:
             const auto end = to->mapToScene(QPointF(to->width() * 0.4, to->height() / 2)).toPoint();
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
             const bool pressed = from->property("pressed").toBool();
-            QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 100);
-            const bool held = from->property("held").toBool();
+            const bool held = waitForProperty(from, "held");
             const int threshold = QGuiApplication::styleHints()->startDragDistance() + 1;
             QTest::mouseMove(window, start + QPoint(0, end.y() < start.y() ? -threshold : threshold), 50);
             QTest::mouseMove(window, end, 50);
@@ -5482,8 +5495,7 @@ private slots:
         const auto holdTrace = [window](QQuickItem *from) {
             const auto start = from->mapToScene(QPointF(from->width() * 0.4, from->height() / 2)).toPoint();
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
-            QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 100);
-            const bool held = from->property("held").toBool();
+            const bool held = waitForProperty(from, "held");
             const int threshold = QGuiApplication::styleHints()->startDragDistance() + 1;
             QTest::mouseMove(window, start + QPoint(0, threshold), 50);
             return held;
