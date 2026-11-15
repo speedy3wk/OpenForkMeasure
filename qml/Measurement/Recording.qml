@@ -243,6 +243,12 @@ Sheet {
     function checkStatus(status) {
         return status === "missing" ? qsTr("not documented") : qsTr("documented");
     }
+    // Sound pressure level that a full-scale signal represents for a pressure
+    // factor, so the assumption behind an uncalibrated factor stays visible.
+    function maxSplAtFullScale(pascalsPerFullScale) {
+        const reference = 20e-6;
+        return pascalsPerFullScale > 0 ? 20 * Math.log10(pascalsPerFullScale / reference) : NaN;
+    }
 
     objectName: "recordingDialog"
     scrollObjectName: "recordingScroll"
@@ -342,11 +348,14 @@ Sheet {
                 valueObjectName: "recordingPressureScaleSummary"
                 value: {
                     const scale = Number(dialog.scales[point.modelData.id]);
-                    const factor = scale > 0 ? qsTr("%1 Pa/FS").arg(scale.toPrecision(4)) : "";
+                    if (!(scale > 0))
+                        return qsTr("Not available. Enter a verified sensitivity.");
+                    const spl = dialog.maxSplAtFullScale(scale);
+                    const factor = Number.isFinite(spl) ?
+                        qsTr("%1 Pa/FS · max SPL %2 dB @ full scale").arg(scale.toPrecision(4)).arg(spl.toFixed(1)) :
+                        qsTr("%1 Pa/FS").arg(scale.toPrecision(4));
                     return point.calibration ? qsTr("%1 · from the calibration check").arg(factor) :
-                        point.suggestion.provenance === "source-gain" && !manualFactor.checked ?
-                            qsTr("%1 · derived from the input gain. Verify the microphone sensitivity.").arg(factor) :
-                        factor.length ? factor : qsTr("Not available. Enter a verified sensitivity.");
+                        qsTr("%1 · not calibrated").arg(factor);
                 }
             }
             Design.Disclosure {
@@ -467,7 +476,7 @@ Sheet {
 
         Layout.fillWidth: true
         objectName: "confirmRecording"
-        text: qsTr("Source, Fast/Slow and pressure factors are checked. Starting locks this setup.")
+        text: qsTr("I have reviewed this setup. Starting locks it.")
         visible: !dialog.monitoring
 
         contentItem: Design.Label {

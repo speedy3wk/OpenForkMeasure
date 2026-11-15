@@ -651,7 +651,11 @@ remain in the database for audit, but are excluded from planning and discovery.
 Deletion of jobs and measurement archives is available only locally on the host,
 never through Remote control.
 Archiving retains data and disables future setup changes and preparations;
-pending preparations must first be cancelled.
+pending preparations must first be cancelled. Cancelling a preparation keeps it
+in the list as cancelled, together with its checks, and it stays exportable as a
+preparation report. The cancellation reason is optional: a preparation that
+never recorded needs no justification, and a reason that is entered appears in
+the report.
 
 After a confirmed stop, the archive is verified and imported automatically.
 Failed verification remains visible with an explicit retry. Post-checks and

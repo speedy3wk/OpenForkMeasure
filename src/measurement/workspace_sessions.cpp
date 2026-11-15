@@ -718,8 +718,6 @@ bool Workspace::cancelPreparation(const QString &sessionId, const QString &reaso
     clearError();
     if (!m_ready)
         return fail(tr("The workspace is not ready."));
-    if (reason.trimmed().isEmpty())
-        return fail(tr("A reason is required to cancel a measurement preparation."));
     if (!transact([&]() {
         if (!requireUnrecordedPreparation(sessionId))
             return false;

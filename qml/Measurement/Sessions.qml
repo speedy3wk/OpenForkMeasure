@@ -722,7 +722,7 @@ Item {
         subtitle: qsTr("The measurement stays in the list as cancelled, together with its checks. Nothing is deleted.")
         preferredWidth: 460
         onOpened: cancellationReason.forceActiveFocus()
-        Design.SectionHeader { text: qsTr("Reason") }
+        Design.SectionHeader { text: qsTr("Reason (optional)") }
         Design.TextField {
             id: cancellationReason
             placeholderText: qsTr("e.g. Show cancelled")
@@ -746,7 +746,6 @@ Item {
                 text: qsTr("Cancel Measurement")
                 highlighted: true
                 destructive: true
-                enabled: cancellationReason.text.trim().length > 0
                 onClicked: {
                     if (pane.backend.remote) {
                         pane.runCommand("cancelPreparation", {sessionId: cancelDialog.sessionId, reason: cancellationReason.text});

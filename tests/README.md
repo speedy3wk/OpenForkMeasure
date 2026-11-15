@@ -76,6 +76,9 @@ The opt-in native analysis rendering test also feeds synthetic tones through the
 existing Measurement and can capture light/dark screenshots. No audio device is
 opened.
 
+Cancellation tests cover cancelling a preparation without a reason and keeping
+its rows for the report.
+
 Measurement-point tests cover editing a point's name, source and equipment,
 rejecting an incomplete chain, deleting a point, refusing to delete a point that
 a prepared measurement references, rebinding a point whose analysis source was

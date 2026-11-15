@@ -393,6 +393,9 @@ InlineEditor {
     Design.Card {
         objectName: "locationLiveLevel"
         visible: !editor.target && (editor.liveLevel.cDb !== undefined || editor.activeCapture)
+        // The readouts are taller than a setting row, so the card needs more
+        // room above and below than the default padding gives them.
+        verticalPadding: Design.Theme.spacingLarge
         Accessible.role: Accessible.StaticText
         Accessible.name: liveReadout.label + " " + liveReadout.value + " " + liveReadout.unit + ". " + noiseReadout.label + " " + noiseReadout.value
         GridLayout {

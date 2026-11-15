@@ -1868,6 +1868,23 @@ private slots:
         QCOMPARE(countRows(path, "events"), 2);
     }
 
+    void cancellationWithoutReasonIsAllowed()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        soundlevel::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        const auto sessionId = addPreparedSession(workspace);
+        QVERIFY(!sessionId.isEmpty());
+        // A preparation that never recorded needs no justification to cancel.
+        QVERIFY2(workspace.cancelPreparation(sessionId, ""), qPrintable(workspace.lastError()));
+        const auto session = workspace.sessions().first().toMap();
+        QCOMPARE(session.value("state").toString(), QString("cancelled"));
+        // The cancelled preparation keeps its rows, so its history is not lost.
+        QCOMPARE(countRows(path, "sessions"), 1);
+        QCOMPARE(countRows(path, "session_points"), 1);
+    }
+
     void cancellationRetainsCheckHistoryAndBlocksEdits()
     {
         QTemporaryDir directory;
@@ -1881,7 +1898,7 @@ private slots:
         const auto jobId = session.value("jobId").toString();
         QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
         QVERIFY(!workspace.archiveDraft(jobId));
-        QVERIFY(!workspace.cancelPreparation(sessionId, " "));
+        // The reason is optional: a preparation can be cancelled without one.
         QVERIFY(!workspace.cancelPreparation("missing", "Reason"));
         QVERIFY(workspace.cancelPreparation(sessionId, "Test cancellation"));
         QVERIFY(!workspace.recordExternalPreCheck(pointId, preCheck()));

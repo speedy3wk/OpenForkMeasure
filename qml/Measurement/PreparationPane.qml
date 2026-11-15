@@ -248,21 +248,18 @@ Page {
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.topMargin: 8
+                            // The point name leads and the capturing source follows it,
+                            // so the row reads as "FOH - Measurement".
                             Design.Label {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 Layout.preferredWidth: 1
-                                text: pointRow.modelData.name
+                                text: {
+                                    const source = (pointRow.modelData.chain.sourceSnapshot || {}).name;
+                                    return source ? pointRow.modelData.name + " \u2013 " + source :
+                                                    pointRow.modelData.name;
+                                }
                                 font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                            }
-                            Design.Label {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                Layout.preferredWidth: 1
-                                horizontalAlignment: Text.AlignRight
-                                text: (pointRow.modelData.chain.sourceSnapshot || {}).name || qsTr("Measurement source")
-                                color: Design.Theme.secondary
                                 elide: Text.ElideRight
                             }
                             Design.Button {
