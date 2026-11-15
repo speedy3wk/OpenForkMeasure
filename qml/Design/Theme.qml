@@ -114,8 +114,12 @@ QtObject {
     // Zero/center grid line: clearly stronger than `chartGrid` so the
     // reference axis stays readable without competing with the traces.
     readonly property color chartCenterLine: dark ? "#8A94A3" : "#6E7A8B"
-    // Axis tick labels.
-    readonly property color chartText: foreground
+    // Axis tick labels. Deliberately quieter than `foreground`: the labels
+    // frame the traces and must not compete with them.
+    readonly property color chartText: dark ? "#8E97A4" : "#6B7480"
+    // Axis tick label size. One step below `fontSizeBody` so the labels stay
+    // subordinate to the chart content.
+    readonly property int chartAxisFontSize: 11
     // Crosshair under the pointer. Uses the accent so the cursor reads as an
     // interactive element in both themes.
     readonly property color chartCursor: accent

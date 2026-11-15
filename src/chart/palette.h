@@ -33,6 +33,7 @@ public:
     void setDarkMode(bool darkMode) noexcept;
     void setColors(const QColor &background, const QColor &text, const QColor &line,
                    const QColor &centerLine, const QColor &cursorLine) noexcept;
+    void setAxisFontSize(int pixelSize) noexcept;
 
     const QColor &lineColor() const noexcept;
     const QColor &centerLineColor() const noexcept;
@@ -41,6 +42,7 @@ public:
     const QColor &cursorLineColor() const noexcept;
 
     const float &lineWidth(const bool &highlighted) const noexcept;
+    int axisFontSize() const noexcept;
 
 signals:
     void changed();
@@ -51,6 +53,7 @@ private:
     QColor m_lineColor, m_centerLineColor, m_textColor, m_backgroundColor, m_cursorLineColor;
     bool m_darkMode;
     float m_lineWidth, m_highlightedLineWidth;
+    int m_axisFontSize = 0;
 };
 
 }

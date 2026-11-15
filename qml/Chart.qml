@@ -52,10 +52,12 @@ Item {
         sources: Sources
         darkMode: ApplicationAppearance.darkMode
         function applyTheme() {
-            if (variablePlot.plot)
+            if (variablePlot.plot) {
                 variablePlot.plot.setPaletteColors(Design.Theme.chartBackground, Design.Theme.chartText,
                                                    Design.Theme.chartGrid, Design.Theme.chartCenterLine,
                                                    Design.Theme.chartCursor);
+                variablePlot.plot.setAxisFontSize(Design.Theme.chartAxisFontSize);
+            }
         }
         onDarkModeChanged: Qt.callLater(applyTheme)
         Connections {

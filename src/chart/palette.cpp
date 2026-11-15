@@ -71,6 +71,19 @@ void Palette::setColors(const QColor &background, const QColor &text, const QCol
     emit changed();
 }
 
+void Palette::setAxisFontSize(int pixelSize) noexcept
+{
+    if (pixelSize == m_axisFontSize)
+        return;
+    m_axisFontSize = pixelSize;
+    emit changed();
+}
+
+int Palette::axisFontSize() const noexcept
+{
+    return m_axisFontSize;
+}
+
 const QColor &Palette::lineColor() const noexcept
 {
     return m_lineColor;

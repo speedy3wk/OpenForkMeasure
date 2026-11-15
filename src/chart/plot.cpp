@@ -190,6 +190,10 @@ void Plot::setPaletteColors(const QColor &background, const QColor &text, const 
 {
     m_palette.setColors(background, text, line, centerLine, cursorLine);
 }
+void Plot::setAxisFontSize(int pixelSize) noexcept
+{
+    m_palette.setAxisFontSize(pixelSize);
+}
 void Plot::update()
 {
     QQuickItem::update();

@@ -4862,6 +4862,9 @@ private slots:
         auto *variableChart = window->findChild<Chart::VariableChart *>();
         QVERIFY(variableChart);
         QTRY_COMPARE(variableChart->plot()->palette().backgroundColor(), window->color());
+        // The axis label size reaches the plot from the theme; the value itself
+        // is a design choice, so only its propagation is asserted here.
+        QTRY_VERIFY(variableChart->plot()->palette().axisFontSize() > 0);
         appearance.setDarkMode(!dark);
         QTRY_COMPARE(variableChart->plot()->palette().backgroundColor(), window->color());
         const auto originalType = variableChart->typeString();

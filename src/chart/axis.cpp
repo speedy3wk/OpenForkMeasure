@@ -17,6 +17,7 @@
  */
 #include <cmath>
 #include <stdexcept>
+#include <QFontMetricsF>
 #include <QPen>
 #include <QPainter>
 #include <QtMath>
@@ -208,8 +209,16 @@ void Axis::paintLayer(QPainter *painter, bool grid) noexcept
 
     painter->setRenderHints(QPainter::Antialiasing, true);
 
+    // The theme owns the label size; the rect must follow it or the labels clip.
+    QFont labelFont = painter->font();
+    if (m_palette.axisFontSize() > 0)
+        labelFont.setPixelSize(m_palette.axisFontSize());
+    painter->setFont(labelFont);
+    const QFontMetricsF labelMetrics(labelFont);
+
     QPoint p1, p2;
-    QRect textRect(0, 0, 50, 20), lastTextRect;
+    QRect textRect(0, 0, static_cast<int>(std::ceil(labelMetrics.horizontalAdvance("0000K"))),
+                   static_cast<int>(std::ceil(labelMetrics.height()))), lastTextRect;
     float t;
     float size = (m_direction == Horizontal ? pwidth() : pheight());
     int alignFlag = static_cast<int>(m_direction == Horizontal ?

@@ -74,6 +74,7 @@ public:
     void setDarkMode(bool darkMode) noexcept;
     Q_INVOKABLE void setPaletteColors(const QColor &background, const QColor &text, const QColor &line,
                                      const QColor &centerLine, const QColor &cursorLine) noexcept;
+    Q_INVOKABLE void setAxisFontSize(int pixelSize) noexcept;
 
     QString rendererError() const;
     void setRendererError(QString error);
