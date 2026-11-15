@@ -17,8 +17,16 @@ Design.Pane {
     property var eventMarkers: []
     property string markerCoverage: ""
     property var observation: ({})
-    property var observedSource: null
-    property bool observing: false
+    // The live view always shows the selected measurement source. There is no
+    // separate start or stop: observing is what the source selector points at.
+    readonly property var observedSource: {
+        if (sourceChoice.currentIndex < 0)
+            return null;
+        const shared = sourceModel.getShared(sourceChoice.currentIndex);
+        return shared ? shared.data : null;
+    }
+    readonly property bool observing: !history && !session && !backend.remote &&
+        !!observedSource && typeof observedSource.liveMeasurement === "function"
     property string displayProfileId: ""
     property string observationError: ""
     property int nowSeconds: 0
@@ -117,39 +125,22 @@ Design.Pane {
         }
     }
 
-    function stopObservation(): void {
-        observing = false;
-        observedSource = null;
-        observation = {};
-        observationError = "";
-    }
-    function startObservation(): void {
-        const shared = sourceModel.getShared(sourceChoice.currentIndex);
-        observedSource = shared ? shared.data : null;
-        if (!observedSource || typeof observedSource.liveMeasurement !== "function") {
-            stopObservation();
+    function refreshObservation(): void {
+        nowSeconds = Math.floor(Date.now() / 1000);
+        if (history || session || backend.remote)
+            return;
+        if (!observedSource) {
+            observation = {};
+            observationError = "";
+            return;
+        }
+        if (typeof observedSource.liveMeasurement !== "function") {
+            observation = {};
             observationError = qsTr("Select a local Measurement source.");
             return;
         }
-        observing = true;
-        refreshObservation();
-    }
-    function refreshObservation(): void {
-        nowSeconds = Math.floor(Date.now() / 1000);
-        if (!history && !session && observing) {
-            if (!observedSource) {
-                stopObservation();
-                observationError = qsTr("The observed source is unavailable.");
-                return;
-            }
-            if (typeof observedSource.liveMeasurement !== "function") {
-                observation = {};
-                observationError = qsTr("Select a local Measurement source.");
-                return;
-            }
-            observation = observedSource.liveMeasurement();
-            observationError = observation.available ? "" : observation.reason || qsTr("Source unavailable");
-        }
+        observation = observedSource.liveMeasurement();
+        observationError = observation.available ? "" : observation.reason || qsTr("Source unavailable");
     }
     function refreshTimeline(): void {
         timelineRequestId = "";
@@ -160,15 +151,10 @@ Design.Pane {
         }
         timelineRequestId = backend.recordingTimeline(session.id, point.id, rangeStart, rangeEnd, 360);
     }
-    onHistoryChanged: { if (history) stopObservation(); timelineQuery.restart(); }
+    onHistoryChanged: timelineQuery.restart()
     onSelectedPointIdChanged: selectPoint(selectedPointId)
     onPointsChanged: selectPoint(selectedPointId)
-    onVisibleChanged: {
-        if (visible)
-            refreshObservation();
-        else
-            stopObservation();
-    }
+    onVisibleChanged: if (visible) refreshObservation()
     onRangeStartChanged: timelineQuery.restart()
     onRangeEndChanged: timelineQuery.restart()
     onPointChanged: if (history) {
@@ -177,7 +163,6 @@ Design.Pane {
         timelineQuery.restart();
     }
     onSessionChanged: {
-        stopObservation();
         displayProfileId = "";
         archiveTimeline = [];
         timelineRequestId = "";
@@ -249,7 +234,8 @@ Design.Pane {
             wrapMode: Text.WordWrap
             text: dashboard.history ? dashboard.archiveAvailable ? qsTr("Recorded measurement") : qsTr("No completed recording") :
                 !dashboard.session ? dashboard.backend.remote ? qsTr("Remote measurement unavailable · reconnect") :
-                !dashboard.observing ? qsTr("Not observing") : dashboard.current ? qsTr("Observing · not recorded") : qsTr("Observing · waiting for input") :
+                !dashboard.observedSource ? qsTr("No measurement source") :
+                dashboard.current ? qsTr("Live · not recorded") : qsTr("Live · waiting for input") :
                 dashboard.session.state === "recorded" ? qsTr("Recording finished") : dashboard.session.state === "preparing" ? qsTr("Prepared · not recording") : dashboard.recordingStateText()
             color: dashboard.current || dashboard.history ? Design.Theme.foreground : Design.Theme.secondary
             Accessible.role: Accessible.StaticText
@@ -346,23 +332,25 @@ Design.Pane {
                     }
                     textRole: "title"
                     Accessible.name: qsTr("Source to observe")
-                    onActivated: function(index) {
-                        if (dashboard.observing)
-                            dashboard.startObservation();
+                    // Show the first measurement source without asking for a
+                    // click, so the live view is useful as soon as it opens.
+                    Component.onCompleted: selectFirstMeasurement()
+                    function selectFirstMeasurement(): void {
+                        if (currentIndex >= 0)
+                            return;
+                        for (let index = 0; index < sourceModel.count; ++index) {
+                            // Only a Measurement source has a live view; the model
+                            // exposes Abstract::Source, so match on the type name.
+                            const candidate = sourceModel.getShared(index);
+                            const data = candidate ? candidate.data : null;
+                            if (data && data.objectName === "Measurement") {
+                                currentIndex = index;
+                                return;
+                            }
+                        }
                     }
-                }
-                Design.Button {
-                    objectName: "toggleLiveObservation"
-                    text: dashboard.observing ? qsTr("Stop observing") : qsTr("Observe")
-                    checkable: true
-                    checked: dashboard.observing
-                    highlighted: !dashboard.observing
-                    enabled: dashboard.observing || sourceChoice.currentIndex >= 0
-                    onClicked: {
-                        if (dashboard.observing)
-                            dashboard.stopObservation();
-                        else
-                            dashboard.startObservation();
+                    onActivated: function(index) {
+                        dashboard.refreshObservation();
                     }
                 }
             }

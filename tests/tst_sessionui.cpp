@@ -1145,13 +1145,13 @@ private slots:
         QVERIFY(window->setProperty("page", "live"));
         auto *dashboard = window->findChild<QObject *>("measurementDashboard");
         QVERIFY(dashboard);
-        auto *toggle = findVisual(window->contentItem(), "toggleLiveObservation", true);
-        QTRY_VERIFY(toggle && toggle->property("enabled").toBool());
-        QVERIFY(!dashboard->property("observing").toBool());
-        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+        // The live view shows the selected measurement source without a start
+        // button, so it is current as soon as the page opens.
+        QVERIFY(!findVisual(window->contentItem(), "toggleLiveObservation", true));
+        auto *sourceSelector = findVisual(window->contentItem(), "liveObservationSource", true);
+        QVERIFY(sourceSelector);
+        QTRY_VERIFY(dashboard->property("observing").toBool());
         QTRY_VERIFY(dashboard->property("current").toBool());
-        QVERIFY(toggle->property("checked").toBool());
-        QCOMPARE(toggle->property("text").toString(), "Stop observing");
         QVERIFY(dashboard->setProperty("displayProfileId", saved.value("id")));
         QTRY_COMPARE(dashboard->property("rules").toList().first().toMap().value("status").toString(), "over-limit");
         QCOMPARE(dashboard->property("rules").toList().first().toMap().value("currentDb").toDouble(), 80.0);
@@ -1159,17 +1159,15 @@ private slots:
         QCOMPARE(workspace.jobs().first().toMap().value("name").toString(), QString("General"));
         QVERIFY(workspace.jobs().first().toMap().value("points").toList().isEmpty());
         QVERIFY(workspace.sessions().isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
-        QVERIFY(!dashboard->property("observing").toBool());
-        QVERIFY(!toggle->property("checked").toBool());
+        // Clearing the selection stops the live view without a button.
+        QVERIFY(sourceSelector->setProperty("currentIndex", -1));
+        QTRY_VERIFY(!dashboard->property("observing").toBool());
         sources.refresh();
         QTest::qWait(1100);
         QVERIFY(dashboard->property("observation").toMap().isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
-        QVERIFY(dashboard->property("observing").toBool());
         QVERIFY(window->setProperty("page", "history"));
         QTRY_VERIFY(!dashboard->property("observing").toBool());
-        QVERIFY(!findVisual(window->contentItem(), "toggleLiveObservation", true));
+        QVERIFY(!findVisual(window->contentItem(), "liveObservationSource", true));
         QVERIFY(!findVisual(window->contentItem(), "liveDisplayProfile", true));
         QVERIFY(!dashboard->property("showMeasurements").toBool());
         QVERIFY(findVisual(window->contentItem(), "measurementViewPurpose", true)->property("text")

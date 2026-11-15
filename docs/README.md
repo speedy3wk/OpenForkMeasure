@@ -566,10 +566,12 @@ are `--`; stale or disconnected data is not presented as live.
 Fast/Slow and sample-energy Leq. Its bounded A/C display history is retained in
 memory only, with no recording request, archive or additional input. It is not
 substituted for archived evidence or a validated recording peak detector.
-**Observe / Stop observing** explicitly starts and stops that view's observation.
-The button and status show whether it is observing or waiting for current input.
-Stopping observation clears its display and leaves the underlying Analysis
-source and all recordings running. Leaving the Live view stops observation.
+The Live view shows the selected measurement source directly, without a start
+or stop button. The source selector preselects the first Measurement source, so
+the view is useful as soon as it opens; choosing another source switches the
+view immediately. The status line shows whether the source is delivering current
+input. Leaving the Live view stops the display and leaves the underlying
+Analysis source and all recordings running.
 
 **Live display profile** selects temporary display references from the profile
 library, independently in each view. The measurement's profile remains the
