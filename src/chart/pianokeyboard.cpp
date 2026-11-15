@@ -26,14 +26,6 @@ bool sharp(int note)
            pitchClass == 8 || pitchClass == 10;
 }
 
-int adjacentWhite(int note, int direction)
-{
-    do {
-        note += direction;
-    } while (sharp(note));
-    return note;
-}
-
 }
 
 PianoKeyboard::PianoKeyboard(QQuickItem *parent) : QQuickPaintedItem(parent)
@@ -69,6 +61,15 @@ void PianoKeyboard::setChart(VariableChart *chart)
             update();
         });
         connect(m_chart, &VariableChart::referencePitchChanged, this, [this]() {
+            for (auto &trace : m_traces)
+                trace.bands.values.clear();
+            ++m_revision;
+            emit dataChanged();
+            scheduleLevelsRefresh();
+            update();
+        });
+        connect(m_chart, &VariableChart::keyboardLayoutChanged, this, [this]() { update(); });
+        connect(m_chart, &VariableChart::keyboardTemperamentChanged, this, [this]() {
             for (auto &trace : m_traces)
                 trace.bands.values.clear();
             ++m_revision;
@@ -221,8 +222,9 @@ void PianoKeyboard::refreshLevels()
 {
     if (!isVisible() || !m_chart || !m_plot)
         return;
-    const auto low = Piano::pitch(m_plot->xAxis()->min(), m_chart->referencePitch());
-    const auto high = Piano::pitch(m_plot->xAxis()->max(), m_chart->referencePitch());
+    const auto temperament = m_chart->temperament();
+    const auto low = Piano::pitch(m_plot->xAxis()->min(), m_chart->referencePitch(), temperament);
+    const auto high = Piano::pitch(m_plot->xAxis()->max(), m_chart->referencePitch(), temperament);
     if (!low || !high || low->note > high->note) {
         qWarning("Cannot display piano levels with an invalid frequency axis.");
         return;
@@ -231,7 +233,7 @@ void PianoKeyboard::refreshLevels()
         {
             std::lock_guard<Abstract::Data> guard(*trace.source);
             trace.bands = Piano::collect(*trace.source, m_chart->referencePitch(),
-                                         low->note - 2, high->note + 2);
+                                         low->note - 2, high->note + 2, temperament);
         }
         if (!trace.bands.validFrequencyAxis) {
             if (!m_invalidFrequencySources.contains(trace.source.uuid()))
@@ -307,7 +309,8 @@ void PianoKeyboard::updateHarmonics()
         trace.harmonics.clear();
         if (!std::isfinite(trace.loudestLevel) || !trace.bands.validFrequencyAxis)
             continue;
-        const double fundamental = Piano::frequency(trace.loudestNote, m_chart->referencePitch());
+        const double fundamental = Piano::frequency(trace.loudestNote, m_chart->referencePitch(),
+                                                    m_chart->temperament());
         if (!std::isfinite(fundamental) || fundamental <= 0)
             continue;
         std::lock_guard<Abstract::Data> guard(*trace.source);
@@ -339,7 +342,8 @@ void PianoKeyboard::updateHarmonics()
             const double level = levels[static_cast<std::size_t>(harmonic - 1)];
             if (!std::isfinite(level))
                 continue;
-            const auto pitch = Piano::pitch(fundamental * harmonic, m_chart->referencePitch());
+            const auto pitch = Piano::pitch(fundamental * harmonic, m_chart->referencePitch(),
+                                            m_chart->temperament());
             if (!pitch)
                 continue;
             trace.harmonics.emplace_back(pitch->note, level - reference);
@@ -394,7 +398,8 @@ double PianoKeyboard::displayLevel(double power, int note) const
         level += math::Calibration::splOffsetDb;
     if (levelScaleOf(m_spectrum) == RTAPlot::Phon) {
         Math::EqualLoudnessContour contour;
-        level = contour.phone(Piano::frequency(note, m_chart->referencePitch()), level);
+        level = contour.phone(Piano::frequency(note, m_chart->referencePitch(),
+                                               m_chart->temperament()), level);
     }
     return level;
 }
@@ -419,10 +424,11 @@ QString PianoKeyboard::descriptionAt(qreal x) const
         x > m_plot->v2x(m_plot->xAxis()->max()))
         return {};
     const double frequency = m_plot->x2v(x);
-    const auto pitch = Piano::pitch(frequency, m_chart->referencePitch());
+    const auto pitch = Piano::pitch(frequency, m_chart->referencePitch(), m_chart->temperament());
     if (!pitch)
         return {};
-    QStringList lines{tr("%1 (%2 Hz)").arg(Piano::label(frequency, m_chart->referencePitch()))
+    QStringList lines{tr("%1 (%2 Hz)").arg(Piano::label(frequency, m_chart->referencePitch(),
+                                                        m_chart->temperament()))
                           .arg(frequency, 0, 'f', 2)};
     if (m_plot) {
         for (const auto &trace : m_traces) {
@@ -468,8 +474,9 @@ void PianoKeyboard::paint(QPainter *painter)
     if (!painter || !m_chart || !m_plot || width() <= 60 || height() <= 0)
         return;
     const double reference = m_chart->referencePitch();
-    const auto low = Piano::pitch(m_plot->xAxis()->min(), reference);
-    const auto high = Piano::pitch(m_plot->xAxis()->max(), reference);
+    const auto temperament = m_chart->temperament();
+    const auto low = Piano::pitch(m_plot->xAxis()->min(), reference, temperament);
+    const auto high = Piano::pitch(m_plot->xAxis()->max(), reference, temperament);
     if (!low || !high || low->note > high->note)
         return;
 
@@ -485,7 +492,7 @@ void PianoKeyboard::paint(QPainter *painter)
     painter->setClipRect(QRectF(left, 0, right - left, height()));
     const double cursorFrequency = m_hoverX >= left && m_hoverX <= right ?
         m_plot->x2v(m_hoverX) : m_plot->xAxis()->helperValue();
-    const auto cursor = Piano::pitch(cursorFrequency, reference);
+    const auto cursor = Piano::pitch(cursorFrequency, reference, temperament);
     const QColor whiteKey = m_whiteKey;
     const QColor blackKey = m_blackKey;
     const QColor keyBorder = m_keyBorder;
@@ -506,8 +513,8 @@ void PianoKeyboard::paint(QPainter *painter)
         const int alpha = highlight.alpha() - (order - 1) * 9;
         return std::clamp(alpha, 22, highlight.alpha());
     };
-    const auto xFor = [this, reference](double note) {
-        return m_plot->v2x(reference * std::exp2((note - 69.0) / 12.0));
+    const auto xFor = [this, reference, temperament](double note) {
+        return m_plot->v2x(Piano::frequency(note, reference, temperament));
     };
 
     // Keys and their highlights share one overlay painter so a highlight
@@ -545,14 +552,35 @@ void PianoKeyboard::paint(QPainter *painter)
 
     // Fill, overlay and border all use the same rect, so a highlight covers
     // exactly the key it belongs to. The border is drawn last and stays on top.
+    const auto layout = static_cast<VariableChart::KeyboardLayout>(m_chart->keyboardLayout());
+    const bool piano = layout == VariableChart::KeyboardPiano;
+    // Both layouts keep every key on its own semitone band, so the key edges
+    // stay frequency-accurate. Bands draws each key as a full-height band,
+    // which leaves a gap where a black key sits. Piano draws the black keys
+    // shorter and extends the white keys to the middle of the neighbouring
+    // black key, so the white keys meet under it like on an acoustic keyboard.
+    const qreal blackHeight = piano ? keyHeight * 0.6 : keyHeight;
+    const auto whiteKeyRect = [&xFor, keyY, keyHeight, piano](int note) {
+        qreal begin = xFor(note - 0.5);
+        qreal end = xFor(note + 0.5);
+        if (piano) {
+            // A white key reaches the middle of the black key beside it, so the
+            // two white keys share the black key's band in the lower half.
+            if (sharp(note - 1))
+                begin = (xFor(note - 1.5) + xFor(note - 0.5)) / 2;
+            if (sharp(note + 1))
+                end = (xFor(note + 0.5) + xFor(note + 1.5)) / 2;
+        }
+        return QRectF(begin, keyY, end - begin, keyHeight);
+    };
+
     painter->setPen(Qt::NoPen);
     for (int note = low->note - 3; note <= high->note + 3; ++note) {
         if (sharp(note))
             continue;
-        const qreal center = xFor(note);
-        const qreal begin = (xFor(adjacentWhite(note, -1)) + center) / 2;
-        const qreal end = (center + xFor(adjacentWhite(note, 1))) / 2;
-        const QRectF key(begin, keyY, end - begin, keyHeight);
+        // The highlight covers the whole visible key, including the part a
+        // piano-layout white key extends under the neighbouring black key.
+        const QRectF key = whiteKeyRect(note);
         painter->fillRect(key, whiteKey);
         paintOverlay(note, key);
     }
@@ -562,10 +590,7 @@ void PianoKeyboard::paint(QPainter *painter)
     for (int note = low->note - 3; note <= high->note + 3; ++note) {
         if (sharp(note))
             continue;
-        const qreal center = xFor(note);
-        const qreal begin = (xFor(adjacentWhite(note, -1)) + center) / 2;
-        const qreal end = (center + xFor(adjacentWhite(note, 1))) / 2;
-        painter->drawRect(QRectF(begin, keyY, end - begin, keyHeight));
+        painter->drawRect(whiteKeyRect(note));
     }
 
     painter->setPen(Qt::NoPen);
@@ -573,12 +598,14 @@ void PianoKeyboard::paint(QPainter *painter)
         if (!sharp(note))
             continue;
         const qreal center = xFor(note);
-        const qreal keyWidth = std::max<qreal>(1, (xFor(note + 0.5) - xFor(note - 0.5)) * 0.75);
-        const QRectF key(center - keyWidth / 2, keyY, keyWidth, keyHeight * 0.62);
+        const qreal bandWidth = xFor(note + 0.5) - xFor(note - 0.5);
+        // A black key covers its whole semitone band in both layouts, so its
+        // highlight matches the bins that feed its level. Only the height
+        // differs between the layouts.
+        const qreal keyWidth = std::max<qreal>(1, bandWidth);
+        const QRectF key(center - keyWidth / 2, keyY, keyWidth, blackHeight);
         painter->fillRect(key, blackKey);
-        // One pixel of the key stays visible around the highlight, matching
-        // the border the white keys keep.
-        paintOverlay(note, key.adjusted(1, 1, -1, -1));
+        paintOverlay(note, key);
     }
 
     QFont labelFont = painter->font();
@@ -599,7 +626,7 @@ void PianoKeyboard::paint(QPainter *painter)
         // Anchor the label to the left edge of the C key. Centring it on the
         // key spills the text over the previous octave once the key is
         // narrower than the label, which reads as the label being misplaced.
-        const qreal begin = (xFor(adjacentWhite(note, -1)) + xFor(note)) / 2;
+        const qreal begin = whiteKeyRect(note).left();
         const QRectF label(begin + labelInset, keyY + keyHeight - labelHeight - labelInset,
                            textWidth, labelHeight);
         if (label.left() >= left && label.right() <= right && label.left() > lastLabelRight) {

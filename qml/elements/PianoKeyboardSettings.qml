@@ -55,6 +55,39 @@ ColumnLayout {
         Accessible.name: qsTr("Piano keyboard harmonics")
     }
 
+    Design.CheckBox {
+        objectName: "pianoPianoLayout"
+        Layout.fillWidth: true
+        visible: panel.chart && panel.chart.keyboardPosition !== 0
+        text: qsTr("Piano layout")
+        checked: panel.chart ? panel.chart.keyboardLayout === 1 : true
+        onCheckStateChanged: {
+            if (panel.chart)
+                panel.chart.keyboardLayout = checked ? 1 : 0;
+        }
+        ToolTip.visible: hovered
+        ToolTip.text: qsTr("Draw the black keys half height and let the white keys fill the space beside them. " +
+                           "Off draws every key as a full-height frequency band.")
+        Accessible.name: qsTr("Piano keyboard piano layout")
+    }
+
+    TitledCombo {
+        objectName: "pianoTemperament"
+        Layout.fillWidth: true
+        visible: panel.chart && panel.chart.keyboardPosition !== 0
+        title: qsTr("Temperament")
+        tooltip: qsTr("Tuning system used to place the keys on the frequency axis")
+        model: [qsTr("Equal (12-TET)"), qsTr("Just"), qsTr("Pythagorean"),
+                qsTr("Meantone (1/4 comma)"), qsTr("Werckmeister III"),
+                qsTr("Kirnberger III"), qsTr("Young")]
+        currentIndex: panel.chart ? panel.chart.keyboardTemperament : 0
+        onActivated: function(index) {
+            if (panel.chart)
+                panel.chart.keyboardTemperament = index;
+        }
+        Accessible.name: qsTr("Piano temperament")
+    }
+
     RowLayout {
         Layout.fillWidth: true
         visible: panel.chart && panel.chart.keyboardPosition !== 0

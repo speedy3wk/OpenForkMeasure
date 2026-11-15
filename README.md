@@ -49,7 +49,7 @@ monitoring against legal limits, event review and verifiable reports.
   top/sub alignment, delay speakers, spatial averaging, EQ proposals
 - **Calibration** with microphone response files and 94/114 dB calibrators
 - Apply the detected delay with one click; reset it to zero beside the delay field
-- Piano keyboard overlay for musical frequency reference
+- Piano keyboard overlay for musical frequency reference, with historical temperaments
 
 </td>
 <td width="50%" valign="top">

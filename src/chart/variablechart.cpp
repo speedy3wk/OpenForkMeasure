@@ -192,6 +192,10 @@ void VariableChart::setSettings(Settings *settings) noexcept
         const double pitch = m_settings->value("referencePitch", 440.0).toDouble(&pitchOk);
         const bool harmonics = m_settings->value("keyboardHarmonics", true).toBool();
         const bool highlight = m_settings->value("keyboardHighlight", true).toBool();
+        bool temperamentOk = false;
+        const int temperament = m_settings->value("keyboardTemperament", 0).toInt(&temperamentOk);
+        bool layoutOk = false;
+        const int layout = m_settings->value("keyboardLayout", KeyboardPiano).toInt(&layoutOk);
         if (positionOk)
             setKeyboardPosition(position);
         else
@@ -202,6 +206,14 @@ void VariableChart::setSettings(Settings *settings) noexcept
             qWarning("Invalid saved piano reference pitch.");
         setKeyboardHarmonics(harmonics);
         setKeyboardHighlight(highlight);
+        if (temperamentOk)
+            setKeyboardTemperament(temperament);
+        else
+            qWarning("Invalid saved piano temperament.");
+        if (layoutOk)
+            setKeyboardLayout(layout);
+        else
+            qWarning("Invalid saved piano keyboard layout.");
     }
     if (m_plot) {
         m_plot->setSettings(m_settings);
@@ -310,7 +322,13 @@ void VariableChart::persistPlotSettings()
 
 QString VariableChart::frequencyNote(double frequency, double referencePitch) const
 {
-    return Piano::label(frequency, referencePitch);
+    return Piano::label(frequency, referencePitch, temperament());
+}
+
+QString VariableChart::frequencyNote(double frequency, double referencePitch,
+                                     int temperament) const
+{
+    return Piano::label(frequency, referencePitch, temperamentFromIndex(temperament));
 }
 
 int VariableChart::keyboardPosition() const noexcept
@@ -379,6 +397,56 @@ void VariableChart::setKeyboardHighlight(bool enabled)
     if (m_settings)
         m_settings->setValue("keyboardHighlight", enabled);
     emit keyboardHighlightChanged(enabled);
+}
+
+Piano::Temperament VariableChart::temperament() const noexcept
+{
+    return temperamentFromIndex(m_keyboardTemperament);
+}
+
+Piano::Temperament VariableChart::temperamentFromIndex(int index) noexcept
+{
+    if (index < 0 || index >= Piano::TemperamentCount)
+        return Piano::Temperament::Equal;
+    return static_cast<Piano::Temperament>(index);
+}
+
+int VariableChart::keyboardLayout() const noexcept
+{
+    return m_keyboardLayout;
+}
+
+void VariableChart::setKeyboardLayout(int layout)
+{
+    if (layout < KeyboardBands || layout > KeyboardPiano) {
+        qWarning() << "Invalid piano keyboard layout:" << layout;
+        return;
+    }
+    if (m_keyboardLayout == layout)
+        return;
+    m_keyboardLayout = layout;
+    if (m_settings)
+        m_settings->setValue("keyboardLayout", layout);
+    emit keyboardLayoutChanged(layout);
+}
+
+int VariableChart::keyboardTemperament() const noexcept
+{
+    return m_keyboardTemperament;
+}
+
+void VariableChart::setKeyboardTemperament(int temperament)
+{
+    if (temperament < 0 || temperament >= Piano::TemperamentCount) {
+        qWarning() << "Invalid piano temperament:" << temperament;
+        return;
+    }
+    if (m_keyboardTemperament == temperament)
+        return;
+    m_keyboardTemperament = temperament;
+    if (m_settings)
+        m_settings->setValue("keyboardTemperament", temperament);
+    emit keyboardTemperamentChanged(temperament);
 }
 
 SourceList *VariableChart::sources() const noexcept

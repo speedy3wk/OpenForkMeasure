@@ -20,6 +20,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <QtQuick/QQuickItem>
 #include "type.h"
+#include "pianonotes.h"
 #include "abstract/source.h"
 #include "xyplot.h"
 #include "common/settings.h"
@@ -40,10 +41,20 @@ class VariableChart : public QQuickItem
     Q_PROPERTY(double referencePitch READ referencePitch WRITE setReferencePitch NOTIFY referencePitchChanged)
     Q_PROPERTY(bool keyboardHarmonics READ keyboardHarmonics WRITE setKeyboardHarmonics NOTIFY keyboardHarmonicsChanged)
     Q_PROPERTY(bool keyboardHighlight READ keyboardHighlight WRITE setKeyboardHighlight NOTIFY keyboardHighlightChanged)
+    Q_PROPERTY(int keyboardTemperament READ keyboardTemperament WRITE setKeyboardTemperament NOTIFY keyboardTemperamentChanged)
+    Q_PROPERTY(int keyboardLayout READ keyboardLayout WRITE setKeyboardLayout NOTIFY keyboardLayoutChanged)
 
 public:
     enum KeyboardPosition { KeyboardOff, KeyboardAbove, KeyboardBelow };
     Q_ENUM(KeyboardPosition)
+
+    // How the keys are drawn. Both layouts keep every key on its own semitone
+    // band, so the key edges stay frequency-accurate. Bands draws each key as a
+    // full-height band, which leaves a gap where a black key sits. Piano draws
+    // the black keys half height and lets the white keys fill the space beside
+    // them, so the keyboard reads like an acoustic one.
+    enum KeyboardLayout { KeyboardBands, KeyboardPiano };
+    Q_ENUM(KeyboardLayout)
 
     VariableChart(QQuickItem *parent = Q_NULLPTR);
     QString typeString() const;
@@ -61,6 +72,8 @@ public:
     Q_INVOKABLE bool showSource(const Shared::Source &source);
     Q_INVOKABLE void persistPlotSettings();
     Q_INVOKABLE QString frequencyNote(double frequency, double referencePitch) const;
+    Q_INVOKABLE QString frequencyNote(double frequency, double referencePitch,
+                                      int temperament) const;
 
     int keyboardPosition() const noexcept;
     void setKeyboardPosition(int position);
@@ -70,6 +83,11 @@ public:
     void setKeyboardHarmonics(bool enabled);
     bool keyboardHighlight() const noexcept;
     void setKeyboardHighlight(bool enabled);
+    int keyboardTemperament() const noexcept;
+    void setKeyboardTemperament(int temperament);
+    int keyboardLayout() const noexcept;
+    void setKeyboardLayout(int layout);
+    Piano::Temperament temperament() const noexcept;
 
     XYPlot *plot() const noexcept;
     SourceList *sources() const noexcept;
@@ -90,11 +108,14 @@ signals:
     void referencePitchChanged(double);
     void keyboardHarmonicsChanged(bool);
     void keyboardHighlightChanged(bool);
+    void keyboardTemperamentChanged(int);
+    void keyboardLayoutChanged(int);
 
 protected:
     void initType();
 
 private:
+    static Piano::Temperament temperamentFromIndex(int index) noexcept;
     void connectSources(SourceList *sourceList, bool selectExisting = true);
     XYPlot *m_plot;
     SourceList *m_sources;
@@ -105,6 +126,8 @@ private:
     double m_referencePitch = 440.0;
     bool m_keyboardHarmonics = true;
     bool m_keyboardHighlight = true;
+    int m_keyboardTemperament = 0;
+    int m_keyboardLayout = KeyboardPiano;
 
 };
 

@@ -244,9 +244,27 @@ be reconstructed from the input traces' separate histories and remains
 unavailable for these averages.
 
 The chart's "..." menu can show a piano keyboard above or below a frequency plot.
-The keyboard follows the logarithmic frequency axis; the cursor shows the
-nearest equal-tempered note and its cent offset. A4 is adjustable per chart
-(440 Hz by default), and these settings are included in view presets.
+The keyboard follows the logarithmic frequency axis. Every key, white and black,
+covers exactly its own semitone band, so all white keys are the same width, each
+key is centred on its note frequency, and a key highlight covers exactly the bins
+that feed its level. The cursor shows the nearest note and its cent offset.
+
+The **Piano layout** option changes only how the keys are drawn, not where they
+are: the black keys become shorter and the white keys extend to the middle of the
+neighbouring black key, so the keyboard reads like an acoustic one. The black
+keys are drawn on top, so a highlighted white key shows through only below them.
+It is on by default. With the option off, every key is a full-height band and the
+gap between two white keys is where the black key of the semitone between them
+sits. A4 is adjustable per chart (440 Hz by default), and these settings are
+included in view presets.
+
+The **Temperament** option places the keys by tuning system instead of equal
+temperament: Equal (12-TET), Just, Pythagorean, Meantone (1/4 comma),
+Werckmeister III, Kirnberger III and Young. A4 always stays on the reference
+pitch, so the other notes move by up to about 34 cents and the keys become
+visibly uneven. The cent readout then means the deviation from the tempered
+note, so a pure major third reads 0 c. Equal temperament is the default and
+keeps the previous note, cent and band values unchanged.
 In Spectrum, colored strips show every visible active trace: RMS is the sum
 of available FFT-bin mean-square values in each semitone band, and the peak
 marker is the largest stored bin peak in that band. Both use the Spectrum's

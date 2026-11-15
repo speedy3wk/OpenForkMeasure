@@ -62,6 +62,16 @@ warning visibility and dismissal in the measurement window.
 Piano-keyboard tests cover equal-tempered note/cents conversion and tuning,
 semitone-bin aggregation, unavailable data, multiple selected traces and group
 visibility, stored-trace gain, chart-type changes, and settings/preset restoration.
+Temperament tests check that every table closes the circle of fifths on 8400
+cents, that A4 stays on the reference pitch, that just and Pythagorean intervals
+land on their published cent values, that note/frequency round-trips hold for
+every note in every temperament, and that band edges follow the tuning. A
+geometry test checks that all white keys of an octave are the same width and
+that each key is centred on its note frequency, and that every key covers its
+semitone band exactly for every note in every temperament. Layout tests check
+that the Piano layout draws shorter black keys, that a highlighted white key
+covers its full visible width, and that the black key drawn on top keeps the
+highlight from bleeding into its upper part.
 The opt-in native analysis rendering test also feeds synthetic tones through the
 existing Measurement and can capture light/dark screenshots. No audio device is
 opened.

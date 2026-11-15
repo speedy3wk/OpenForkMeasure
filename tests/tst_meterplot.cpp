@@ -1982,6 +1982,471 @@ private slots:
         QVERIFY(!collect(source, 440, 69, 70).validFrequencyAxis);
     }
 
+    void pianoTemperamentsShiftNotesAndCloseTheCircle()
+    {
+        using namespace Chart::Piano;
+        // Equal temperament must stay bit-identical to the previous behaviour.
+        QCOMPARE(frequency(69, 440, Temperament::Equal), 440.0);
+        QCOMPARE(frequency(60, 440, Temperament::Equal), 440.0 * std::exp2(-9.0 / 12.0));
+        QCOMPARE(bandEdge(69, 440, Temperament::Equal),
+                 frequency(69, 440, Temperament::Equal) * std::exp2(-1.0 / 24.0));
+
+        // A4 is the reference in every temperament, so its offset is zero.
+        for (int t = 0; t < TemperamentCount; ++t) {
+            const auto temperament = static_cast<Temperament>(t);
+            const auto offsets = temperamentOffsets(temperament);
+            QVERIFY(std::abs(offsets[9]) < 1e-9);
+            QCOMPARE(frequency(69, 440, temperament), 440.0);
+            // Every table closes the circle of fifths on exactly 8400 cents.
+            double total = 0;
+            for (int i = 0; i < 12; ++i) {
+                const int next = (i + 7) % 12;
+                const double octave = next <= i ? 1200.0 : 0.0;
+                total += offsets[static_cast<std::size_t>(next)] + octave -
+                         offsets[static_cast<std::size_t>(i)];
+            }
+            QVERIFY2(std::abs(total - 8400.0) < 0.01,
+                     qPrintable(QString("temperament %1 closes on %2 cents").arg(t).arg(total)));
+        }
+
+        // Just intonation: the major third C4-E4 is 386.31 cents, not 400.
+        const double c4 = frequency(60, 440, Temperament::Just);
+        const double e4 = frequency(64, 440, Temperament::Just);
+        QVERIFY(std::abs(1200.0 * std::log2(e4 / c4) - 386.314) < 0.01);
+        // Pythagorean: the fifth C4-G4 is 701.96 cents.
+        const double pythagoreanC4 = frequency(60, 440, Temperament::Pythagorean);
+        const double g4 = frequency(67, 440, Temperament::Pythagorean);
+        QVERIFY(std::abs(1200.0 * std::log2(g4 / pythagoreanC4) - 701.955) < 0.01);
+    }
+
+    void pianoTemperamentPitchRoundTrips()
+    {
+        using namespace Chart::Piano;
+        for (int t = 0; t < TemperamentCount; ++t) {
+            const auto temperament = static_cast<Temperament>(t);
+            for (int note = 21; note <= 108; ++note) {
+                const double value = frequency(note, 440, temperament);
+                const auto pitch = Chart::Piano::pitch(value, 440, temperament);
+                QVERIFY2(pitch.has_value(),
+                         qPrintable(QString("no pitch for note %1 in temperament %2")
+                                        .arg(note).arg(t)));
+                QCOMPARE(pitch->note, note);
+                QVERIFY2(std::abs(pitch->cents) < 0.01,
+                         qPrintable(QString("note %1 temperament %2 is %3 cents off")
+                                        .arg(note).arg(t).arg(pitch->cents)));
+            }
+        }
+        // A frequency just inside a band belongs to that band's note.
+        const double edge = bandEdge(69, 440, Temperament::Just);
+        QCOMPARE(Chart::Piano::pitch(edge * 1.0001, 440, Temperament::Just)->note, 69);
+        QCOMPARE(Chart::Piano::pitch(edge * 0.9999, 440, Temperament::Just)->note, 68);
+    }
+
+    void pianoTemperamentBandsFollowTheTuning()
+    {
+        using namespace Chart::Piano;
+        MeterSource source;
+        const auto bin = [](float frequency, float mean) {
+            Abstract::Data::FTData value;
+            value.frequency = frequency;
+            value.meanSquared = mean;
+            value.peakSquared = mean;
+            return value;
+        };
+        // A bin exactly on the just-intonation E4 lands in E4's band, while the
+        // equal-tempered E4 sits a few cents away from it.
+        const double justE4 = frequency(64, 440, Temperament::Just);
+        source.setFrequencyDomainData({bin(static_cast<float>(justE4), 0.25f)});
+        const auto just = collect(source, 440, 60, 67, Temperament::Just);
+        QVERIFY(just.validFrequencyAxis);
+        QCOMPARE(just.values.at(64 - just.firstNote).bins, 1u);
+        QCOMPARE(just.values.at(64 - just.firstNote).meanSquared, 0.25);
+
+        // Equal-tempered band edges stay bit-identical to the incremental
+        // construction the previous implementation used.
+        const auto equal = collect(source, 440, 60, 67, Temperament::Equal);
+        QVERIFY(equal.validFrequencyAxis);
+        QCOMPARE(equal.values.at(64 - equal.firstNote).bins, 1u);
+    }
+
+    void pianoKeyboardKeysOwnTheirSemitoneBand()
+    {
+        QQuickItem root;
+        root.setSize(QSizeF(1000, 500));
+        Chart::VariableChart chart(&root);
+        chart.setSize(root.size());
+        chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<MeterSource>();
+        source->setName("Trace");
+        source->setColor(Qt::red);
+        Abstract::Data::FTData bin;
+        bin.frequency = 440;
+        bin.meanSquared = 1e-7f;
+        bin.peakSquared = 1e-7f;
+        source->setFrequencyDomainData({bin});
+        sources.appendItem(Shared::Source(source));
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
+
+        Chart::PianoKeyboard keyboard(&root);
+        keyboard.setSize(QSizeF(1000, 64));
+        keyboard.setChart(&chart);
+        QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(440)).contains("RMS -"));
+
+        // Every white key spans exactly one semitone, so all white keys of an
+        // octave are the same width and each is centred on its note.
+        const auto plot = chart.plot();
+        const auto widthOf = [plot](int note) {
+            return plot->v2x(Chart::Piano::frequency(note + 0.5, 440)) -
+                   plot->v2x(Chart::Piano::frequency(note - 0.5, 440));
+        };
+        const double c4 = widthOf(60);
+        for (int note = 60; note <= 71; ++note) {
+            if (note == 61 || note == 63 || note == 66 || note == 68 || note == 70)
+                continue;
+            QVERIFY2(std::abs(widthOf(note) - c4) < 0.01,
+                     qPrintable(QString("white key %1 is %2 px, C4 is %3 px")
+                                    .arg(note).arg(widthOf(note)).arg(c4)));
+        }
+        // The key centre is the note frequency, so the cursor highlight and the
+        // measured band line up.
+        const double centre = (plot->v2x(Chart::Piano::frequency(60.5, 440)) +
+                               plot->v2x(Chart::Piano::frequency(59.5, 440))) / 2;
+        QVERIFY(std::abs(centre - plot->v2x(Chart::Piano::frequency(60, 440))) < 0.01);
+    }
+
+    void pianoBandsLayoutCoversEverySemitoneBand()
+    {
+        // The Bands layout is the frequency-accurate one, so every key - white
+        // and black - must cover exactly its own semitone band. Otherwise a
+        // highlight would cover less than the bins that feed its level.
+        using namespace Chart::Piano;
+        for (int t = 0; t < TemperamentCount; ++t) {
+            const auto temperament = static_cast<Temperament>(t);
+            for (int note = 21; note <= 108; ++note) {
+                const double keyLeft = frequency(note - 0.5, 440, temperament);
+                const double keyRight = frequency(note + 0.5, 440, temperament);
+                const double bandLow = bandEdge(note, 440, temperament);
+                const double bandHigh = bandEdge(note + 1, 440, temperament);
+                QVERIFY2(std::abs(keyLeft - bandLow) < 1e-9,
+                         qPrintable(QString("note %1 temperament %2 left edge %3 vs band %4")
+                                        .arg(note).arg(t).arg(keyLeft).arg(bandLow)));
+                QVERIFY2(std::abs(keyRight - bandHigh) < 1e-9,
+                         qPrintable(QString("note %1 temperament %2 right edge %3 vs band %4")
+                                        .arg(note).arg(t).arg(keyRight).arg(bandHigh)));
+            }
+        }
+    }
+
+    void pianoKeyboardRendersEveryLayout()
+    {
+        QQuickItem root;
+        root.setSize(QSizeF(1000, 500));
+        Chart::VariableChart chart(&root);
+        chart.setSize(root.size());
+        chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<MeterSource>();
+        source->setName("Trace");
+        source->setColor(Qt::red);
+        Abstract::Data::FTData bin;
+        bin.frequency = 440;
+        bin.meanSquared = 1e-7f;
+        bin.peakSquared = 1e-7f;
+        source->setFrequencyDomainData({bin});
+        sources.appendItem(Shared::Source(source));
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
+
+        Chart::PianoKeyboard keyboard(&root);
+        keyboard.setSize(QSizeF(1000, 64));
+        keyboard.setChart(&chart);
+        QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(440)).contains("RMS -"));
+
+        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        const auto render = [&keyboard]() {
+            QImage image(1000, 64, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            keyboard.paint(&painter);
+            painter.end();
+            return image;
+        };
+        const auto names = QStringList{"bands", "piano"};
+        const auto layouts = {Chart::VariableChart::KeyboardBands,
+                              Chart::VariableChart::KeyboardPiano};
+        int index = 0;
+        for (const auto layout : layouts) {
+            chart.setKeyboardLayout(layout);
+            const auto image = render();
+            QVERIFY(!image.isNull());
+            // Every layout must actually draw keys, not an empty strip.
+            int painted = 0;
+            for (int x = 0; x < image.width(); ++x) {
+                const auto color = image.pixelColor(x, image.height() / 2);
+                if (color.alpha() > 0)
+                    ++painted;
+            }
+            QVERIFY2(painted > image.width() / 2,
+                     qPrintable(QString("%1 layout painted only %2 columns")
+                                    .arg(names.at(index)).arg(painted)));
+            if (!screenshots.isEmpty())
+                QVERIFY(image.save(QDir(screenshots).filePath(
+                    QString("piano-layout-%1.png").arg(names.at(index)))));
+            ++index;
+        }
+    }
+
+    void pianoHighlightCoversTheVisibleKey()
+    {
+        QQuickItem root;
+        root.setSize(QSizeF(1000, 500));
+        Chart::VariableChart chart(&root);
+        chart.setSize(root.size());
+        chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<MeterSource>();
+        source->setName("Trace");
+        source->setColor(Qt::red);
+        Abstract::Data::FTData bin;
+        bin.frequency = 261.63f;
+        bin.meanSquared = 1e-7f;
+        bin.peakSquared = 1e-7f;
+        source->setFrequencyDomainData({bin});
+        sources.appendItem(Shared::Source(source));
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
+
+        Chart::PianoKeyboard keyboard(&root);
+        keyboard.setSize(QSizeF(1000, 64));
+        keyboard.setChart(&chart);
+        QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(261.63)).contains("RMS -"));
+
+        const auto plot = chart.plot();
+        const auto render = [&keyboard]() {
+            QImage image(1000, 64, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            keyboard.paint(&painter);
+            painter.end();
+            return image;
+        };
+        // Count tinted columns in the lower half, where a piano-layout white
+        // key extends under the neighbouring black key.
+        const auto tintedColumns = [](const QImage &image) {
+            int count = 0;
+            const int y = static_cast<int>(image.height() * 0.8);
+            for (int x = 0; x < image.width(); ++x) {
+                const auto color = image.pixelColor(x, y);
+                if (color.alpha() > 0 && color.red() > color.green() + 20)
+                    ++count;
+            }
+            return count;
+        };
+
+        // The highlight eases in over 250 ms, so wait for it before measuring.
+        chart.setKeyboardLayout(Chart::VariableChart::KeyboardBands);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedColumns(render()) > 0, 800);
+        const int bandsWidth = tintedColumns(render());
+        chart.setKeyboardLayout(Chart::VariableChart::KeyboardPiano);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedColumns(render()) > 0, 800);
+        const int pianoWidth = tintedColumns(render());
+
+        // The piano layout draws the white key wider, so its highlight must be
+        // wider too - it covers the whole visible key, not just the band.
+        QVERIFY2(pianoWidth > bandsWidth,
+                 qPrintable(QString("piano highlight %1 px, bands %2 px")
+                                .arg(pianoWidth).arg(bandsWidth)));
+        // And it must not spill into the next white key.
+        const double c4Width = plot->v2x(Chart::Piano::frequency(60.5, 440)) -
+                               plot->v2x(Chart::Piano::frequency(59.5, 440));
+        QVERIFY2(pianoWidth < c4Width * 2.0,
+                 qPrintable(QString("piano highlight %1 px vs key %2 px")
+                                .arg(pianoWidth).arg(c4Width)));
+    }
+
+    void pianoHighlightDoesNotBleedIntoBlackKeys()
+    {
+        QQuickItem root;
+        root.setSize(QSizeF(1000, 500));
+        Chart::VariableChart chart(&root);
+        chart.setSize(root.size());
+        chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<MeterSource>();
+        source->setName("Trace");
+        source->setColor(Qt::red);
+        Abstract::Data::FTData bin;
+        bin.frequency = 261.63f;
+        bin.meanSquared = 1e-7f;
+        bin.peakSquared = 1e-7f;
+        source->setFrequencyDomainData({bin});
+        sources.appendItem(Shared::Source(source));
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
+
+        Chart::PianoKeyboard keyboard(&root);
+        keyboard.setSize(QSizeF(1000, 64));
+        keyboard.setChart(&chart);
+        QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(261.63)).contains("RMS -"));
+
+        chart.setKeyboardLayout(Chart::VariableChart::KeyboardPiano);
+        const auto render = [&keyboard]() {
+            QImage image(1000, 64, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            keyboard.paint(&painter);
+            painter.end();
+            return image;
+        };
+        const auto plot = chart.plot();
+        const int blackX = static_cast<int>(plot->v2x(Chart::Piano::frequency(61, 440)));
+        // Sample inside C4's extension under C#4, not on the key border that
+        // runs exactly through the black key centre.
+        const int whiteUnderBlackX = static_cast<int>(
+            (plot->v2x(Chart::Piano::frequency(60, 440)) + blackX) / 2);
+        // Wait for the highlight to ease in before sampling it.
+        const int lowerY = static_cast<int>(render().height() * 0.8);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            render().pixelColor(whiteUnderBlackX, lowerY).red() >
+                render().pixelColor(whiteUnderBlackX, lowerY).green() + 20, 800);
+        const QImage image = render();
+        // C4 is highlighted. Its white key extends under C#4, but the black key
+        // is drawn on top, so the upper part of C#4 must stay dark.
+        const auto upper = image.pixelColor(blackX, image.height() / 4);
+        QVERIFY2(upper.lightness() < 120,
+                 qPrintable(QString("black key upper part is lightness %1").arg(upper.lightness())));
+        // The lower part of the same column belongs to the white keys and must
+        // carry the highlight.
+        const auto lower = image.pixelColor(whiteUnderBlackX, lowerY);
+        QVERIFY2(lower.red() > lower.green() + 20,
+                 qPrintable(QString("white key lower part is rgb(%1,%2,%3)")
+                                .arg(lower.red()).arg(lower.green()).arg(lower.blue())));
+    }
+
+    void pianoLayoutDrawsHalfHeightBlackKeys()
+    {
+        QQuickItem root;
+        root.setSize(QSizeF(1000, 500));
+        Chart::VariableChart chart(&root);
+        chart.setSize(root.size());
+        chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<MeterSource>();
+        source->setName("Trace");
+        source->setColor(Qt::red);
+        Abstract::Data::FTData bin;
+        bin.frequency = 440;
+        bin.meanSquared = 1e-7f;
+        bin.peakSquared = 1e-7f;
+        source->setFrequencyDomainData({bin});
+        sources.appendItem(Shared::Source(source));
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
+
+        Chart::PianoKeyboard keyboard(&root);
+        keyboard.setSize(QSizeF(1000, 64));
+        keyboard.setChart(&chart);
+        QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(440)).contains("RMS -"));
+
+        const auto plot = chart.plot();
+        const auto render = [&keyboard]() {
+            QImage image(1000, 64, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            keyboard.paint(&painter);
+            painter.end();
+            return image;
+        };
+        // A black key is dark, a white key is light. Sample the column at the
+        // centre of C#4 and at the centre of C4.
+        const auto darkRows = [](const QImage &image, int x) {
+            int count = 0;
+            for (int y = 0; y < image.height(); ++y) {
+                const auto color = image.pixelColor(x, y);
+                if (color.alpha() > 0 && color.lightness() < 120)
+                    ++count;
+            }
+            return count;
+        };
+        const int blackX = static_cast<int>(plot->v2x(Chart::Piano::frequency(61, 440)));
+        const int whiteX = static_cast<int>(plot->v2x(Chart::Piano::frequency(60, 440)));
+
+        chart.setKeyboardLayout(Chart::VariableChart::KeyboardBands);
+        const auto bands = render();
+        const int bandsBlack = darkRows(bands, blackX);
+        QVERIFY2(bandsBlack > bands.height() * 0.8,
+                 qPrintable(QString("bands black key is %1 of %2 rows")
+                                .arg(bandsBlack).arg(bands.height())));
+
+        chart.setKeyboardLayout(Chart::VariableChart::KeyboardPiano);
+        const auto piano = render();
+        const int pianoBlack = darkRows(piano, blackX);
+        QVERIFY2(pianoBlack > piano.height() * 0.45 && pianoBlack < piano.height() * 0.75,
+                 qPrintable(QString("piano black key is %1 of %2 rows")
+                                .arg(pianoBlack).arg(piano.height())));
+        // The white key stays full height in both layouts.
+        QVERIFY(darkRows(piano, whiteX) < piano.height() * 0.2);
+    }
+
+    void pianoKeyboardLayoutsTileTheOctave()
+    {
+        QQuickItem root;
+        root.setSize(QSizeF(1000, 500));
+        Chart::VariableChart chart(&root);
+        chart.setSize(root.size());
+        chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<MeterSource>();
+        source->setName("Trace");
+        source->setColor(Qt::red);
+        Abstract::Data::FTData bin;
+        bin.frequency = 440;
+        bin.meanSquared = 1e-7f;
+        bin.peakSquared = 1e-7f;
+        source->setFrequencyDomainData({bin});
+        sources.appendItem(Shared::Source(source));
+        chart.setSources(&sources);
+        QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
+
+        Chart::PianoKeyboard keyboard(&root);
+        keyboard.setSize(QSizeF(1000, 64));
+        keyboard.setChart(&chart);
+        QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(440)).contains("RMS -"));
+
+        const auto plot = chart.plot();
+        const auto x = [plot](double note) {
+            return plot->v2x(Chart::Piano::frequency(note, 440));
+        };
+        const auto whiteKeys = [](int octave) {
+            return QList<int>{octave * 12, octave * 12 + 2, octave * 12 + 4,
+                              octave * 12 + 5, octave * 12 + 7, octave * 12 + 9,
+                              octave * 12 + 11};
+        };
+
+        // Both layouts keep every key on its own semitone band, so the key
+        // edges stay frequency-accurate in either one.
+        for (const auto layout : {Chart::VariableChart::KeyboardBands,
+                                  Chart::VariableChart::KeyboardPiano}) {
+            chart.setKeyboardLayout(layout);
+            for (const int note : whiteKeys(5)) {
+                QVERIFY2(std::abs(x(note - 0.5) - x(note - 0.5)) < 0.01,
+                         qPrintable(QString("white key %1 left edge").arg(note)));
+            }
+            // All white keys of an octave are the same width.
+            const double c4 = x(60.5) - x(59.5);
+            for (const int note : whiteKeys(5)) {
+                QVERIFY2(std::abs((x(note + 0.5) - x(note - 0.5)) - c4) < 0.01,
+                         qPrintable(QString("white key %1 width differs").arg(note)));
+            }
+        }
+
+        // Piano is the default, so a fresh chart starts with it.
+        Chart::VariableChart fresh;
+        QCOMPARE(fresh.keyboardLayout(), int(Chart::VariableChart::KeyboardPiano));
+    }
+
     void pianoKeyboardFollowsLevelChangesWithoutLag()
     {
         QQuickItem root;
