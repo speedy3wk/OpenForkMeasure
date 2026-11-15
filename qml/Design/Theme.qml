@@ -129,6 +129,8 @@ QtObject {
     readonly property color pianoKeyBorder: dark ? "#5A626D" : "#8D949E"
     // Note labels drawn on the white keys; the keys stay light in both themes.
     readonly property color pianoKeyLabel: "#30343A"
+    // Note label size. The keys are narrow, so the labels stay small.
+    readonly property int pianoKeyLabelFontSize: 9
 
     // ------------------------------------------------------------------
     // Typography

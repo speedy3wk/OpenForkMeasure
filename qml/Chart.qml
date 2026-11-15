@@ -174,6 +174,7 @@ Item {
         function applyTheme(): void {
             piano.setKeyColors(Design.Theme.pianoWhiteKey, Design.Theme.pianoBlackKey,
                                Design.Theme.pianoKeyBorder, Design.Theme.pianoKeyLabel);
+            piano.setKeyLabelFontSize(Design.Theme.pianoKeyLabelFontSize);
         }
         Component.onCompleted: piano.applyTheme()
         Connections {

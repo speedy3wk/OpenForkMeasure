@@ -658,10 +658,13 @@ Dropdown popups use the shared foreground and selection colors in both themes,
 including the highlighted entry and models with named display roles.
 
 Charts read their own tokens from the same file: `chartBackground`, `chartGrid`,
-`chartCenterLine`, `chartText` and `chartCursor` are pushed into the plot palette
-by `Chart.qml`, and `pianoWhiteKey`/`pianoBlackKey`/`pianoKeyBorder`/`pianoKeyLabel`
-into the piano keyboard. The cursor crosshair uses the accent color, and the
-cursor readout sits on a `raised` plate so the values stay legible over traces.
+`chartCenterLine`, `chartText`, `chartCursor` and `chartAxisFontSize` are pushed
+into the plot palette by `Chart.qml`, and
+`pianoWhiteKey`/`pianoBlackKey`/`pianoKeyBorder`/`pianoKeyLabel`/
+`pianoKeyLabelFontSize` into the piano keyboard. Axis and note labels derive
+their text boxes from the configured size, so a theme change cannot clip them.
+The cursor crosshair uses the accent color, and the cursor readout sits on a
+`raised` plate so the values stay legible over traces.
 The light palette keeps a soft off-white page (`background`) so that `raised`
 reads as a layer above it and `surface`, `hover` and `border` stay visibly
 separated instead of collapsing into near-white.

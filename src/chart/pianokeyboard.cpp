@@ -455,6 +455,14 @@ void PianoKeyboard::setKeyColors(const QColor &whiteKey, const QColor &blackKey,
     update();
 }
 
+void PianoKeyboard::setKeyLabelFontSize(int pixelSize)
+{
+    if (m_keyLabelFontSize == pixelSize)
+        return;
+    m_keyLabelFontSize = pixelSize;
+    update();
+}
+
 void PianoKeyboard::paint(QPainter *painter)
 {
     if (!painter || !m_chart || !m_plot || width() <= 60 || height() <= 0)
@@ -574,20 +582,26 @@ void PianoKeyboard::paint(QPainter *painter)
     }
 
     QFont labelFont = painter->font();
-    labelFont.setPixelSize(9);
+    if (m_keyLabelFontSize > 0)
+        labelFont.setPixelSize(m_keyLabelFontSize);
     painter->setFont(labelFont);
     painter->setPen(m_keyLabel);
+    const QFontMetricsF labelMetrics(labelFont);
+    // The label box follows the font so a theme change cannot clip the text.
+    const qreal labelHeight = std::ceil(labelMetrics.height());
+    const qreal labelInset = 1;
     qreal lastLabelRight = left - 1;
     for (int note = low->note - 3; note <= high->note + 3; ++note) {
-        if ((note % 12 + 12) % 12 != 0 || keyHeight < 15)
+        if ((note % 12 + 12) % 12 != 0 || keyHeight < labelHeight + 3)
             continue;
         const auto text = Piano::name(note);
-        const qreal textWidth = QFontMetricsF(labelFont).horizontalAdvance(text) + 4;
+        const qreal textWidth = labelMetrics.horizontalAdvance(text) + 4;
         // Anchor the label to the left edge of the C key. Centring it on the
         // key spills the text over the previous octave once the key is
         // narrower than the label, which reads as the label being misplaced.
         const qreal begin = (xFor(adjacentWhite(note, -1)) + xFor(note)) / 2;
-        const QRectF label(begin + 1, keyY + keyHeight - 13, textWidth, 12);
+        const QRectF label(begin + labelInset, keyY + keyHeight - labelHeight - labelInset,
+                           textWidth, labelHeight);
         if (label.left() >= left && label.right() <= right && label.left() > lastLabelRight) {
             painter->drawText(label, Qt::AlignLeft | Qt::AlignVCenter, text);
             lastLabelRight = label.right();

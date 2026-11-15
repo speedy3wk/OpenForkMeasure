@@ -42,6 +42,7 @@ public:
     Q_INVOKABLE QString descriptionAt(qreal x) const;
     Q_INVOKABLE void setKeyColors(const QColor &whiteKey, const QColor &blackKey,
                                   const QColor &keyBorder, const QColor &keyLabel);
+    Q_INVOKABLE void setKeyLabelFontSize(int pixelSize);
 
     void paint(QPainter *painter) override;
 
@@ -98,6 +99,7 @@ private:
     QColor m_blackKey = QColor("#252a31");
     QColor m_keyBorder = QColor("#8d949e");
     QColor m_keyLabel = QColor("#30343a");
+    int m_keyLabelFontSize = 0;
 };
 
 }
