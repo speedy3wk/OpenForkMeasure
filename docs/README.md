@@ -184,10 +184,11 @@ API is shared infrastructure, not permission to hijack generator settings.
 Each analysis chart's **⋯** menu adds a chart to its right or below, or removes
 the chart. Drag its handle to another chart: drop in the center to swap them,
 or at an edge to move it into a new split. Splitters resize neighboring charts;
-where a horizontal and a vertical splitter cross, a corner grip resizes both
-directions at once. The canvas scrolls if the layout needs more space. By
-default Ctrl+1/2/3 (⌘ on macOS) select a quick one-, two- or three-chart
-layout, and Ctrl+4 redistributes split sizes.
+where a horizontal and a vertical splitter cross, the crossing resizes both
+directions at once (the cursor changes there, nothing is drawn). The canvas
+scrolls if the layout needs more space. By default Ctrl+1/2/3 (⌘ on macOS)
+select a quick one-, two- or three-chart layout, and Ctrl+4 redistributes split
+sizes.
 
 The Analysis sidebar opens wide enough to keep the generator switch and level
 on one row; when narrowed toward its 200 px minimum, the level moves below the
