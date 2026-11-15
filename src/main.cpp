@@ -359,6 +359,36 @@ int main(int argc, char *argv[])
             snapshot = source->toJSON();
             return true;
         });
+    measurementWorkspace.setSourceRebindResolver(
+        [sourceList](const QJsonObject &previous, QString &id, QJsonObject &snapshot, QString &error) {
+            // A point keeps its documented equipment when the analysis source is
+            // recreated. Match the replacement by device name, which survives a
+            // delete and re-add, and prefer an active source.
+            const auto deviceName = previous.value("deviceName").toString();
+            if (deviceName.isEmpty()) {
+                error = QObject::tr("The point has no documented device to match.");
+                return false;
+            }
+            std::shared_ptr<Measurement> fallback;
+            for (const auto &item : sourceList->items()) {
+                const auto source = std::dynamic_pointer_cast<Measurement>(item);
+                if (!source || source->deviceName() != deviceName)
+                    continue;
+                if (source->active()) {
+                    fallback = source;
+                    break;
+                }
+                if (!fallback)
+                    fallback = source;
+            }
+            if (!fallback) {
+                error = QObject::tr("No Measurement source uses the documented device.");
+                return false;
+            }
+            id = fallback->uuid().toString(QUuid::WithoutBraces);
+            snapshot = fallback->toJSON();
+            return true;
+        });
     measurementWorkspace.setLocationAdjuster(
         [sourceList](const QString &id, const QJsonObject &expected, const QJsonObject &location,
                      QJsonObject &updated, QString &error) {

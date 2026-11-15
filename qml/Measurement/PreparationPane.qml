@@ -55,6 +55,18 @@ Page {
             return (backend.measurementSources[index] || {}).uuid || "";
         return String(sources.get(index)).replace(/[{}]/g, "");
     }
+    // Reverse lookup so editing a point preselects the source it already uses.
+    function sourceIndexFor(uuid: string): int {
+        if (!uuid)
+            return -1;
+        const wanted = String(uuid).replace(/[{}]/g, "");
+        const count = backend.remote ? (backend.measurementSources || []).length : sources.count;
+        for (let index = 0; index < count; ++index) {
+            if (sourceUuidAt(index) === wanted)
+                return index;
+        }
+        return -1;
+    }
 
     // Every command returns a request id; only the reply carrying that id is
     // handled here, so a second pane issuing the same operation is unaffected.
@@ -151,14 +163,6 @@ Page {
             x: Math.max(16, (detailScroll.availableWidth - width) / 2)
             y: 16
             spacing: 12
-            Design.Label {
-                Layout.fillWidth: true
-                visible: workspace.measurementWorkspace.lastError.length > 0
-                text: workspace.measurementWorkspace.lastError
-                color: Design.Theme.danger
-                wrapMode: Text.WordWrap
-                Accessible.role: Accessible.AlertMessage
-            }
             Design.Label {
                 Layout.fillWidth: true
                 visible: workspace.mode === "setup" && !!workspace.selectedJob && workspace.selectedJob.state !== "draft"
@@ -260,6 +264,18 @@ Page {
                                 text: (pointRow.modelData.chain.sourceSnapshot || {}).name || qsTr("Measurement source")
                                 color: Design.Theme.secondary
                                 elide: Text.ElideRight
+                            }
+                            Design.Button {
+                                objectName: "editMeasurementPoint-" + pointRow.modelData.id
+                                text: qsTr("Edit")
+                                enabled: workspace.jobEditable
+                                onClicked: pointDialog.openForEdit(pointRow.modelData)
+                            }
+                            Design.Button {
+                                objectName: "deleteMeasurementPoint-" + pointRow.modelData.id
+                                text: qsTr("Delete")
+                                enabled: workspace.jobEditable
+                                onClicked: pointDeletion.openFor(pointRow.modelData)
                             }
                         }
                         Design.Disclosure {
@@ -514,8 +530,12 @@ Page {
                 calibrator.text = latest.calibrator || "";
         }
         property string inheritedInterface: ""
+        // Empty when adding a point; the point id when editing one.
+        property string editingPointId: ""
+        readonly property bool editing: editingPointId.length > 0
         function openFor(proceed: bool): void {
             continueToMeasurement = !!proceed;
+            editingPointId = "";
             pointName.text = "";
             microphone.text = "";
             audioInterface.text = "";
@@ -525,8 +545,23 @@ Page {
             inheritEquipment();
             open();
         }
-        title: qsTr("Add measurement point")
-        subtitle: qsTr("Name the position and choose the live measurement that captures it. Known equipment is filled in automatically.")
+        function openForEdit(point: var): void {
+            continueToMeasurement = false;
+            editingPointId = String(point.id || "");
+            pointName.text = point.name || "";
+            microphone.text = (point.chain || {}).microphone || "";
+            audioInterface.text = (point.chain || {}).interface || "";
+            calibrator.text = (point.chain || {}).calibrator || "";
+            inheritedInterface = "";
+            pointError.text = "";
+            const index = workspace.sourceIndexFor(point.sourceId);
+            if (index >= 0)
+                source.currentIndex = index;
+            open();
+        }
+        title: editing ? qsTr("Edit measurement point") : qsTr("Add measurement point")
+        subtitle: editing ? qsTr("Change the position, the live measurement that captures it, or the documented equipment.") :
+                            qsTr("Name the position and choose the live measurement that captures it. Known equipment is filled in automatically.")
         preferredWidth: 560
         onOpened: pointName.forceActiveFocus()
         Design.SectionHeader { text: qsTr("Position") }
@@ -587,7 +622,7 @@ Page {
             },
             Design.Button {
                 objectName: "saveAudienceLocations"
-                text: qsTr("Add")
+                text: pointDialog.editing ? qsTr("Save") : qsTr("Add")
                 highlighted: true
                 enabled: !workspace.pendingRequestId && pointName.text.trim().length > 0 && source.currentIndex >= 0 &&
                     microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0
@@ -616,15 +651,31 @@ Page {
                             referenceLocationC: pointName.text.trim(),
                             method: "direct", correctionADb: 0, correctionCDb: 0, evidence: ""
                         };
+                    const sourceId = workspace.sourceUuidAt(source.currentIndex);
+                    if (pointDialog.editing) {
+                        if (workspace.backend.remote) {
+                            workspace.runCommand("updatePoint",
+                                {jobId: workspace.selectedJobId, pointId: pointDialog.editingPointId,
+                                 name: pointName.text, sourceId: sourceId, chain: chain});
+                            return;
+                        }
+                        if (workspace.backend.updatePoint(workspace.selectedJobId, pointDialog.editingPointId,
+                                                          pointName.text, sourceId, chain)) {
+                            pointDialog.close();
+                        } else {
+                            pointError.text = workspace.measurementWorkspace.lastError;
+                        }
+                        return;
+                    }
                     if (workspace.backend.remote) {
                         workspace.runCommand("addPoint",
                             {jobId: workspace.selectedJobId, name: pointName.text,
-                             sourceId: workspace.sourceUuidAt(source.currentIndex),
+                             sourceId: sourceId,
                              chain: chain, location: chain.audienceLocation || {}});
                         return;
                     }
                     if (workspace.backend.addPoint(workspace.selectedJobId, pointName.text,
-                                                   workspace.sourceUuidAt(source.currentIndex), chain)) {
+                                                   sourceId, chain)) {
                         const proceed = pointDialog.continueToMeasurement;
                         pointDialog.close();
                         if (proceed)
@@ -635,6 +686,29 @@ Page {
                 }
             }
         ]
+    }
+
+    ConfirmationDialog {
+        id: pointDeletion
+        objectName: "deleteMeasurementPointDialog"
+        property var point: null
+        function openFor(target: var): void {
+            point = target;
+            open();
+        }
+        title: qsTr("Delete this measurement point?")
+        message: point ? qsTr("%1 and its documented equipment are removed from this job. Recorded measurements keep their own snapshot.").arg(point.name) : ""
+        confirmText: qsTr("Delete")
+        onAccepted: {
+            if (!point)
+                return;
+            if (workspace.backend.remote) {
+                workspace.runCommand("deletePoint", {jobId: workspace.selectedJobId, pointId: point.id});
+                return;
+            }
+            if (!workspace.backend.deletePoint(workspace.selectedJobId, point.id))
+                workspace.contextWarning(workspace.measurementWorkspace.lastError);
+        }
     }
 
     ConfirmationDialog {

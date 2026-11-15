@@ -591,6 +591,71 @@ bool Workspace::archiveDraft(const QString &jobId)
     return reload();
 }
 
+bool Workspace::updatePoint(const QString &jobId, const QString &pointId, const QString &name,
+                            const QString &sourceId, const QVariantMap &chain)
+{
+    clearError();
+    if (!requireDraft(jobId))
+        return false;
+    if (name.trimmed().isEmpty() || QUuid(sourceId).isNull())
+        return fail(tr("A point name and a valid measurement source are required."));
+    for (const auto &key : {"microphone", "interface", "calibrator"}) {
+        if (chain.value(key).toString().trimmed().isEmpty())
+            return fail(tr("Document the microphone, audio interface and calibrator before saving a point."));
+    }
+    if (chain.contains("audienceLocation")) {
+        const auto problem = Assessment::validateAudienceLocation(
+            QJsonObject::fromVariantMap(chain.value("audienceLocation").toMap()));
+        if (!problem.isEmpty())
+            return fail(problem);
+    }
+    if (!transact([&]() {
+        if (!requireDraft(jobId))
+            return false;
+        QSqlQuery query(m_database);
+        query.prepare("UPDATE points SET name=?,source_id=?,chain=? WHERE id=? AND job_id=?");
+        query.addBindValue(name.trimmed());
+        query.addBindValue(QUuid(sourceId).toString(QUuid::WithoutBraces));
+        query.addBindValue(json(QJsonObject::fromVariantMap(chain)));
+        query.addBindValue(pointId);
+        query.addBindValue(jobId);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(tr("Select an existing measurement point."));
+        return appendEvent(jobId, "point-updated", {{"pointId", pointId}});
+    }))
+        return false;
+    return reload();
+}
+
+bool Workspace::deletePoint(const QString &jobId, const QString &pointId)
+{
+    clearError();
+    if (!requireDraft(jobId))
+        return false;
+    if (!transact([&]() {
+        if (!requireDraft(jobId))
+            return false;
+        QSqlQuery query(m_database);
+        // A point that a prepared session already references cannot be removed,
+        // because the session snapshot would lose its measurement position.
+        query.prepare("SELECT COUNT(*) FROM session_points WHERE point_id=?");
+        query.addBindValue(pointId);
+        if (!query.exec() || !query.next())
+            return fail(tr("Cannot read the point's session references: %1").arg(query.lastError().text()));
+        if (query.value(0).toInt() > 0)
+            return fail(tr("This point is used by a prepared measurement. Cancel that preparation first."));
+        query.finish();
+        query.prepare("DELETE FROM points WHERE id=? AND job_id=?");
+        query.addBindValue(pointId);
+        query.addBindValue(jobId);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(tr("Select an existing measurement point."));
+        return appendEvent(jobId, "point-deleted", {{"pointId", pointId}});
+    }))
+        return false;
+    return reload();
+}
+
 bool Workspace::updateAudienceLocation(const QString &jobId, const QString &pointId, const QVariantMap &location)
 {
     clearError();

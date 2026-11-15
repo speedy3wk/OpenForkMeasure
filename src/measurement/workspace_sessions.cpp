@@ -199,6 +199,11 @@ void Workspace::setSourceSnapshotReader(const SourceSnapshotReader &reader)
     m_sourceSnapshotReader = reader;
 }
 
+void Workspace::setSourceRebindResolver(const SourceRebindResolver &resolver)
+{
+    m_sourceRebindResolver = resolver;
+}
+
 void Workspace::setSessionDeletionGuard(const SessionDeletionGuard &guard)
 {
     m_sessionDeletionGuard = guard;
@@ -631,9 +636,28 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
         if (m_sourceSnapshotReader) {
             QJsonObject current;
             QString error;
-            if (!m_sourceSnapshotReader(points.value(2).toString(), current, error))
-                return fail(tr("Cannot read the current measurement source: %1").arg(error));
             const auto previous = chain.value("sourceSnapshot").toObject();
+            auto sourceId = points.value(2).toString();
+            if (!m_sourceSnapshotReader(sourceId, current, error)) {
+                // The stored source id no longer resolves, which happens when the
+                // analysis source was deleted and created again. The point stays
+                // usable: rebind it to a matching source instead of failing.
+                QString reboundId;
+                QJsonObject rebound;
+                QString rebindError;
+                if (!m_sourceRebindResolver || !m_sourceRebindResolver(previous, reboundId, rebound, rebindError))
+                    return fail(tr("The measurement source for this point is unavailable. "
+                                   "Choose a source for the point before preparing the measurement."));
+                sourceId = reboundId;
+                current = rebound;
+                QSqlQuery rebind(m_database);
+                rebind.prepare("UPDATE points SET source_id=? WHERE id=? AND job_id=?");
+                rebind.addBindValue(QUuid(sourceId).toString(QUuid::WithoutBraces));
+                rebind.addBindValue(points.value(0));
+                rebind.addBindValue(jobId);
+                if (!rebind.exec() || rebind.numRowsAffected() != 1)
+                    return fail(tr("Cannot rebind the measurement point: %1").arg(rebind.lastError().text()));
+            }
             if (current != previous) {
                 if (current.value("gain") != previous.value("gain"))
                     chain.remove("acousticCalibration");

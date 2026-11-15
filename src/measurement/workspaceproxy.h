@@ -130,6 +130,9 @@ public:
     Q_INVOKABLE bool deleteProfile(const QString &profileId);
     Q_INVOKABLE bool addPoint(const QString &jobId, const QString &name,
                               const QString &sourceId, const QVariantMap &chain);
+    Q_INVOKABLE bool updatePoint(const QString &jobId, const QString &pointId, const QString &name,
+                                 const QString &sourceId, const QVariantMap &chain);
+    Q_INVOKABLE bool deletePoint(const QString &jobId, const QString &pointId);
     Q_INVOKABLE bool updateAudienceLocation(const QString &jobId, const QString &pointId,
                                             const QVariantMap &location);
     Q_INVOKABLE bool archiveDraft(const QString &jobId);

@@ -410,6 +410,129 @@ private slots:
         QVERIFY(plain.contains(preview.value("digest").toString()));
     }
 
+    void pointsCanBeEditedAndDeleted()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("Job", "custom"));
+        const auto job = workspace.jobs().last().toMap().value("id").toString();
+        const auto sourceId = QUuid::createUuid().toString();
+        QVERIFY2(workspace.addPoint(job, "FOH", sourceId, chain()), qPrintable(workspace.lastError()));
+        const auto point = workspace.jobs().last().toMap().value("points").toList().first().toMap();
+        const auto pointId = point.value("id").toString();
+        QVERIFY(!pointId.isEmpty());
+
+        // Editing keeps the point identity and replaces name, source and chain.
+        const auto newSourceId = QUuid::createUuid().toString();
+        auto edited = chain();
+        edited["microphone"] = "Other mic";
+        QVERIFY2(workspace.updatePoint(job, pointId, "Front row", newSourceId, edited),
+                 qPrintable(workspace.lastError()));
+        const auto updated = workspace.jobs().last().toMap().value("points").toList().first().toMap();
+        QCOMPARE(updated.value("id").toString(), pointId);
+        QCOMPARE(updated.value("name").toString(), QString("Front row"));
+        QCOMPARE(updated.value("sourceId").toString(),
+                 QUuid(newSourceId).toString(QUuid::WithoutBraces));
+        QCOMPARE(updated.value("chain").toMap().value("microphone").toString(), QString("Other mic"));
+
+        // An incomplete chain is rejected and leaves the point untouched.
+        auto incomplete = chain();
+        incomplete["calibrator"] = "  ";
+        QVERIFY(!workspace.updatePoint(job, pointId, "Front row", newSourceId, incomplete));
+        QVERIFY(!workspace.lastError().isEmpty());
+        QCOMPARE(workspace.jobs().last().toMap().value("points").toList().size(), 1);
+
+        // Deleting removes the point from the job.
+        QVERIFY2(workspace.deletePoint(job, pointId), qPrintable(workspace.lastError()));
+        QVERIFY(workspace.jobs().last().toMap().value("points").toList().isEmpty());
+        // Deleting again reports a missing point instead of succeeding silently.
+        QVERIFY(!workspace.deletePoint(job, pointId));
+    }
+
+    void pointUsedByPreparationCannotBeDeleted()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        const auto sessionId = prepare(workspace);
+        QVERIFY(!sessionId.isEmpty());
+        const auto job = workspace.jobs().last().toMap().value("id").toString();
+        const auto pointId = workspace.jobs().last().toMap().value("points").toList().first().toMap()
+                                 .value("id").toString();
+        QVERIFY(!workspace.deletePoint(job, pointId));
+        QVERIFY(workspace.lastError().contains("prepared measurement"));
+        QCOMPARE(workspace.jobs().last().toMap().value("points").toList().size(), 1);
+    }
+
+    void preparationRebindsAPointWhoseSourceWasRecreated()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("Job", "custom"));
+        const auto job = workspace.jobs().last().toMap().value("id").toString();
+        const auto oldSourceId = QUuid::createUuid().toString();
+        auto documented = chain();
+        documented["sourceSnapshot"] = QVariantMap{{"gain", 0}, {"dataChanel", 1},
+                                                   {"deviceName", "Usb Microphone"}};
+        QVERIFY2(workspace.addPoint(job, "FOH", oldSourceId, documented), qPrintable(workspace.lastError()));
+
+        // The analysis source was deleted and created again, so the stored id no
+        // longer resolves. The point must stay usable.
+        const auto newSourceId = QUuid::createUuid().toString();
+        QJsonObject reboundSnapshot{{"gain", 0}, {"dataChanel", 1}, {"deviceName", "Usb Microphone"}};
+        workspace.setSourceSnapshotReader(
+            [newSourceId](const QString &id, QJsonObject &snapshot, QString &error) {
+                if (id != newSourceId) {
+                    error = "The configured Measurement source is unavailable.";
+                    return false;
+                }
+                snapshot = QJsonObject{{"gain", 0}, {"dataChanel", 1}, {"deviceName", "Usb Microphone"}};
+                return true;
+            });
+        workspace.setSourceRebindResolver(
+            [newSourceId, reboundSnapshot](const QJsonObject &previous, QString &id, QJsonObject &snapshot,
+                                           QString &error) {
+                if (previous.value("deviceName").toString() != reboundSnapshot.value("deviceName").toString()) {
+                    error = "No Measurement source uses the documented device.";
+                    return false;
+                }
+                id = newSourceId;
+                snapshot = reboundSnapshot;
+                return true;
+            });
+
+        QVERIFY2(workspace.prepareSession(job, "Measurement", "Operator"), qPrintable(workspace.lastError()));
+        const auto rebound = workspace.jobs().last().toMap().value("points").toList().first().toMap();
+        QCOMPARE(rebound.value("sourceId").toString(),
+                 QUuid(newSourceId).toString(QUuid::WithoutBraces));
+        QCOMPARE(rebound.value("chain").toMap().value("sourceSnapshot").toMap()
+                     .value("deviceName").toString(), QString("Usb Microphone"));
+    }
+
+    void preparationFailsClearlyWhenNoSourceMatches()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("Job", "custom"));
+        const auto job = workspace.jobs().last().toMap().value("id").toString();
+        QVERIFY2(workspace.addPoint(job, "FOH", QUuid::createUuid().toString(), chain()),
+                 qPrintable(workspace.lastError()));
+        workspace.setSourceSnapshotReader(
+            [](const QString &, QJsonObject &, QString &error) {
+                error = "The configured Measurement source is unavailable.";
+                return false;
+            });
+        workspace.setSourceRebindResolver(
+            [](const QJsonObject &, QString &, QJsonObject &, QString &error) {
+                error = "No Measurement source uses the documented device.";
+                return false;
+            });
+        QVERIFY(!workspace.prepareSession(job, "Measurement", "Operator"));
+        QVERIFY(workspace.lastError().contains("Choose a source for the point"));
+    }
+
     void missingChecksAndCancelledPreparation()
     {
         QTemporaryDir directory;

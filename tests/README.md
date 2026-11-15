@@ -76,6 +76,11 @@ The opt-in native analysis rendering test also feeds synthetic tones through the
 existing Measurement and can capture light/dark screenshots. No audio device is
 opened.
 
+Measurement-point tests cover editing a point's name, source and equipment,
+rejecting an incomplete chain, deleting a point, refusing to delete a point that
+a prepared measurement references, rebinding a point whose analysis source was
+recreated, and the explicit error when no source matches.
+
 The analysis recovery test runs Off, low-pass and FIFO averaging through the
 existing Measurement with synthetic input. Silence retains the existing zero
 transfer-magnitude fallback; undefined phase samples cannot poison the FIFO

@@ -50,6 +50,9 @@ public:
     Q_INVOKABLE bool deleteProfile(const QString &profileId);
     Q_INVOKABLE bool addPoint(const QString &jobId, const QString &name,
                               const QString &sourceId, const QVariantMap &chain);
+    Q_INVOKABLE bool updatePoint(const QString &jobId, const QString &pointId, const QString &name,
+                                 const QString &sourceId, const QVariantMap &chain);
+    Q_INVOKABLE bool deletePoint(const QString &jobId, const QString &pointId);
     Q_INVOKABLE bool updateAudienceLocation(const QString &jobId, const QString &pointId,
                                             const QVariantMap &location);
     Q_INVOKABLE bool archiveDraft(const QString &jobId);
@@ -113,6 +116,11 @@ public:
     void setRecordingPositionReader(const RecordingPositionReader &reader);
     using SourceSnapshotReader = std::function<bool(const QString &, QJsonObject &, QString &)>;
     void setSourceSnapshotReader(const SourceSnapshotReader &reader);
+    // Finds a replacement source for a point whose stored source id no longer
+    // resolves, for example after the analysis source was deleted and created
+    // again. It receives the point's last snapshot and returns the new id.
+    using SourceRebindResolver = std::function<bool(const QJsonObject &, QString &, QJsonObject &, QString &)>;
+    void setSourceRebindResolver(const SourceRebindResolver &resolver);
     using SourceActivityGuard = std::function<bool(const QString &, QString &)>;
     void setSourceActivityGuard(const SourceActivityGuard &guard);
     using TestSignalReader = std::function<QVariantMap()>;
@@ -207,6 +215,7 @@ private:
     QHash<QString, QJsonObject> m_sourceAcousticRequests;
     RecordingPositionReader m_recordingPositionReader;
     SourceSnapshotReader m_sourceSnapshotReader;
+    SourceRebindResolver m_sourceRebindResolver;
     SourceActivityGuard m_sourceActivityGuard;
     TestSignalReader m_testSignalReader;
     InputChannelNamer m_inputChannelNamer;

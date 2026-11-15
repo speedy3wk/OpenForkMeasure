@@ -475,6 +475,14 @@ QString WorkspaceProxy::call(const QString &operation, const QVariantMap &argume
         addPoint(str("jobId"), str("name"), str("sourceId"), map("chain"));
         return m_lastRequestId;
     }
+    if (operation == QLatin1String("updatePoint")) {
+        updatePoint(str("jobId"), str("pointId"), str("name"), str("sourceId"), map("chain"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("deletePoint")) {
+        deletePoint(str("jobId"), str("pointId"));
+        return m_lastRequestId;
+    }
     if (operation == QLatin1String("updateAudienceLocation")) {
         updateAudienceLocation(str("jobId"), str("pointId"), map("location"));
         return m_lastRequestId;
@@ -675,6 +683,26 @@ bool WorkspaceProxy::addPoint(const QString &jobId, const QString &name,
                       {{"jobId", jobId}, {"name", name}, {"sourceId", sourceId}, {"chain", chain}},
                       [this, jobId, name, sourceId, chain]() {
                           return m_workspace->addPoint(jobId, name, sourceId, chain);
+                      });
+}
+
+bool WorkspaceProxy::updatePoint(const QString &jobId, const QString &pointId, const QString &name,
+                                 const QString &sourceId, const QVariantMap &chain)
+{
+    return runCommand(QStringLiteral("updatePoint"),
+                      {{"jobId", jobId}, {"pointId", pointId}, {"name", name},
+                       {"sourceId", sourceId}, {"chain", chain}},
+                      [this, jobId, pointId, name, sourceId, chain]() {
+                          return m_workspace->updatePoint(jobId, pointId, name, sourceId, chain);
+                      });
+}
+
+bool WorkspaceProxy::deletePoint(const QString &jobId, const QString &pointId)
+{
+    return runCommand(QStringLiteral("deletePoint"),
+                      {{"jobId", jobId}, {"pointId", pointId}},
+                      [this, jobId, pointId]() {
+                          return m_workspace->deletePoint(jobId, pointId);
                       });
 }
 

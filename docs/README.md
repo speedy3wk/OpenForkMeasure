@@ -436,7 +436,17 @@ their rationale empty. Libraries belong to the measurement host's Workspace.
 
 Jobs, measurement points and preparations are created in place, without modal
 creation dialogs. A point has one name; equipment identification is reused from
-existing points on the same source when available.
+existing points on the same source when available. A point can be edited or
+deleted while its job is a draft; a point that a prepared measurement already
+references cannot be deleted until that preparation is cancelled.
+
+A point stores the id of the analysis source that captures it. That id is only a
+convenience pointer, not measurement evidence: deleting the analysis source and
+creating it again leaves the point usable. When the stored id no longer resolves,
+preparing the measurement rebinds the point to a source with the same documented
+device name and refreshes its snapshot. If no source matches, preparation stops
+with a message asking for a source instead of failing silently. Recorded
+measurements keep their own frozen snapshot and are never affected.
 
 **Determine location correction** guides two 20-second A/C measurements:
 monitoring location, then target location, with unchanged broadband pink noise
