@@ -121,7 +121,7 @@ QString MeterPlot::title() const
     case Leq:
         return "L" + curveName() + "eq " + (m_peakHold ? "Max" : "") + timeName();
     case LeqRaster:
-        return "L" + curveName() + "eq Raster 30 min";
+        return "L" + curveName() + "eq Raster" + timeName();
     default:
         return typeName() + " " + modeName() + " " + curveName() + " " + timeName() +
             (m_peakHold ? " max" : "");
@@ -187,7 +187,8 @@ bool MeterPlot::sampleEnergyLeq() const
 
 math::Leq::LiveValue MeterPlot::liveLeq() const
 {
-    auto result = m_source->liveLeq(curve(), timeName());
+    auto result = m_type == LeqRaster ? m_source->liveLeqWindow(curve(), rasterMinutes()) :
+                                       m_source->liveLeq(curve(), timeName());
     if (result.sampleUtcMs && std::abs(QDateTime::currentMSecsSinceEpoch() - result.sampleUtcMs) > 2000)
         return {};
     return result;
@@ -221,8 +222,9 @@ QString MeterPlot::statusText() const
     if (m_type == LeqRaster) {
         if (std::isnan(live.windowDb))
             return tr("Waiting for timed audio");
-        return (live.windowCovered ? tr("Elapsed: %1 / 30 min") : tr("Observed: %1 / 30 min"))
-            .arg(formatElapsed(live.windowSeconds));
+        const auto window = timeName().trimmed();
+        return (live.windowCovered ? tr("Elapsed: %1 / %2") : tr("Observed: %1 / %2"))
+            .arg(formatElapsed(live.windowSeconds), window);
     }
     if (std::isnan(live.db))
         return tr("Waiting for audio");
@@ -255,10 +257,10 @@ QString MeterPlot::previewText() const
         return {};
     const auto live = liveLeq();
     if (!live.windowEndUtcMs)
-        return std::isnan(live.db) ? tr("Half-hour forecast: waiting for audio") :
-                                   tr("Half-hour forecast: timing unavailable");
+        return std::isnan(live.db) ? tr("Window forecast: waiting for audio") :
+                                   tr("Window forecast: timing unavailable");
     if (std::isnan(live.projectedEndDb))
-        return tr("Half-hour forecast: insufficient valid audio");
+        return tr("Window forecast: insufficient valid audio");
     const auto start = QDateTime::fromMSecsSinceEpoch(live.windowStartUtcMs).toLocalTime().toString("HH:mm");
     const auto end = QDateTime::fromMSecsSinceEpoch(live.windowEndUtcMs).toLocalTime().toString("HH:mm");
     // Two short lines instead of one long one: the tile is narrow, and a single
@@ -490,11 +492,29 @@ QVariant MeterPlot::getAvailableTimes() const
     case Type::Leq:
         return math::Leq::availableTimes();
     case Type::LeqRaster:
-        return QStringList{" 30 min"};
+        return rasterTimes();
     default:
         break;
     }
     return LevelObject::getAvailableTimes();
+}
+
+QStringList MeterPlot::rasterTimes()
+{
+    QStringList times;
+    for (const auto minutes : math::Leq::supportedWindowMinutes) {
+        if (minutes >= 5 && minutes <= 30)
+            times << QStringLiteral("%1 min").arg(int(minutes), 3);
+    }
+    return times;
+}
+
+unsigned int MeterPlot::rasterMinutes() const
+{
+    const auto name = m_rasterTime.trimmed();
+    bool ok = false;
+    const auto minutes = name.split(' ').first().toUInt(&ok);
+    return ok && minutes >= 5 && math::Leq::supportsWindowMinutes(minutes) && minutes <= 30 ? minutes : 30;
 }
 
 QString MeterPlot::timeName() const
@@ -503,7 +523,7 @@ QString MeterPlot::timeName() const
     case Type::Leq:
         return m_leq.timeName();
     case Type::LeqRaster:
-        return " 30 min";
+        return m_rasterTime;
     default:
         break;
     }
@@ -514,6 +534,11 @@ void MeterPlot::setTime(const QString &time)
 {
     switch (m_type) {
     case LeqRaster:
+        if (m_rasterTime != time && rasterTimes().contains(time)) {
+            m_rasterTime = time;
+            emit timeChanged(timeName());
+            emit valueChanged();
+        }
         break;
     case Leq:
         m_leq.setTime(time);

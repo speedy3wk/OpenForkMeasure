@@ -158,6 +158,25 @@ QJsonObject liveLevels(const Measurement &measurement)
     return curves;
 }
 
+QJsonObject liveLeqWindows(const Measurement &measurement)
+{
+    QJsonObject curves;
+    for (const auto curve : Weighting::allCurves) {
+        QJsonObject windows;
+        for (const auto minutes : math::Leq::supportedWindowMinutes) {
+            const auto value = measurement.liveLeqWindow(curve, minutes);
+            windows.insert(QString::number(minutes), QJsonObject{
+                {"windowStartUtcMs", value.windowStartUtcMs}, {"windowEndUtcMs", value.windowEndUtcMs},
+                {"sampleUtcMs", value.sampleUtcMs}, {"minimumEndDb", encodeLevel(value.minimumEndDb)},
+                {"projectedEndDb", encodeLevel(value.projectedEndDb)}, {"windowDb", encodeLevel(value.windowDb)},
+                {"windowSeconds", value.windowSeconds}, {"windowCovered", value.windowCovered}
+            });
+        }
+        curves.insert(Weighting::curveName(curve), windows);
+    }
+    return curves;
+}
+
 }
 
 Server::Server(std::shared_ptr<Generator> generator, QObject *parent) : QObject(parent),
@@ -1535,6 +1554,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
         if (const auto measurement = std::dynamic_pointer_cast<Measurement>(source)) {
             object["liveMeasurement"] = QJsonObject::fromVariantMap(measurement->liveMeasurement());
             object["liveLeq"] = liveLevels(*measurement);
+            object["liveLeqWindows"] = liveLeqWindows(*measurement);
             object["estimatedDelta"] = double(measurement->estimatedDelta());
             object["sampleRate"] = double(measurement->sampleRate());
         }

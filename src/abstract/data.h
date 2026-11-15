@@ -75,6 +75,8 @@ struct Data {
     virtual float   referenceLevel() const;
     virtual float   sampleLeq(Weighting::Curve curve, const QString &time) const;
     virtual math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const;
+    //! Clock-aligned Leq window of the given length; only live sources provide it.
+    virtual math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const;
 
     void            copyTo(Data &dist) const;
     void            setFrequencyDomainData(std::vector<FTData> &&data);

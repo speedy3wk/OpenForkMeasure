@@ -68,13 +68,21 @@ public:
     LiveValue liveValue(const QString &time) const;
     void beginBlock(qint64 utcStartMs, const QTimeZone &zone);
     LiveValue livePreview(const QString &time) const;
+    //! Clock-aligned window of the given length, derived from the sample timeline.
+    LiveValue liveWindow(unsigned int minutes) const;
     const std::deque<TimelineInterval> &sampleTimeline() const { return m_timeline; }
+
+    static qint64 clockWindowStartUtcMs(qint64 utcMs, const QTimeZone &zone, unsigned int minutes)
+    {
+        const auto local = QDateTime::fromMSecsSinceEpoch(utcMs, zone).time();
+        const auto windowMinutes = qint64(minutes);
+        return utcMs - qint64(local.minute() % windowMinutes) * 60000 -
+               qint64(local.second()) * 1000 - local.msec();
+    }
 
     static qint64 halfHourStartUtcMs(qint64 utcMs, const QTimeZone &zone)
     {
-        const auto local = QDateTime::fromMSecsSinceEpoch(utcMs, zone).time();
-        return utcMs - qint64(local.minute() % 30) * 60000 -
-               qint64(local.second()) * 1000 - local.msec();
+        return clockWindowStartUtcMs(utcMs, zone, 30);
     }
 
     static QVariant availableTimes();

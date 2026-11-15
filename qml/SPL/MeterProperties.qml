@@ -35,7 +35,7 @@ Item {
     readonly property bool usesSource: meterType !== "Time"
     readonly property bool usesScale: meterType === "RMS" || meterType === "Peak"
     readonly property bool usesWeighting: ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
-    readonly property bool usesTime: ["RMS", "Peak", "Crest", "Leq"].includes(meterType)
+    readonly property bool usesTime: ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
     readonly property bool usesThreshold: usesWeighting
     readonly property bool usesPeakHold: ["RMS", "Peak", "Crest", "Leq", "Gain"].includes(meterType)
     readonly property bool needsReference: meterType === "Gain" || meterType === "THD+N"
@@ -82,7 +82,7 @@ Item {
                 onActivated: function(index: int) { meterProperties.meter.type = valueAt(index); }
 
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("RMS: time-weighted level (e.g. C + Fast = LCF). Peak: sample peak within the Fast/Slow window, not peak hold. Leq: rolling energy average over the selected duration. Leq Raster: energy average in the current clock-aligned half-hour, with forecast and budget indication.")
+                ToolTip.text: qsTr("RMS: time-weighted level (e.g. C + Fast = LCF). Peak: sample peak within the Fast/Slow window, not peak hold. Leq: rolling energy average over the selected duration. Leq Raster: energy average in the current clock-aligned window (5, 10, 15 or 30 min), with forecast and budget indication.")
             }
 
             TitledCombo {

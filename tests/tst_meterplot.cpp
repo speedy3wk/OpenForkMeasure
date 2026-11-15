@@ -120,6 +120,7 @@ public:
     }
     float referenceLevel() const override { return -50; }
     math::Leq::LiveValue liveLeq(Weighting::Curve, const QString &) const override { return live; }
+    math::Leq::LiveValue liveLeqWindow(Weighting::Curve, unsigned int) const override { return live; }
     void correct(float a, float c) { setSplCorrections(a, c); }
     int response = Meter::Exponential;
     float rms = -60;
@@ -5835,6 +5836,24 @@ private slots:
         QCOMPARE(types.indexOf("Leq Raster"), types.indexOf("Leq") + 1);
         meter.setType(Chart::MeterPlot::Leq);
         QVERIFY(meter.previewText().isEmpty());
+    }
+
+    void rasterOffersClockAlignedWindows()
+    {
+        Chart::MeterPlot meter;
+        meter.setType(Chart::MeterPlot::LeqRaster);
+        const auto times = meter.getAvailableTimes().toStringList();
+        QCOMPARE(times, (QStringList{"  5 min", " 10 min", " 15 min", " 30 min"}));
+        QCOMPARE(meter.timeName(), QString(" 30 min"));
+        QVERIFY(meter.title().endsWith("30 min"));
+
+        meter.setTime(" 15 min");
+        QCOMPARE(meter.timeName(), QString(" 15 min"));
+        QVERIFY(meter.title().endsWith("15 min"));
+
+        // A window the raster does not offer must not be accepted.
+        meter.setTime("  1 min");
+        QCOMPARE(meter.timeName(), QString(" 15 min"));
     }
 
     void invalidAndStoppedInputAreNotGreen()

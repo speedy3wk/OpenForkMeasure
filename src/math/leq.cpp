@@ -193,7 +193,7 @@ void Leq::beginBlock(qint64 utcStartMs, const QTimeZone &zone)
     m_clockUtcMs = utcStartMs;
     m_clockSamples = 0;
     m_clockZone = zone;
-    m_windowStartUtcMs = halfHourStartUtcMs(utcStartMs, zone);
+    m_windowStartUtcMs = clockWindowStartUtcMs(utcStartMs, zone, 30);
     m_windowEndUtcMs = m_windowStartUtcMs + 1800000;
     m_windowSamplesRemaining = (quint64(m_windowEndUtcMs - utcStartMs) * m_sampleRate + 999) / 1000;
     m_windowObservedSamples = 0;
@@ -226,6 +226,66 @@ Leq::LiveValue Leq::livePreview(const QString &time) const
         const auto remaining = double(m_windowSamplesRemaining) / m_sampleRate;
         result.projectedEndDb = 10.0 * std::log10(
             (energySeconds + std::pow(10.0, recent.db / 10.0) * remaining) / 1800);
+    }
+    return result;
+}
+
+Leq::LiveValue Leq::liveWindow(unsigned int minutes) const
+{
+    LiveValue result;
+    if (!m_clockUtcMs || !m_windowValid || !m_clockSamples || minutes == 0)
+        return result;
+    const auto partial = m_secondEnergy.result();
+    if (partial.invalidSampleCount)
+        return result;
+
+    const auto windowMs = qint64(minutes) * 60000;
+    const auto sampleUtcMs = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
+    const auto windowStart = clockWindowStartUtcMs(sampleUtcMs, m_clockZone, minutes);
+
+    // Sum the completed one-second intervals that fall inside the clock-aligned window,
+    // then add the partial second that is still accumulating.
+    double energySeconds = 0;
+    double observedSeconds = 0;
+    bool continuous = true;
+    qint64 expectedStart = windowStart;
+    for (const auto &interval : m_timeline) {
+        if (interval.endUtcMs <= windowStart || interval.startUtcMs >= sampleUtcMs)
+            continue;
+        if (interval.startUtcMs != expectedStart)
+            continuous = false;
+        expectedStart = interval.endUtcMs;
+        if (!interval.valid) {
+            continuous = false;
+            continue;
+        }
+        const auto seconds = double(interval.endUtcMs - interval.startUtcMs) / 1000.0;
+        energySeconds += interval.meanSquare * seconds;
+        observedSeconds += seconds;
+    }
+    const auto partialSeconds = double(m_secondSamples) / m_sampleRate;
+    if (partialSeconds > 0) {
+        energySeconds += partial.sumSquaredFullScale / m_sampleRate;
+        observedSeconds += partialSeconds;
+    }
+
+    result.windowStartUtcMs = windowStart;
+    result.windowEndUtcMs = windowStart + windowMs;
+    result.sampleUtcMs = sampleUtcMs;
+    result.windowSeconds = observedSeconds;
+    // Covered means the window was observed from its very start, so the elapsed time
+    // equals the observed time. A gap inside the window also breaks coverage.
+    result.windowCovered = continuous && !m_timeline.empty() &&
+        windowStart >= m_timeline.front().startUtcMs;
+    if (observedSeconds > 0)
+        result.windowDb = 10.0 * std::log10(energySeconds / observedSeconds);
+    const auto windowSeconds = double(minutes) * 60.0;
+    result.minimumEndDb = 10.0 * std::log10(energySeconds / windowSeconds);
+    const auto recent = liveValue("  1 min");
+    if (!std::isnan(recent.db)) {
+        const auto remaining = std::max(0.0, double(result.windowEndUtcMs - sampleUtcMs) / 1000.0);
+        result.projectedEndDb = 10.0 * std::log10(
+            (energySeconds + std::pow(10.0, recent.db / 10.0) * remaining) / windowSeconds);
     }
     return result;
 }

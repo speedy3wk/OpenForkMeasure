@@ -1199,6 +1199,7 @@ void Client::requestData(const std::shared_ptr<Item> &item)
             if (const auto measurement = std::dynamic_pointer_cast<MeasurementItem>(item)) {
                 measurement->setLiveMeasurement(document["liveMeasurement"].toObject().toVariantMap());
                 measurement->setLiveLeq(document["liveLeq"].toObject());
+                measurement->setLiveLeqWindows(document["liveLeqWindows"].toObject());
                 const auto rate = document["sampleRate"].toDouble(-1);
                 const auto delta = document["estimatedDelta"].toDouble(std::numeric_limits<double>::quiet_NaN());
                 if (rate >= 0 && rate <= 10000000 && rate == std::floor(rate) &&

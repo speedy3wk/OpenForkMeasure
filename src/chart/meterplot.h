@@ -143,6 +143,9 @@ private:
     QString delayValue() const;
     bool sampleEnergyLeq() const;
     math::Leq::LiveValue liveLeq() const;
+    //! Clock-aligned raster windows offered by the Leq Raster type.
+    static QStringList rasterTimes();
+    unsigned int rasterMinutes() const;
     // Compact elapsed time: "42 s", "1 min 05 s", "2 h 07 min", "3 d 04 h".
     static QString formatElapsed(double seconds);
 
@@ -153,6 +156,7 @@ private:
     QTimer m_timer;
     Type m_type;
     math::Leq m_leq;
+    QString m_rasterTime = QStringLiteral(" 30 min");
     float m_threshold;
     bool m_peakHold;
     mutable float m_peakLevel;

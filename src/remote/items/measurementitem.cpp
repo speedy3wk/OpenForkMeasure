@@ -60,6 +60,22 @@ math::Leq::LiveValue MeasurementItem::liveLeq(Weighting::Curve curve, const QStr
     return result;
 }
 
+math::Leq::LiveValue MeasurementItem::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
+{
+    const auto value = m_liveLeqWindows.value(Weighting::curveName(curve)).toObject()
+                       .value(QString::number(minutes)).toObject();
+    math::Leq::LiveValue result;
+    result.windowStartUtcMs = value.value("windowStartUtcMs").toInteger();
+    result.windowEndUtcMs = value.value("windowEndUtcMs").toInteger();
+    result.sampleUtcMs = value.value("sampleUtcMs").toInteger();
+    result.minimumEndDb = decodeLevel(value.value("minimumEndDb"));
+    result.projectedEndDb = decodeLevel(value.value("projectedEndDb"));
+    result.windowDb = decodeLevel(value.value("windowDb"));
+    result.windowSeconds = value.value("windowSeconds").toDouble();
+    result.windowCovered = value.value("windowCovered").toBool();
+    return result;
+}
+
 long MeasurementItem::estimated() const
 {
     return m_estimated;

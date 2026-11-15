@@ -170,6 +170,13 @@ math::Leq::LiveValue Data::liveLeq(Weighting::Curve curve, const QString &time) 
     return result;
 }
 
+math::Leq::LiveValue Data::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
+{
+    Q_UNUSED(curve)
+    Q_UNUSED(minutes)
+    return {};
+}
+
 float Data::sampleLeq(Weighting::Curve curve, const QString &time) const
 {
     const auto values = m_levelsData.m_sampleLeq.find(curve);

@@ -374,6 +374,14 @@ math::Leq::LiveValue Measurement::liveLeq(Weighting::Curve curve, const QString 
         it->second.livePreview(time) : math::Leq::LiveValue{};
 }
 
+math::Leq::LiveValue Measurement::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
+{
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    const auto it = m_levelMeters.m_leq.find(curve);
+    return active() && levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end() ?
+        it->second.liveWindow(minutes) : math::Leq::LiveValue{};
+}
+
 QVariantMap Measurement::liveMeasurement() const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);

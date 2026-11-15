@@ -69,7 +69,9 @@ public:
     Q_INVOKABLE QVariantMap liveMeasurement() const { return m_liveMeasurement; }
     void setLiveMeasurement(const QVariantMap &snapshot) { m_liveMeasurement = snapshot; }
     math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
+    math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
     void setLiveLeq(const QJsonObject &values);
+    void setLiveLeqWindows(const QJsonObject &values) { m_liveLeqWindows = values; }
 
 signals:
     void polarityChanged(bool) override;
@@ -93,6 +95,7 @@ private:
     bool m_hasEstimatedDelay = false;
     QVariantMap m_liveMeasurement;
     QJsonObject m_liveLeq;
+    QJsonObject m_liveLeqWindows;
 };
 
 } // namespace remote
