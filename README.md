@@ -29,6 +29,16 @@ monitoring against legal limits, event review and verifiable reports.
 > OpenForkMeasure is under active development. There are no binary releases
 > yet — [build it from source](#build-from-source).
 
+<div align="center">
+
+<a href="docs/images/analysis.png">
+  <img src="docs/images/analysis.png" alt="OpenForkMeasure analysis view with spectrum, spectrogram, level history and piano keyboard" width="620">
+</a>
+
+<sub>Analysis view: spectrum with piano keyboard, spectrogram, level history and live meters. Click to enlarge.</sub>
+
+</div>
+
 ## Features
 
 <table>
