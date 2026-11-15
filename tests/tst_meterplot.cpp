@@ -2558,6 +2558,135 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void analysisCornerHandleResizesBothSplits()
+    {
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        Settings settings("analysis-corner-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        Appearance appearance(&settings);
+        qmlservices::provide(&settings);
+        qmlservices::provide(&appearance);
+        QQmlEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent barComponent(&engine, "OpenForkMeasure.Elements", "PropertiesBar");
+        QTRY_VERIFY_WITH_TIMEOUT(!barComponent.isLoading(), 5000);
+        QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
+        std::unique_ptr<QObject> bar(barComponent.create());
+        QVERIFY2(bar, qPrintable(barComponent.errorString()));
+        QQmlComponent chartsComponent(&engine, "OpenForkMeasure.App", "Charts");
+        QTRY_VERIFY_WITH_TIMEOUT(!chartsComponent.isLoading(), 5000);
+        QVERIFY2(chartsComponent.isReady(), qPrintable(chartsComponent.errorString()));
+        std::unique_ptr<QObject> charts(chartsComponent.createWithInitialProperties({
+            {"propertiesBar", QVariant::fromValue(bar.get())}
+        }));
+        QVERIFY2(charts, qPrintable(chartsComponent.errorString()));
+        auto *chartsItem = qobject_cast<QQuickItem *>(charts.get());
+        QVERIFY(chartsItem);
+        QQuickWindow window;
+        window.resize(1100, 760);
+        chartsItem->setParentItem(window.contentItem());
+        chartsItem->setSize(QSizeF(1100, 760));
+        window.show();
+        auto *layout = charts->findChild<Chart::ViewLayout *>("analysisViewState");
+        QVERIFY(layout);
+
+        const auto cornerCount = [&]() {
+            int count = 0;
+            for (auto *item : charts->findChildren<QQuickItem *>())
+                if (item->objectName().startsWith("analysisCorner-"))
+                    ++count;
+            return count;
+        };
+        const auto splitItem = [&](const QString &id) {
+            return charts->findChild<QQuickItem *>("analysisSplit-" + id);
+        };
+        const auto pane = [&](QQuickItem *split, const char *name) {
+            return split ? split->property(name).value<QQuickItem *>() : nullptr;
+        };
+
+        const auto firstId = layout->chartIds().first();
+        QVERIFY(QMetaObject::invokeMethod(charts.get(), "splitChart",
+                                          Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+        QTRY_COMPARE(layout->count(), 2);
+        // Two charts side by side share one handle and have no crossing.
+        QTRY_COMPARE(cornerCount(), 0);
+
+        const auto secondId = layout->chartIds().last();
+        QVERIFY(QMetaObject::invokeMethod(charts.get(), "splitChart",
+                                          Q_ARG(QVariant, secondId), Q_ARG(QVariant, "below")));
+        QTRY_COMPARE(layout->count(), 3);
+
+        const auto rootId = layout->layout().value("id").toString();
+        const auto nestedId = layout->layout().value("second").toMap().value("id").toString();
+        QVERIFY(!rootId.isEmpty() && !nestedId.isEmpty());
+
+        QQuickItem *corner = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((corner = charts->findChild<QQuickItem *>(
+                                      "analysisCorner-" + rootId + "-" + nestedId)), 5000);
+        QVERIFY(corner->isVisible());
+        QCOMPARE(cornerCount(), 1);
+
+        auto *rootSplit = splitItem(rootId);
+        auto *nestedSplit = splitItem(nestedId);
+        QVERIFY(rootSplit && nestedSplit);
+        auto *rootFirst = pane(rootSplit, "firstItem");
+        auto *nestedFirst = pane(nestedSplit, "firstItem");
+        QVERIFY(rootFirst && nestedFirst);
+        QTRY_VERIFY(rootFirst->width() > 0 && nestedFirst->height() > 0);
+
+        const qreal startWidth = rootFirst->width();
+        const qreal startHeight = nestedFirst->height();
+        const auto cornerCenter = corner->mapToItem(
+            window.contentItem(), QPointF(corner->width() / 2, corner->height() / 2)).toPoint();
+        const auto dragTo = cornerCenter + QPoint(60, 45);
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, cornerCenter);
+        QTest::mouseMove(&window, dragTo, 50);
+        // The grip must follow the pointer while the button is still held.
+        const auto liveCenter = corner->mapToItem(
+            window.contentItem(), QPointF(corner->width() / 2, corner->height() / 2)).toPoint();
+        QVERIFY2((liveCenter - dragTo).manhattanLength() <= 2,
+                 qPrintable(QString("Corner did not follow the pointer: %1,%2 vs %3,%4")
+                                .arg(liveCenter.x()).arg(liveCenter.y())
+                                .arg(dragTo.x()).arg(dragTo.y())));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, dragTo);
+
+        QTRY_VERIFY2(rootFirst->width() > startWidth + 30,
+                     qPrintable(QString("Corner drag did not widen: %1 -> %2")
+                                    .arg(startWidth).arg(rootFirst->width())));
+        QTRY_VERIFY2(nestedFirst->height() > startHeight + 20,
+                     qPrintable(QString("Corner drag did not heighten: %1 -> %2")
+                                    .arg(startHeight).arg(nestedFirst->height())));
+
+        // Both ratios must reach the persisted layout through the normal path.
+        QTest::qWait(350);
+        rootSplit = splitItem(rootId);
+        nestedSplit = splitItem(nestedId);
+        QVERIFY(rootSplit && nestedSplit);
+        rootFirst = pane(rootSplit, "firstItem");
+        nestedFirst = pane(nestedSplit, "firstItem");
+        auto *rootSecond = pane(rootSplit, "secondItem");
+        auto *nestedSecond = pane(nestedSplit, "secondItem");
+        QVERIFY(rootFirst && rootSecond && nestedFirst && nestedSecond);
+        const auto savedRootRatio = layout->layout().value("ratio").toDouble();
+        const auto savedNestedRatio = layout->layout().value("second").toMap()
+                                          .value("ratio").toDouble();
+        QVERIFY(std::abs(savedRootRatio - rootFirst->width() /
+                         (rootFirst->width() + rootSecond->width())) < 0.02);
+        QVERIFY(std::abs(savedNestedRatio - nestedFirst->height() /
+                         (nestedFirst->height() + nestedSecond->height())) < 0.02);
+
+        Chart::ViewLayout restored;
+        restored.setSettings(&settings);
+        QVERIFY(std::abs(restored.layout().value("ratio").toDouble() - savedRootRatio) < 0.001);
+        QVERIFY(std::abs(restored.layout().value("second").toMap().value("ratio").toDouble() -
+                         savedNestedRatio) < 0.001);
+
+        window.hide();
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void analysisPresetsRestoreOnlyViewSettings()
     {
         Settings settings("analysis-presets-" + QUuid::createUuid().toString(QUuid::WithoutBraces));

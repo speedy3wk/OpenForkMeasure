@@ -33,6 +33,12 @@ Item {
     property bool rebuilding: false
     property var chartItems: ({})
     property var splitItems: ({})
+    property var cornerItems: ({})
+    property var activeCornerItem: null
+    property real cornerStartX: 0
+    property real cornerStartY: 0
+    property real cornerStartWidth: 0
+    property real cornerStartHeight: 0
     property var rootItem: null
     property string draggedChart: ""
     property string dropTarget: ""
@@ -64,8 +70,20 @@ Item {
     Timer {
         id: sizeTimer
         interval: 250
-        onTriggered: chartsLayout.saveRatios()
+        onTriggered: {
+            chartsLayout.saveRatios();
+            chartsLayout.rebuildCorners();
+        }
     }
+
+    Timer {
+        id: cornerTimer
+        interval: 120
+        onTriggered: chartsLayout.rebuildCorners()
+    }
+
+    onWidthChanged: cornerTimer.restart()
+    onHeightChanged: cornerTimer.restart()
 
     Component.onCompleted: {
         completed = true;
@@ -105,9 +123,18 @@ Item {
         }
     }
 
+    function clearCorners(): void {
+        activeCornerItem = null;
+        for (const id of Object.keys(cornerItems))
+            cornerItems[id].destroy();
+        cornerItems = ({});
+    }
+
     function renderLayout() {
         rebuilding = true;
         sizeTimer.stop();
+        // Corners reference split ids that this rebuild invalidates.
+        clearCorners();
         const activeIds = analysisViewState.chartIds();
         const previous = chartItems;
         const retained = {};
@@ -134,12 +161,14 @@ Item {
         if (rootItem)
             rootItem.anchors.fill = canvas;
         rebuilding = false;
+        cornerTimer.restart();
     }
 
     function discardCharts() {
         sizeTimer.stop();
         chartsLayout.propertiesBar.reset();
         detachChartsFromSplits();
+        clearCorners();
         for (const id of Object.keys(chartItems)) {
             chartItems[id].anchors.fill = undefined;
             chartItems[id].parent = parking;
@@ -221,6 +250,180 @@ Item {
     function requestSizeSave() {
         if (completed && !rebuilding)
             sizeTimer.restart();
+    }
+
+    // Handle lines in canvas coordinates. A horizontal split draws a vertical
+    // line, a vertical split a horizontal one; corners are their crossings.
+    function handleSegments(): var {
+        const segments = [];
+        for (const id of Object.keys(splitItems)) {
+            const split = splitItems[id];
+            if (!split || !split.ready || !split.firstItem || !split.secondItem)
+                continue;
+            const horizontal = split.orientation === Qt.Horizontal;
+            const origin = split.mapToItem(canvas, 0, 0);
+            if (horizontal) {
+                const x = origin.x + split.firstItem.width + handleSize / 2;
+                segments.push({
+                    splitId: id,
+                    horizontal: true,
+                    position: x,
+                    from: origin.y,
+                    to: origin.y + split.height
+                });
+            } else {
+                const y = origin.y + split.firstItem.height + handleSize / 2;
+                segments.push({
+                    splitId: id,
+                    horizontal: false,
+                    position: y,
+                    from: origin.x,
+                    to: origin.x + split.width
+                });
+            }
+        }
+        return segments;
+    }
+
+    function cornerPoints(): var {
+        const segments = handleSegments();
+        const verticals = segments.filter(function(segment) { return segment.horizontal; });
+        const horizontals = segments.filter(function(segment) { return !segment.horizontal; });
+        const points = [];
+        for (const vertical of verticals) {
+            for (const horizontal of horizontals) {
+                if (vertical.position < horizontal.from - handleSize ||
+                    vertical.position > horizontal.to + handleSize ||
+                    horizontal.position < vertical.from - handleSize ||
+                    horizontal.position > vertical.to + handleSize)
+                    continue;
+                points.push({
+                    horizontalId: vertical.splitId,
+                    verticalId: horizontal.splitId,
+                    x: vertical.position,
+                    y: horizontal.position
+                });
+            }
+        }
+        return points;
+    }
+
+    // Reposition existing corners from live split geometry without recreating
+    // them, so they track the handles while a drag is in progress.
+    function positionCorners(): void {
+        for (const point of cornerPoints()) {
+            const corner = cornerItems[point.horizontalId + "|" + point.verticalId];
+            if (!corner || corner === activeCornerItem)
+                continue;
+            corner.x = point.x - corner.width / 2;
+            corner.y = point.y - corner.height / 2;
+        }
+    }
+
+    function rebuildCorners(): void {
+        // Never rebuild while a corner is being dragged: the active corner must
+        // stay alive until its release handler has recorded both ratios.
+        if (activeCornerItem)
+            return;
+        const points = cornerPoints();
+        const retained = {};
+        for (const point of points) {
+            const key = point.horizontalId + "|" + point.verticalId;
+            let corner = cornerItems[key];
+            if (!corner) {
+                corner = cornerComponent.createObject(canvas, {
+                    objectName: "analysisCorner-" + point.horizontalId + "-" + point.verticalId,
+                    horizontalSplitId: point.horizontalId,
+                    verticalSplitId: point.verticalId
+                });
+                if (!corner) {
+                    Notifier.showError(qsTr("Could not create an analysis resize corner."));
+                    continue;
+                }
+                corner.dragStarted.connect(function(sceneX: real, sceneY: real): void {
+                    chartsLayout.beginCornerDrag(corner, sceneX, sceneY);
+                });
+                corner.dragMoved.connect(function(sceneX: real, sceneY: real): void {
+                    chartsLayout.updateCornerDrag(sceneX, sceneY);
+                });
+                corner.dragFinished.connect(function(): void {
+                    chartsLayout.endCornerDrag();
+                });
+            }
+            retained[key] = corner;
+            corner.x = point.x - corner.width / 2;
+            corner.y = point.y - corner.height / 2;
+            corner.z = 10;
+        }
+        for (const key of Object.keys(cornerItems)) {
+            if (!retained[key])
+                cornerItems[key].destroy();
+        }
+        cornerItems = retained;
+    }
+
+    function cornerSplits(corner): var {
+        return {
+            horizontal: splitItems[corner.horizontalSplitId],
+            vertical: splitItems[corner.verticalSplitId]
+        };
+    }
+
+    function beginCornerDrag(corner, sceneX, sceneY): void {
+        const splits = cornerSplits(corner);
+        if (!splits.horizontal || !splits.vertical ||
+            !splits.horizontal.firstItem || !splits.vertical.firstItem)
+            return;
+        activeCornerItem = corner;
+        cornerStartX = sceneX;
+        cornerStartY = sceneY;
+        cornerStartWidth = splits.horizontal.firstItem.width;
+        cornerStartHeight = splits.vertical.firstItem.height;
+        splits.horizontal.userResizePending = true;
+        splits.vertical.userResizePending = true;
+    }
+
+    function updateCornerDrag(sceneX, sceneY): void {
+        if (!activeCornerItem)
+            return;
+        const splits = cornerSplits(activeCornerItem);
+        const horizontal = splits.horizontal;
+        const vertical = splits.vertical;
+        if (!horizontal || !vertical || !horizontal.firstItem || !vertical.firstItem)
+            return;
+        const horizontalSize = horizontal.width - handleSize;
+        const verticalSize = vertical.height - handleSize;
+        const horizontalMinimum = minimumWidthFor(horizontal.nodeData.first);
+        const horizontalSecondMinimum = minimumWidthFor(horizontal.nodeData.second);
+        const verticalMinimum = minimumHeightFor(vertical.nodeData.first);
+        const verticalSecondMinimum = minimumHeightFor(vertical.nodeData.second);
+        horizontal.firstItem.SplitView.preferredWidth = Math.max(
+            horizontalMinimum,
+            Math.min(horizontalSize - horizontalSecondMinimum,
+                     cornerStartWidth + (sceneX - cornerStartX)));
+        vertical.firstItem.SplitView.preferredHeight = Math.max(
+            verticalMinimum,
+            Math.min(verticalSize - verticalSecondMinimum,
+                     cornerStartHeight + (sceneY - cornerStartY)));
+        // The grip sits on the crossing, so it follows the pointer; the final
+        // position is re-derived from real geometry when the drag ends.
+        const point = canvas.mapFromItem(null, sceneX, sceneY);
+        activeCornerItem.x = point.x - activeCornerItem.width / 2;
+        activeCornerItem.y = point.y - activeCornerItem.height / 2;
+        positionCorners();
+    }
+
+    function endCornerDrag(): void {
+        if (!activeCornerItem)
+            return;
+        const splits = cornerSplits(activeCornerItem);
+        activeCornerItem = null;
+        if (splits.horizontal)
+            recordSplitSize(splits.horizontal);
+        if (splits.vertical)
+            recordSplitSize(splits.vertical);
+        // The corner is destroyed here, so never rebuild inside its own handler.
+        cornerTimer.restart();
     }
 
     function saveRatios() {
@@ -417,6 +620,11 @@ Item {
     }
 
     Component {
+        id: cornerComponent
+        Elements.CornerResizeHandle {}
+    }
+
+    Component {
         id: splitComponent
         SplitView {
             id: split
@@ -432,9 +640,11 @@ Item {
             property bool userResizePending: false
             onWidthChanged: {
                 if (orientation === Qt.Horizontal) chartsLayout.initializeSplit(split);
+                chartsLayout.positionCorners();
             }
             onHeightChanged: {
                 if (orientation === Qt.Vertical) chartsLayout.initializeSplit(split);
+                chartsLayout.positionCorners();
             }
             onResizingChanged: {
                 if (resizing)
