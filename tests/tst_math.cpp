@@ -240,14 +240,17 @@ void MathTest::displayTimelineRetainsSampleEnergyAndGaps()
     QVERIFY(leq.sampleTimeline().empty());
     leq.addSample(3);
     QCOMPARE(leq.sampleTimeline().size(), std::size_t(1));
-    QCOMPARE(leq.sampleTimeline().front().meanSquare, 5.0);
-    QCOMPARE(leq.sampleTimeline().front().startUtcMs, start);
+    // The timeline stores the same interval the recording archive uses, so the
+    // energy is kept as a full-scale sum over the interval's samples.
+    QCOMPARE(leq.sampleTimeline().front().sumSquaredFullScale, 10.0);
+    QCOMPARE(leq.sampleTimeline().front().sampleCount, 2u);
+    QCOMPARE(leq.sampleTimeline().front().utcStartMs, start);
     QTest::ignoreMessage(QtWarningMsg, "Live Leq preview restarted after a clock or time-zone discontinuity.");
     leq.beginBlock(start + 5000, QTimeZone::UTC);
     leq.addSample(0);
     leq.addSample(std::numeric_limits<float>::quiet_NaN());
-    QVERIFY(!leq.sampleTimeline().back().valid);
-    QCOMPARE(leq.sampleTimeline().back().startUtcMs, start + 5000);
+    QVERIFY(leq.sampleTimeline().back().invalidSampleCount != 0);
+    QCOMPARE(leq.sampleTimeline().back().utcStartMs, start + 5000);
     for (int i = 0; i < 4000; ++i)
         leq.addSample(0.5);
     QCOMPARE(leq.sampleTimeline().size(), std::size_t(1800));

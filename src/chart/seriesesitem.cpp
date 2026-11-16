@@ -239,6 +239,17 @@ void SeriesesItem::setHighlighted(const QUuid &source)
     }
 }
 
+QList<Shared::Source> SeriesesItem::sources() const
+{
+    QList<Shared::Source> result;
+    result.reserve(m_serieses.size());
+    for (const auto *series : m_serieses) {
+        if (series)
+            result.append(series->source());
+    }
+    return result;
+}
+
 Plot *SeriesesItem::plot() const
 {
     return m_plot;

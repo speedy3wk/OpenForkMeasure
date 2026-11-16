@@ -34,6 +34,7 @@
 
 #include "audio/inputtiming.h"
 #include "audio/outputstreamregistry.h"
+#include "chart/meterplot.h"
 #include "common/wavfile.h"
 #include "measurement/eventaudioplayer.h"
 #include "measurement/workspace.h"
@@ -44,6 +45,7 @@
 #include "measurement/worker/recordingsession.h"
 #include "measurement/worker/workerclient.h"
 #include "measurement/worker/workerserver.h"
+#include "model/metertablemodel.h"
 #include "audio/stream.h"
 #include "common/appearance.h"
 #include "common/notifier.h"
@@ -1679,8 +1681,8 @@ private slots:
         secondWindow->resize(1100, 708);
         firstWindow->show();
         secondWindow->show();
-        auto *firstValue = findVisual(firstWindow->contentItem(), "liveMetricValue", true);
-        auto *secondValue = findVisual(secondWindow->contentItem(), "liveMetricValue", true);
+        auto *firstValue = findVisual(firstWindow->contentItem(), "numericMeterValue", true);
+        auto *secondValue = findVisual(secondWindow->contentItem(), "numericMeterValue", true);
         QVERIFY(firstValue && secondValue);
         QTRY_COMPARE_WITH_TIMEOUT(firstValue->property("text").toString(), "93.0", 5000);
         QTRY_COMPARE_WITH_TIMEOUT(secondValue->property("text").toString(), "94.0", 5000);
@@ -2815,39 +2817,44 @@ private slots:
         provideTestQmlServices();
         QQmlEngine engine;
         provideTestAppearance(false);
-        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "LiveLevels");
-        QVariantMap point{{"leqADb", 93.24}, {"droppedFrames", "0"}, {"invalidSamples", "0"},
-            {"clippedSamples", "0"}, {"finished", false}, {"inputComplete", false}};
-        std::unique_ptr<QObject> panel(component.createWithInitialProperties(
-            {{"point", point}, {"pointName", "BlackHole"}, {"width", 1000}}));
+        // The measurement view shows the profile's metrics through the same meter
+        // grid the analysis uses, so the tiles are configured from the rules.
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import OpenForkMeasure
+            import OpenForkMeasure.Spl as SPL
+            SPL.Grid {
+                objectName: "levels"
+                width: 1000
+                height: 200
+                rules: [
+                    {metric: "leqADb", correction: "A", limitDb: 99},
+                    {metric: "lcpeakInterpolatedEstimateDb", correction: "C", limitDb: 135}
+                ]
+            }
+        )", inlineUrl("RecordedLevelsTest.qml"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> panel(component.create());
         QVERIFY2(panel, qPrintable(component.errorString()));
         auto *item = qobject_cast<QQuickItem *>(panel.get());
         QVERIFY(item);
-        auto *value = findVisual(item, "liveMetricValue");
-        QVERIFY(value);
-        QCOMPARE(value->property("text").toString(), "93.2");
-        QVERIFY(!panel->property("inputProblem").toBool());
-        QVERIFY(!panel->property("current").toBool());
-        point["leqADb"] = "-inf";
-        QVERIFY(panel->setProperty("point", point));
-        QCOMPARE(value->property("text").toString(), "-inf");
-        point["leqADb"] = QVariant();
-        QVERIFY(panel->setProperty("point", point));
-        QCOMPARE(value->property("text").toString(), "--");
-        point["finished"] = true;
-        QVERIFY(panel->setProperty("point", point));
-        QVERIFY(panel->property("inputProblem").toBool());
-        point["inputComplete"] = true;
-        QVERIFY(panel->setProperty("point", point));
-        QVERIFY(!panel->property("inputProblem").toBool());
-        point["droppedFrames"] = "1";
-        QVERIFY(panel->setProperty("point", point));
-        QVERIFY(panel->property("inputProblem").toBool());
-        point["lcpeakInterpolatedEstimateDb"] = 140.0;
-        point["lcpeakThresholdExceeded"] = true;
-        QVERIFY(panel->setProperty("point", point));
-        for (const auto *child : panel->findChildren<QObject *>())
-            QVERIFY(!child->property("text").toString().contains("135 dB reference threshold"));
+        auto *model = item->findChild<MeterTableModel *>();
+        QVERIFY(model);
+        QCOMPARE(model->columns(), 2);
+        QCOMPARE(model->rows(), 1);
+        auto *leq = model->data(model->index(0, 0), MeterTableModel::MeterRole)
+                        .value<Chart::MeterPlot *>();
+        QVERIFY(leq);
+        QCOMPARE(leq->typeName(), QString("Leq"));
+        QCOMPARE(leq->curveName(), QString("A"));
+        QCOMPARE(leq->threshold(), 99.0f);
+        auto *peak = model->data(model->index(0, 1), MeterTableModel::MeterRole)
+                         .value<Chart::MeterPlot *>();
+        QVERIFY(peak);
+        QCOMPARE(peak->typeName(), QString("Peak"));
+        QCOMPARE(peak->curveName(), QString("C"));
+        QCOMPARE(peak->threshold(), 135.0f);
     }
 
     void displayingProfileLevels_data()
@@ -2871,30 +2878,23 @@ private slots:
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         QQmlComponent component(&engine);
+        // An audience profile assesses a clock window and a peak, so the grid
+        // shows exactly those two tiles with the profile's limits.
         component.setData(R"(
             import QtQuick
             import QtQuick.Window
             import QtQuick.Controls.Material
-            import OpenForkMeasure.Measurement as Measurement
+            import OpenForkMeasure.Spl as SPL
             Window {
                 Material.theme: testDark ? Material.Dark : Material.Light
-                Measurement.LiveLevels {
+                SPL.Grid {
                     objectName: "profilePanel"
                     width: parent.width
-                    pointName: "Audience"
-                    point: ({droppedFrames: "0", invalidSamples: "0", clippedSamples: "0", fastCDb: 91.23})
-                    profileRules: [{
-                        label: "LAeq 30 min", currentDb: 98.7, observedDb: 99.1,
-                        status: "over-limit", limitDb: 99, unit: 'dB(A)', correctionDb: 3.5,
-                        lowerBound: true, dosePercent: 12.3,
-                        window: {currentObservedSeconds: 30,
-                            currentStartUtc: "2026-11-03T08:00:00Z",
-                            currentEndUtc: "2026-11-03T08:30:00Z"}
-                    }, {
-                        label: "LC peak estimate", metric: "lcpeakInterpolatedEstimateDb",
-                        currentDb: 120, observedDb: 120, status: "under-limit",
-                        limitDb: 135, unit: 'dB(C)', correctionDb: 0
-                    }]
+                    height: 200
+                    rules: [
+                        {metric: "clock30mA", correction: "A", limitDb: 99},
+                        {metric: "lcpeakInterpolatedEstimateDb", correction: "C", limitDb: 135}
+                    ]
                 }
             }
         )", inlineUrl("ProfileLevelsTest.qml"));
@@ -2903,58 +2903,32 @@ private slots:
         QVERIFY2(object, qPrintable(component.errorString()));
         auto *window = qobject_cast<QQuickWindow *>(object.get());
         QVERIFY(window);
-        window->resize(width, 1200);
+        window->resize(width, 400);
         window->show();
         QTest::qWait(100);
         auto *panel = object->findChild<QQuickItem *>("profilePanel");
         QVERIFY(panel);
-        auto *value = qobject_cast<QQuickItem *>(findVisual(panel, "profileMetricValue"));
-        QVERIFY(value);
-        QCOMPARE(value->property("text").toString(), QString::fromUtf8("≥ 98.7"));
-        auto *doseDetail = qobject_cast<QQuickItem *>(findVisual(panel, "profileMetricDetail", true));
-        QVERIFY(doseDetail);
-        QVERIFY(doseDetail->property("text").toString().contains(QString::fromUtf8("≥ dose 12.3 %")));
-        auto *doseAccessible = QAccessible::queryAccessibleInterface(doseDetail);
-        QVERIFY(doseAccessible);
-        QVERIFY(doseAccessible->text(QAccessible::Name).contains(QString::fromUtf8("≥ dose 12.3 %")));
-        QVERIFY(value->width() <= width);
-        QVERIFY(value->property("contentWidth").toDouble() <= value->width() + 1);
-        QVERIFY(value->property("opacity").toDouble() < 1);
-        QCOMPARE(panel->property("primaryMetrics").toList().size(), 2);
-        QVERIFY(!panel->property("detailsVisible").toBool());
-        QVERIFY(panel->setProperty("detailsVisible", true));
-        auto *additional = findVisual(panel, "additionalMicrophoneValues", true);
-        QVERIFY(additional);
-        QVERIFY(additional->property("text").toString().contains("LC Fast 91.2"));
-        auto updatedPoint = panel->property("point").toMap();
-        updatedPoint["fastCDb"] = 93.56;
-        QVERIFY(panel->setProperty("point", updatedPoint));
-        QVERIFY(additional->property("text").toString().contains("LC Fast 93.6"));
-        QVERIFY(panel->setProperty("current", true));
-        QCOMPARE(value->property("opacity").toDouble(), 1.0);
+        auto *model = panel->findChild<MeterTableModel *>();
+        QVERIFY(model);
+        QCOMPARE(model->columns(), 2);
+        QCOMPARE(model->rows(), 1);
+        auto *windowTile = model->data(model->index(0, 0), MeterTableModel::MeterRole)
+                               .value<Chart::MeterPlot *>();
+        QVERIFY(windowTile);
+        QCOMPARE(windowTile->typeName(), QString("Leq Raster"));
+        QCOMPARE(windowTile->timeName(), QString(" 30 min"));
+        QCOMPARE(windowTile->curveName(), QString("A"));
+        QCOMPARE(windowTile->threshold(), 99.0f);
+        auto *peakTile = model->data(model->index(0, 1), MeterTableModel::MeterRole)
+                             .value<Chart::MeterPlot *>();
+        QVERIFY(peakTile);
+        QCOMPARE(peakTile->typeName(), QString("Peak"));
+        QCOMPARE(peakTile->curveName(), QString("C"));
+        QCOMPARE(peakTile->threshold(), 135.0f);
         const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshotDirectory.isEmpty())
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("profile-levels-%1-%2.png").arg(width).arg(dark))));
-        QVariantList occupationalRules;
-        for (int i = 0; i < 6; ++i)
-            occupationalRules.append(QVariantMap{
-                {"label", i < 3 ? QString("LEX,8h") : QString("LC peak")},
-                {"currentDb", i < 3 ? 70.0 : 141.0}, {"observedDb", i < 3 ? 70.0 : 141.0},
-                {"limitDb", i < 3 ? 87.0 : 140.0}, {"unit", i < 3 ? "dB(A)" : "dB(C)"},
-                {"status", i < 3 ? "under-limit" : "over-limit"}, {"occupational", true}});
-        QVERIFY(panel->setProperty("profileRules", occupationalRules));
-        QVERIFY(panel->setProperty("detailsVisible", false));
-        for (const auto *mode : {"compact", "focusMode", "history"}) {
-            QVERIFY(panel->setProperty(mode, true));
-            auto *alarm = qobject_cast<QQuickItem *>(findVisual(panel, "profileAssessmentAlert", true));
-            QVERIFY(alarm);
-            QVERIFY(alarm->property("text").toString().contains("LC peak: 141.0"));
-            QVERIFY(alarm->width() <= width);
-            QVERIFY(alarm->property("contentWidth").toDouble() <= alarm->width() + 1);
-            QCOMPARE(panel->property("primaryMetrics").toList().size(), 3);
-            QVERIFY(panel->setProperty(mode, false));
-        }
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
@@ -3701,7 +3675,7 @@ private slots:
         QTRY_VERIFY(!find("recordingDialog")->property("visible").toBool());
         QTRY_COMPARE(root->property("page").toString(), QString("live"));
         QTRY_COMPARE(find("sessionRecordingStatus")->property("text").toString(), QString("Recording"));
-        QTRY_VERIFY(find("profileMetricValue"));
+        QTRY_VERIFY(find("numericMeterGrid"));
         auto *stopRecording = qobject_cast<QQuickItem *>(find("stopSessionRecording"));
         QVERIFY(stopRecording);
         if (!screenshotDirectory.isEmpty())
@@ -3752,7 +3726,7 @@ private slots:
         QCOMPARE(levels.value("invalidSamples").toString(), "0");
         QVariantMap finalProfileAssessment;
         if (audience) {
-            QTRY_VERIFY(find("profileMetricValue"));
+            QTRY_VERIFY(find("numericMeterGrid"));
             finalProfileAssessment = workspace.assessRecording(
                 workspace.sessions().first().toMap().value("id").toString(),
                 worker.recording().value("points").toList(), false);

@@ -51,6 +51,8 @@ public:
     void setSourceZIndex(const QUuid &source, int index);
     void setHighlighted(const QUuid &source);
     Plot *plot() const;
+    //! The sources this item draws, in insertion order.
+    QList<Shared::Source> sources() const;
 
     QUuid groupUuid() const;
     void setGroupUuid(const QUuid &newUuid);

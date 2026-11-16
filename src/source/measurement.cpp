@@ -382,6 +382,14 @@ math::Leq::LiveValue Measurement::liveLeqWindow(Weighting::Curve curve, unsigned
         it->second.liveWindow(minutes) : math::Leq::LiveValue{};
 }
 
+const std::deque<soundlevel::EnergyInterval> &Measurement::sampleTimeline() const
+{
+    static const std::deque<soundlevel::EnergyInterval> empty;
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    const auto it = m_levelMeters.m_leq.find(Weighting::A);
+    return it != m_levelMeters.m_leq.end() ? it->second.sampleTimeline() : empty;
+}
+
 QVariantMap Measurement::liveMeasurement() const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
@@ -410,21 +418,24 @@ QVariantMap Measurement::liveMeasurement() const
         while (end < count && end - begin < stride) {
             const auto &av = aHistory[beginA + end];
             const auto &cv = cHistory[beginC + end];
-            if (end > begin && av.startUtcMs != aHistory[beginA + end - 1].endUtcMs)
+            const auto previousEnd = aHistory[beginA + end - 1].utcStartMs + 1000;
+            if (end > begin && av.utcStartMs != previousEnd)
                 break;
-            valid &= av.valid && cv.valid && av.startUtcMs == cv.startUtcMs && av.endUtcMs == cv.endUtcMs;
-            sumA += av.meanSquare;
-            sumC += cv.meanSquare;
+            valid &= av.invalidSampleCount == 0 && cv.invalidSampleCount == 0 &&
+                     av.utcStartMs == cv.utcStartMs;
+            sumA += av.sumSquaredFullScale;
+            sumC += cv.sumSquaredFullScale;
             ++end;
         }
-        const auto startMs = aHistory[beginA + begin].startUtcMs;
-        const auto endMs = aHistory[beginA + end - 1].endUtcMs;
-        const auto referenceMs = aHistory.empty() ? 0 : aHistory.front().startUtcMs;
+        const auto startMs = aHistory[beginA + begin].utcStartMs;
+        const auto endMs = aHistory[beginA + end - 1].utcStartMs + 1000;
+        const auto referenceMs = aHistory.empty() ? 0 : aHistory.front().utcStartMs;
         timeline.append(QVariantMap{{"startSeconds", double(startMs - referenceMs) / 1000},
             {"endSeconds", double(endMs - referenceMs) / 1000},
             {"leqADb", valid ? db(10 * std::log10(sumA / double(end - begin))) : QVariant()},
             {"leqCDb", valid ? db(10 * std::log10(sumC / double(end - begin))) : QVariant()},
-            {"valid", valid}, {"gapBefore", begin > 0 && startMs != aHistory[beginA + begin - 1].endUtcMs}});
+            {"valid", valid},
+            {"gapBefore", begin > 0 && startMs != aHistory[beginA + begin - 1].utcStartMs + 1000}});
         if (timeline.size() > 360)
             timeline.removeFirst();
         begin = end;

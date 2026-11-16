@@ -604,6 +604,18 @@ QJsonArray metricCatalog()
     return result;
 }
 
+QStringList availableChartTypes(const QJsonObject &profile)
+{
+    // Every measurement view shows levels over time, so the numeric readouts and
+    // the level history are always available. A spectrum is only offered for an
+    // audience profile, where the frequency content explains the level; an
+    // occupational profile assesses exposure and has no use for it.
+    QStringList types{QStringLiteral("Timeline"), QStringLiteral("Numeric")};
+    if (profile.isEmpty() || profile.value("kind").toString() == QLatin1StringView("audience"))
+        types.append(QStringLiteral("Spectrogram"));
+    return types;
+}
+
 QString correctionCurve(const QString &metric)
 {
     const auto *descriptor = metricDescriptor(metric);

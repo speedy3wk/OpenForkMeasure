@@ -116,6 +116,12 @@ void Source::fromJSON(QJsonObject data, const SourceList *) noexcept
     setColor(c);
 }
 
+const std::deque<soundlevel::EnergyInterval> &Source::sampleTimeline() const
+{
+    static const std::deque<soundlevel::EnergyInterval> empty;
+    return empty;
+}
+
 QJsonObject Source::levels()
 {
     QJsonObject levels;

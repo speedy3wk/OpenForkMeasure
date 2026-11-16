@@ -72,6 +72,8 @@ public:
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
     void setLiveLeq(const QJsonObject &values);
     void setLiveLeqWindows(const QJsonObject &values) { m_liveLeqWindows = values; }
+    void setTimeline(const QJsonArray &intervals);
+    const std::deque<soundlevel::EnergyInterval> &sampleTimeline() const override;
 
 signals:
     void polarityChanged(bool) override;
@@ -96,6 +98,7 @@ private:
     QVariantMap m_liveMeasurement;
     QJsonObject m_liveLeq;
     QJsonObject m_liveLeqWindows;
+    std::deque<soundlevel::EnergyInterval> m_timeline;
 };
 
 } // namespace remote

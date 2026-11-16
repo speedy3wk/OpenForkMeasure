@@ -911,27 +911,15 @@ Design.Pane {
                                         color: Design.Theme.danger
                                         wrapMode: Text.WordWrap
                                     }
-                                    LiveLevels {
+                                    // The card summarises the session; the full readouts
+                                    // live in the measurement view, which owns the source.
+                                    Design.Label {
                                         Layout.fillWidth: true
-                                        compact: true
-                                        visible: Object.keys(point).length > 0
-                                        pointName: ""
-                                        point: {
-                                            const data = localProxy.recordingFor(card.modelData.id);
-                                            const points = data ? data.points || [] : card.modelData.recordingEvidence.points || [];
-                                            return points[0] || {};
-                                        }
-                                        profileRules: {
-                                            const data = localProxy.recordingFor(card.modelData.id);
-                                            const result = card.modelData.state === "recorded" ? card.modelData.profileAssessment :
-                                                data && data.points ? MeasurementWorkspace.assessRecording(card.modelData.id, data.points, current) : {};
-                                            const assessmentPoint = (result.points || []).find(function(p: var): bool { return p.id === point.id; });
-                                            return assessmentPoint ? assessmentPoint.rules || [] : [];
-                                        }
-                                        current: {
-                                            const data = localProxy.recordingFor(card.modelData.id);
-                                            return card.modelData.state === "recorded" || workspace.recordingFresh(data) && data.state === "recording" && localProxy.workerState === "ready";
-                                        }
+                                        visible: card.modelData.state === "recorded"
+                                        text: card.modelData.state === "recorded" ?
+                                            (card.modelData.profileAssessment || {}).status || "" : ""
+                                        color: Design.Theme.secondary
+                                        wrapMode: Text.WordWrap
                                     }
                                 }
                             }
@@ -1038,17 +1026,13 @@ Design.Pane {
                                                           : remoteCard.session.state || qsTr("Unknown")
                                                     color: Design.Theme.secondary
                                                 }
-                                                LiveLevels {
+                                                // The card summarises the session; the full
+                                                // readouts live in the measurement view.
+                                                Design.Label {
                                                     Layout.fillWidth: true
-                                                    compact: true
-                                                    visible: Object.keys(point).length > 0
-                                                    pointName: ""
-                                                    point: remoteCard.recording && remoteCard.recording.points ?
-                                                               remoteCard.recording.points[0] || {} : ({})
-                                                    current: remoteCard.host &&
-                                                             remoteCard.host.connectionState === "connected" &&
-                                                             workspace.recordingFresh(remoteCard.recording, remoteCard.host, remoteCard.session.id) &&
-                                                             remoteCard.recording.state === "recording"
+                                                    visible: remoteCard.recording && remoteCard.recording.state === "recording"
+                                                    text: qsTr("Recording")
+                                                    color: Design.Theme.secondary
                                                 }
                                                 Flow {
                                                     Layout.fillWidth: true

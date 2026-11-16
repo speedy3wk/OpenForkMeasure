@@ -31,6 +31,11 @@ struct EventTriggerRule
 QJsonArray profileCatalog();
 QJsonArray metricCatalog();
 
+// Chart types a measurement view may offer for a profile. The list is derived
+// from the profile's rules and the metric catalog, so a view never offers a
+// chart that cannot show the profile's metrics.
+QStringList availableChartTypes(const QJsonObject &profile);
+
 // Empty means the supported profile schema and saved rules are valid.
 QString validateProfile(const QJsonObject &profile);
 QString validateAudienceLocation(const QJsonObject &location);

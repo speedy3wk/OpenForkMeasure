@@ -18,11 +18,13 @@
 import QtQuick
 
 MouseArea {
-    required property PropertiesBar propertiesBar
+    // Optional: a chart without a properties bar still opens nothing.
+    property PropertiesBar propertiesBar: null
     property Component propertiesComponent
     property var pushObject
     anchors.fill: parent
     function open() {
-        propertiesBar.open(pushObject, propertiesComponent);
+        if (propertiesBar)
+            propertiesBar.open(pushObject, propertiesComponent);
     }
 }

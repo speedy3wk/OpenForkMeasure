@@ -27,6 +27,7 @@
 #include <deque>
 #include "math/integration_tree.h"
 #include "measurement/dsp/energyaccumulator.h"
+#include "measurement/dsp/energyinterval.h"
 
 namespace math {
 
@@ -49,12 +50,6 @@ public:
 
         Budget budget(double limitDb) const;
     };
-    struct TimelineInterval {
-        qint64 startUtcMs;
-        qint64 endUtcMs;
-        double meanSquare;
-        bool valid;
-    };
 
     Leq();
 
@@ -70,7 +65,9 @@ public:
     LiveValue livePreview(const QString &time) const;
     //! Clock-aligned window of the given length, derived from the sample timeline.
     LiveValue liveWindow(unsigned int minutes) const;
-    const std::deque<TimelineInterval> &sampleTimeline() const { return m_timeline; }
+    // The live timeline uses the same interval the recording archive stores, so
+    // both describe a measurement the same way.
+    const std::deque<soundlevel::EnergyInterval> &sampleTimeline() const { return m_timeline; }
 
     static qint64 clockWindowStartUtcMs(qint64 utcMs, const QTimeZone &zone, unsigned int minutes)
     {
@@ -119,7 +116,7 @@ private:
     bool m_windowCovered = false;
     bool m_windowValid = true;
     float m_maximumSampleValue = std::numeric_limits<float>::quiet_NaN();
-    std::deque<TimelineInterval> m_timeline;
+    std::deque<soundlevel::EnergyInterval> m_timeline;
     bool m_timelinePartial = false;
 
     void updateSampleMaximum();

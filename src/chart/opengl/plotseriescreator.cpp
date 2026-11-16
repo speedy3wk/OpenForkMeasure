@@ -38,6 +38,7 @@
 #include "crestfactorseriesrenderer.h"
 #include "nyquistseriesrenderer.h"
 #include "levelseriesrenderer.h"
+#include "timelineseriesrenderer.h"
 
 namespace Chart {
 
@@ -122,6 +123,13 @@ SeriesFBO *LevelPlot::createSeriesFromSource(const Shared::Source &source)
 {
     return new SeriesFBO(source, []() {
         return new LevelSeriesRenderer();
+    }, this);
+}
+
+SeriesFBO *TimelinePlot::createSeriesFromSource(const Shared::Source &source)
+{
+    return new SeriesFBO(source, []() {
+        return new TimelineSeriesRenderer();
     }, this);
 }
 

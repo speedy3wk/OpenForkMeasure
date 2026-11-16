@@ -23,8 +23,16 @@ import OpenForkMeasure.Elements
 
 Item {
     id: control
-    required property PropertiesBar propertiesBar
+    // Optional: a chart without a properties bar still shows its tiles.
+    property PropertiesBar propertiesBar: null
     property alias settings: meterTableModel.settings
+    // The source list the tiles read from. The analysis uses the global list;
+    // a measurement view supplies its own with the observed source.
+    property SourceList sourceList: Sources
+    // Pins every tile to one source. Empty means the list's first source.
+    property alias sourceId: meterTableModel.sourceId
+    // The profile's assessment rules, one tile each. Empty keeps the user's layout.
+    property alias rules: meterTableModel.rules
     anchors.fill: parent
 
     function ownsProperties(object: var): bool {
@@ -53,7 +61,13 @@ Item {
             id: meterTableModel
         }
         Component.onCompleted: {
-            meterTableModel.sourceList = Sources;
+            meterTableModel.sourceList = control.sourceList;
+        }
+        Connections {
+            target: control
+            function onSourceListChanged(): void {
+                meterTableModel.sourceList = control.sourceList;
+            }
         }
         delegate: Meter {
             required property int row

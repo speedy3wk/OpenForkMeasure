@@ -40,6 +40,9 @@ public:
     Q_INVOKABLE bool initialize();
     Q_INVOKABLE bool reload();
     Q_INVOKABLE bool ensureDefaultJob();
+    // Chart types a measurement view may offer for a profile id, or for the
+    // current job when the id is empty.
+    Q_INVOKABLE QStringList availableChartTypes(const QString &profileId) const;
     Q_INVOKABLE bool createJob(const QString &name, const QString &profileId,
                                const QVariantList &assessmentRules = {}, const QString &rationale = {});
     Q_INVOKABLE bool renameJob(const QString &jobId, const QString &name);

@@ -27,6 +27,7 @@
 #include <QUuid>
 
 #include "abstract/data.h"
+#include "measurement/dsp/energyinterval.h"
 #include "shared/source_shared.h"
 
 class SourceList;
@@ -58,6 +59,9 @@ public:
     virtual             void                fromJSON(QJsonObject data, const SourceList * = nullptr) noexcept;
     virtual             QJsonObject         levels();
     virtual             void                setLevels(const QJsonObject &data);
+    //! Finished one-second intervals, the same data the recording archive stores.
+    //! A source without a timeline returns an empty one.
+    virtual const std::deque<soundlevel::EnergyInterval> &sampleTimeline() const;
     float splCorrection(Weighting::Curve curve) const;
     math::Leq::LiveValue currentLeq(Weighting::Curve curve, const QString &time,
                                    const math::Leq &snapshots) const;

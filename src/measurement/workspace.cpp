@@ -83,6 +83,21 @@ QVariantList Workspace::profiles() const
     return catalog;
 }
 
+QStringList Workspace::availableChartTypes(const QString &profileId) const
+{
+    QJsonObject profile;
+    if (!profileId.isEmpty()) {
+        for (const auto &entry : Assessment::profileCatalog()) {
+            const auto candidate = entry.toObject();
+            if (candidate.value("id").toString() == profileId) {
+                profile = candidate;
+                break;
+            }
+        }
+    }
+    return Assessment::availableChartTypes(profile);
+}
+
 QVariantList Workspace::metricCatalog() const
 {
     return Assessment::metricCatalog().toVariantList();

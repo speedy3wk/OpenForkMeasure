@@ -130,14 +130,15 @@ bool updateRatio(QJsonObject &node, const QString &id, double ratio)
     return false;
 }
 
-QString chartGroup(const QString &id)
+QString chartGroup(const QString &prefix, const QString &id)
 {
-    return QStringLiteral("analysis/charts/") + id;
+    return prefix + QStringLiteral("/charts/") + id;
 }
 
 } // namespace
 
-ViewLayout::ViewLayout(QObject *parent) : QObject(parent), m_layout(chartNode()) {}
+ViewLayout::ViewLayout(QObject *parent, const QString &prefix)
+    : QObject(parent), m_layout(chartNode()), m_prefix(prefix) {}
 
 Settings *ViewLayout::settings() const { return m_settings; }
 
@@ -150,7 +151,7 @@ void ViewLayout::setSettings(Settings *settings)
     m_presets = {};
     m_currentPresetId.clear();
     if (m_settings) {
-        const auto savedLayout = m_settings->value("analysis/layout").toByteArray();
+        const auto savedLayout = m_settings->value(m_prefix + "/layout").toByteArray();
         if (!savedLayout.isEmpty()) {
             QJsonParseError error;
             const auto document = QJsonDocument::fromJson(savedLayout, &error);
@@ -160,10 +161,10 @@ void ViewLayout::setSettings(Settings *settings)
             } else {
                 m_layout = document.object();
             }
-        } else if (!m_settings->setPersistentValue("analysis/layout", json(m_layout))) {
+        } else if (!m_settings->setPersistentValue(m_prefix + "/layout", json(m_layout))) {
             fail(tr("Could not save the initial analysis layout."));
         }
-        const auto savedPresets = m_settings->value("analysis/presets").toByteArray();
+        const auto savedPresets = m_settings->value(m_prefix + "/presets").toByteArray();
         if (!savedPresets.isEmpty()) {
             QJsonParseError error;
             const auto document = QJsonDocument::fromJson(savedPresets, &error);
@@ -172,13 +173,13 @@ void ViewLayout::setSettings(Settings *settings)
             else
                 m_presets = document.array();
         }
-        const auto current = m_settings->value("analysis/currentPreset").toString();
+        const auto current = m_settings->value(m_prefix + "/currentPreset").toString();
         if (presetIndex(current) >= 0)
             m_currentPresetId = current;
     }
     m_quickIds.clear();
     if (m_settings) {
-        const auto savedQuickIds = m_settings->value("analysis/quickIds").toStringList();
+        const auto savedQuickIds = m_settings->value(m_prefix + "/quickIds").toStringList();
         QSet<QUuid> seen;
         for (const auto &id : savedQuickIds) {
             const QUuid uuid(id);
@@ -255,7 +256,7 @@ bool ViewLayout::commitLayout(const QJsonObject &layout, bool structure)
         return fail(tr("The analysis layout is invalid."));
     if (layout == m_layout)
         return true;
-    if (!m_settings->setPersistentValue("analysis/layout", json(layout)))
+    if (!m_settings->setPersistentValue(m_prefix + "/layout", json(layout)))
         return fail(tr("Could not save the analysis layout."));
     m_layout = layout;
     emit layoutChanged();
@@ -391,13 +392,13 @@ QJsonObject ViewLayout::presetSnapshot(const QString &id, const QString &name) c
 {
     QJsonObject charts;
     for (const auto &chartId : chartIds())
-        charts.insert(chartId, QJsonObject::fromVariantMap(m_settings->groupValues(chartGroup(chartId))));
+        charts.insert(chartId, QJsonObject::fromVariantMap(m_settings->groupValues(chartGroup(m_prefix, chartId))));
     return {{"id", id}, {"name", name.trimmed()}, {"layout", m_layout}, {"charts", charts}};
 }
 
 bool ViewLayout::writePresets(const QJsonArray &presets)
 {
-    if (!m_settings || !m_settings->setPersistentValue("analysis/presets", json(presets)))
+    if (!m_settings || !m_settings->setPersistentValue(m_prefix + "/presets", json(presets)))
         return fail(tr("Could not save the analysis presets."));
     m_presets = presets;
     emit presetsChanged();
@@ -409,14 +410,14 @@ void ViewLayout::setCurrentPresetId(const QString &id)
     if (m_currentPresetId == id)
         return;
     m_currentPresetId = id;
-    m_settings->setValue("analysis/currentPreset", id);
+    m_settings->setValue(m_prefix + "/currentPreset", id);
     emit currentPresetChanged();
 }
 
 void ViewLayout::saveQuickIds()
 {
     if (m_settings)
-        m_settings->setValue("analysis/quickIds", m_quickIds);
+        m_settings->setValue(m_prefix + "/quickIds", m_quickIds);
 }
 
 bool ViewLayout::savePreset(const QString &name)
@@ -551,13 +552,13 @@ bool ViewLayout::applyPreset(const QString &id)
     QMap<QString, QVariantMap> groups;
     QMap<QString, QVariantMap> previous;
     for (const auto &chartId : layoutCharts(nextLayout)) {
-        const auto group = chartGroup(chartId);
+        const auto group = chartGroup(m_prefix, chartId);
         groups.insert(group, charts.value(chartId).toObject().toVariantMap());
         previous.insert(group, m_settings->groupValues(group));
     }
     if (!m_settings->replaceGroups(groups))
         return fail(tr("Could not restore the analysis chart settings."));
-    if (!m_settings->setPersistentValue("analysis/layout", json(nextLayout))) {
+    if (!m_settings->setPersistentValue(m_prefix + "/layout", json(nextLayout))) {
         if (!m_settings->replaceGroups(previous))
             qWarning("Could not roll back analysis chart settings.");
         return fail(tr("Could not restore the analysis layout."));

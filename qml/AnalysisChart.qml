@@ -3,6 +3,7 @@ import QtQuick.Controls
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure
+import OpenForkMeasure.Charts
 
 Item {
     id: panel
@@ -63,6 +64,8 @@ Item {
     Chart {
         id: view
         propertiesBar: panel.propertiesBar
+        equalizerComponent: equalizerPoints
+        calculatorComponent: calculatorPanel
         anchors.fill: parent
         type: panel.viewSettings ? panel.viewSettings.value("type", "Spectrum") : "Spectrum"
         onTypeChanged: {
@@ -244,4 +247,7 @@ Item {
                 pianoSettingsPopup.close();
         }
     }
+
+    Component { id: equalizerPoints; EQPoints {} }
+    Component { id: calculatorPanel; Calculator {} }
 }

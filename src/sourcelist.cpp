@@ -67,6 +67,7 @@ SourceList::SourceList(QObject *parent, bool appendMeasurement) :
     m_currentFile(),
     m_colorIndex(3),
     m_selected(-1),
+    m_appendMeasurement(appendMeasurement),
     m_mutex()
 {
     qRegisterMetaType<SourceList *>("SourceList*");
@@ -241,6 +242,19 @@ QUuid SourceList::getUUid(int i) const noexcept
         return QUuid{};
 
     return m_items.at(i)->uuid();
+}
+
+bool SourceList::appendMeasurement() const noexcept
+{
+    return m_appendMeasurement;
+}
+
+void SourceList::setAppendMeasurement(bool append)
+{
+    if (m_appendMeasurement == append)
+        return;
+    m_appendMeasurement = append;
+    emit appendMeasurementChanged();
 }
 
 void SourceList::clean() noexcept

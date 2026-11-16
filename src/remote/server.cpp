@@ -158,6 +158,28 @@ QJsonObject liveLevels(const Measurement &measurement)
     return curves;
 }
 
+// The source timeline is the same interval the recording archive stores, so a
+// remote view can draw the level history without a second format.
+QJsonArray liveTimeline(const Measurement &measurement)
+{
+    QJsonArray intervals;
+    const auto &timeline = measurement.sampleTimeline();
+    if (timeline.empty())
+        return intervals;
+    const auto start = timeline.front().utcStartMs;
+    for (const auto &interval : timeline) {
+        intervals.append(QJsonObject{
+            {"startSeconds", double(interval.utcStartMs - start) / 1000.0},
+            {"endSeconds", double(interval.utcStartMs + 1000 - start) / 1000.0},
+            {"sumSquaredFullScale", interval.sumSquaredFullScale},
+            {"sampleCount", double(interval.sampleCount)},
+            {"valid", interval.invalidSampleCount == 0},
+            {"gapBefore", (interval.quality & soundlevel::EnergyInterval::GapBefore) != 0}
+        });
+    }
+    return intervals;
+}
+
 QJsonObject liveLeqWindows(const Measurement &measurement)
 {
     QJsonObject curves;
@@ -1555,6 +1577,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
             object["liveMeasurement"] = QJsonObject::fromVariantMap(measurement->liveMeasurement());
             object["liveLeq"] = liveLevels(*measurement);
             object["liveLeqWindows"] = liveLeqWindows(*measurement);
+            object["timeline"] = liveTimeline(*measurement);
             object["estimatedDelta"] = double(measurement->estimatedDelta());
             object["sampleRate"] = double(measurement->sampleRate());
         }

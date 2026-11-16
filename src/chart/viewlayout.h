@@ -27,7 +27,9 @@ class ViewLayout : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
 
 public:
-    explicit ViewLayout(QObject *parent = nullptr);
+    //! The prefix keeps the analysis and measurement layouts apart, so each
+    //! view keeps its own charts and presets.
+    explicit ViewLayout(QObject *parent = nullptr, const QString &prefix = QStringLiteral("analysis"));
 
     Settings *settings() const;
     void setSettings(Settings *settings);
@@ -78,6 +80,7 @@ private:
     Settings *m_settings = nullptr;
     SourceList *m_sources = nullptr;
     QJsonObject m_layout;
+    QString m_prefix;
     QJsonArray m_presets;
     QStringList m_quickIds;
     QString m_currentPresetId;

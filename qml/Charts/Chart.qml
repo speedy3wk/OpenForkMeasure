@@ -20,14 +20,27 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Effects
 import OpenForkMeasure
-import OpenForkMeasure.Elements
 import OpenForkMeasure.Plot as Plot
 import OpenForkMeasure.Spl as SPL
 import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Elements
 
 Item {
     id: chartview
-    required property PropertiesBar propertiesBar
+    // Optional: a measurement view shows the chart without a properties bar.
+    property PropertiesBar propertiesBar: null
+    // The equalizer helper and the calculator live in the app module, so the
+    // caller supplies them instead of this module depending on it.
+    property Component equalizerComponent: null
+    property Component calculatorComponent: null
+    // The source list the chart draws from. The analysis uses the global list;
+    // a measurement view supplies its own with the observed source.
+    property SourceList sourceList: Sources
+    // The chart types the type selector offers. The analysis offers every type;
+    // a measurement view passes the profile's catalog instead.
+    property var chartTypes: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step", "Coherence",
+                              "Group Delay", "Phase Delay", "Spectrogram", "Level", "Timeline",
+                              "Numeric", "Crest Factor", "Nyquist"]
     property alias type: variablePlot.type
     property alias settings: variablePlot.settings
     property alias variableChart: variablePlot
@@ -49,7 +62,7 @@ Item {
                            ? chartview.keyboardHeaderHeight + chartview.keyboardHeight : 0
         anchors.bottomMargin: chartview.showKeyboard && variablePlot.keyboardPosition === 2
                               ? chartview.keyboardHeight : 0
-        sources: Sources
+        sources: chartview.sourceList
         darkMode: ApplicationAppearance.darkMode
         function applyTheme() {
             if (variablePlot.plot) {
@@ -379,7 +392,8 @@ Item {
                     case "Level":
                         return;
                 }
-                chartview.propertiesBar.open(obj, calculatorProperties);
+                if (chartview.propertiesBar)
+                    chartview.propertiesBar.open(obj, calculatorProperties);
             }
         }
     }
@@ -460,10 +474,13 @@ Item {
         property var equalizer
         anchors.fill: variablePlot
         active: false
-        sourceComponent: EQPoints {
-            propertiesBar: chartview.propertiesBar
-            plot: variablePlot.plot
-            dataObject: helper.equalizer
+        sourceComponent: chartview.equalizerComponent
+        onLoaded: {
+            if (item) {
+                item.propertiesBar = chartview.propertiesBar;
+                item.plot = variablePlot.plot;
+                item.dataObject = helper.equalizer;
+            }
         }
     }
 
@@ -484,12 +501,12 @@ Item {
         implicitWidth: 145
         implicitHeight: Material.buttonHeight
         background: null
-        model: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step", "Coherence", "Group Delay", "Phase Delay", "Spectrogram", "Level", "Numeric", "Crest Factor", "Nyquist"]
+        model: chartview.chartTypes
         currentIndex: model.indexOf(type)
         onActivated: function(index) {
             var pb = chartview.propertiesBar;
-            var reopen = variablePlot.plot && pb.currentObject === variablePlot.plot;
-            if (chartview.ownsProperties(pb.currentObject))
+            var reopen = !!pb && variablePlot.plot && pb.currentObject === variablePlot.plot;
+            if (pb && chartview.ownsProperties(pb.currentObject))
                 pb.reset();
             variablePlot.type = model[index];
             if (variablePlot.plot && model[index] === "Spectrogram") {
@@ -513,5 +530,8 @@ Item {
     Component { id: crestFactorProperties; Plot.CrestFactorProperties {} }
     Component { id: nyquistProperties; Plot.NyquistProperties {} }
     Component { id: levelProperties; Plot.LevelProperties {} }
-    Component { id: calculatorProperties; Calculator {} }
+    Component {
+        id: calculatorProperties
+        Loader { sourceComponent: chartview.calculatorComponent }
+    }
 }

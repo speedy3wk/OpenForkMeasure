@@ -4,6 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Charts as Charts
+import OpenForkMeasure.Spl as SPL
 
 Design.Pane {
     id: dashboard
@@ -31,6 +33,12 @@ Design.Pane {
     property string observationError: ""
     property int nowSeconds: 0
     property var archiveTimeline: []
+    // The timeline chart keeps its own settings, separate from the analysis charts.
+    property var timelineSettings: ApplicationSettings.getScopedGroup("measurement/timeline", dashboard)
+    property var meterSettings: ApplicationSettings.getScopedGroup("measurement/meters", dashboard)
+    // The chart types the profile's catalog offers. The measurement view never
+    // lets the user pick a source, so the type list is the only choice it makes.
+    readonly property var chartTypes: backend.availableChartTypes(displayProfileId)
     property string timelineError: ""
     property string timelineRequestId: ""
     property string pendingRequestId: ""
@@ -449,19 +457,22 @@ Design.Pane {
                 color: Design.Theme.danger
                 Accessible.role: Accessible.AlertMessage
             }
-            LiveLevels {
-                id: levels
+            // The numeric readouts are the same meter grid the analysis offers,
+            // fed from the observed source instead of the global source list.
+            Item {
                 Layout.fillWidth: true
+                Layout.preferredHeight: Math.max(120, Math.min(200, scroll.availableHeight * 0.28))
                 visible: dashboard.showMeasurements
-                point: dashboard.point
-                pointName: dashboard.preparedPoint ? dashboard.preparedPoint.snapshot.name : dashboard.observation.sourceName || ""
-                current: dashboard.current || dashboard.history
-                profileRules: dashboard.rules
-                focusMode: dashboard.focusMode
-                history: dashboard.history
-                displayProfile: !dashboard.history && dashboard.displayProfileId.length > 0
-                correctionADb: dashboard.appliedCorrectionADb
-                correctionCDb: dashboard.appliedCorrectionCDb
+                SPL.Grid {
+                    id: levels
+                    anchors.fill: parent
+                    settings: dashboard.meterSettings
+                    // The measurement view has one fixed source; the tiles never
+                    // follow the analysis selection.
+                    sourceId: dashboard.observedSource ? dashboard.observedSource.uuid : ""
+                    // The profile decides which metrics are shown and their limits.
+                    rules: dashboard.rules
+                }
             }
             ColumnLayout {
                 id: rangeControls
@@ -496,26 +507,88 @@ Design.Pane {
                     Accessible.name: qsTr("Scroll back in recording")
                 }
             }
-            Timeline {
+            // The level history is the same TimelinePlot the analysis offers, fed
+            // with the measurement's own intervals instead of a live source.
+            Charts.Chart {
+                id: timelineChart
+                objectName: "measurementTimeline"
+                Accessible.role: Accessible.Graphic
+                Accessible.name: qsTr("Level history with interval levels")
                 Layout.fillWidth: true
                 visible: dashboard.showMeasurements
                 Layout.preferredHeight: Math.min(245, Math.max(170, scroll.availableHeight - levels.implicitHeight - rangeControls.implicitHeight - 48))
-                intervals: dashboard.intervals
-                fromSeconds: dashboard.rangeStart
-                toSeconds: dashboard.rangeEnd
-                current: dashboard.current || dashboard.history
-                correctionADb: dashboard.appliedCorrectionADb
-                correctionCDb: dashboard.appliedCorrectionCDb
-                limitDb: {
+                type: "Timeline"
+                settings: dashboard.timelineSettings
+                chartTypes: dashboard.chartTypes
+
+                onVariableChartChanged: applyTimeline()
+                function timelineLimitDb(): real {
                     const rule = dashboard.rules.find(function(r) {
-                        return !r.occupational && r.unit === "dB(A)" && (!dashboard.displayProfileId || dashboard.history || r.status !== "not-assessable");
+                        return !r.occupational && r.unit === "dB(A)" &&
+                            (!dashboard.displayProfileId || dashboard.history || r.status !== "not-assessable");
                     });
                     return rule ? Number(rule.limitDb) : NaN;
                 }
-                unavailableReason: dashboard.timelineError
-                markers: dashboard.eventMarkers
-                markerCoverage: dashboard.markerCoverage
-                onMarkerActivated: function(marker) { dashboard.eventRequested(marker); }
+                function applyTimeline(): void {
+                    const plot = variableChart ? variableChart.plot : null;
+                    if (!plot)
+                        return;
+                    // The chart draws the global source list; only the observed
+                    // source is selected, so it shows exactly that measurement.
+                    variableChart.setSelectedSourceIds(dashboard.observedSource ?
+                        [String(dashboard.observedSource.uuid).replace(/[{}]/g, "")] : []);
+                    plot.correctionADb = dashboard.appliedCorrectionADb;
+                    plot.correctionCDb = dashboard.appliedCorrectionCDb;
+                    plot.limitDb = timelineLimitDb();
+                    plot.unavailableReason = dashboard.timelineError;
+                }
+                Connections {
+                    target: dashboard
+                    function onRulesChanged(): void { timelineChart.applyTimeline(); }
+                    function onTimelineErrorChanged(): void { timelineChart.applyTimeline(); }
+                }
+                // Event markers sit above the chart so a click still opens the event.
+                Item {
+                    anchors.fill: parent
+                    Repeater {
+                        model: dashboard.eventMarkers
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property real position: {
+                                const span = Math.max(1, dashboard.rangeEnd - dashboard.rangeStart);
+                                return 50 + (modelData.seconds - dashboard.rangeStart) / span *
+                                    Math.max(0, timelineChart.width - 60);
+                            }
+                            visible: modelData.seconds >= dashboard.rangeStart &&
+                                     modelData.seconds <= dashboard.rangeEnd
+                            x: position - width / 2
+                            y: 0
+                            width: 2
+                            height: timelineChart.height
+                            color: Design.Theme.warning
+                            opacity: 0.7
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: function(mouse) {
+                            const span = Math.max(1, dashboard.rangeEnd - dashboard.rangeStart);
+                            const seconds = dashboard.rangeStart +
+                                (mouse.x - 50) / Math.max(1, timelineChart.width - 60) * span;
+                            let nearest = null;
+                            let distance = 12;
+                            for (const marker of dashboard.eventMarkers) {
+                                const candidate = Math.abs(marker.seconds - seconds);
+                                if (candidate < distance) {
+                                    nearest = marker;
+                                    distance = candidate;
+                                }
+                            }
+                            if (nearest)
+                                dashboard.eventRequested(nearest);
+                        }
+                    }
+                }
             }
             Design.Label {
                 Layout.fillWidth: true

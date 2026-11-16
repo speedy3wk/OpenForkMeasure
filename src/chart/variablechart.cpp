@@ -29,6 +29,7 @@
 #include "pianonotes.h"
 #include "nyquistplot.h"
 #include "levelplot.h"
+#include "timelineplot.h"
 #include "src/sourcelist.h"
 #include "source/group.h"
 #include "remote/items/groupitem.h"
@@ -102,6 +103,10 @@ void VariableChart::initType()
 
     case Level:
         newPlot = new LevelPlot(m_settings, this);
+        break;
+
+    case Timeline:
+        newPlot = new TimelinePlot(m_settings, this);
         break;
 
     case SPL:

@@ -77,7 +77,13 @@ void Leq::addSample(float value)
     const auto energy = m_secondEnergy.result();
     if (m_clockUtcMs && !m_timelinePartial) {
         const auto end = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
-        m_timeline.push_back({end - 1000, end, energy.sumSquaredFullScale / m_sampleRate, energy.valid});
+        soundlevel::EnergyInterval interval;
+        interval.utcStartMs = end - 1000;
+        interval.sampleCount = m_sampleRate;
+        interval.invalidSampleCount = energy.valid ? 0 : m_sampleRate;
+        interval.sumSquaredFullScale = energy.sumSquaredFullScale;
+        interval.peakFullScale = energy.peakFullScale;
+        m_timeline.push_back(interval);
         if (m_timeline.size() > 1800)
             m_timeline.pop_front();
     }
@@ -250,17 +256,18 @@ Leq::LiveValue Leq::liveWindow(unsigned int minutes) const
     bool continuous = true;
     qint64 expectedStart = windowStart;
     for (const auto &interval : m_timeline) {
-        if (interval.endUtcMs <= windowStart || interval.startUtcMs >= sampleUtcMs)
+        const auto intervalEnd = interval.utcStartMs + 1000;
+        if (intervalEnd <= windowStart || interval.utcStartMs >= sampleUtcMs)
             continue;
-        if (interval.startUtcMs != expectedStart)
+        if (interval.utcStartMs != expectedStart)
             continuous = false;
-        expectedStart = interval.endUtcMs;
-        if (!interval.valid) {
+        expectedStart = intervalEnd;
+        if (interval.invalidSampleCount != 0) {
             continuous = false;
             continue;
         }
-        const auto seconds = double(interval.endUtcMs - interval.startUtcMs) / 1000.0;
-        energySeconds += interval.meanSquare * seconds;
+        const auto seconds = double(intervalEnd - interval.utcStartMs) / 1000.0;
+        energySeconds += interval.sumSquaredFullScale / m_sampleRate * seconds;
         observedSeconds += seconds;
     }
     const auto partialSeconds = double(m_secondSamples) / m_sampleRate;
@@ -276,7 +283,7 @@ Leq::LiveValue Leq::liveWindow(unsigned int minutes) const
     // Covered means the window was observed from its very start, so the elapsed time
     // equals the observed time. A gap inside the window also breaks coverage.
     result.windowCovered = continuous && !m_timeline.empty() &&
-        windowStart >= m_timeline.front().startUtcMs;
+        windowStart >= m_timeline.front().utcStartMs;
     if (observedSeconds > 0)
         result.windowDb = 10.0 * std::log10(energySeconds / observedSeconds);
     const auto windowSeconds = double(minutes) * 60.0;

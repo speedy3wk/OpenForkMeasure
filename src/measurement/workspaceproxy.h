@@ -120,6 +120,7 @@ public:
 
     // Jobs and profiles.
     Q_INVOKABLE bool ensureDefaultJob();
+    Q_INVOKABLE QStringList availableChartTypes(const QString &profileId) const;
     Q_INVOKABLE bool createJob(const QString &name, const QString &profileId,
                                const QVariantList &assessmentRules = {}, const QString &rationale = {});
     Q_INVOKABLE bool renameJob(const QString &jobId, const QString &name);

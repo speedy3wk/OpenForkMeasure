@@ -40,6 +40,7 @@
 #include "crestfactorseriesnode.h"
 #include "nyquistseriesnode.h"
 #include "levelseriesnode.h"
+#include "timelineseriesnode.h"
 
 namespace Chart {
 
@@ -113,6 +114,11 @@ SeriesItem *NyquistPlot::createSeriesFromSource(const Shared::Source &source)
 SeriesItem *LevelPlot::createSeriesFromSource(const Shared::Source &source)
 {
     return itemNode<LevelSeriesNode>(this, source);
+}
+
+SeriesItem *TimelinePlot::createSeriesFromSource(const Shared::Source &source)
+{
+    return itemNode<TimelineSeriesNode>(this, source);
 }
 
 }

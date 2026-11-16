@@ -20,6 +20,9 @@
 
 #include <QDebug>
 
+#include <algorithm>
+#include <cmath>
+
 MeterTableModel::MeterTableModel(QObject *parent) : QAbstractTableModel(parent),
     m_sourceList(nullptr), m_settings(nullptr)
 {
@@ -38,7 +41,7 @@ void MeterTableModel::resize()
                 cell = std::make_shared<Chart::MeterPlot>(this);
                 if (sourceList()) {
                     cell->setSourceList(sourceList());
-                    cell->setSource(sourceList()->firstSource());
+                    cell->setSource(tileSourceId());
                 }
                 if (m_settings) {
                     cell->setSettings(m_settings->getSubGroup(QStringLiteral("/%1/%2").arg(r).arg(c)));
@@ -98,12 +101,109 @@ void MeterTableModel::setSourceList(SourceList *newSourceList)
     for (auto &row : m_data) {
         for (auto &cell : row) {
             if (cell) {
+                // MeterPlot restores a source remembered from settings here, so
+                // only a pinned source may override it.
                 cell->setSourceList(sourceList());
+                if (!m_sourceId.isNull())
+                    cell->setSource(m_sourceId);
             }
         }
     }
 
     emit sourceListChanged();
+}
+
+QUuid MeterTableModel::sourceId() const
+{
+    return m_sourceId;
+}
+
+void MeterTableModel::setSourceId(const QUuid &newSourceId)
+{
+    if (m_sourceId == newSourceId)
+        return;
+
+    m_sourceId = newSourceId;
+
+    for (auto &row : m_data) {
+        for (auto &cell : row) {
+            if (cell)
+                cell->setSource(tileSourceId());
+        }
+    }
+
+    emit sourceIdChanged();
+}
+
+QUuid MeterTableModel::tileSourceId() const
+{
+    if (!m_sourceId.isNull())
+        return m_sourceId;
+    return m_sourceList ? m_sourceList->firstSource() : QUuid{};
+}
+
+QVariantList MeterTableModel::rules() const
+{
+    return m_rules;
+}
+
+void MeterTableModel::setRules(const QVariantList &newRules)
+{
+    if (m_rules == newRules)
+        return;
+
+    m_rules = newRules;
+    applyRules();
+    emit rulesChanged();
+}
+
+void MeterTableModel::applyRules()
+{
+    // One tile per assessment rule, in the profile's order. A rule names its
+    // metric and limit; the tile type follows from the metric's basis, so the
+    // profile decides what is measured and the meter only renders it.
+    if (m_rules.isEmpty())
+        return;
+
+    const int count = int(m_rules.size());
+    const int columns = std::max(1, std::min(count, DefaultColumns));
+    const int rows = (count + columns - 1) / columns;
+    setColumns(columns);
+    setRows(rows);
+
+    for (int index = 0; index < count; ++index) {
+        const auto rule = m_rules.at(index).toMap();
+        const int row = index / columns;
+        const int column = index % columns;
+        if (row >= m_rows || column >= m_columns)
+            continue;
+        auto &cell = m_data[row][column];
+        if (!cell)
+            continue;
+
+        const auto metric = rule.value("metric").toString();
+        const auto correction = rule.value("correction").toString();
+        const auto limit = rule.value("limitDb");
+
+        // A clock window is what the profile assesses, so the tile shows the
+        // same window the rule is judged on rather than a rolling average.
+        if (metric.startsWith(QLatin1StringView("clock30m"))) {
+            cell->setType(QStringLiteral("Leq Raster"));
+            cell->setTime(QStringLiteral(" 30 min"));
+        } else if (metric == QLatin1StringView("shortLeqADb")) {
+            cell->setType(QStringLiteral("Leq Raster"));
+            cell->setTime(QStringLiteral("  5 min"));
+        } else if (metric.contains(QLatin1StringView("Peak"), Qt::CaseInsensitive)) {
+            cell->setType(QStringLiteral("Peak"));
+        } else {
+            cell->setType(QStringLiteral("Leq"));
+        }
+
+        if (!correction.isEmpty())
+            cell->setCurve(correction);
+        if (limit.isValid() && std::isfinite(limit.toDouble()))
+            cell->setThreshold(float(limit.toDouble()));
+    }
 }
 
 int MeterTableModel::rowCount(const QModelIndex &parent) const

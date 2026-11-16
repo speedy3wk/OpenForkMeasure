@@ -40,7 +40,7 @@ class SourceList : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("SourceList should not be created in QML")
+    Q_PROPERTY(bool appendMeasurement READ appendMeasurement WRITE setAppendMeasurement NOTIFY appendMeasurementChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(QUrl currentFile READ currentFile)
     Q_PROPERTY(QUuid first READ firstSource)
@@ -56,6 +56,8 @@ class SourceList : public QObject
 
 public:
     explicit SourceList(QObject *parent = nullptr, bool appendMeasurement = true);
+    bool appendMeasurement() const noexcept;
+    void setAppendMeasurement(bool append);
     SourceList *clone(QObject *parent, QUuid filter = {}, bool unrollGroups = false) const;
 
     int count() const noexcept;
@@ -178,6 +180,7 @@ signals:
     void loaded(QUrl fileName);
 
     void countChanged();
+    void appendMeasurementChanged();
     void traceMetadataChanged(QUuid id);
     void traceErrorChanged();
 
@@ -210,6 +213,7 @@ private:
     };
     int m_colorIndex;
     int m_selected;
+    bool m_appendMeasurement = true;
     mutable std::mutex m_mutex;
     mutable std::mutex m_traceMutex;
     QHash<QUuid, unsigned> m_traceFlags;

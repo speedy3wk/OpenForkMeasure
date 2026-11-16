@@ -115,6 +115,7 @@ public:
     float sampleLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
+    const std::deque<soundlevel::EnergyInterval> &sampleTimeline() const override;
     Q_INVOKABLE QVariantMap liveMeasurement() const;
     QVariantMap locationCorrection() const;
     void setLocationCorrection(const QVariantMap &location);

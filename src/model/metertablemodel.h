@@ -32,6 +32,13 @@ class MeterTableModel : public QAbstractTableModel
     Q_PROPERTY(int columns READ columns WRITE setColumns NOTIFY columnsChanged)
     Q_PROPERTY(int rows READ rows WRITE setRows NOTIFY rowsChanged)
     Q_PROPERTY(SourceList *sourceList READ sourceList WRITE setSourceList NOTIFY sourceListChanged)
+    // Pins every tile to one source. The analysis leaves it empty and the tiles
+    // follow the list's first source; a measurement view sets the observed one.
+    Q_PROPERTY(QUuid sourceId READ sourceId WRITE setSourceId NOTIFY sourceIdChanged)
+    // Configures the tiles from the profile's assessment rules: each rule becomes
+    // one tile with its metric, weighting and limit. Empty leaves the tiles as
+    // the user arranged them.
+    Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged)
     Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
 
 public:
@@ -58,6 +65,12 @@ public:
     SourceList *sourceList() const;
     void setSourceList(SourceList *newSourceList);
 
+    QUuid sourceId() const;
+    void setSourceId(const QUuid &newSourceId);
+
+    QVariantList rules() const;
+    void setRules(const QVariantList &newRules);
+
     Settings *settings() const;
     void setSettings(Settings *newSettings);
 
@@ -67,16 +80,24 @@ signals:
 
     void sourceListChanged();
 
+    void sourceIdChanged();
+
+    void rulesChanged();
+
     void settingsChanged();
 
 private:
     void resize();
+    void applyRules();
+    QUuid tileSourceId() const;
 
     int m_columns = DefaultColumns;
     int m_rows = DefaultRows;
 
     QVector<QVector<std::shared_ptr<Chart::MeterPlot>>> m_data;
     SourceList *m_sourceList;
+    QUuid       m_sourceId;
+    QVariantList m_rules;
     Settings   *m_settings;
 };
 

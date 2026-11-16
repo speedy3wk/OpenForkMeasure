@@ -14,10 +14,11 @@ add_subdirectory(Measurement)
 add_subdirectory(source)
 add_subdirectory(Plot)
 add_subdirectory(SPL)
+add_subdirectory(Charts)
 
 openforkmeasure_add_qml_module(OpenForkMeasureApp OpenForkMeasure.App
     DEPENDS OpenForkMeasureDesign OpenForkMeasureElements OpenForkMeasureMenu OpenForkMeasureMeasurement
-        OpenForkMeasureSource OpenForkMeasurePlot OpenForkMeasureSpl)
+        OpenForkMeasureSource OpenForkMeasurePlot OpenForkMeasureSpl OpenForkMeasureCharts)
 
 # Linking a static plugin target also links its generated Q_IMPORT_PLUGIN initializer.
 add_library(OpenForkMeasureQmlPlugins INTERFACE)
@@ -30,6 +31,7 @@ target_link_libraries(OpenForkMeasureQmlPlugins INTERFACE
     OpenForkMeasureSourceplugin
     OpenForkMeasurePlotplugin
     OpenForkMeasureSplplugin
+    OpenForkMeasureChartsplugin
     OpenForkMeasureAppplugin
     OpenForkMeasureCore
 )

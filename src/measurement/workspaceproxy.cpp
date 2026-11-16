@@ -254,6 +254,17 @@ QVariantList WorkspaceProxy::profiles() const
     return m_workspace ? m_workspace->profiles() : QVariantList();
 }
 
+QStringList WorkspaceProxy::availableChartTypes(const QString &profileId) const
+{
+    if (m_remoteHost) {
+        QStringList types;
+        for (const auto &entry : listFrom(m_remoteHost->workspaceSnapshot(), "availableChartTypes"))
+            types.append(entry.toString());
+        return types;
+    }
+    return m_workspace ? m_workspace->availableChartTypes(profileId) : QStringList();
+}
+
 QVariantList WorkspaceProxy::metricCatalog() const
 {
     if (m_remoteHost)
