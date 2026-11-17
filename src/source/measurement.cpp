@@ -120,22 +120,9 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
             std::lock_guard<std::mutex> guard(m_dataMutex);
             m_levelMeters.setResponse(response);
         }
-        invalidateSourceCapture();
         emit levelChanged();
         emit referenceLevelChanged();
     }, Qt::DirectConnection);
-    const auto sourceChanged = [this]() {
-        invalidateSourceCapture();
-    };
-    connect(this, &Measurement::gainChanged, this, sourceChanged, Qt::DirectConnection);
-    connect(this, &Measurement::offsetChanged, this, sourceChanged, Qt::DirectConnection);
-    connect(this, &Measurement::dataChanelChanged, this, sourceChanged, Qt::DirectConnection);
-    connect(this, &Measurement::referenceChanelChanged, this, sourceChanged, Qt::DirectConnection);
-    connect(this, &Measurement::polarityChanged, this, sourceChanged, Qt::DirectConnection);
-    connect(this, &Measurement::inputFilterChanged, this, sourceChanged, Qt::DirectConnection);
-    connect(this, &Measurement::calibrationChanged, this, sourceChanged, Qt::DirectConnection);
-    connect(this, &Measurement::calibrationLoadedChanged, this, sourceChanged, Qt::DirectConnection);
-    connect(this, &Measurement::sampleRateChanged, this, sourceChanged, Qt::DirectConnection);
     const auto resetWeightedLevels = [this]() {
         if (levelResponse() == Meter::Exponential) {
             std::lock_guard<std::mutex> guard(m_dataMutex);
@@ -213,7 +200,6 @@ QJsonObject Measurement::toJSON() const noexcept
 }
 void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
 {
-    invalidateSourceCapture();
     Abstract::Source::fromJSON(data, list);
 
     auto castUInt = [](const QJsonValue & value, unsigned int defaultValue = 0) {
@@ -610,7 +596,6 @@ void Measurement::onSampleRateChanged()
     unsigned int rate;
     {
         std::lock_guard<std::mutex> guard(m_dataMutex);
-        invalidateSourceCapture();
         changed = updateAudioFormatLocked();
         rate = sampleRate();
     }
@@ -1149,7 +1134,6 @@ void Measurement::updateAudio()
         std::lock_guard<std::mutex> guard(m_dataMutex);
         oldStream = m_audioStream;
         m_audioStream = nullptr;
-        invalidateSourceCapture();
     }
 
     if (oldStream) {
@@ -1160,8 +1144,8 @@ void Measurement::updateAudio()
     checkChannels();
     if (active()) {
         audio::Format format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
-        m_input.setPacketCallback([this](const char *buffer, qint64 size, const audio::InputTiming &timing) {
-            captureSourceData(buffer, size, timing);
+        m_input.setPacketCallback([this](const char *, qint64 size, const audio::InputTiming &timing) {
+            handleInputTiming(size, timing);
         });
         m_input.setCallback([this](const char *buffer, qint64 size) {
             writeData(buffer, size);
@@ -1171,9 +1155,6 @@ void Measurement::updateAudio()
             setError();
             return;
         }
-        connect(audioStream, &audio::Stream::sampleRateChanged, this, [this]() {
-            invalidateSourceCapture();
-        }, Qt::DirectConnection);
         connect(audioStream, &audio::Stream::sampleRateChanged, this, &Measurement::onSampleRateChanged);
         attachAudioStream(*audioStream);
         emit audioFormatChanged();
@@ -1189,7 +1170,6 @@ void Measurement::attachAudioStream(audio::Stream &stream)
             std::lock_guard<std::mutex> guard(m_dataMutex);
             if (m_audioStream == audioStream) {
                 m_audioStream = nullptr;
-                invalidateSourceCapture();
                 lost = true;
             }
         }
@@ -1208,37 +1188,7 @@ void Measurement::attachAudioStream(audio::Stream &stream)
         emit sampleRateChanged(rate);
 }
 
-std::shared_ptr<soundlevel::SourceCapture> Measurement::beginSourceCapture(
-    std::size_t maximumFramesPerBlock, std::size_t capacity)
-{
-    if (QThread::currentThread() != thread()) {
-        qWarning() << "Source capture must be attached from the Measurement object's thread.";
-        return {};
-    }
-    std::lock_guard<std::mutex> guard(m_dataMutex);
-    std::lock_guard<std::mutex> captureGuard(m_sourceCaptureMutex);
-    if (!active() || !m_audioStream || !m_audioStream->active() ||
-        dataChanel() >= m_audioStream->format().channelCount) {
-        qWarning() << "Cannot attach source capture: an active physical input channel is required.";
-        return {};
-    }
-    return m_sourceCaptures.begin(
-        uuid(), toJSON(), m_audioStream->format(), dataChanel(), maximumFramesPerBlock, capacity);
-}
-
-void Measurement::endSourceCapture()
-{
-    std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
-    m_sourceCaptures.finishAll(soundlevel::SourceCapture::State::Stopped);
-}
-
-bool Measurement::endSourceCapture(const std::shared_ptr<soundlevel::SourceCapture> &capture)
-{
-    std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
-    return m_sourceCaptures.end(capture);
-}
-
-void Measurement::captureSourceData(const char *data, qint64 len, const audio::InputTiming &timing)
+void Measurement::handleInputTiming(qint64 len, const audio::InputTiming &timing)
 {
     const bool discontinuity = timing.flags & (audio::InputTiming::DeviceDiscontinuity |
         audio::InputTiming::TimestampError | audio::InputTiming::InputRejectedBefore);
@@ -1265,14 +1215,6 @@ void Measurement::captureSourceData(const char *data, qint64 len, const audio::I
             }
         }
     }
-    std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
-    m_sourceCaptures.accept(data, len, timing);
-}
-
-void Measurement::invalidateSourceCapture()
-{
-    std::lock_guard<std::mutex> guard(m_sourceCaptureMutex);
-    m_sourceCaptures.finishAll(soundlevel::SourceCapture::State::SourceChanged);
 }
 
 void Measurement::checkChannels()

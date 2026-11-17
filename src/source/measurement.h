@@ -24,6 +24,7 @@
 #include <QElapsedTimer>
 #include <QThread>
 #include <functional>
+#include <mutex>
 
 #include "meta/metameasurement.h"
 #include "audio/deviceinfo.h"
@@ -43,7 +44,6 @@
 #include "math/filter.h"
 #include "common/settings.h"
 #include "container/circular.h"
-#include "audio/capture/sourcecapture.h"
 
 class Measurement : public Abstract::Source, public Meta::Measurement
 {
@@ -148,10 +148,6 @@ public:
 
     Q_INVOKABLE void applyAutoGain(const float reference) override;
     Q_INVOKABLE void destroy() override final;
-    std::shared_ptr<soundlevel::SourceCapture> beginSourceCapture(
-        std::size_t maximumFramesPerBlock = 8192, std::size_t capacity = 64);
-    void endSourceCapture();
-    bool endSourceCapture(const std::shared_ptr<soundlevel::SourceCapture> &capture);
 
 public slots:
     void transform();
@@ -190,10 +186,7 @@ private:
 
     audio::DeviceInfo::Id m_deviceId;
     audio::Stream *m_audioStream;
-    soundlevel::SourceCaptureGroup m_sourceCaptures;
-    std::mutex m_sourceCaptureMutex;
-    void captureSourceData(const char *data, qint64 len, const audio::InputTiming &timing);
-    void invalidateSourceCapture();
+    void handleInputTiming(qint64 len, const audio::InputTiming &timing);
 
     Settings *m_settings;
     Mode m_currentMode;

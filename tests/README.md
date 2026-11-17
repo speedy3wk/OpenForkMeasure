@@ -62,6 +62,9 @@ Native snapshots also cover a reset followed by different energy at identical
 sample positions and clearing the timeline when switching to rolling meters.
 Timeline source, Remote and independent-window tests consume the same retained
 immutable snapshots as rendering; there is no separate copying Source API.
+Live input timing and sample-based levels survive analysis-average resets and
+FFT mode changes. Recording tests attach the shared capture components directly
+to input-registry subscriptions, not to a separate desktop Measurement tap.
 
 Delay-control tests check that the finder button and shortcut apply positive
 and negative delays to the existing processing pipeline, reset returns it to

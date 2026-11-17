@@ -425,13 +425,11 @@ not a second standalone measurement application. The point dialog already
 selects an existing Measurement UUID and snapshots its configuration. That
 reference alone does **not** connect samples or create a recorder.
 
-The integration path is the existing `audio::Client::openInput` ->
-`InputDevice` -> `Measurement::writeData` flow. A C++ source-capture attachment
-now taps that existing input callback, as described below. Analysis and logging must share
-one native input owner, including after moving ownership to the companion.
-Do not enable an independent companion input while the desktop still owns
-that same capture. Native timestamps, bounded handoff, format/chain changes
-and lifetime guarantees must be wired into that common path first.
+Analysis retains the existing `audio::Client::openInput` -> `InputDevice` ->
+`Measurement::writeData` flow. Session recording subscribes directly to the
+same worker-owned native input registry and uses the shared capture/consumer
+components. It does not depend on desktop observer delivery or attach a
+second recording queue to the desktop Measurement.
 
 Reuse existing source selection, channel routing, gain/level adjustment,
 weighting and calibration-file facilities where their semantics fit.
@@ -508,8 +506,8 @@ remapping. Actual backend rate, channel count and buffering depth are preserved.
 
 Rate-change notifications reach every logical stream. Delivery is paused across
 a native-thread rate change until subscribers have received the new format, so
-no packet is intentionally delivered under their old rate. Existing source
-attachments terminate on that notification, rather than claiming continuity
+no packet is intentionally delivered under their old rate. Active recordings
+terminate on that notification, rather than claiming continuity
 across reconfiguration. Native input disappearance closes all subscribers and
 is logged. Different device IDs remain independent; aliases referring to the
 same hardware through different driver/plugin IDs are not detected.
@@ -531,7 +529,7 @@ CoreAudio, WASAPI and ALSA, `Client::openInput` now opens an authenticated local
 worker subscription instead of a native desktop input. The worker uses the same
 existing `Client::openInput` / plugin / `InputStreamRegistry` path; no second
 backend or FFT/level implementation is introduced. Existing `InputDevice`,
-Measurement channel routing, raw source attachments and analysis receive the
+Measurement channel routing and analysis receive the
 original Float32 bytes, native timing/flags, actual rate and buffer depth.
 Output/generator streams remain in their established desktop path.
 
@@ -561,8 +559,8 @@ of other subscribers. Callback queue loss preserves frame gaps and
 a five-second delivery timeout terminate the affected desktop input explicitly.
 Unexpected stream destruction now also sets the existing Measurement error state,
 instead of leaving an active source with no stream. Native rate changes are sent
-after queued old-rate packets and before resumed new-rate packets; source
-attachments still terminate on reconfiguration. A reconnect starts a new stream,
+after queued old-rate packets and before resumed new-rate packets; recordings
+terminate on reconfiguration. A reconnect starts a new stream,
 never a claim of uninterrupted recording.
 
 Opening input automatically attaches to the existing worker or launches this
@@ -702,71 +700,6 @@ rate/device loss isolated from another session, the four-session/eight-point
 limits and manifest write failure. QML tests run prepare/start/stop through the
 actual dialog and inspect the resulting archives in both themes and narrow/
 large-font layouts. They are not physical driver or long-duration acceptance.
-
-### Existing Measurement source attachment
-
-`Measurement::beginSourceCapture()` attaches a bounded raw Float32 queue to an
-already active physical input channel of that same Measurement. It does not call
-`openInput`, reopen a device or start the companion. Inactive inputs and
-synthetic generator-loopback channels are rejected.
-The handle snapshots the source UUID, existing source configuration, native
-format and selected channel. Queue configuration is validated before use.
-
-The existing `InputDevice` callback copies the unchanged multichannel bytes
-before invoking the original analysis path. The source's gain, reference offset,
-polarity, filters and frequency calibration are not applied to these raw copies.
-The source snapshot records their settings; a calibrated consumer must
-explicitly define which transformations apply and must not apply them twice.
-Stopping the capture leaves analysis/input running. Existing FFT reset behavior
-remains separate: skipping analysis during an average reset does not skip the
-raw capture attachment.
-
-The source owns the producer lifetime; a consumer may retain its shared handle
-and drain already queued originals after stop. Gain, offset, channel, polarity,
-input-filter or calibration changes terminate the attachment as `SourceChanged`,
-as do input replacement, format notification, input errors, deactivation and
-source destruction. A new attachment requires a new snapshot; ended handles
-cannot silently restart. Queue overflow remains explicit through sample indices,
-rejection flags and loss counters. Malformed/partial-frame input terminates
-capture rather than pretending it contains complete frames.
-
-One Measurement may now have multiple independent capture attachments through
-`SourceCaptureGroup`. Its **single existing packet observer** distributes the
-same unchanged multichannel bytes and timing to each bounded SPSC queue.
-Each attachment has its own sample origin, capacity, loss counters and one
-archive-consumer claim; a slow or misconfigured subscriber cannot consume another
-job's samples or make its loss disappear. A later subscriber starts at its first
-delivered packet, not at another subscriber's frame zero.
-`endSourceCapture(handle)` stops only the matching attachment, without stopping
-analysis or other subscriptions. A foreign/null handle fails explicitly.
-The no-argument method stops all current attachments. Source/configuration
-changes invalidate all current attachments and retain queued data for final drain.
-Abandoned handles are weakly registered and do not leave orphan queues alive.
-The source capture mutex serializes registration, stop and packet distribution;
-each consumer still runs separately. Registration can allocate; distribution does
-not grow the attachment list. This is not a realtime or bounded-fan-out guarantee:
-each additional subscriber requires its own queue memory and callback copy.
-The eight-subscriber synthetic test is not the planned eight-point/30-day
-hardware acceptance test.
-
-Byte-only QIODevice writes still have no native timestamp flags. CoreAudio now
-delivers optional native timing through the same endpoint (see below); the
-archive continues to flag clock uncertainty when UTC is missing.
-The source path still uses synchronization; this is not a
-lock-free/native-callback realtime certification. The attachment is currently a
-C++ integration API. The new session recorder instead attaches these same capture
-and consumer components directly to the shared worker-owned native registry, so
-durable recording does not depend on desktop observer/UI delivery.
-
-Tests pass the existing `InputDevice` byte callback through the attachment and
-channel/archive consumer, checking unchanged analysis bytes, channel energy,
-gain non-application, unaligned buffers, overflow accounting, immutable source
-identity, closure/drain behavior and concurrent production/consumption. These
-tests use synthetic bytes, not a physical Measurement/driver fixture.
-The native Metal app was also launched with the existing Measurement source:
-Numeric A/C/Leq displays continued updating and the sound-level workspace stayed
-disconnected. Normal application shutdown completed. This smoke check does not
-exercise a running source-capture attachment or certify native capture lifetime.
 
 ### Captured field-check observation foundation
 
@@ -946,7 +879,7 @@ source settings and never closes the analysis input. The caller must provide
 an open, empty archive with the same sample rate and an explicitly determined
 Pa/full-scale factor; source gain is not silently interpreted as acoustic
 calibration. A fresh zero-based source cannot append to an old archive and
-pretend continuity. The source attachment permits one archive-consumer claim.
+pretend continuity. Each `SourceCapture` permits one archive-consumer claim.
 Do not also call `tryPop` from another consumer.
 
 Construction commits the immutable source configuration before any queued
@@ -962,7 +895,7 @@ without claiming the source ended. When the source publishes a terminal state,
 drain verifies the queue is empty, explicitly flushes the final buffer and
 commits the source closure before reporting `finished`. Publication is acquired before the empty-queue
 check, so concurrent final input cannot be skipped. Source producer calls and
-closure must still be serialized by the existing attachment mutex.
+closure must still be serialized by the producer's input mutex.
 
 `inputComplete` is a narrow technical result: deliberate source stop, at least
 one sample, all observed frames committed, no dropped/rejected input or

@@ -6,13 +6,13 @@
 #include <QJsonDocument>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstring>
 #include <memory>
 #include <limits>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 #include "inputdevice.h"
 #include "common/wavfile.h"
@@ -476,7 +476,6 @@ private slots:
     {
         QTemporaryDir directory;
         InputDevice firstInput(nullptr), secondInput(nullptr);
-        SourceCaptureGroup firstGroup, secondGroup;
         InputDevice *nativeInput = nullptr;
         int opens = 0, closes = 0;
         audio::InputStreamRegistry registry;
@@ -500,13 +499,15 @@ private slots:
         const auto firstId = QUuid::createUuid(), secondId = QUuid::createUuid();
         const QJsonObject firstSnapshot{{"gain", 12}, {"dataChanel", 0}, {"deviceId", "same-device"}};
         const QJsonObject secondSnapshot{{"gain", -6}, {"dataChanel", 1}, {"deviceId", "same-device"}};
-        auto firstCapture = firstGroup.begin(firstId, firstSnapshot, firstStream->format(), 0, 2, 4);
-        auto secondCapture = secondGroup.begin(secondId, secondSnapshot, secondStream->format(), 1, 2, 4);
+        auto firstCapture = std::make_shared<SourceCapture>(
+            firstId, firstSnapshot, firstStream->format(), 0, 2, 4);
+        auto secondCapture = std::make_shared<SourceCapture>(
+            secondId, secondSnapshot, secondStream->format(), 1, 2, 4);
         firstInput.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &timing) {
-            firstGroup.accept(bytes, count, timing);
+            firstCapture->accept(bytes, count, timing);
         });
         secondInput.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &timing) {
-            secondGroup.accept(bytes, count, timing);
+            secondCapture->accept(bytes, count, timing);
         });
         QByteArray firstAnalysis, secondAnalysis;
         firstInput.setCallback([&](const char *bytes, qint64 count) { firstAnalysis.append(bytes, count); });
@@ -521,13 +522,13 @@ private slots:
         const QByteArray bytes(reinterpret_cast<const char *>(samples), sizeof(samples));
         auto timing = audio::wasapiInputTiming(100, 1000000, false, false);
         QCOMPARE(nativeInput->writePacket(bytes.constData(), bytes.size(), timing), qint64(bytes.size()));
-        QVERIFY(firstGroup.end(firstCapture));
+        firstCapture->finish(SourceCapture::State::Stopped);
         firstStream->close();
         QVERIFY(firstConsumer.drain());
         QVERIFY(firstConsumer.status().inputComplete);
         timing.devicePosition += 2;
         QCOMPARE(nativeInput->writePacket(bytes.constData(), bytes.size(), timing), qint64(bytes.size()));
-        QVERIFY(secondGroup.end(secondCapture));
+        secondCapture->finish(SourceCapture::State::Stopped);
         QVERIFY(secondConsumer.drain());
         QVERIFY(secondConsumer.status().inputComplete);
         QCOMPARE(firstAnalysis, bytes);
@@ -550,233 +551,6 @@ private slots:
         secondStream->close();
         QTRY_COMPARE(closes, 1);
         QCOMPARE(opens, 1);
-    }
-
-    void parallelSourceAttachmentsKeepAnalysisAndArchiveJobsIndependent()
-    {
-        QTemporaryDir directory;
-        const auto sourceId = QUuid::createUuid();
-        SourceCaptureGroup group;
-        auto first = group.begin(sourceId, snapshot(), inputFormat(), 1, 2, 4);
-        auto second = group.begin(sourceId, snapshot(), inputFormat(), 1, 2, 4);
-        QVERIFY(first != second);
-        TimeSeriesArchive firstArchive(directory.filePath("first"), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
-        TimeSeriesArchive secondArchive(directory.filePath("second"), {QUuid::createUuid(), QUuid::createUuid(), 48000, 4.0});
-        QVERIFY(firstArchive.open());
-        QVERIFY(secondArchive.open());
-        SourceArchiveConsumer firstConsumer(first, firstArchive, 2, FieldCheckConfiguration{});
-        SourceArchiveConsumer secondConsumer(second, secondArchive);
-        InputDevice input(nullptr);
-        QByteArray analysis;
-        input.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &timing) {
-            group.accept(bytes, count, timing);
-        });
-        input.setCallback([&](const char *bytes, qint64 count) { analysis.append(bytes, count); });
-        QVERIFY(input.open(QIODevice::WriteOnly | QIODevice::Unbuffered));
-        const float samples[] = {0, 0.25f, 0, -0.5f};
-        auto timing = audio::wasapiInputTiming(100, 1000000, false, false);
-        QCOMPARE(input.writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), timing), qint64(sizeof(samples)));
-        QVERIFY(group.end(first));
-        QVERIFY(group.end(first));
-        timing.devicePosition += 2;
-        QCOMPARE(input.writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), timing), qint64(sizeof(samples)));
-        QVERIFY(firstConsumer.drain());
-        QVERIFY(firstConsumer.status().finished);
-        QVERIFY(firstConsumer.status().inputComplete);
-        QCOMPARE(second->state(), SourceCapture::State::Running);
-        group.finishAll(SourceCapture::State::Stopped);
-        QVERIFY(secondConsumer.drain());
-        QVERIFY(secondConsumer.status().inputComplete);
-        QCOMPARE(analysis, QByteArray(reinterpret_cast<const char *>(samples), sizeof(samples)).repeated(2));
-        QCOMPARE(firstArchive.closure()->observedFrames, quint64(2));
-        QCOMPARE(secondArchive.closure()->observedFrames, quint64(4));
-        QCOMPARE(firstConsumer.status().committedLevels.levels.energy.sumSquaredFullScale, 0.3125);
-        QCOMPARE(secondConsumer.status().committedLevels.levels.energy.sumSquaredFullScale, 0.625);
-        QCOMPARE(firstArchive.sourceStart()->sourceId, sourceId);
-        QCOMPARE(secondArchive.sourceStart()->sourceId, sourceId);
-        QVERIFY(firstArchive.format().sessionId != secondArchive.format().sessionId);
-        QVERIFY(firstArchive.fieldCheck());
-        QVERIFY(!secondArchive.fieldCheck());
-        QVERIFY(firstConsumer.status().fieldCheck->persisted);
-    }
-
-    void aSlowParallelConsumerCannotHideItsLossInAnotherJob()
-    {
-        SourceCaptureGroup group;
-        const auto id = QUuid::createUuid();
-        auto slow = group.begin(id, snapshot(), inputFormat(), 1, 1, 2);
-        auto fast = group.begin(id, snapshot(), inputFormat(), 1, 1, 2);
-        const float samples[] = {0, 0.25f};
-        SampleBlock block;
-        for (quint64 frame = 0; frame < 5; ++frame) {
-            group.accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-            QVERIFY(fast->tryPop(block));
-            QCOMPARE(block.firstFrame, frame);
-            QCOMPARE(block.interleaved[1], 0.25f);
-        }
-        QCOMPARE(slow->statistics().droppedFrames, quint64(3));
-        QCOMPARE(fast->statistics().droppedFrames, quint64(0));
-        QVERIFY(slow->tryPop(block));
-        QVERIFY(slow->tryPop(block));
-        QVERIFY(!slow->tryPop(block));
-        group.accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        QVERIFY(slow->tryPop(block));
-        QCOMPARE(block.firstFrame, quint64(5));
-        QVERIFY(block.timing.flags & SampleTiming::InputRejectedBefore);
-        QVERIFY(fast->tryPop(block));
-        QVERIFY(!(block.timing.flags & SampleTiming::InputRejectedBefore));
-        group.finishAll(SourceCapture::State::Stopped);
-    }
-
-    void sourceChangeEndsEveryAttachmentWithoutDiscardingQueuedOriginals()
-    {
-        SourceCaptureGroup group;
-        const auto id = QUuid::createUuid();
-        auto first = group.begin(id, snapshot(), inputFormat(), 1, 1, 2);
-        auto second = group.begin(id, snapshot(), inputFormat(), 1, 1, 2);
-        const float samples[] = {0, 0.25f};
-        group.accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        group.finishAll(SourceCapture::State::SourceChanged);
-        for (const auto &capture : {first, second}) {
-            QCOMPARE(capture->state(), SourceCapture::State::SourceChanged);
-            SampleBlock block;
-            QVERIFY(capture->tryPop(block));
-            QCOMPARE(block.interleaved[1], 0.25f);
-        }
-        auto changed = snapshot();
-        changed.insert("gain", 24);
-        auto third = group.begin(id, changed, inputFormat(), 1, 1, 2);
-        group.accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        QCOMPARE(first->statistics().nextFrame, quint64(1));
-        QCOMPARE(second->statistics().nextFrame, quint64(1));
-        QCOMPARE(third->statistics().nextFrame, quint64(1));
-        QCOMPARE(third->sourceSnapshot(), changed);
-        QCOMPARE(first->sourceSnapshot(), snapshot());
-        group.finishAll(SourceCapture::State::Stopped);
-        QCOMPARE(first->state(), SourceCapture::State::SourceChanged);
-        QCOMPARE(third->state(), SourceCapture::State::Stopped);
-    }
-
-    void captureGroupsDoNotOwnAbandonedHandlesOrStopForeignSources()
-    {
-        SourceCaptureGroup firstGroup, secondGroup;
-        auto first = firstGroup.begin(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        auto second = secondGroup.begin(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        QVERIFY(!firstGroup.end(second));
-        QVERIFY(!firstGroup.end({}));
-        QCOMPARE(second->state(), SourceCapture::State::Running);
-        std::weak_ptr<SourceCapture> abandoned = first;
-        first.reset();
-        QVERIFY(abandoned.expired());
-        const float samples[] = {0, 0.25f};
-        firstGroup.accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        auto replacement = firstGroup.begin(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        QVERIFY(firstGroup.end(replacement));
-        QCOMPARE(replacement->state(), SourceCapture::State::Stopped);
-        secondGroup.finishAll(SourceCapture::State::Stopped);
-    }
-
-    void groupDestructionEndsRetainedHandlesExplicitly()
-    {
-        std::shared_ptr<SourceCapture> capture;
-        {
-            SourceCaptureGroup group;
-            capture = group.begin(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        }
-        QCOMPARE(capture->state(), SourceCapture::State::SourceChanged);
-    }
-
-    void lateAttachmentGetsItsOwnSampleOriginAndCannotRestartEndedHandles()
-    {
-        SourceCaptureGroup group;
-        const auto id = QUuid::createUuid();
-        auto first = group.begin(id, snapshot(), inputFormat(), 1, 1, 2);
-        const float samples[] = {0, 0.25f};
-        auto timing = audio::wasapiInputTiming(100, 1000000, false, false);
-        group.accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
-        auto late = group.begin(id, snapshot(), inputFormat(), 1, 1, 2);
-        timing.devicePosition = 101;
-        group.accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
-        SampleBlock block;
-        QVERIFY(first->tryPop(block));
-        QCOMPARE(block.firstFrame, quint64(0));
-        QCOMPARE(block.timing.devicePosition, quint64(100));
-        QVERIFY(first->tryPop(block));
-        QCOMPARE(block.firstFrame, quint64(1));
-        QCOMPARE(block.timing.devicePosition, quint64(101));
-        QVERIFY(late->tryPop(block));
-        QCOMPARE(block.firstFrame, quint64(0));
-        QCOMPARE(block.timing.devicePosition, quint64(101));
-        QVERIFY(group.end(first));
-        timing.devicePosition = 102;
-        group.accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
-        QCOMPARE(first->statistics().nextFrame, quint64(2));
-        QCOMPARE(late->statistics().nextFrame, quint64(2));
-        group.finishAll(SourceCapture::State::Stopped);
-    }
-
-    void invalidQueueConfigurationDoesNotTerminateOtherAttachments()
-    {
-        SourceCaptureGroup group;
-        const auto id = QUuid::createUuid();
-        auto small = group.begin(id, snapshot(), inputFormat(), 1, 1, 2);
-        auto large = group.begin(id, snapshot(), inputFormat(), 1, 2, 2);
-        const float samples[] = {0, 0.25f, 0, -0.5f};
-        group.accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        QCOMPARE(small->state(), SourceCapture::State::InvalidInput);
-        QCOMPARE(large->state(), SourceCapture::State::Running);
-        QCOMPARE(small->statistics().droppedFrames, quint64(2));
-        QCOMPARE(large->statistics().droppedFrames, quint64(0));
-        SampleBlock block;
-        QVERIFY(large->tryPop(block));
-        QCOMPARE(block.frameCount, std::size_t(2));
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, group.begin(id, snapshot(), inputFormat(), 1, 0, 2));
-        QCOMPARE(large->state(), SourceCapture::State::Running);
-        group.finishAll(SourceCapture::State::Stopped);
-    }
-
-    void eightConsumersReceiveTheSameUnchangedSourcePacketsConcurrently()
-    {
-        SourceCaptureGroup group;
-        std::vector<std::shared_ptr<SourceCapture>> captures;
-        const auto id = QUuid::createUuid();
-        for (int i = 0; i < 8; ++i)
-            captures.push_back(group.begin(id, snapshot(), inputFormat(), 1, 1, 1024));
-        std::array<std::size_t, 8> counts{};
-        std::atomic<bool> valid{true};
-        std::vector<std::thread> consumers;
-        for (std::size_t index = 0; index < captures.size(); ++index) {
-            consumers.emplace_back([&, index]() {
-                SampleBlock block;
-                while (true) {
-                    const auto state = captures[index]->state();
-                    if (captures[index]->tryPop(block)) {
-                        if (block.firstFrame != counts[index] || block.frameCount != 1 ||
-                            block.timing.devicePosition != 100 + counts[index] ||
-                            block.interleaved != std::vector<float>({0, 0.25f}))
-                            valid.store(false);
-                        ++counts[index];
-                    } else if (state != SourceCapture::State::Running) {
-                        break;
-                    } else {
-                        std::this_thread::yield();
-                    }
-                }
-            });
-        }
-        const float samples[] = {0, 0.25f};
-        for (quint64 frame = 0; frame < 1000; ++frame) {
-            const auto timing = audio::wasapiInputTiming(100 + frame, 1000000 + frame * 209, false, false);
-            group.accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
-        }
-        group.finishAll(SourceCapture::State::Stopped);
-        for (auto &consumer : consumers)
-            consumer.join();
-        QVERIFY(valid.load());
-        for (std::size_t index = 0; index < captures.size(); ++index) {
-            QCOMPARE(counts[index], std::size_t(1000));
-            QCOMPARE(captures[index]->statistics().droppedFrames, quint64(0));
-        }
     }
 
     void fieldCheckUsesTheSameSelectedRawChannelAndSession()

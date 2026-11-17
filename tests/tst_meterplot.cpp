@@ -2054,7 +2054,7 @@ private slots:
         }
     }
 
-    void analysisResetAndFftModeKeepLiveAndCapturedSamples()
+    void analysisResetAndFftModeKeepLiveSamplesAndTiming()
     {
         audio::Format format;
         format.sampleRate = 8000;
@@ -2082,8 +2082,6 @@ private slots:
         source.onSampleRateChanged();
         QCOMPARE(rateNotifications, 3);
         source.setLevelResponse(Meter::Exponential);
-        const auto capture = source.beginSourceCapture(80, 512);
-        QVERIFY(capture);
 
         const std::vector<float> samples(160, 0.1f);
         const auto utc = QDateTime::currentMSecsSinceEpoch();
@@ -2096,7 +2094,7 @@ private slots:
             timing.utcStartMs = utc + qint64(index) * 10;
             const auto bytes = reinterpret_cast<const char *>(samples.data());
             const auto size = qint64(samples.size() * sizeof(float));
-            source.captureSourceData(bytes, size, timing);
+            source.handleInputTiming(size, timing);
             source.writeData(bytes, size);
         };
         for (int i = 0; i < 100; ++i)
@@ -2121,17 +2119,10 @@ private slots:
             source.resetAverage();
         producer.join();
         QCOMPARE(source.liveLeq(Weighting::A, "  1 min").seconds, 3.0);
-        QCOMPARE(capture->state(), soundlevel::SourceCapture::State::Running);
-        QCOMPARE(capture->statistics().droppedFrames, quint64(0));
-        soundlevel::SampleBlock block;
-        quint64 frames = 0;
-        while (capture->tryPop(block)) {
-            QCOMPARE(block.firstFrame, frames);
-            QCOMPARE(block.interleaved, samples);
-            frames += block.frameCount;
-        }
-        QCOMPARE(frames, quint64(24000));
-        QVERIFY(source.endSourceCapture(capture));
+        const auto timeline = source.sampleTimelineLocked();
+        QCOMPARE(timeline.size(), std::size_t(3));
+        QCOMPARE(timeline.back().firstSample, quint64(16000));
+        QCOMPARE(timeline.back().utcStartMs, utc + 2000);
     }
 
     void filterTypeChangeClampsOrder()

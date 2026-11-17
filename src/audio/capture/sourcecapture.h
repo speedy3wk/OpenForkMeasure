@@ -5,8 +5,7 @@
 
 #include <QJsonObject>
 #include <QUuid>
-#include <memory>
-#include <vector>
+#include <atomic>
 
 namespace soundlevel {
 
@@ -40,27 +39,6 @@ private:
     SampleBlockQueue m_queue;
     std::atomic<State> m_state{State::Running};
     std::atomic<bool> m_consumerClaimed{false};
-};
-
-// Serialize calls with the source's capture mutex; stop the producer before destruction.
-// Each attachment retains its own SPSC queue; this never opens an input.
-class SourceCaptureGroup
-{
-public:
-    ~SourceCaptureGroup();
-    SourceCaptureGroup() = default;
-    SourceCaptureGroup(const SourceCaptureGroup &) = delete;
-    SourceCaptureGroup &operator=(const SourceCaptureGroup &) = delete;
-
-    std::shared_ptr<SourceCapture> begin(const QUuid &sourceId, const QJsonObject &sourceSnapshot,
-                                        const audio::Format &format, unsigned int channel,
-                                        std::size_t maximumFramesPerBlock, std::size_t capacity);
-    bool end(const std::shared_ptr<SourceCapture> &capture);
-    void accept(const char *bytes, qint64 byteCount, const SampleTiming &timing = {}) noexcept;
-    void finishAll(SourceCapture::State reason) noexcept;
-
-private:
-    std::vector<std::weak_ptr<SourceCapture>> m_captures;
 };
 
 } // namespace soundlevel

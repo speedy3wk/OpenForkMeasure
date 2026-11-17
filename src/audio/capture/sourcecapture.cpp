@@ -1,7 +1,5 @@
 #include "sourcecapture.h"
 
-#include <QDebug>
-#include <algorithm>
 #include <limits>
 #include <stdexcept>
 
@@ -63,49 +61,5 @@ bool SourceCapture::claimConsumer() noexcept
 }
 
 void SourceCapture::releaseConsumer() noexcept { m_consumerClaimed.store(false); }
-
-SourceCaptureGroup::~SourceCaptureGroup() { finishAll(SourceCapture::State::SourceChanged); }
-
-std::shared_ptr<SourceCapture> SourceCaptureGroup::begin(
-    const QUuid &sourceId, const QJsonObject &sourceSnapshot, const audio::Format &format,
-    unsigned int channel, std::size_t maximumFramesPerBlock, std::size_t capacity)
-{
-    auto capture = std::make_shared<SourceCapture>(
-        sourceId, sourceSnapshot, format, channel, maximumFramesPerBlock, capacity);
-    m_captures.erase(std::remove_if(m_captures.begin(), m_captures.end(),
-                                   [](const auto &entry) { return entry.expired(); }), m_captures.end());
-    m_captures.push_back(capture);
-    return capture;
-}
-
-bool SourceCaptureGroup::end(const std::shared_ptr<SourceCapture> &capture)
-{
-    if (capture) {
-        for (const auto &entry : m_captures) {
-            if (entry.lock() == capture) {
-                capture->finish(SourceCapture::State::Stopped);
-                return true;
-            }
-        }
-    }
-    qWarning() << "Cannot stop a source attachment: its handle does not belong to this source.";
-    return false;
-}
-
-void SourceCaptureGroup::accept(const char *bytes, qint64 byteCount, const SampleTiming &timing) noexcept
-{
-    for (const auto &entry : m_captures) {
-        if (const auto capture = entry.lock())
-            capture->accept(bytes, byteCount, timing);
-    }
-}
-
-void SourceCaptureGroup::finishAll(SourceCapture::State reason) noexcept
-{
-    for (const auto &entry : m_captures) {
-        if (const auto capture = entry.lock())
-            capture->finish(reason);
-    }
-}
 
 } // namespace soundlevel
