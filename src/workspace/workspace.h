@@ -84,9 +84,12 @@ public:
                                                       double frequencyHz, int durationSeconds);
     Q_INVOKABLE QVariantMap inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId);
     Q_INVOKABLE bool applySourceAcousticGain(const QString &sourceId, const QString &captureId,
-                                             const QString &expectedDigest, bool confirmed);
-    using AcousticGainAdjuster = std::function<bool(const QString &, const QJsonObject &, double,
-                                                    QJsonObject &, QString &)>;
+                                             const QString &expectedDigest, bool confirmed,
+                                             bool keepExistingGain = false);
+    using AcousticGainAdjuster = std::function<bool(const QString &sourceId, const QJsonObject &expectedSource,
+                                                    double gain, bool verifiedInputGain,
+                                                    const QJsonObject &restoreCalibration,
+                                                    QJsonObject &updatedSource, QString &error)>;
     void setAcousticGainAdjuster(const AcousticGainAdjuster &adjuster);
     Q_INVOKABLE QVariantMap applyCapturedGain(const QString &sessionPointId, const QString &checkId,
                                              bool confirmed);

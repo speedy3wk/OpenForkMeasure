@@ -700,11 +700,17 @@ bool Workspace::importRecordedSession(const QString &sessionId, const QString &d
             }
             const auto eventOptions = request.value("eventAudio").toObject();
             QJsonObject eventStatus;
+            QJsonObject inputGainMonitoring;
             for (const auto &statusValue : manifest.value("points").toArray()) {
                 const auto pointStatus = statusValue.toObject();
-                if (pointStatus.value("id") == pointId)
+                if (pointStatus.value("id") == pointId) {
                     eventStatus = pointStatus.value("eventAudio").toObject();
+                    inputGainMonitoring = pointStatus.value("inputGainMonitoring").toObject();
+                }
             }
+            if (inputGainMonitoring.isEmpty())
+                inputGainMonitoring = {{"state", "unknown"}, {"reason", "monitoring-evidence-missing"}};
+            recordedPoint["inputGainMonitoring"] = inputGainMonitoring;
             const EventAudioIdentity eventIdentity{
                 QUuid(sessionId), QUuid(pointId), source->sourceId, source->channel,
                 first.format.sampleRate, first.format.pascalsPerFullScale,

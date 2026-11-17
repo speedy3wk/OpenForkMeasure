@@ -7,6 +7,7 @@
 #include <atomic>
 #include <functional>
 #include "audio/format.h"
+#include "audio/plugin.h"
 #include "inputdevice.h"
 #include "inputprotocol.h"
 
@@ -16,6 +17,7 @@ namespace audio { class Stream; }
 namespace soundlevel {
 
 using WorkerInputOpener = std::function<audio::Stream *(const QString &, InputDevice *, const audio::Format &)>;
+using WorkerInputGainReader = std::function<QList<audio::InputGainInfo>(const QString &, int)>;
 
 // An IPC observer is one logical subscriber, never the owner of other recordings.
 class WorkerInput : public QObject

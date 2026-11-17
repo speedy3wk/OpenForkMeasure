@@ -566,6 +566,8 @@ Item {
         contentItem: CapturedCheck {
             id: capturedDialog
             backend: pane.backend
+            hardwareGainMeasurement: pane.backend.remote || Sources.count === 0 ? null :
+                Sources.measurementById(capturedDialog.inputSourceId)
             maximumHeight: Math.max(160, Math.min(680, calibrationSheet.parent.height - 32))
             onOpened: calibrationSheet.open()
             onClosed: calibrationSheet.close()

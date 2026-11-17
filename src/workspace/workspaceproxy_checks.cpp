@@ -128,13 +128,15 @@ QVariantMap WorkspaceProxy::inspectSourceAcousticCheck(const QString &sourceId, 
 }
 
 bool WorkspaceProxy::applySourceAcousticGain(const QString &sourceId, const QString &captureId,
-                                                const QString &expectedDigest, bool confirmed)
+                                            const QString &expectedDigest, bool confirmed, bool keepExistingGain)
 {
     return runCommand(QStringLiteral("applySourceAcousticGain"),
                       {{"sourceId", sourceId}, {"captureId", captureId},
-                       {"expectedDigest", expectedDigest}, {"confirmed", confirmed}},
-                      [this, sourceId, captureId, expectedDigest, confirmed]() {
-                          return m_workspace->applySourceAcousticGain(sourceId, captureId, expectedDigest, confirmed);
+                       {"expectedDigest", expectedDigest}, {"confirmed", confirmed},
+                       {"keepExistingGain", keepExistingGain}},
+                      [this, sourceId, captureId, expectedDigest, confirmed, keepExistingGain]() {
+                          return m_workspace->applySourceAcousticGain(sourceId, captureId, expectedDigest,
+                                                                      confirmed, keepExistingGain);
                       }, true);
 }
 

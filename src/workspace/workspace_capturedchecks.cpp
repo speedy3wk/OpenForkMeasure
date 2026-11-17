@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonArray>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
@@ -27,6 +28,141 @@ QJsonObject acousticChain(QJsonObject source)
 {
     source.remove("locationCorrection");
     return source;
+}
+
+QJsonObject expectedAcousticGainAdjustment(QJsonObject source, const QJsonObject &adjusted, bool verified)
+{
+    source["gain"] = adjusted.value("gain");
+    const auto inputGain = source.value("hardwareInputGainSnapshot");
+    if (verified && inputGain.isObject()) {
+        const auto snapshot = inputGain.toObject();
+        if (snapshot.value("available").toBool() && snapshot.value("observable").toBool())
+            source["hardwareInputGainCalibrationSnapshot"] = snapshot;
+    }
+    return source;
+}
+
+enum class CalibrationInputGainStatus { Consistent, Changed, Invalid };
+
+CalibrationInputGainStatus inputGainObservationStatus(const QJsonObject &manifest, const QString &pointId)
+{
+    const auto pointsValue = manifest.value("points");
+    if (!pointsValue.isArray())
+        return CalibrationInputGainStatus::Invalid;
+    const auto points = pointsValue.toArray();
+    if (points.size() != 1 || !points.first().isObject())
+        return CalibrationInputGainStatus::Invalid;
+    const auto point = points.first().toObject();
+    const auto monitoringValue = point.value("inputGainMonitoring");
+    if (point.value("id") != QJsonValue(pointId) || !monitoringValue.isObject())
+        return CalibrationInputGainStatus::Invalid;
+    const auto monitoring = monitoringValue.toObject();
+    const auto state = monitoring.value("state").toString();
+    const auto interval = monitoring.value("pollIntervalMs");
+    const auto dropped = monitoring.value("droppedEvents");
+    if (monitoring.value("schema") != QJsonValue(1) ||
+        monitoring.value("method") != QJsonValue("periodic-read") ||
+        !interval.isDouble() || interval.toDouble() != interval.toInt() || interval.toInt() <= 0 ||
+        !dropped.isDouble() || dropped.toDouble() < 0 ||
+        !monitoring.value("events").isArray() || !monitoring.value("eventsTruncated").isBool() ||
+        (state != "observed" && state != "partial" && state != "unavailable"))
+        return CalibrationInputGainStatus::Invalid;
+    if (monitoring.value("eventsTruncated").toBool() || dropped.toDouble() > 0 ||
+        !monitoring.value("events").toArray().isEmpty() || state == "partial")
+        return CalibrationInputGainStatus::Changed;
+    const auto requestPointsValue = manifest.value("request").toObject().value("points");
+    if (!requestPointsValue.isArray())
+        return CalibrationInputGainStatus::Invalid;
+    const auto requestPoints = requestPointsValue.toArray();
+    if (requestPoints.size() != 1 || !requestPoints.first().isObject())
+        return CalibrationInputGainStatus::Invalid;
+    const auto requestPoint = requestPoints.first().toObject();
+    const auto sourceValue = requestPoint.value("sourceSnapshot");
+    if (requestPoint.value("id") != QJsonValue(pointId) || !sourceValue.isObject() ||
+        sourceValue.toObject().isEmpty())
+        return CalibrationInputGainStatus::Invalid;
+    const auto requestChannel = requestPoint.value("channel");
+    if (!requestChannel.isDouble() || requestChannel.toDouble() != requestChannel.toInt(-1) ||
+        requestChannel.toInt() < 0 || requestChannel.toInt() >= int(inputprotocol::MaximumChannels))
+        return CalibrationInputGainStatus::Invalid;
+    const auto source = sourceValue.toObject();
+    const auto expectedGain = source.value("hardwareInputGainSnapshot");
+    if (!expectedGain.isUndefined() && !expectedGain.isObject())
+        return CalibrationInputGainStatus::Invalid;
+    const auto expectedAvailable = expectedGain.toObject().value("available");
+    if (!expectedGain.isUndefined() && !expectedAvailable.isBool())
+        return CalibrationInputGainStatus::Invalid;
+    const auto observedControlsValue = monitoring.value("controls");
+    if (!observedControlsValue.isUndefined() && !observedControlsValue.isArray())
+        return CalibrationInputGainStatus::Invalid;
+    if (expectedAvailable != QJsonValue(true))
+        return state == "unavailable" && observedControlsValue.toArray().isEmpty() ?
+            CalibrationInputGainStatus::Consistent : CalibrationInputGainStatus::Changed;
+    if (state != "observed")
+        return CalibrationInputGainStatus::Changed;
+
+    const auto expectedDevice = expectedGain.toObject().value("deviceKey");
+    const auto requestDevice = requestPoint.value("device");
+    if (!expectedDevice.isString() || expectedDevice.toString().isEmpty() ||
+        !requestDevice.isString() || requestDevice.toString().isEmpty() ||
+        !expectedGain.toObject().value("observable").isBool())
+        return CalibrationInputGainStatus::Invalid;
+    if (expectedDevice != requestDevice)
+        return CalibrationInputGainStatus::Changed;
+
+    const auto expectedControlsValue = expectedGain.toObject().value("controls");
+    if (!expectedControlsValue.isArray() || expectedControlsValue.toArray().isEmpty() ||
+        !observedControlsValue.isArray())
+        return CalibrationInputGainStatus::Invalid;
+    const auto expectedControls = expectedControlsValue.toArray();
+    const auto observedControls = observedControlsValue.toArray();
+    if (expectedControls.size() != observedControls.size())
+        return CalibrationInputGainStatus::Changed;
+
+    QSet<QString> seenControls;
+    for (const auto &expectedValue : expectedControls) {
+        if (!expectedValue.isObject())
+            return CalibrationInputGainStatus::Invalid;
+        const auto expected = expectedValue.toObject();
+        const auto id = expected.value("controlId").toString();
+        const auto type = expected.value("controlType").toString();
+        const auto shared = expected.value("shared");
+        const auto channel = expected.value("channel");
+        const auto value = expected.value("valueDb");
+        const auto minimum = expected.value("minimumDb");
+        const auto maximum = expected.value("maximumDb");
+        if (id.isEmpty() || type.isEmpty() || seenControls.contains(id) || !shared.isBool() ||
+            !channel.isDouble() || channel.toDouble() != channel.toInt(-2) ||
+            (shared.toBool() ? channel.toInt() != -1 : channel.toInt() != requestChannel.toInt()) ||
+            !value.isDouble() || !minimum.isDouble() || !maximum.isDouble() ||
+            !std::isfinite(value.toDouble()) || !std::isfinite(minimum.toDouble()) ||
+            !std::isfinite(maximum.toDouble()) || minimum.toDouble() >= maximum.toDouble() ||
+            value.toDouble() < minimum.toDouble() || value.toDouble() > maximum.toDouble())
+            return CalibrationInputGainStatus::Invalid;
+        seenControls.insert(id);
+        const QJsonObject baseline{
+            {"controlId", id}, {"controlType", type},
+            {"scope", shared.toBool() ? "device" : "channel"},
+            {"channel", shared.toBool() ? QJsonValue(QJsonValue::Null) : QJsonValue(channel.toInt() + 1)},
+            {"unit", "dB"}, {"value", value}, {"minimum", minimum}, {"maximum", maximum}
+        };
+        bool matched = false;
+        for (const auto &observedValue : observedControls) {
+            if (!observedValue.isObject())
+                return CalibrationInputGainStatus::Invalid;
+            const auto observed = observedValue.toObject();
+            if (observed.value("controlId") != QJsonValue(id))
+                continue;
+            if (matched || observed.value("state") != QJsonValue("observed") ||
+                observed.value("initial") != QJsonValue(baseline) ||
+                observed.value("lastKnown") != QJsonValue(baseline))
+                return CalibrationInputGainStatus::Changed;
+            matched = true;
+        }
+        if (!matched)
+            return CalibrationInputGainStatus::Changed;
+    }
+    return CalibrationInputGainStatus::Consistent;
 }
 
 } // namespace
@@ -200,6 +336,13 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
         !manifest.value("updatedUtc").toString().endsWith('Z') ||
         !preparedUtc.isValid() || started < preparedUtc || ended < started || ended > QDateTime::currentDateTimeUtc()) {
         fail(tr("A complete, stopped capture matching the original request is required."));
+        return {};
+    }
+    const auto gainStatus = inputGainObservationStatus(manifest, sessionPointId);
+    if (gainStatus != CalibrationInputGainStatus::Consistent) {
+        fail(gainStatus == CalibrationInputGainStatus::Invalid ?
+            tr("The location capture's input-gain monitoring evidence is missing or invalid.") :
+            tr("The input gain changed or could not be observed during the location comparison. Repeat both positions."));
         return {};
     }
     const auto spec = request.value("points").toArray().first().toObject();
@@ -524,6 +667,13 @@ QVariantMap Workspace::inspectGuidedCapture(const QString &sessionPointId, const
         fail(tr("The calibration check stopped before its selected duration. Measure again."));
         return {};
     }
+    const auto gainStatus = inputGainObservationStatus(root, sessionPointId);
+    if (gainStatus != CalibrationInputGainStatus::Consistent) {
+        fail(gainStatus == CalibrationInputGainStatus::Invalid ?
+            tr("The calibration capture's input-gain monitoring evidence is missing or invalid.") :
+            tr("The input gain changed or could not be observed throughout the calibration. Measure again."));
+        return {};
+    }
     documentation = {{"operatorName", query.value(0).toString()},
         {"calibrator", snapshot.value("chain").toObject().value("calibrator").toString()},
         {"evidenceReference", root.value("sessionId").toString()},
@@ -632,11 +782,14 @@ QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QS
             return fail(tr("The job point changed; do not overwrite its newer measurement chain."));
         query.finish();
         QString error;
-        if (!m_acousticGainAdjuster(sourceId, originalSource, gain, adjustedSource, error))
+        const bool verified = observation.value("timeProvenance") ==
+            QJsonValue("worker-system-clock-not-independent-clock-validation");
+        const auto originalCalibration = originalSource.value("hardwareInputGainCalibrationSnapshot").toObject();
+        if (!m_acousticGainAdjuster(sourceId, originalSource, gain, verified, originalCalibration,
+                                    adjustedSource, error))
             return fail(tr("Cannot adjust the existing Measurement source: %1").arg(error));
         adjusted = true;
-        auto expectedSource = originalSource;
-        expectedSource["gain"] = adjustedSource.value("gain");
+        const auto expectedSource = expectedAcousticGainAdjustment(originalSource, adjustedSource, verified);
         if (adjustedSource != expectedSource || !adjustedSource.value("gain").isDouble() ||
             std::abs(adjustedSource.value("gain").toDouble() - gain) > 0.001)
             return fail(tr("The source changed unexpectedly during the acoustic gain adjustment."));
@@ -672,7 +825,8 @@ QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QS
             const auto savedError = m_lastError;
             QString error;
             QJsonObject restored;
-            if (!m_acousticGainAdjuster(sourceId, adjustedSource, originalSource.value("gain").toDouble(), restored, error) ||
+            if (!m_acousticGainAdjuster(sourceId, adjustedSource, originalSource.value("gain").toDouble(), false,
+                    originalSource.value("hardwareInputGainCalibrationSnapshot").toObject(), restored, error) ||
                 restored != originalSource)
                 fail(tr("%1\nThe source gain could not be restored: %2. Inspect the source before continuing.")
                      .arg(savedError, error));
@@ -907,6 +1061,13 @@ QVariantMap Workspace::inspectSourceAcousticCheck(const QString &sourceId, const
         fail(tr("A complete, stopped capture matching the source calibration request is required."));
         return {};
     }
+    const auto gainStatus = inputGainObservationStatus(manifest, sourceId);
+    if (gainStatus != CalibrationInputGainStatus::Consistent) {
+        fail(gainStatus == CalibrationInputGainStatus::Invalid ?
+            tr("The calibration capture's input-gain monitoring evidence is missing or invalid.") :
+            tr("The input gain changed or could not be observed throughout the calibration. Measure again."));
+        return {};
+    }
     const auto spec = request.value("points").toArray().first().toObject();
     const auto check = request.value("fieldCheck").toObject();
     const auto preview = inspectAcousticArchive(directory, captureId, sourceId, sourceId,
@@ -928,7 +1089,7 @@ QVariantMap Workspace::inspectSourceAcousticCheck(const QString &sourceId, const
 }
 
 bool Workspace::applySourceAcousticGain(const QString &sourceId, const QString &captureId,
-                                        const QString &expectedDigest, bool confirmed)
+                                        const QString &expectedDigest, bool confirmed, bool keepExistingGain)
 {
     clearError();
     if (!confirmed || !m_acousticGainAdjuster || !m_calibrationSourceResolver)
@@ -942,6 +1103,10 @@ bool Workspace::applySourceAcousticGain(const QString &sourceId, const QString &
         preview.value("evidence").toMap().value("stabilityRangeDb").toDouble() > 0.5 ||
         !preview.contains("suggestedGainDb"))
         return fail(tr("A complete, unclipped and stable calibration matching the inspected result is required."));
+    bool deviationOk = false;
+    const auto deviation = preview.value("evidence").toMap().value("deviationDb").toDouble(&deviationOk);
+    if (keepExistingGain && (!deviationOk || !std::isfinite(deviation) || std::abs(deviation) >= 0.1))
+        return fail(tr("The measured deviation requires a gain adjustment."));
     const auto spec = m_sourceAcousticRequests.value(sourceId).value("points").toArray().first().toObject();
     const auto original = spec.value("sourceSnapshot").toObject();
     QJsonObject binding, adjusted;
@@ -952,16 +1117,18 @@ bool Workspace::applySourceAcousticGain(const QString &sourceId, const QString &
     for (const auto *key : {"device", "channel", "channels", "sampleRate"})
         if (binding.value(key) != spec.value(key))
             return fail(tr("The source input changed. Repeat calibration."));
-    const auto gain = preview.value("suggestedGainDb").toDouble();
-    if (!m_acousticGainAdjuster(sourceId, original, gain, adjusted, error))
+    const auto gain = keepExistingGain ? original.value("gain").toDouble() :
+                                         preview.value("suggestedGainDb").toDouble();
+    if (!m_acousticGainAdjuster(sourceId, original, gain, true,
+            original.value("hardwareInputGainCalibrationSnapshot").toObject(), adjusted, error))
         return fail(tr("Cannot adjust the existing Measurement source: %1").arg(error));
-    auto expected = original;
-    expected["gain"] = adjusted.value("gain");
+    const auto expected = expectedAcousticGainAdjustment(original, adjusted, true);
     if (adjusted != expected || !adjusted.value("gain").isDouble() ||
         !std::isfinite(adjusted.value("gain").toDouble()) ||
         std::abs(adjusted.value("gain").toDouble() - gain) > 0.001) {
         QJsonObject restored;
-        if (!m_acousticGainAdjuster(sourceId, adjusted, original.value("gain").toDouble(), restored, error) ||
+        if (!m_acousticGainAdjuster(sourceId, adjusted, original.value("gain").toDouble(), false,
+                original.value("hardwareInputGainCalibrationSnapshot").toObject(), restored, error) ||
             restored != original)
             return fail(tr("Calibration changed the source unexpectedly and its gain could not be restored: %1").arg(error));
         return fail(tr("Calibration changed the source unexpectedly. The original gain was restored."));

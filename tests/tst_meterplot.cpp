@@ -2242,6 +2242,167 @@ private slots:
         QCOMPARE(meter.value().toDouble(), double(source->crest));
     }
 
+    void hardwareInputGainUpdatesAreObservedAndGuarded()
+    {
+        Measurement measurement(nullptr, false);
+        const QJsonObject previousCalibrationSnapshot{
+            {"available", true},
+            {"deviceKey", "previous-device"},
+            {"controlId", "input-volume-db:channel:1"},
+            {"revision", "1"}
+        };
+        measurement.m_hardwareInputGainCalibrationSnapshot = previousCalibrationSnapshot;
+        const auto snapshot = measurement.toJSON().value("hardwareInputGainSnapshot").toObject();
+        QVERIFY(snapshot.contains("available"));
+        QVERIFY(snapshot.contains("deviceKey"));
+        QVERIFY(measurement.toJSON().contains("hardwareInputGainCalibrationSnapshot"));
+
+        measurement.setGain(measurement.gain() + 1.0f);
+        QCOMPARE(measurement.toJSON().value("hardwareInputGainCalibrationSnapshot").toObject(),
+                 previousCalibrationSnapshot);
+        measurement.setGain(measurement.gain());
+        const auto calibratedSource = measurement.toJSON();
+        const auto calibrationGain = calibratedSource.value("hardwareInputGainCalibrationSnapshot").toObject();
+        QCOMPARE(calibrationGain, previousCalibrationSnapshot);
+        Measurement restored(nullptr, false);
+        restored.fromJSON(calibratedSource);
+        QCOMPARE(restored.toJSON().value("hardwareInputGainCalibrationSnapshot"), calibrationGain);
+
+        QSignalSpy gainChanges(&measurement, &Measurement::hardwareInputGainChanged);
+        const auto client = audio::Client::getInstance();
+        const auto initialRevision = measurement.hardwareInputGainRevision();
+        emit client->inputGainChanged(measurement.deviceId(), -1);
+        QCOMPARE(gainChanges.count(), 1);
+        QVERIFY(measurement.hardwareInputGainRevision() > initialRevision);
+        const auto changedRevision = measurement.hardwareInputGainRevision();
+        emit client->inputGainChanged(measurement.deviceId(), static_cast<int>(measurement.dataChanel()));
+        QCOMPARE(gainChanges.count(), 2);
+        QVERIFY(measurement.hardwareInputGainRevision() > changedRevision);
+        emit client->inputGainChanged("unrelated-device", static_cast<int>(measurement.dataChanel()));
+        QCOMPARE(gainChanges.count(), 2);
+
+        measurement.setHardwareInputGainGuard([](const audio::InputGainInfo &) {
+            return QString("shared input is in use");
+        });
+        QTest::ignoreMessage(QtWarningMsg, "Measurement input gain: shared input is in use");
+        measurement.setHardwareInputGainDb(0.0);
+        QCOMPARE(measurement.configurationError(), QString("shared input is in use"));
+    }
+
+    void verifiedHardwareInputGainCalibrationRequiresMatchingCaptureState()
+    {
+        QJsonObject currentSnapshot{
+            {"available", true},
+            {"deviceKey", "input-device"},
+            {"observable", true},
+            {"revision", "8"},
+            {"controls", QJsonArray{QJsonObject{
+                {"controlId", "input-volume-db:channel:1"},
+                {"shared", false},
+                {"channel", 0},
+                {"valueDb", 0.0}
+            }}}
+        };
+        QJsonObject previousSnapshot = currentSnapshot;
+        previousSnapshot["revision"] = "6";
+
+        QJsonObject calibrationSnapshot;
+        QString error;
+        QVERIFY(Measurement::buildVerifiedHardwareInputGainCalibrationSnapshot(
+            currentSnapshot, currentSnapshot, previousSnapshot, calibrationSnapshot, error));
+        QCOMPARE(calibrationSnapshot, currentSnapshot);
+
+        auto changedAfterCapture = currentSnapshot;
+        changedAfterCapture["revision"] = "9";
+        QVERIFY(!Measurement::buildVerifiedHardwareInputGainCalibrationSnapshot(
+            changedAfterCapture, currentSnapshot, previousSnapshot, calibrationSnapshot, error));
+        QVERIFY(!error.isEmpty());
+
+        auto unobservedSnapshot = currentSnapshot;
+        unobservedSnapshot["observable"] = false;
+        QVERIFY(Measurement::buildVerifiedHardwareInputGainCalibrationSnapshot(
+            unobservedSnapshot, unobservedSnapshot, previousSnapshot, calibrationSnapshot, error));
+        QCOMPARE(calibrationSnapshot, previousSnapshot);
+
+        QJsonObject unavailableSnapshot{
+            {"available", false},
+            {"observable", false},
+            {"revision", "10"},
+            {"controls", QJsonArray{}}
+        };
+        QVERIFY(Measurement::buildVerifiedHardwareInputGainCalibrationSnapshot(
+            unavailableSnapshot, unavailableSnapshot, currentSnapshot, calibrationSnapshot, error));
+        QCOMPARE(calibrationSnapshot, currentSnapshot);
+        QVERIFY(Measurement::buildVerifiedHardwareInputGainCalibrationSnapshot(
+            unavailableSnapshot, unavailableSnapshot, {}, calibrationSnapshot, error));
+        QVERIFY(calibrationSnapshot.isEmpty());
+        const QJsonObject previouslyUnavailable{{"available", false}, {"deviceKey", "previous-device"}};
+        QVERIFY(Measurement::buildVerifiedHardwareInputGainCalibrationSnapshot(
+            unavailableSnapshot, unavailableSnapshot, previouslyUnavailable, calibrationSnapshot, error));
+        QCOMPARE(calibrationSnapshot, previouslyUnavailable);
+    }
+
+    void hardwareInputGainSnapshotIncludesChannelAndSharedControls()
+    {
+        audio::InputGainInfo channelControl;
+        channelControl.available = true;
+        channelControl.observable = true;
+        channelControl.channel = 0;
+        channelControl.controlId = "input-volume-db:channel:1";
+
+        audio::InputGainInfo sharedControl;
+        sharedControl.available = true;
+        sharedControl.observable = true;
+        sharedControl.shared = true;
+        sharedControl.controlId = "input-volume-db:device";
+
+        const auto snapshot = Measurement::hardwareInputGainControlsSnapshot(
+            QList<audio::InputGainInfo>{sharedControl, channelControl});
+        QCOMPARE(snapshot.size(), 2);
+        QCOMPARE(snapshot.at(0).toObject().value("controlId").toString(), channelControl.controlId);
+        QCOMPARE(snapshot.at(1).toObject().value("controlId").toString(), sharedControl.controlId);
+    }
+
+    void hardwareInputGainCalibrationTracksControlAvailability()
+    {
+        Measurement measurement(nullptr, false);
+        measurement.setDeviceId("unavailable-input-gain-test-device");
+        auto source = measurement.toJSON();
+        QVERIFY(!source.value("hardwareInputGainSnapshot").toObject().value("available").toBool());
+
+        const auto savedRevision =
+            source.value("hardwareInputGainSnapshot").toObject().value("revision");
+        source["hardwareInputGainCalibrationSnapshot"] = QJsonObject{
+            {"available", true},
+            {"deviceKey", "previous-device"},
+            {"controlId", "input-volume-db:channel:1"},
+            {"controlType", "test-control"},
+            {"hardwareProven", true},
+            {"shared", false},
+            {"channel", 0},
+            {"settable", true},
+            {"observable", true},
+            {"minimumDb", -12.0},
+            {"maximumDb", 12.0},
+            {"valueDb", 0.0},
+            {"controls", QJsonArray{}},
+            {"revision", savedRevision}
+        };
+        measurement.fromJSON(source);
+        QVERIFY(!measurement.hardwareInputGainAvailable());
+        QVERIFY(!measurement.hardwareInputGainCalibrationValid());
+
+        source["hardwareInputGainCalibrationSnapshot"] = QJsonObject{};
+        measurement.fromJSON(source);
+        QVERIFY(measurement.hardwareInputGainCalibrationValid());
+
+        QString error;
+        const auto verifiedSnapshot =
+            measurement.toJSON().value("hardwareInputGainSnapshot").toObject();
+        QVERIFY(measurement.recordVerifiedHardwareInputGainCalibration(verifiedSnapshot, error));
+        QVERIFY(measurement.m_hardwareInputGainCalibrationSnapshot.isEmpty());
+    }
+
     void plotGridRemainsBehindTraces_data()
     {
         QTest::addColumn<QString>("type");

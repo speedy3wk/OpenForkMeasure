@@ -19,6 +19,8 @@
 #include "coreaudiotiming.h"
 #include "../../inputdevice.h"
 #include <cstdlib>
+#include <cmath>
+#include <algorithm>
 #include <AudioToolbox/AudioToolbox.h>
 #include <Block.h>
 #include <dispatch/dispatch.h>
@@ -117,7 +119,7 @@ QString deviceUid(AudioObjectID device)
     const AudioObjectPropertyAddress address{
         kAudioDevicePropertyDeviceUID, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
     if (!checkStatus(AudioObjectGetPropertyData(device, &address, 0, nullptr, &size, &uid),
-                     "read device UID"))
+                     "read device UID") || !uid)
         return {};
     const auto result = QString::fromCFString(uid);
     CFRelease(uid);
@@ -131,10 +133,24 @@ QString deviceUid(AudioObjectID device)
     return returnval;\
 };
 
-static OSStatus audioObjectListener(AudioObjectID, UInt32, const AudioObjectPropertyAddress *, void *inClientData)
+static OSStatus audioObjectListener(AudioObjectID object, UInt32 count,
+                                    const AudioObjectPropertyAddress *addresses, void *inClientData)
 {
     auto plugin = reinterpret_cast<CoreaudioPlugin *>(inClientData);
-    emit plugin->deviceListChanged();
+    bool inputGainChange = false;
+    for (UInt32 index = 0; index < count; ++index) {
+        const auto &address = addresses[index];
+        if ((address.mSelector == kAudioDevicePropertyVolumeDecibels ||
+             address.mSelector == kAudioDevicePropertyVolumeRangeDecibels) &&
+            address.mScope == kAudioObjectPropertyScopeInput) {
+            inputGainChange = true;
+            const int channel = address.mElement == kAudioObjectPropertyElementMain ? -1 :
+                                static_cast<int>(address.mElement) - 1;
+            emit plugin->inputGainChanged(QString::number(object), channel);
+        }
+    }
+    if (!inputGainChange)
+        emit plugin->deviceListChanged();
     return noErr;
 };
 
@@ -158,6 +174,8 @@ CoreaudioPlugin::~CoreaudioPlugin()
     };
     AudioObjectRemovePropertyListener(kAudioObjectSystemObject, &devicesAddress, &audioObjectListener, this);
     std::lock_guard<std::mutex> lock(m_listenerMutex);
+    while (!m_listenerDeviceUids.empty())
+        removeDeviceListenersLocked(m_listenerDeviceUids.begin()->first);
     for (const auto &[device, selector, scope, element] : m_listeners) {
         const AudioObjectPropertyAddress address{selector, scope, element};
         // Fails harmlessly for devices that disappeared meanwhile.
@@ -166,15 +184,63 @@ CoreaudioPlugin::~CoreaudioPlugin()
     m_listeners.clear();
 }
 
-void CoreaudioPlugin::watchDeviceProperty(AudioObjectID device, const AudioObjectPropertyAddress &address) const
+bool CoreaudioPlugin::watchDeviceProperty(AudioObjectID device, const AudioObjectPropertyAddress &address) const
 {
+    const auto currentUid = deviceUid(device);
     std::lock_guard<std::mutex> lock(m_listenerMutex);
+    const auto knownDevice = m_listenerDeviceUids.find(device);
+    if (knownDevice != m_listenerDeviceUids.end() && !currentUid.isEmpty() &&
+        knownDevice->second != currentUid)
+        removeDeviceListenersLocked(device);
+
     const ListenerKey key{device, address.mSelector, address.mScope, address.mElement};
     if (m_listeners.count(key))
-        return;
+        return true;
     if (AudioObjectAddPropertyListener(device, &address, &audioObjectListener,
-                                       const_cast<CoreaudioPlugin *>(this)) == noErr)
+                                       const_cast<CoreaudioPlugin *>(this)) == noErr) {
         m_listeners.insert(key);
+        const auto registeredDevice = m_listenerDeviceUids.find(device);
+        if (registeredDevice == m_listenerDeviceUids.end())
+            m_listenerDeviceUids.emplace(device, currentUid);
+        else if (!currentUid.isEmpty())
+            registeredDevice->second = currentUid;
+        return true;
+    }
+    return false;
+}
+
+void CoreaudioPlugin::removeDeviceListenersLocked(AudioObjectID device) const
+{
+    for (auto listener = m_listeners.begin(); listener != m_listeners.end();) {
+        if (std::get<0>(*listener) != device) {
+            ++listener;
+            continue;
+        }
+        const AudioObjectPropertyAddress address{std::get<1>(*listener), std::get<2>(*listener),
+                                                 std::get<3>(*listener)};
+        AudioObjectRemovePropertyListener(device, &address, &audioObjectListener,
+                                          const_cast<CoreaudioPlugin *>(this));
+        listener = m_listeners.erase(listener);
+    }
+    m_listenerDeviceUids.erase(device);
+}
+
+void CoreaudioPlugin::reconcileDeviceListeners(const std::vector<AudioObjectID> &devices) const
+{
+    const std::set<AudioObjectID> present(devices.cbegin(), devices.cend());
+    std::vector<AudioObjectID> removed;
+    std::lock_guard<std::mutex> lock(m_listenerMutex);
+    for (const auto &[device, uid] : m_listenerDeviceUids) {
+        if (!present.count(device)) {
+            removed.push_back(device);
+            continue;
+        }
+        const auto currentUid = deviceUid(device);
+        if (!currentUid.isEmpty() && uid != currentUid)
+            removed.push_back(device);
+    }
+    for (const auto device : removed)
+        removeDeviceListenersLocked(device);
 }
 
 QString CoreaudioPlugin::name() const
@@ -206,6 +272,7 @@ DeviceInfo::List CoreaudioPlugin::getDeviceInfoList() const
         list,
         "kAudioHardwarePropertyDevices Data"
     );
+    reconcileDeviceListeners(deviceIDs);
 
     list.reserve(deviceIDs.size());
     for (auto &deviceID : deviceIDs) {
@@ -257,6 +324,119 @@ Format CoreaudioPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Dir
         getDeviceDefaultSampleRate(id.toInt()),
         getDeviceChannelCount(id.toInt(), mode)
     };
+}
+
+InputGainInfo CoreaudioPlugin::inputGainInfo(const DeviceInfo::Id &id, int channel) const
+{
+    const auto controls = inputGainInfos(id, channel);
+    auto preferred = std::find_if(controls.cbegin(), controls.cend(), [](const auto &info) {
+        return !info.shared;
+    });
+    if (preferred == controls.cend())
+        preferred = std::find_if(controls.cbegin(), controls.cend(), [](const auto &info) {
+            return info.shared;
+        });
+    return preferred == controls.cend() ? InputGainInfo{} : *preferred;
+}
+
+QList<InputGainInfo> CoreaudioPlugin::inputGainInfos(const DeviceInfo::Id &id, int channel) const
+{
+    bool idOk = false;
+    const auto device = static_cast<AudioObjectID>(id.toUInt(&idOk));
+    const auto channelCount = idOk ? getDeviceChannelCount(static_cast<int>(device), Input) : 0;
+    if (!device || channel < 0 || static_cast<unsigned int>(channel) >= channelCount)
+        return {};
+
+    const auto inspect = [this, device, channel](AudioObjectPropertyElement element, bool shared) {
+        InputGainInfo info;
+        const AudioObjectPropertyAddress valueAddress{
+            kAudioDevicePropertyVolumeDecibels, kAudioObjectPropertyScopeInput, element};
+        const AudioObjectPropertyAddress rangeAddress{
+            kAudioDevicePropertyVolumeRangeDecibels, kAudioObjectPropertyScopeInput, element};
+        if (!AudioObjectHasProperty(device, &valueAddress) ||
+            !AudioObjectHasProperty(device, &rangeAddress))
+            return info;
+
+        Float32 valueDb = 0.0f;
+        UInt32 valueSize = sizeof(valueDb);
+        if (AudioObjectGetPropertyData(device, &valueAddress, 0, nullptr, &valueSize, &valueDb) != noErr ||
+            !std::isfinite(valueDb))
+            return info;
+
+        AudioValueRange range{};
+        UInt32 rangeSize = sizeof(range);
+        if (AudioObjectGetPropertyData(device, &rangeAddress, 0, nullptr, &rangeSize, &range) != noErr ||
+            !std::isfinite(range.mMinimum) || !std::isfinite(range.mMaximum) ||
+            range.mMinimum >= range.mMaximum || valueDb < range.mMinimum || valueDb > range.mMaximum)
+            return info;
+
+        Boolean settable = false;
+        if (AudioObjectIsPropertySettable(device, &valueAddress, &settable) != noErr)
+            return info;
+
+        info.available = true;
+        info.settable = settable;
+        info.shared = shared;
+        info.channel = shared ? -1 : channel;
+        info.controlType = QStringLiteral("coreaudio-input-volume-control");
+        info.minimumDb = range.mMinimum;
+        info.maximumDb = range.mMaximum;
+        info.valueDb = valueDb;
+        info.controlId = shared ? QStringLiteral("input-volume-db:device") :
+                                  QStringLiteral("input-volume-db:channel:%1").arg(channel + 1);
+        info.observable = watchDeviceProperty(device, valueAddress) &&
+                          watchDeviceProperty(device, rangeAddress);
+        return info;
+    };
+
+    QList<InputGainInfo> controls;
+    const auto channelInfo = inspect(static_cast<AudioObjectPropertyElement>(channel + 1), false);
+    const auto deviceInfo = inspect(kAudioObjectPropertyElementMain, true);
+    if (channelInfo.available)
+        controls.append(channelInfo);
+    if (deviceInfo.available)
+        controls.append(deviceInfo);
+    return controls;
+}
+
+bool CoreaudioPlugin::setInputGain(const DeviceInfo::Id &id, int channel, double valueDb, QString &error)
+{
+    error.clear();
+    const auto info = inputGainInfo(id, channel);
+    if (!info.available || !info.settable || !info.hardwareProven || info.shared ||
+        info.channel != channel) {
+        error = tr("CoreAudio cannot verify a dedicated physical input gain for this channel.");
+        return false;
+    }
+    if (!std::isfinite(valueDb) || valueDb < info.minimumDb || valueDb > info.maximumDb) {
+        error = tr("The requested input gain is outside the CoreAudio device's available range.");
+        return false;
+    }
+
+    bool idOk = false;
+    const auto device = static_cast<AudioObjectID>(id.toUInt(&idOk));
+    if (!idOk || !device) {
+        error = tr("The selected CoreAudio device is no longer available.");
+        return false;
+    }
+    const auto element = info.shared ? kAudioObjectPropertyElementMain :
+                         static_cast<AudioObjectPropertyElement>(channel + 1);
+    const AudioObjectPropertyAddress address{
+        kAudioDevicePropertyVolumeDecibels, kAudioObjectPropertyScopeInput, element};
+    const auto requested = static_cast<Float32>(valueDb);
+    const auto status = AudioObjectSetPropertyData(device, &address, 0, nullptr, sizeof(requested), &requested);
+    if (status != noErr) {
+        error = tr("CoreAudio could not set the input gain (error %1).").arg(status);
+        checkStatus(status, "set input gain");
+        return false;
+    }
+
+    const auto actual = inputGainInfo(id, channel);
+    if (!actual.available || actual.controlId != info.controlId) {
+        error = tr("CoreAudio changed the input-gain control while applying the setting.");
+        return false;
+    }
+    return true;
 }
 
 unsigned int CoreaudioPlugin::getDeviceDefaultSampleRate(const int &deviceID) const

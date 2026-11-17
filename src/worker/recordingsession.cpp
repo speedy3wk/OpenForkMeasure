@@ -15,6 +15,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QDebug>
+#include <algorithm>
 #include <cmath>
 #include <exception>
 #include <limits>
@@ -42,12 +43,89 @@ bool canonicalId(const QString &id)
     return !QUuid(id).isNull() && QUuid(id).toString(QUuid::WithoutBraces) == id;
 }
 
+constexpr int GainPollIntervalMs = 100;
+// Shared by all points so gain hints keep the manifest far below the 1 MiB recovery/import limit.
+constexpr qsizetype MaximumGainEventsPerSession = 256;
+constexpr qsizetype MaximumGainControlsPerPoint = 16;
+
+QJsonValue finiteOrNull(double value)
+{
+    return std::isfinite(value) ? QJsonValue(value) : QJsonValue(QJsonValue::Null);
+}
+
+QJsonObject inputGainJson(const audio::InputGainInfo &info)
+{
+    return {
+        {"controlId", info.controlId},
+        {"controlType", info.controlType},
+        {"scope", info.shared ? "device" : "channel"},
+        {"channel", info.shared ? QJsonValue(QJsonValue::Null) : QJsonValue(info.channel + 1)},
+        {"unit", "dB"},
+        {"value", finiteOrNull(info.valueDb)},
+        {"minimum", finiteOrNull(info.minimumDb)},
+        {"maximum", finiteOrNull(info.maximumDb)}
+    };
+}
+
+bool validInputGain(const audio::InputGainInfo &info)
+{
+    return info.available && !info.controlId.isEmpty() && std::isfinite(info.valueDb) &&
+           std::isfinite(info.minimumDb) && std::isfinite(info.maximumDb) && info.minimumDb < info.maximumDb &&
+           info.valueDb >= info.minimumDb && info.valueDb <= info.maximumDb;
+}
+
+bool sameInputGainControl(const audio::InputGainInfo &left, const audio::InputGainInfo &right)
+{
+    return left.controlId == right.controlId && left.controlType == right.controlType &&
+           left.shared == right.shared && left.channel == right.channel &&
+           left.minimumDb == right.minimumDb && left.maximumDb == right.maximumDb;
+}
+
+audio::InputGainInfo preparedInputGain(const QJsonObject &control)
+{
+    const auto number = [&control](const QString &key) {
+        const auto value = control.value(key);
+        return value.isDouble() ? value.toDouble() : std::numeric_limits<double>::quiet_NaN();
+    };
+    audio::InputGainInfo info;
+    info.controlId = control.value("controlId").toString();
+    info.available = !info.controlId.isEmpty();
+    info.shared = control.value("shared").toBool();
+    info.channel = info.shared ? -1 : control.value("channel").toInt(-1);
+    info.controlType = control.value("controlType").toString();
+    info.minimumDb = number("minimumDb");
+    info.maximumDb = number("maximumDb");
+    info.valueDb = number("valueDb");
+    return info;
+}
+
+// The prepared source snapshot records the controls the request was made with.
+QList<audio::InputGainInfo> preparedInputGains(const QJsonObject &snapshot)
+{
+    QList<audio::InputGainInfo> controls;
+    for (const auto &value : snapshot.value("controls").toArray())
+        controls.append(preparedInputGain(value.toObject()));
+    if (snapshot.value("available") == QJsonValue(true))
+        controls.append(preparedInputGain(snapshot));
+    return controls;
+}
+
+struct InputGainControlState
+{
+    audio::InputGainInfo last;
+    audio::InputGainInfo prepared;
+    QJsonObject initial;
+    bool everSeen = false;
+    bool available = false;
+};
+
 } // namespace
 
 struct RecordingSession::Point
 {
     QString id;
     QString device;
+    int channel = -1;
     InputDevice endpoint{nullptr};
     QPointer<audio::Stream> stream;
     std::shared_ptr<SourceCapture> capture;
@@ -57,6 +135,11 @@ struct RecordingSession::Point
     std::atomic<bool> changed{false};
     quint64 lastObservedFrames = 0;
     QJsonObject finalStatus;
+    QJsonObject inputGainMonitoring;
+    QHash<QString, InputGainControlState> inputGainControls;
+    qsizetype inputGainEventLimit = 0;
+    bool inputGainPreparedComplete = false;
+    bool inputGainChecked = false;
 };
 
 RecordingSession::RecordingSession(const QString &root, QObject *parent) : QObject(parent), m_root(root)
@@ -100,14 +183,17 @@ bool RecordingSession::persist(const QString &state, const QString &error)
         return fail(m_error);
     }
     m_manifest = manifest;
+    m_gainManifestDirty = false;
     return true;
 }
 
-bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener &opener)
+bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener &opener,
+                             const WorkerInputGainReader &gainReader)
 {
     m_error.clear();
     if (m_active || !m_directory.isEmpty() || !opener)
         return fail(tr("A fresh session and a native input owner are required."));
+    m_gainReader = gainReader;
     const auto id = request.value("sessionId").toString();
     const auto points = request.value("points").toArray();
     const auto windowValue = request.value("shortLeqWindowMinutes");
@@ -242,6 +328,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
         auto point = std::make_unique<Point>();
         point->id = spec.value("id").toString();
         point->device = spec.value("device").toString();
+        point->channel = spec.value("channel").toInt();
         auto *raw = point.get();
         // The native registry's detach barrier precedes capture/endpoint destruction.
         point->endpoint.setPacketCallback([raw](const char *bytes, qint64 count, const audio::InputTiming &timing) {
@@ -302,6 +389,34 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
             fail(tr("Cannot prepare the point archive: %1").arg(QString::fromUtf8(error.what())));
             break;
         }
+        // Every capture kind is monitored; calibrations must not rely on unobserved gain.
+        raw->inputGainEventLimit = MaximumGainEventsPerSession / qsizetype(points.size());
+        raw->inputGainMonitoring = {
+            {"schema", 1}, {"method", "periodic-read"}, {"pollIntervalMs", GainPollIntervalMs},
+            {"state", "unavailable"}, {"events", QJsonArray{}}, {"eventLimit", int(raw->inputGainEventLimit)},
+            {"eventsTruncated", false}, {"droppedEvents", 0}
+        };
+        if (!m_gainReader) {
+            raw->inputGainMonitoring["reason"] =
+                "The worker has no input-gain reader for this audio backend.";
+        } else {
+            const auto prepared = spec.value("sourceSnapshot").toObject()
+                .value("hardwareInputGainSnapshot").toObject();
+            for (const auto &control : preparedInputGains(prepared)) {
+                if (!control.available || raw->inputGainControls.contains(control.controlId) ||
+                    (!control.shared && control.channel != raw->channel))
+                    continue;
+                if (raw->inputGainControls.size() >= MaximumGainControlsPerPoint) {
+                    raw->inputGainMonitoring["eventsTruncated"] = true;
+                    break;
+                }
+                raw->inputGainControls[control.controlId].prepared = control;
+            }
+            // Only a complete prepared control list makes an unlisted control a difference.
+            raw->inputGainPreparedComplete = prepared.value("controls").isArray() ||
+                                             prepared.value("available") == QJsonValue(false);
+            observeInputGain(*raw);
+        }
         if (fieldCheck)
             m_manifest["fieldCheck"] = request.value("fieldCheck");
     }
@@ -317,8 +432,129 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
     }
     m_active = true;
     m_healthCheck.start();
+    m_gainPollAge.start();
+    m_gainPersistAge.start();
     m_timer.start();
     return true;
+}
+
+void RecordingSession::observeInputGain(Point &point)
+{
+    if (!m_gainReader || point.inputGainMonitoring.isEmpty())
+        return;
+
+    const auto detectedUtc = utcNow();
+    const bool firstRead = !point.inputGainChecked;
+    point.inputGainChecked = true;
+    const auto appendEvent = [&](const QString &controlId, const QString &kind, const QJsonObject &previous,
+                                 const QJsonObject &current) {
+        m_gainManifestDirty = true;
+        auto events = point.inputGainMonitoring.value("events").toArray();
+        if (events.size() >= point.inputGainEventLimit) {
+            point.inputGainMonitoring["eventsTruncated"] = true;
+            point.inputGainMonitoring["droppedEvents"] =
+                point.inputGainMonitoring.value("droppedEvents").toInteger() + 1;
+            return;
+        }
+        events.append(QJsonObject{
+            {"controlId", controlId},
+            {"kind", kind},
+            {"detectedUtc", detectedUtc},
+            // A difference from the prepared source arose at an unknown time before the first reading.
+            {"timing", firstRead ? "before-first-observation" : "detection-time"},
+            {"previous", previous.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(previous)},
+            {"current", current.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(current)}
+        });
+        point.inputGainMonitoring["events"] = events;
+    };
+
+    const auto infos = m_gainReader(point.device, point.channel);
+    QHash<QString, audio::InputGainInfo> currentControls;
+    for (const auto &info : infos) {
+        // Another channel's element does not act on this point's input.
+        if (validInputGain(info) && (info.shared || info.channel == point.channel))
+            currentControls.insert(info.controlId, info);
+    }
+
+    auto knownIds = point.inputGainControls.keys();
+    std::sort(knownIds.begin(), knownIds.end());
+    for (const auto &controlId : std::as_const(knownIds)) {
+        auto &state = point.inputGainControls[controlId];
+        if (!currentControls.contains(controlId)) {
+            if (state.available)
+                appendEvent(controlId, "observation-lost", inputGainJson(state.last), {});
+            else if (firstRead)
+                appendEvent(controlId, "prepared-control-missing", inputGainJson(state.prepared), {});
+            state.available = false;
+            continue;
+        }
+        const auto info = currentControls.take(controlId);
+        const auto current = inputGainJson(info);
+        if (state.available) {
+            if (!sameInputGainControl(state.last, info))
+                appendEvent(controlId, "control-changed", inputGainJson(state.last), current);
+            else if (state.last.valueDb != info.valueDb)
+                appendEvent(controlId, "gain-changed", inputGainJson(state.last), current);
+        } else if (firstRead) {
+            if (!sameInputGainControl(state.prepared, info) || state.prepared.valueDb != info.valueDb)
+                appendEvent(controlId, "prepared-control-changed", inputGainJson(state.prepared), current);
+        } else if (state.everSeen) {
+            appendEvent(controlId, "observation-restored", inputGainJson(state.last), current);
+        } else {
+            appendEvent(controlId, "observation-started", {}, current);
+        }
+        if (!state.everSeen)
+            state.initial = current;
+        state.last = info;
+        state.everSeen = true;
+        state.available = true;
+    }
+
+    auto newIds = currentControls.keys();
+    std::sort(newIds.begin(), newIds.end());
+    for (const auto &controlId : std::as_const(newIds)) {
+        if (point.inputGainControls.size() >= MaximumGainControlsPerPoint) {
+            // Untracked controls leave the observation incomplete.
+            if (!point.inputGainMonitoring.value("eventsTruncated").toBool()) {
+                point.inputGainMonitoring["eventsTruncated"] = true;
+                m_gainManifestDirty = true;
+            }
+            break;
+        }
+        const auto info = currentControls.value(controlId);
+        const auto current = inputGainJson(info);
+        if (!firstRead)
+            appendEvent(controlId, "observation-started", {}, current);
+        else if (point.inputGainPreparedComplete)
+            appendEvent(controlId, "prepared-control-changed", {}, current);
+        auto &state = point.inputGainControls[controlId];
+        state.initial = current;
+        state.last = info;
+        state.everSeen = true;
+        state.available = true;
+    }
+
+    QJsonArray controls;
+    auto controlIds = point.inputGainControls.keys();
+    std::sort(controlIds.begin(), controlIds.end());
+    qsizetype availableControls = 0;
+    for (const auto &controlId : std::as_const(controlIds)) {
+        const auto state = point.inputGainControls.value(controlId);
+        QJsonObject control{{"controlId", controlId},
+            {"state", state.available ? "observed" : "unavailable"}};
+        if (state.prepared.available)
+            control["prepared"] = inputGainJson(state.prepared);
+        if (state.everSeen) {
+            control["initial"] = state.initial;
+            control["lastKnown"] = inputGainJson(state.last);
+        }
+        controls.append(control);
+        availableControls += state.available ? 1 : 0;
+    }
+    point.inputGainMonitoring["controls"] = controls;
+    point.inputGainMonitoring["state"] = availableControls == 0 ? "unavailable" :
+        availableControls < controlIds.size() ? "partial" : "observed";
+    point.inputGainMonitoring["lastObservedUtc"] = detectedUtc;
 }
 
 void RecordingSession::detach()
@@ -341,12 +577,17 @@ void RecordingSession::drain()
 {
     bool failed = false;
     const bool flush = ++m_flushTicks >= 100;
+    const bool pollGain = m_gainReader && m_gainPollAge.elapsed() >= GainPollIntervalMs;
     const bool checkInput = m_healthCheck.elapsed() >= 5000;
+    if (pollGain)
+        m_gainPollAge.restart();
     if (checkInput)
         m_healthCheck.restart();
     if (flush)
         m_flushTicks = 0;
     for (const auto &point : m_points) {
+        if (pollGain)
+            observeInputGain(*point);
         if (checkInput) {
             const auto observed = point->capture->statistics().nextFrame;
             if (observed == point->lastObservedFrames) {
@@ -367,6 +608,12 @@ void RecordingSession::drain()
             fail(tr("An input queue ended with an invalid packet, overflow or source change."));
             failed = true;
         }
+    }
+    if (m_gainManifestDirty && m_gainPersistAge.elapsed() >= 1000) {
+        if (!persist("recording"))
+            failed = true;
+        else
+            m_gainPersistAge.restart();
     }
     if (failed) {
         auto error = m_error;
@@ -391,6 +638,9 @@ bool RecordingSession::stop()
     if (!m_active)
         return fail(tr("This session is not recording."));
     m_timer.stop();
+    // A change after the last periodic read still belongs to the frozen evidence.
+    for (const auto &point : m_points)
+        observeInputGain(*point);
     detach();
     m_active = false;
     bool complete = true;
@@ -460,6 +710,8 @@ QJsonObject RecordingSession::pointStatus() const
             {"finished", status.finished}, {"inputComplete", status.inputComplete}};
         if (!status.eventAudio.isEmpty())
             observation["eventAudio"] = status.eventAudio;
+        if (!point->inputGainMonitoring.isEmpty())
+            observation["inputGainMonitoring"] = point->inputGainMonitoring;
         const auto archivedLevels = point->archive->levelMetrics(status.finished);
         for (auto it = archivedLevels.begin(); it != archivedLevels.end(); ++it)
             observation[it.key()] = it.value();

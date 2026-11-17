@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <memory>
 
 #include "audio/inputstreamregistry.h"
@@ -110,6 +111,45 @@ QVariantMap recordingSpec(const QString &device = "shared", int count = 1)
             {"operatorName", "Operator"}, {"confirmedUnvalidated", true}, {"points", points}};
 }
 
+audio::Stream *openSilentInput(const QString &, InputDevice *input, const audio::Format &format)
+{
+    if (!input->open(QIODevice::WriteOnly))
+        return nullptr;
+    auto *stream = new audio::Stream(format);
+    QObject::connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
+    return stream;
+}
+
+audio::InputGainInfo testGain(const QString &controlId, int channel, double valueDb)
+{
+    audio::InputGainInfo info;
+    info.available = true;
+    info.observable = true;
+    info.shared = channel < 0;
+    info.channel = channel;
+    info.controlType = "test-input-control";
+    info.minimumDb = -10.0;
+    info.maximumDb = 10.0;
+    info.valueDb = valueDb;
+    info.controlId = controlId;
+    return info;
+}
+
+// Mirrors the source snapshot's hardwareInputGainSnapshot schema.
+QVariantMap preparedGainSnapshot(const QList<audio::InputGainInfo> &controls)
+{
+    QVariantList entries;
+    for (const auto &info : controls)
+        entries.append(QVariantMap{{"controlId", info.controlId}, {"controlType", info.controlType},
+            {"shared", info.shared}, {"channel", info.channel}, {"minimumDb", info.minimumDb},
+            {"maximumDb", info.maximumDb}, {"valueDb", info.valueDb}});
+    auto snapshot = entries.isEmpty() ? QVariantMap{{"controlId", ""}, {"channel", -1}} : entries.first().toMap();
+    snapshot["available"] = !entries.isEmpty();
+    snapshot["deviceKey"] = "shared";
+    snapshot["controls"] = entries;
+    return snapshot;
+}
+
 QVariantMap eventRecordingSpec(int count, qint64 budget)
 {
     auto request = recordingSpec("shared", count);
@@ -191,6 +231,224 @@ private slots:
                 QVERIFY(!QFileInfo::exists(directory.filePath(request.value("sessionId").toString())));
             else
                 QCOMPARE(session.status().value("state").toString(), "failed");
+        }
+    }
+
+    void inputGainChangesAndObservationGapsAreFrozen()
+    {
+        QTemporaryDir directory;
+        RecordingSession session(directory.path());
+        const auto sharedGain = testGain("test-device", -1, 0.0);
+        QList<audio::InputGainInfo> currentControls{testGain("test-channel-1", 0, -5.0), sharedGain};
+        const auto reader = [&currentControls](const QString &, int) {
+            return currentControls;
+        };
+        const auto request = recordingSpec();
+        QVERIFY2(session.start(QJsonObject::fromVariantMap(request), openSilentInput, reader),
+                 qPrintable(session.lastError()));
+
+        currentControls[0].valueDb = 2.5;
+        QTRY_COMPARE_WITH_TIMEOUT(session.status().value("points").toArray().first().toObject()
+            .value("inputGainMonitoring").toObject().value("events").toArray().size(), 1, 2000);
+        currentControls.removeLast();
+        QTRY_COMPARE_WITH_TIMEOUT(session.status().value("points").toArray().first().toObject()
+            .value("inputGainMonitoring").toObject().value("events").toArray().size(), 2, 2000);
+        QCOMPARE(session.status().value("points").toArray().first().toObject()
+            .value("inputGainMonitoring").toObject().value("state").toString(), "partial");
+        currentControls.append(sharedGain);
+        QTRY_COMPARE_WITH_TIMEOUT(session.status().value("points").toArray().first().toObject()
+            .value("inputGainMonitoring").toObject().value("events").toArray().size(), 3, 2000);
+        const auto manifestPath = QDir(session.status().value("directory").toString()).filePath("session.json");
+        const auto readManifest = [&manifestPath]() {
+            QFile file(manifestPath);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(QJsonDocument::fromJson(readManifest()).object().value("points").toArray()
+            .first().toObject().value("inputGainMonitoring").toObject().value("events").toArray().size(), 3, 2500);
+        // Persisted gain evidence is not rewritten while nothing new was detected.
+        const auto persisted = readManifest();
+        QTest::qWait(1200);
+        QCOMPARE(readManifest(), persisted);
+        QVERIFY2(session.stop(), qPrintable(session.lastError()));
+
+        const auto point = session.status().value("points").toArray().first().toObject();
+        const auto monitoring = point.value("inputGainMonitoring").toObject();
+        QCOMPARE(monitoring.value("method").toString(), "periodic-read");
+        QCOMPARE(monitoring.value("state").toString(), "observed");
+        const auto events = monitoring.value("events").toArray();
+        QCOMPARE(monitoring.value("controls").toArray().size(), 2);
+        QCOMPARE(events.at(0).toObject().value("kind").toString(), "gain-changed");
+        QCOMPARE(events.at(0).toObject().value("controlId").toString(), "test-channel-1");
+        QCOMPARE(events.at(0).toObject().value("timing").toString(), "detection-time");
+        QCOMPARE(events.at(0).toObject().value("previous").toObject().value("value").toDouble(), -5.0);
+        QCOMPARE(events.at(0).toObject().value("current").toObject().value("value").toDouble(), 2.5);
+        QCOMPARE(events.at(1).toObject().value("kind").toString(), "observation-lost");
+        QCOMPARE(events.at(1).toObject().value("controlId").toString(), "test-device");
+        QCOMPARE(events.at(2).toObject().value("kind").toString(), "observation-restored");
+        QCOMPARE(events.at(2).toObject().value("controlId").toString(), "test-device");
+        for (const auto &value : events) {
+            const auto time = QDateTime::fromString(value.toObject().value("detectedUtc").toString(),
+                                                    Qt::ISODateWithMs);
+            QVERIFY(time.isValid());
+            QVERIFY(time.timeSpec() != Qt::LocalTime);
+        }
+
+        QFile manifest(QDir(session.status().value("directory").toString()).filePath("session.json"));
+        QVERIFY(manifest.open(QIODevice::ReadOnly));
+        const auto saved = QJsonDocument::fromJson(manifest.readAll()).object();
+        const auto savedPoint = saved.value("points").toArray().first().toObject();
+        QCOMPARE(savedPoint.value("inputGainMonitoring"), monitoring);
+    }
+
+    void inputGainBaselineAndFinalReadInFieldChecks_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("timing");
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<double>("previous");
+        QTest::addColumn<double>("current");
+        const auto none = std::numeric_limits<double>::quiet_NaN();
+        QTest::newRow("stable") << QString("stable") << QString() << QString() << QString("observed")
+                                << QString() << none << none;
+        QTest::newRow("change-before-stop") << QString("change-before-stop") << QString("gain-changed")
+            << QString("detection-time") << QString("observed") << QString("value") << -5.0 << 2.5;
+        QTest::newRow("range-before-stop") << QString("range-before-stop") << QString("control-changed")
+            << QString("detection-time") << QString("observed") << QString("maximum") << 10.0 << 12.0;
+        QTest::newRow("prepared-value") << QString("prepared-value") << QString("prepared-control-changed")
+            << QString("before-first-observation") << QString("observed") << QString("value") << -6.0 << -5.0;
+        QTest::newRow("prepared-missing") << QString("prepared-missing") << QString("prepared-control-missing")
+            << QString("before-first-observation") << QString("unavailable") << QString("value") << -5.0 << none;
+        QTest::newRow("unlisted-control") << QString("unlisted-control") << QString("prepared-control-changed")
+            << QString("before-first-observation") << QString("observed") << QString("value") << none << -5.0;
+    }
+
+    void inputGainBaselineAndFinalReadInFieldChecks()
+    {
+        QFETCH(QString, scenario);
+        QFETCH(QString, kind);
+        QFETCH(QString, timing);
+        QFETCH(QString, state);
+        QFETCH(QString, field);
+        QFETCH(double, previous);
+        QFETCH(double, current);
+        const auto channelGain = testGain("test-channel-1", 0, -5.0);
+        // The other channel's element must not be attributed to this point.
+        QList<audio::InputGainInfo> currentControls{channelGain, testGain("test-channel-2", 1, 3.0)};
+        auto prepared = channelGain;
+        if (scenario == "prepared-value")
+            prepared.valueDb = -6.0;
+        if (scenario == "prepared-missing")
+            currentControls.removeFirst();
+        auto request = recordingSpec();
+        auto points = request.value("points").toList();
+        auto point = points.first().toMap();
+        point["sourceSnapshot"] = QVariantMap{{"dataChanel", 0}, {"hardwareInputGainSnapshot",
+            preparedGainSnapshot(scenario == "unlisted-control" ? QList<audio::InputGainInfo>{} :
+                                                                 QList<audio::InputGainInfo>{prepared})}};
+        points[0] = point;
+        request["points"] = points;
+        request["fieldCheck"] = QVariantMap{
+            {"measurementSessionId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+            {"phase", "pre"}, {"referenceDb", 94}, {"nominalFrequencyHz", 1000}, {"durationSeconds", 3}};
+        QTemporaryDir directory;
+        RecordingSession session(directory.path());
+        QVERIFY2(session.start(QJsonObject::fromVariantMap(request), openSilentInput,
+            [&currentControls](const QString &, int) { return currentControls; }), qPrintable(session.lastError()));
+        // Without an event loop turn, only the read in stop() can observe these changes.
+        if (scenario == "change-before-stop")
+            currentControls[0].valueDb = 2.5;
+        if (scenario == "range-before-stop")
+            currentControls[0].maximumDb = 12.0;
+        QVERIFY2(session.stop(), qPrintable(session.lastError()));
+
+        const auto monitoring = session.status().value("points").toArray().first().toObject()
+            .value("inputGainMonitoring").toObject();
+        QCOMPARE(monitoring.value("schema").toInt(), 1);
+        QCOMPARE(monitoring.value("pollIntervalMs").toInt(), 100);
+        QCOMPARE(monitoring.value("eventLimit").toInt(), 256);
+        QCOMPARE(monitoring.value("eventsTruncated"), QJsonValue(false));
+        QCOMPARE(monitoring.value("state").toString(), state);
+        const auto controls = monitoring.value("controls").toArray();
+        QCOMPARE(controls.size(), 1);
+        QCOMPARE(controls.first().toObject().value("controlId").toString(), "test-channel-1");
+        QCOMPARE(controls.first().toObject().contains("prepared"), scenario != "unlisted-control");
+        const auto events = monitoring.value("events").toArray();
+        QCOMPARE(events.size(), kind.isEmpty() ? 0 : 1);
+        if (!kind.isEmpty()) {
+            const auto event = events.first().toObject();
+            QCOMPARE(event.value("controlId").toString(), "test-channel-1");
+            QCOMPARE(event.value("kind").toString(), kind);
+            QCOMPARE(event.value("timing").toString(), timing);
+            const auto matches = [&field](const QJsonValue &side, double expected) {
+                return std::isnan(expected) ? side.isNull() : side.toObject().value(field).toDouble() == expected;
+            };
+            QVERIFY(matches(event.value("previous"), previous));
+            QVERIFY(matches(event.value("current"), current));
+        }
+
+        QFile manifest(QDir(session.status().value("directory").toString()).filePath("session.json"));
+        QVERIFY(manifest.open(QIODevice::ReadOnly));
+        const auto saved = QJsonDocument::fromJson(manifest.readAll()).object();
+        QVERIFY(saved.contains("fieldCheck"));
+        QCOMPARE(saved.value("points").toArray().first().toObject().value("inputGainMonitoring"),
+                 QJsonValue(monitoring));
+    }
+
+    void inputGainEvidenceStaysBounded_data()
+    {
+        QTest::addColumn<int>("pointCount");
+        QTest::addColumn<int>("controlCount");
+        QTest::addColumn<bool>("toggle");
+        QTest::newRow("session-event-budget") << 8 << 16 << true;
+        QTest::newRow("control-bound") << 1 << 17 << false;
+    }
+
+    void inputGainEvidenceStaysBounded()
+    {
+        QFETCH(int, pointCount);
+        QFETCH(int, controlCount);
+        QFETCH(bool, toggle);
+        int reads = 0;
+        const auto reader = [&reads, pointCount, controlCount, toggle](const QString &, int) {
+            // Each poll reads every point once; alternate all values between polls.
+            const bool high = toggle && (reads++ / pointCount) % 2 == 1;
+            QList<audio::InputGainInfo> controls;
+            for (int i = 0; i < controlCount; ++i)
+                controls.append(testGain(QString("test-device-%1").arg(i, 2, 10, QChar('0')), -1,
+                                         high ? 1.0 : -1.0));
+            return controls;
+        };
+        QTemporaryDir directory;
+        RecordingSession session(directory.path());
+        QVERIFY2(session.start(QJsonObject::fromVariantMap(recordingSpec("shared", pointCount)), openSilentInput,
+                               reader), qPrintable(session.lastError()));
+        const auto allDropping = [&session]() {
+            const auto points = session.status().value("points").toArray();
+            return std::all_of(points.begin(), points.end(), [](const QJsonValue &point) {
+                return point.toObject().value("inputGainMonitoring").toObject().value("droppedEvents").toInteger() > 0;
+            });
+        };
+        if (toggle)
+            QTRY_VERIFY_WITH_TIMEOUT(allDropping(), 3000);
+        QVERIFY2(session.stop(), qPrintable(session.lastError()));
+
+        QFile manifest(QDir(session.status().value("directory").toString()).filePath("session.json"));
+        QVERIFY(manifest.open(QIODevice::ReadOnly));
+        // Recovery and import read manifests up to 1 MiB.
+        QVERIFY(manifest.size() < 1024 * 1024);
+        const auto saved = QJsonDocument::fromJson(manifest.readAll()).object().value("points").toArray();
+        const auto points = session.status().value("points").toArray();
+        QCOMPARE(points.size(), pointCount);
+        for (qsizetype i = 0; i < points.size(); ++i) {
+            const auto monitoring = points.at(i).toObject().value("inputGainMonitoring").toObject();
+            QCOMPARE(monitoring.value("eventLimit").toInt(), 256 / pointCount);
+            QCOMPARE(monitoring.value("eventsTruncated"), QJsonValue(true));
+            QCOMPARE(monitoring.value("events").toArray().size(), toggle ? 256 / pointCount : 0);
+            QCOMPARE(monitoring.value("droppedEvents").toInteger() > 0, toggle);
+            QCOMPARE(monitoring.value("controls").toArray().size(), qMin(controlCount, 16));
+            QCOMPARE(saved.at(i).toObject().value("inputGainMonitoring"), QJsonValue(monitoring));
         }
     }
 

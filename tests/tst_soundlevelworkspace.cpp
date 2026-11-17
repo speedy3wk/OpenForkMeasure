@@ -64,15 +64,97 @@ QVariantMap preCheck()
             {"durationSeconds", 0.001}, {"stabilityDb", 0.05}};
 }
 
-QString addPreparedSession(soundlevel::Workspace &workspace, const QVariantList &rules = {})
+QString addPreparedSession(soundlevel::Workspace &workspace, const QVariantList &rules = {},
+                           const QVariantMap &pointChain = chain())
 {
     if (!workspace.createJob("Session job", "custom", rules, rules.isEmpty() ? QString() : QString("Test limits")))
         return {};
     const auto jobId = workspace.jobs().last().toMap().value("id").toString();
-    if (!workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(), chain()) ||
+    if (!workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(), pointChain) ||
         !workspace.prepareSession(jobId, "Measurement", "Test operator"))
         return {};
     return workspace.sessions().last().toMap().value("id").toString();
+}
+
+// Mirrors the source snapshot's hardwareInputGainSnapshot schema for one dedicated control of `channel`.
+QJsonObject preparedInputGain(bool available, int channel = 0)
+{
+    const QJsonObject control{{"controlId", QString("input-volume-db:channel:%1").arg(channel + 1)},
+        {"controlType", "test-input-control"}, {"shared", false}, {"channel", channel}, {"settable", false},
+        {"observable", true}, {"minimumDb", -10.0}, {"maximumDb", 10.0}, {"valueDb", -5.0}};
+    auto snapshot = available ? control : QJsonObject{{"controlId", ""}, {"channel", -1}, {"settable", false},
+                                                      {"observable", false}};
+    snapshot["available"] = available;
+    snapshot["deviceKey"] = "existing";
+    snapshot["controls"] = available ? QJsonArray{control} : QJsonArray{};
+    return snapshot;
+}
+
+// Mirrors the production adjuster: only a verified, observable control becomes the calibration state.
+void adjustFakeInputGainCalibration(QJsonObject &source, bool verified, const QJsonObject &restoreCalibration)
+{
+    const auto inputGain = source.value("hardwareInputGainSnapshot").toObject();
+    if (verified) {
+        if (inputGain.value("available").toBool() && inputGain.value("observable").toBool())
+            source["hardwareInputGainCalibrationSnapshot"] = inputGain;
+    } else if (source.contains("hardwareInputGainCalibrationSnapshot")) {
+        source["hardwareInputGainCalibrationSnapshot"] = restoreCalibration;
+    }
+}
+
+// Worker point evidence for calibration manifests; scenarios starting with "gain-" are rejected.
+QJsonArray calibrationGainPoints(const QString &pointId, const QString &scenario, int channel = 0)
+{
+    if (scenario == "gain-evidence-missing")
+        return {};
+    const QJsonObject control{{"controlId", QString("input-volume-db:channel:%1").arg(channel + 1)},
+        {"controlType", "test-input-control"}, {"scope", "channel"}, {"channel", channel + 1}, {"unit", "dB"},
+        {"value", -5.0}, {"minimum", -10.0}, {"maximum", 10.0}};
+    const QJsonObject sharedControl{{"controlId", "input-volume-db:device"}, {"controlType", "test-input-control"},
+        {"scope", "device"}, {"channel", QJsonValue(QJsonValue::Null)}, {"unit", "dB"}, {"value", 0.0},
+        {"minimum", -10.0}, {"maximum", 10.0}};
+    auto initial = control;
+    auto lastKnown = control;
+    const auto detected = QDateTime::currentDateTimeUtc().addSecs(-7).toString(Qt::ISODateWithMs);
+    QJsonArray events;
+    if (scenario == "gain-changed") {
+        lastKnown["value"] = 2.5;
+        events.append(QJsonObject{{"controlId", control.value("controlId")}, {"kind", "gain-changed"},
+            {"detectedUtc", detected}, {"timing", "detection-time"}, {"previous", control}, {"current", lastKnown}});
+    } else if (scenario == "gain-initial-value-mismatch") {
+        // Damaged evidence: no event, yet the first reading differs from the prepared value.
+        initial["value"] = -4.0;
+        lastKnown["value"] = -4.0;
+    } else if (scenario == "gain-initial-control-mismatch") {
+        initial["minimum"] = -20.0;
+    }
+    QJsonArray controls{QJsonObject{{"controlId", control.value("controlId")}, {"state", "observed"},
+        {"prepared", control}, {"initial", initial}, {"lastKnown", lastKnown}}};
+    QJsonObject monitoring{{"schema", 1}, {"method", "periodic-read"}, {"pollIntervalMs", 100},
+        {"state", "observed"}, {"eventLimit", 256}, {"eventsTruncated", false}, {"droppedEvents", 0},
+        {"lastObservedUtc", detected}};
+    if (scenario == "gain-expected-control-missing") {
+        controls = QJsonArray{QJsonObject{{"controlId", sharedControl.value("controlId")}, {"state", "observed"},
+            {"initial", sharedControl}, {"lastKnown", sharedControl}}};
+    } else if (scenario == "gain-gap") {
+        monitoring["state"] = "partial";
+        controls.append(QJsonObject{{"controlId", sharedControl.value("controlId")}, {"state", "unavailable"},
+            {"initial", sharedControl}, {"lastKnown", sharedControl}});
+        events.append(QJsonObject{{"controlId", sharedControl.value("controlId")}, {"kind", "observation-lost"},
+            {"detectedUtc", detected}, {"timing", "detection-time"}, {"previous", sharedControl},
+            {"current", QJsonValue(QJsonValue::Null)}});
+    } else if (scenario == "gain-truncated") {
+        // A truncated observation is incomplete even when no event was retained.
+        monitoring["eventsTruncated"] = true;
+    } else if (scenario == "no-gain-control" || scenario == "gain-unavailable-prepared-control") {
+        monitoring["state"] = "unavailable";
+        controls = QJsonArray{};
+        if (scenario != "no-gain-control")
+            monitoring["reason"] = "The worker has no input-gain reader for this audio backend.";
+    }
+    monitoring["controls"] = controls;
+    monitoring["events"] = events;
+    return {QJsonObject{{"id", pointId}, {"inputGainMonitoring", monitoring}}};
 }
 
 } // namespace
@@ -89,7 +171,12 @@ private slots:
         QTest::newRow("94-dB") << QString("valid") << 94.0;
         QTest::newRow("114-dB") << QString("valid") << 114.0;
         for (const auto *name : {"confirmation", "changed-source", "changed-input", "blocked",
-                                "digest", "clipped", "unstable", "short", "request-changed"})
+                                "digest", "clipped", "unstable", "short", "request-changed", "no-gain-control",
+                                "keep-near-zero", "keep-deviation", "unobservable-control",
+                                "gain-changed", "gain-gap", "gain-truncated",
+                                "gain-unavailable-prepared-control", "gain-evidence-missing",
+                                "gain-initial-value-mismatch", "gain-initial-control-mismatch",
+                                "gain-expected-control-missing", "gain-device-mismatch"})
             QTest::newRow(name) << QString(name) << 94.0;
     }
 
@@ -102,8 +189,34 @@ private slots:
         Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        QJsonObject source{{"gain", 0}, {"offset", -3}, {"levelResponse", 0}};
+        // Gain at which the synthetic 0.0025 FS tone reads exactly the reference level.
+        const auto referenceGain = referenceDb - 20 * std::log10(0.0025 *
+            math::Calibration::pressureScaleFromGainDb(0) / math::Calibration::referencePressurePa);
+        const bool keep = scenario.startsWith("keep-");
+        const double keptDeviation = scenario == "keep-near-zero" ? 0.05 : scenario == "keep-deviation" ? 0.2 : 0.0;
+        // An earlier verified input-gain calibration must survive a calibration without an observable control.
+        QJsonObject source{{"gain", keep ? referenceGain + keptDeviation : 0.0}, {"offset", -3}, {"levelResponse", 0},
+            {"hardwareInputGainSnapshot", preparedInputGain(scenario != "no-gain-control")},
+            {"hardwareInputGainCalibrationSnapshot", scenario == "no-gain-control" ? preparedInputGain(true) :
+                                                                                  QJsonObject{}}};
+        if (scenario == "gain-device-mismatch") {
+            auto inputGain = source.value("hardwareInputGainSnapshot").toObject();
+            inputGain["deviceKey"] = "different-device";
+            source["hardwareInputGainSnapshot"] = inputGain;
+        } else if (scenario == "unobservable-control") {
+            auto inputGain = source.value("hardwareInputGainSnapshot").toObject();
+            inputGain["observable"] = false;
+            auto controls = inputGain.value("controls").toArray();
+            auto control = controls.first().toObject();
+            control["observable"] = false;
+            controls[0] = control;
+            inputGain["controls"] = controls;
+            source["hardwareInputGainSnapshot"] = inputGain;
+            source["hardwareInputGainCalibrationSnapshot"] = preparedInputGain(true);
+        }
         const auto original = source;
+        const bool accepted = scenario == "valid" || scenario == "no-gain-control" ||
+            scenario == "keep-near-zero" || scenario == "unobservable-control";
         int rate = 8000, adjustments = 0;
         bool blocked = false;
         workspace.setSourceSnapshotReader([&](const QString &, QJsonObject &snapshot, QString &) {
@@ -123,14 +236,16 @@ private slots:
             error = blocked ? "Source in use" : QString();
             return !blocked;
         });
-        workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain,
-                                              QJsonObject &updated, QString &error) {
+        workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain, bool verified,
+                                              const QJsonObject &restoreCalibration, QJsonObject &updated,
+                                              QString &error) {
             if (source != expected) {
                 error = "Source changed";
                 return false;
             }
             ++adjustments;
             source["gain"] = gain;
+            adjustFakeInputGainCalibration(source, verified, restoreCalibration);
             updated = source;
             return true;
         });
@@ -175,9 +290,18 @@ private slots:
         QVERIFY(manifest.write(QJsonDocument(QJsonObject{{"schema", 1}, {"kind", "unvalidated-recording"},
             {"sessionId", captureId}, {"request", capturedRequest}, {"state", "stopped"},
             {"startedUtc", began.toString(Qt::ISODateWithMs)},
-            {"updatedUtc", began.addSecs(5).toString(Qt::ISODateWithMs)}}).toJson()) > 0);
+            {"updatedUtc", began.addSecs(5).toString(Qt::ISODateWithMs)},
+            {"points", calibrationGainPoints(sourceId, scenario)}}).toJson()) > 0);
         manifest.close();
         const auto preview = workspace.inspectSourceAcousticCheck(sourceId, captureId);
+        if (scenario.startsWith("gain-")) {
+            QVERIFY(preview.isEmpty());
+            QVERIFY2(workspace.lastError().contains("gain"), qPrintable(workspace.lastError()));
+            QVERIFY(!workspace.applySourceAcousticGain(sourceId, captureId, "unavailable", true));
+            QCOMPARE(adjustments, 0);
+            QCOMPARE(source, original);
+            return;
+        }
         if (scenario == "short" || scenario == "request-changed") {
             QVERIFY(preview.isEmpty());
             QVERIFY(!workspace.lastError().isEmpty());
@@ -201,23 +325,35 @@ private slots:
         blocked = scenario == "blocked";
         const auto before = source;
         const auto digest = scenario == "digest" ? QString("changed") : preview.value("digest").toString();
-        const bool applied = workspace.applySourceAcousticGain(sourceId, captureId, digest, scenario != "confirmation");
-        QCOMPARE(applied, scenario == "valid");
+        const bool applied = workspace.applySourceAcousticGain(sourceId, captureId, digest, scenario != "confirmation",
+                                                               keep);
+        QCOMPARE(applied, accepted);
         if (applied) {
             QCOMPARE(adjustments, 1);
-            QVERIFY(std::abs(source.value("gain").toDouble() -
-                (referenceDb - 20 * std::log10(0.0025 * scale / 20e-6))) < 0.001);
+            if (keep) {
+                // Keeping a near-zero deviation revalidates the input gain without rounding the software gain.
+                QCOMPARE(source.value("gain"), original.value("gain"));
+            } else {
+                QVERIFY(std::abs(source.value("gain").toDouble() -
+                    (referenceDb - 20 * std::log10(0.0025 * scale / 20e-6))) < 0.001);
+            }
             QCOMPARE(source.value("offset"), original.value("offset"));
             QCOMPARE(source.value("levelResponse"), original.value("levelResponse"));
+            QCOMPARE(source.value("hardwareInputGainSnapshot"), original.value("hardwareInputGainSnapshot"));
+            const bool keepPrevious = scenario == "no-gain-control" || scenario == "unobservable-control";
+            QCOMPARE(source.value("hardwareInputGainCalibrationSnapshot"), keepPrevious ?
+                original.value("hardwareInputGainCalibrationSnapshot") : original.value("hardwareInputGainSnapshot"));
             QVERIFY(!workspace.applySourceAcousticGain(sourceId, captureId, digest, true));
             QCOMPARE(adjustments, 1);
             const auto recheck = workspace.prepareSourceAcousticCheck(sourceId, referenceDb, 1000, 5);
             QVERIFY2(!recheck.isEmpty(), qPrintable(workspace.lastError()));
             QVERIFY(recheck.value("sessionId") != request.value("sessionId"));
             const auto recheckScale = recheck.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble();
-            QVERIFY(std::abs(20 * std::log10(0.0025 * recheckScale / 20e-6) - referenceDb) < 0.001);
+            QVERIFY(std::abs(20 * std::log10(0.0025 * recheckScale / 20e-6) - referenceDb - keptDeviation) < 0.001);
         } else {
             QVERIFY(!workspace.lastError().isEmpty());
+            if (scenario == "keep-deviation")
+                QVERIFY2(workspace.lastError().contains("deviation"), qPrintable(workspace.lastError()));
             QCOMPARE(adjustments, 0);
             QCOMPARE(source, before);
         }
@@ -308,7 +444,10 @@ private slots:
     {
         QTest::addColumn<QString>("scenario");
         for (const auto *name : {"valid", "one-sample-over", "request-changed", "clock-invalid",
-                                 "stopped-early", "one-sample-short"})
+                                 "stopped-early", "one-sample-short", "no-gain-control", "gain-changed",
+                                 "gain-gap", "gain-truncated", "gain-unavailable-prepared-control",
+                                 "gain-evidence-missing", "gain-initial-value-mismatch",
+                                 "gain-initial-control-mismatch", "gain-expected-control-missing"})
             QTest::newRow(name) << QString::fromLatin1(name);
     }
 
@@ -320,7 +459,14 @@ private slots:
         const auto databasePath = directory.filePath("workspace.sqlite");
         Workspace workspace(databasePath);
         QVERIFY(workspace.initialize());
-        const auto sessionId = addPreparedSession(workspace);
+        // The prepared control belongs to the bound input channel.
+        constexpr int channel = 1;
+        auto pointChain = chain();
+        auto sourceSnapshot = pointChain.value("sourceSnapshot").toMap();
+        sourceSnapshot["hardwareInputGainSnapshot"] = preparedInputGain(scenario != "no-gain-control", channel).toVariantMap();
+        sourceSnapshot["hardwareInputGainCalibrationSnapshot"] = QVariantMap{};
+        pointChain["sourceSnapshot"] = sourceSnapshot;
+        const auto sessionId = addPreparedSession(workspace, {}, pointChain);
         withDatabase(databasePath, [&](QSqlDatabase &db) {
             QSqlQuery query(db);
             query.prepare("UPDATE sessions SET created_utc=? WHERE id=?");
@@ -330,8 +476,8 @@ private slots:
         });
         QVERIFY(workspace.reload());
         const auto pointId = workspace.sessions().first().toMap().value("points").toList().first().toMap().value("id").toString();
-        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
-            binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 8000}};
+        workspace.setRecordingSourceResolver([&](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "existing"}, {"channel", channel}, {"channels", 2}, {"sampleRate", 8000}};
             return true;
         });
         const auto request = workspace.prepareAcousticCheck(pointId, "pre", 94, 1000, 5);
@@ -347,7 +493,7 @@ private slots:
             QVERIFY(archive.open());
             const FieldCheckConfiguration configuration{FieldCheckConfiguration::Phase::Pre, 94, 1000};
             SourceArchiveStart start{QUuid(spec.value("sourceId").toString()), spec.value("sourceSnapshot").toObject(),
-                                     2, 1, configuration};
+                                     2, channel, configuration};
             QVERIFY(archive.recordSourceStart(start));
             const auto sampleCount = scenario == "stopped-early" ? 24000 :
                                      scenario == "one-sample-short" ? 39999 :
@@ -363,7 +509,7 @@ private slots:
             QVERIFY(archive.append({interval}));
             FieldCheckAccumulator check(8000, scale, configuration);
             check.addSamples(samples.data(), samples.size());
-            QVERIFY(archive.finalize({start.sourceId, start.sourceSnapshot, 2, 1,
+            QVERIFY(archive.finalize({start.sourceId, start.sourceSnapshot, 2, channel,
                 SourceArchiveClosure::Reason::Stopped, quint64(sampleCount), 0, 0, false}));
             QVERIFY(archive.recordFieldCheck(check.result()));
         }
@@ -375,7 +521,8 @@ private slots:
         const QJsonObject status{{"schema", 1}, {"kind", "unvalidated-recording"},
             {"sessionId", captureId}, {"request", capturedRequest}, {"state", "stopped"},
             {"startedUtc", scenario == "clock-invalid" ? "not-a-clock" : began.toString(Qt::ISODateWithMs)},
-            {"updatedUtc", began.addSecs(5).toString(Qt::ISODateWithMs)}};
+            {"updatedUtc", began.addSecs(5).toString(Qt::ISODateWithMs)},
+            {"points", calibrationGainPoints(pointId, scenario, channel)}};
         QVERIFY(manifest.write(QJsonDocument(status).toJson()) > 0);
         manifest.close();
         const auto preview = workspace.inspectCapturedPreCheck(pointId, path);
@@ -386,7 +533,7 @@ private slots:
             QVERIFY(preview.value("durationSeconds").toDouble() < 5);
         }
         const auto guidedPreview = workspace.inspectGuidedCheck(pointId, path, false);
-        const bool valid = scenario == "valid" || scenario == "one-sample-over";
+        const bool valid = scenario == "valid" || scenario == "one-sample-over" || scenario == "no-gain-control";
         QCOMPARE(!guidedPreview.isEmpty(), valid);
         if (valid)
             QCOMPARE(guidedPreview.value("digest"), preview.value("digest"));
@@ -395,24 +542,70 @@ private slots:
         const auto saved = workspace.recordGuidedCheck(pointId, path, preview.value("digest").toString(), false);
         QCOMPARE(saved, valid);
         if (saved) {
-            const auto documented = workspace.sessions().first().toMap().value("points").toList().first().toMap()
-                .value("checks").toList().first().toMap().value("observation").toMap();
+            const auto documentedCheck = workspace.sessions().first().toMap().value("points").toList().first().toMap()
+                .value("checks").toList().first().toMap();
+            const auto documented = documentedCheck.value("observation").toMap();
             QCOMPARE(documented.value("observedUtc").toString(), began.toString(Qt::ISODateWithMs));
             QCOMPARE(documented.value("timeProvenance").toString(), "worker-system-clock-not-independent-clock-validation");
             QCOMPARE(documented.value("operatorName").toString(), "Test operator");
             QCOMPARE(documented.value("calibrator").toString(), chain().value("calibrator").toString());
+            if (scenario == "valid") {
+                auto currentSource = spec.value("sourceSnapshot").toObject();
+                const auto preparedSource = currentSource;
+                int adjustments = 0;
+                workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain,
+                                                      bool verified, const QJsonObject &restoreCalibration,
+                                                      QJsonObject &updated, QString &error) {
+                    if (currentSource != expected) {
+                        error = "Source changed";
+                        return false;
+                    }
+                    ++adjustments;
+                    currentSource["gain"] = gain;
+                    adjustFakeInputGainCalibration(currentSource, verified, restoreCalibration);
+                    updated = currentSource;
+                    return true;
+                });
+                const auto checkId = documentedCheck.value("id").toString();
+                withDatabase(databasePath, [&](QSqlDatabase &db) {
+                    QVERIFY(QSqlQuery(db).exec(
+                        "CREATE TRIGGER reject_gain_event BEFORE INSERT ON events "
+                        "WHEN NEW.kind='acoustic-gain-adjusted' BEGIN SELECT RAISE(FAIL,'Injected gain audit failure'); END"));
+                });
+                // A failed audit rolls back the verified gain together with its input-gain calibration state.
+                QVERIFY(workspace.applyCapturedGain(pointId, checkId, true).isEmpty());
+                QCOMPARE(adjustments, 2);
+                QCOMPARE(currentSource, preparedSource);
+                withDatabase(databasePath, [&](QSqlDatabase &db) {
+                    QVERIFY(QSqlQuery(db).exec("DROP TRIGGER reject_gain_event"));
+                });
+                const auto adjusted = workspace.applyCapturedGain(pointId, checkId, true);
+                QVERIFY2(!adjusted.isEmpty(), qPrintable(workspace.lastError()));
+                QCOMPARE(adjustments, 3);
+                QVERIFY(currentSource.value("gain") != preparedSource.value("gain"));
+                QCOMPARE(currentSource.value("hardwareInputGainCalibrationSnapshot"),
+                         QJsonValue(preparedInputGain(true, channel)));
+                QCOMPARE(QJsonObject::fromVariantMap(adjusted.value("points").toList().first().toMap()
+                             .value("snapshot").toMap().value("chain").toMap().value("sourceSnapshot").toMap()),
+                         currentSource);
+            }
         } else {
             QVERIFY(!workspace.lastError().isEmpty());
             if (scenario == "stopped-early" || scenario == "one-sample-short")
                 QVERIFY(workspace.lastError().contains("selected duration"));
+            if (scenario.startsWith("gain-"))
+                QVERIFY2(workspace.lastError().contains("gain"), qPrintable(workspace.lastError()));
+            QVERIFY(workspace.sessions().first().toMap().value("points").toList().first().toMap()
+                .value("checks").toList().isEmpty());
         }
     }
 
     void guidedLocationCorrection_data()
     {
         QTest::addColumn<QString>("scenario");
-        for (const auto *name : {"valid", "clipped", "unstable", "signal-changed", "source-changed",
-                                 "generator-changed", "too-short", "clock-uncertain", "overlapping", "audit-failure"})
+        for (const auto *name : {"valid", "no-gain-control", "clipped", "unstable", "signal-changed", "source-changed",
+                                 "generator-changed", "too-short", "clock-uncertain", "overlapping", "audit-failure",
+                                 "gain-changed", "gain-gap", "gain-evidence-missing"})
             QTest::newRow(name) << QString::fromLatin1(name);
     }
 
@@ -424,7 +617,12 @@ private slots:
         const auto databasePath = directory.filePath("workspace.sqlite");
         Workspace workspace(databasePath);
         QVERIFY(workspace.initialize());
-        const auto sessionId = addPreparedSession(workspace);
+        auto pointChain = chain();
+        auto sourceSnapshot = pointChain.value("sourceSnapshot").toMap();
+        sourceSnapshot["hardwareInputGainSnapshot"] =
+            preparedInputGain(scenario != "no-gain-control", 1).toVariantMap();
+        pointChain["sourceSnapshot"] = sourceSnapshot;
+        const auto sessionId = addPreparedSession(workspace, {}, pointChain);
         QVERIFY(!sessionId.isEmpty());
         withDatabase(databasePath, [&](QSqlDatabase &db) {
             QSqlQuery query(db);
@@ -437,7 +635,7 @@ private slots:
         const auto original = workspace.sessions().first().toMap();
         const auto point = original.value("points").toList().first().toMap();
         const auto pointId = point.value("id").toString();
-        auto source = QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap());
+        auto source = QJsonObject::fromVariantMap(sourceSnapshot);
         const auto originalSource = source;
         workspace.setRecordingSourceResolver([&](const QString &, const QJsonObject &expected, QJsonObject &binding, QString &error) {
             if (expected != source) {
@@ -522,7 +720,9 @@ private slots:
             const QJsonObject manifest{{"schema", 1}, {"kind", "unvalidated-recording"},
                 {"sessionId", captureId}, {"request", QJsonObject::fromVariantMap(request)},
                 {"state", "stopped"}, {"startedUtc", began.toString(Qt::ISODateWithMs)},
-                {"updatedUtc", began.addSecs(15).toString(Qt::ISODateWithMs)}};
+                {"updatedUtc", began.addSecs(15).toString(Qt::ISODateWithMs)},
+                {"points", calibrationGainPoints(pointId,
+                    scenario == "no-gain-control" ? scenario : target ? scenario : "valid", 1)}};
             QVERIFY(file.write(QJsonDocument(manifest).toJson()) > 0);
         };
         const auto baseline = workspace.prepareLocationCheck(pointId, "measurement", "FOH", 15, signal);
@@ -552,9 +752,11 @@ private slots:
             });
         const auto replacement = workspace.applyCapturedLocation(pointId, baseline.value("sessionId").toString(),
                                                                   target.value("sessionId").toString(), true);
-        if (scenario != "valid") {
+        if (scenario != "valid" && scenario != "no-gain-control") {
             QVERIFY(replacement.isEmpty());
             QVERIFY(!workspace.lastError().isEmpty());
+            if (scenario.startsWith("gain-"))
+                QVERIFY2(workspace.lastError().contains("gain"), qPrintable(workspace.lastError()));
             QCOMPARE(workspace.sessions().first().toMap(), original);
             if (scenario != "source-changed")
                 QCOMPARE(source, originalSource);
@@ -912,6 +1114,94 @@ private slots:
         QCOMPARE(workspace.sessions().size(), 1);
     }
 
+    void inputGainEventsSurviveRecordingImport_data()
+    {
+        QTest::addColumn<bool>("evidencePresent");
+        QTest::newRow("observed") << true;
+        QTest::newRow("missing") << false;
+    }
+
+    void inputGainEventsSurviveRecordingImport()
+    {
+        using namespace soundlevel;
+        QFETCH(bool, evidencePresent);
+        QTemporaryDir directory;
+        const auto databasePath = directory.filePath("workspace.sqlite");
+        Workspace workspace(databasePath);
+        QVERIFY(workspace.initialize());
+        const auto sessionId = addPreparedSession(workspace);
+        QVERIFY(!sessionId.isEmpty());
+        const auto point = workspace.sessions().first().toMap().value("points").toList().first().toMap();
+        const auto pointId = point.value("id").toString();
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding,
+                                                QString &) {
+            binding = {{"device", "fixture"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 48000}};
+            return true;
+        });
+        const auto request = workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true);
+        QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
+        const auto spec = QJsonObject::fromVariantMap(request.value("points").toList().first().toMap());
+        const auto root = directory.filePath("recording");
+        const auto began = QDateTime::currentDateTimeUtc().addSecs(-2);
+        const auto detected = began.addSecs(1);
+        {
+            TimeSeriesArchive archive(QDir(root).filePath(pointId),
+                {QUuid(sessionId), QUuid(pointId), 48000, 2.0});
+            QVERIFY(archive.open());
+            const auto sourceId = QUuid(spec.value("sourceId").toString());
+            const auto sourceSnapshot = spec.value("sourceSnapshot").toObject();
+            QVERIFY(archive.recordSourceStart({sourceId, sourceSnapshot, 2, 1, {}}));
+            EnergyInterval interval;
+            interval.sampleCount = 48000;
+            interval.sumSquaredFullScale = 12000;
+            interval.peakFullScale = 0.5;
+            interval.utcStartMs = began.toMSecsSinceEpoch();
+            interval.shortLeqWindowSeconds = 60;
+            QVERIFY(archive.append({interval}));
+            SourceArchiveClosure closure;
+            closure.sourceId = sourceId;
+            closure.sourceSnapshot = sourceSnapshot;
+            closure.channelCount = 2;
+            closure.channel = 1;
+            closure.observedFrames = 48000;
+            QVERIFY(archive.finalize(closure));
+        }
+        const QJsonObject gainChange{{"controlId", "test-channel-2"}, {"kind", "gain-changed"},
+            {"detectedUtc", detected.toString(Qt::ISODateWithMs)}, {"timing", "detection-time"},
+            {"previous", QJsonObject{{"controlId", "test-channel-2"}, {"scope", "channel"},
+                {"value", -5.0}, {"unit", "dB"}}},
+            {"current", QJsonObject{{"controlId", "test-channel-2"}, {"scope", "channel"},
+                {"value", 2.0}, {"unit", "dB"}}}};
+        const QJsonObject gainMonitoring{{"schema", 1}, {"method", "periodic-read"},
+            {"pollIntervalMs", 100}, {"state", "observed"}, {"events", QJsonArray{gainChange}}};
+        QJsonObject pointStatus{{"id", pointId}};
+        if (evidencePresent)
+            pointStatus["inputGainMonitoring"] = gainMonitoring;
+        const QJsonObject manifest{{"schema", 1}, {"kind", "unvalidated-recording"},
+            {"sessionId", sessionId}, {"request", QJsonObject::fromVariantMap(request)},
+            {"state", "stopped"}, {"startedUtc", began.toString(Qt::ISODateWithMs)},
+            {"updatedUtc", began.addSecs(2).toString(Qt::ISODateWithMs)},
+            {"points", QJsonArray{pointStatus}}};
+        QFile manifestFile(QDir(root).filePath("session.json"));
+        QVERIFY(manifestFile.open(QIODevice::WriteOnly));
+        QVERIFY(manifestFile.write(QJsonDocument(manifest).toJson()) > 0);
+        manifestFile.close();
+
+        QVERIFY2(workspace.importRecordedSession(sessionId, root), qPrintable(workspace.lastError()));
+        const auto imported = workspace.sessions().first().toMap().value("recordingEvidence").toMap()
+                                  .value("points").toList().first().toMap();
+        const auto importedGain = imported.value("inputGainMonitoring").toMap();
+        if (evidencePresent) {
+            QCOMPARE(importedGain.value("events").toList().size(), 1);
+            const auto event = importedGain.value("events").toList().first().toMap();
+            QCOMPARE(event.value("kind").toString(), "gain-changed");
+            QCOMPARE(event.value("timing").toString(), "detection-time");
+        } else {
+            QCOMPARE(importedGain.value("state").toString(), "unknown");
+            QCOMPARE(importedGain.value("reason").toString(), "monitoring-evidence-missing");
+        }
+    }
+
     void deletingEventAudioChecksOwnershipAndRollsBack_data()
     {
         QTest::addColumn<QString>("scenario");
@@ -1174,14 +1464,16 @@ private slots:
             return true;
         });
         int adjustments = 0;
-        workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain,
-                                              QJsonObject &updated, QString &error) {
+        workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain, bool verified,
+                                              const QJsonObject &restoreCalibration, QJsonObject &updated,
+                                              QString &error) {
             if (currentSource != expected) {
                 error = "Source changed";
                 return false;
             }
             ++adjustments;
             currentSource["gain"] = gain;
+            adjustFakeInputGainCalibration(currentSource, verified, restoreCalibration);
             updated = currentSource;
             return true;
         });
@@ -1867,6 +2159,40 @@ private slots:
         QCOMPARE(observation.value("assessment").toString(), "unassessed");
         QCOMPARE(observation.value("kind").toString(), "external-observation");
         QVERIFY(std::abs(observation.value("deviationDb").toDouble() - 0.2) < 1e-10);
+    }
+
+    void hardwareInputGainChangesInvalidateAcousticCalibration()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+
+        QJsonObject originalSource{
+            {"gain", 0},
+            {"hardwareInputGainSnapshot", QJsonObject{{"deviceKey", "usb-mic"},
+                                                       {"controlId", "input-volume-db:device"},
+                                                       {"valueDb", -5.0}}}
+        };
+        auto currentSource = originalSource;
+        currentSource["hardwareInputGainSnapshot"] =
+            QJsonObject{{"deviceKey", "usb-mic"}, {"controlId", "input-volume-db:device"}, {"valueDb", -3.0}};
+        auto measurementChain = chain();
+        measurementChain["sourceSnapshot"] = originalSource.toVariantMap();
+        measurementChain["acousticCalibration"] = QVariantMap{{"pascalsPerFullScale", 200.0}};
+
+        QVERIFY(workspace.createJob("Input gain test", "custom"));
+        const auto jobId = workspace.jobs().last().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(), measurementChain));
+        workspace.setSourceSnapshotReader([&](const QString &, QJsonObject &snapshot, QString &) {
+            snapshot = currentSource;
+            return true;
+        });
+        QVERIFY(workspace.prepareSession(jobId, "Measurement", "Operator"));
+
+        const auto point = workspace.sessions().last().toMap().value("points").toList().first().toMap();
+        const auto updatedChain = point.value("snapshot").toMap().value("chain").toMap();
+        QVERIFY(!updatedChain.contains("acousticCalibration"));
+        QCOMPARE(updatedChain.value("sourceSnapshot").toMap(), currentSource.toVariantMap());
     }
 
     void invalidSessionPreparationHasNoSideEffects()

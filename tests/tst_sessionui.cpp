@@ -2500,10 +2500,14 @@ private slots:
             QVERIFY(archive.finalize(closure));
             QFile file(QDir(root).filePath("session.json"));
             QVERIFY(file.open(QIODevice::WriteOnly));
+            const QJsonObject gainMonitoring{{"schema", 1}, {"method", "periodic-read"},
+                {"pollIntervalMs", 100}, {"state", "unavailable"}, {"events", QJsonArray{}},
+                {"eventsTruncated", false}, {"droppedEvents", 0}, {"controls", QJsonArray{}}};
             const QJsonObject manifest{{"schema", 1}, {"kind", "unvalidated-recording"},
                 {"sessionId", captureId}, {"request", QJsonObject::fromVariantMap(request)},
                 {"state", "stopped"}, {"startedUtc", began.toString(Qt::ISODateWithMs)},
-                {"updatedUtc", began.addSecs(15).toString(Qt::ISODateWithMs)}};
+                {"updatedUtc", began.addSecs(15).toString(Qt::ISODateWithMs)},
+                {"points", QJsonArray{QJsonObject{{"id", pointId}, {"inputGainMonitoring", gainMonitoring}}}}};
             QVERIFY(file.write(QJsonDocument(manifest).toJson()) > 0);
         };
         const auto baseline = workspace.prepareLocationCheck(pointId, "measurement", "FOH", 15, signal);
@@ -2784,6 +2788,80 @@ private slots:
         proxy.setRemoteHost(nullptr);
         QCOMPARE(calibrationWarnings.size(), 1);
         QCOMPARE(locationWarnings.size(), 1);
+        QVERIFY(warnings.isEmpty());
+    }
+
+    void guidedCheckResolvesOnlyItsLocalMeasurement()
+    {
+        provideTestQmlServices();
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<Measurement>(nullptr, false);
+        sources.appendItem(Shared::Source(source));
+        soundlevel::WorkspaceProxy proxy;
+        remote::Client remote(nullptr);
+        remote.setDiscoveryEnabled(false);
+
+        qmlservices::provide(&sources);
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Sessions");
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> sessions(component.createWithInitialProperties(
+            {{"backend", QVariant::fromValue(&proxy)}}));
+        QVERIFY2(sessions, qPrintable(component.errorString()));
+        auto *check = sessions->findChild<QObject *>("capturedCheckDialog");
+        QVERIFY(check);
+        const QVariantMap point{{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+            {"snapshot", QVariantMap{{"name", "Test point"},
+                                      {"sourceId", source->uuid().toString(QUuid::WithoutBraces)},
+                                      {"chain", QVariantMap{}}}}};
+        QVERIFY(check->setProperty("point", point));
+        QTRY_COMPARE(check->property("hardwareGainMeasurement").value<Measurement *>(), source.get());
+
+        proxy.setRemoteHost(&remote);
+        QTRY_VERIFY(check->property("hardwareGainMeasurement").isNull());
+        proxy.setRemoteHost(nullptr);
+        QTRY_COMPARE(check->property("hardwareGainMeasurement").value<Measurement *>(), source.get());
+
+        sources.removeItem(Shared::Source(source), false);
+        QTRY_VERIFY(check->property("hardwareGainMeasurement").isNull());
+        QVERIFY(warnings.isEmpty());
+    }
+
+    void missingPreviouslyObservedInputGainRemainsVisible()
+    {
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        Measurement source(nullptr, false);
+        source.setDeviceId("unavailable-input-gain-test-device");
+        auto snapshot = source.toJSON();
+        snapshot["hardwareInputGainCalibrationSnapshot"] = QJsonObject{{"available", true},
+                                                                         {"deviceKey", "previous-device"}};
+        source.fromJSON(snapshot);
+        QVERIFY(!source.hardwareInputGainAvailable());
+        QVERIFY(!source.hardwareInputGainCalibrationValid());
+
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "HardwareInputGain");
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> control(component.createWithInitialProperties(
+            {{"measurement", QVariant::fromValue(&source)}}));
+        QVERIFY2(control, qPrintable(component.errorString()));
+        QVERIFY(control->property("visible").toBool());
+        auto *disclosure = control->findChild<QObject *>("hardwareInputGainDisclosure");
+        QVERIFY(disclosure);
+        QVERIFY(disclosure->property("text").toString().contains("unavailable", Qt::CaseInsensitive));
+        auto *collapsedWarning = control->findChild<QObject *>("hardwareInputGainCollapsedWarning");
+        QVERIFY(collapsedWarning);
+        QVERIFY(collapsedWarning->property("visible").toBool());
+        QVERIFY(control->setProperty("expanded", true));
+        QTRY_VERIFY(!collapsedWarning->property("visible").toBool());
+        auto *warning = control->findChild<QObject *>("hardwareInputGainCalibrationWarning");
+        QVERIFY(warning);
+        QTRY_VERIFY(warning->property("visible").toBool());
+        QVERIFY(warning->property("text").toString().contains("cannot be monitored"));
         QVERIFY(warnings.isEmpty());
     }
 
@@ -3179,7 +3257,7 @@ private slots:
         workspace.setCalibrationSourceResolver(resolve);
         workspace.setRecordingSourceResolver(resolve);
         workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain,
-                                              QJsonObject &updated, QString &) {
+                                              bool, const QJsonObject &, QJsonObject &updated, QString &) {
             if (source != expected)
                 return false;
             source["gain"] = gain;

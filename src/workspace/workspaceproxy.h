@@ -190,7 +190,8 @@ public:
                                                 double frequencyHz, int durationSeconds);
     Q_INVOKABLE QVariantMap inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId);
     Q_INVOKABLE bool applySourceAcousticGain(const QString &sourceId, const QString &captureId,
-                                             const QString &expectedDigest, bool confirmed);
+                                             const QString &expectedDigest, bool confirmed,
+                                             bool keepExistingGain = false);
     Q_INVOKABLE QVariantMap applyCapturedGain(const QString &sessionPointId, const QString &checkId, bool confirmed);
     // Prepares and starts a location capture in one step, like captureCheck.
     Q_INVOKABLE QString captureLocation(const QString &sessionPointId, const QString &position,

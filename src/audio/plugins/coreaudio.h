@@ -20,9 +20,11 @@
 
 #include "../plugin.h"
 #include <CoreAudio/AudioHardware.h>
+#include <map>
 #include <mutex>
 #include <set>
 #include <tuple>
+#include <vector>
 
 namespace audio {
 
@@ -41,6 +43,9 @@ public:
 
     Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
     Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) override;
+    InputGainInfo inputGainInfo(const DeviceInfo::Id &id, int channel) const override;
+    QList<InputGainInfo> inputGainInfos(const DeviceInfo::Id &id, int channel) const override;
+    bool setInputGain(const DeviceInfo::Id &id, int channel, double valueDb, QString &error) override;
 
 signals:
     void stopStreams(QPrivateSignal);
@@ -49,13 +54,16 @@ private:
     unsigned int getDeviceDefaultSampleRate(const int &deviceID) const;
     unsigned int getDeviceChannelCount(const int &deviceID, const Direction &direction) const;
     QStringList getDeviceChannelNames(const int &deviceID, const Direction &direction) const;
-    void watchDeviceProperty(AudioObjectID device, const AudioObjectPropertyAddress &address) const;
+    bool watchDeviceProperty(AudioObjectID device, const AudioObjectPropertyAddress &address) const;
+    void removeDeviceListenersLocked(AudioObjectID device) const;
+    void reconcileDeviceListeners(const std::vector<AudioObjectID> &devices) const;
 
     using ListenerKey = std::tuple<AudioObjectID, AudioObjectPropertySelector, AudioObjectPropertyScope,
                                    AudioObjectPropertyElement>;
-    // Per-device change listeners, registered once and removed with the plugin.
+    // Per-device listeners are pruned on removal/reuse and at plugin destruction.
     mutable std::mutex m_listenerMutex;
     mutable std::set<ListenerKey> m_listeners;
+    mutable std::map<AudioObjectID, QString> m_listenerDeviceUids;
 };
 
 } // namespace audio

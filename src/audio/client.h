@@ -55,6 +55,9 @@ public:
 
     Format deviceInputFormat(const DeviceInfo::Id &id) const;
     Stream *openInput(const DeviceInfo::Id &id, InputDevice *source, const Format &format);
+    InputGainInfo inputGainInfo(const DeviceInfo::Id &id, int channel) const;
+    QList<InputGainInfo> inputGainInfos(const DeviceInfo::Id &id, int channel) const;
+    bool setInputGain(const DeviceInfo::Id &id, int channel, double valueDb, QString &error);
     using InputOpener = std::function<Stream *(const QString &, InputDevice *, const Format &)>;
     bool setInputOpener(const InputOpener &opener);
     bool workerInputSupported(const DeviceInfo::Id &id) const;
@@ -78,6 +81,7 @@ private:
 
 signals:
     void deviceListChanged();
+    void inputGainChanged(const audio::DeviceInfo::Id &id, int channel);
 };
 
 } // namespace audio

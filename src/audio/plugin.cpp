@@ -24,4 +24,21 @@ Plugin::~Plugin() = default;
 
 QString Plugin::deviceKey(const DeviceInfo::Id &id) const { return id; }
 
+InputGainInfo Plugin::inputGainInfo(const DeviceInfo::Id &, int) const
+{
+    return {};
+}
+
+QList<InputGainInfo> Plugin::inputGainInfos(const DeviceInfo::Id &id, int channel) const
+{
+    const auto info = inputGainInfo(id, channel);
+    return info.available ? QList<InputGainInfo>{info} : QList<InputGainInfo>{};
+}
+
+bool Plugin::setInputGain(const DeviceInfo::Id &, int, double, QString &error)
+{
+    error = tr("This audio backend does not support input-gain control.");
+    return false;
+}
+
 } // namespace audio

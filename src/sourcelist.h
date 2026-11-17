@@ -36,6 +36,8 @@ class StandardLine;
 class FilterSource;
 class Windowing;
 
+Q_MOC_INCLUDE("source/measurement.h")
+
 class SourceList : public QObject
 {
     Q_OBJECT
@@ -74,6 +76,7 @@ public:
 
     Q_INVOKABLE Shared::Source get(int i) const noexcept;
     Q_INVOKABLE Shared::Source getByUUid(QUuid id) const noexcept;
+    Q_INVOKABLE Measurement *measurementById(const QString &id) const noexcept;
     int getIndexByUUid(QUuid id) const noexcept;
     //Q_INVOKABLE Shared::Source getGroupByUUid(QUuid id) const noexcept;
     Q_INVOKABLE QUuid getUUid(int id) const noexcept;

@@ -19,6 +19,7 @@
 #include "deviceinfo.h"
 #include "inputdevice.h"
 #include <QtCore>
+#include <cmath>
 
 #ifdef Q_OS_MACOS
 #include "plugins/coreaudio.h"
@@ -100,6 +101,8 @@ void Client::initPlugins()
         connect(plugin.data(), &Plugin::deviceListChanged, this, [this]() {
             refreshDeviceList();
         });
+        connect(plugin.data(), &Plugin::inputGainChanged, this, &Client::inputGainChanged,
+                Qt::QueuedConnection);
     }
     refreshDeviceList();
 }
@@ -258,6 +261,47 @@ Stream *Client::openInput(const DeviceInfo::Id &id, InputDevice *source, const F
     return m_inputs.open(id, source, format, [targetPlugin, id](InputDevice *endpoint, const Format &requested) {
         return targetPlugin->open(id, Plugin::Direction::Input, requested, endpoint);
     });
+}
+
+InputGainInfo Client::inputGainInfo(const DeviceInfo::Id &id, int channel) const
+{
+    const auto targetPlugin = pluginForDevice(id);
+    if (!targetPlugin || channel < 0)
+        return {};
+    const auto format = targetPlugin->deviceFormat(id, Plugin::Direction::Input);
+    if (!format.isValid() ||
+        static_cast<unsigned int>(channel) >= format.channelCount)
+        return {};
+    return targetPlugin->inputGainInfo(id, channel);
+}
+
+QList<InputGainInfo> Client::inputGainInfos(const DeviceInfo::Id &id, int channel) const
+{
+    const auto targetPlugin = pluginForDevice(id);
+    if (!targetPlugin || channel < 0)
+        return {};
+    const auto format = targetPlugin->deviceFormat(id, Plugin::Direction::Input);
+    if (!format.isValid() ||
+        static_cast<unsigned int>(channel) >= format.channelCount)
+        return {};
+    return targetPlugin->inputGainInfos(id, channel);
+}
+
+bool Client::setInputGain(const DeviceInfo::Id &id, int channel, double valueDb, QString &error)
+{
+    error.clear();
+    const auto targetPlugin = pluginForDevice(id);
+    const auto info = inputGainInfo(id, channel);
+    if (!targetPlugin || !info.available || !info.settable || !info.hardwareProven ||
+        info.shared || info.channel != channel) {
+        error = tr("Only a verified physical input gain dedicated to the selected channel can be changed.");
+        return false;
+    }
+    if (!std::isfinite(valueDb) || valueDb < info.minimumDb || valueDb > info.maximumDb) {
+        error = tr("The requested input gain is outside the device's available range.");
+        return false;
+    }
+    return targetPlugin->setInputGain(id, channel, valueDb, error);
 }
 
 bool Client::workerInputSupported(const DeviceInfo::Id &id) const

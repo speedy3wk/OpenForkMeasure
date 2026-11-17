@@ -72,6 +72,13 @@ immutable snapshots as rendering; there is no separate copying Source API.
 Live input timing and sample-based levels survive analysis-average resets and
 FFT mode changes. Recording tests attach the shared capture components directly
 to input-registry subscriptions, not to a separate desktop Measurement tap.
+Worker tests also inject synthetic channel and shared input controls, compare
+their initial state with the prepared source, and verify gain-change and
+observation-gap events with detection-time timestamps. Guided acoustic and
+location checks reject changed or incomplete gain evidence and retain the manual
+workflow when controls are unavailable. Normal recording import and report
+tests retain the frozen notices, explicitly report missing monitoring evidence,
+and do not change archived measurements.
 
 Delay-control tests check that the finder button and shortcut apply positive
 and negative delays to the existing processing pipeline, reset returns it to
