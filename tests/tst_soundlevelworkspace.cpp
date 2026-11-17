@@ -64,9 +64,9 @@ QVariantMap preCheck()
             {"durationSeconds", 0.001}, {"stabilityDb", 0.05}};
 }
 
-QString addPreparedSession(soundlevel::Workspace &workspace)
+QString addPreparedSession(soundlevel::Workspace &workspace, const QVariantList &rules = {})
 {
-    if (!workspace.createJob("Session job", "custom"))
+    if (!workspace.createJob("Session job", "custom", rules, rules.isEmpty() ? QString() : QString("Test limits")))
         return {};
     const auto jobId = workspace.jobs().last().toMap().value("id").toString();
     if (!workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(), chain()) ||
@@ -185,6 +185,15 @@ private slots:
             return;
         }
         QVERIFY2(preview.contains("digest"), qPrintable(workspace.lastError()));
+        // Analysis has no profile: the preview reports only the corrected clip level.
+        const auto range = preview.value("measurementRange").toMap();
+        if (scenario == "clipped") {
+            QVERIFY(range.isEmpty());
+            QVERIFY(preview.value("evidence").toMap().value("clippedSampleCount").toString() != "0");
+        } else if (scenario != "unstable") {
+            QVERIFY(std::abs(range.value("clipLevelDb").toDouble() - (referenceDb - 20 * std::log10(double(0.0025f)))) < 1e-9);
+            QCOMPARE(range.value("sufficient").toBool(), true);
+        }
         if (scenario == "changed-source")
             source["gain"] = 1;
         if (scenario == "changed-input")
@@ -1142,7 +1151,8 @@ private slots:
         const auto dbPath = directory.filePath("workspace.sqlite");
         Workspace workspace(dbPath);
         QVERIFY(workspace.initialize());
-        const auto sessionId = addPreparedSession(workspace);
+        const auto sessionId = addPreparedSession(workspace, {QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
+            {"comparison", "less-or-equal"}, {"limitDb", 150.0}}});
         auto point = workspace.sessions().last().toMap().value("points").toList().first().toMap();
         const auto pointId = point.value("id").toString();
         withDatabase(dbPath, [&](QSqlDatabase database) {
@@ -1209,11 +1219,21 @@ private slots:
         writeCheck(point, sessionId, capturePath, 200);
         const auto inspected = workspace.inspectCapturedPreCheck(pointId, capturePath);
         QVERIFY2(!inspected.isEmpty(), qPrintable(workspace.lastError()));
+        // The calibrator fixes the clip level, so the profile shortfall is known before applying the gain.
+        const auto range = inspected.value("measurementRange").toMap();
+        if (scenario == "clipped" || scenario == "no-stability") {
+            QVERIFY(range.isEmpty());
+        } else {
+            QVERIFY(std::abs(range.value("clipLevelDb").toDouble() - (94.0 - 20 * std::log10(double(0.0025f)))) < 1e-9);
+            QCOMPARE(range.value("sufficient").toBool(), false);
+            QCOMPARE(range.value("shortfalls").toList().size(), 1);
+        }
         auto documentation = preCheck();
         documentation["observedUtc"] = QDateTime::currentDateTimeUtc().addSecs(-10).toString(Qt::ISODateWithMs);
         documentation["confirmedForThisMeasurement"] = true;
         QVERIFY(workspace.recordCapturedPreCheck(pointId, capturePath, inspected.value("digest").toString(), documentation));
         point = workspace.sessions().last().toMap().value("points").toList().first().toMap();
+        QVERIFY(!point.value("checks").toList().last().toMap().value("observation").toMap().contains("measurementRange"));
         const auto originalChecks = point.value("checks");
         const auto checkId = point.value("checks").toList().last().toMap().value("id").toString();
         if (scenario == "changed-source")

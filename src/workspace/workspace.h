@@ -194,7 +194,8 @@ private:
     QVariantMap inspectCapturedCheck(const QString &sessionPointId, const QString &directory, bool post);
     QVariantMap inspectAcousticArchive(const QString &directory, const QString &sessionId,
                                        const QString &pointId, const QString &sourceId,
-                                       const QJsonObject &source, bool post, double requiredScale = 0);
+                                       const QJsonObject &source, bool post, double requiredScale = 0,
+                                       const QJsonObject &profile = {}, const QJsonObject &location = {});
     QVariantMap inspectGuidedCapture(const QString &sessionPointId, const QString &directory, bool post,
                                      QVariantMap &documentation);
     bool recordCapturedCheck(const QString &sessionPointId, const QString &directory,

@@ -488,6 +488,12 @@ an applied calibration retains the selected reference for subsequent checks.
 The existing pipeline measures level and stability and stops automatically.
 If a guided check is stopped before its selected duration, the guided workflow
 requires a repeat instead of saving it or adjusting the source gain.
+A clipped input is shown as a lower bound (≥ level) with a warning; clipped
+captures must be repeated with less input gain and never adjust the gain.
+Before applying, the result shows the input clip level after calibration and its
+headroom above the calibrator. In Measurement the session profile's
+measurement-range check is shown there as well; this derived range is not stored
+with the observation.
 Operator/equipment identification is taken from the preparation and capture time
 from the worker, not re-entered in a dialog. Worker time is not independent clock
 verification, and the nominal calibrator frequency is not a measured frequency.

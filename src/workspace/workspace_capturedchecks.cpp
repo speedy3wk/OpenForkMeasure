@@ -712,7 +712,7 @@ QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const
         return {};
     }
     QSqlQuery point(m_database);
-    point.prepare("SELECT s.id,s.state,p.snapshot FROM session_points p "
+    point.prepare("SELECT s.id,s.state,p.snapshot,s.profile FROM session_points p "
                   "JOIN sessions s ON s.id=p.session_id WHERE p.id=?");
     point.addBindValue(sessionPointId);
     if (!point.exec()) {
@@ -757,13 +757,20 @@ QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const
         fail(tr("The retained acoustic calibration pressure factor is invalid."));
         return {};
     }
+    const auto profile = QJsonDocument::fromJson(point.value(3).toString().toUtf8(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !profile.isObject()) {
+        fail(tr("The session rule profile is damaged."));
+        return {};
+    }
     return inspectAcousticArchive(directory, sessionId.toString(QUuid::WithoutBraces), sessionPointId,
-        snapshot.value("sourceId").toString(), chain.value("sourceSnapshot").toObject(), post, requiredScale);
+        snapshot.value("sourceId").toString(), chain.value("sourceSnapshot").toObject(), post, requiredScale,
+        profile.object(), chain.value("audienceLocation").toObject());
 }
 
 QVariantMap Workspace::inspectAcousticArchive(const QString &directory, const QString &sessionId,
                                               const QString &pointId, const QString &sourceId,
-                                              const QJsonObject &source, bool post, double requiredScale)
+                                              const QJsonObject &source, bool post, double requiredScale,
+                                              const QJsonObject &profile, const QJsonObject &location)
 {
     TimeSeriesChunk first;
     QString error;
@@ -812,8 +819,11 @@ QVariantMap Workspace::inspectAcousticArchive(const QString &directory, const QS
     if (!post && archive.inputComplete() && check->levelsAvailable && check->stabilityAvailable) {
         const auto scale = first.format.pascalsPerFullScale * std::pow(10.0, -check->deviationDb / 20.0);
         const auto gain = math::Calibration::gainDbFromPressureScale(scale);
-        if (std::isfinite(gain) && gain >= -90 && gain <= 90)
+        if (std::isfinite(gain) && gain >= -90 && gain <= 90) {
             preview["suggestedGainDb"] = gain;
+            // The calibrator fixes the clip level, so the range is shown before the correction is applied.
+            preview["measurementRange"] = Assessment::measurementRange(profile, location, scale).toVariantMap();
+        }
     }
     return preview;
 }
@@ -1037,6 +1047,7 @@ bool Workspace::recordCapturedCheck(const QString &sessionPointId, const QString
             return fail(tr("Cannot finish reading earlier field checks: %1").arg(duplicate.lastError().text()));
         QJsonObject record = QJsonObject::fromVariantMap(inspected);
         record.remove("digest");
+        record.remove("measurementRange");
         record.insert("kind", "captured-observation");
         record.insert("phase", post ? "post" : "pre");
         record.insert("capturedDigest", expectedDigest);

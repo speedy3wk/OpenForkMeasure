@@ -487,11 +487,14 @@ QJsonObject RecordingSession::pointStatus() const
         }
         if (status.fieldCheck) {
             const auto &check = status.fieldCheck->result;
+            const bool clipped = check.energy.clippedSampleCount != 0;
+            // A clipped level stays visible as a lower bound so the operator can see the overload.
             observation["fieldCheck"] = QJsonObject{
                 {"referenceDb", check.configuration.referenceDb},
                 {"durationSeconds", check.energy.durationSeconds},
                 {"levelsAvailable", check.levelsAvailable}, {"stabilityAvailable", check.stabilityAvailable},
-                {"leqDb", level(check.energy.leqDb, check.levelsAvailable)},
+                {"clippedSamples", QString::number(check.energy.clippedSampleCount)},
+                {"leqDb", level(check.energy.leqDb, check.levelsAvailable || (clipped && check.energy.valid))},
                 {"deviationDb", level(check.deviationDb, check.levelsAvailable)},
                 {"stabilityRangeDb", level(check.stabilityRangeDb, check.stabilityAvailable)}};
         }

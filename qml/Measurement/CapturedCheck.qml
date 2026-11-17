@@ -303,6 +303,26 @@ Design.InlineEditor {
     readonly property bool deviationNegligible: !!preview && preview.levelsAvailable === true &&
         Math.abs(preview.evidence.deviationDb) < 0.1
     readonly property bool offersCorrection: guided && phase === "pre" && !!preview && !deviationNegligible
+    // Workspace data stays a QVariantMap; reading fields by key keeps these bindings compiled.
+    function field(map: var, key: string): var {
+        return map ? map[key] : undefined;
+    }
+    function numberField(map: var, key: string): real {
+        const value = editor.field(map, key);
+        return value === undefined || value === null ? NaN : Number(value);
+    }
+    readonly property var previewEvidence: editor.field(editor.preview, "evidence") ?? null
+    // Clipped levels are lower bounds: shown as such, never accepted as calibration.
+    readonly property bool liveClipped: editor.numberField(editor.liveCheck, "clippedSamples") > 0
+    readonly property bool previewClipped: editor.numberField(editor.previewEvidence, "clippedSampleCount") > 0
+    readonly property var range: editor.field(editor.preview, "measurementRange") ?? null
+    readonly property real clipLevelDb: editor.numberField(editor.range, "clipLevelDb")
+    readonly property real headroomDb: editor.clipLevelDb - editor.numberField(editor.preview, "referenceDb")
+    readonly property real liveLowerBoundDb: editor.liveClipped ? editor.numberField(editor.liveCheck, "leqDb") : NaN
+    readonly property real previewLowerBoundDb: editor.previewClipped ? editor.numberField(editor.previewEvidence, "leqDb") : NaN
+    function lowerBoundText(value: real, decimals: int): string {
+        return Number.isFinite(value) ? "\u2265 " + value.toFixed(decimals) : "\u2014";
+    }
     readonly property string captureStatus: {
         if (!capture)
             return "";
@@ -326,6 +346,8 @@ Design.InlineEditor {
             return "";
         if (preview.inputComplete === false)
             return qsTr("Parts of the input were missing during the measurement. Measure again.");
+        if (previewClipped)
+            return qsTr("The input clipped. Reduce the input gain, then measure again.");
         if (preview.levelsAvailable !== true)
             return qsTr("No calibrator level was detected. Check that the calibrator is on and fitted.");
         if (preview.stabilityAvailable !== true)
@@ -482,9 +504,12 @@ Design.InlineEditor {
         spacing: 10
         Design.Readout {
             label: qsTr("Calibrator level")
-            value: editor.liveCheck && editor.liveCheck.levelsAvailable ? Number(editor.liveCheck.leqDb).toFixed(1) : "\u2014"
+            value: editor.liveClipped ? editor.lowerBoundText(editor.liveLowerBoundDb, 1) :
+                editor.liveCheck && editor.liveCheck.levelsAvailable ? Number(editor.liveCheck.leqDb).toFixed(1) : "\u2014"
             unit: qsTr("dB")
-            caption: editor.liveCheck && !editor.liveCheck.levelsAvailable ? qsTr("Waiting for signal") : ""
+            valueColor: editor.liveClipped ? Design.Theme.warning : Design.Theme.foreground
+            caption: editor.liveClipped ? qsTr("Input clipped: reduce the input gain") :
+                editor.liveCheck && !editor.liveCheck.levelsAvailable ? qsTr("Waiting for signal") : ""
             valueSize: 44
         }
         ProgressBar {
@@ -506,7 +531,8 @@ Design.InlineEditor {
         id: result
         objectName: "capturedPreview"
         readonly property string text: editor.preview ? qsTr("Measured: %1 dB · deviation: %2 dB · Stability range: %3 dB · %4 s")
-            .arg(editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.leqDb) : qsTr("unavailable"))
+            .arg(editor.previewClipped ? editor.lowerBoundText(editor.previewLowerBoundDb, 2) :
+                editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.leqDb) : qsTr("unavailable"))
             .arg(editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.deviationDb) : qsTr("unavailable"))
             .arg(editor.preview.stabilityAvailable ? editor.formatDb(editor.preview.evidence.stabilityRangeDb) : qsTr("unavailable"))
             .arg(Number(editor.preview.durationSeconds).toFixed(1)) : ""
@@ -523,9 +549,11 @@ Design.InlineEditor {
             Design.Readout {
                 Layout.fillWidth: true
                 label: qsTr("Measured")
-                value: editor.preview && editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.leqDb) : "\u2014"
+                value: editor.previewClipped ? editor.lowerBoundText(editor.previewLowerBoundDb, 2) :
+                    editor.preview && editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.leqDb) : "\u2014"
                 unit: qsTr("dB")
-                caption: editor.preview && editor.preview.durationSeconds > 0 ?
+                valueColor: editor.previewClipped ? Design.Theme.warning : Design.Theme.foreground
+                caption: editor.previewClipped ? qsTr("input clipped") : editor.preview && editor.preview.durationSeconds > 0 ?
                     qsTr("over %1 s").arg(Number(editor.preview.durationSeconds).toFixed(1)) : ""
             }
             Design.Readout {
@@ -545,6 +573,19 @@ Design.InlineEditor {
                 caption: editor.preview && editor.preview.stabilityAvailable ? qsTr("level range") : qsTr("not available")
             }
         }
+    }
+    Design.Label {
+        objectName: "calibrationHeadroom"
+        Layout.fillWidth: true
+        visible: Number.isFinite(editor.clipLevelDb)
+        text: !visible ? "" : qsTr("After this calibration, the input clips at %1 dB SPL (peak), %2 dB above the calibrator level.")
+            .arg(editor.clipLevelDb.toFixed(1))
+            .arg(editor.headroomDb.toFixed(1))
+        color: Design.Theme.secondary
+        wrapMode: Text.WordWrap
+    }
+    RangeWarning {
+        range: editor.range
     }
     RowLayout {
         Layout.fillWidth: true
