@@ -26,8 +26,8 @@
 #include <array>
 #include <deque>
 #include "math/integration_tree.h"
-#include "measurement/dsp/energyaccumulator.h"
-#include "measurement/dsp/energyinterval.h"
+#include "energyaccumulator.h"
+#include "energyinterval.h"
 
 namespace math {
 

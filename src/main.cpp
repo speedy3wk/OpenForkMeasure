@@ -26,12 +26,12 @@
 #include <QStandardPaths>
 #include <algorithm>
 #include <utility>
-#include "measurement/eventaudioplayer.h"
-#include "measurement/workspace.h"
-#include "measurement/worker/workerclient.h"
-#include "measurement/worker/workerserver.h"
+#include "audio/eventaudioplayer.h"
+#include "workspace/workspace.h"
+#include "worker/workerclient.h"
+#include "worker/workerserver.h"
 #include <QFileInfo>
-#include "measurement/worker/remoteinput.h"
+#include "worker/remoteinput.h"
 #include "common/settings.h"
 #include "common/logger.h"
 #include "common/notifier.h"

@@ -11,10 +11,10 @@
 #include <QTextDocument>
 #include <QUuid>
 
-#include "measurement/workspace.h"
-#include "measurement/assessment.h"
-#include "measurement/report/preparationreport.h"
-#include "measurement/storage/timeseriesarchive.h"
+#include "workspace/workspace.h"
+#include "assessment/assessment.h"
+#include "report/preparationreport.h"
+#include "storage/timeseriesarchive.h"
 
 static void setTemplatesEnabled(bool enabled)
 {

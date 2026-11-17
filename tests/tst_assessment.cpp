@@ -1,7 +1,7 @@
 #include <QtTest>
 
 #include "math/calibration.h"
-#include "measurement/assessment.h"
+#include "assessment/assessment.h"
 
 #include <limits>
 

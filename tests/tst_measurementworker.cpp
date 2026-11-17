@@ -7,7 +7,7 @@
 #include <QProcess>
 #include <QTemporaryDir>
 
-#include "measurement/worker/workerserver.h"
+#include "worker/workerserver.h"
 
 using namespace soundlevel;
 

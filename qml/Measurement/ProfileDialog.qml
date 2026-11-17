@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
-Sheet {
+Design.Sheet {
     id: dialog
     objectName: "measurementProfileDialog"
     required property WorkspaceProxy backend

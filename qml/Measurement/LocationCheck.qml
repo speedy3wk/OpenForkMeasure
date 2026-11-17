@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure
 
-InlineEditor {
+Design.InlineEditor {
     id: editor
     objectName: "guidedLocationCorrection"
     property var point: null

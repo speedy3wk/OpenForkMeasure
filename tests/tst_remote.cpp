@@ -25,10 +25,10 @@
 #include "remote/item.h"
 #include "sourcelist.h"
 #include "source/measurement.h"
-#include "measurement/workspace.h"
-#include "measurement/workspaceproxy.h"
-#include "measurement/worker/workerclient.h"
-#include "measurement/worker/workerserver.h"
+#include "workspace/workspace.h"
+#include "workspace/workspaceproxy.h"
+#include "worker/workerclient.h"
+#include "worker/workerserver.h"
 #include "audio/stream.h"
 #include "inputdevice.h"
 #include "model/sourcemodel.h"
@@ -1006,7 +1006,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     qmlservices::provide(generatorFixture.get());
     qmlservices::provide(TargetTrace::getInstance());
     qmlservices::provide(&autoSaver);
-    QQmlComponent remotePane(&engine, "OpenForkMeasure.App", "RemoteProperties");
+    QQmlComponent remotePane(&engine, "OpenForkMeasure.Remote", "RemoteProperties");
     QVERIFY2(remotePane.isReady(), qPrintable(remotePane.errorString()));
     std::unique_ptr<QObject> remoteView(remotePane.create());
     QVERIFY2(remoteView, qPrintable(remotePane.errorString()));
@@ -1427,7 +1427,9 @@ void RemoteIdentityTest::remoteTimelinePreservesSamplesAndWeightings()
         {"valid", true}, {"gapBefore", false}
     }});
 
-    const auto timeline = item.sampleTimeline();
+    const auto snapshot = item.timelineSnapshot();
+    QVERIFY(snapshot);
+    const auto &timeline = snapshot->intervals;
     QCOMPARE(timeline.size(), std::size_t(1));
     QCOMPARE(timeline.front().firstSample, quint64(1440000));
     QCOMPARE(timeline.front().sampleCount, quint64(48000));

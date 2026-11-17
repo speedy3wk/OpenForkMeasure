@@ -1,0 +1,2 @@
+openforkmeasure_add_qml_module(OpenForkMeasureRemote OpenForkMeasure.Remote
+    DEPENDS OpenForkMeasureDesign OpenForkMeasureElements)

@@ -13,7 +13,7 @@
 #include <functional>
 #include <vector>
 
-#include "measurement/storage/timeseriesarchive.h"
+#include "storage/timeseriesarchive.h"
 
 using namespace soundlevel;
 

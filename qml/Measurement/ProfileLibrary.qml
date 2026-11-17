@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
-Sheet {
+Design.Sheet {
     id: library
     objectName: "measurementProfileLibrary"
     required property WorkspaceProxy backend
@@ -168,7 +168,7 @@ Sheet {
         Design.Button { text: qsTr("Done"); highlighted: true; onClicked: library.close() }
     ]
 
-    Sheet {
+    Design.Sheet {
         id: editor
         objectName: "savedMeasurementProfileEditor"
         property string profileId: ""
@@ -224,7 +224,7 @@ Sheet {
             }
         ]
     }
-    ConfirmationDialog {
+    Design.ConfirmationDialog {
         id: deletion
         property string profileId: ""
         title: qsTr("Delete Profile?")

@@ -16,7 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "measurementitem.h"
-#include "measurement/dsp/timelineintervaljson.h"
+#include "common/timelineintervaljson.h"
 
 namespace remote {
 

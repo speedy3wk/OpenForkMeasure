@@ -36,16 +36,16 @@
 #include "audio/outputstreamregistry.h"
 #include "chart/meterplot.h"
 #include "common/wavfile.h"
-#include "measurement/eventaudioplayer.h"
-#include "measurement/workspace.h"
-#include "measurement/workspaceproxy.h"
-#include "measurement/report/preparationreport.h"
+#include "audio/eventaudioplayer.h"
+#include "workspace/workspace.h"
+#include "workspace/workspaceproxy.h"
+#include "report/preparationreport.h"
 #include "math/calibration.h"
-#include "measurement/storage/eventaudioarchive.h"
-#include "measurement/storage/timeseriesarchive.h"
-#include "measurement/worker/recordingsession.h"
-#include "measurement/worker/workerclient.h"
-#include "measurement/worker/workerserver.h"
+#include "storage/eventaudioarchive.h"
+#include "storage/timeseriesarchive.h"
+#include "worker/recordingsession.h"
+#include "worker/workerclient.h"
+#include "worker/workerserver.h"
 #include "model/metertablemodel.h"
 #include "audio/stream.h"
 #include "common/appearance.h"
@@ -1734,8 +1734,8 @@ private slots:
             secondBackend->timelineSourceList()->getByUUid(secondBackend->timelineSourceId()));
         QVERIFY(firstTimelineSource);
         QVERIFY(secondTimelineSource);
-        QTRY_VERIFY_WITH_TIMEOUT(!firstTimelineSource->sampleTimeline().empty(), 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(!secondTimelineSource->sampleTimeline().empty(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!firstTimelineSource->timelineSnapshot()->intervals.empty(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!secondTimelineSource->timelineSnapshot()->intervals.empty(), 5000);
         QTRY_COMPARE_WITH_TIMEOUT(firstValue->property("text").toString(), "93.0", 5000);
         QTRY_COMPARE_WITH_TIMEOUT(secondValue->property("text").toString(), "94.0", 5000);
         QCOMPARE(firstTimelineSource->measurementMetric("leqADb").value, 93.0);

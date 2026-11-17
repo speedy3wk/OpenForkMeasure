@@ -28,7 +28,7 @@
 #include <limits>
 
 #include "abstract/data.h"
-#include "measurement/dsp/energyinterval.h"
+#include "math/energyinterval.h"
 #include "shared/source_shared.h"
 
 class SourceList;
@@ -69,7 +69,6 @@ public:
     virtual             QJsonObject         levels();
     virtual             void                setLevels(const QJsonObject &data);
     virtual std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const;
-    std::deque<soundlevel::EnergyInterval> sampleTimeline() const;
     virtual MetricReading measurementMetric(const QString &metric) const;
     float splCorrection(Weighting::Curve curve) const;
     math::Leq::LiveValue currentLeq(Weighting::Curve curve, const QString &time,

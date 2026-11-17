@@ -1,0 +1,652 @@
+#include "workspaceproxy.h"
+
+#include "workspace.h"
+#include "worker/workerclient.h"
+#include "remote/remoteclient.h"
+
+#include <utility>
+
+namespace soundlevel {
+
+namespace {
+
+// The remote snapshot carries the same keys the local Workspace exposes, so the
+// read-only properties can share one accessor.
+QVariantList listFrom(const QVariantMap &snapshot, const char *key)
+{
+    return snapshot.value(QLatin1String(key)).toList();
+}
+
+} // namespace
+
+WorkspaceProxy::WorkspaceProxy(QObject *parent) :
+    QObject(parent)
+{
+    m_timelineSourceList = new SourceList(this, false);
+    m_timelineSource = std::make_shared<MeasurementTimelineSource>();
+    m_timelineSourceList->appendItem(Shared::Source(m_timelineSource), true);
+}
+
+WorkspaceProxy::~WorkspaceProxy()
+{
+    clearLocalObservations();
+}
+
+Workspace *WorkspaceProxy::localWorkspace() const
+{
+    return m_workspace;
+}
+
+void WorkspaceProxy::setLocalWorkspace(Workspace *workspace)
+{
+    if (m_workspace == workspace)
+        return;
+    if (m_workspace)
+        disconnect(m_workspace, nullptr, this, nullptr);
+    m_workspace = workspace;
+    connectWorkspace();
+    emit localWorkspaceChanged();
+    emitAllChanged();
+}
+
+WorkerClient *WorkspaceProxy::localWorker() const
+{
+    return m_worker;
+}
+
+void WorkspaceProxy::setLocalWorker(WorkerClient *worker)
+{
+    if (m_worker == worker)
+        return;
+    clearLocalObservations();
+    if (m_worker)
+        disconnect(m_worker, nullptr, this, nullptr);
+    m_worker = worker;
+    m_localError.clear();
+    connectWorkerSignals();
+    emit localWorkerChanged();
+    emitAllChanged();
+}
+
+void WorkspaceProxy::connectWorkspace()
+{
+    if (!m_workspace)
+        return;
+    connect(m_workspace, &Workspace::readyChanged, this, &WorkspaceProxy::readyChanged);
+    connect(m_workspace, &Workspace::lastErrorChanged, this, [this]() {
+        if (m_workspace && !m_workspace->lastError().isEmpty())
+            m_localError.clear();
+        emit lastErrorChanged();
+    });
+    connect(m_workspace, &Workspace::jobsChanged, this, &WorkspaceProxy::jobsChanged);
+    connect(m_workspace, &Workspace::sessionsChanged, this, &WorkspaceProxy::sessionsChanged);
+    connect(m_workspace, &Workspace::profilesChanged, this, &WorkspaceProxy::profilesChanged);
+    connect(m_workspace, &Workspace::operatorAnnotationsChanged, this,
+            &WorkspaceProxy::operatorAnnotationsChanged);
+    connect(m_workspace, &Workspace::eventAudioInspectionFinished, this,
+            &WorkspaceProxy::eventAudioInspectionFinished);
+    connect(m_workspace, &Workspace::eventAudioExportFinished, this,
+            &WorkspaceProxy::eventAudioExportFinished);
+}
+
+void WorkspaceProxy::connectWorkerSignals()
+{
+    if (!m_worker)
+        return;
+    connect(m_worker, &QObject::destroyed, this, [this]() {
+        m_localObservations.clear();
+        m_localError.clear();
+        emit localWorkerChanged();
+        emitAllChanged();
+    });
+    connect(m_worker, &WorkerClient::connectionStateChanged, this, &WorkspaceProxy::workerStateChanged);
+    connect(m_worker, &WorkerClient::statusChanged, this, &WorkspaceProxy::workerStatusChanged);
+    connect(m_worker, &WorkerClient::statusChanged, this, &WorkspaceProxy::lastUpdateUtcChanged);
+    connect(m_worker, &WorkerClient::statusChanged, this, &WorkspaceProxy::recordingMayBeActiveChanged);
+    connect(m_worker, &WorkerClient::recordingsChanged, this, &WorkspaceProxy::recordingsChanged);
+    connect(m_worker, &WorkerClient::lastErrorChanged, this, [this]() {
+        if (m_worker && !m_worker->lastError().isEmpty()) {
+            m_localError = m_worker->lastError();
+            if (!m_remoteHost)
+                emit lastErrorChanged();
+        }
+    });
+}
+
+void WorkspaceProxy::connectRemoteHost()
+{
+    if (!m_remoteHost)
+        return;
+    connect(m_remoteHost, &QObject::destroyed, this, [this]() { setRemoteHost(nullptr); });
+    connect(m_remoteHost, &remote::Client::workspaceSnapshotChanged, this, &WorkspaceProxy::emitAllChanged);
+    connect(m_remoteHost, &remote::Client::recordingCommandsChanged, this,
+            &WorkspaceProxy::recordingCommandsChanged);
+    connect(m_remoteHost, &remote::Client::connectionStateChanged, this, [this]() {
+        emit readyChanged();
+        emit workerStateChanged();
+    });
+    connect(m_remoteHost, &remote::Client::reportExportFinished, this,
+            [this](const QString &remoteRequestId, const QUrl &directory, const QString &error) {
+                const auto requestId = m_pendingReports.take(remoteRequestId);
+                if (requestId.isEmpty())
+                    return;
+                emit reportExportFinished(requestId, directory, error);
+            });
+    connect(m_remoteHost, &remote::Client::recordingTimelineFinished, this,
+            [this](const QString &remoteRequestId, const QVariantMap &result) {
+                const auto pending = m_pendingTimelines.take(remoteRequestId);
+                if (pending.requestId.isEmpty())
+                    return;
+                emit recordingTimelineFinished(pending.requestId, pending.sessionId, pending.pointId, result);
+            });
+    connect(m_remoteHost, &remote::Client::workspaceCommandFinished, this,
+            [this](const QString &commandId, const QVariantMap &response) {
+                const auto pending = m_pendingOperations.take(commandId);
+                if (pending.isEmpty())
+                    return;
+                const auto parts = pending.split(QLatin1Char('\n'));
+                const auto state = response.value("state").toString();
+                const auto error = response.value("error").toString();
+                if (state != QLatin1String("completed") && !error.isEmpty())
+                    setError(error);
+                emitFinished(parts.value(0), parts.value(1),
+                             state.isEmpty() ? QStringLiteral("rejected") : state,
+                             error, response.value("result").toMap());
+            });
+}
+
+void WorkspaceProxy::emitAllChanged()
+{
+    emit readyChanged();
+    emit lastErrorChanged();
+    emit jobsChanged();
+    emit sessionsChanged();
+    emit profilesChanged();
+    emit metricCatalogChanged();
+    emit measurementSourcesChanged();
+    emit workerStateChanged();
+    emit workerStatusChanged();
+    emit recordingsChanged();
+    emit recordingCommandsChanged();
+    emit recordingMayBeActiveChanged();
+    emit lastUpdateUtcChanged();
+    emit controlEnabledChanged();
+    emit guidedCaptureWorkflowsChanged();
+    emit profileTemplatesAvailableChanged();
+    emit eventAudioRecordingAvailableChanged();
+}
+
+remote::Client *WorkspaceProxy::remoteHost() const
+{
+    return m_remoteHost;
+}
+
+void WorkspaceProxy::setRemoteHost(remote::Client *host)
+{
+    if (m_remoteHost == host)
+        return;
+    if (!m_remoteHost)
+        clearLocalObservations();
+    const auto pendingOperations = std::exchange(m_pendingOperations, {});
+    const auto pendingTimelines = std::exchange(m_pendingTimelines, {});
+    const auto pendingReports = std::exchange(m_pendingReports, {});
+    if (m_remoteHost)
+        disconnect(m_remoteHost, nullptr, this, nullptr);
+    m_remoteHost = host;
+    m_remoteError.clear();
+    connectRemoteHost();
+    emit remoteHostChanged();
+    emitAllChanged();
+    const auto message = tr("The host changed before confirmation. Check the original host before retrying.");
+    for (const auto &pending : pendingOperations) {
+        const auto parts = pending.split(QLatin1Char('\n'));
+        emitFinished(parts.value(0), parts.value(1), QStringLiteral("unknown"), message, {});
+    }
+    for (const auto &pending : pendingTimelines)
+        emit recordingTimelineFinished(pending.requestId, pending.sessionId, pending.pointId, {{"error", message}});
+    for (const auto &requestId : pendingReports)
+        emit reportExportFinished(requestId, {}, message);
+}
+
+QString WorkspaceProxy::lastRequestId() const
+{
+    return m_lastRequestId;
+}
+
+bool WorkspaceProxy::isRemote() const
+{
+    return m_remoteHost != nullptr;
+}
+
+bool WorkspaceProxy::ready() const
+{
+    if (m_remoteHost) {
+        return m_remoteHost->connectionState() == QLatin1String("connected") &&
+            m_remoteHost->workspaceSnapshot().value("controlEnabled").toBool();
+    }
+    return m_workspace && m_workspace->ready();
+}
+
+QString WorkspaceProxy::lastError() const
+{
+    if (m_remoteHost)
+        return m_remoteError;
+    if (!m_localError.isEmpty())
+        return m_localError;
+    return m_workspace ? m_workspace->lastError() : QString();
+}
+
+QVariantList WorkspaceProxy::jobs() const
+{
+    if (m_remoteHost)
+        return listFrom(m_remoteHost->workspaceSnapshot(), "jobs");
+    return m_workspace ? m_workspace->jobs() : QVariantList();
+}
+
+QVariantList WorkspaceProxy::sessions() const
+{
+    if (m_remoteHost)
+        return listFrom(m_remoteHost->workspaceSnapshot(), "sessions");
+    return m_workspace ? m_workspace->sessions() : QVariantList();
+}
+
+QVariantList WorkspaceProxy::profiles() const
+{
+    if (m_remoteHost)
+        return listFrom(m_remoteHost->workspaceSnapshot(), "profiles");
+    return m_workspace ? m_workspace->profiles() : QVariantList();
+}
+
+QStringList WorkspaceProxy::availableChartTypes(const QString &profileId) const
+{
+    if (m_remoteHost) {
+        QStringList types;
+        for (const auto &entry : listFrom(m_remoteHost->workspaceSnapshot(), "availableChartTypes"))
+            types.append(entry.toString());
+        return types;
+    }
+    return m_workspace ? m_workspace->availableChartTypes(profileId) : QStringList();
+}
+
+QVariantList WorkspaceProxy::metricCatalog() const
+{
+    if (m_remoteHost)
+        return listFrom(m_remoteHost->workspaceSnapshot(), "metricCatalog");
+    return m_workspace ? m_workspace->metricCatalog() : QVariantList();
+}
+
+QVariantList WorkspaceProxy::measurementSources() const
+{
+    if (m_remoteHost)
+        return listFrom(m_remoteHost->workspaceSnapshot(), "measurementSources");
+    // The local source list is owned by the QML source model, not the workspace.
+    return {};
+}
+
+SourceList *WorkspaceProxy::timelineSourceList() const
+{
+    return m_timelineSourceList;
+}
+
+QUuid WorkspaceProxy::timelineSourceId() const
+{
+    return m_timelineSource ? m_timelineSource->uuid() : QUuid{};
+}
+
+QString WorkspaceProxy::workerState() const
+{
+    if (m_remoteHost)
+        return m_remoteHost->workspaceSnapshot().value("workerState").toString();
+    return m_worker ? m_worker->connectionState() : QString();
+}
+
+QVariantMap WorkspaceProxy::workerStatus() const
+{
+    if (m_remoteHost)
+        return m_remoteHost->workspaceSnapshot().value("workerStatus").toMap();
+    return m_worker ? m_worker->status() : QVariantMap();
+}
+
+QVariantMap WorkspaceProxy::recordings() const
+{
+    if (m_remoteHost)
+        return m_remoteHost->workspaceSnapshot().value("recordings").toMap();
+    return m_worker ? m_worker->recordings() : QVariantMap();
+}
+
+QVariantMap WorkspaceProxy::recordingCommands() const
+{
+    return m_remoteHost ? m_remoteHost->recordingCommands() : QVariantMap();
+}
+
+bool WorkspaceProxy::recordingMayBeActive() const
+{
+    if (m_remoteHost)
+        return m_remoteHost->workspaceSnapshot().value("workerStatus").toMap()
+            .value("activeSessions").toInt() > 0;
+    return m_worker && m_worker->recordingMayBeActive();
+}
+
+QString WorkspaceProxy::lastUpdateUtc() const
+{
+    if (m_remoteHost)
+        return m_remoteHost->workspaceSnapshot().value("lastUpdateUtc").toString();
+    return m_worker ? m_worker->lastUpdateUtc() : QString();
+}
+
+bool WorkspaceProxy::controlEnabled() const
+{
+    if (m_remoteHost)
+        return m_remoteHost->workspaceSnapshot().value("controlEnabled").toBool();
+    return true;
+}
+
+bool WorkspaceProxy::guidedCaptureWorkflows() const
+{
+    if (m_remoteHost)
+        return m_remoteHost->workspaceSnapshot().value("guidedCaptureWorkflows").toBool();
+    return true;
+}
+
+bool WorkspaceProxy::profileTemplatesAvailable() const
+{
+    if (m_remoteHost)
+        return m_remoteHost->workspaceSnapshot().value("profileTemplatesAvailable").toBool();
+    return true;
+}
+
+bool WorkspaceProxy::eventAudioRecordingAvailable() const
+{
+    if (m_remoteHost)
+        return m_remoteHost->workspaceSnapshot().value("eventAudioRecordingAvailable").toBool();
+    return true;
+}
+
+void WorkspaceProxy::setError(const QString &message)
+{
+    auto &error = m_remoteHost ? m_remoteError : m_localError;
+    if (error == message)
+        return;
+    error = message;
+    emit lastErrorChanged();
+}
+
+void WorkspaceProxy::emitFinished(const QString &requestId, const QString &operation, const QString &state,
+                                  const QString &error, const QVariantMap &result)
+{
+    emit commandFinished(requestId, operation, state, error, result);
+}
+
+void WorkspaceProxy::queueFinished(const QString &requestId, const QString &operation, const QString &state,
+                                   const QString &error, const QVariantMap &result)
+{
+    QMetaObject::invokeMethod(this, [this, requestId, operation, state, error, result]() {
+        emitFinished(requestId, operation, state, error, result);
+    }, Qt::QueuedConnection);
+}
+
+bool WorkspaceProxy::hasLocalBackend(LocalBackend backend) const
+{
+    // QML can call a command before the localWorkspace/localWorker bindings have
+    // been evaluated, so a proxy without the object a command needs answers as
+    // "not available" instead of dereferencing a null pointer.
+    return backend == LocalBackend::Worker ? m_worker != nullptr : m_workspace != nullptr;
+}
+
+QString WorkspaceProxy::nextRequestId()
+{
+    return QStringLiteral("request-%1").arg(++m_requestCounter);
+}
+
+bool WorkspaceProxy::runCommand(const QString &operation, const QVariantMap &arguments,
+                                const std::function<bool()> &local, bool localOnly,
+                                LocalBackend backend)
+{
+    const auto requestId = nextRequestId();
+    m_lastRequestId = requestId;
+    emit lastRequestIdChanged();
+    if (!m_remoteHost) {
+        clearError();
+        const bool available = hasLocalBackend(backend);
+        if (!available)
+            setError(backend == LocalBackend::Worker ? tr("The measurement worker is unavailable.")
+                                                      : tr("The measurement workspace is unavailable."));
+        const auto ok = available && local();
+        if (!ok && lastError().isEmpty())
+            setError(tr("The measurement action could not be completed."));
+        const auto error = ok ? QString() : lastError();
+        queueFinished(requestId, operation, ok ? QStringLiteral("completed") : QStringLiteral("failed"),
+                      error, {});
+        return ok;
+    }
+    if (localOnly) {
+        const auto message = tr("This action is only available on the measurement host.");
+        setError(message);
+        queueFinished(requestId, operation, QStringLiteral("denied"), message, {});
+        return false;
+    }
+    m_remoteError.clear();
+    emit lastErrorChanged();
+    const auto commandId = m_remoteHost->workspaceCommand(operation, arguments);
+    if (commandId.isEmpty()) {
+        const auto message = tr("Remote control is unavailable.");
+        setError(message);
+        queueFinished(requestId, operation, QStringLiteral("unavailable"), message, {});
+        return false;
+    }
+    m_pendingOperations.insert(commandId, requestId + QLatin1Char('\n') + operation);
+    return true;
+}
+
+QVariantMap WorkspaceProxy::runPayload(const QString &operation, const QVariantMap &arguments,
+                                       const std::function<QVariantMap()> &local, bool localOnly,
+                                       LocalBackend backend)
+{
+    if (!m_remoteHost) {
+        const auto requestId = nextRequestId();
+        m_lastRequestId = requestId;
+        emit lastRequestIdChanged();
+        const bool available = hasLocalBackend(backend);
+        const auto result = available ? local() : QVariantMap();
+        auto error = available ? result.value("error").toString() :
+            backend == LocalBackend::Worker ? tr("The measurement worker is unavailable.") :
+                                              tr("The measurement workspace is unavailable.");
+        if (available && result.isEmpty() && error.isEmpty())
+            error = m_workspace && !m_workspace->lastError().isEmpty() ? m_workspace->lastError() :
+                tr("The measurement action could not be completed.");
+        if (!error.isEmpty() && lastError() != error)
+            setError(error);
+        queueFinished(requestId, operation, error.isEmpty() ? QStringLiteral("completed") : QStringLiteral("failed"),
+                      error, result);
+        return result;
+    }
+    // A remote payload arrives with the reply; the caller correlates it through
+    // lastRequestId and commandFinished.
+    runCommand(operation, arguments, []() { return true; }, localOnly);
+    return {};
+}
+
+QString WorkspaceProxy::call(const QString &operation, const QVariantMap &arguments)
+{
+    const auto str = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toString(); };
+    const auto map = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toMap(); };
+    const auto list = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toList(); };
+    const auto num = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toDouble(); };
+    const auto integer = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toInt(); };
+    const auto flag = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toBool(); };
+
+    if (operation == QLatin1String("createJob")) {
+        createJob(str("name"), str("profileId"), list("assessmentRules"), str("rationale"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("renameJob")) {
+        renameJob(str("jobId"), str("name"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("updateJobProfile")) {
+        updateJobProfile(str("jobId"), str("profileId"), list("assessmentRules"), str("rationale"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("saveProfile")) {
+        saveProfile(str("name"), list("assessmentRules"), str("rationale"), str("profileId"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("deleteProfile")) {
+        deleteProfile(str("profileId"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("addPoint")) {
+        addPoint(str("jobId"), str("name"), str("sourceId"), map("chain"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("updatePoint")) {
+        updatePoint(str("jobId"), str("pointId"), str("name"), str("sourceId"), map("chain"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("deletePoint")) {
+        deletePoint(str("jobId"), str("pointId"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("updateAudienceLocation")) {
+        updateAudienceLocation(str("jobId"), str("pointId"), map("location"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("archiveDraft")) {
+        archiveDraft(str("jobId"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("prepareSession")) {
+        prepareSession(str("jobId"), str("name"), str("operatorName"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("renameSession")) {
+        renameSession(str("sessionId"), str("displayName"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("cancelPreparation")) {
+        cancelPreparation(str("sessionId"), str("reason"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("prepareRecording")) {
+        prepareRecording(str("sessionId"), map("pressureScales"), flag("confirmedUnvalidated"),
+                         integer("shortLeqWindowMinutes"), flag("eventAudioEnabled"),
+                         qint64(num("eventAudioBudgetBytes")));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("importRecordedSession")) {
+        importRecordedSession(str("sessionId"), str("directory"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("startRecording")) {
+        startRecording(str("sessionId"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("stopRecording")) {
+        stopRecording(str("sessionId"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("externalPreCheck")) {
+        recordExternalPreCheck(str("pointId"), map("observation"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("externalPostCheck")) {
+        recordExternalPostCheck(str("pointId"), map("observation"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("inspectCapturedCheck")) {
+        inspectCapturedCheck(str("pointId"), str("checkSessionId"), str("directory"), flag("post"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("recordCapturedCheck")) {
+        recordCapturedCheck(str("pointId"), str("checkSessionId"), str("directory"),
+                            str("expectedDigest"), map("documentation"), flag("post"), flag("guided"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("captureCheck")) {
+        return captureCheck(str("pointId"), str("phase"), num("referenceDb"),
+                            num("frequencyHz"), integer("durationSeconds"));
+    }
+    if (operation == QLatin1String("captureLocation")) {
+        return captureLocation(str("pointId"), str("position"), str("locationName"),
+                               integer("durationSeconds"), map("signalSettings"), str("baselineId"));
+    }
+    if (operation == QLatin1String("inspectLocation")) {
+        inspectLocationCheck(str("pointId"), str("captureId"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("applyLocation")) {
+        applyCapturedLocation(str("pointId"), str("baselineId"), str("targetId"), flag("confirmed"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("applyCapturedGain")) {
+        applyCapturedGain(str("pointId"), str("checkId"), flag("confirmed"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("setLocationEnabled")) {
+        setLocationEnabled(str("pointId"), flag("enabled"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("deleteJob")) {
+        deleteJob(str("jobId"));
+        return m_lastRequestId;
+    }
+    if (operation == QLatin1String("deleteSession")) {
+        deleteSession(str("sessionId"));
+        return m_lastRequestId;
+    }
+
+    // An unknown operation is a programming error, not a user-facing failure.
+    Q_ASSERT_X(false, "WorkspaceProxy::call", qPrintable(operation));
+    return {};
+}
+
+bool WorkspaceProxy::initialize()
+{
+    const auto requestId = nextRequestId();
+    m_lastRequestId = requestId;
+    emit lastRequestIdChanged();
+    if (!m_remoteHost)
+        clearError();
+    const auto ok = m_remoteHost || (m_workspace && m_workspace->initialize());
+    if (!ok && lastError().isEmpty())
+        setError(tr("The measurement workspace is unavailable."));
+    queueFinished(requestId, QStringLiteral("initialize"),
+                  ok ? QStringLiteral("completed") : QStringLiteral("failed"),
+                  ok ? QString() : lastError(), {});
+    return ok;
+}
+
+bool WorkspaceProxy::reload()
+{
+    const auto requestId = nextRequestId();
+    m_lastRequestId = requestId;
+    emit lastRequestIdChanged();
+    if (!m_remoteHost)
+        clearError();
+    const auto ok = m_remoteHost || (m_workspace && m_workspace->reload());
+    if (!ok && lastError().isEmpty())
+        setError(tr("The measurement workspace is unavailable."));
+    queueFinished(requestId, QStringLiteral("reload"),
+                  ok ? QStringLiteral("completed") : QStringLiteral("failed"),
+                  ok ? QString() : lastError(), {});
+    return ok;
+}
+
+void WorkspaceProxy::clearError()
+{
+    if (m_remoteHost) {
+        if (m_remoteError.isEmpty())
+            return;
+        m_remoteError.clear();
+        emit lastErrorChanged();
+        return;
+    }
+    const bool hadLocalError = !m_localError.isEmpty();
+    m_localError.clear();
+    if (m_workspace && !m_workspace->lastError().isEmpty())
+        m_workspace->clearError();
+    else if (hadLocalError)
+        emit lastErrorChanged();
+}
+
+} // namespace soundlevel

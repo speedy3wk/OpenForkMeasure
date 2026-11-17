@@ -8,7 +8,7 @@ import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
 
-InlineEditor {
+Design.InlineEditor {
     id: editor
     objectName: "capturedCheckDialog"
     property var point: null

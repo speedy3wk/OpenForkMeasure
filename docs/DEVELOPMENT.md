@@ -148,11 +148,13 @@ findings. Keep it that way:
 
 ## QML architecture
 
-- Each directory under [`qml/`](../qml) is a static Qt 6 QML module
-  (`OpenForkMeasure.App`, `.Design`, `.Measurement`, `.Plot`, `.SPL`,
-  `.elements`, `.menu`, `.source`), created by `openforkmeasure_add_qml_module`
-  in [`qml/CMakeLists.txt`](../qml/CMakeLists.txt). New `.qml` files are
-  picked up automatically; new module dependencies go into `DEPENDS`.
+- Each directory under [`qml/`](../qml) is a static Qt 6 QML module,
+  created by `openforkmeasure_add_qml_module` in
+  [`qml/CMakeLists.txt`](../qml/CMakeLists.txt). New `.qml` files are picked
+  up automatically; new module dependencies go into `DEPENDS`. Analysis and
+  Measurements contain area-specific views, while Charts, Generator, Remote,
+  Design and Elements provide shared UI functionality. Area modules depend
+  on shared modules, not on the application shell.
 - C++ types are registered declaratively in the `OpenForkMeasure` module
   (`QML_ELEMENT`, `QML_NAMED_ELEMENT`, `QML_UNCREATABLE`); add their headers
   to the `qt_add_qml_module(OpenForkMeasureCore …)` source list in the root
@@ -229,14 +231,42 @@ Bind actions in QML through [`AppActions.qml`](../qml/AppActions.qml) with
 Add new defaults to the collision test in
 [`tst_shortcutregistry.cpp`](../tests/tst_shortcutregistry.cpp).
 
+## Source layout
+
+OpenForkMeasure is one application. Organize C++ code by responsibility, not
+by whether a feature originated in Open Sound Meter or in the Measurements UI:
+
+| Directory | Responsibility |
+| --- | --- |
+| `src/math/` | Shared signal processing, calibration, energy intervals and level calculations |
+| `src/source/` | Sources consumed by the existing source list and chart/meter pipeline, including archived timelines |
+| `src/audio/` | Audio devices, streams, playback and the shared `capture/` path |
+| `src/storage/` | Archive integrity, persistence and read-only archive queries |
+| `src/worker/` | Recording-process lifecycle, input transport and session coordination |
+| `src/assessment/` | Metric catalog, assessment rules and profile definitions |
+| `src/report/` | Reports and their templates |
+| `src/workspace/` | Jobs, points, frozen sessions and local/remote command routing |
+| `src/common/` | Application services and shared boundary helpers, including the timeline JSON projection |
+
+These are functional owners, not independent engines or a second app. Analysis,
+Measurements, reports and Remote reuse the same processing and source contracts.
+Keep numerical types independent of workspace maps and transport encoding;
+convert at the UI/JSON boundary, not inside DSP or rendering.
+The workspace and its proxy use multiple implementation files for their existing
+class, without adding another service or routing layer. File moves do not change
+the embedded report and catalog URLs, persisted formats, C++ QML type names or
+the `soundlevel` namespace.
+
 ## Engineering rules
 
-- **One pipeline.** Extend the existing Open Sound Meter acquisition, DSP and
+- **One pipeline.** Extend OpenForkMeasure's existing acquisition, DSP and
   recording code. Displays, recordings and reports reuse the same
   implementation; never build a parallel engine or a second capture path.
 - **Timeline contract.** Sources publish immutable `EnergyTimeline` snapshots
   containing the sample rate and `EnergyInterval` sequence together. Consumers
   retain that snapshot; render synchronization never mutates a source cache.
+  `Source::timelineSnapshot()` is the source-facing API; do not introduce a
+  second accessor that copies or exposes a mutable interval sequence.
   `timelineintervaljson` is the explicit projection shared by observation,
   archived report timelines and remote transport. Sample positions/counts are
   decimal strings, energies are linear full-scale squared sums; seconds are

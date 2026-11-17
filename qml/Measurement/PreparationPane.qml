@@ -323,7 +323,7 @@ Page {
         canChoose: workspace.jobEditable
         onProfileSelected: function(profile) { profileDialog.openFor(workspace.selectedJob, profile); }
     }
-    Sheet {
+    Design.Sheet {
         id: jobDeletion
         objectName: "deleteMeasurementJobDialog"
         scrollObjectName: "deleteMeasurementJobScroll"
@@ -385,7 +385,7 @@ Page {
             }
         ]
     }
-    Sheet {
+    Design.Sheet {
         id: renameJob
         objectName: "renameMeasurementJobEditor"
         property string jobId: ""
@@ -427,7 +427,7 @@ Page {
             }
         ]
     }
-    Sheet {
+    Design.Sheet {
         id: newJob
         objectName: "newMeasurementJobDialog"
         scrollObjectName: "newMeasurementJobScroll"
@@ -497,7 +497,7 @@ Page {
         ]
     }
 
-    Sheet {
+    Design.Sheet {
         id: pointDialog
         objectName: "audiencePointDialog"
         scrollObjectName: "audiencePointScroll"
@@ -685,7 +685,7 @@ Page {
         ]
     }
 
-    ConfirmationDialog {
+    Design.ConfirmationDialog {
         id: pointDeletion
         objectName: "deleteMeasurementPointDialog"
         property var point: null
@@ -708,7 +708,7 @@ Page {
         }
     }
 
-    ConfirmationDialog {
+    Design.ConfirmationDialog {
         id: archiveDialog
         objectName: "archiveMeasurementJobDialog"
         title: qsTr("Archive this job?")

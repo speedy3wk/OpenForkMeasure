@@ -1,0 +1,3 @@
+openforkmeasure_add_qml_module(OpenForkMeasureAnalysis OpenForkMeasure.Analysis
+    DEPENDS OpenForkMeasureDesign OpenForkMeasureElements OpenForkMeasureMenu
+        OpenForkMeasureSource OpenForkMeasureCharts OpenForkMeasureGenerator OpenForkMeasureRemote)

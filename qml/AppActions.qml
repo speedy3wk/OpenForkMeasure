@@ -19,6 +19,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Window
 import OpenForkMeasure
+import OpenForkMeasure.Analysis as Analysis
 import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure.Measurement as SoundLevel
 
@@ -32,7 +33,7 @@ Item {
     required property bool measurementMode
     required property Elements.PropertiesBar propertiesBar
     required property ModalDialog confirmDialog
-    required property Charts analysisCharts
+    required property Analysis.Charts analysisCharts
     required property SoundLevel.WorkspacePane workspacePane
     required property FileDialog projectOpenDialog
     required property FileDialog projectSaveDialog
@@ -308,5 +309,5 @@ Item {
         onTriggered: root.measurementWindowRequested(root.workspacePane.selectedJobId)
     }
 
-    Component { id: calculatorProperties; Calculator {} }
+    Component { id: calculatorProperties; Analysis.Calculator {} }
 }

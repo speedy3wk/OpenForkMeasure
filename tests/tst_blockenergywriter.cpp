@@ -7,7 +7,7 @@
 #include <limits>
 #include <stdexcept>
 
-#include "measurement/capture/blockenergywriter.h"
+#include "audio/capture/blockenergywriter.h"
 
 using namespace soundlevel;
 

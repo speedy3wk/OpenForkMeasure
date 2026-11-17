@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "measurement/dsp/zleveldetector.h"
+#include "math/zleveldetector.h"
 
 using soundlevel::EnergyAccumulator;
 using soundlevel::ZLevelDetector;

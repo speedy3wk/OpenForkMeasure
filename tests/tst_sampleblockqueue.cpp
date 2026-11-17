@@ -5,7 +5,7 @@
 #include <thread>
 #include <stdexcept>
 
-#include "measurement/capture/sampleblockqueue.h"
+#include "audio/capture/sampleblockqueue.h"
 
 using namespace soundlevel;
 

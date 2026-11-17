@@ -691,7 +691,7 @@ Design.Pane {
             }
         }
     }
-    ConfirmationDialog {
+    Design.ConfirmationDialog {
         id: stop
         objectName: "dashboardStopConfirmation"
         property string targetSessionId: ""
@@ -733,7 +733,7 @@ Design.Pane {
             dashboard.remoteCommandMessage = "";
         }
     }
-    ConfirmationDialog {
+    Design.ConfirmationDialog {
         id: reviewRemoteCommand
         objectName: "remoteRetryConfirmation"
         property string targetSessionId: ""

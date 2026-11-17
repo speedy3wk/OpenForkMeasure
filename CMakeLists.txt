@@ -84,7 +84,7 @@ file(GLOB_RECURSE OPENFORKMEASURE_SOURCES CONFIGURE_DEPENDS
 
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/audio/plugins/(alsa|androidoboe|asioplugin|audiosession|coreaudio|wasapi)\\.(cpp|mm)$")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/src/main\\.cpp$")
-list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/measurement/worker/androidservice\\.cpp$")
+list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/worker/androidservice\\.cpp$")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/chart/(metal|opengl)/")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/common/macosmenu\\.mm$")
 
@@ -121,7 +121,7 @@ elseif(ANDROID)
     endif()
     list(APPEND OPENFORKMEASURE_SOURCES
         src/audio/plugins/androidoboe.cpp
-        src/measurement/worker/androidservice.cpp
+        src/worker/androidservice.cpp
     )
 elseif(UNIX)
     list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/alsa.cpp)
@@ -172,7 +172,7 @@ qt_add_qml_module(OpenForkMeasureCore
         src/common/shortcutregistry.h
         src/generator/autoshotstatemachine.h
         src/generator/channelmodel.h
-        src/measurement/workspaceproxy.h
+        src/workspace/workspaceproxy.h
         src/meta/metameasurement.h
         src/model/metertablemodel.h
         src/abstract/source.h
@@ -193,7 +193,7 @@ target_include_directories(OpenForkMeasureCore PUBLIC
     src/common
     src/remote
     src/generator
-    src/measurement
+    src/workspace
     src/source
     src/model
     src/audio
@@ -226,8 +226,8 @@ set(OPENFORKMEASURE_RESOURCES
     fonts/fonts.qrc
     images.qrc
     shaders/shaders.qrc
-    src/measurement/report/templates.qrc
-    src/measurement/profiles/catalog.qrc
+    src/report/templates.qrc
+    src/assessment/profiles/catalog.qrc
 )
 
 qt_add_executable(OpenForkMeasure MACOSX_BUNDLE src/main.cpp ${OPENFORKMEASURE_RESOURCES})

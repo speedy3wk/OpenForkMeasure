@@ -19,7 +19,7 @@
 #include "generator.h"
 #include "meta/metabase.h"
 #include "remote/server.h"
-#include "measurement/dsp/timelineintervaljson.h"
+#include "common/timelineintervaljson.h"
 #include "remote/item.h"
 #include "remote/metatype.h"
 #include "remote/identity.h"
@@ -30,8 +30,8 @@
 #include "source/standardline.h"
 #include "source/equalizer.h"
 #include "audio/client.h"
-#include "measurement/workspace.h"
-#include "measurement/worker/workerclient.h"
+#include "workspace/workspace.h"
+#include "worker/workerclient.h"
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>

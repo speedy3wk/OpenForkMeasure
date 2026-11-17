@@ -595,7 +595,7 @@ Item {
         }
     }
 
-    Sheet {
+    Design.Sheet {
         id: gainConfirmation
         objectName: "acousticGainConfirmation"
         property var point: null
@@ -647,7 +647,7 @@ Item {
         }
     }
 
-    Sheet {
+    Design.Sheet {
         id: prepareDialog
         objectName: "prepareDialog"
         title: qsTr("New measurement")
@@ -714,7 +714,7 @@ Item {
         ]
     }
 
-    Sheet {
+    Design.Sheet {
         id: cancelDialog
         objectName: "cancelPreparationDialog"
         property string sessionId: ""
@@ -765,7 +765,7 @@ Item {
         color: Design.Theme.secondary
     }
 
-    Sheet {
+    Design.Sheet {
         id: checkDialog
         objectName: "checkDialog"
         property var point: null

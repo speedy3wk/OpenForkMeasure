@@ -116,11 +116,6 @@ void Source::fromJSON(QJsonObject data, const SourceList *) noexcept
     setColor(c);
 }
 
-std::deque<soundlevel::EnergyInterval> Source::sampleTimeline() const
-{
-    return timelineSnapshot()->intervals;
-}
-
 std::shared_ptr<const soundlevel::EnergyTimeline> Source::timelineSnapshot() const
 {
     static const auto empty = std::make_shared<const soundlevel::EnergyTimeline>();

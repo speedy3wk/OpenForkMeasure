@@ -9,8 +9,8 @@
 #include <functional>
 #include <memory>
 
-#include "measurement/worker/workerclient.h"
-#include "measurement/worker/workerserver.h"
+#include "worker/workerclient.h"
+#include "worker/workerserver.h"
 
 using namespace soundlevel;
 

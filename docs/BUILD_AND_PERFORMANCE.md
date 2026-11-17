@@ -352,7 +352,7 @@ completed-measurement report yet. Generation currently runs synchronously on the
 UI thread; this preparation-only export is not a recording-time background service.
 
 Report layout lives in the embedded HTML resources under
-`src/measurement/report/templates/`: document, point, check and field templates.
+`src/report/templates/`: document, point, check and field templates.
 Keep CSS/markup there and data selection, localization and numeric semantics in
 the C++ renderer. Templates use only named `{{placeholder}}` substitutions and the
 HTML/CSS subset supported by Qt's `QTextDocument`; there is no JavaScript, runtime

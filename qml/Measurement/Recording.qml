@@ -8,7 +8,7 @@ import OpenForkMeasure.Design as Design
 
 // Recording setup. Once started, the measurement continues in Live; this sheet only remains open
 // while the start has not been confirmed, so the frozen request can be sent again.
-Sheet {
+Design.Sheet {
     id: dialog
 
     readonly property string captureState: {

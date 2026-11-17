@@ -30,12 +30,17 @@ full CTest suite.
 - **QML structure.** One static QML module per `qml/` subdirectory. Register
   C++ types with `QML_ELEMENT`/`QML_NAMED_ELEMENT` and list the header in the
   `OpenForkMeasureCore` QML module; services are typed singletons in
-  `src/common/qmlservices.h`. No context properties, no `qmlRegisterType`.
+  `src/common/qmlservices.h`. Area-specific views use shared functional UI
+  modules, not separate chart or generator implementations. No context
+  properties, no `qmlRegisterType`.
 - **Shortcuts** are defined only in `src/common/shortcutregistry.cpp` and
   bound through `qml/AppActions.qml`. Prefer `QKeySequence::StandardKey`.
 - **One pipeline.** Extend the existing acquisition, DSP, recording and
   report code; never add a parallel engine, capture path or duplicate
   implementation.
+- **Shared structure.** Organize code by app-wide responsibility (`math`,
+  `source`, `audio`, `storage`, `worker`, `assessment`, `report`, `workspace`),
+  never as separate OSM and measurement engines. See the developer guide.
 - **Calibration** uses `math::Calibration`; the pressure factor is applied to
   raw recorder samples exactly once.
 - **Bit-exact optimization.** Performance changes keep results bit-identical

@@ -953,7 +953,7 @@ Design.Pane {
                                             Layout.fillWidth: true
                                             Layout.leftMargin: 20
                                             Layout.rightMargin: 20
-                                            ConfirmationDialog {
+                                            Design.ConfirmationDialog {
                                                 id: remoteConfirm
                                                 objectName: "remoteRecordingConfirmation"
                                                 property var targetHost: null
@@ -1269,7 +1269,7 @@ Design.Pane {
         deletionName = selectedSession.displayName || selectedSession.name;
         deletion.open();
     }
-    Sheet {
+    Design.Sheet {
         id: deletion
         objectName: "deleteMeasurementConfirmation"
         title: qsTr("Delete “%1”?").arg(workspace.deletionName)
@@ -1297,7 +1297,7 @@ Design.Pane {
             }
         ]
     }
-    Sheet {
+    Design.Sheet {
         id: rename
         objectName: "renameMeasurementDialog"
         title: qsTr("Rename measurement")
@@ -1327,7 +1327,7 @@ Design.Pane {
             }
         ]
     }
-    Sheet {
+    Design.Sheet {
         id: limits
         title: qsTr("Measurement methods & limits")
         preferredWidth: 540

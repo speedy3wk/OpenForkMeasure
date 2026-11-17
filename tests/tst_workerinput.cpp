@@ -14,12 +14,12 @@
 #include <memory>
 
 #include "audio/inputstreamregistry.h"
-#include "measurement/worker/remoteinput.h"
-#include "measurement/worker/workerserver.h"
-#include "measurement/worker/workerclient.h"
-#include "measurement/worker/recordingsession.h"
-#include "measurement/storage/eventaudioarchive.h"
-#include "measurement/storage/timeseriesarchive.h"
+#include "worker/remoteinput.h"
+#include "worker/workerserver.h"
+#include "worker/workerclient.h"
+#include "worker/recordingsession.h"
+#include "storage/eventaudioarchive.h"
+#include "storage/timeseriesarchive.h"
 #ifdef Q_OS_MACOS
 #include "audio/client.h"
 #endif

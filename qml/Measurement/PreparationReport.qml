@@ -7,7 +7,7 @@ import QtQuick.Dialogs as NativeDialogs
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure
 
-Sheet {
+Design.Sheet {
     id: dialog
     objectName: "preparationReportDialog"
     property string sessionId: ""

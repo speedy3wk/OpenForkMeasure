@@ -6,8 +6,8 @@
 #include <QTemporaryDir>
 
 #include "common/wavfile.h"
-#include "measurement/capture/eventaudiorecorder.h"
-#include "measurement/storage/eventaudioarchive.h"
+#include "audio/capture/eventaudiorecorder.h"
+#include "storage/eventaudioarchive.h"
 
 #include <algorithm>
 #include <vector>

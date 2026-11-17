@@ -2,9 +2,9 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test)
 
 add_executable(tst_assessment
     tst_assessment.cpp
-    ../src/measurement/assessment.cpp
+    ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
-    ../src/measurement/profiles/catalog.qrc
+    ../src/assessment/profiles/catalog.qrc
 )
 target_include_directories(tst_assessment PRIVATE ../src)
 target_link_libraries(tst_assessment PRIVATE Qt6::Core Qt6::Test)
@@ -18,7 +18,7 @@ add_executable(tst_math
     ../src/math/calibration.cpp
     ../src/math/integration_tree.cpp
     ../src/math/leq.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/math/energyaccumulator.cpp
     ../src/math/meter.cpp
     ../src/math/weighting.cpp
     ../src/math/windowfunction.cpp
@@ -54,7 +54,7 @@ target_link_libraries(tst_fouriertransform PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_energyaccumulator
     tst_energyaccumulator.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/math/energyaccumulator.cpp
 )
 target_include_directories(tst_energyaccumulator PRIVATE ../src)
 target_link_libraries(tst_energyaccumulator PRIVATE Qt6::Core Qt6::Test)
@@ -70,63 +70,63 @@ add_test(NAME dosecalculator COMMAND tst_dosecalculator)
 add_executable(tst_zleveldetector
     tst_zleveldetector.cpp
     ../src/math/dose.cpp
-    ../src/measurement/dsp/zleveldetector.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/math/zleveldetector.cpp
+    ../src/math/energyaccumulator.cpp
 )
 target_include_directories(tst_zleveldetector PRIVATE ../src)
 target_link_libraries(tst_zleveldetector PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_fieldcheckaccumulator
     tst_fieldcheckaccumulator.cpp
-    ../src/measurement/dsp/fieldcheckaccumulator.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/energyaccumulator.cpp
 )
 target_include_directories(tst_fieldcheckaccumulator PRIVATE ../src)
 target_link_libraries(tst_fieldcheckaccumulator PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_soundlevelworkspace
-    ../src/measurement/assessment.cpp
+    ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
-    ../src/measurement/profiles/catalog.qrc
+    ../src/assessment/profiles/catalog.qrc
     tst_soundlevelworkspace.cpp
-    ../src/measurement/report/templates.qrc
-    ../src/measurement/workspace.cpp
-    ../src/measurement/workspace_sessions.cpp
-    ../src/measurement/workspace_capturedchecks.cpp
-    ../src/measurement/workspace_reports.cpp
-    ../src/measurement/workspace_recording.cpp
-    ../src/measurement/report/preparationreport.cpp
-    ../src/measurement/storage/timeseriesarchive.cpp
-    ../src/measurement/dsp/fieldcheckaccumulator.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
-    ../src/measurement/workspace.h
+    ../src/report/templates.qrc
+    ../src/workspace/workspace.cpp
+    ../src/workspace/workspace_sessions.cpp
+    ../src/workspace/workspace_capturedchecks.cpp
+    ../src/workspace/workspace_reports.cpp
+    ../src/workspace/workspace_recording.cpp
+    ../src/report/preparationreport.cpp
+    ../src/storage/timeseriesarchive.cpp
+    ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/energyaccumulator.cpp
+    ../src/workspace/workspace.h
 )
-target_sources(tst_soundlevelworkspace PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
+target_sources(tst_soundlevelworkspace PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_soundlevelworkspace PRIVATE ../src)
 target_link_libraries(tst_soundlevelworkspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
 set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
     ../src/common/wavfile.cpp
-    ../src/measurement/worker/recordingsession.cpp
-    ../src/measurement/capture/sourcecapture.cpp
-    ../src/measurement/capture/sourcearchiveconsumer.cpp
-    ../src/measurement/capture/blockenergywriter.cpp
-    ../src/measurement/capture/eventaudiorecorder.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
-    ../src/measurement/dsp/fieldcheckaccumulator.cpp
-    ../src/measurement/dsp/zleveldetector.cpp
-    ../src/measurement/storage/timeseriesarchive.cpp
-    ../src/measurement/worker/workerinput.cpp
-    ../src/measurement/worker/remoteinput.cpp
-    ../src/measurement/worker/inputprotocol.cpp
-    ../src/measurement/capture/sampleblockqueue.cpp
+    ../src/worker/recordingsession.cpp
+    ../src/audio/capture/sourcecapture.cpp
+    ../src/audio/capture/sourcearchiveconsumer.cpp
+    ../src/audio/capture/blockenergywriter.cpp
+    ../src/audio/capture/eventaudiorecorder.cpp
+    ../src/math/energyaccumulator.cpp
+    ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/zleveldetector.cpp
+    ../src/storage/timeseriesarchive.cpp
+    ../src/worker/workerinput.cpp
+    ../src/worker/remoteinput.cpp
+    ../src/worker/inputprotocol.cpp
+    ../src/audio/capture/sampleblockqueue.cpp
     ../src/audio/stream.cpp
     ../src/audio/format.cpp
     ../src/inputdevice.cpp
 )
 if(ANDROID)
     list(APPEND OPENFORKMEASURE_WORKER_INPUT_SOURCES
-        ../src/measurement/worker/androidservice.cpp
+        ../src/worker/androidservice.cpp
     )
 endif()
 
@@ -152,38 +152,38 @@ endfunction()
 openforkmeasure_add_app_test(tst_sessionui)
 
 add_executable(tst_preparationreport
-    ../src/measurement/assessment.cpp
+    ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
-    ../src/measurement/profiles/catalog.qrc
+    ../src/assessment/profiles/catalog.qrc
     tst_preparationreport.cpp
-    ../src/measurement/workspace.cpp
-    ../src/measurement/workspace_sessions.cpp
-    ../src/measurement/workspace_capturedchecks.cpp
-    ../src/measurement/workspace_reports.cpp
-    ../src/measurement/workspace_recording.cpp
-    ../src/measurement/storage/timeseriesarchive.cpp
-    ../src/measurement/dsp/fieldcheckaccumulator.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
-    ../src/measurement/report/preparationreport.cpp
-    ../src/measurement/report/templates.qrc
+    ../src/workspace/workspace.cpp
+    ../src/workspace/workspace_sessions.cpp
+    ../src/workspace/workspace_capturedchecks.cpp
+    ../src/workspace/workspace_reports.cpp
+    ../src/workspace/workspace_recording.cpp
+    ../src/storage/timeseriesarchive.cpp
+    ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/energyaccumulator.cpp
+    ../src/report/preparationreport.cpp
+    ../src/report/templates.qrc
 )
-target_sources(tst_preparationreport PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
+target_sources(tst_preparationreport PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_preparationreport PRIVATE ../src)
 target_link_libraries(tst_preparationreport PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
 add_executable(tst_timeseriesarchive
     tst_timeseriesarchive.cpp
-    ../src/measurement/storage/timeseriesarchive.cpp
-    ../src/measurement/dsp/fieldcheckaccumulator.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
+    ../src/storage/timeseriesarchive.cpp
+    ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/energyaccumulator.cpp
 )
-target_sources(tst_timeseriesarchive PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
+target_sources(tst_timeseriesarchive PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_timeseriesarchive PRIVATE ../src)
 target_link_libraries(tst_timeseriesarchive PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_sampleblockqueue
     tst_sampleblockqueue.cpp
-    ../src/measurement/capture/sampleblockqueue.cpp
+    ../src/audio/capture/sampleblockqueue.cpp
 )
 target_include_directories(tst_sampleblockqueue PRIVATE ../src)
 target_link_libraries(tst_sampleblockqueue PRIVATE Qt6::Core Qt6::Test)
@@ -191,54 +191,54 @@ target_link_libraries(tst_sampleblockqueue PRIVATE Qt6::Core Qt6::Test)
 add_executable(tst_blockenergywriter
     ../src/math/dose.cpp
     tst_blockenergywriter.cpp
-    ../src/measurement/capture/blockenergywriter.cpp
-    ../src/measurement/capture/sampleblockqueue.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
-    ../src/measurement/dsp/fieldcheckaccumulator.cpp
-    ../src/measurement/dsp/zleveldetector.cpp
-    ../src/measurement/storage/timeseriesarchive.cpp
+    ../src/audio/capture/blockenergywriter.cpp
+    ../src/audio/capture/sampleblockqueue.cpp
+    ../src/math/energyaccumulator.cpp
+    ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/zleveldetector.cpp
+    ../src/storage/timeseriesarchive.cpp
 )
-target_sources(tst_blockenergywriter PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
+target_sources(tst_blockenergywriter PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_blockenergywriter PRIVATE ../src)
 target_link_libraries(tst_blockenergywriter PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_eventaudio
     tst_eventaudio.cpp
     ../src/common/wavfile.cpp
-    ../src/measurement/assessment.cpp
+    ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
-    ../src/measurement/profiles/catalog.qrc
-    ../src/measurement/capture/eventaudiorecorder.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
-    ../src/measurement/dsp/fieldcheckaccumulator.cpp
-    ../src/measurement/storage/timeseriesarchive.cpp
+    ../src/assessment/profiles/catalog.qrc
+    ../src/audio/capture/eventaudiorecorder.cpp
+    ../src/math/energyaccumulator.cpp
+    ../src/math/fieldcheckaccumulator.cpp
+    ../src/storage/timeseriesarchive.cpp
 )
-target_sources(tst_eventaudio PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
+target_sources(tst_eventaudio PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_eventaudio PRIVATE ../src)
 target_link_libraries(tst_eventaudio PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_sourcecapture
     tst_sourcecapture.cpp
     ../src/common/wavfile.cpp
-    ../src/measurement/assessment.cpp
+    ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
-    ../src/measurement/profiles/catalog.qrc
+    ../src/assessment/profiles/catalog.qrc
     ../src/audio/inputstreamregistry.cpp
     ../src/audio/stream.cpp
     ../src/audio/format.cpp
     ../src/inputdevice.cpp
     ../src/inputdevice.h
-    ../src/measurement/capture/sourcecapture.cpp
-    ../src/measurement/capture/sourcearchiveconsumer.cpp
-    ../src/measurement/capture/sampleblockqueue.cpp
-    ../src/measurement/capture/blockenergywriter.cpp
-    ../src/measurement/capture/eventaudiorecorder.cpp
-    ../src/measurement/dsp/energyaccumulator.cpp
-    ../src/measurement/dsp/fieldcheckaccumulator.cpp
-    ../src/measurement/dsp/zleveldetector.cpp
-    ../src/measurement/storage/timeseriesarchive.cpp
+    ../src/audio/capture/sourcecapture.cpp
+    ../src/audio/capture/sourcearchiveconsumer.cpp
+    ../src/audio/capture/sampleblockqueue.cpp
+    ../src/audio/capture/blockenergywriter.cpp
+    ../src/audio/capture/eventaudiorecorder.cpp
+    ../src/math/energyaccumulator.cpp
+    ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/zleveldetector.cpp
+    ../src/storage/timeseriesarchive.cpp
 )
-target_sources(tst_sourcecapture PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
+target_sources(tst_sourcecapture PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_sourcecapture PRIVATE ../src)
 target_link_libraries(tst_sourcecapture PRIVATE Qt6::Core Qt6::Test)
 
@@ -265,43 +265,43 @@ endif()
 
 add_executable(tst_measurementworker
     tst_measurementworker.cpp
-    ../src/measurement/assessment.cpp
+    ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
-    ../src/measurement/profiles/catalog.qrc
-    ../src/measurement/worker/workerserver.cpp
-    ../src/measurement/worker/workerserver.h
+    ../src/assessment/profiles/catalog.qrc
+    ../src/worker/workerserver.cpp
+    ../src/worker/workerserver.h
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
-target_sources(tst_measurementworker PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
+target_sources(tst_measurementworker PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_measurementworker PRIVATE ../src)
 target_link_libraries(tst_measurementworker PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
 add_executable(tst_workerclient
     tst_workerclient.cpp
-    ../src/measurement/assessment.cpp
+    ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
-    ../src/measurement/profiles/catalog.qrc
-    ../src/measurement/worker/workerserver.cpp
-    ../src/measurement/worker/workerserver.h
-    ../src/measurement/worker/workerclient.cpp
-    ../src/measurement/worker/workerclient.h
+    ../src/assessment/profiles/catalog.qrc
+    ../src/worker/workerserver.cpp
+    ../src/worker/workerserver.h
+    ../src/worker/workerclient.cpp
+    ../src/worker/workerclient.h
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
-target_sources(tst_workerclient PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
+target_sources(tst_workerclient PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_workerclient PRIVATE ../src)
 target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
 add_executable(tst_workerinput
     tst_workerinput.cpp
-    ../src/measurement/assessment.cpp
+    ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
-    ../src/measurement/profiles/catalog.qrc
-    ../src/measurement/worker/workerserver.cpp
-    ../src/measurement/worker/workerclient.cpp
+    ../src/assessment/profiles/catalog.qrc
+    ../src/worker/workerserver.cpp
+    ../src/worker/workerclient.cpp
     ../src/audio/inputstreamregistry.cpp
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
-target_sources(tst_workerinput PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
+target_sources(tst_workerinput PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_workerinput PRIVATE ../src)
 target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 if(ANDROID)
@@ -359,12 +359,12 @@ set(OPENFORKMEASURE_TEST_TARGETS
 )
 foreach(test_target tst_eventaudio tst_sourcecapture
         tst_measurementworker tst_workerclient tst_workerinput tst_soundlevelworkspace tst_preparationreport)
-    target_sources(${test_target} PRIVATE ../src/measurement/storage/eventaudioarchive.cpp)
+    target_sources(${test_target} PRIVATE ../src/storage/eventaudioarchive.cpp)
 endforeach()
 foreach(test_target tst_soundlevelworkspace tst_preparationreport)
     target_sources(${test_target} PRIVATE ../src/common/wavfile.cpp)
 endforeach()
-target_sources(tst_soundlevelworkspace PRIVATE ../src/measurement/capture/eventaudiorecorder.cpp)
+target_sources(tst_soundlevelworkspace PRIVATE ../src/audio/capture/eventaudiorecorder.cpp)
 foreach(test_target tst_zleveldetector tst_blockenergywriter tst_sourcecapture
         tst_measurementworker tst_workerclient tst_workerinput)
     target_sources(${test_target} PRIVATE

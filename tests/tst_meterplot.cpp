@@ -60,12 +60,12 @@
 #include "source/group.h"
 #include "remote/server.h"
 #include "remote/remoteclient.h"
-#include "measurement/dsp/zleveldetector.h"
-#include "measurement/workspace.h"
-#include "measurement/assessment.h"
-#include "measurement/dsp/timelineintervaljson.h"
-#include "measurement/measurementtimelinesource.h"
-#include "measurement/worker/workerclient.h"
+#include "math/zleveldetector.h"
+#include "workspace/workspace.h"
+#include "assessment/assessment.h"
+#include "common/timelineintervaljson.h"
+#include "source/measurementtimelinesource.h"
+#include "worker/workerclient.h"
 #include "common/recentfilesmodel.h"
 #include "common/shortcutregistry.h"
 #include "generator/channelmodel.h"
@@ -441,7 +441,9 @@ private slots:
         }};
 
         QVERIFY(source.update(point, intervals));
-        const auto timeline = source.sampleTimeline();
+        const auto snapshot = source.timelineSnapshot();
+        QVERIFY(snapshot);
+        const auto &timeline = snapshot->intervals;
         QCOMPARE(timeline.size(), std::size_t(1));
         QCOMPARE(timeline.front().firstSample, quint64(48000));
         QCOMPARE(timeline.front().sampleCount, quint64(48000));
@@ -1566,7 +1568,7 @@ private slots:
         qmlservices::provide(&generator);
         provideTestAppearance(false);
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        QQmlComponent component(&engine, "OpenForkMeasure.App", "GeneratorProperties");
+        QQmlComponent component(&engine, "OpenForkMeasure.Generator", "GeneratorProperties");
         QTRY_VERIFY(!component.isLoading());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> panel(component.create());
@@ -1627,7 +1629,7 @@ private slots:
         qmlservices::provide(&remoteClient);
         provideTestAppearance(false);
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        QQmlComponent component(&engine, "OpenForkMeasure.App", "GeneratorProperties");
+        QQmlComponent component(&engine, "OpenForkMeasure.Generator", "GeneratorProperties");
         QTRY_VERIFY(!component.isLoading());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.create());
@@ -3162,7 +3164,7 @@ private slots:
         QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
         std::unique_ptr<QObject> bar(barComponent.create());
         QVERIFY2(bar, qPrintable(barComponent.errorString()));
-        QQmlComponent chartsComponent(&engine, "OpenForkMeasure.App", "Charts");
+        QQmlComponent chartsComponent(&engine, "OpenForkMeasure.Analysis", "Charts");
         QTRY_VERIFY_WITH_TIMEOUT(!chartsComponent.isLoading(), 5000);
         QVERIFY2(chartsComponent.isReady(), qPrintable(chartsComponent.errorString()));
         std::unique_ptr<QObject> charts(chartsComponent.createWithInitialProperties({
@@ -3344,7 +3346,7 @@ private slots:
         QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
         std::unique_ptr<QObject> bar(barComponent.create());
         QVERIFY2(bar, qPrintable(barComponent.errorString()));
-        QQmlComponent chartsComponent(&engine, "OpenForkMeasure.App", "Charts");
+        QQmlComponent chartsComponent(&engine, "OpenForkMeasure.Analysis", "Charts");
         QTRY_VERIFY_WITH_TIMEOUT(!chartsComponent.isLoading(), 5000);
         QVERIFY2(chartsComponent.isReady(), qPrintable(chartsComponent.errorString()));
         std::unique_ptr<QObject> charts(chartsComponent.createWithInitialProperties({
@@ -5129,7 +5131,7 @@ private slots:
         QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
         std::unique_ptr<QObject> bar(barComponent.create());
         QVERIFY2(bar, qPrintable(barComponent.errorString()));
-        QQmlComponent component(&engine, "OpenForkMeasure.App", "TargetTrace");
+        QQmlComponent component(&engine, "OpenForkMeasure.Analysis", "TargetTrace");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.createWithInitialProperties({
@@ -5162,7 +5164,7 @@ private slots:
         target->setPreset(0);
         QQmlEngine engine;
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        QQmlComponent component(&engine, "OpenForkMeasure.App", "TargetTraceProperties");
+        QQmlComponent component(&engine, "OpenForkMeasure.Analysis", "TargetTraceProperties");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.create());
@@ -5219,7 +5221,7 @@ private slots:
         auto *plot = chart.plot();
         QVERIFY(plot);
         plot->setSize(QSizeF(800, 400));
-        QQmlComponent component(&engine, "OpenForkMeasure.App", "EQPoints");
+        QQmlComponent component(&engine, "OpenForkMeasure.Analysis", "EQPoints");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.createWithInitialProperties({

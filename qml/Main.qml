@@ -24,6 +24,7 @@ import QtQuick.Window
 import QtQuick.Dialogs
 import OpenForkMeasure
 
+import OpenForkMeasure.Analysis as Analysis
 import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure.Measurement as SoundLevel
 import OpenForkMeasure.Design as Design
@@ -317,7 +318,7 @@ ApplicationWindow {
             SplitView.minimumWidth: 480
             handle: Elements.ResizeHandle {}
 
-            Charts {
+            Analysis.Charts {
                 id: charts
                 propertiesBar: bottomtab
                 SplitView.fillHeight: true
@@ -333,7 +334,7 @@ ApplicationWindow {
             }
         }
 
-        SideBar {
+        Analysis.SideBar {
             id: righttab
             objectName: "analysisSidebar"
             propertiesBar: bottomtab

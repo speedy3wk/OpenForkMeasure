@@ -14,10 +14,10 @@
 #include <vector>
 #include <algorithm>
 
-#include "measurement/workspace.h"
-#include "measurement/assessment.h"
-#include "measurement/capture/eventaudiorecorder.h"
-#include "measurement/storage/timeseriesarchive.h"
+#include "workspace/workspace.h"
+#include "assessment/assessment.h"
+#include "audio/capture/eventaudiorecorder.h"
+#include "storage/timeseriesarchive.h"
 
 namespace {
 

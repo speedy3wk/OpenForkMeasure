@@ -23,13 +23,13 @@
 #include <algorithm>
 #include <utility>
 #include "measurement.h"
-#include "measurement/dsp/timelineintervaljson.h"
+#include "common/timelineintervaljson.h"
 #include "audio/client.h"
 #include "generator/generatorthread.h"
 #include "math/notch.h"
 #include "math/bandpass.h"
 #include "math/lowpassfilter.h"
-#include "measurement/assessment.h"
+#include "assessment/assessment.h"
 
 Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(parent), Meta::Measurement(),
     m_timer(nullptr), m_timerThread(nullptr),

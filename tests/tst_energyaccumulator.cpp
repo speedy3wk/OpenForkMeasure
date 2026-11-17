@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "measurement/dsp/energyaccumulator.h"
+#include "math/energyaccumulator.h"
 
 using soundlevel::EnergyAccumulator;
 

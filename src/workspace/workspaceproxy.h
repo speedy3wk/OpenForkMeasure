@@ -1,0 +1,352 @@
+#ifndef SOUNDLEVEL_WORKSPACEPROXY_H
+#define SOUNDLEVEL_WORKSPACEPROXY_H
+
+#include <QObject>
+#include <QtQml/qqmlregistration.h>
+#include <QHash>
+#include <QPointer>
+#include <QSet>
+#include <QStringList>
+#include <QUuid>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QUrl>
+#include <functional>
+#include <memory>
+
+#include "source/measurementtimelinesource.h"
+#include "sourcelist.h"
+
+namespace remote {
+class Client;
+}
+
+namespace soundlevel {
+
+class Workspace;
+class WorkerClient;
+
+// Single entry point for the measurement workspace in QML.
+//
+// The workspace exists twice: a local Workspace backed by SQLite, and a remote
+// one reached through remote::Client. QML used to choose between them at every
+// call site, which duplicated the same decision across the UI. This proxy makes
+// that decision once.
+//
+// Local commands return their result synchronously, but their completion signal
+// is queued so callers can save the request id first. Remote commands emit the
+// completion when the reply arrives.
+class WorkspaceProxy : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+
+    // One proxy per measurement window: two windows can show different backends
+    // at the same time, so the selection cannot live in a singleton.
+    Q_PROPERTY(soundlevel::Workspace *localWorkspace READ localWorkspace WRITE setLocalWorkspace
+               NOTIFY localWorkspaceChanged FINAL)
+    Q_PROPERTY(soundlevel::WorkerClient *localWorker READ localWorker WRITE setLocalWorker
+               NOTIFY localWorkerChanged FINAL)
+    // Null selects the local workspace; a host selects the remote one.
+    Q_PROPERTY(remote::Client *remoteHost READ remoteHost WRITE setRemoteHost NOTIFY remoteHostChanged FINAL)
+    Q_PROPERTY(bool remote READ isRemote NOTIFY remoteHostChanged FINAL)
+    // Request id of the most recent command. Commands that return a payload use
+    // it to correlate the reply when the backend is remote.
+    Q_PROPERTY(QString lastRequestId READ lastRequestId NOTIFY lastRequestIdChanged FINAL)
+
+    Q_PROPERTY(bool ready READ ready NOTIFY readyChanged FINAL)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
+    Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged FINAL)
+    Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged FINAL)
+    Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged FINAL)
+    Q_PROPERTY(QVariantList metricCatalog READ metricCatalog NOTIFY metricCatalogChanged FINAL)
+    Q_PROPERTY(QVariantList measurementSources READ measurementSources NOTIFY measurementSourcesChanged FINAL)
+    Q_PROPERTY(SourceList *timelineSourceList READ timelineSourceList CONSTANT FINAL)
+    Q_PROPERTY(QUuid timelineSourceId READ timelineSourceId CONSTANT FINAL)
+
+    // Worker state. A remote host reports its worker through the snapshot.
+    Q_PROPERTY(QString workerState READ workerState NOTIFY workerStateChanged FINAL)
+    Q_PROPERTY(QVariantMap workerStatus READ workerStatus NOTIFY workerStatusChanged FINAL)
+    Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged FINAL)
+    Q_PROPERTY(QVariantMap recordingCommands READ recordingCommands NOTIFY recordingCommandsChanged FINAL)
+    Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY recordingMayBeActiveChanged FINAL)
+    Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY lastUpdateUtcChanged FINAL)
+
+    // Capabilities. A local backend supports everything, so these are true
+    // locally and mirror the remote host's advertised features otherwise.
+    Q_PROPERTY(bool controlEnabled READ controlEnabled NOTIFY controlEnabledChanged FINAL)
+    Q_PROPERTY(bool guidedCaptureWorkflows READ guidedCaptureWorkflows NOTIFY guidedCaptureWorkflowsChanged FINAL)
+    Q_PROPERTY(bool profileTemplatesAvailable READ profileTemplatesAvailable NOTIFY profileTemplatesAvailableChanged FINAL)
+    Q_PROPERTY(bool eventAudioRecordingAvailable READ eventAudioRecordingAvailable
+               NOTIFY eventAudioRecordingAvailableChanged FINAL)
+
+public:
+    explicit WorkspaceProxy(QObject *parent = nullptr);
+    ~WorkspaceProxy() override;
+
+    Workspace *localWorkspace() const;
+    void setLocalWorkspace(Workspace *workspace);
+
+    WorkerClient *localWorker() const;
+    void setLocalWorker(WorkerClient *worker);
+
+    remote::Client *remoteHost() const;
+    void setRemoteHost(remote::Client *host);
+    bool isRemote() const;
+    QString lastRequestId() const;
+
+    bool ready() const;
+    QString lastError() const;
+    QVariantList jobs() const;
+    QVariantList sessions() const;
+    QVariantList profiles() const;
+    QVariantList metricCatalog() const;
+    QVariantList measurementSources() const;
+    SourceList *timelineSourceList() const;
+    QUuid timelineSourceId() const;
+
+    QString workerState() const;
+    QVariantMap workerStatus() const;
+    QVariantMap recordings() const;
+    QVariantMap recordingCommands() const;
+    bool recordingMayBeActive() const;
+    QString lastUpdateUtc() const;
+
+    bool controlEnabled() const;
+    bool guidedCaptureWorkflows() const;
+    bool profileTemplatesAvailable() const;
+    bool eventAudioRecordingAvailable() const;
+
+    // Dispatches by operation name to the typed methods below. QML uses this for
+    // the few places that already carry an operation name and an argument map;
+    // everything else calls the typed method directly.
+    Q_INVOKABLE QString call(const QString &operation, const QVariantMap &arguments);
+
+    // Lifecycle and error state.
+    Q_INVOKABLE bool initialize();
+    Q_INVOKABLE bool reload();
+    Q_INVOKABLE void clearError();
+
+    // Jobs and profiles.
+    Q_INVOKABLE bool ensureDefaultJob();
+    Q_INVOKABLE QStringList availableChartTypes(const QString &profileId) const;
+    Q_INVOKABLE bool createJob(const QString &name, const QString &profileId,
+                               const QVariantList &assessmentRules = {}, const QString &rationale = {});
+    Q_INVOKABLE bool renameJob(const QString &jobId, const QString &name);
+    Q_INVOKABLE bool updateJobProfile(const QString &jobId, const QString &profileId,
+                                      const QVariantList &assessmentRules = {}, const QString &rationale = {});
+    Q_INVOKABLE bool saveProfile(const QString &name, const QVariantList &assessmentRules,
+                                 const QString &rationale, const QString &profileId = {});
+    Q_INVOKABLE bool deleteProfile(const QString &profileId);
+    Q_INVOKABLE bool addPoint(const QString &jobId, const QString &name,
+                              const QString &sourceId, const QVariantMap &chain);
+    Q_INVOKABLE bool updatePoint(const QString &jobId, const QString &pointId, const QString &name,
+                                 const QString &sourceId, const QVariantMap &chain);
+    Q_INVOKABLE bool deletePoint(const QString &jobId, const QString &pointId);
+    Q_INVOKABLE bool updateAudienceLocation(const QString &jobId, const QString &pointId,
+                                            const QVariantMap &location);
+    Q_INVOKABLE bool archiveDraft(const QString &jobId);
+
+    // Sessions and recording.
+    Q_INVOKABLE bool prepareSession(const QString &jobId, const QString &name, const QString &operatorName);
+    Q_INVOKABLE bool renameSession(const QString &sessionId, const QString &displayName);
+    Q_INVOKABLE bool cancelPreparation(const QString &sessionId, const QString &reason);
+    Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
+                                      bool confirmedUnvalidated, int shortLeqWindowMinutes = 1,
+                                      bool eventAudioEnabled = false,
+                                      qint64 eventAudioBudgetBytes = 1073741824LL);
+    Q_INVOKABLE bool importRecordedSession(const QString &sessionId, const QString &directory);
+    Q_INVOKABLE QVariantMap recordingScaleSuggestion(const QString &sessionPointId);
+    Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
+    Q_INVOKABLE QString recordingTimeline(const QString &sessionId, const QString &pointId,
+                                       double fromSeconds, double toSeconds, int maxBuckets);
+    Q_INVOKABLE bool updateTimelineSource(const QVariantMap &point, const QVariantList &intervals,
+                                          bool historical = false, double correctionADb = 0, double correctionCDb = 0);
+    Q_INVOKABLE void clearTimelineSource();
+
+    // Captured checks.
+    Q_INVOKABLE bool recordExternalPreCheck(const QString &sessionPointId, const QVariantMap &observation);
+    Q_INVOKABLE bool recordExternalPostCheck(const QString &sessionPointId, const QVariantMap &observation);
+    // A local backend reads the capture from `directory`; a remote host owns the
+    // capture and resolves it from `checkSessionId`, so both are passed and each
+    // backend uses the one it has.
+    Q_INVOKABLE QVariantMap inspectCapturedCheck(const QString &sessionPointId, const QString &checkSessionId,
+                                                 const QString &directory, bool post);
+    Q_INVOKABLE bool recordCapturedCheck(const QString &sessionPointId, const QString &checkSessionId,
+                                         const QString &directory, const QString &expectedDigest,
+                                         const QVariantMap &documentation, bool post, bool guided);
+    Q_INVOKABLE QVariantMap inspectGuidedCheck(const QString &sessionPointId, const QString &directory, bool post);
+    Q_INVOKABLE bool recordGuidedCheck(const QString &sessionPointId, const QString &directory,
+                                       const QString &expectedDigest, bool post);
+
+    // Acoustic and location checks.
+    Q_INVOKABLE QVariantMap prepareAcousticCheck(const QString &sessionPointId, const QString &phase,
+                                          double referenceDb, double frequencyHz, int durationSeconds);
+    // Prepares and starts an acoustic check in one step. A remote host runs both
+    // on its own worker and reports the check id with the pending reply.
+    Q_INVOKABLE QString captureCheck(const QString &sessionPointId, const QString &phase,
+                                     double referenceDb, double frequencyHz, int durationSeconds);
+    Q_INVOKABLE QVariantMap prepareSourceAcousticCheck(const QString &sourceId, double referenceDb,
+                                                double frequencyHz, int durationSeconds);
+    Q_INVOKABLE QVariantMap inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId);
+    Q_INVOKABLE bool applySourceAcousticGain(const QString &sourceId, const QString &captureId,
+                                             const QString &expectedDigest, bool confirmed);
+    Q_INVOKABLE QVariantMap applyCapturedGain(const QString &sessionPointId, const QString &checkId, bool confirmed);
+    // Prepares and starts a location capture in one step, like captureCheck.
+    Q_INVOKABLE QString captureLocation(const QString &sessionPointId, const QString &position,
+                                        const QString &locationName, int durationSeconds,
+                                        const QVariantMap &signalSettings, const QString &baselineId);
+    Q_INVOKABLE QVariantMap prepareLocationCheck(const QString &sessionPointId, const QString &position,
+                                          const QString &locationName, int durationSeconds,
+                                          const QVariantMap &signalSettings, const QString &baselineId = {});
+    Q_INVOKABLE QVariantMap inspectLocationCheck(const QString &sessionPointId, const QString &captureId);
+    Q_INVOKABLE bool applyCapturedLocation(const QString &sessionPointId, const QString &baselineId,
+                                           const QString &targetId, bool confirmed);
+    Q_INVOKABLE bool setLocationEnabled(const QString &sessionPointId, bool enabled);
+
+    // Events and reports.
+    Q_INVOKABLE QVariantMap clippingEvents(const QString &sessionId, const QString &pointId);
+    Q_INVOKABLE QString inspectEventAudioAsync(const QString &sessionId, const QString &pointId,
+                                            const QString &clipId = {}, int offset = 0, int limit = 50);
+    Q_INVOKABLE bool recordOperatorAnnotation(const QString &sessionId, const QString &pointId,
+                                              const QString &sampleFrame, const QString &author,
+                                              const QString &category, const QString &text);
+    Q_INVOKABLE QVariantMap operatorAnnotations(const QString &sessionId, int offset = 0, int limit = 50);
+    Q_INVOKABLE QVariantMap assessRecording(const QString &sessionId, const QVariantList &points, bool live);
+    Q_INVOKABLE QVariantMap previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current);
+    // One report entry point for both backends; the reply arrives through
+    // reportExportFinished so the caller does not branch on the backend.
+    Q_INVOKABLE QString exportReport(const QString &sessionId, const QUrl &directory,
+                                     const QString &language, bool recorded);
+    Q_INVOKABLE QVariantMap exportPreparationReport(const QString &sessionId, const QUrl &directory,
+                                             const QString &language);
+    Q_INVOKABLE QVariantMap exportRecordedReport(const QString &sessionId, const QUrl &directory,
+                                          const QString &language);
+    Q_INVOKABLE QString exportRecordedReportWithEventAudioAsync(const QString &sessionId, const QUrl &directory,
+                                                             const QString &language,
+                                                             const QVariantList &clips);
+    Q_INVOKABLE QString inputChannelName(const QVariantMap &sourceSnapshot) const;
+
+    // Worker commands. A remote host runs them on its own worker.
+    Q_INVOKABLE bool startRecording(const QString &sessionId);
+    // Field and location checks carry their own frozen request, so they start
+    // from the request the workspace just prepared instead of a session id.
+    Q_INVOKABLE bool startRecordingRequest(const QVariantMap &request);
+    Q_INVOKABLE bool stopRecording(const QString &sessionId);
+    Q_INVOKABLE void observeRecording(const QString &sessionId, const QString &observerId);
+    Q_INVOKABLE void releaseRecording(const QString &sessionId, const QString &observerId);
+    Q_INVOKABLE void connectWorker();
+    Q_INVOKABLE QVariantMap recordingFor(const QString &sessionId) const;
+    Q_INVOKABLE qint64 recordingAgeMs(const QString &sessionId) const;
+    Q_INVOKABLE bool sourceMayBeRecording(const QString &sourceId) const;
+    // Clears an unconfirmed remote recording command after the operator reviewed
+    // the host status. Only a remote host tracks command state.
+    Q_INVOKABLE bool acknowledgeUnknownRecordingCommand(const QString &sessionId);
+
+    // Deletion stays local: the server refuses it, and so does this proxy.
+    Q_INVOKABLE bool deleteJob(const QString &jobId);
+    Q_INVOKABLE bool deleteSession(const QString &sessionId);
+
+signals:
+    void localWorkspaceChanged();
+    void localWorkerChanged();
+    void remoteHostChanged();
+    void lastRequestIdChanged();
+    void readyChanged();
+    void lastErrorChanged();
+    void jobsChanged();
+    void sessionsChanged();
+    void profilesChanged();
+    void metricCatalogChanged();
+    void measurementSourcesChanged();
+    void workerStateChanged();
+    void workerStatusChanged();
+    void recordingsChanged();
+    void recordingCommandsChanged();
+    void recordingMayBeActiveChanged();
+    void lastUpdateUtcChanged();
+    void controlEnabledChanged();
+    void guidedCaptureWorkflowsChanged();
+    void profileTemplatesAvailableChanged();
+    void eventAudioRecordingAvailableChanged();
+
+    // Emitted once per command, keyed by the id the call returned. `state` is
+    // "completed", "pending", "failed", "rejected", "denied", "unavailable"
+    // or "unknown"; `result` carries the payload for commands that return one.
+    // Callers compare the id, so panes never react to each other's reply.
+    void commandFinished(const QString &requestId, const QString &operation,
+                         const QString &state, const QString &error, const QVariantMap &result);
+
+    // Emitted when the operator-annotation journal changes (local only).
+    void operatorAnnotationsChanged(const QString &sessionId);
+
+    // Emitted once per event-audio inspection (local only).
+    void eventAudioInspectionFinished(const QString &requestId, const QVariantMap &result);
+
+    // Emitted once per event-audio report export (local only).
+    void eventAudioExportFinished(const QString &requestId, const QVariantMap &result);
+
+    // Emitted once per report export, for both backends.
+    void reportExportFinished(const QString &requestId, const QUrl &directory, const QString &error);
+
+    // Emitted once per timeline request, for both backends.
+    void recordingTimelineFinished(const QString &requestId, const QString &sessionId,
+                                   const QString &pointId, const QVariantMap &result);
+
+private:
+    void connectWorkspace();
+    void connectWorkerSignals();
+    void connectRemoteHost();
+    void emitAllChanged();
+    void clearLocalObservations();
+
+    // Which local object a command needs. QML evaluates the localWorkspace and
+    // localWorker bindings in any order, so a command must not run before the
+    // object it dereferences exists.
+    enum class LocalBackend { Workspace, Worker };
+
+    // Runs a command against the active backend. `local` performs the local call
+    // and returns its payload; `remoteOperation` names the server operation.
+    // `localOnly` commands are refused when a remote host is selected.
+    // Returns whether the command was accepted; the request id is lastRequestId.
+    bool runCommand(const QString &operation, const QVariantMap &arguments,
+                    const std::function<bool()> &local, bool localOnly = false,
+                    LocalBackend backend = LocalBackend::Workspace);
+    // Same routing, but returns the payload directly for a local backend. A
+    // remote payload arrives with the reply, correlated through lastRequestId.
+    QVariantMap runPayload(const QString &operation, const QVariantMap &arguments,
+                           const std::function<QVariantMap()> &local, bool localOnly = false,
+                           LocalBackend backend = LocalBackend::Workspace);
+
+    void setError(const QString &message);
+    void emitFinished(const QString &requestId, const QString &operation, const QString &state,
+                      const QString &error, const QVariantMap &result);
+    void queueFinished(const QString &requestId, const QString &operation, const QString &state,
+                       const QString &error, const QVariantMap &result);
+    bool hasLocalBackend(LocalBackend backend) const;
+    QString nextRequestId();
+
+    Workspace *m_workspace = nullptr;
+    QPointer<WorkerClient> m_worker;
+    SourceList *m_timelineSourceList = nullptr;
+    std::shared_ptr<MeasurementTimelineSource> m_timelineSource;
+    remote::Client *m_remoteHost = nullptr;
+    QString m_localError;
+    QString m_remoteError;
+    QHash<QString, QSet<QString>> m_localObservations;
+    QHash<QString, QString> m_pendingOperations;
+    quint64 m_requestCounter = 0;
+    QString m_lastRequestId;
+    struct PendingTimeline {
+        QString requestId;
+        QString sessionId;
+        QString pointId;
+    };
+    QHash<QString, PendingTimeline> m_pendingTimelines;
+    // Remote report request id -> proxy request id.
+    QHash<QString, QString> m_pendingReports;
+};
+
+} // namespace soundlevel
+
+#endif // SOUNDLEVEL_WORKSPACEPROXY_H

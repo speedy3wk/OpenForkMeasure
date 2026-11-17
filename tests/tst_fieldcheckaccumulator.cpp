@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "measurement/dsp/fieldcheckaccumulator.h"
+#include "math/fieldcheckaccumulator.h"
 
 using namespace soundlevel;
 

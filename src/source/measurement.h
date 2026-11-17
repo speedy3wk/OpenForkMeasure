@@ -43,7 +43,7 @@
 #include "math/filter.h"
 #include "common/settings.h"
 #include "container/circular.h"
-#include "measurement/capture/sourcecapture.h"
+#include "audio/capture/sourcecapture.h"
 
 class Measurement : public Abstract::Source, public Meta::Measurement
 {
