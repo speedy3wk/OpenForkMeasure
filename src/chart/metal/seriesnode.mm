@@ -19,6 +19,7 @@
 #include <QtQuick/qsgtexture_platform.h>
 #include "seriesitem.h"
 #include "../plot.h"
+#include "../timelineplot.h"
 
 #include <QScreen>
 #include <QQuickWindow>

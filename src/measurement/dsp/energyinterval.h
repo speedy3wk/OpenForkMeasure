@@ -3,6 +3,7 @@
 
 #include <QtGlobal>
 #include <array>
+#include <deque>
 
 namespace soundlevel {
 
@@ -56,6 +57,12 @@ struct EnergyInterval
     WeightedInterval c;
     bool doseAvailable = false;
     std::array<double, 3> dosePercent{};
+};
+
+struct EnergyTimeline
+{
+    unsigned int sampleRate = 0;
+    std::deque<EnergyInterval> intervals;
 };
 
 } // namespace soundlevel

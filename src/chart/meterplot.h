@@ -72,6 +72,8 @@ public:
     Q_PROPERTY(float threshold READ threshold WRITE setThreshold NOTIFY thresholdChanged)
     Q_PROPERTY(bool pause READ pause WRITE setPause NOTIFY pauseChanged)
     Q_PROPERTY(bool peakHold READ peakHold WRITE setPeakHold NOTIFY peakHoldChanged)
+    Q_PROPERTY(QString metric READ metric WRITE setMetric NOTIFY metricChanged FINAL)
+    Q_PROPERTY(QVariantList metricOptions READ metricOptions WRITE setMetricOptions NOTIFY metricOptionsChanged FINAL)
 
 public:
     MeterPlot(QObject *parent = nullptr);
@@ -110,6 +112,10 @@ public:
     bool peakHold() const;
     void setPeakHold(bool newPeakHold);
     Q_INVOKABLE void reset();
+    QString metric() const;
+    void setMetric(const QString &metric);
+    QVariantList metricOptions() const;
+    void setMetricOptions(const QVariantList &options);
 
 signals:
     void curveChanged(QString) override;
@@ -128,6 +134,8 @@ signals:
     void sourceListChanged();
 
     void peakHoldChanged();
+    void metricChanged(QString);
+    void metricOptionsChanged();
 
 private slots:
     void updateThreshold();
@@ -141,6 +149,7 @@ private:
     QString timeValue() const;
     QString thdnValue() const;
     QString delayValue() const;
+    QVariantMap metricDescriptor() const;
     bool sampleEnergyLeq() const;
     math::Leq::LiveValue liveLeq() const;
     //! Clock-aligned raster windows offered by the Leq Raster type.
@@ -160,6 +169,8 @@ private:
     float m_threshold;
     bool m_peakHold;
     mutable float m_peakLevel;
+    QString m_metric;
+    QVariantList m_metricOptions;
 
     static const std::map<Type, QString> m_typesMap;
 };

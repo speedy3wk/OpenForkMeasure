@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "measurementitem.h"
+#include "measurement/dsp/timelineintervaljson.h"
 
 namespace remote {
 
@@ -42,25 +43,33 @@ void MeasurementItem::setLiveLeq(const QJsonObject &values)
     m_liveLeq = values;
 }
 
-void MeasurementItem::setTimeline(const QJsonArray &intervals)
+void MeasurementItem::setTimeline(const QJsonArray &intervals, unsigned int rate)
 {
-    m_timeline.clear();
+    auto next = std::make_shared<soundlevel::EnergyTimeline>();
+    next->sampleRate = rate ? rate : sampleRate();
+    quint64 previousEnd = 0;
     for (const auto &entry : intervals) {
-        const auto object = entry.toObject();
         soundlevel::EnergyInterval interval;
-        interval.utcStartMs = qint64(object.value("startSeconds").toDouble() * 1000.0);
-        interval.sumSquaredFullScale = object.value("sumSquaredFullScale").toDouble();
-        interval.sampleCount = quint64(object.value("sampleCount").toDouble());
-        interval.invalidSampleCount = object.value("valid").toBool() ? 0 : interval.sampleCount;
-        if (object.value("gapBefore").toBool())
+        QString error;
+        if (!soundlevel::timelineIntervalFromJson(entry.toObject(), interval, error) ||
+            interval.firstSample < previousEnd) {
+            qWarning() << "Invalid remote measurement timeline:"
+                       << (error.isEmpty() ? QStringLiteral("Out-of-order timeline intervals.") : error);
+            next->intervals.clear();
+            break;
+        }
+        if (!next->intervals.empty() && interval.firstSample != previousEnd)
             interval.quality |= soundlevel::EnergyInterval::GapBefore;
-        m_timeline.push_back(interval);
+        previousEnd = interval.firstSample + interval.sampleCount;
+        next->intervals.push_back(interval);
     }
+    std::atomic_store_explicit(&m_timeline,
+        std::shared_ptr<const soundlevel::EnergyTimeline>(std::move(next)), std::memory_order_release);
 }
 
-const std::deque<soundlevel::EnergyInterval> &MeasurementItem::sampleTimeline() const
+std::shared_ptr<const soundlevel::EnergyTimeline> MeasurementItem::timelineSnapshot() const
 {
-    return m_timeline;
+    return std::atomic_load_explicit(&m_timeline, std::memory_order_acquire);
 }
 
 math::Leq::LiveValue MeasurementItem::liveLeq(Weighting::Curve curve, const QString &time) const

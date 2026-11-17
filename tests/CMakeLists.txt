@@ -101,6 +101,7 @@ add_executable(tst_soundlevelworkspace
     ../src/measurement/dsp/energyaccumulator.cpp
     ../src/measurement/workspace.h
 )
+target_sources(tst_soundlevelworkspace PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
 target_include_directories(tst_soundlevelworkspace PRIVATE ../src)
 target_link_libraries(tst_soundlevelworkspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
@@ -166,6 +167,7 @@ add_executable(tst_preparationreport
     ../src/measurement/report/preparationreport.cpp
     ../src/measurement/report/templates.qrc
 )
+target_sources(tst_preparationreport PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
 target_include_directories(tst_preparationreport PRIVATE ../src)
 target_link_libraries(tst_preparationreport PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
@@ -175,6 +177,7 @@ add_executable(tst_timeseriesarchive
     ../src/measurement/dsp/fieldcheckaccumulator.cpp
     ../src/measurement/dsp/energyaccumulator.cpp
 )
+target_sources(tst_timeseriesarchive PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
 target_include_directories(tst_timeseriesarchive PRIVATE ../src)
 target_link_libraries(tst_timeseriesarchive PRIVATE Qt6::Core Qt6::Test)
 
@@ -195,6 +198,7 @@ add_executable(tst_blockenergywriter
     ../src/measurement/dsp/zleveldetector.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
 )
+target_sources(tst_blockenergywriter PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
 target_include_directories(tst_blockenergywriter PRIVATE ../src)
 target_link_libraries(tst_blockenergywriter PRIVATE Qt6::Core Qt6::Test)
 
@@ -209,6 +213,7 @@ add_executable(tst_eventaudio
     ../src/measurement/dsp/fieldcheckaccumulator.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
 )
+target_sources(tst_eventaudio PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
 target_include_directories(tst_eventaudio PRIVATE ../src)
 target_link_libraries(tst_eventaudio PRIVATE Qt6::Core Qt6::Test)
 
@@ -233,6 +238,7 @@ add_executable(tst_sourcecapture
     ../src/measurement/dsp/zleveldetector.cpp
     ../src/measurement/storage/timeseriesarchive.cpp
 )
+target_sources(tst_sourcecapture PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
 target_include_directories(tst_sourcecapture PRIVATE ../src)
 target_link_libraries(tst_sourcecapture PRIVATE Qt6::Core Qt6::Test)
 
@@ -266,6 +272,7 @@ add_executable(tst_measurementworker
     ../src/measurement/worker/workerserver.h
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
+target_sources(tst_measurementworker PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
 target_include_directories(tst_measurementworker PRIVATE ../src)
 target_link_libraries(tst_measurementworker PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
@@ -280,6 +287,7 @@ add_executable(tst_workerclient
     ../src/measurement/worker/workerclient.h
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
+target_sources(tst_workerclient PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
 target_include_directories(tst_workerclient PRIVATE ../src)
 target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
@@ -293,6 +301,7 @@ add_executable(tst_workerinput
     ../src/audio/inputstreamregistry.cpp
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
+target_sources(tst_workerinput PRIVATE ../src/measurement/dsp/timelineintervaljson.cpp)
 target_include_directories(tst_workerinput PRIVATE ../src)
 target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 if(ANDROID)

@@ -46,7 +46,7 @@ qualifying a user's measurement chain is outside the project scope.
 | Recording setup, frozen start request, stop, reconnect, retry and archive review | [Recording persistence](../src/measurement/workspace_recording.cpp), [WorkerClient](../src/measurement/worker/workerclient.cpp), [Recording dialog](../qml/Measurement/Recording.qml) | Active. Keep failure/recovery controls: a rejected start can leave the dialog in monitoring state. Raw diagnostics show readings/coverage, not fixed 99/135 dB comparisons independent of the selected profile. | UI / [client tests](../tests/tst_workerclient.cpp) / [worker tests](../tests/tst_measurementworker.cpp) |
 | Observation without recording | Measurement source, [Dashboard](../qml/Measurement/Dashboard.qml) | Active; bounded display-only history, no archive or new input. Do not substitute it for recorded evidence. | UI / chart tests |
 | Recorded Live, profile preview and independent measurement windows | WorkerClient session subscriptions, Dashboard / [Workspace pane](../qml/Measurement/WorkspacePane.qml) | Active; selected-session freshness and targeted Stop. Display-profile overrides never edit the frozen recording. Closing a view releases its subscription, not capture. | UI / chart / client tests |
-| Finalized archive import, assessment, history and bounded timelines | Recording persistence, [TimeSeriesArchive](../src/measurement/storage/timeseriesarchive.cpp), Assessment, [Timeline](../qml/Measurement/Timeline.qml) | Active; digest verification and explicit coverage/quality. Keep committed Live separate from finalized History. | [Archive tests](../tests/tst_timeseriesarchive.cpp), Workspace / UI tests |
+| Finalized archive import, assessment, history and bounded timelines | Recording persistence, [TimeSeriesArchive](../src/measurement/storage/timeseriesarchive.cpp), Assessment, [TimelinePlot](../src/chart/timelineplot.cpp) | Active; digest verification and explicit coverage/quality. Keep committed Live separate from finalized History. | [Archive tests](../tests/tst_timeseriesarchive.cpp), Workspace / UI tests |
 | Preparation/recorded PDF, JSON and manifest export | [Report persistence](../src/measurement/workspace_reports.cpp), [report renderer](../src/measurement/report/preparationreport.cpp), Sessions | Active; one frozen snapshot/export pipeline. Preserve rollback and archive re-verification; synchronous export is a performance watchpoint. | [Report tests](../tests/tst_preparationreport.cpp), Workspace tests |
 | Measurement/job/archive deletion and recovery | Session persistence, local Sessions / Preparation actions | Active; host-local only, identity/path/lock guards and staged cleanup. The same transaction includes owned event clips and refuses changed or unowned evidence. | Workspace / Remote tests |
 | Remote discovery, pairing, roles, commands and multi-session status | [Remote server](../src/remote/server.cpp), [remote client](../src/remote/remoteclient.cpp), shared workspace views | Active; keep persistent trust, explicit revocation, command deduplication and pending/unknown states. No Remote deletion or clip retrieval/playback. | Remote / client / worker tests |
@@ -555,8 +555,14 @@ collects the procedure and points used for future preparations. Select a job
 to see its measurements, or create further jobs as needed. Removing or
 archiving jobs does not recreate the default.
 
-The default dashboard prioritizes at most three profile or microphone values.
-Additional Fast/Slow values, maxima and profile details are available on demand.
+Live and History use the same split, drag/resize and preset layout editor as
+Analysis, with independent profile-scoped layouts. Their chart selector offers
+Timeline and Numeric because these sources carry level intervals, not spectra.
+Numeric properties offer only supported catalog metrics for the selected profile;
+changing a tile never changes the recording or its assessment.
+Numerics read recording and assessment summaries, never recalculating profile
+windows from display buckets. Assessment correction provenance prevents applying
+the measurement-location correction twice.
 Recorded values and live timelines use committed blocks from the existing
 recording pipeline, not another input or independently calibrated live engine.
 Status and targeted Stop remain outside the scrolling content. Missing values
@@ -582,7 +588,13 @@ Missing peak, duration, profile-window or location-correction data is not
 substituted or inferred, and display comparisons are not report assessments.
 
 **History** shows only verified recordings: whole-recording levels, recorded
-maxima and a navigable archive timeline. It does not offer source observation or
+maxima and a navigable archive timeline. An incomplete half-hour is labelled
+observed-only, never displayed as a completed 30-minute window. History values
+and durations remain frozen and independent of the visible timeline range.
+Navigation moves the viewport over one verified archive overview without
+clearing/reloading it on every slider movement. Analysis Timeline properties
+control the visible A/C curves, automatic ranges and manual axes.
+History does not offer source observation or
 display-profile overrides. With no verified recording selected, it explains how
 to reach History rather than showing another Live dashboard. Local recording
 setup and verified history remain accessible while the worker is disconnected;

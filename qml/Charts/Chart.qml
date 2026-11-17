@@ -42,6 +42,9 @@ Item {
                               "Group Delay", "Phase Delay", "Spectrogram", "Level", "Timeline",
                               "Numeric", "Crest Factor", "Nyquist"]
     property alias type: variablePlot.type
+    property alias sourceId: numericGrid.sourceId
+    property alias metricOptions: numericGrid.metricOptions
+    property alias rules: numericGrid.rules
     property alias settings: variablePlot.settings
     property alias variableChart: variablePlot
     readonly property bool supportsKeyboard: !!variablePlot.plot && variablePlot.plot.xLabel === "Hz"
@@ -167,6 +170,9 @@ Item {
                 break;
             case "Level":
                 opener.propertiesComponent = levelProperties;
+                break;
+            case "Timeline":
+                opener.propertiesComponent = timelineProperties;
                 break;
             }
         }
@@ -491,6 +497,7 @@ Item {
         visible: variablePlot.type == "Numeric"
         anchors.topMargin: 44
 
+        sourceList: chartview.sourceList
         settings: chartview.settings
     }
 
@@ -530,6 +537,13 @@ Item {
     Component { id: crestFactorProperties; Plot.CrestFactorProperties {} }
     Component { id: nyquistProperties; Plot.NyquistProperties {} }
     Component { id: levelProperties; Plot.LevelProperties {} }
+    Component {
+        id: timelineProperties
+        Plot.TimelineProperties {
+            sources: chartview.sourceList
+            fixedSource: chartview.sourceId.toString() !== "{00000000-0000-0000-0000-000000000000}"
+        }
+    }
     Component {
         id: calculatorProperties
         Loader { sourceComponent: chartview.calculatorComponent }

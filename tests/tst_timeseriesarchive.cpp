@@ -222,6 +222,9 @@ private slots:
         const auto row = rows.first().toObject();
         const auto scale = 20 * std::log10(2.0 / 20e-6);
         QVERIFY(std::abs(row.value("leqADb").toDouble() - (10 * std::log10(0.07) + scale)) < 1e-10);
+        QCOMPARE(row.value("firstSample").toString(), QStringLiteral("0"));
+        QCOMPARE(row.value("sampleCount").toString(), QStringLiteral("192000"));
+        QVERIFY(std::abs(row.value("aEnergy").toDouble() - 0.07 * 192000 * 0.0001) < 1e-10);
         QVERIFY(std::abs(row.value("lcpeakInterpolatedEstimateDb").toDouble() -
                          (20 * std::log10(0.8) + scale)) < 1e-10);
         QVERIFY(!row.value("boundaryEstimated").toBool());
@@ -229,6 +232,8 @@ private slots:
         QCOMPARE(rows.size(), 2);
         QCOMPARE(rows.first().toObject().value("startSeconds").toDouble(), 0.5);
         QCOMPARE(rows.last().toObject().value("endSeconds").toDouble(), 3.5);
+        QCOMPARE(rows.first().toObject().value("firstSample").toString(), QStringLiteral("24000"));
+        QCOMPARE(rows.first().toObject().value("sampleCount").toString(), QStringLiteral("72000"));
         QVERIFY(rows.first().toObject().value("boundaryEstimated").toBool());
         QVERIFY(rows.last().toObject().value("boundaryEstimated").toBool());
         QVERIFY(TimeSeriesArchive::timeline(directory.path(), 10, 20, 720, rows, error));

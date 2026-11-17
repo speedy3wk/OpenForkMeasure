@@ -118,6 +118,7 @@ SeriesItem *LevelPlot::createSeriesFromSource(const Shared::Source &source)
 
 SeriesItem *TimelinePlot::createSeriesFromSource(const Shared::Source &source)
 {
+    connectSource(source);
     return itemNode<TimelineSeriesNode>(this, source);
 }
 

@@ -1200,13 +1200,13 @@ void Client::requestData(const std::shared_ptr<Item> &item)
                 measurement->setLiveMeasurement(document["liveMeasurement"].toObject().toVariantMap());
                 measurement->setLiveLeq(document["liveLeq"].toObject());
                 measurement->setLiveLeqWindows(document["liveLeqWindows"].toObject());
-                measurement->setTimeline(document["timeline"].toArray());
                 const auto rate = document["sampleRate"].toDouble(-1);
                 const auto delta = document["estimatedDelta"].toDouble(std::numeric_limits<double>::quiet_NaN());
                 if (rate >= 0 && rate <= 10000000 && rate == std::floor(rate) &&
                     std::isfinite(delta) && delta >= std::numeric_limits<int>::min() &&
                     delta <= std::numeric_limits<int>::max() && delta == std::floor(delta)) {
                     measurement->setSampleRate(static_cast<unsigned>(rate));
+                    measurement->setTimeline(document["timeline"].toArray(), static_cast<unsigned>(rate));
                     measurement->setEstimatedDelta(static_cast<long>(delta));
                 }
             }

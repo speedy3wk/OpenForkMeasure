@@ -142,6 +142,31 @@ ViewLayout::ViewLayout(QObject *parent, const QString &prefix)
 
 Settings *ViewLayout::settings() const { return m_settings; }
 
+void ViewLayout::setSettingsPrefix(const QString &prefix)
+{
+    static const QRegularExpression valid(QStringLiteral("^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$"));
+    if (!valid.match(prefix).hasMatch()) {
+        fail(tr("Invalid chart layout settings scope."));
+        return;
+    }
+    if (m_prefix == prefix)
+        return;
+    emit aboutToReplaceLayout();
+    m_prefix = prefix;
+    emit settingsPrefixChanged();
+    auto *settings = m_settings;
+    m_settings = nullptr;
+    setSettings(settings);
+}
+
+void ViewLayout::setFixedSources(bool fixed)
+{
+    if (m_fixedSources == fixed)
+        return;
+    m_fixedSources = fixed;
+    emit fixedSourcesChanged();
+}
+
 void ViewLayout::setSettings(Settings *settings)
 {
     if (m_settings == settings)
@@ -391,8 +416,17 @@ bool ViewLayout::validPresetName(const QString &name, const QString &exceptId)
 QJsonObject ViewLayout::presetSnapshot(const QString &id, const QString &name) const
 {
     QJsonObject charts;
-    for (const auto &chartId : chartIds())
-        charts.insert(chartId, QJsonObject::fromVariantMap(m_settings->groupValues(chartGroup(m_prefix, chartId))));
+    for (const auto &chartId : chartIds()) {
+        auto values = m_settings->groupValues(chartGroup(m_prefix, chartId));
+        if (m_fixedSources) {
+            values.remove(QStringLiteral("selectedSources"));
+            const auto keys = values.keys();
+            for (const auto &key : keys)
+                if (key.endsWith(QLatin1StringView("/source")))
+                    values.remove(key);
+        }
+        charts.insert(chartId, QJsonObject::fromVariantMap(values));
+    }
     return {{"id", id}, {"name", name.trimmed()}, {"layout", m_layout}, {"charts", charts}};
 }
 

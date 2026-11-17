@@ -1,4 +1,6 @@
 #include "timeseriesarchive.h"
+#include "measurement/dsp/timelineintervaljson.h"
+#include "math/calibration.h"
 #include "math/leq.h"
 #include "math/dose.h"
 #include "measurement/dsp/energyaccumulator.h"
@@ -760,6 +762,12 @@ struct TimelineBucket
 
     QJsonObject row(const TimeSeriesFormat &format) const
     {
+        const auto firstSample = static_cast<quint64>(first);
+        const auto endSample = static_cast<quint64>(end);
+        const auto sampleCount = endSample - firstSample;
+        const auto canonicalScale = format.pascalsPerFullScale /
+                                    math::Calibration::pressureScaleFromGainDb(0);
+        const auto canonicalEnergyScale = canonicalScale * canonicalScale;
         const auto db = [&](long double squared) -> QJsonValue {
             if (squared == 0)
                 return "-inf";
@@ -767,13 +775,23 @@ struct TimelineBucket
                 20 * std::log10(format.pascalsPerFullScale / 20e-6);
             return std::isfinite(value) ? QJsonValue(value) : QJsonValue(QJsonValue::Null);
         };
-        return {{"startSeconds", double(first / format.sampleRate)},
-            {"endSeconds", double(end / format.sampleRate)},
-            {"recordedSeconds", double(count / format.sampleRate)},
+        EnergyInterval display;
+        display.firstSample = firstSample;
+        display.sampleCount = sampleCount;
+        display.invalidSampleCount = invalid;
+        display.clippedSampleCount = clipped;
+        display.utcStartMs = utc;
+        display.quality = quality | (gapBefore ? EnergyInterval::GapBefore : 0);
+        display.a.available = aValid;
+        display.a.sumSquaredFullScale = double(aEnergy * canonicalEnergyScale);
+        display.c.available = cValid;
+        display.c.sumSquaredFullScale = double(cEnergy * canonicalEnergyScale);
+        auto result = timelineIntervalToJson(display, format.sampleRate);
+        const QJsonObject details{{"recordedSeconds", double(count / format.sampleRate)},
             {"startUtc", utcValid && utc > 0 ?
                 QJsonValue(QDateTime::fromMSecsSinceEpoch(utc, QTimeZone::UTC).toString(Qt::ISODateWithMs)) :
                 QJsonValue(QJsonValue::Null)},
-            {"inputClean", clean && clipped == 0}, {"clockKnown", utcValid},
+            {"inputClean", clean && clipped == 0}, {"clockKnown", utcValid}, {"valid", clean},
             {"gapBefore", gapBefore}, {"hasGap", hasGap}, {"quality", int(quality)},
             {"invalidSamples", QString::number(invalid)}, {"clippedSamples", QString::number(clipped)},
             {"aAvailable", aValid}, {"cAvailable", cValid},
@@ -785,6 +803,9 @@ struct TimelineBucket
             {"leqCDb", clean && cValid ? db(cEnergy / count) : QJsonValue(QJsonValue::Null)},
             {"lcpeakInterpolatedEstimateDb", clean && peakValid ? db(cPeak * cPeak) :
                 QJsonValue(QJsonValue::Null)}};
+        for (auto it = details.begin(); it != details.end(); ++it)
+            result.insert(it.key(), it.value());
+        return result;
     }
 };
 
@@ -1392,9 +1413,11 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
     TimeSeriesRecovery state;
     QVector<TimelineBucket> buckets(maxBuckets);
     const auto frontier = static_cast<long double>(std::numeric_limits<quint64>::max());
-    const long double from = std::min(frontier, static_cast<long double>(fromSeconds) * initial.format.sampleRate);
-    const long double to = std::min(frontier, static_cast<long double>(toSeconds) * initial.format.sampleRate);
-    const long double width = (to - from) / maxBuckets;
+    const long double from = std::floor(std::min(frontier,
+        static_cast<long double>(fromSeconds) * initial.format.sampleRate));
+    const long double to = std::ceil(std::min(frontier,
+        static_cast<long double>(toSeconds) * initial.format.sampleRate));
+    const long double width = std::max(1.0L, std::ceil((to - from) / maxBuckets));
     const auto files = dir.entryInfoList({"*.ofmts"}, QDir::Files | QDir::Hidden, QDir::Name);
     for (const auto &file : files) {
         if (file.isSymLink() || file.fileName() != chunkName(state.chunkCount)) {

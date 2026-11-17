@@ -283,7 +283,19 @@ void Axis::paintLayer(QPainter *painter, bool grid) noexcept
 
         //don't draw next label if it intersects lastone
         if (lastTextRect.isEmpty() || !lastTextRect.intersects(textRect)) {
-            painter->drawText(textRect, alignFlag, format(l * scale()));
+            QString label;
+            if (m_timeLabels) {
+                const auto seconds = static_cast<qint64>(std::llround(l * scale()));
+                label = seconds >= 3600
+                    ? QStringLiteral("%1:%2:%3").arg(seconds / 3600)
+                        .arg(seconds / 60 % 60, 2, 10, QLatin1Char('0'))
+                        .arg(seconds % 60, 2, 10, QLatin1Char('0'))
+                    : QStringLiteral("%1:%2").arg(seconds / 60)
+                        .arg(seconds % 60, 2, 10, QLatin1Char('0'));
+            } else {
+                label = format(l * scale());
+            }
+            painter->drawText(textRect, alignFlag, label);
             lastTextRect = textRect;
         }
     });

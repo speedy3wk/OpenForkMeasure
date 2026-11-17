@@ -25,6 +25,8 @@ class ViewLayout : public QObject
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged FINAL)
     Q_PROPERTY(QString currentPresetId READ currentPresetId NOTIFY currentPresetChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    Q_PROPERTY(QString settingsPrefix READ settingsPrefix WRITE setSettingsPrefix NOTIFY settingsPrefixChanged)
+    Q_PROPERTY(bool fixedSources READ fixedSources WRITE setFixedSources NOTIFY fixedSourcesChanged)
 
 public:
     //! The prefix keeps the analysis and measurement layouts apart, so each
@@ -40,6 +42,10 @@ public:
     QVariantList presets() const;
     QString currentPresetId() const;
     QString lastError() const;
+    QString settingsPrefix() const { return m_prefix; }
+    void setSettingsPrefix(const QString &prefix);
+    bool fixedSources() const { return m_fixedSources; }
+    void setFixedSources(bool fixed);
 
     Q_INVOKABLE QStringList chartIds() const;
     Q_INVOKABLE bool splitChart(const QString &chartId, const QString &direction);
@@ -64,6 +70,8 @@ signals:
     void presetsChanged();
     void currentPresetChanged();
     void lastErrorChanged();
+    void settingsPrefixChanged();
+    void fixedSourcesChanged();
 
 private:
     bool fail(const QString &message);
@@ -85,6 +93,7 @@ private:
     QStringList m_quickIds;
     QString m_currentPresetId;
     QString m_error;
+    bool m_fixedSources = false;
 };
 
 } // namespace Chart

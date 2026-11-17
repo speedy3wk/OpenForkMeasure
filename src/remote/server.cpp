@@ -19,6 +19,7 @@
 #include "generator.h"
 #include "meta/metabase.h"
 #include "remote/server.h"
+#include "measurement/dsp/timelineintervaljson.h"
 #include "remote/item.h"
 #include "remote/metatype.h"
 #include "remote/identity.h"
@@ -37,6 +38,7 @@
 #include <QFileInfo>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <algorithm>
 #include <cmath>
 #include <QSet>
 
@@ -163,19 +165,11 @@ QJsonObject liveLevels(const Measurement &measurement)
 QJsonArray liveTimeline(const Measurement &measurement)
 {
     QJsonArray intervals;
-    const auto &timeline = measurement.sampleTimeline();
-    if (timeline.empty())
+    const auto timeline = measurement.timelineSnapshot();
+    if (timeline->intervals.empty())
         return intervals;
-    const auto start = timeline.front().utcStartMs;
-    for (const auto &interval : timeline) {
-        intervals.append(QJsonObject{
-            {"startSeconds", double(interval.utcStartMs - start) / 1000.0},
-            {"endSeconds", double(interval.utcStartMs + 1000 - start) / 1000.0},
-            {"sumSquaredFullScale", interval.sumSquaredFullScale},
-            {"sampleCount", double(interval.sampleCount)},
-            {"valid", interval.invalidSampleCount == 0},
-            {"gapBefore", (interval.quality & soundlevel::EnergyInterval::GapBefore) != 0}
-        });
+    for (const auto &interval : timeline->intervals) {
+        intervals.append(soundlevel::timelineIntervalToJson(interval, timeline->sampleRate));
     }
     return intervals;
 }

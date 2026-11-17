@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Charts as Charts
-import OpenForkMeasure.Spl as SPL
+import OpenForkMeasure.Elements as Elements
 
 Design.Pane {
     id: dashboard
@@ -34,13 +34,23 @@ Design.Pane {
     property int nowSeconds: 0
     property var archiveTimeline: []
     // The timeline chart keeps its own settings, separate from the analysis charts.
-    property var timelineSettings: ApplicationSettings.getScopedGroup("measurement/timeline", dashboard)
-    property var meterSettings: ApplicationSettings.getScopedGroup("measurement/meters", dashboard)
-    // The chart types the profile's catalog offers. The measurement view never
-    // lets the user pick a source, so the type list is the only choice it makes.
-    readonly property var chartTypes: backend.availableChartTypes(displayProfileId)
+    readonly property var activeProfile: (!history && displayProfile) || session?.profile || ({})
+    readonly property string layoutScope: "measurement/" + (history ? "history/" : "live/") +
+        String(activeProfile.id || "custom").replace(/[^A-Za-z0-9_-]/g, "_")
+    // Archive and worker level snapshots do not contain spectral data.
+    readonly property list<string> chartTypes: ["Timeline", "Numeric"]
+    readonly property var metricOptions: backend.metricCatalog.filter(function(metric: var): bool {
+        if (!dashboard.session)
+            return metric.observationAvailable === true;
+        if (!metric.recordingAvailable)
+            return false;
+        if (dashboard.occupational)
+            return ["lex8hDb", "twaDb", "lcpeakInterpolatedEstimateDb", "leqADb", "laeDb"].includes(metric.id);
+        return dashboard.activeProfile.kind === "audience" ? metric.audienceRule : metric.customRule;
+    })
     property string timelineError: ""
     property string timelineRequestId: ""
+    property string archivePointId: ""
     property string pendingRequestId: ""
     property string remoteCommandMessage: ""
     readonly property var remoteRecordingCommand: backend.remote && session ?
@@ -90,11 +100,13 @@ Design.Pane {
     readonly property var displayPreview: displayProfileId && !history ? displayProfile ?
         backend.previewProfile(displayProfile, Object.assign({}, point, {audienceLocation: location}), current) :
         {rules: [], error: qsTr("The selected display profile is unavailable. Choose another profile.")} : ({})
+    readonly property var assessedPoint: (assessment.points || []).find(function(p: var): bool {
+        return p.id === dashboard.point.id;
+    }) || ({})
     readonly property var rules: {
         if (displayProfileId && !history)
             return displayPreview.rules || [];
-        const result = (assessment.points || []).find(function(p: var): bool { return p.id === point.id; });
-        return result ? result.rules || [] : [];
+        return assessedPoint.rules || [];
     }
     readonly property bool occupational: (displayProfileId && !history ? displayProfile : session ? session.profile : null)?.kind === "occupational"
     readonly property real appliedCorrectionADb: !occupational && location.enabled !== false && (location.enabled === true || rules.some(function(rule: var): bool { return rule.correction === "A"; })) ?
@@ -140,15 +152,29 @@ Design.Pane {
         if (!observedSource) {
             observation = {};
             observationError = "";
+            refreshTimelineSource();
             return;
         }
         if (typeof observedSource.liveMeasurement !== "function") {
             observation = {};
             observationError = qsTr("Select a local Measurement source.");
+            refreshTimelineSource();
             return;
         }
         observation = observedSource.liveMeasurement();
         observationError = observation.available ? "" : observation.reason || qsTr("Source unavailable");
+        refreshTimelineSource();
+    }
+    function refreshTimelineSource(): void {
+        const sampleRate = Number(dashboard.point.sampleRate || 0);
+        if (sampleRate <= 0 || (!dashboard.session && dashboard.backend.remote)) {
+            dashboard.backend.clearTimelineSource();
+            return;
+        }
+        const intervals = dashboard.history ? dashboard.archiveTimeline : dashboard.point.timeline || [];
+        dashboard.backend.updateTimelineSource(Object.assign({}, dashboard.point, {assessment: dashboard.assessedPoint}),
+            intervals, dashboard.history,
+            dashboard.appliedCorrectionADb, dashboard.appliedCorrectionCDb);
     }
     function refreshTimeline(): void {
         timelineRequestId = "";
@@ -157,19 +183,28 @@ Design.Pane {
             timelineError = history ? qsTr("No verified recording timeline available") : "";
             return;
         }
-        timelineRequestId = backend.recordingTimeline(session.id, point.id, rangeStart, rangeEnd, 360);
+        archivePointId = point.id;
+        timelineRequestId = backend.recordingTimeline(session.id, point.id, 0, duration, 720);
     }
-    onHistoryChanged: timelineQuery.restart()
+    onHistoryChanged: {
+        refreshTimelineSource();
+        timelineQuery.restart();
+    }
     onSelectedPointIdChanged: selectPoint(selectedPointId)
     onPointsChanged: selectPoint(selectedPointId)
     onVisibleChanged: if (visible) refreshObservation()
-    onRangeStartChanged: timelineQuery.restart()
-    onRangeEndChanged: timelineQuery.restart()
-    onPointChanged: if (history) {
-        archiveTimeline = [];
-        timelineRequestId = "";
-        timelineQuery.restart();
+    onPointChanged: {
+        refreshTimelineSource();
+        if (history && point.id !== archivePointId) {
+            archiveTimeline = [];
+            timelineRequestId = "";
+            archivePointId = "";
+            timelineQuery.restart();
+        }
     }
+    onAppliedCorrectionADbChanged: refreshTimelineSource()
+    onAppliedCorrectionCDbChanged: refreshTimelineSource()
+    onAssessedPointChanged: refreshTimelineSource()
     onSessionChanged: {
         displayProfileId = "";
         archiveTimeline = [];
@@ -180,10 +215,13 @@ Design.Pane {
     }
     Connections {
         target: dashboard.backend
+        function onRecordingsChanged(): void { dashboard.refreshTimelineSource(); }
+        function onWorkerStatusChanged(): void { dashboard.refreshTimelineSource(); }
         function onRemoteHostChanged(): void {
             dashboard.timelineRequestId = "";
             dashboard.archiveTimeline = [];
             dashboard.timelineError = "";
+            dashboard.refreshTimelineSource();
             stop.close();
             reviewRemoteCommand.close();
             timelineQuery.restart();
@@ -196,6 +234,7 @@ Design.Pane {
             dashboard.timelineRequestId = "";
             dashboard.archiveTimeline = result.intervals || [];
             dashboard.timelineError = result.error || "";
+            dashboard.refreshTimelineSource();
         }
         function onCommandFinished(requestId: string, operation: string, state: string,
                                    error: string, result: var): void {
@@ -210,13 +249,29 @@ Design.Pane {
     Timer {
         interval: 1000
         repeat: true
-        running: dashboard.visible
+        running: dashboard.visible && !dashboard.history
         onTriggered: dashboard.refreshObservation()
     }
     Timer {
         id: timelineQuery
         interval: 180
         onTriggered: dashboard.refreshTimeline()
+    }
+    Dialog {
+        id: layoutNameDialog
+        objectName: "measurementLayoutNameDialog"
+        width: Math.min(420, Math.max(0, parent ? parent.width - 24 : 420))
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Save measurement layout")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: timelineChart.savePreset(layoutName.text)
+        contentItem: Design.TextField {
+            id: layoutName
+            objectName: "measurementLayoutName"
+            placeholderText: qsTr("Layout name")
+        }
     }
     padding: 16
     RowLayout {
@@ -457,23 +512,6 @@ Design.Pane {
                 color: Design.Theme.danger
                 Accessible.role: Accessible.AlertMessage
             }
-            // The numeric readouts are the same meter grid the analysis offers,
-            // fed from the observed source instead of the global source list.
-            Item {
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.max(120, Math.min(200, scroll.availableHeight * 0.28))
-                visible: dashboard.showMeasurements
-                SPL.Grid {
-                    id: levels
-                    anchors.fill: parent
-                    settings: dashboard.meterSettings
-                    // The measurement view has one fixed source; the tiles never
-                    // follow the analysis selection.
-                    sourceId: dashboard.observedSource ? dashboard.observedSource.uuid : ""
-                    // The profile decides which metrics are shown and their limits.
-                    rules: dashboard.rules
-                }
-            }
             ColumnLayout {
                 id: rangeControls
                 Layout.fillWidth: true
@@ -495,11 +533,11 @@ Design.Pane {
                         valueRole: "value"
                         currentIndex: 1
                         Accessible.name: dashboard.history ? qsTr("History time range") : qsTr("Live time range")
-                        onActivated: timelineQuery.restart()
                     }
                 }
                 Slider {
                     id: scrollBack
+                    objectName: "historyPosition"
                     Layout.fillWidth: true
                     visible: dashboard.history && to > 0
                     from: 0
@@ -507,88 +545,91 @@ Design.Pane {
                     Accessible.name: qsTr("Scroll back in recording")
                 }
             }
-            // The level history is the same TimelinePlot the analysis offers, fed
-            // with the measurement's own intervals instead of a live source.
-            Charts.Chart {
+            RowLayout {
+                Layout.fillWidth: true
+                visible: dashboard.showMeasurements && !dashboard.focusMode
+                Design.ComboBox {
+                    id: layoutPreset
+                    objectName: "measurementLayoutPreset"
+                    Layout.fillWidth: true
+                    textRole: "name"
+                    model: [{id: "", name: qsTr("Current layout")}].concat(timelineChart.presets)
+                    currentIndex: Math.max(0, model.findIndex(function(entry: var): bool {
+                        return entry.id === timelineChart.currentPresetId;
+                    }))
+                    onActivated: function(index: int): void {
+                        const preset = model[index].id;
+                        if (preset)
+                            timelineChart.applyPreset(preset);
+                        else
+                            timelineChart.clearPresetSelection();
+                    }
+                    Accessible.name: qsTr("Measurement layout")
+                }
+                Design.ToolButton {
+                    id: layoutActions
+                    objectName: "measurementLayoutActions"
+                    text: "\u2026"
+                    Accessible.name: qsTr("Measurement layout actions")
+                    onClicked: layoutMenu.open()
+                    Design.Menu {
+                        id: layoutMenu
+                        y: layoutActions.height
+                        Design.MenuItem {
+                            text: qsTr("Save layout as…")
+                            onTriggered: layoutNameDialog.open()
+                        }
+                        Design.MenuItem {
+                            text: qsTr("Update selected layout")
+                            enabled: !!timelineChart.currentPresetId
+                            onTriggered: timelineChart.updatePreset(timelineChart.currentPresetId)
+                        }
+                    }
+                }
+            }
+            Charts.ChartLayout {
                 id: timelineChart
                 objectName: "measurementTimeline"
                 Accessible.role: Accessible.Graphic
                 Accessible.name: qsTr("Level history with interval levels")
                 Layout.fillWidth: true
                 visible: dashboard.showMeasurements
-                Layout.preferredHeight: Math.min(245, Math.max(170, scroll.availableHeight - levels.implicitHeight - rangeControls.implicitHeight - 48))
-                type: "Timeline"
-                settings: dashboard.timelineSettings
+                Layout.preferredHeight: Math.max(340, scroll.availableHeight - rangeControls.implicitHeight - 110)
+                propertiesBar: measurementProperties
+                settingsPrefix: dashboard.layoutScope
+                initialTypes: ["Numeric", "Timeline"]
                 chartTypes: dashboard.chartTypes
-
-                onVariableChartChanged: applyTimeline()
-                function timelineLimitDb(): real {
-                    const rule = dashboard.rules.find(function(r) {
-                        return !r.occupational && r.unit === "dB(A)" &&
+                sourceList: dashboard.backend.timelineSourceList
+                fixedSourceId: String(dashboard.backend.timelineSourceId).replace(/[{}]/g, "")
+                metricOptions: dashboard.metricOptions
+                rules: dashboard.rules
+                rangeStart: dashboard.rangeStart
+                rangeEnd: dashboard.rangeEnd
+                correctionADb: dashboard.appliedCorrectionADb
+                correctionCDb: dashboard.appliedCorrectionCDb
+                limitDb: {
+                    const rule = dashboard.rules.find(function(r: var): bool {
+                        return !r.occupational && r.unit === "dB(A)" && r.metric !== "clock30mA" &&
                             (!dashboard.displayProfileId || dashboard.history || r.status !== "not-assessable");
                     });
                     return rule ? Number(rule.limitDb) : NaN;
                 }
-                function applyTimeline(): void {
-                    const plot = variableChart ? variableChart.plot : null;
-                    if (!plot)
-                        return;
-                    // The chart draws the global source list; only the observed
-                    // source is selected, so it shows exactly that measurement.
-                    variableChart.setSelectedSourceIds(dashboard.observedSource ?
-                        [String(dashboard.observedSource.uuid).replace(/[{}]/g, "")] : []);
-                    plot.correctionADb = dashboard.appliedCorrectionADb;
-                    plot.correctionCDb = dashboard.appliedCorrectionCDb;
-                    plot.limitDb = timelineLimitDb();
-                    plot.unavailableReason = dashboard.timelineError;
-                }
+                unavailableReason: dashboard.history ? dashboard.timelineError : dashboard.observationError
+                eventMarkers: dashboard.eventMarkers
+                onEventRequested: function(marker: var): void { dashboard.eventRequested(marker); }
                 Connections {
                     target: dashboard
-                    function onRulesChanged(): void { timelineChart.applyTimeline(); }
-                    function onTimelineErrorChanged(): void { timelineChart.applyTimeline(); }
-                }
-                // Event markers sit above the chart so a click still opens the event.
-                Item {
-                    anchors.fill: parent
-                    Repeater {
-                        model: dashboard.eventMarkers
-                        delegate: Rectangle {
-                            required property var modelData
-                            readonly property real position: {
-                                const span = Math.max(1, dashboard.rangeEnd - dashboard.rangeStart);
-                                return 50 + (modelData.seconds - dashboard.rangeStart) / span *
-                                    Math.max(0, timelineChart.width - 60);
-                            }
-                            visible: modelData.seconds >= dashboard.rangeStart &&
-                                     modelData.seconds <= dashboard.rangeEnd
-                            x: position - width / 2
-                            y: 0
-                            width: 2
-                            height: timelineChart.height
-                            color: Design.Theme.warning
-                            opacity: 0.7
-                        }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: function(mouse) {
-                            const span = Math.max(1, dashboard.rangeEnd - dashboard.rangeStart);
-                            const seconds = dashboard.rangeStart +
-                                (mouse.x - 50) / Math.max(1, timelineChart.width - 60) * span;
-                            let nearest = null;
-                            let distance = 12;
-                            for (const marker of dashboard.eventMarkers) {
-                                const candidate = Math.abs(marker.seconds - seconds);
-                                if (candidate < distance) {
-                                    nearest = marker;
-                                    distance = candidate;
-                                }
-                            }
-                            if (nearest)
-                                dashboard.eventRequested(nearest);
-                        }
+                    function onArchiveTimelineChanged(): void {
+                        dashboard.refreshTimelineSource();
                     }
                 }
+            }
+            Elements.PropertiesBar {
+                id: measurementProperties
+                objectName: "measurementChartProperties"
+                Layout.fillWidth: true
+                Layout.preferredHeight: currentObject ? 220 : 0
+                visible: currentObject !== null
             }
             Design.Label {
                 Layout.fillWidth: true

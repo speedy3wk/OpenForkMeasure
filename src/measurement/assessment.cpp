@@ -347,6 +347,7 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
             {"status", pointOver ? "over-limit" : pointUnknown ? "not-assessable" :
                        pointWarning ? "warning" : "under-limit"},
             {"rules", comparisons}, {"metrics", measuredMetrics(point, problem.isEmpty())},
+            {"metricsCorrected", false},
             {"audienceLocation", corrections}, {"lowerBound", lowerBound},
             {"reason", !problem.isEmpty() ? problem : lowerBound ?
                 QStringLiteral("The input clipped. Levels are lower bounds; compliance cannot be confirmed.") : QString()}});
@@ -461,6 +462,7 @@ QJsonObject evaluateOccupational(const QJsonObject &profile, const QJsonArray &p
             {"status", pointOver ? "over-limit" : pointUnknown ? "not-assessable" :
                        pointWarning ? "warning" : "under-limit"},
             {"rules", comparisons}, {"metrics", measuredMetrics(point, problem.isEmpty())},
+            {"metricsCorrected", false},
             {"lowerBound", lowerBound},
             {"reason", !problem.isEmpty() ? problem : lowerBound ?
                 QStringLiteral("The input clipped. Levels are lower bounds; compliance cannot be confirmed.") : QString()}});
@@ -974,7 +976,8 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
                                    {"clippedSamples", point.value("clippedSamples")},
                                    {"invalidSamples", point.value("invalidSamples")},
                                    {"missingSamples", point.value("missingSamples")},
-                                   {"metrics", values}, {"rules", comparisons}});
+                                   {"metrics", values}, {"metricsCorrected", location.value("enabled") == QJsonValue(true)},
+                                   {"rules", comparisons}});
     }
     return {{"profile", profile}, {"status", anyUnknown ? "not-assessable" : anyOver ? "over-limit" : "under-limit"},
             {"reason", !problem.isEmpty() ? problem : points.isEmpty() ? "No recorded points."

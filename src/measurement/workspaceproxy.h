@@ -7,10 +7,15 @@
 #include <QPointer>
 #include <QSet>
 #include <QStringList>
+#include <QUuid>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QUrl>
 #include <functional>
+#include <memory>
+
+#include "measurement/measurementtimelinesource.h"
+#include "sourcelist.h"
 
 namespace remote {
 class Client;
@@ -56,6 +61,8 @@ class WorkspaceProxy : public QObject
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged FINAL)
     Q_PROPERTY(QVariantList metricCatalog READ metricCatalog NOTIFY metricCatalogChanged FINAL)
     Q_PROPERTY(QVariantList measurementSources READ measurementSources NOTIFY measurementSourcesChanged FINAL)
+    Q_PROPERTY(SourceList *timelineSourceList READ timelineSourceList CONSTANT FINAL)
+    Q_PROPERTY(QUuid timelineSourceId READ timelineSourceId CONSTANT FINAL)
 
     // Worker state. A remote host reports its worker through the snapshot.
     Q_PROPERTY(QString workerState READ workerState NOTIFY workerStateChanged FINAL)
@@ -95,6 +102,8 @@ public:
     QVariantList profiles() const;
     QVariantList metricCatalog() const;
     QVariantList measurementSources() const;
+    SourceList *timelineSourceList() const;
+    QUuid timelineSourceId() const;
 
     QString workerState() const;
     QVariantMap workerStatus() const;
@@ -151,6 +160,9 @@ public:
     Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
     Q_INVOKABLE QString recordingTimeline(const QString &sessionId, const QString &pointId,
                                        double fromSeconds, double toSeconds, int maxBuckets);
+    Q_INVOKABLE bool updateTimelineSource(const QVariantMap &point, const QVariantList &intervals,
+                                          bool historical = false, double correctionADb = 0, double correctionCDb = 0);
+    Q_INVOKABLE void clearTimelineSource();
 
     // Captured checks.
     Q_INVOKABLE bool recordExternalPreCheck(const QString &sessionPointId, const QVariantMap &observation);
@@ -316,6 +328,8 @@ private:
 
     Workspace *m_workspace = nullptr;
     QPointer<WorkerClient> m_worker;
+    SourceList *m_timelineSourceList = nullptr;
+    std::shared_ptr<MeasurementTimelineSource> m_timelineSource;
     remote::Client *m_remoteHost = nullptr;
     QString m_localError;
     QString m_remoteError;

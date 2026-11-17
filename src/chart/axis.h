@@ -65,6 +65,7 @@ public:
     void setISOLabels() noexcept;
     void autoLabels(unsigned int ticks);
     void setLabels(std::vector<float> labels) noexcept;
+    void setTimeLabels(bool enabled) { m_timeLabels = enabled; }
 
     void setType(AxisType t) noexcept;
     AxisType type() const noexcept;
@@ -116,6 +117,7 @@ private:
     std::optional<float> m_period;
     float m_periodStart;
     QString m_unit;
+    bool m_timeLabels = false;
 
     struct {
         float min = 0;

@@ -39,6 +39,7 @@ class MeterTableModel : public QAbstractTableModel
     // one tile with its metric, weighting and limit. Empty leaves the tiles as
     // the user arranged them.
     Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged)
+    Q_PROPERTY(QVariantList metricOptions READ metricOptions WRITE setMetricOptions NOTIFY metricOptionsChanged)
     Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
 
 public:
@@ -70,6 +71,8 @@ public:
 
     QVariantList rules() const;
     void setRules(const QVariantList &newRules);
+    QVariantList metricOptions() const;
+    void setMetricOptions(const QVariantList &options);
 
     Settings *settings() const;
     void setSettings(Settings *newSettings);
@@ -83,6 +86,7 @@ signals:
     void sourceIdChanged();
 
     void rulesChanged();
+    void metricOptionsChanged();
 
     void settingsChanged();
 
@@ -98,6 +102,7 @@ private:
     SourceList *m_sourceList;
     QUuid       m_sourceId;
     QVariantList m_rules;
+    QVariantList m_metricOptions;
     Settings   *m_settings;
 };
 

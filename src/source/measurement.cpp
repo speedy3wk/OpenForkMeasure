@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <utility>
 #include "measurement.h"
+#include "measurement/dsp/timelineintervaljson.h"
 #include "audio/client.h"
 #include "generator/generatorthread.h"
 #include "math/notch.h"
@@ -382,12 +383,38 @@ math::Leq::LiveValue Measurement::liveLeqWindow(Weighting::Curve curve, unsigned
         it->second.liveWindow(minutes) : math::Leq::LiveValue{};
 }
 
-const std::deque<soundlevel::EnergyInterval> &Measurement::sampleTimeline() const
+std::shared_ptr<const soundlevel::EnergyTimeline> Measurement::timelineSnapshot() const
 {
-    static const std::deque<soundlevel::EnergyInterval> empty;
-    std::lock_guard<std::mutex> guard(m_dataMutex);
+    return std::atomic_load_explicit(&m_timelineSnapshot, std::memory_order_acquire);
+}
+
+std::deque<soundlevel::EnergyInterval> Measurement::sampleTimelineLocked() const
+{
     const auto it = m_levelMeters.m_leq.find(Weighting::A);
-    return it != m_levelMeters.m_leq.end() ? it->second.sampleTimeline() : empty;
+    if (it == m_levelMeters.m_leq.end())
+        return {};
+
+    auto result = it->second.sampleTimeline();
+    for (auto &interval : result) {
+        interval.a.available = interval.invalidSampleCount == 0 && interval.sampleCount != 0;
+        interval.a.sumSquaredFullScale = interval.sumSquaredFullScale;
+    }
+
+    const auto c = m_levelMeters.m_leq.find(Weighting::C);
+    if (c != m_levelMeters.m_leq.end()) {
+        const auto &cTimeline = c->second.sampleTimeline();
+        auto cInterval = cTimeline.cbegin();
+        for (auto &interval : result) {
+            while (cInterval != cTimeline.cend() && cInterval->firstSample < interval.firstSample)
+                ++cInterval;
+            if (cInterval == cTimeline.cend() || cInterval->firstSample != interval.firstSample ||
+                cInterval->sampleCount != interval.sampleCount)
+                continue;
+            interval.c.available = cInterval->invalidSampleCount == 0 && cInterval->sampleCount != 0;
+            interval.c.sumSquaredFullScale = cInterval->sumSquaredFullScale;
+        }
+    }
+    return result;
 }
 
 QVariantMap Measurement::liveMeasurement() const
@@ -404,38 +431,44 @@ QVariantMap Measurement::liveMeasurement() const
         return std::isfinite(value) ? QVariant(value + math::Calibration::splOffsetDb) : QVariant();
     };
     const auto live = a->second.livePreview("  1 min");
-    const auto &aHistory = a->second.sampleTimeline();
-    const auto &cHistory = c->second.sampleTimeline();
+    const auto history = sampleTimelineLocked();
     QVariantList timeline;
-    const auto count = std::min(aHistory.size(), cHistory.size());
-    const auto beginA = aHistory.size() - count;
-    const auto beginC = cHistory.size() - count;
+    const auto count = history.size();
     const auto stride = std::max<std::size_t>(1, (count + 359) / 360);
     for (std::size_t begin = 0; begin < count;) {
         auto end = begin;
         double sumA = 0, sumC = 0;
+        quint64 sampleCount = 0;
         bool valid = true;
         while (end < count && end - begin < stride) {
-            const auto &av = aHistory[beginA + end];
-            const auto &cv = cHistory[beginC + end];
-            const auto previousEnd = aHistory[beginA + end - 1].utcStartMs + 1000;
-            if (end > begin && av.utcStartMs != previousEnd)
+            const auto &interval = history[end];
+            if (end > begin &&
+                (interval.firstSample != history[end - 1].firstSample + history[end - 1].sampleCount ||
+                 (interval.quality & soundlevel::EnergyInterval::GapBefore) != 0))
                 break;
-            valid &= av.invalidSampleCount == 0 && cv.invalidSampleCount == 0 &&
-                     av.utcStartMs == cv.utcStartMs;
-            sumA += av.sumSquaredFullScale;
-            sumC += cv.sumSquaredFullScale;
+            valid &= interval.a.available && interval.c.available;
+            sumA += interval.a.sumSquaredFullScale;
+            sumC += interval.c.sumSquaredFullScale;
+            sampleCount += interval.sampleCount;
             ++end;
         }
-        const auto startMs = aHistory[beginA + begin].utcStartMs;
-        const auto endMs = aHistory[beginA + end - 1].utcStartMs + 1000;
-        const auto referenceMs = aHistory.empty() ? 0 : aHistory.front().utcStartMs;
-        timeline.append(QVariantMap{{"startSeconds", double(startMs - referenceMs) / 1000},
-            {"endSeconds", double(endMs - referenceMs) / 1000},
-            {"leqADb", valid ? db(10 * std::log10(sumA / double(end - begin))) : QVariant()},
-            {"leqCDb", valid ? db(10 * std::log10(sumC / double(end - begin))) : QVariant()},
-            {"valid", valid},
-            {"gapBefore", begin > 0 && startMs != aHistory[beginA + begin - 1].utcStartMs + 1000}});
+        const auto &first = history[begin];
+        const auto &last = history[end - 1];
+        const auto samplesPerSecond = std::max(1u, sampleRate());
+        const auto gapBefore = begin > 0 &&
+            (first.firstSample != history[begin - 1].firstSample + history[begin - 1].sampleCount ||
+             (first.quality & soundlevel::EnergyInterval::GapBefore) != 0);
+        soundlevel::EnergyInterval bucket;
+        bucket.firstSample = first.firstSample;
+        bucket.sampleCount = last.firstSample + last.sampleCount - first.firstSample;
+        bucket.a.available = valid;
+        bucket.a.sumSquaredFullScale = sumA;
+        bucket.c.available = valid;
+        bucket.c.sumSquaredFullScale = sumC;
+        bucket.invalidSampleCount = valid ? 0 : sampleCount;
+        bucket.utcStartMs = first.utcStartMs;
+        bucket.quality = gapBefore ? soundlevel::EnergyInterval::GapBefore : 0;
+        timeline.append(soundlevel::timelineIntervalToJson(bucket, samplesPerSecond).toVariantMap());
         if (timeline.size() > 360)
             timeline.removeFirst();
         begin = end;
@@ -847,6 +880,27 @@ void Measurement::transform()
                                     m_estimatedDelay - delayFinderSize :
                                     m_estimatedDelay;
     const auto estimated = estimatedDelta + static_cast<long>(m_workingDelay);
+    const auto aTimeline = m_levelMeters.m_leq.find(Weighting::A);
+    {
+        static const std::deque<soundlevel::EnergyInterval> empty;
+        const auto &intervals = aTimeline == m_levelMeters.m_leq.end()
+            ? empty : aTimeline->second.sampleTimeline();
+        const auto previous = timelineSnapshot();
+        const bool changed = m_publishedTimelineGeneration != m_levelMeters.m_timelineGeneration ||
+            previous->sampleRate != sampleRate ||
+            previous->intervals.empty() != intervals.empty() ||
+            (!intervals.empty() && !previous->intervals.empty() &&
+             (previous->intervals.back().firstSample != intervals.back().firstSample ||
+              previous->intervals.back().sampleCount != intervals.back().sampleCount));
+        if (changed) {
+            auto next = std::make_shared<soundlevel::EnergyTimeline>();
+            next->sampleRate = sampleRate;
+            next->intervals = sampleTimelineLocked();
+            std::atomic_store_explicit(&m_timelineSnapshot,
+                std::shared_ptr<const soundlevel::EnergyTimeline>(std::move(next)), std::memory_order_release);
+            m_publishedTimelineGeneration = m_levelMeters.m_timelineGeneration;
+        }
+    }
     unlock();
     emit readyRead();
     if (freshSamples)
@@ -1303,6 +1357,7 @@ void Measurement::Meters::setGain(float linearGain)
 {
     if (linearGain == m_gain)
         return;
+    ++m_timelineGeneration;
     const auto factor = double(linearGain) / double(m_gain);
     m_gain = linearGain;
     if (auto filter = std::atomic_load(&m_filter)) {
@@ -1322,6 +1377,7 @@ void Measurement::Meters::setGain(float linearGain)
 
 void Measurement::Meters::setSampleRate(unsigned int sampleRate)
 {
+    ++m_timelineGeneration;
     m_sampleRate = sampleRate;
     m_rawInputPeak.setSampleRate(sampleRate);
     resetRawInput();
@@ -1335,6 +1391,7 @@ void Measurement::Meters::setSampleRate(unsigned int sampleRate)
 
 void Measurement::Meters::setResponse(Meter::Response response)
 {
+    ++m_timelineGeneration;
     for (auto &&meter : m_meters)
         meter.second.setResponse(response);
     m_reference.setResponse(response);
@@ -1376,6 +1433,7 @@ void Measurement::Meters::addRawInput(float value)
 
 void Measurement::Meters::reset()
 {
+    ++m_timelineGeneration;
     for (auto &&meter : m_meters) {
         meter.second.reset();
     }

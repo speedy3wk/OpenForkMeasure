@@ -22,6 +22,9 @@ QVariantList listFrom(const QVariantMap &snapshot, const char *key)
 WorkspaceProxy::WorkspaceProxy(QObject *parent) :
     QObject(parent)
 {
+    m_timelineSourceList = new SourceList(this, false);
+    m_timelineSource = std::make_shared<MeasurementTimelineSource>();
+    m_timelineSourceList->appendItem(Shared::Source(m_timelineSource));
 }
 
 WorkspaceProxy::~WorkspaceProxy()
@@ -278,6 +281,16 @@ QVariantList WorkspaceProxy::measurementSources() const
         return listFrom(m_remoteHost->workspaceSnapshot(), "measurementSources");
     // The local source list is owned by the QML source model, not the workspace.
     return {};
+}
+
+SourceList *WorkspaceProxy::timelineSourceList() const
+{
+    return m_timelineSourceList;
+}
+
+QUuid WorkspaceProxy::timelineSourceId() const
+{
+    return m_timelineSource ? m_timelineSource->uuid() : QUuid{};
 }
 
 QString WorkspaceProxy::workerState() const
@@ -826,6 +839,20 @@ QString WorkspaceProxy::recordingTimeline(const QString &sessionId, const QStrin
     }
     m_pendingTimelines.insert(remoteRequestId, {requestId, sessionId, pointId});
     return requestId;
+}
+
+bool WorkspaceProxy::updateTimelineSource(const QVariantMap &point, const QVariantList &intervals,
+                                          bool historical, double correctionADb, double correctionCDb)
+{
+    return m_timelineSource && m_timelineSource->update(point, intervals, historical, correctionADb, correctionCDb);
+}
+
+void WorkspaceProxy::clearTimelineSource()
+{
+    if (!m_timelineSource)
+        return;
+    m_timelineSource->setActive(false);
+    emit m_timelineSource->readyRead();
 }
 
 bool WorkspaceProxy::recordExternalPreCheck(const QString &sessionPointId, const QVariantMap &observation)

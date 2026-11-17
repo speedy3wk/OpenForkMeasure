@@ -33,6 +33,7 @@ Item {
     property alias sourceId: meterTableModel.sourceId
     // The profile's assessment rules, one tile each. Empty keeps the user's layout.
     property alias rules: meterTableModel.rules
+    property alias metricOptions: meterTableModel.metricOptions
     anchors.fill: parent
 
     function ownsProperties(object: var): bool {
@@ -59,15 +60,7 @@ Item {
 
         model: MeterTableModel {
             id: meterTableModel
-        }
-        Component.onCompleted: {
-            meterTableModel.sourceList = control.sourceList;
-        }
-        Connections {
-            target: control
-            function onSourceListChanged(): void {
-                meterTableModel.sourceList = control.sourceList;
-            }
+            sourceList: control.sourceList
         }
         delegate: Meter {
             required property int row

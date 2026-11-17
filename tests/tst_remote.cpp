@@ -117,6 +117,7 @@ private slots:
     void pairedObserverReadsServerWorkspaceAndCannotDelete();
     void generatorRequiresSeparateGrantAndReportsPending();
     void remoteLiveLeqPreservesUnavailableAndSilentValues();
+    void remoteTimelinePreservesSamplesAndWeightings();
     void remoteDelayUsesSourceSamplesAndRate();
     void recordingContinuesAcrossNetworkLoss();
     void reportRejectsCorruptAndOversizedChunks();
@@ -1415,6 +1416,26 @@ void RemoteIdentityTest::remoteLiveLeqPreservesUnavailableAndSilentValues()
     QVERIFY(std::isnan(value.windowDb));
     QVERIFY(value.windowCovered);
     QVERIFY(std::isnan(item.liveLeq(Weighting::C, "  1 min").db));
+}
+
+void RemoteIdentityTest::remoteTimelinePreservesSamplesAndWeightings()
+{
+    remote::MeasurementItem item;
+    item.setTimeline({QJsonObject{
+        {"firstSample", "1440000"}, {"sampleCount", "48000"}, {"utcStartMs", qint64(1700000000000)},
+        {"aAvailable", true}, {"aEnergy", 24000.0}, {"cAvailable", true}, {"cEnergy", 96000.0},
+        {"valid", true}, {"gapBefore", false}
+    }});
+
+    const auto timeline = item.sampleTimeline();
+    QCOMPARE(timeline.size(), std::size_t(1));
+    QCOMPARE(timeline.front().firstSample, quint64(1440000));
+    QCOMPARE(timeline.front().sampleCount, quint64(48000));
+    QCOMPARE(timeline.front().utcStartMs, qint64(1700000000000));
+    QVERIFY(timeline.front().a.available);
+    QCOMPARE(timeline.front().a.sumSquaredFullScale, 24000.0);
+    QVERIFY(timeline.front().c.available);
+    QCOMPARE(timeline.front().c.sumSquaredFullScale, 96000.0);
 }
 
 void RemoteIdentityTest::remoteDelayUsesSourceSamplesAndRate()

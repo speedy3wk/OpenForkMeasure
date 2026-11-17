@@ -115,7 +115,7 @@ public:
     float sampleLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
-    const std::deque<soundlevel::EnergyInterval> &sampleTimeline() const override;
+    std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const override;
     Q_INVOKABLE QVariantMap liveMeasurement() const;
     QVariantMap locationCorrection() const;
     void setLocationCorrection(const QVariantMap &location);
@@ -180,6 +180,10 @@ private:
     QString m_configurationError;
     bool configurationChangeAllowed();
     void applyFilterFrequency();
+    std::deque<soundlevel::EnergyInterval> sampleTimelineLocked() const;
+    std::shared_ptr<const soundlevel::EnergyTimeline> m_timelineSnapshot =
+        std::make_shared<const soundlevel::EnergyTimeline>();
+    quint64 m_publishedTimelineGeneration = 0;
     QTimer m_timer;
     QThread m_timerThread;
     InputDevice m_input;
@@ -204,6 +208,7 @@ private:
         std::unordered_map<::Abstract::LevelsData::Key, Meter, ::Abstract::LevelsData::Key::Hash> m_meters;
         std::map<Weighting::Curve, math::Leq> m_leq;
         unsigned int m_sampleRate = 48000;
+        quint64 m_timelineGeneration = 1;
         Meter m_reference;
         Meter m_rawInputPeak;
         quint64 m_rawInputSamples = 0;

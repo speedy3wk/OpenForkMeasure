@@ -39,12 +39,20 @@ void MeterTableModel::resize()
         for (auto &cell : row) {
             if (!cell) {
                 cell = std::make_shared<Chart::MeterPlot>(this);
-                if (sourceList()) {
-                    cell->setSourceList(sourceList());
-                    cell->setSource(tileSourceId());
-                }
-                if (m_settings) {
+                cell->setMetricOptions(m_metricOptions);
+                if (m_settings)
                     cell->setSettings(m_settings->getSubGroup(QStringLiteral("/%1/%2").arg(r).arg(c)));
+                if (sourceList()) {
+                    if (!m_sourceId.isNull())
+                        cell->setSource(m_sourceId);
+                    cell->setSourceList(sourceList());
+                }
+                if (!m_metricOptions.isEmpty()) {
+                    const auto metric = cell->metric();
+                    const bool allowed = std::any_of(m_metricOptions.cbegin(), m_metricOptions.cend(),
+                        [&](const QVariant &entry) { return entry.toMap().value("id").toString() == metric; });
+                    if (!allowed)
+                        cell->setMetric(m_metricOptions.first().toMap().value("id").toString());
                 }
             }
             c++;
@@ -78,12 +86,20 @@ void MeterTableModel::setSettings(Settings *newSettings)
         int c = 0;
         for (auto &cell : row) {
             if (cell) {
+                auto *cellSourceList = cell->sourceList();
+                if (!m_sourceId.isNull())
+                    cell->setSourceList(nullptr);
                 cell->setSettings(m_settings->getSubGroup(QStringLiteral("/%1/%2").arg(r).arg(c)));
+                if (!m_sourceId.isNull()) {
+                    cell->setSource(m_sourceId);
+                    cell->setSourceList(cellSourceList);
+                }
             }
             c++;
         }
         r++;
     }
+    applyRules();
 }
 
 SourceList *MeterTableModel::sourceList() const
@@ -157,13 +173,46 @@ void MeterTableModel::setRules(const QVariantList &newRules)
     emit rulesChanged();
 }
 
+QVariantList MeterTableModel::metricOptions() const { return m_metricOptions; }
+
+void MeterTableModel::setMetricOptions(const QVariantList &options)
+{
+    if (m_metricOptions == options)
+        return;
+    m_metricOptions = options;
+    for (auto &row : m_data) {
+        for (auto &cell : row) {
+            cell->setMetricOptions(options);
+            if (options.isEmpty())
+                continue;
+            const auto metric = cell->metric();
+            const bool allowed = std::any_of(options.cbegin(), options.cend(),
+                [&](const QVariant &entry) { return entry.toMap().value("id").toString() == metric; });
+            if (!allowed)
+                cell->setMetric(options.first().toMap().value("id").toString());
+        }
+    }
+    applyRules();
+    emit metricOptionsChanged();
+}
+
 void MeterTableModel::applyRules()
 {
-    // One tile per assessment rule, in the profile's order. A rule names its
-    // metric and limit; the tile type follows from the metric's basis, so the
-    // profile decides what is measured and the meter only renders it.
     if (m_rules.isEmpty())
         return;
+    if (m_settings && m_settings->value(QStringLiteral("profileMetricsInitialized"), false).toBool()) {
+        for (auto &row : m_data)
+            for (auto &cell : row)
+                for (const auto &entry : m_rules) {
+                    const auto rule = entry.toMap();
+                    if (rule.value("metric").toString() == cell->metric()) {
+                        const auto limit = rule.value("limitDb").toDouble();
+                        if (std::isfinite(limit))
+                            cell->setThreshold(float(limit));
+                    }
+                }
+        return;
+    }
 
     const int count = int(m_rules.size());
     const int columns = std::max(1, std::min(count, DefaultColumns));
@@ -185,25 +234,15 @@ void MeterTableModel::applyRules()
         const auto correction = rule.value("correction").toString();
         const auto limit = rule.value("limitDb");
 
-        // A clock window is what the profile assesses, so the tile shows the
-        // same window the rule is judged on rather than a rolling average.
-        if (metric.startsWith(QLatin1StringView("clock30m"))) {
-            cell->setType(QStringLiteral("Leq Raster"));
-            cell->setTime(QStringLiteral(" 30 min"));
-        } else if (metric == QLatin1StringView("shortLeqADb")) {
-            cell->setType(QStringLiteral("Leq Raster"));
-            cell->setTime(QStringLiteral("  5 min"));
-        } else if (metric.contains(QLatin1StringView("Peak"), Qt::CaseInsensitive)) {
-            cell->setType(QStringLiteral("Peak"));
-        } else {
-            cell->setType(QStringLiteral("Leq"));
-        }
+        cell->setMetric(metric);
 
         if (!correction.isEmpty())
             cell->setCurve(correction);
         if (limit.isValid() && std::isfinite(limit.toDouble()))
             cell->setThreshold(float(limit.toDouble()));
     }
+    if (m_settings)
+        m_settings->setValue(QStringLiteral("profileMetricsInitialized"), true);
 }
 
 int MeterTableModel::rowCount(const QModelIndex &parent) const

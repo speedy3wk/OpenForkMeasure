@@ -99,6 +99,7 @@ public:
 private:
     integration_tree m_integration;
     unsigned int m_sampleRate = 48000;
+    quint64 m_samplePosition = 0;
     soundlevel::EnergyAccumulator m_secondEnergy;
     unsigned int m_secondSamples = 0;
     std::size_t m_completeSeconds = 0;

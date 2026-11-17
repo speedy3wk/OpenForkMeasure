@@ -128,6 +128,7 @@ SeriesFBO *LevelPlot::createSeriesFromSource(const Shared::Source &source)
 
 SeriesFBO *TimelinePlot::createSeriesFromSource(const Shared::Source &source)
 {
+    connectSource(source);
     return new SeriesFBO(source, []() {
         return new TimelineSeriesRenderer();
     }, this);

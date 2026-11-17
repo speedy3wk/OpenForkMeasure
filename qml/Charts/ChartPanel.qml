@@ -3,15 +3,15 @@ import QtQuick.Controls
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure
-import OpenForkMeasure.Charts
 
 Item {
     id: panel
     objectName: "analysisChart-" + chartId
     required property Elements.PropertiesBar propertiesBar
     property string chartId: ""
-    property var workspace
-    property var viewSettings: null
+    required property ChartLayout workspace
+    property string initialType: "Spectrum"
+    property Settings viewSettings: null
     property bool selectionReady: false
     readonly property VariableChart variableChart: view.variableChart
 
@@ -20,7 +20,7 @@ Item {
     }
 
     function saveSelection(): void {
-        if (selectionReady && viewSettings && variableChart.plot)
+        if (selectionReady && viewSettings && variableChart.plot && !workspace.fixedSourceId)
             viewSettings.setValue("selectedSources", JSON.stringify(variableChart.selectedSourceIds()));
     }
 
@@ -33,17 +33,17 @@ Item {
     }
 
     Component.onCompleted: {
-        viewSettings = ApplicationSettings.getScopedGroup("analysis/charts/" + chartId, panel);
+        viewSettings = workspace.settings.getScopedGroup(workspace.settingsPrefix + "/charts/" + chartId, panel);
         if (!viewSettings) {
             Notifier.showError(qsTr("Could not create analysis chart settings."));
             return;
         }
         view.settings = viewSettings;
         Qt.callLater(function() {
-            if (!panel.viewSettings)
+            if (!panel || !panel.viewSettings)
                 return;
             const saved = panel.viewSettings.value("selectedSources", "");
-            if (saved && panel.variableChart.plot) {
+            if (saved && panel.variableChart.plot && !panel.workspace.fixedSourceId) {
                 let ids;
                 try {
                     ids = JSON.parse(saved);
@@ -57,6 +57,7 @@ Item {
                 }
             }
             panel.selectionReady = true;
+            panel.configureTimeline();
             panel.saveSelection();
         });
     }
@@ -64,10 +65,18 @@ Item {
     Chart {
         id: view
         propertiesBar: panel.propertiesBar
-        equalizerComponent: equalizerPoints
-        calculatorComponent: calculatorPanel
+        equalizerComponent: panel.workspace.equalizerComponent
+        calculatorComponent: panel.workspace.calculatorComponent
+        sourceList: panel.workspace.sourceList
+        sourceId: panel.workspace.fixedSourceId
+        chartTypes: panel.workspace.chartTypes
+        metricOptions: panel.workspace.metricOptions
+        rules: panel.workspace.rules
         anchors.fill: parent
-        type: panel.viewSettings ? panel.viewSettings.value("type", "Spectrum") : "Spectrum"
+        type: {
+            const saved = panel.viewSettings ? panel.viewSettings.value("type", panel.initialType) : panel.initialType;
+            return panel.workspace.chartTypes.includes(saved) ? saved : panel.workspace.chartTypes[0];
+        }
         onTypeChanged: {
             if (panel.viewSettings) {
                 panel.viewSettings.setValue("type", type);
@@ -75,11 +84,36 @@ Item {
                     panel.viewSettings.setValue("selectedSources", "[]");
             }
         }
+        onVariableChartChanged: panel.configureTimeline()
+    }
+
+    function configureTimeline(): void {
+        if (!panel.workspace.fixedSourceId || !panel.variableChart || !panel.variableChart.plot)
+            return;
+        const plot = panel.variableChart.plot as TimelinePlot;
+        panel.variableChart.setSelectedSourceIds([panel.workspace.fixedSourceId]);
+        if (plot) {
+            plot.setViewport(panel.workspace.rangeStart, panel.workspace.rangeEnd);
+            plot.correctionADb = panel.workspace.correctionADb;
+            plot.correctionCDb = panel.workspace.correctionCDb;
+            plot.limitDb = panel.workspace.limitDb;
+            plot.unavailableReason = panel.workspace.unavailableReason;
+        }
     }
 
     Connections {
         target: panel.variableChart.plot
         function onSelectedChanged(): void { panel.saveSelection(); }
+    }
+    Connections {
+        target: panel.workspace
+        function onRangeStartChanged(): void { panel.configureTimeline(); }
+        function onRangeEndChanged(): void { panel.configureTimeline(); }
+        function onCorrectionADbChanged(): void { panel.configureTimeline(); }
+        function onCorrectionCDbChanged(): void { panel.configureTimeline(); }
+        function onLimitDbChanged(): void { panel.configureTimeline(); }
+        function onUnavailableReasonChanged(): void { panel.configureTimeline(); }
+        function onFixedSourceIdChanged(): void { panel.configureTimeline(); }
     }
 
     DropArea {
@@ -87,7 +121,7 @@ Item {
         objectName: "analysisChartTraceDrop-" + panel.chartId
         anchors.fill: parent
         z: 4
-        enabled: view.type !== "Numeric"
+        enabled: view.type !== "Numeric" && !panel.workspace.fixedSourceId
         onEntered: function(event) {
             if (!(event.source as Elements.TraceDragProxy))
                 event.accepted = false;
@@ -248,6 +282,46 @@ Item {
         }
     }
 
-    Component { id: equalizerPoints; EQPoints {} }
-    Component { id: calculatorPanel; Calculator {} }
+    Item {
+        anchors.fill: parent
+        visible: view.type === "Timeline"
+        Repeater {
+            model: panel.workspace.eventMarkers
+            delegate: Rectangle {
+                id: markerLine
+                objectName: "measurementEventMarker"
+                required property var modelData
+                readonly property real seconds: Number(modelData.seconds)
+                readonly property real position: {
+                    const plot = panel.variableChart.plot;
+                    if (!plot || plot.width <= 0 || seconds < plot.xmin || seconds > plot.xmax)
+                        return -1;
+                    return plot.v2x(seconds);
+                }
+                x: position - width / 2
+                y: 40
+                width: 3
+                height: parent.height - 60
+                visible: position >= 0
+                color: Design.Theme.warning
+                opacity: 0.7
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -5
+                    onClicked: panel.workspace.eventRequested(markerLine.modelData)
+                }
+            }
+        }
+        Design.Label {
+            objectName: "timelineUnavailable"
+            anchors.fill: parent
+            visible: panel.workspace.unavailableReason.length > 0
+            text: panel.workspace.unavailableReason
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.WordWrap
+            color: Design.Theme.secondary
+            Accessible.role: Accessible.AlertMessage
+        }
+    }
 }

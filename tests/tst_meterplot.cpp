@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <climits>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <thread>
@@ -39,6 +40,7 @@
 #include "chart/impulseplot.h"
 #include "chart/spectrogramplot.h"
 #include "chart/spectrogramhistory.h"
+#include "chart/timelineplot.h"
 #include "common/settings.h"
 #include "common/qmlservices.h"
 #include "common/workingfolder.h"
@@ -60,6 +62,9 @@
 #include "remote/remoteclient.h"
 #include "measurement/dsp/zleveldetector.h"
 #include "measurement/workspace.h"
+#include "measurement/assessment.h"
+#include "measurement/dsp/timelineintervaljson.h"
+#include "measurement/measurementtimelinesource.h"
 #include "measurement/worker/workerclient.h"
 #include "common/recentfilesmodel.h"
 #include "common/shortcutregistry.h"
@@ -110,6 +115,11 @@ class MeterSource : public Abstract::Source
 public:
     MeterSource() { setActive(true); }
     Shared::Source clone() const override { return {}; }
+    std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const override
+    {
+        return std::make_shared<const soundlevel::EnergyTimeline>(
+            soundlevel::EnergyTimeline{sampleRate(), timeline});
+    }
     float level(Weighting::Curve curve, Meter::Time time) const override
     {
         return rms + int(curve) + int(time);
@@ -126,6 +136,7 @@ public:
     float rms = -60;
     float crest = 6;
     math::Leq::LiveValue live;
+    std::deque<soundlevel::EnergyInterval> timeline;
 signals:
     void responseChanged();
 };
@@ -244,6 +255,280 @@ class MeterPlotTest : public QObject
     }
 
 private slots:
+    void nativeTimelinePublishesResetsAtTheSameSamplePosition()
+    {
+        Measurement source(nullptr, false);
+        source.m_timerThread.quit();
+        source.m_timerThread.wait();
+        source.Abstract::Source::setActive(true);
+        source.m_levelMeters.setResponse(Meter::Exponential);
+        source.m_levelMeters.setSampleRate(48000);
+        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+            leq.beginBlock(1700000000000, QTimeZone::UTC);
+        for (int i = 0; i < 48000; ++i)
+            source.m_levelMeters.add(0.01f);
+        source.transform();
+        const auto before = source.timelineSnapshot();
+        QVERIFY(!before->intervals.empty());
+        source.m_levelMeters.reset();
+        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+            leq.beginBlock(1700000000000, QTimeZone::UTC);
+        for (int i = 0; i < 48000; ++i)
+            source.m_levelMeters.add(0.1f);
+        source.transform();
+        const auto after = source.timelineSnapshot();
+        QVERIFY(!after->intervals.empty());
+        QCOMPARE(after->intervals.back().firstSample, before->intervals.back().firstSample);
+        QCOMPARE(after->intervals.back().sampleCount, before->intervals.back().sampleCount);
+        QVERIFY(after->intervals.back().a.sumSquaredFullScale > before->intervals.back().a.sumSquaredFullScale);
+        source.m_levelMeters.setResponse(Meter::RollingWindow);
+        source.transform();
+        QVERIFY(source.timelineSnapshot()->intervals.empty());
+        QVERIFY(!before->intervals.empty());
+    }
+
+    void timelineCodecPreservesIntegerSamplesAndLinearEnergy()
+    {
+        soundlevel::EnergyInterval interval;
+        interval.firstSample = 9007199254740993ULL;
+        interval.sampleCount = 48000;
+        interval.utcStartMs = 1700000000123;
+        interval.quality = soundlevel::EnergyInterval::ClockUncertain;
+        interval.a.available = true;
+        interval.a.sumSquaredFullScale = 0.048;
+        interval.c.available = true;
+        interval.c.sumSquaredFullScale = 0;
+        const auto encoded = soundlevel::timelineIntervalToJson(interval, 48000);
+        const auto transported = QJsonDocument::fromJson(QJsonDocument(encoded).toJson()).object();
+        soundlevel::EnergyInterval decoded;
+        QString error;
+        QVERIFY2(soundlevel::timelineIntervalFromJson(transported, decoded, error), qPrintable(error));
+        QCOMPARE(decoded.firstSample, interval.firstSample);
+        QCOMPARE(decoded.sampleCount, interval.sampleCount);
+        QCOMPARE(decoded.utcStartMs, interval.utcStartMs);
+        QCOMPARE(decoded.quality, interval.quality);
+        QCOMPARE(std::memcmp(&decoded.a.sumSquaredFullScale, &interval.a.sumSquaredFullScale, sizeof(double)), 0);
+        QCOMPARE(transported.value("leqCDb").toString(), QString("-inf"));
+        auto invalid = transported;
+        invalid["aEnergy"] = -1;
+        QVERIFY(!soundlevel::timelineIntervalFromJson(invalid, decoded, error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(decoded.firstSample, interval.firstSample);
+        invalid = transported;
+        invalid["quality"] = QStringLiteral("invalid");
+        QVERIFY(!soundlevel::timelineIntervalFromJson(invalid, decoded, error));
+        invalid["quality"] = 0.5;
+        QVERIFY(!soundlevel::timelineIntervalFromJson(invalid, decoded, error));
+        invalid = transported;
+        invalid["aAvailable"] = QStringLiteral("true");
+        QVERIFY(!soundlevel::timelineIntervalFromJson(invalid, decoded, error));
+
+        soundlevel::MeasurementTimelineSource source;
+        QVERIFY(source.update({{"sampleRate", 48000}}, {encoded.toVariantMap()}));
+        const auto frozen = source.timelineSnapshot();
+        QVERIFY(source.update({{"sampleRate", 96000}}, {}));
+        QCOMPARE(source.timelineSnapshot()->sampleRate, 96000u);
+        QCOMPARE(frozen->sampleRate, 48000u);
+        QCOMPARE(frozen->intervals.front().firstSample, interval.firstSample);
+    }
+
+    void archivedMetricsUseFrozenEvidenceNotViewport()
+    {
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<soundlevel::MeasurementTimelineSource>();
+        sources.appendItem(Shared::Source(source));
+        QVariantMap point{{"sampleRate", 48000}, {"leqADb", 84.2},
+            {"lcpeakInterpolatedEstimateDb", 122.6}, {"sampledPeakCDb", 118.1},
+            {"profileLevels", QVariantMap{{"clock30mA", QVariantMap{{"maximumObservedDb", 91.3},
+                 {"currentDb", 80.0}, {"currentObservedSeconds", 47.0}, {"complete", false}}}}}};
+        QVERIFY(source->update(point, {}, true));
+        Chart::MeterPlot meter;
+        meter.setSourceList(&sources);
+        meter.setMetricOptions(soundlevel::Assessment::metricCatalog().toVariantList());
+        meter.setMetric("clock30mA");
+        QCOMPARE(meter.value(), QString("91.3"));
+        QVERIFY(meter.statusText().contains("observed windows only"));
+        QVERIFY(meter.previewText().isEmpty());
+        QVERIFY(meter.budget().isEmpty());
+        const auto status = meter.statusText();
+        QTest::qWait(1100);
+        QCOMPARE(meter.statusText(), status);
+        meter.setMetric("lcpeakInterpolatedEstimateDb");
+        QCOMPARE(meter.value(), QString("122.6"));
+        QVERIFY(!meter.title().contains("Slow"));
+        meter.setMetric("leqADb");
+        QCOMPARE(meter.value(), QString("84.2"));
+        point["leqADb"] = QStringLiteral("-inf");
+        QVERIFY(source->update(point, {}, true));
+        QCOMPARE(meter.value(), QString("-inf"));
+        point.remove("leqADb");
+        QVERIFY(source->update(point, {}, true));
+        QCOMPARE(meter.value(), QString("unavailable"));
+        point["leqADb"] = QStringLiteral("invalid");
+        QVERIFY(source->update(point, {}, true));
+        QCOMPARE(meter.value(), QString("unavailable"));
+        point["profileLevels"] = QVariantMap{{"clock30mA", QVariantMap{{"maximumCompleteDb", 89.4},
+            {"maximumObservedDb", 99.0}, {"currentObservedSeconds", 47.0}}}};
+        QVERIFY(source->update(point, {}, true));
+        meter.setMetric("clock30mA");
+        QCOMPARE(meter.value(), QString("89.4"));
+        QVERIFY(meter.statusText().contains("complete 30 min windows"));
+        point["leqZDb"] = 82.0;
+        QVERIFY(source->update(point, {}, true, 3.0, 5.0));
+        meter.setMetric("lcpeakInterpolatedEstimateDb");
+        QCOMPARE(meter.value(), QString("127.6"));
+        meter.setMetric("leqZDb");
+        QCOMPARE(meter.curveName(), QString("Z"));
+        QCOMPARE(meter.value(), QString("82.0"));
+        point["assessment"] = QVariantMap{{"metrics", QVariantMap{{"laeDb", 105.4}, {"lex8hDb", 60.8}}},
+            {"metricsCorrected", true},
+            {"rules", QVariantList{QVariantMap{{"metric", "twaDb"}, {"observedDb", 72.1}}}}};
+        QVERIFY(source->update(point, {}, true, 3.0, 5.0));
+        meter.setMetric("laeDb");
+        QCOMPARE(meter.value(), QString("105.4"));
+        meter.setMetric("lex8hDb");
+        QCOMPARE(meter.value(), QString("60.8"));
+        meter.setMetric("twaDb");
+        QCOMPARE(meter.value(), QString("72.1"));
+        auto assessment = point.value("assessment").toMap();
+        assessment["metricsCorrected"] = false;
+        point["assessment"] = assessment;
+        QVERIFY(source->update(point, {}, true, 3.0, 5.0));
+        meter.setMetric("laeDb");
+        QCOMPARE(meter.value(), QString("108.4"));
+    }
+
+    void measurementLayoutPresetsDoNotKeepEphemeralSources()
+    {
+        Settings settings("measurement-layout-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        Chart::ViewLayout layout;
+        layout.setSettingsPrefix("measurement/history/din");
+        layout.setFixedSources(true);
+        layout.setSettings(&settings);
+        const auto first = layout.chartIds().first();
+        auto *chart = settings.getScopedGroup("measurement/history/din/charts/" + first, &layout);
+        chart->setValue("type", "Numeric");
+        chart->setValue("0/0/metric", "clock30mA");
+        chart->setValue("0/0/source", QUuid::createUuid());
+        chart->setValue("selectedSources", "[\"" + QUuid::createUuid().toString() + "\"]");
+        QVERIFY(layout.savePreset("History"));
+        QVERIFY(layout.applyPreset(layout.currentPresetId()));
+        QCOMPARE(chart->value("0/0/metric").toString(), QString("clock30mA"));
+        QVERIFY(!chart->value("0/0/source").isValid());
+        layout.quickLayout(2);
+        QCOMPARE(layout.count(), 2);
+        layout.setSettingsPrefix("measurement/history/custom");
+        QCOMPARE(layout.count(), 1);
+        QVERIFY(layout.presets().isEmpty());
+        layout.setSettingsPrefix("measurement/history/din");
+        QCOMPARE(layout.count(), 2);
+        QCOMPARE(layout.presets().size(), 1);
+    }
+
+    void measurementTimelineSourcePreservesSamplesAndLeqCalibration()
+    {
+        soundlevel::MeasurementTimelineSource source;
+        const QVariantMap point{
+            {"sampleRate", 48000}, {"fastADb", 81.0},
+            {"shortLeqWindowMinutes", 5}, {"shortLeqADb", 76.0}
+        };
+        const QVariantList intervals{QVariantMap{
+            {"firstSample", QStringLiteral("48000")}, {"sampleCount", QStringLiteral("48000")},
+            {"startSeconds", 1.0}, {"endSeconds", 2.0},
+            {"leqADb", 80.0}, {"leqCDb", 78.0},
+            {"aEnergy", 0.048}, {"cEnergy", 48000 * std::pow(10.0, -6.2)},
+            {"aAvailable", true}, {"cAvailable", true}
+        }};
+
+        QVERIFY(source.update(point, intervals));
+        const auto timeline = source.sampleTimeline();
+        QCOMPARE(timeline.size(), std::size_t(1));
+        QCOMPARE(timeline.front().firstSample, quint64(48000));
+        QCOMPARE(timeline.front().sampleCount, quint64(48000));
+        QCOMPARE(source.level(Weighting::A, Meter::Fast) + 140.0f, 81.0f);
+
+        math::Leq reference;
+        reference.setSampleRate(48000);
+        for (int i = 0; i < 48000; ++i)
+            reference.addSample(0.001f);
+        QQuickItem parent;
+        Chart::TimelinePlot plot(nullptr, &parent);
+        const auto points = plot.timelinePoints(&source);
+        QCOMPARE(points.size(), 1);
+        QVERIFY(std::abs(points.front().aDb -
+            (reference.liveValue(QStringLiteral("  1 min")).db + math::Calibration::splOffsetDb)) < 1e-5);
+        // A display bucket is not sufficient evidence for another Leq/raster engine.
+        QVERIFY(std::isnan(source.liveLeqWindow(Weighting::A, 30).windowDb));
+        QCOMPARE(source.measurementMetric("shortLeqADb").value, 76.0);
+    }
+
+    void pinnedMeterSourceOverridesStoredSelection()
+    {
+        SourceList sources(nullptr, false);
+        auto storedSource = std::make_shared<MeterSource>();
+        auto pinnedSource = std::make_shared<MeterSource>();
+        sources.appendItem(Shared::Source(storedSource));
+        sources.appendItem(Shared::Source(pinnedSource));
+
+        MeterTableModel model;
+        model.setSourceList(&sources);
+        model.setSourceId(pinnedSource->uuid());
+
+        Settings settings(QStringLiteral("qmlTest/pinnedMeterSource/%1")
+                          .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        settings.getSubGroup(QStringLiteral("/0/0"))->setValue(QStringLiteral("source"),
+                                                              storedSource->uuid());
+        model.setSettings(&settings);
+
+        auto *meter = model.data(model.index(0, 0), MeterTableModel::MeterRole)
+                          .value<Chart::MeterPlot *>();
+        QVERIFY(meter);
+        QCOMPARE(meter->source(), pinnedSource->uuid());
+    }
+
+    void timelinePlotConfiguresUsableAxes()
+    {
+        QQuickItem parent;
+        Chart::TimelinePlot plot(nullptr, &parent);
+        QCOMPARE(plot.property("xmin").toFloat(), 0.f);
+        QCOMPARE(plot.property("xmax").toFloat(), 1.f);
+        QCOMPARE(plot.property("ymin").toFloat(), 40.f);
+        QCOMPARE(plot.property("ymax").toFloat(), 100.f);
+        plot.setLimitDb(120);
+        QVERIFY(plot.property("ymax").toFloat() > 120.f);
+
+        auto source = std::make_shared<MeterSource>();
+        source->setSampleRate(48000);
+        soundlevel::EnergyInterval interval;
+        interval.firstSample = 1440000;
+        interval.sampleCount = 48000;
+        interval.a.available = true;
+        interval.a.sumSquaredFullScale = 0.048;
+        interval.c.available = true;
+        interval.c.sumSquaredFullScale = 0.048;
+        source->timeline.push_back(interval);
+        const auto live = plot.timelinePoints(source.get());
+        QCOMPARE(live.size(), 1);
+        QCOMPARE(live.front().startSeconds, 30.0);
+        QCOMPARE(live.front().endSeconds, 31.0);
+        QVERIFY(std::abs(live.front().aDb - 80.0) < 1e-10);
+        plot.appendDataSource(Shared::Source(source));
+        plot.setSelected({source->uuid()});
+        plot.setViewport(30, 31);
+        plot.setAutoScale(false);
+        plot.setProperty("ymin", 60);
+        plot.setProperty("ymax", 90);
+        source->timeline.front().firstSample = 1920000;
+        source->timeline.front().a.sumSquaredFullScale *= 100;
+        emit source->readyRead();
+        QCOMPARE(plot.property("xmin").toFloat(), 30.f);
+        QCOMPARE(plot.property("xmax").toFloat(), 31.f);
+        QCOMPARE(plot.property("ymin").toFloat(), 60.f);
+        QCOMPARE(plot.property("ymax").toFloat(), 90.f);
+        plot.setShowC(false);
+        QVERIFY(!plot.timelinePoints(source.get()).front().cAvailable);
+    }
+
     void spectrogramHistoryCoversSelectedDuration_data()
     {
         QTest::addColumn<int>("seconds");

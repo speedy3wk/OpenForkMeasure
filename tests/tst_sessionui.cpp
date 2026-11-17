@@ -40,6 +40,7 @@
 #include "measurement/workspace.h"
 #include "measurement/workspaceproxy.h"
 #include "measurement/report/preparationreport.h"
+#include "math/calibration.h"
 #include "measurement/storage/eventaudioarchive.h"
 #include "measurement/storage/timeseriesarchive.h"
 #include "measurement/worker/recordingsession.h"
@@ -775,13 +776,18 @@ private slots:
             QVERIFY(timelineAccessible);
             QCOMPARE(timelineAccessible->role(), QAccessible::Graphic);
             QVERIFY(timelineAccessible->text(QAccessible::Name).contains("interval levels"));
-            const auto marker = review->property("markers").toList().first().toMap();
-            const auto from = dashboard->property("rangeStart").toDouble();
-            const auto to = dashboard->property("rangeEnd").toDouble();
-            const auto x = 35.0 + (marker.value("seconds").toDouble() - from) / qMax(1.0, to - from) *
-                (timeline->width() - 47.0);
+            QQuickItem *markerItem = nullptr;
+            QTRY_VERIFY((markerItem = qobject_cast<QQuickItem *>(
+                findVisual(window->contentItem(), "measurementEventMarker", true))) && markerItem->isVisible());
+            auto *dashboardScroll = root->findChild<QObject *>("dashboardScroll");
+            QVERIFY(dashboardScroll);
+            auto *dashboardContent = dashboardScroll->property("contentItem").value<QQuickItem *>();
+            QVERIFY(dashboardContent);
+            dashboardContent->setProperty("contentY", std::max(0.0,
+                markerItem->mapToItem(dashboardContent->property("contentItem").value<QQuickItem *>(),
+                                      QPointF(0, markerItem->height() / 2)).y() - 150));
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                timeline->mapToScene(QPointF(x, timeline->height() / 2)).toPoint());
+                markerItem->mapToScene(QPointF(markerItem->width() / 2, markerItem->height() / 2)).toPoint());
             QTRY_COMPARE(root->property("page").toString(), QString("events"));
             QTRY_COMPARE(review->property("selectedClipId").toString(), clipId);
             QTRY_COMPARE_WITH_TIMEOUT(review->property("verifiedClip").toMap().value("integrity").toString(),
@@ -1651,6 +1657,11 @@ private slots:
             QVariantList timeline;
             for (int second = 0; second < 90; second += 5)
                 timeline.append(QVariantMap{{"startSeconds", second}, {"endSeconds", second + 5},
+                    {"firstSample", QString::number(quint64(second) * 48000)},
+                    {"sampleCount", QStringLiteral("240000")},
+                    {"aEnergy", 240000 * std::pow(10.0, (93.0 + i - 140.0) / 10.0)},
+                    {"cEnergy", 240000 * std::pow(10.0, (97.0 + i - 140.0) / 10.0)},
+                    {"aAvailable", true}, {"cAvailable", true},
                     {"leqADb", 93.0 + i}, {"leqCDb", 97.0 + i}, {"valid", true}});
             worker.update(id, {{"sessionId", id}, {"state", "recording"}, {"fresh", true},
                 {"lastUpdateUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
@@ -1681,16 +1692,57 @@ private slots:
         secondWindow->resize(1100, 708);
         firstWindow->show();
         secondWindow->show();
-        auto *firstValue = findVisual(firstWindow->contentItem(), "numericMeterValue", true);
-        auto *secondValue = findVisual(secondWindow->contentItem(), "numericMeterValue", true);
-        QVERIFY(firstValue && secondValue);
+        QObject *firstValue = nullptr;
+        QObject *secondValue = nullptr;
+        QTRY_VERIFY((firstValue = findVisual(firstWindow->contentItem(), "numericMeterValue", true)) &&
+                    (secondValue = findVisual(secondWindow->contentItem(), "numericMeterValue", true)));
+        auto *grid = first->findChild<QObject *>("numericMeterGrid");
+        auto *meterModel = grid ? qobject_cast<MeterTableModel *>(grid->property("model").value<QObject *>()) : nullptr;
+        QVERIFY(meterModel);
+        auto *meter = meterModel->data(meterModel->index(0, 0), MeterTableModel::MeterRole)
+                          .value<Chart::MeterPlot *>();
+        QVERIFY(meter);
+        meter->setMetric(QStringLiteral("leqADb"));
+        meter->setCurve(QStringLiteral("A"));
+        auto *dashboard = first->findChild<QObject *>("measurementDashboard");
+        QVERIFY(dashboard);
+        auto *firstBackend = dashboard->property("backend").value<soundlevel::WorkspaceProxy *>();
+        QVERIFY(firstBackend);
+        QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("recording").toMap().value("fresh").toBool(), 5000);
+        const auto backendId = firstBackend->timelineSourceId();
+        QCOMPARE(meterModel->sourceId(), backendId);
+        QCOMPARE(meter->source(), backendId);
+        auto *secondGrid = second->findChild<QObject *>("numericMeterGrid");
+        auto *secondModel = secondGrid
+            ? qobject_cast<MeterTableModel *>(secondGrid->property("model").value<QObject *>()) : nullptr;
+        QVERIFY(secondModel);
+        auto *secondMeter = secondModel->data(secondModel->index(0, 0), MeterTableModel::MeterRole)
+                                .value<Chart::MeterPlot *>();
+        QVERIFY(secondMeter);
+        secondMeter->setMetric(QStringLiteral("leqADb"));
+        secondMeter->setCurve(QStringLiteral("A"));
+        auto *secondDashboard = second->findChild<QObject *>("measurementDashboard");
+        QVERIFY(secondDashboard);
+        auto *secondBackend = secondDashboard->property("backend").value<soundlevel::WorkspaceProxy *>();
+        QVERIFY(secondBackend);
+        QCOMPARE(secondModel->sourceId(), secondBackend->timelineSourceId());
+        QCOMPARE(secondMeter->source(), secondBackend->timelineSourceId());
+        QVERIFY(firstBackend->timelineSourceId() != secondBackend->timelineSourceId());
+        const auto firstTimelineSource = std::dynamic_pointer_cast<soundlevel::MeasurementTimelineSource>(
+            firstBackend->timelineSourceList()->getByUUid(firstBackend->timelineSourceId()));
+        const auto secondTimelineSource = std::dynamic_pointer_cast<soundlevel::MeasurementTimelineSource>(
+            secondBackend->timelineSourceList()->getByUUid(secondBackend->timelineSourceId()));
+        QVERIFY(firstTimelineSource);
+        QVERIFY(secondTimelineSource);
+        QTRY_VERIFY_WITH_TIMEOUT(!firstTimelineSource->sampleTimeline().empty(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!secondTimelineSource->sampleTimeline().empty(), 5000);
         QTRY_COMPARE_WITH_TIMEOUT(firstValue->property("text").toString(), "93.0", 5000);
         QTRY_COMPARE_WITH_TIMEOUT(secondValue->property("text").toString(), "94.0", 5000);
+        QCOMPARE(firstTimelineSource->measurementMetric("leqADb").value, 93.0);
+        QCOMPARE(secondTimelineSource->measurementMetric("leqADb").value, 94.0);
         const auto frozenSessions = workspace.sessions();
         QVERIFY(workspace.saveProfile("Live display", {QVariantMap{{"id", "leq"},
             {"metric", "leqADb"}, {"limitDb", 90.0}, {"comparison", "less-or-equal"}}}, "Display reference"));
-        auto *dashboard = first->findChild<QObject *>("measurementDashboard");
-        QVERIFY(dashboard);
         QVERIFY(dashboard->setProperty("displayProfileId", workspace.profiles().last().toMap().value("id")));
         QTRY_COMPARE(dashboard->property("rules").toList().first().toMap().value("status").toString(), "over-limit");
         auto *displayTimeline = findVisual(firstWindow->contentItem(), "measurementTimeline", true);
@@ -1725,7 +1777,10 @@ private slots:
         QTRY_VERIFY(!confirmation->property("visible").toBool());
         QTRY_COMPARE(worker.stoppedId, ids[0]);
         QVERIFY(first->setProperty("selectedSessionId", ids[1]));
-        QTRY_COMPARE(findVisual(firstWindow->contentItem(), "liveMetricValue", true)->property("text").toString(), "94.0");
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            auto *value = findVisual(firstWindow->contentItem(), "numericMeterValue", true);
+            return value && value->property("text").toString() == "94.0";
+        }(), 5000);
         QCOMPARE(second->property("selectedSessionId").toString(), ids[1]);
         QTRY_COMPARE(worker.observerCount(ids[1]), 2);
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
@@ -1770,10 +1825,20 @@ private slots:
         auto points = snapshot.value("points").toList();
         auto point = points.first().toMap();
         point["leqADb"] = 96.5;
+        auto timeline = point.value("timeline").toList();
+        for (auto &entry : timeline) {
+            auto interval = entry.toMap();
+            interval["leqADb"] = 96.5;
+            entry = interval;
+        }
+        point["timeline"] = timeline;
         points[0] = point;
         snapshot["points"] = points;
         worker.update(ids[1], snapshot);
-        QTRY_COMPARE(findVisual(secondWindow->contentItem(), "liveMetricValue", true)->property("text").toString(), "96.5");
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            auto *value = findVisual(secondWindow->contentItem(), "numericMeterValue", true);
+            return value && value->property("text").toString() == "96.5";
+        }(), 5000);
         snapshot["state"] = "failed";
         snapshot["error"] = "Recording input lost";
         snapshot["lastError"] = "";
@@ -1792,17 +1857,17 @@ private slots:
         QVERIFY(findVisual(secondWindow->contentItem(), "stopSessionRecording", true));
         QVERIFY(second->setProperty("minimumWidth", 300));
         secondWindow->resize(400, 540);
-        QTest::qWait(100);
         auto *narrowStop = qobject_cast<QQuickItem *>(findVisual(secondWindow->contentItem(), "stopSessionRecording", true));
         QVERIFY(narrowStop);
-        const auto narrowOrigin = narrowStop->mapToScene(QPointF());
-        QVERIFY(narrowOrigin.x() >= 0 && narrowOrigin.x() + narrowStop->width() <= secondWindow->width() + 1);
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            const auto narrowOrigin = narrowStop->mapToScene(QPointF());
+            return narrowOrigin.x() >= 0 &&
+                   narrowOrigin.x() + narrowStop->width() <= secondWindow->width() + 1;
+        }(), 3000);
         snapshot["fresh"] = false;
         worker.update(ids[1], snapshot);
         worker.pauseSessionStatus(ids[1], true);
-        QTRY_VERIFY_WITH_TIMEOUT(
-            findVisual(secondWindow->contentItem(), "liveMetricValue", true)->property("opacity").toDouble() < 1,
-            7000);
+        QTRY_COMPARE_WITH_TIMEOUT(status->property("text").toString(), QString("Recording · values outdated"), 7000);
         QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("error"), 10000);
         worker.pauseSessionStatus(ids[1], false);
         worker.client.connectToWorker(false);
@@ -2846,13 +2911,13 @@ private slots:
         auto *leq = model->data(model->index(0, 0), MeterTableModel::MeterRole)
                         .value<Chart::MeterPlot *>();
         QVERIFY(leq);
-        QCOMPARE(leq->typeName(), QString("Leq"));
+        QCOMPARE(leq->metric(), QString("leqADb"));
         QCOMPARE(leq->curveName(), QString("A"));
         QCOMPARE(leq->threshold(), 99.0f);
         auto *peak = model->data(model->index(0, 1), MeterTableModel::MeterRole)
                          .value<Chart::MeterPlot *>();
         QVERIFY(peak);
-        QCOMPARE(peak->typeName(), QString("Peak"));
+        QCOMPARE(peak->metric(), QString("lcpeakInterpolatedEstimateDb"));
         QCOMPARE(peak->curveName(), QString("C"));
         QCOMPARE(peak->threshold(), 135.0f);
     }
@@ -2915,14 +2980,13 @@ private slots:
         auto *windowTile = model->data(model->index(0, 0), MeterTableModel::MeterRole)
                                .value<Chart::MeterPlot *>();
         QVERIFY(windowTile);
-        QCOMPARE(windowTile->typeName(), QString("Leq Raster"));
-        QCOMPARE(windowTile->timeName(), QString(" 30 min"));
+        QCOMPARE(windowTile->metric(), QString("clock30mA"));
         QCOMPARE(windowTile->curveName(), QString("A"));
         QCOMPARE(windowTile->threshold(), 99.0f);
         auto *peakTile = model->data(model->index(0, 1), MeterTableModel::MeterRole)
                              .value<Chart::MeterPlot *>();
         QVERIFY(peakTile);
-        QCOMPARE(peakTile->typeName(), QString("Peak"));
+        QCOMPARE(peakTile->metric(), QString("lcpeakInterpolatedEstimateDb"));
         QCOMPARE(peakTile->curveName(), QString("C"));
         QCOMPARE(peakTile->threshold(), 135.0f);
         const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
@@ -3793,6 +3857,21 @@ private slots:
                  qPrintable(QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(comparison)).toJson())));
         QVERIFY(root->setProperty("page", "history"));
         QTRY_VERIFY(find("historyTimeRange") && find("historyTimeRange")->property("visible").toBool());
+        if (audience) {
+            auto *dashboard = find("measurementDashboard");
+            QVERIFY(dashboard);
+            auto *backend = dashboard->property("backend").value<soundlevel::WorkspaceProxy *>();
+            QVERIFY(backend);
+            auto source = std::dynamic_pointer_cast<soundlevel::MeasurementTimelineSource>(
+                backend->timelineSourceList()->getByUUid(backend->timelineSourceId()));
+            QVERIFY(source);
+            const auto clock = sealedPoint.value("profileLevels").toMap().value("clock30mA").toMap();
+            const auto observed = clock.value("maximumObservedDb");
+            QVERIFY(observed.metaType() == QMetaType::fromType<double>());
+            QTRY_COMPARE(source->measurementMetric("clock30mA").value, observed.toDouble());
+            QVERIFY(source->measurementMetric("clock30mA").historical);
+            QVERIFY(!source->measurementMetric("clock30mA").complete);
+        }
         if (verifyWhileRemote) {
             auto *dashboard = find("measurementDashboard");
             QVERIFY(dashboard);
@@ -3803,7 +3882,9 @@ private slots:
             emit backend->recordingTimelineFinished("old-request", sessionId, sessionPointId,
                 {{"intervals", QVariantList{QVariantMap{{"startSeconds", 0}, {"endSeconds", 1}, {"leqADb", 11.0}}}}});
             QCOMPARE(dashboard->property("archiveTimeline").toList(), priorTimeline);
-            const QVariantList currentTimeline{QVariantMap{{"startSeconds", 0}, {"endSeconds", 1}, {"leqADb", 87.0}}};
+            const QVariantList currentTimeline{QVariantMap{{"startSeconds", 0}, {"endSeconds", 1},
+                {"firstSample", "0"}, {"sampleCount", "48000"}, {"aAvailable", true}, {"cAvailable", false},
+                {"aEnergy", 48000 * std::pow(10.0, -5.3)}, {"leqADb", 87.0}}};
             emit backend->recordingTimelineFinished("new-request", sessionId, sessionPointId,
                 {{"intervals", currentTimeline}});
             QCOMPARE(dashboard->property("archiveTimeline").toList(), currentTimeline);

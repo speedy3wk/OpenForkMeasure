@@ -58,6 +58,7 @@ void TimelineSeriesRenderer::synchronize(QQuickFramebufferObject *item)
         m_correctionADb = plot->correctionADb();
         m_correctionCDb = plot->correctionCDb();
         m_limitDb = plot->limitDb();
+        m_points = plot->timelinePoints(m_source.get());
     }
 }
 
@@ -69,14 +70,11 @@ void TimelineSeriesRenderer::updateMatrix()
 
 void TimelineSeriesRenderer::renderSeries()
 {
-    // The source owns the timeline; the renderer only draws it.
-    const auto &timeline = m_source ? m_source->sampleTimeline() :
-        std::deque<soundlevel::EnergyInterval>{};
-    if (timeline.empty())
+    if (m_points.isEmpty())
         return;
 
     // Two traces plus the limit line, each segment needs six vertices.
-    const auto maxSegments = static_cast<unsigned int>(timeline.size()) * 2 + 1;
+    const auto maxSegments = static_cast<unsigned int>(m_points.size()) * 2 + 1;
     unsigned int maxBufferSize =
         maxSegments * (m_openGL33CoreFunctions ? 4 : VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE);
     unsigned int verticiesCount = 0;
@@ -87,34 +85,36 @@ void TimelineSeriesRenderer::renderSeries()
     }
 
     unsigned int j = 0;
-    const auto start = timeline.front().utcStartMs;
+    const auto appendBreak = [&]() {
+        if (m_openGL33CoreFunctions && j + 2 <= m_vertices.size()) {
+            m_vertices[j] = NAN;
+            m_vertices[j + 1] = NAN;
+            verticiesCount += 1;
+            j += 2;
+        }
+    };
     const auto drawTrace = [&](bool useA) {
         bool havePrevious = false;
         float previousX = 0;
         float previousY = 0;
-        for (const auto &interval : timeline) {
-            if (interval.invalidSampleCount != 0 ||
-                (interval.quality & soundlevel::EnergyInterval::GapBefore) != 0) {
+        for (const auto &point : m_points) {
+            const bool available = useA ? point.aAvailable : point.cAvailable;
+            if (!available || point.gapBefore) {
+                appendBreak();
                 havePrevious = false;
-                continue;
             }
-            const auto energy = interval.sampleCount ?
-                10.0 * std::log10(interval.sumSquaredFullScale / interval.sampleCount) : NAN;
-            const double value = energy + (useA ? m_correctionADb : m_correctionCDb);
+            if (!available)
+                continue;
+            const double value = useA ? point.aDb + m_correctionADb :
+                                        point.cDb + m_correctionCDb;
             if (!std::isfinite(value)) {
+                appendBreak();
                 havePrevious = false;
                 continue;
             }
-            const auto x = static_cast<float>(double(interval.utcStartMs - start) / 1000.0 + 0.5);
+            const auto x = static_cast<float>((point.startSeconds + point.endSeconds) / 2);
             const auto y = static_cast<float>(value);
             if (m_openGL33CoreFunctions) {
-                if (havePrevious && j + 4 <= m_vertices.size()) {
-                    // Break the strip so a gap is never bridged with a straight line.
-                    m_vertices[j] = x;
-                    m_vertices[j + 1] = NAN;
-                    verticiesCount += 1;
-                    j += 2;
-                }
                 if (j + 2 > m_vertices.size())
                     return;
                 m_vertices[j] = x;
@@ -131,11 +131,12 @@ void TimelineSeriesRenderer::renderSeries()
         }
     };
     drawTrace(true);
+    appendBreak();
     drawTrace(false);
 
     if (std::isfinite(m_limitDb)) {
-        const auto from = 0.f;
-        const auto to = static_cast<float>(double(timeline.back().utcStartMs - start) / 1000.0 + 1.0);
+        const auto from = static_cast<float>(m_points.front().startSeconds);
+        const auto to = static_cast<float>(m_points.back().endSeconds);
         const auto limit = static_cast<float>(m_limitDb);
         if (m_openGL33CoreFunctions) {
             if (j + 4 <= m_vertices.size()) {

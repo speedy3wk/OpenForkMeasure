@@ -116,9 +116,14 @@ void Source::fromJSON(QJsonObject data, const SourceList *) noexcept
     setColor(c);
 }
 
-const std::deque<soundlevel::EnergyInterval> &Source::sampleTimeline() const
+std::deque<soundlevel::EnergyInterval> Source::sampleTimeline() const
 {
-    static const std::deque<soundlevel::EnergyInterval> empty;
+    return timelineSnapshot()->intervals;
+}
+
+std::shared_ptr<const soundlevel::EnergyTimeline> Source::timelineSnapshot() const
+{
+    static const auto empty = std::make_shared<const soundlevel::EnergyTimeline>();
     return empty;
 }
 
@@ -192,6 +197,11 @@ void Source::setSplCorrections(float aDb, float cDb)
     const auto oldC = m_splCorrectionC.exchange(cDb);
     if (oldA != aDb || oldC != cDb)
         emit splCorrectionChanged();
+}
+
+Source::MetricReading Source::measurementMetric(const QString &) const
+{
+    return {};
 }
 
 math::Leq::LiveValue Source::currentLeq(Weighting::Curve curve, const QString &time,

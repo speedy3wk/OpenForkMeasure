@@ -72,6 +72,8 @@ monitoring against legal limits, event review and verifiable reports.
 - **Live A/C/Z levels**: Fast/Slow, Leq, peak and half-hour budget forecast
 - **Guided calibrator checks** before and after, plus location correction
 - **Background recording** into checksummed, verified archives
+- **Live/History layouts**: arrange Timeline and catalog-filtered Numeric panels;
+  save profile-specific presets with frozen archive readouts
 - **Event clips** around limit exceedances and timestamped operator notes
 - **PDF reports** (English/German) with JSON evidence and SHA-256 manifest
 - Separate windows per measurement and a focus mode for large readings

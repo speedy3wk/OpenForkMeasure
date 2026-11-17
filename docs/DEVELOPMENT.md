@@ -234,6 +234,14 @@ Add new defaults to the collision test in
 - **One pipeline.** Extend the existing Open Sound Meter acquisition, DSP and
   recording code. Displays, recordings and reports reuse the same
   implementation; never build a parallel engine or a second capture path.
+- **Timeline contract.** Sources publish immutable `EnergyTimeline` snapshots
+  containing the sample rate and `EnergyInterval` sequence together. Consumers
+  retain that snapshot; render synchronization never mutates a source cache.
+  `timelineintervaljson` is the explicit projection shared by observation,
+  archived report timelines and remote transport. Sample positions/counts are
+  decimal strings, energies are linear full-scale squared sums; seconds are
+  derived labels, never an input for reconstructing sample positions or energy.
+  Display buckets are not complete raw intervals or profile-assessment evidence.
 - **Scientific correctness.** The scope is correct and efficient software.
   Hardware qualification, physical isolation and IEC class are out of scope;
   the app states its limits and reports list the user's equipment.

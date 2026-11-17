@@ -18,6 +18,7 @@
 #ifndef REMOTE_MEASUREMENTITEM_H
 #define REMOTE_MEASUREMENTITEM_H
 
+#include <mutex>
 #include <item.h>
 #include "meta/metameasurement.h"
 
@@ -72,8 +73,8 @@ public:
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
     void setLiveLeq(const QJsonObject &values);
     void setLiveLeqWindows(const QJsonObject &values) { m_liveLeqWindows = values; }
-    void setTimeline(const QJsonArray &intervals);
-    const std::deque<soundlevel::EnergyInterval> &sampleTimeline() const override;
+    void setTimeline(const QJsonArray &intervals, unsigned int sampleRate = 0);
+    std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const override;
 
 signals:
     void polarityChanged(bool) override;
@@ -98,7 +99,8 @@ private:
     QVariantMap m_liveMeasurement;
     QJsonObject m_liveLeq;
     QJsonObject m_liveLeqWindows;
-    std::deque<soundlevel::EnergyInterval> m_timeline;
+    std::shared_ptr<const soundlevel::EnergyTimeline> m_timeline =
+        std::make_shared<const soundlevel::EnergyTimeline>();
 };
 
 } // namespace remote

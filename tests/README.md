@@ -45,6 +45,17 @@ cover grouping selected traces, move refusals for remote and equalizer lists,
 and charts unrolling dropped groups. The tests use isolated settings
 and synthetic data.
 
+Measurement regressions cover frozen incomplete/complete half-hour values,
+the interpolated C-peak metric (not a Slow sampled peak), silent versus missing
+levels, viewport stability on source updates, and profile-scoped presets that
+do not retain per-window source IDs. Event tests click the actual timeline
+markers inside the shared split layout.
+The common timeline codec is checked through a JSON text round trip with sample
+positions above JavaScript's exact integer range, bit-identical linear energy,
+silent C energy, malformed-input rejection and retained immutable snapshots.
+Native snapshots also cover a reset followed by different energy at identical
+sample positions and clearing the timeline when switching to rolling meters.
+
 Delay-control tests check that the finder button and shortcut apply positive
 and negative delays to the existing processing pipeline, reset returns it to
 zero, and the editor stays synchronized after source switches and manual edits.

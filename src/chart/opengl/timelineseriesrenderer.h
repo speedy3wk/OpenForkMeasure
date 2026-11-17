@@ -37,6 +37,7 @@ protected:
 private:
     int m_widthUniform = -1;
     int m_screenUniform = -1;
+    QVector<TimelinePoint> m_points;
     double m_correctionADb = 0;
     double m_correctionCDb = 0;
     double m_limitDb = std::numeric_limits<double>::quiet_NaN();

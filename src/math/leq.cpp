@@ -55,6 +55,7 @@ void Leq::addSample(float value)
 {
     if (m_sampleRate == 0)
         return;
+    ++m_samplePosition;
     m_secondEnergy.addSamples(&value, 1);
     if (m_clockUtcMs) {
         ++m_clockSamples;
@@ -78,6 +79,7 @@ void Leq::addSample(float value)
     if (m_clockUtcMs && !m_timelinePartial) {
         const auto end = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
         soundlevel::EnergyInterval interval;
+        interval.firstSample = m_samplePosition - m_sampleRate;
         interval.utcStartMs = end - 1000;
         interval.sampleCount = m_sampleRate;
         interval.invalidSampleCount = energy.valid ? 0 : m_sampleRate;
@@ -124,6 +126,7 @@ void Leq::reset()
     m_integration.reset();
     m_secondEnergy.reset();
     m_secondSamples = 0;
+    m_samplePosition = 0;
     m_completeSeconds = 0;
     m_validSeconds = 0;
     m_clockUtcMs = 0;

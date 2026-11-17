@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "seriesitem.h"
+#include "../plot.h"
 #include <QQuickWindow>
 
 namespace Chart {
@@ -57,6 +58,13 @@ void SeriesItem::setHighlighted(const bool &highlighted)
 
 QSGNode *SeriesItem::updatePaintNode(QSGNode *oldNode, QQuickItem::UpdatePaintNodeData *)
 {
+    const auto api = window()->rendererInterface()->graphicsApi();
+    if (api != QSGRendererInterface::MetalRhi && api != QSGRendererInterface::OpenGLRhi) {
+        delete oldNode;
+        if (auto *currentPlot = qobject_cast<Plot *>(parentItem()))
+            currentPlot->setRendererError(tr("This Qt Quick graphics backend is unsupported."));
+        return nullptr;
+    }
     SeriesNode *node = static_cast<SeriesNode *>(oldNode);
     if (!node) {
         if (width() <= 0 || height() <= 0) {

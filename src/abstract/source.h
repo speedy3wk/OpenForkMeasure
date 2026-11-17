@@ -25,6 +25,7 @@
 #include <QColor>
 #include <QJsonObject>
 #include <QUuid>
+#include <limits>
 
 #include "abstract/data.h"
 #include "measurement/dsp/energyinterval.h"
@@ -49,6 +50,14 @@ class Source : public QObject, public Data
     Q_PROPERTY(bool     cloneable  READ cloneable  CONSTANT)
 
 public:
+    struct MetricReading {
+        double value = std::numeric_limits<double>::quiet_NaN();
+        double observedSeconds = 0;
+        bool historical = false;
+        bool complete = true;
+        bool correctionApplied = false;
+    };
+
     explicit         Source(QObject *parent = nullptr);
     virtual         ~Source();
 
@@ -59,9 +68,9 @@ public:
     virtual             void                fromJSON(QJsonObject data, const SourceList * = nullptr) noexcept;
     virtual             QJsonObject         levels();
     virtual             void                setLevels(const QJsonObject &data);
-    //! Finished one-second intervals, the same data the recording archive stores.
-    //! A source without a timeline returns an empty one.
-    virtual const std::deque<soundlevel::EnergyInterval> &sampleTimeline() const;
+    virtual std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const;
+    std::deque<soundlevel::EnergyInterval> sampleTimeline() const;
+    virtual MetricReading measurementMetric(const QString &metric) const;
     float splCorrection(Weighting::Curve curve) const;
     math::Leq::LiveValue currentLeq(Weighting::Curve curve, const QString &time,
                                    const math::Leq &snapshots) const;

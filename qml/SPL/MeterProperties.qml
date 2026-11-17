@@ -32,12 +32,13 @@ Item {
     readonly property int narrowWidth: 120
     readonly property int controlHeight: Design.Theme.controlHeightLarge
     readonly property string meterType: meter?.type ?? ""
-    readonly property bool usesSource: meterType !== "Time"
-    readonly property bool usesScale: meterType === "RMS" || meterType === "Peak"
-    readonly property bool usesWeighting: ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
-    readonly property bool usesTime: ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
+    readonly property bool catalogMetric: (meter?.metricOptions.length ?? 0) > 0
+    readonly property bool usesSource: !catalogMetric && meterType !== "Time"
+    readonly property bool usesScale: !catalogMetric && (meterType === "RMS" || meterType === "Peak")
+    readonly property bool usesWeighting: !catalogMetric && ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
+    readonly property bool usesTime: !catalogMetric && ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
     readonly property bool usesThreshold: usesWeighting
-    readonly property bool usesPeakHold: ["RMS", "Peak", "Crest", "Leq", "Gain"].includes(meterType)
+    readonly property bool usesPeakHold: !catalogMetric && ["RMS", "Peak", "Crest", "Leq", "Gain"].includes(meterType)
     readonly property bool needsReference: meterType === "Gain" || meterType === "THD+N"
 
     ScrollView {
@@ -54,6 +55,22 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: childrenRect.height
             spacing: 8
+
+            TitledCombo {
+                objectName: "numericMetricChoice"
+                visible: meterProperties.catalogMetric
+                width: meterProperties.wideWidth
+                height: meterProperties.controlHeight
+                model: meterProperties.meter?.metricOptions ?? []
+                textRole: "label"
+                currentIndex: model.findIndex(function(entry: var): bool {
+                    return entry.id === meterProperties.meter?.metric;
+                })
+                tooltip: qsTr("Measurement metric")
+                onActivated: function(index: int): void {
+                    meterProperties.meter.metric = model[index].id;
+                }
+            }
 
             TitledCombo {
                 tooltip: qsTr("show only this source")
@@ -73,6 +90,7 @@ Item {
             }
 
             DropDown {
+                visible: !meterProperties.catalogMetric
                 width: meterProperties.middleWidth
                 height: meterProperties.controlHeight
 
