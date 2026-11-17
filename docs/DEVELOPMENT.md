@@ -271,6 +271,9 @@ the `soundlevel` namespace.
   archived report timelines and remote transport. Sample positions/counts are
   decimal strings, energies are linear full-scale squared sums; seconds are
   derived labels, never an input for reconstructing sample positions or energy.
+  Keep invalid-sample counts distinct from display validity: an interrupted
+  bucket or unavailable curve must not invent invalid samples or become
+  drawable on a round trip.
   Display buckets are not complete raw intervals or profile-assessment evidence.
 - **Scientific correctness.** The scope is correct and efficient software.
   Hardware qualification, physical isolation and IEC class are out of scope;

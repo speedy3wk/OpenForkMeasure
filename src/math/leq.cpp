@@ -82,7 +82,7 @@ void Leq::addSample(float value)
         interval.firstSample = m_samplePosition - m_sampleRate;
         interval.utcStartMs = end - 1000;
         interval.sampleCount = m_sampleRate;
-        interval.invalidSampleCount = energy.valid ? 0 : m_sampleRate;
+        interval.invalidSampleCount = energy.invalidSampleCount;
         interval.sumSquaredFullScale = energy.sumSquaredFullScale;
         interval.peakFullScale = energy.peakFullScale;
         m_timeline.push_back(interval);

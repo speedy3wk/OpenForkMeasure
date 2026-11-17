@@ -686,8 +686,14 @@ Interactive history queries are bounded to at most 720 energy-weighted buckets;
 the UI requests 360. They retain gap/quality flags and are bound to the verified
 recording digest. A/C interval Leq is distinct from rolling and raster metrics.
 Range edges may apportion energy within an archived interval and conservatively
-enclose its peak, as identified in the returned metadata. The PDF's existing
-whole-interval overview aggregation remains unchanged.
+enclose its peak, as identified in the returned metadata. Quality counters at
+partial edges retain the whole source interval's counts rather than estimating
+counts for the selected fraction. An interrupted or unavailable bucket is not
+drawn as a valid level and is not reported as entirely invalid samples merely
+because it contains a gap. Source-only observation counts invalid A-weighted
+samples; it is not raw recording evidence. A silent sampled peak is `-inf`,
+while a missing peak is unavailable. The PDF's existing whole-interval
+overview aggregation remains unchanged.
 
 ### Shared design components
 

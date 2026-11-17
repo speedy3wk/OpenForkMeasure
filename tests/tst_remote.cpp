@@ -1421,16 +1421,19 @@ void RemoteIdentityTest::remoteLiveLeqPreservesUnavailableAndSilentValues()
 void RemoteIdentityTest::remoteTimelinePreservesSamplesAndWeightings()
 {
     remote::MeasurementItem item;
-    item.setTimeline({QJsonObject{
+    const QJsonObject first{
         {"firstSample", "1440000"}, {"sampleCount", "48000"}, {"utcStartMs", qint64(1700000000000)},
         {"aAvailable", true}, {"aEnergy", 24000.0}, {"cAvailable", true}, {"cEnergy", 96000.0},
         {"valid", true}, {"gapBefore", false}
-    }});
+    };
+    auto later = first;
+    later["firstSample"] = QStringLiteral("1584000");
+    item.setTimeline({first, later}, 48000);
 
     const auto snapshot = item.timelineSnapshot();
     QVERIFY(snapshot);
     const auto &timeline = snapshot->intervals;
-    QCOMPARE(timeline.size(), std::size_t(1));
+    QCOMPARE(timeline.size(), std::size_t(2));
     QCOMPARE(timeline.front().firstSample, quint64(1440000));
     QCOMPARE(timeline.front().sampleCount, quint64(48000));
     QCOMPARE(timeline.front().utcStartMs, qint64(1700000000000));
@@ -1438,6 +1441,12 @@ void RemoteIdentityTest::remoteTimelinePreservesSamplesAndWeightings()
     QCOMPARE(timeline.front().a.sumSquaredFullScale, 24000.0);
     QVERIFY(timeline.front().c.available);
     QCOMPARE(timeline.front().c.sumSquaredFullScale, 96000.0);
+    QVERIFY(timeline.back().quality & soundlevel::EnergyInterval::GapBefore);
+
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Invalid remote measurement timeline:.*Out-of-order"));
+    item.setTimeline({later, first}, 48000);
+    QVERIFY(item.timelineSnapshot()->intervals.empty());
+    QCOMPARE(snapshot->intervals.size(), std::size_t(2));
 }
 
 void RemoteIdentityTest::remoteDelayUsesSourceSamplesAndRate()

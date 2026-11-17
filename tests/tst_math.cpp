@@ -250,7 +250,7 @@ void MathTest::displayTimelineRetainsSampleEnergyAndGaps()
     leq.beginBlock(start + 5000, QTimeZone::UTC);
     leq.addSample(0);
     leq.addSample(std::numeric_limits<float>::quiet_NaN());
-    QVERIFY(leq.sampleTimeline().back().invalidSampleCount != 0);
+    QCOMPARE(leq.sampleTimeline().back().invalidSampleCount, quint64(1));
     QCOMPARE(leq.sampleTimeline().back().firstSample, quint64(2));
     QCOMPARE(leq.sampleTimeline().back().utcStartMs, start + 5000);
     for (int i = 0; i < 4000; ++i)

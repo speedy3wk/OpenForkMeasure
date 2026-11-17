@@ -27,7 +27,7 @@ QJsonObject timelineIntervalToJson(const EnergyInterval &interval, unsigned int 
         {"sumSquaredFullScale", interval.sumSquaredFullScale},
         {"aAvailable", interval.a.available}, {"aEnergy", interval.a.sumSquaredFullScale},
         {"cAvailable", interval.c.available}, {"cEnergy", interval.c.sumSquaredFullScale},
-        {"valid", interval.invalidSampleCount == 0},
+        {"valid", interval.invalidSampleCount == 0 && (interval.a.available || interval.c.available)},
         {"gapBefore", (interval.quality & EnergyInterval::GapBefore) != 0},
         {"leqADb", level(interval.a)}, {"leqCDb", level(interval.c)}};
 }
@@ -52,6 +52,14 @@ bool timelineIntervalFromJson(const QJsonObject &object, EnergyInterval &interva
     };
     const auto aAvailable = object.value("aAvailable");
     const auto cAvailable = object.value("cAvailable");
+    const auto valid = object.value("valid");
+    const auto gapBefore = object.value("gapBefore");
+    const auto hasGap = object.value("hasGap");
+    const auto utcValue = object.value("utcStartMs");
+    const auto utc = utcValue.toInteger();
+    const auto optionalBool = [](const QJsonValue &value) {
+        return value.isUndefined() || value.isBool();
+    };
     result.a.available = aAvailable.toBool();
     result.c.available = cAvailable.toBool();
     const auto qualityValue = object.value("quality");
@@ -64,22 +72,46 @@ bool timelineIntervalFromJson(const QJsonObject &object, EnergyInterval &interva
         !energy("aEnergy", result.a.sumSquaredFullScale, result.a.available) ||
         !energy("cEnergy", result.c.sumSquaredFullScale, result.c.available) ||
         !energy("sumSquaredFullScale", result.sumSquaredFullScale, false) ||
-        (!aAvailable.isUndefined() && !aAvailable.isBool()) ||
-        (!cAvailable.isUndefined() && !cAvailable.isBool()) ||
+        !optionalBool(aAvailable) || !optionalBool(cAvailable) ||
+        !optionalBool(valid) || !optionalBool(gapBefore) || !optionalBool(hasGap) ||
+        (!utcValue.isUndefined() &&
+         (!utcValue.isDouble() || utcValue.toDouble() != double(utc))) ||
         (!qualityValue.isUndefined() &&
          (!qualityValue.isDouble() || qualityValue.toDouble() != double(quality))) ||
         quality < 0 || quint64(quality) > std::numeric_limits<quint32>::max()) {
-        error = QStringLiteral("Invalid sample positions, counts, quality, availability or energy in a timeline interval.");
+        error = QStringLiteral("Invalid sample positions, counts, timing, quality, availability or energy in a timeline interval.");
         return false;
     }
     result.quality = quint32(quality);
-    if (object.value("gapBefore").toBool() || object.value("hasGap").toBool())
+    if (gapBefore.toBool() || hasGap.toBool())
         result.quality |= EnergyInterval::GapBefore;
-    if (object.value("valid") == QJsonValue(false))
-        result.invalidSampleCount = result.sampleCount;
-    result.utcStartMs = object.value("utcStartMs").toInteger();
+    // A display bucket can be invalid because of a gap, without invalid samples.
+    if (valid == QJsonValue(false) && result.invalidSampleCount == 0) {
+        result.a.available = false;
+        result.c.available = false;
+    }
+    result.utcStartMs = utc;
     interval = result;
     error.clear();
+    return true;
+}
+
+bool appendTimelineIntervalFromJson(const QJsonObject &object, EnergyTimeline &timeline, QString &error)
+{
+    EnergyInterval interval;
+    if (!timelineIntervalFromJson(object, interval, error))
+        return false;
+    if (!timeline.intervals.empty()) {
+        const auto &previous = timeline.intervals.back();
+        const auto previousEnd = previous.firstSample + previous.sampleCount;
+        if (interval.firstSample < previousEnd) {
+            error = QStringLiteral("Out-of-order timeline intervals.");
+            return false;
+        }
+        if (interval.firstSample != previousEnd)
+            interval.quality |= EnergyInterval::GapBefore;
+    }
+    timeline.intervals.push_back(interval);
     return true;
 }
 

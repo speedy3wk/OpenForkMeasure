@@ -287,6 +287,64 @@ private slots:
         QVERIFY(!before->intervals.empty());
     }
 
+    void observedTimelineRetainsInvalidSampleCounts()
+    {
+        Measurement source(nullptr, false);
+        source.m_timerThread.quit();
+        source.m_timerThread.wait();
+        source.Abstract::Source::setActive(true);
+        source.setLevelResponse(Meter::Exponential);
+        source.setSampleRate(4);
+        source.m_levelMeters.setSampleRate(4);
+        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+            leq.beginBlock(1700000000000, QTimeZone::UTC);
+        for (int second = 0; second < 362; ++second) {
+            for (int sample = 0; sample < 4; ++sample) {
+                for (auto &[curve, leq] : source.m_levelMeters.m_leq) {
+                    const bool invalid = (second < 2 && sample == 0) ||
+                        (second == 2 && sample == 1 && curve == Weighting::C);
+                    const auto value = invalid ? std::numeric_limits<float>::quiet_NaN() : 0.1f;
+                    leq.addSample(value);
+                }
+            }
+        }
+
+        const auto native = source.sampleTimelineLocked();
+        QCOMPARE(native.size(), std::size_t(362));
+        QCOMPARE(native[0].invalidSampleCount, quint64(1));
+        QVERIFY(!native[0].a.available);
+        QVERIFY(!native[0].c.available);
+        QVERIFY(native[2].a.available);
+        QVERIFY(!native[2].c.available);
+
+        const auto observation = source.liveMeasurement();
+        QVERIFY(observation.value("available").toBool());
+        const auto rows = observation.value("timeline").toList();
+        QCOMPARE(rows.size(), 181);
+        const auto invalid = rows[0].toMap();
+        QCOMPARE(invalid.value("sampleCount").toString(), QStringLiteral("8"));
+        QCOMPARE(invalid.value("invalidSamples").toString(), QStringLiteral("2"));
+        QVERIFY(!invalid.value("valid").toBool());
+        const auto missingWeighting = rows[1].toMap();
+        QCOMPARE(missingWeighting.value("invalidSamples").toString(), QStringLiteral("0"));
+        QVERIFY(!missingWeighting.value("valid").toBool());
+        const auto valid = rows[2].toMap();
+        QCOMPARE(valid.value("invalidSamples").toString(), QStringLiteral("0"));
+        QVERIFY(valid.value("valid").toBool());
+
+        soundlevel::MeasurementTimelineSource preview;
+        QVERIFY(preview.update({{"sampleRate", 4}}, rows));
+        QQuickItem parent;
+        Chart::TimelinePlot plot(nullptr, &parent);
+        const auto points = plot.timelinePoints(&preview);
+        QVERIFY(!points[0].aAvailable);
+        QVERIFY(!points[0].cAvailable);
+        QVERIFY(!points[1].aAvailable);
+        QVERIFY(!points[1].cAvailable);
+        QVERIFY(points[2].aAvailable);
+        QVERIFY(points[2].cAvailable);
+    }
+
     void timelineCodecPreservesIntegerSamplesAndLinearEnergy()
     {
         soundlevel::EnergyInterval interval;
@@ -330,6 +388,101 @@ private slots:
         QCOMPARE(source.timelineSnapshot()->sampleRate, 96000u);
         QCOMPARE(frozen->sampleRate, 48000u);
         QCOMPARE(frozen->intervals.front().firstSample, interval.firstSample);
+        auto later = encoded;
+        later["firstSample"] = QString::number(interval.firstSample + 2 * interval.sampleCount);
+        QVERIFY(source.update({{"sampleRate", 48000}}, {encoded.toVariantMap(), later.toVariantMap()}));
+        const auto retained = source.timelineSnapshot();
+        QVERIFY(retained->intervals.back().quality & soundlevel::EnergyInterval::GapBefore);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(
+            "Cannot update the measurement timeline source:.*Out-of-order"));
+        QVERIFY(!source.update({{"sampleRate", 48000}}, {later.toVariantMap(), encoded.toVariantMap()}));
+        QVERIFY(!source.active());
+        QVERIFY(source.timelineSnapshot() == retained);
+    }
+
+    void timelineCodecRetainsInvalidCountsAndGapValidity()
+    {
+        soundlevel::EnergyInterval interval;
+        interval.firstSample = 48000;
+        interval.sampleCount = 48000;
+        interval.invalidSampleCount = 3;
+        interval.clippedSampleCount = 2;
+        interval.a.available = true;
+        interval.a.sumSquaredFullScale = 0.048;
+        interval.c.available = true;
+        interval.c.sumSquaredFullScale = 0.024;
+        const auto encoded = soundlevel::timelineIntervalToJson(interval, 48000);
+        soundlevel::EnergyInterval decoded;
+        QString error;
+        QVERIFY2(soundlevel::timelineIntervalFromJson(encoded, decoded, error), qPrintable(error));
+        QCOMPARE(decoded.invalidSampleCount, interval.invalidSampleCount);
+        QCOMPARE(decoded.clippedSampleCount, interval.clippedSampleCount);
+
+        auto gap = encoded;
+        gap["invalidSamples"] = QStringLiteral("0");
+        gap["hasGap"] = true;
+        QVERIFY2(soundlevel::timelineIntervalFromJson(gap, decoded, error), qPrintable(error));
+        QCOMPARE(decoded.invalidSampleCount, quint64(0));
+        QVERIFY(decoded.quality & soundlevel::EnergyInterval::GapBefore);
+        QVERIFY(!decoded.a.available);
+        QVERIFY(!decoded.c.available);
+        const auto reencoded = soundlevel::timelineIntervalToJson(decoded, 48000);
+        QVERIFY(!reencoded.value("valid").toBool());
+        QCOMPARE(reencoded.value("invalidSamples").toString(), QStringLiteral("0"));
+
+        QQuickItem parent;
+        Chart::TimelinePlot plot(nullptr, &parent);
+        soundlevel::MeasurementTimelineSource source;
+        QVERIFY(source.update({{"sampleRate", 48000}}, {encoded.toVariantMap()}));
+        const auto invalidPoints = plot.timelinePoints(&source);
+        QCOMPARE(invalidPoints.size(), 1);
+        QVERIFY(!invalidPoints.front().aAvailable);
+        QVERIFY(!invalidPoints.front().cAvailable);
+        QVERIFY(source.update({{"sampleRate", 48000}}, {gap.toVariantMap()}));
+        const auto points = plot.timelinePoints(&source);
+        QCOMPARE(points.size(), 1);
+        QVERIFY(!points.front().aAvailable);
+        QVERIFY(!points.front().cAvailable);
+
+        auto afterGap = interval;
+        afterGap.invalidSampleCount = 0;
+        afterGap.quality = soundlevel::EnergyInterval::GapBefore;
+        const auto clean = soundlevel::timelineIntervalToJson(afterGap, 48000);
+        QVERIFY(clean.value("valid").toBool());
+        QVERIFY(source.update({{"sampleRate", 48000}}, {clean.toVariantMap()}));
+        const auto cleanPoints = plot.timelinePoints(&source);
+        QVERIFY(cleanPoints.front().gapBefore);
+        QVERIFY(cleanPoints.front().aAvailable);
+        QVERIFY(cleanPoints.front().cAvailable);
+
+        for (const auto *key : {"valid", "gapBefore", "hasGap", "utcStartMs"}) {
+            auto malformed = encoded;
+            malformed[key] = QStringLiteral("invalid");
+            QVERIFY(!soundlevel::timelineIntervalFromJson(malformed, decoded, error));
+            QVERIFY(!error.isEmpty());
+        }
+    }
+
+    void measurementTimelineSourceDisplaysSilentPeak()
+    {
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<soundlevel::MeasurementTimelineSource>();
+        sources.appendItem(Shared::Source(source));
+        QVariantMap point{{"sampleRate", 48000}, {"sampledPeakCDb", QStringLiteral("-inf")}};
+        QVERIFY(source->update(point, {}, true));
+
+        Chart::MeterPlot meter;
+        meter.setSourceList(&sources);
+        meter.setType("Peak");
+        meter.setCurve("C");
+        QCOMPARE(meter.value(), QString("-inf"));
+
+        point["sampledPeakCDb"] = 91.25;
+        QVERIFY(source->update(point, {}, true));
+        QCOMPARE(source->peak(Weighting::C, Meter::Fast), -48.75f);
+        point["sampledPeakCDb"] = QStringLiteral("invalid");
+        QVERIFY(source->update(point, {}, true));
+        QCOMPARE(meter.value(), QString("unavailable"));
     }
 
     void archivedMetricsUseFrozenEvidenceNotViewport()

@@ -67,21 +67,13 @@ bool MeasurementTimelineSource::update(const QVariantMap &point, const QVariantL
     next->sampleRate = sampleRate;
     next->historical = historical;
 
-    quint64 previousEnd = 0;
     for (const auto &entry : intervals) {
-        EnergyInterval interval;
         QString error;
-        if (!timelineIntervalFromJson(QJsonObject::fromVariantMap(entry.toMap()), interval, error) ||
-            interval.firstSample < previousEnd) {
-            qWarning() << "Cannot update the measurement timeline source:"
-                       << (error.isEmpty() ? QStringLiteral("Out-of-order timeline intervals.") : error);
+        if (!appendTimelineIntervalFromJson(QJsonObject::fromVariantMap(entry.toMap()), *next, error)) {
+            qWarning() << "Cannot update the measurement timeline source:" << error;
             setActive(false);
             return false;
         }
-        if (!next->intervals.empty() && interval.firstSample != previousEnd)
-            interval.quality |= EnergyInterval::GapBefore;
-        previousEnd = interval.firstSample + interval.sampleCount;
-        next->intervals.push_back(interval);
     }
 
     const auto name = point.value(QStringLiteral("name")).toString();
@@ -161,7 +153,7 @@ float MeasurementTimelineSource::peak(Weighting::Curve curve, Meter::Time) const
                      curve == Weighting::C ? QStringLiteral("sampledPeakCDb") :
                                              QStringLiteral("sampledPeakZDb");
     double value = 0;
-    if (!readFinite(current->point.value(key), value))
+    if (!readLevel(current->point.value(key), value))
         return std::numeric_limits<float>::quiet_NaN();
     return float(value - math::Calibration::splOffsetDb);
 }

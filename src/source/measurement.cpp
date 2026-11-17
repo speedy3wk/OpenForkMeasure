@@ -396,7 +396,8 @@ std::deque<soundlevel::EnergyInterval> Measurement::sampleTimelineLocked() const
 
     auto result = it->second.sampleTimeline();
     for (auto &interval : result) {
-        interval.a.available = interval.invalidSampleCount == 0 && interval.sampleCount != 0;
+        interval.a.available = interval.invalidSampleCount == 0 && interval.sampleCount != 0 &&
+            std::isfinite(interval.sumSquaredFullScale);
         interval.a.sumSquaredFullScale = interval.sumSquaredFullScale;
     }
 
@@ -410,7 +411,8 @@ std::deque<soundlevel::EnergyInterval> Measurement::sampleTimelineLocked() const
             if (cInterval == cTimeline.cend() || cInterval->firstSample != interval.firstSample ||
                 cInterval->sampleCount != interval.sampleCount)
                 continue;
-            interval.c.available = cInterval->invalidSampleCount == 0 && cInterval->sampleCount != 0;
+            interval.c.available = cInterval->invalidSampleCount == 0 && cInterval->sampleCount != 0 &&
+                std::isfinite(cInterval->sumSquaredFullScale);
             interval.c.sumSquaredFullScale = cInterval->sumSquaredFullScale;
         }
     }
@@ -438,7 +440,7 @@ QVariantMap Measurement::liveMeasurement() const
     for (std::size_t begin = 0; begin < count;) {
         auto end = begin;
         double sumA = 0, sumC = 0;
-        quint64 sampleCount = 0;
+        quint64 invalidSamples = 0;
         bool valid = true;
         while (end < count && end - begin < stride) {
             const auto &interval = history[end];
@@ -449,7 +451,7 @@ QVariantMap Measurement::liveMeasurement() const
             valid &= interval.a.available && interval.c.available;
             sumA += interval.a.sumSquaredFullScale;
             sumC += interval.c.sumSquaredFullScale;
-            sampleCount += interval.sampleCount;
+            invalidSamples += interval.invalidSampleCount;
             ++end;
         }
         const auto &first = history[begin];
@@ -465,7 +467,7 @@ QVariantMap Measurement::liveMeasurement() const
         bucket.a.sumSquaredFullScale = sumA;
         bucket.c.available = valid;
         bucket.c.sumSquaredFullScale = sumC;
-        bucket.invalidSampleCount = valid ? 0 : sampleCount;
+        bucket.invalidSampleCount = invalidSamples;
         bucket.utcStartMs = first.utcStartMs;
         bucket.quality = gapBefore ? soundlevel::EnergyInterval::GapBefore : 0;
         timeline.append(soundlevel::timelineIntervalToJson(bucket, samplesPerSecond).toVariantMap());

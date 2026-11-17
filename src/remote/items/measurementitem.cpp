@@ -47,21 +47,13 @@ void MeasurementItem::setTimeline(const QJsonArray &intervals, unsigned int rate
 {
     auto next = std::make_shared<soundlevel::EnergyTimeline>();
     next->sampleRate = rate ? rate : sampleRate();
-    quint64 previousEnd = 0;
     for (const auto &entry : intervals) {
-        soundlevel::EnergyInterval interval;
         QString error;
-        if (!soundlevel::timelineIntervalFromJson(entry.toObject(), interval, error) ||
-            interval.firstSample < previousEnd) {
-            qWarning() << "Invalid remote measurement timeline:"
-                       << (error.isEmpty() ? QStringLiteral("Out-of-order timeline intervals.") : error);
+        if (!soundlevel::appendTimelineIntervalFromJson(entry.toObject(), *next, error)) {
+            qWarning() << "Invalid remote measurement timeline:" << error;
             next->intervals.clear();
             break;
         }
-        if (!next->intervals.empty() && interval.firstSample != previousEnd)
-            interval.quality |= soundlevel::EnergyInterval::GapBefore;
-        previousEnd = interval.firstSample + interval.sampleCount;
-        next->intervals.push_back(interval);
     }
     std::atomic_store_explicit(&m_timeline,
         std::shared_ptr<const soundlevel::EnergyTimeline>(std::move(next)), std::memory_order_release);

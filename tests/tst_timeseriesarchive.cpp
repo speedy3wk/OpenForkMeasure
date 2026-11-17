@@ -13,6 +13,7 @@
 #include <functional>
 #include <vector>
 
+#include "common/timelineintervaljson.h"
 #include "storage/timeseriesarchive.h"
 
 using namespace soundlevel;
@@ -312,6 +313,34 @@ private slots:
         QCOMPARE(range.first().toObject(), gap);
         QVERIFY(QFile::remove(chunkPath(directory.path())));
         QCOMPARE(archive.liveTimeline(), rows); // Status is independent of archive rereads.
+    }
+
+    void timelineGapPreservesInvalidSampleCount()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        auto first = profileInterval(48000, 0, 48000, 1735689600000);
+        auto second = profileInterval(48000, 96000, 48000, 1735689600000);
+        second.quality = EnergyInterval::GapBefore;
+        second.a = {};
+        second.c = {};
+        QVERIFY(archive.append({first, second}));
+
+        const auto rows = archive.liveTimeline();
+        QCOMPARE(rows.size(), 1);
+        const auto row = rows.first().toObject();
+        QVERIFY(row.value("hasGap").toBool());
+        QVERIFY(!row.value("valid").toBool());
+        QVERIFY(!row.value("aAvailable").toBool());
+        QCOMPARE(row.value("invalidSamples").toString(), QStringLiteral("0"));
+        EnergyInterval decoded;
+        QString error;
+        QVERIFY2(timelineIntervalFromJson(row, decoded, error), qPrintable(error));
+        QCOMPARE(decoded.invalidSampleCount, quint64(0));
+        QVERIFY(!decoded.a.available);
+        QVERIFY(!decoded.c.available);
+        QVERIFY(!timelineIntervalToJson(decoded, 48000).value("valid").toBool());
     }
 
     void reportTimelineUsesEnergyAndPreservesMissingData()
