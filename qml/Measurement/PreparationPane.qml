@@ -236,6 +236,13 @@ Page {
                     color: Design.Theme.secondary
                     wrapMode: Text.WordWrap
                 }
+                Design.Label {
+                    Layout.fillWidth: true
+                    visible: workspace.backend.remote
+                    text: qsTr("Edit or remove measurement points directly on the measurement host.")
+                    color: Design.Theme.secondary
+                    wrapMode: Text.WordWrap
+                }
                 Repeater {
                     model: workspace.selectedJob ? workspace.selectedJob.points : []
                     delegate: ColumnLayout {
@@ -265,13 +272,13 @@ Page {
                             Design.Button {
                                 objectName: "editMeasurementPoint-" + pointRow.modelData.id
                                 text: qsTr("Edit")
-                                enabled: workspace.jobEditable
+                                enabled: workspace.jobEditable && !workspace.backend.remote
                                 onClicked: pointDialog.openForEdit(pointRow.modelData)
                             }
                             Design.Button {
                                 objectName: "deleteMeasurementPoint-" + pointRow.modelData.id
                                 text: qsTr("Delete")
-                                enabled: workspace.jobEditable
+                                enabled: workspace.jobEditable && !workspace.backend.remote
                                 onClicked: pointDeletion.openFor(pointRow.modelData)
                             }
                         }
@@ -650,12 +657,6 @@ Page {
                         };
                     const sourceId = workspace.sourceUuidAt(source.currentIndex);
                     if (pointDialog.editing) {
-                        if (workspace.backend.remote) {
-                            workspace.runCommand("updatePoint",
-                                {jobId: workspace.selectedJobId, pointId: pointDialog.editingPointId,
-                                 name: pointName.text, sourceId: sourceId, chain: chain});
-                            return;
-                        }
                         if (workspace.backend.updatePoint(workspace.selectedJobId, pointDialog.editingPointId,
                                                           pointName.text, sourceId, chain)) {
                             pointDialog.close();
@@ -699,10 +700,6 @@ Page {
         onAccepted: {
             if (!point)
                 return;
-            if (workspace.backend.remote) {
-                workspace.runCommand("deletePoint", {jobId: workspace.selectedJobId, pointId: point.id});
-                return;
-            }
             if (!workspace.backend.deletePoint(workspace.selectedJobId, point.id))
                 workspace.contextWarning(workspace.measurementWorkspace.lastError);
         }

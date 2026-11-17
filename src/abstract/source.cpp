@@ -276,10 +276,13 @@ bool Source::active() const
 
 void Source::setActive(bool newActive)
 {
-    if (m_active == newActive)
-        return;
-    m_active = newActive;
-    emit activeChanged();
+    if (setActiveWithoutNotification(newActive))
+        emit activeChanged();
+}
+
+bool Source::setActiveWithoutNotification(bool newActive)
+{
+    return m_active.exchange(newActive) != newActive;
 }
 
 bool Source::cloneable() const

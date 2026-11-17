@@ -108,6 +108,7 @@ signals:
 protected:
     void setSplCorrections(float aDb, float cDb);
     bool setSampleRateWithoutNotification(unsigned int newSampleRate);
+    bool setActiveWithoutNotification(bool newActive);
 
 private:
     std::atomic<float> m_splCorrectionA{0}, m_splCorrectionC{0};

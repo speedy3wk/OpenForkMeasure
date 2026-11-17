@@ -386,33 +386,47 @@ Design.Pane {
                 Design.ComboBox {
                     id: sourceChoice
                     objectName: "liveObservationSource"
+                    property bool initialSelectionPending: true
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     model: SourceModel {
                         id: sourceModel
                         list: Sources
                         unrollGroups: true
+                        onCountChanged: Qt.callLater(sourceChoice.selectFirstMeasurement)
                     }
                     textRole: "title"
                     Accessible.name: qsTr("Source to observe")
                     // Show the first measurement source without asking for a
                     // click, so the live view is useful as soon as it opens.
-                    Component.onCompleted: selectFirstMeasurement()
+                    Component.onCompleted: Qt.callLater(sourceChoice.selectFirstMeasurement)
+                    function hasLiveMeasurement(index: int): bool {
+                        if (index < 0)
+                            return false;
+                        const candidate = sourceModel.getShared(index);
+                        const data = candidate ? candidate.data : null;
+                        const kind = data ? data.objectName : "";
+                        return kind === "Measurement" || kind === "RemoteMeasurement";
+                    }
                     function selectFirstMeasurement(): void {
-                        if (currentIndex >= 0)
+                        if (!initialSelectionPending)
                             return;
+                        if (hasLiveMeasurement(currentIndex)) {
+                            initialSelectionPending = false;
+                            dashboard.refreshObservation();
+                            return;
+                        }
                         for (let index = 0; index < sourceModel.count; ++index) {
-                            // Only a Measurement source has a live view; the model
-                            // exposes Abstract::Source, so match on the type name.
-                            const candidate = sourceModel.getShared(index);
-                            const data = candidate ? candidate.data : null;
-                            if (data && data.objectName === "Measurement") {
+                            if (hasLiveMeasurement(index)) {
                                 currentIndex = index;
+                                initialSelectionPending = false;
+                                dashboard.refreshObservation();
                                 return;
                             }
                         }
                     }
-                    onActivated: function(index) {
+                    onActivated: function(index: int): void {
+                        sourceChoice.initialSelectionPending = false;
                         dashboard.refreshObservation();
                     }
                 }

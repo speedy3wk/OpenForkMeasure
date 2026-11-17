@@ -2309,12 +2309,23 @@ private slots:
     void measurementStateNotificationsAllowLevelReads()
     {
         QFETCH(bool, error);
-        Measurement source;
+        Measurement source(nullptr, false);
+        source.m_timerThread.quit();
+        source.m_timerThread.wait();
         source.Abstract::Source::setActive(true);
+        source.setLevelResponse(Meter::Exponential);
+        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+            leq.beginBlock(1700000000000, QTimeZone::UTC);
+        for (int i = 0; i < 48000; ++i)
+            source.m_levelMeters.add(0.1f);
+        source.transform();
+        const auto retained = source.timelineSnapshot();
+        QVERIFY(!retained->intervals.empty());
         int notifications = 0;
         connect(&source, &Abstract::Source::activeChanged, &source, [&]() {
             source.sampleLeq(Weighting::A, "  1 min");
             source.liveLeq(Weighting::A, "  1 min");
+            QVERIFY(source.timelineSnapshot()->intervals.empty());
             ++notifications;
         }, Qt::DirectConnection);
         if (error)
@@ -2326,6 +2337,9 @@ private slots:
         QCOMPARE(source.property("error").toBool(), error);
         source.setActive(false);
         QCOMPARE(notifications, 1);
+        source.transform();
+        QVERIFY(source.timelineSnapshot()->intervals.empty());
+        QVERIFY(!retained->intervals.empty());
     }
 
     void initTestCase()
@@ -3289,6 +3303,93 @@ private slots:
         restarted.setSettings(&settings);
         QVERIFY(restarted.quickLayout(3));
         QCOMPARE(restarted.chartIds(), quickIds);
+    }
+
+    void fixedSourceTimelineReconfiguresAfterTypeChange()
+    {
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        Settings settings("fixed-timeline-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        Appearance appearance(&settings);
+        SourceList sources(nullptr, false);
+        auto source = std::make_shared<soundlevel::MeasurementTimelineSource>();
+        sources.appendItem(Shared::Source(source));
+        qmlservices::provide(&settings);
+        qmlservices::provide(&appearance);
+        qmlservices::provide(&sources);
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent barComponent(&engine, "OpenForkMeasure.Elements", "PropertiesBar");
+        QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
+        std::unique_ptr<QObject> bar(barComponent.create());
+        QVERIFY(bar);
+        QQmlComponent layoutComponent(&engine, "OpenForkMeasure.Charts", "ChartLayout");
+        QVERIFY2(layoutComponent.isReady(), qPrintable(layoutComponent.errorString()));
+        std::unique_ptr<QObject> layout(layoutComponent.createWithInitialProperties({
+            {"propertiesBar", QVariant::fromValue(bar.get())},
+            {"settings", QVariant::fromValue(&settings)},
+            {"sourceList", QVariant::fromValue(&sources)},
+            {"fixedSourceId", source->uuid().toString(QUuid::WithoutBraces)},
+            {"chartTypes", QStringList{"Timeline", "Numeric"}},
+            {"initialTypes", QStringList{"Numeric"}},
+            {"rangeStart", 120.0}, {"rangeEnd", 180.0},
+            {"correctionADb", 4.5}, {"correctionCDb", -2.0},
+            {"limitDb", 99.0}, {"unavailableReason", "No recorded input"}
+        }));
+        QVERIFY2(layout, qPrintable(layoutComponent.errorString()));
+        Chart::VariableChart *chart = nullptr;
+        QTRY_VERIFY((chart = layout->findChild<Chart::VariableChart *>()));
+        QTRY_COMPARE(chart->property("type").toString(), QString("Numeric"));
+        QTest::qWait(50);
+        chart->setTypeByString("Timeline");
+        auto *plot = qobject_cast<Chart::TimelinePlot *>(chart->plot());
+        QVERIFY(plot);
+        QTRY_COMPARE(plot->correctionADb(), 4.5);
+        QCOMPARE(plot->correctionCDb(), -2.0);
+        QCOMPARE(plot->limitDb(), 99.0);
+        QCOMPARE(plot->property("xmin").toFloat(), 120.0f);
+        QCOMPARE(plot->property("xmax").toFloat(), 180.0f);
+        QCOMPARE(plot->unavailableReason(), QString("No recorded input"));
+        QCOMPARE(plot->selected().size(), 1);
+        QVERIFY(warnings.isEmpty());
+    }
+
+    void timelinePropertiesRespectManagedViewport()
+    {
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQuickWindow window;
+        window.resize(650, 250);
+        Chart::TimelinePlot plot(nullptr, window.contentItem());
+        QQmlComponent component(&engine, "OpenForkMeasure.Plot", "TimelineProperties");
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> properties(component.createWithInitialProperties({
+            {"dataObject", QVariant::fromValue(&plot)}, {"fixedSource", true}
+        }));
+        QVERIFY2(properties, qPrintable(component.errorString()));
+        auto *item = qobject_cast<QQuickItem *>(properties.get());
+        QVERIFY(item);
+        item->setParentItem(window.contentItem());
+        item->setSize(window.size());
+        window.show();
+        const auto controls = properties->findChildren<QQuickItem *>();
+        int timeControls = 0;
+        for (auto *control : controls) {
+            if (!(control->property("checked").isValid() &&
+                  control->property("text").toString() == "Follow full timeline") &&
+                control->property("tooltiptext").toString() != "Timeline start" &&
+                control->property("tooltiptext").toString() != "Timeline end")
+                continue;
+            ++timeControls;
+            QVERIFY(!control->isVisible());
+            QVERIFY(properties->setProperty("fixedSource", false));
+            QTRY_VERIFY(control->isVisible());
+            QVERIFY(properties->setProperty("fixedSource", true));
+        }
+        QCOMPARE(timeControls, 3);
+        QVERIFY(warnings.isEmpty());
     }
 
     void analysisChartMoveDetachesPanelsFromOldSplits()

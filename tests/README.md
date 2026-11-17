@@ -51,7 +51,12 @@ and synthetic data.
 Measurement regressions cover frozen incomplete/complete half-hour values,
 the interpolated C-peak metric (not a Slow sampled peak), silent versus missing
 levels, viewport stability on source updates, and profile-scoped presets that
-do not retain per-window source IDs. Event tests click the actual timeline
+do not retain per-window source IDs. Numeric-to-Timeline switches retain the
+measurement viewport, corrections and limit; fixed-source properties hide
+dashboard-managed time controls without removing Analysis controls. Initial
+observation skips stored traces and preserves explicit deselection on source
+list changes. Remote point editing/removal is disabled in QML and explicitly
+denied by the workspace proxy. Event tests click the actual timeline
 markers inside the shared split layout.
 The common timeline codec is checked through a JSON text round trip with sample
 positions above JavaScript's exact integer range, bit-identical linear energy,
@@ -60,6 +65,8 @@ malformed-input rejection and retained immutable snapshots. A gap before a
 valid interval remains drawable, while an interrupted bucket does not.
 Native snapshots also cover a reset followed by different energy at identical
 sample positions and clearing the timeline when switching to rolling meters.
+Deactivation and input-error notifications expose an already-cleared timeline,
+allow synchronous level reads, and do not mutate retained snapshots.
 Timeline source, Remote and independent-window tests consume the same retained
 immutable snapshots as rendering; there is no separate copying Source API.
 Live input timing and sample-based levels survive analysis-average resets and

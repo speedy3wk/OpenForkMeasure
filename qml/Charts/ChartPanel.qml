@@ -83,6 +83,7 @@ Item {
                 if (type === "Numeric")
                     panel.viewSettings.setValue("selectedSources", "[]");
             }
+            Qt.callLater(panel.configureTimeline);
         }
         onVariableChartChanged: panel.configureTimeline()
     }

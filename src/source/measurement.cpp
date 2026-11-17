@@ -374,6 +374,30 @@ std::shared_ptr<const soundlevel::EnergyTimeline> Measurement::timelineSnapshot(
     return std::atomic_load_explicit(&m_timelineSnapshot, std::memory_order_acquire);
 }
 
+void Measurement::publishTimelineLocked()
+{
+    const auto rate = sampleRate();
+    const auto aTimeline = m_levelMeters.m_leq.find(Weighting::A);
+    static const std::deque<soundlevel::EnergyInterval> empty;
+    const auto &intervals = aTimeline == m_levelMeters.m_leq.end()
+        ? empty : aTimeline->second.sampleTimeline();
+    const auto previous = timelineSnapshot();
+    const bool changed = m_publishedTimelineGeneration != m_levelMeters.m_timelineGeneration ||
+        previous->sampleRate != rate ||
+        previous->intervals.empty() != intervals.empty() ||
+        (!intervals.empty() && !previous->intervals.empty() &&
+         (previous->intervals.back().firstSample != intervals.back().firstSample ||
+          previous->intervals.back().sampleCount != intervals.back().sampleCount));
+    if (changed) {
+        auto next = std::make_shared<soundlevel::EnergyTimeline>();
+        next->sampleRate = rate;
+        next->intervals = sampleTimelineLocked();
+        std::atomic_store_explicit(&m_timelineSnapshot,
+            std::shared_ptr<const soundlevel::EnergyTimeline>(std::move(next)), std::memory_order_release);
+        m_publishedTimelineGeneration = m_levelMeters.m_timelineGeneration;
+    }
+}
+
 std::deque<soundlevel::EnergyInterval> Measurement::sampleTimelineLocked() const
 {
     const auto it = m_levelMeters.m_leq.find(Weighting::A);
@@ -682,16 +706,18 @@ void Measurement::calculateDataLength()
 }
 void Measurement::setActive(bool newActive)
 {
-    if (newActive == active())
-        return;
     {
         std::lock_guard<std::mutex> guard(m_dataMutex);
+        if (newActive == active())
+            return;
         m_error = false;
+        setActiveWithoutNotification(newActive);
         m_levelMeters.reset();
+        publishTimelineLocked();
         m_loopBuffer.reset();
     }
 
-    Abstract::Source::setActive(newActive);
+    emit activeChanged();
     emit errorChanged(m_error);
     updateAudio();
     emit levelChanged();
@@ -699,12 +725,16 @@ void Measurement::setActive(bool newActive)
 }
 void Measurement::setError()
 {
+    bool wasActive;
     {
         std::lock_guard<std::mutex> guard(m_dataMutex);
         m_error = true;
+        wasActive = setActiveWithoutNotification(false);
         m_levelMeters.reset();
+        publishTimelineLocked();
     }
-    Abstract::Source::setActive(false);
+    if (wasActive)
+        emit activeChanged();
     updateAudio();
     emit errorChanged(m_error);
     emit levelChanged();
@@ -824,10 +854,12 @@ void Measurement::writeData(const char *data, qint64 len)
 }
 void Measurement::transform()
 {
-    if (!active() || m_error)
-        return;
-
     lock();
+    if (!active() || m_error) {
+        unlock();
+        return;
+    }
+
     updateFftPower();
     updateDelay();
 
@@ -867,27 +899,7 @@ void Measurement::transform()
                                     m_estimatedDelay - delayFinderSize :
                                     m_estimatedDelay;
     const auto estimated = estimatedDelta + static_cast<long>(m_workingDelay);
-    const auto aTimeline = m_levelMeters.m_leq.find(Weighting::A);
-    {
-        static const std::deque<soundlevel::EnergyInterval> empty;
-        const auto &intervals = aTimeline == m_levelMeters.m_leq.end()
-            ? empty : aTimeline->second.sampleTimeline();
-        const auto previous = timelineSnapshot();
-        const bool changed = m_publishedTimelineGeneration != m_levelMeters.m_timelineGeneration ||
-            previous->sampleRate != sampleRate ||
-            previous->intervals.empty() != intervals.empty() ||
-            (!intervals.empty() && !previous->intervals.empty() &&
-             (previous->intervals.back().firstSample != intervals.back().firstSample ||
-              previous->intervals.back().sampleCount != intervals.back().sampleCount));
-        if (changed) {
-            auto next = std::make_shared<soundlevel::EnergyTimeline>();
-            next->sampleRate = sampleRate;
-            next->intervals = sampleTimelineLocked();
-            std::atomic_store_explicit(&m_timelineSnapshot,
-                std::shared_ptr<const soundlevel::EnergyTimeline>(std::move(next)), std::memory_order_release);
-            m_publishedTimelineGeneration = m_levelMeters.m_timelineGeneration;
-        }
-    }
+    publishTimelineLocked();
     unlock();
     emit readyRead();
     if (freshSamples)

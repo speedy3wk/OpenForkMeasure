@@ -27,6 +27,7 @@ Item {
                 spacing: 8
                 Design.CheckBox {
                     text: qsTr("Follow full timeline")
+                    visible: !properties.fixedSource
                     checked: properties.dataObject.autoRange
                     onToggled: properties.dataObject.autoRange = checked
                 }
@@ -52,6 +53,7 @@ Item {
                 spacing: 8
                 FloatSpinBox {
                     width: 170
+                    visible: !properties.fixedSource
                     enabled: !properties.dataObject.autoRange
                     min: 0
                     max: properties.dataObject.xmax
@@ -64,6 +66,7 @@ Item {
                 }
                 FloatSpinBox {
                     width: 170
+                    visible: !properties.fixedSource
                     enabled: !properties.dataObject.autoRange
                     min: properties.dataObject.xmin
                     max: properties.dataObject.xHighLimit

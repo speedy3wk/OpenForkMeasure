@@ -74,7 +74,7 @@ bool WorkspaceProxy::updatePoint(const QString &jobId, const QString &pointId, c
                        {"sourceId", sourceId}, {"chain", chain}},
                       [this, jobId, pointId, name, sourceId, chain]() {
                           return m_workspace->updatePoint(jobId, pointId, name, sourceId, chain);
-                      });
+                      }, true);
 }
 
 bool WorkspaceProxy::deletePoint(const QString &jobId, const QString &pointId)
@@ -83,7 +83,7 @@ bool WorkspaceProxy::deletePoint(const QString &jobId, const QString &pointId)
                       {{"jobId", jobId}, {"pointId", pointId}},
                       [this, jobId, pointId]() {
                           return m_workspace->deletePoint(jobId, pointId);
-                      });
+                      }, true);
 }
 
 bool WorkspaceProxy::updateAudienceLocation(const QString &jobId, const QString &pointId,

@@ -177,6 +177,7 @@ private:
     bool configurationChangeAllowed();
     void applyFilterFrequency();
     std::deque<soundlevel::EnergyInterval> sampleTimelineLocked() const;
+    void publishTimelineLocked();
     std::shared_ptr<const soundlevel::EnergyTimeline> m_timelineSnapshot =
         std::make_shared<const soundlevel::EnergyTimeline>();
     quint64 m_publishedTimelineGeneration = 0;

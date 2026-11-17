@@ -35,7 +35,7 @@ qualifying a user's measurement chain is outside the project scope.
 
 | Capability | Existing owner and UI entry | Status / disposition | Regression coverage |
 | --- | --- | --- | --- |
-| Job creation, profile selection, points, equipment, draft archival | [Workspace](../src/workspace/workspace.cpp), [Preparation](../qml/Measurement/PreparationPane.qml) | Active; inline setup. Measurement points are named job points, not a second location database. | [Workspace tests](../tests/tst_soundlevelworkspace.cpp), [UI tests](../tests/tst_sessionui.cpp) |
+| Job creation, profile selection, points, equipment, draft archival | [Workspace](../src/workspace/workspace.cpp), [Preparation](../qml/Measurement/PreparationPane.qml) | Active; inline setup. Measurement points are named job points, not a second location database. Editing or removing existing points is host-local; remote point creation remains available. | [Workspace tests](../tests/tst_soundlevelworkspace.cpp), [UI tests](../tests/tst_sessionui.cpp) |
 | Individual preparation, rename, cancellation, frozen point/profile snapshots | [Session persistence](../src/workspace/workspace_sessions.cpp), [Sessions](../qml/Measurement/Sessions.qml) | Active; retain independent measurements under a job and immutable evidence. | Workspace / UI tests |
 | Built-in profiles and custom template save/edit/delete | [Assessment](../src/assessment/assessment.cpp), [catalog](../src/assessment/profiles/catalog.json), [Profile library](../qml/Measurement/ProfileLibrary.qml) | Active. Template edits do not rewrite existing preparations or their profile snapshots. | [Assessment tests](../tests/tst_assessment.cpp), Workspace / UI tests |
 | Custom metric editing and availability | Assessment, [Profile form](../qml/Measurement/ProfileForm.qml) | The editor uses the shared metric catalog for available recording metrics and comparison operators. Unavailable saved metrics remain visible and are not represented as available measurements. | Assessment / UI tests |
@@ -574,10 +574,14 @@ memory only, with no recording request, archive or additional input. It is not
 substituted for archived evidence or a validated recording peak detector.
 The Live view shows the selected measurement source directly, without a start
 or stop button. The source selector preselects the first Measurement source, so
-the view is useful as soon as it opens; choosing another source switches the
+stored or calculated traces at the start of the list do not block observation.
+An explicit source choice is not overridden when the source list changes.
+The view is useful as soon as it opens; choosing another source switches the
 view immediately. The status line shows whether the source is delivering current
 input. Leaving the Live view stops the display and leaves the underlying
 Analysis source and all recordings running.
+Deactivation or an input error clears the source's published live timeline
+before state-change notifications; retained snapshots remain immutable.
 
 **Live display profile** selects temporary display references from the profile
 library, independently in each view. The measurement's profile remains the
@@ -594,6 +598,10 @@ and durations remain frozen and independent of the visible timeline range.
 Navigation moves the viewport over one verified archive overview without
 clearing/reloading it on every slider movement. Analysis Timeline properties
 control the visible A/C curves, automatic ranges and manual axes.
+In Measurements, the dashboard controls the time viewport, so chart properties
+hide the competing follow/start/end controls; weighting and level-range
+properties remain available. Switching a tile back from Numeric to Timeline
+immediately restores its measurement viewport, corrections and limit.
 History does not offer source observation or
 display-profile overrides. With no verified recording selected, it explains how
 to reach History rather than showing another Live dashboard. Local recording

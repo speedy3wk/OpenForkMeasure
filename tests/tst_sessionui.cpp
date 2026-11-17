@@ -1127,8 +1127,16 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void observingAndHistoryAreDistinct_data()
+    {
+        QTest::addColumn<bool>("storedFirst");
+        QTest::newRow("measurement-first") << false;
+        QTest::newRow("stored-first") << true;
+    }
+
     void observingAndHistoryAreDistinct()
     {
+        QFETCH(bool, storedFirst);
         QTemporaryDir directory;
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
         soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
@@ -1137,6 +1145,10 @@ private slots:
             {"metric", "leqADb"}, {"comparison", "less-or-equal"}, {"limitDb", 75.0}}}, "Display test"));
         const auto saved = workspace.profiles().last().toMap();
         ObservationSources sources;
+        if (storedFirst) {
+            sources.list.appendItem(Shared::Source(std::make_shared<Stored>()));
+            QVERIFY(sources.list.move(1, 0));
+        }
         provideTestQmlServices();
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
@@ -1158,6 +1170,7 @@ private slots:
         QVERIFY(!findVisual(window->contentItem(), "toggleLiveObservation", true));
         auto *sourceSelector = findVisual(window->contentItem(), "liveObservationSource", true);
         QVERIFY(sourceSelector);
+        QTRY_COMPARE(sourceSelector->property("currentIndex").toInt(), storedFirst ? 1 : 0);
         QTRY_VERIFY(dashboard->property("observing").toBool());
         QTRY_VERIFY(dashboard->property("current").toBool());
         QVERIFY(dashboard->setProperty("displayProfileId", saved.value("id")));
@@ -1169,8 +1182,10 @@ private slots:
         QVERIFY(workspace.sessions().isEmpty());
         // Clearing the selection stops the live view without a button.
         QVERIFY(sourceSelector->setProperty("currentIndex", -1));
+        QVERIFY(QMetaObject::invokeMethod(sourceSelector, "activated", Q_ARG(int, -1)));
         QTRY_VERIFY(!dashboard->property("observing").toBool());
         sources.refresh();
+        sources.list.appendItem(Shared::Source(std::make_shared<Stored>()));
         QTest::qWait(1100);
         QVERIFY(dashboard->property("observation").toMap().isEmpty());
         QVERIFY(window->setProperty("page", "history"));

@@ -1672,6 +1672,39 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     QVERIFY(preparation);
     QVERIFY(preparation->property("measurementWorkspace").value<QObject *>());
 
+    {
+        QQmlComponent setupComponent(&engine, "OpenForkMeasure.Measurement", "PreparationPane");
+        QVERIFY2(setupComponent.isReady(), qPrintable(setupComponent.errorString()));
+        std::unique_ptr<QObject> setup(setupComponent.createWithInitialProperties({
+            {"backend", preparation->property("measurementWorkspace")},
+            {"selectedJobId", jobId}
+        }));
+        QVERIFY2(setup, qPrintable(setupComponent.errorString()));
+        auto *setupItem = qobject_cast<QQuickItem *>(setup.get());
+        QVERIFY(setupItem);
+        setupItem->setParentItem(quickWindow->contentItem());
+        QTRY_VERIFY(setup->property("jobEditable").toBool());
+        const auto jobPointId = workspace.jobs().first().toMap().value("points").toList()
+                                    .first().toMap().value("id").toString();
+        QObject *edit = nullptr;
+        QObject *remove = nullptr;
+        QTRY_VERIFY((edit = findVisual(setupItem, "editMeasurementPoint-" + jobPointId)) &&
+                    (remove = findVisual(setupItem, "deleteMeasurementPoint-" + jobPointId)));
+        QVERIFY(!edit->property("enabled").toBool());
+        QVERIFY(!remove->property("enabled").toBool());
+        auto *backend = qobject_cast<soundlevel::WorkspaceProxy *>(
+            preparation->property("measurementWorkspace").value<QObject *>());
+        QVERIFY(backend);
+        QSignalSpy denied(backend, &soundlevel::WorkspaceProxy::commandFinished);
+        QVERIFY(!backend->updatePoint(jobId, jobPointId, "Remote edit", {}, {}));
+        QVERIFY(!backend->deletePoint(jobId, jobPointId));
+        QTRY_COMPARE(denied.size(), 2);
+        for (const auto &reply : denied) {
+            QCOMPARE(reply.at(2).toString(), QString("denied"));
+            QVERIFY(reply.at(3).toString().contains("measurement host"));
+        }
+    }
+
     // Issue a command the server rejects, then confirm the error is visible.
     QVERIFY(QMetaObject::invokeMethod(preparation, "runCommand",
         Q_ARG(QString, QString("renameJob")),
