@@ -1,7 +1,8 @@
 # Tests
 
 The suite covers DSP, measurement, recording, remote and UI behavior with
-synthetic data. `ctest` runs 24 suites; build `OpenForkMeasureTests` first.
+synthetic data. `ctest` runs 24 suites; on Unix with Bash and Python 3 it also
+tests the QML report. Build `OpenForkMeasureTests` first.
 
 Covered behavior:
 
@@ -28,6 +29,8 @@ Covered behavior:
 
 QML is additionally checked by the `all_qmllint` target, which must report no
 findings (see [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
+The report regression checks that stale AOT artifacts are excluded and that
+missing statistics or a failed AOT target are reported as errors.
 
 These checks are regression baselines, not a statement of DIN or IEC certification.
 
@@ -52,7 +55,9 @@ do not retain per-window source IDs. Event tests click the actual timeline
 markers inside the shared split layout.
 The common timeline codec is checked through a JSON text round trip with sample
 positions above JavaScript's exact integer range, bit-identical linear energy,
-silent C energy, malformed-input rejection and retained immutable snapshots.
+silent C energy, exact invalid counts, gaps, unavailable weightings,
+malformed-input rejection and retained immutable snapshots. A gap before a
+valid interval remains drawable, while an interrupted bucket does not.
 Native snapshots also cover a reset followed by different energy at identical
 sample positions and clearing the timeline when switching to rolling meters.
 Timeline source, Remote and independent-window tests consume the same retained

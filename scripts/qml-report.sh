@@ -3,8 +3,8 @@
 #
 # Runs the CI gate (`all_qmllint`) and the QML script compiler diagnostics
 # (`qmllint --compiler info`) for every QML module, then sorts the findings
-# into review, dynamic-fallback and known-limitation buckets. Also reports
-# how much of the QML script actually compiled to C++.
+# into review, dynamic-fallback and known-limitation buckets. Qt's all_aotstats
+# target reports how much of the current QML script compiled to C++.
 #
 # The report is written to a file (default: build/qml-report.md) so it never
 # pollutes the tree. The script exits unsuccessfully if the CI gate fails or
@@ -157,62 +157,46 @@ n_compiler_errors="$(wc -l <"$compiler_errors" | tr -d ' ')"
 
 aot_summary=""
 aot_worst=""
+aot_stats="$tmp/aot-stats.tsv"
 aot_error_log="$tmp/aot-errors.log"
 : >"$aot_error_log"
 aot_error=0
-if command -v python3 >/dev/null 2>&1; then
-    if ! aot_summary="$(
-        find "$build" -name '*_qml.cpp.aotstats' -print0 |
-            python3 -c '
-import json, sys
-from collections import Counter
-res = Counter()
-for path in sys.stdin.buffer.read().split(b"\0"):
-    if not path:
-        continue
-    with open(path, encoding="utf-8") as stream:
-        doc = json.load(stream)
-    for module in doc.get("modules", []):
-        for mf in module.get("moduleFiles", []):
-            for entry in mf.get("entries", []):
-                res[entry.get("codegenResult")] += 1
-total = sum(res.values())
-ok = res.get(0, 0)
-if total:
-    print(f"{ok}\t{total}\t{ok / total * 100:.1f}")
-' 2>>"$aot_error_log"
-    )"; then
-        aot_error=1
-    fi
-    if ! aot_worst="$(
-        find "$build" -name '*_qml.cpp.aotstats' -print0 |
-            python3 -c '
-import json, os, sys
-rows = []
-for path in sys.stdin.buffer.read().split(b"\0"):
-    if not path:
-        continue
-    with open(path, encoding="utf-8") as stream:
-        doc = json.load(stream)
-    ok = total = 0
-    for module in doc.get("modules", []):
-        for mf in module.get("moduleFiles", []):
-            for entry in mf.get("entries", []):
-                total += 1
-                if entry.get("codegenResult") == 0:
-                    ok += 1
-    if total:
-        name = os.path.basename(path.decode()).replace("_qml.cpp.aotstats", "")
-        rows.append((ok / total, ok, total, name))
-for ratio, ok, total, name in sorted(rows)[:10]:
-    print(f"{name}\t{ok}\t{total}\t{ratio * 100:.0f}")
-' 2>>"$aot_error_log"
-    )"; then
-        aot_error=1
-    fi
-else
+if ! command -v python3 >/dev/null 2>&1; then
     aot_error=1
     echo "python3 not found; AOT statistics unavailable." >"$aot_error_log"
+elif ! cmake --build "$build" --target all_aotstats >"$aot_error_log" 2>&1; then
+    aot_error=1
+elif ! python3 -c '
+import json
+import os
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    modules = json.load(stream)["modules"]
+if not isinstance(modules, list) or not modules:
+    raise ValueError("The Qt AOT aggregate contains no modules")
+rows = []
+compiled = total = 0
+for module in modules:
+    for file in module["moduleFiles"]:
+        entries = file["entries"]
+        count = len(entries)
+        ok = sum(entry["codegenResult"] == 0 for entry in entries)
+        compiled += ok
+        total += count
+        if count:
+            name = os.path.relpath(file["filePath"], sys.argv[2])
+            rows.append((ok / count, name, ok, count))
+if not total:
+    raise ValueError("The Qt AOT aggregate contains no bindings or functions")
+print(f"{compiled}\t{total}\t{compiled / total * 100:.1f}")
+for ratio, name, ok, total in sorted(rows)[:10]:
+    print(f"{name}\t{ok}\t{total}\t{ratio * 100:.0f}")
+' "$build/.rcc/qmlcache/all_aotstats.aotstats" "$repo" >"$aot_stats" 2>"$aot_error_log"; then
+    aot_error=1
+else
+    aot_summary="$(head -n 1 "$aot_stats")"
+    aot_worst="$(tail -n +2 "$aot_stats")"
 fi
 
 # ---------------------------------------------------------------------------
@@ -255,6 +239,7 @@ fi
         echo
         echo "$aot_ok of $aot_total bindings and functions compiled to C++ (**$aot_pct%**)."
         echo "The rest run as bytecode or JIT-compiled code."
+        echo "Only the active modules in Qt's \`all_aotstats\` aggregate are counted."
         echo
         if [ -n "$aot_worst" ]; then
             echo "Lowest coverage:"

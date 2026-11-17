@@ -68,6 +68,10 @@ so the first Windows runs may report conversion warnings to fix. Failing
 tests, `qmllint` findings and build errors still fail the job.
 OpenSSL builds are cached per platform, keyed on `cmake/BuildOpenSSL.cmake`.
 
+On Unix, `scripts/qml-report.sh` runs the QML lint gate, classifies compiler
+findings and reads Qt's active `all_aotstats` aggregate. It requires `python3`;
+compiler coverage is not a runtime-performance measurement.
+
 Packaging runs for a `v*` tag (which must match the CMake project version) or
 for a manual run with *package* enabled: macOS zip, Windows zip
 (`windeployqt`, app-local MSVC runtime, OpenSSL), Linux x86_64 AppImage
@@ -711,7 +715,7 @@ format and selected channel. Queue configuration is validated before use.
 The existing `InputDevice` callback copies the unchanged multichannel bytes
 before invoking the original analysis path. The source's gain, reference offset,
 polarity, filters and frequency calibration are not applied to these raw copies.
-The source snapshot records their settings; the future calibrated consumer must
+The source snapshot records their settings; a calibrated consumer must
 explicitly define which transformations apply and must not apply them twice.
 Stopping the capture leaves analysis/input running. Existing FFT reset behavior
 remains separate: skipping analysis during an average reset does not skip the

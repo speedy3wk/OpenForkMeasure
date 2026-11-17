@@ -31,7 +31,7 @@ Item {
 
         // The area is larger than the grip, so map through it rather than
         // treating mouse.x/y as grip coordinates.
-        function scenePoint(mouse): point {
+        function scenePoint(mouse: MouseEvent): point {
             return mouseArea.mapToItem(null, mouse.x, mouse.y);
         }
 

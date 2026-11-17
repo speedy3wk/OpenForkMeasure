@@ -402,6 +402,16 @@ add_test(NAME measurementworker COMMAND tst_measurementworker)
 add_test(NAME workerclient COMMAND tst_workerclient)
 add_test(NAME preparationreport COMMAND tst_preparationreport)
 add_test(NAME workerinput COMMAND tst_workerinput)
+if(UNIX)
+    find_program(OPENFORKMEASURE_REPORT_BASH bash)
+    find_program(OPENFORKMEASURE_REPORT_PYTHON python3)
+    if(OPENFORKMEASURE_REPORT_BASH AND OPENFORKMEASURE_REPORT_PYTHON)
+        add_test(NAME qmlreport COMMAND "${OPENFORKMEASURE_REPORT_PYTHON}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tst_qmlreport.py")
+        set_tests_properties(qmlreport PROPERTIES
+            ENVIRONMENT "QML_REPORT_BASH=${OPENFORKMEASURE_REPORT_BASH}")
+    endif()
+endif()
 set_tests_properties(sessionui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
