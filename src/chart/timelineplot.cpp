@@ -22,8 +22,50 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
+#include <iterator>
+#include <vector>
 
 namespace Chart {
+
+namespace {
+
+// Axis::autoLabels spreads ticks over the configured limits, which stay wide so
+// the timeline can be panned; the labels must follow the visible range instead.
+std::vector<float> visibleLabels(float min, float max, std::initializer_list<double> steps)
+{
+    std::vector<float> labels;
+    const double span = double(max) - double(min);
+    if (!std::isfinite(span) || span <= 0)
+        return labels;
+    double step = *std::prev(steps.end());
+    for (const auto candidate : steps) {
+        if (span / candidate <= 6) {
+            step = candidate;
+            break;
+        }
+    }
+    while (span / step > 6)
+        step *= 2;
+    for (double value = std::ceil(double(min) / step) * step; value <= double(max) + step * 1e-6;
+         value += step)
+        labels.push_back(float(value));
+    return labels;
+}
+
+void updateTimeLabels(Axis &axis)
+{
+    axis.setLabels(visibleLabels(axis.min(), axis.max(),
+                                 {1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600,
+                                  7200, 10800, 21600, 43200, 86400}));
+}
+
+void updateLevelLabels(Axis &axis)
+{
+    axis.setLabels(visibleLabels(axis.min(), axis.max(), {1, 2, 5, 10, 20, 50}));
+}
+
+} // namespace
 
 TimelinePlot::TimelinePlot(Settings *settings, QQuickItem *parent) : XYPlot(settings, parent)
 {
@@ -37,12 +79,12 @@ TimelinePlot::TimelinePlot(Settings *settings, QQuickItem *parent) : XYPlot(sett
     m_y.setMax(100.f);
     m_y.setReset(40.f, 100.f);
     m_y.setUnit(QStringLiteral("dB"));
-    connect(&m_x, &Axis::minChanged, this, [this] { m_x.autoLabels(6); });
-    connect(&m_x, &Axis::maxChanged, this, [this] { m_x.autoLabels(6); });
-    connect(&m_y, &Axis::minChanged, this, [this] { m_y.autoLabels(6); });
-    connect(&m_y, &Axis::maxChanged, this, [this] { m_y.autoLabels(6); });
-    m_x.autoLabels(6);
-    m_y.autoLabels(6);
+    connect(&m_x, &Axis::minChanged, this, [this] { updateTimeLabels(m_x); });
+    connect(&m_x, &Axis::maxChanged, this, [this] { updateTimeLabels(m_x); });
+    connect(&m_y, &Axis::minChanged, this, [this] { updateLevelLabels(m_y); });
+    connect(&m_y, &Axis::maxChanged, this, [this] { updateLevelLabels(m_y); });
+    updateTimeLabels(m_x);
+    updateLevelLabels(m_y);
     connect(this, &Plot::selectedChanged, this, &TimelinePlot::updateAxes);
 }
 

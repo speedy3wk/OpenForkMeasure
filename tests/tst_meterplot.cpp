@@ -525,6 +525,10 @@ private slots:
         QCOMPARE(plot.property("xmax").toFloat(), 31.f);
         QCOMPARE(plot.property("ymin").toFloat(), 60.f);
         QCOMPARE(plot.property("ymax").toFloat(), 90.f);
+        // Labels follow the visible range, not the wide pan limits.
+        plot.setViewport(600, 1800);
+        QCOMPARE(plot.xAxis()->labels(), (std::vector<float>{600, 900, 1200, 1500, 1800}));
+        QCOMPARE(plot.yAxis()->labels(), (std::vector<float>{60, 65, 70, 75, 80, 85, 90}));
         plot.setShowC(false);
         QVERIFY(!plot.timelinePoints(source.get()).front().cAvailable);
     }

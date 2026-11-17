@@ -608,11 +608,33 @@ private slots:
         }
     }
 
+    void profileAcceptsMillisecondTruncatedHostUtc()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        const qint64 epoch = 1735689600000;
+        QVector<EnergyInterval> values;
+        for (quint64 index = 0; index < 64; ++index) {
+            // Captured CoreAudio intervals: 85.333 ms each, UTC truncated more than once.
+            auto value = profileInterval(48000, index * 4096, 4096, epoch);
+            value.utcStartMs -= index % 3 == 1 ? 1 : 0;
+            value.quality = EnergyInterval::UtcFromHostClock;
+            values.append(value);
+        }
+        QVERIFY(archive.append(values));
+        QJsonObject result;
+        QString error;
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
+        for (const auto key : {"rolling15mA", "clock30mA", "clock30mC"})
+            QVERIFY2(result.value(key).toObject().value("valid").toBool(), key);
+    }
+
     void profileRejectsBadEvidence_data()
     {
         QTest::addColumn<QString>("scenario");
         for (const auto name : {"missing-a", "missing-c", "invalid", "clipped", "gap", "uncertain",
-                                "discontinuity", "no-utc", "utc-jump", "monotonic-jump"})
+                                "discontinuity", "no-utc", "utc-jump", "utc-step", "monotonic-jump"})
             QTest::newRow(name) << QString(name);
     }
 
@@ -656,6 +678,8 @@ private slots:
             value.utcStartMs = 0;
         if (scenario == "utc-jump")
             value.utcStartMs += 2000;
+        if (scenario == "utc-step")
+            value.utcStartMs += 6;
         if (scenario == "monotonic-jump")
             value.monotonicStartNs += 1000000000;
         QVERIFY2(archive.append({value}), qPrintable(archive.lastError()));

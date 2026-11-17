@@ -811,6 +811,11 @@ struct TimelineBucket
 
 } // namespace
 
+// utcStartMs is truncated to milliseconds by the host clock mapping, packet shifts
+// and interval splits, so adjacent intervals can disagree by more than 1 ms without
+// any clock step. Same step tolerance as the CoreAudio and Android UTC clocks.
+constexpr long double ClockStepToleranceMs = 5.0L;
+
 bool intervalHasUncertainClock(const EnergyInterval &interval, const EnergyInterval *previous, quint32 sampleRate)
 {
     if (!sampleRate || interval.utcStartMs <= 0 || (interval.quality & InvalidProfileQuality))
@@ -821,13 +826,13 @@ bool intervalHasUncertainClock(const EnergyInterval &interval, const EnergyInter
     if (previous->sampleCount > std::numeric_limits<quint64>::max() - previous->firstSample ||
         interval.firstSample != previous->firstSample + previous->sampleCount ||
         std::abs(interval.utcStartMs - static_cast<long double>(previous->utcStartMs) -
-                 previousDurationMs) > 1.0L)
+                 previousDurationMs) > ClockStepToleranceMs)
         return true;
     // UTC has millisecond precision; native host timestamps follow the hardware clock.
     return previous->monotonicStartNs && interval.monotonicStartNs &&
         (interval.monotonicStartNs <= previous->monotonicStartNs ||
          std::abs((static_cast<long double>(interval.monotonicStartNs) - previous->monotonicStartNs) / 1000000 -
-                  (static_cast<long double>(interval.utcStartMs) - previous->utcStartMs)) > 1.0L);
+                  (static_cast<long double>(interval.utcStartMs) - previous->utcStartMs)) > ClockStepToleranceMs);
 }
 
 struct TimeSeriesArchive::TimelineState

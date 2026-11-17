@@ -65,6 +65,7 @@ public:
     void setISOLabels() noexcept;
     void autoLabels(unsigned int ticks);
     void setLabels(std::vector<float> labels) noexcept;
+    const std::vector<float> &labels() const noexcept { return m_labels; }
     void setTimeLabels(bool enabled) { m_timeLabels = enabled; }
 
     void setType(AxisType t) noexcept;
