@@ -99,10 +99,14 @@ bool RecordingSession::persist(const QString &state, const QString &error)
     }
     manifest["points"] = points;
     if (!writeManifest(m_directory, manifest, m_error)) {
+        m_pendingState = state;
+        m_pendingError = error;
         m_manifest["state"] = "persistence-error";
         m_manifest["error"] = m_error;
         return fail(m_error);
     }
+    m_pendingState.clear();
+    m_pendingError.clear();
     m_manifest = manifest;
     return true;
 }
@@ -402,6 +406,14 @@ void RecordingSession::drain()
 
 bool RecordingSession::stop()
 {
+    if (!m_active && hasUncommittedState() && !m_pendingState.isEmpty()) {
+        const auto state = m_pendingState == "starting" ? QStringLiteral("failed") : m_pendingState;
+        const auto error = m_pendingState == "starting" ? m_error : m_pendingError;
+        if (!persist(state, error))
+            return false;
+        m_error = error;
+        return true;
+    }
     if (!m_active)
         return fail(tr("This session is not recording."));
     m_timer.stop();
@@ -539,6 +551,10 @@ QJsonObject RecordingSession::pointStatus() const
 }
 
 bool RecordingSession::active() const { return m_active; }
+bool RecordingSession::hasUncommittedState() const
+{
+    return m_manifest.value("state") == QJsonValue("persistence-error");
+}
 bool RecordingSession::guidedCheck() const
 {
     const auto request = m_manifest.value("request").toObject();

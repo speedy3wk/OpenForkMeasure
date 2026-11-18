@@ -620,12 +620,19 @@ Recording retains its frozen configuration when the desktop source is subsequent
 edited or disabled. Closing its dialog/window or disconnecting UI control does
 not stop it. A known or unconfirmed active recording prevents ordinary app exit:
 return to stop it explicitly, or keep the application minimized.
+After a confirmed exit, the worker first checks for active or uncommitted
+recordings and acknowledges a request to stop when unused. It remains alive
+until all input and control connections have closed; another client or any
+subsequently active capture keeps it running. A failed confirmation leaves the
+application open with an error. No process is forcibly terminated.
 
 **Stop recording** detaches via the registry barrier, drains pending samples and
 closes the existing archives. Missing data, native loss, rate changes and storage
 failures stay explicit; another independent session is not stopped. Stopped
 sessions release their raw queues and archive locks. A storage-state commit failure
 is reported as `persistence-error`, never a successful stop acknowledgement.
+Once storage is available, Stop retries the retained terminal state without
+restarting capture or discarding recorded samples.
 The input health check compares progress over five-second polling windows, not
 a precise last-packet timeout. Packet/queue gaps remain visible in archive quality.
 

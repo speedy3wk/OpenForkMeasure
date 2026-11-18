@@ -522,6 +522,87 @@ private slots:
         QVERIFY(client.lastUpdateUtc().isEmpty());
     }
 
+    void applicationExitWithoutWorkerDoesNotLaunchOne()
+    {
+        QTemporaryDir directory;
+        WorkerClient client(directory.path(), "must-not-be-launched", {});
+        QSignalSpy finished(&client, &WorkerClient::exitPreparationFinished);
+        QSignalSpy launches(&client, &WorkerClient::workerLaunched);
+        client.prepareForAppExit();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(finished.first().at(0).toBool());
+        QCOMPARE(launches.size(), 0);
+        QCOMPARE(client.connectionState(), QString("disconnected"));
+    }
+
+    void applicationExitRefreshesRecordingStatus()
+    {
+        QTemporaryDir directory;
+        QLocalServer server;
+        QFile key(WorkerServer::keyPath(directory.path()));
+        QVERIFY(key.open(QIODevice::WriteOnly));
+        QCOMPARE(key.write(QByteArray(64, 'a')), 64);
+        key.close();
+        QVERIFY(server.listen(WorkerServer::endpointName(directory.path())));
+        const auto instance = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        bool active = false;
+        int shutdownRequests = 0;
+        installResponder(server, [&](QLocalSocket *socket, const QJsonObject &request) {
+            const auto method = request.value("method").toString();
+            if (method == "authenticate")
+                respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
+            else if (method == "status")
+                respond(socket, request, {{"instanceId", instance}, {"state", active ? "recording" : "idle"},
+                    {"captureAvailable", false}, {"activeSessions", active ? 1 : 0},
+                    {"activeDevices", active ? 1 : 0}});
+            else if (method == "shutdown-when-unused")
+                ++shutdownRequests;
+        });
+        WorkerClient client(directory.path(), {}, {});
+        client.connectToWorker(false);
+        QTRY_COMPARE(client.connectionState(), QString("ready"));
+        active = true;
+        QSignalSpy finished(&client, &WorkerClient::exitPreparationFinished);
+        client.prepareForAppExit();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(!finished.first().at(0).toBool());
+        QVERIFY(!finished.first().at(1).toString().isEmpty());
+        QVERIFY(client.recordingMayBeActive());
+        QCOMPARE(shutdownRequests, 0);
+        QCOMPARE(client.connectionState(), QString("ready"));
+    }
+
+    void applicationExitRequiresWorkerConfirmation()
+    {
+        QTemporaryDir directory;
+        QLocalServer server;
+        QFile key(WorkerServer::keyPath(directory.path()));
+        QVERIFY(key.open(QIODevice::WriteOnly));
+        QCOMPARE(key.write(QByteArray(64, 'a')), 64);
+        key.close();
+        QVERIFY(server.listen(WorkerServer::endpointName(directory.path())));
+        const auto instance = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        installResponder(server, [&](QLocalSocket *socket, const QJsonObject &request) {
+            const auto method = request.value("method").toString();
+            if (method == "authenticate")
+                respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
+            else if (method == "status")
+                respond(socket, request, {{"instanceId", instance}, {"state", "idle"},
+                    {"captureAvailable", false}, {"activeSessions", 0}, {"activeDevices", 0}});
+            else if (method == "shutdown-when-unused")
+                socket->abort();
+        });
+        WorkerClient client(directory.path(), {}, {});
+        client.connectToWorker(false);
+        QTRY_COMPARE(client.connectionState(), QString("ready"));
+        QSignalSpy finished(&client, &WorkerClient::exitPreparationFinished);
+        client.prepareForAppExit();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(!finished.first().at(0).toBool());
+        QVERIFY(finished.first().at(1).toString().contains("before application exit was confirmed"));
+        QCOMPARE(client.connectionState(), QString("error"));
+    }
+
     void disconnectingTheUiDoesNotStopTheWorker()
     {
         QTemporaryDir directory;

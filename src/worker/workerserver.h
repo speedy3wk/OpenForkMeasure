@@ -48,6 +48,7 @@ private:
     {
         QByteArray buffer;
         bool authenticated = false;
+        bool exitRequested = false;
         std::shared_ptr<WorkerInput> input;
     };
 
@@ -58,6 +59,8 @@ private:
     void reject(QLocalSocket *socket, const QString &id, const QString &code, const QString &message,
                 bool disconnect = true);
     void releaseCheckLockIfIdle();
+    bool hasUnfinishedRecording() const;
+    void shutdownIfUnused();
     StartResult fail(const QString &message);
 
     QString m_directory;
@@ -74,6 +77,8 @@ private:
     WorkerInputGainReader m_inputGainReader;
     std::unique_ptr<QLockFile> m_checkPlaybackLock;
     QTimer m_checkLockTimer;
+    QTimer m_exitTimer;
+    bool m_exitWhenUnused = false;
 #ifdef Q_OS_ANDROID
     QTimer m_androidIdleTimer;
 #endif

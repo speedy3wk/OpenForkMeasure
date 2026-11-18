@@ -933,6 +933,216 @@ private slots:
         QCOMPARE(fixture.process.exitCode(), 0);
     }
 
+    void applicationExitWaitsForOtherConnections()
+    {
+        Fixture fixture;
+        fixture.start();
+        QVERIFY(fixture.process.waitForStarted());
+        QTRY_VERIFY(fixture.ready());
+        Observer observer;
+        observer.stream = fixture.open(observer.endpoint);
+        QVERIFY(observer.stream);
+        QTRY_VERIFY(observer.packets > 2);
+
+        WorkerClient closing(fixture.directory.path(), {}, {});
+        WorkerClient other(fixture.directory.path(), {}, {});
+        closing.connectToWorker(false);
+        other.connectToWorker(false);
+        QTRY_COMPARE(closing.connectionState(), QString("ready"));
+        QTRY_COMPARE(other.connectionState(), QString("ready"));
+        QSignalSpy finished(&closing, &WorkerClient::exitPreparationFinished);
+        closing.prepareForAppExit();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(finished.first().at(0).toBool());
+
+        closing.disconnectFromWorker();
+        QTest::qWait(600);
+        QCOMPARE(fixture.process.state(), QProcess::Running);
+        other.disconnectFromWorker();
+        const auto before = observer.packets;
+        QTest::qWait(600);
+        QCOMPARE(fixture.process.state(), QProcess::Running);
+        QVERIFY(observer.stream && observer.stream->active());
+        QVERIFY(observer.packets > before);
+        observer.stream->close();
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.process.state(), QProcess::NotRunning, 5000);
+        QCOMPARE(fixture.process.exitCode(), 0);
+    }
+
+    void applicationExitRejectsRecordingStartedAfterStatus()
+    {
+        Fixture fixture;
+        fixture.start();
+        QVERIFY(fixture.process.waitForStarted());
+        QTRY_VERIFY(fixture.ready());
+        QLocalSocket closing;
+        QLocalSocket other;
+        closing.connectToServer(WorkerServer::endpointName(fixture.directory.path()));
+        other.connectToServer(WorkerServer::endpointName(fixture.directory.path()));
+        QVERIFY(closing.waitForConnected());
+        QVERIFY(other.waitForConnected());
+        const auto exchange = [](QLocalSocket &socket, const QJsonObject &request) {
+            socket.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+            socket.flush();
+            if (!socket.canReadLine() && !socket.waitForReadyRead(5000))
+                return QJsonObject{};
+            return QJsonDocument::fromJson(socket.readLine()).object();
+        };
+        QFile key(WorkerServer::keyPath(fixture.directory.path()));
+        QVERIFY(key.open(QIODevice::ReadOnly));
+        const auto token = QString::fromLatin1(key.readAll());
+        for (auto *socket : {&closing, &other}) {
+            QVERIFY(exchange(*socket, {{"protocol", 1}, {"id", "auth"}, {"method", "authenticate"},
+                                       {"token", token}}).contains("result"));
+        }
+        const auto idle = exchange(closing, {{"protocol", 1}, {"id", "status"}, {"method", "status"}});
+        QCOMPARE(idle.value("result").toObject().value("activeSessions").toInt(), 0);
+
+        const auto spec = recordingSpec();
+        const auto sessionId = spec.value("sessionId").toString();
+        const auto started = exchange(other, {{"protocol", 1}, {"id", "start"}, {"method", "session-start"},
+                                               {"session", QJsonObject::fromVariantMap(spec)}});
+        QCOMPARE(started.value("result").toObject().value("state").toString(), QString("recording"));
+        const auto rejected = exchange(closing, {{"protocol", 1}, {"id", "exit"},
+                                                  {"method", "shutdown-when-unused"}});
+        QCOMPARE(rejected.value("error").toObject().value("code").toString(), QString("session-busy"));
+        const auto current = exchange(other, {{"protocol", 1}, {"id", "current"}, {"method", "session-status"},
+                                              {"sessionId", sessionId}});
+        QCOMPARE(current.value("result").toObject().value("state").toString(), QString("recording"));
+        QCOMPARE(fixture.process.state(), QProcess::Running);
+
+        QTest::qWait(150);
+        const auto stopped = exchange(other, {{"protocol", 1}, {"id", "stop"}, {"method", "session-stop"},
+                                              {"sessionId", sessionId}});
+        QVERIFY(stopped.contains("result"));
+        const auto armed = exchange(closing, {{"protocol", 1}, {"id", "exit-again"},
+                                              {"method", "shutdown-when-unused"}});
+        QCOMPARE(armed.value("result").toObject().value("exitWhenUnused").toBool(), true);
+        closing.abort();
+        other.abort();
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.process.state(), QProcess::NotRunning, 5000);
+    }
+
+    void anotherClientCanRecordAfterTheClosingClientDisconnects()
+    {
+        Fixture fixture;
+        fixture.start();
+        QVERIFY(fixture.process.waitForStarted());
+        QTRY_VERIFY(fixture.ready());
+        WorkerClient closing(fixture.directory.path(), {}, {});
+        WorkerClient other(fixture.directory.path(), {}, {});
+        closing.connectToWorker(false);
+        other.connectToWorker(false);
+        QTRY_COMPARE(closing.connectionState(), QString("ready"));
+        QTRY_COMPARE(other.connectionState(), QString("ready"));
+        QSignalSpy finished(&closing, &WorkerClient::exitPreparationFinished);
+        closing.prepareForAppExit();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(finished.first().at(0).toBool());
+
+        const auto spec = recordingSpec("flood");
+        const auto sessionId = spec.value("sessionId").toString();
+        QVERIFY(other.startRecording(spec));
+        QTRY_VERIFY(other.lastError().contains("closing application"));
+        QVERIFY(!QFileInfo::exists(fixture.directory.filePath("recordings/" + sessionId)));
+        closing.disconnectFromWorker();
+        QTest::qWait(300);
+        QVERIFY(other.startRecording(spec));
+        QTRY_COMPARE(other.recordingFor(sessionId).value("state").toString(), QString("recording"));
+        const auto committedFrames = [&]() {
+            const auto points = other.recordingFor(sessionId).value("points").toList();
+            return points.isEmpty() ? quint64(0) : points.first().toMap()
+                .value("committedFrames").toString().toULongLong();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(committedFrames() >= 48000, 5000);
+        const auto beforeDisconnect = committedFrames();
+        other.disconnectFromWorker();
+        QTest::qWait(1500);
+        QCOMPARE(fixture.process.state(), QProcess::Running);
+        WorkerClient reconnected(fixture.directory.path(), {}, {});
+        reconnected.connectToWorker(false);
+        QTRY_COMPARE(reconnected.connectionState(), QString("ready"));
+        QCOMPARE(reconnected.status().value("activeSessions").toInt(), 1);
+        QVERIFY(reconnected.watchRecording(sessionId));
+        QTRY_COMPARE(reconnected.recordingFor(sessionId).value("state").toString(), QString("recording"));
+        const auto points = reconnected.recordingFor(sessionId).value("points").toList();
+        QVERIFY(!points.isEmpty());
+        const auto afterDisconnect = points.first().toMap().value("committedFrames").toString().toULongLong();
+        QVERIFY(afterDisconnect > beforeDisconnect);
+        QVERIFY(reconnected.stopRecording(sessionId));
+        QTRY_COMPARE(reconnected.recordingFor(sessionId).value("state").toString(), QString("stopped"));
+        reconnected.disconnectFromWorker();
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.process.state(), QProcess::NotRunning, 5000);
+    }
+
+    void uncommittedRecordingBlocksExitUntilRetry()
+    {
+        Fixture fixture;
+        fixture.start();
+        QVERIFY(fixture.process.waitForStarted());
+        QTRY_VERIFY(fixture.ready());
+        WorkerClient recording(fixture.directory.path(), {}, {});
+        recording.connectToWorker(false);
+        QTRY_COMPARE(recording.connectionState(), QString("ready"));
+        const auto spec = recordingSpec("flood");
+        const auto sessionId = spec.value("sessionId").toString();
+        QVERIFY(recording.startRecording(spec));
+        QTRY_COMPARE(recording.recordingFor(sessionId).value("state").toString(), QString("recording"));
+        const auto committedFrames = [&]() {
+            const auto points = recording.recordingFor(sessionId).value("points").toList();
+            return points.isEmpty() ? quint64(0) : points.first().toMap()
+                .value("committedFrames").toString().toULongLong();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(committedFrames() >= 48000, 5000);
+        const auto beforeError = committedFrames();
+
+        const auto manifest = fixture.directory.filePath("recordings/" + sessionId + "/session.json");
+        const auto backup = manifest + ".before-retry";
+        QVERIFY(QFile::rename(manifest, backup));
+        QVERIFY(QDir().mkdir(manifest));
+        QVERIFY(recording.stopRecording(sessionId));
+        QTRY_COMPARE_WITH_TIMEOUT(recording.recordingFor(sessionId).value("state").toString(),
+                                  QString("persistence-error"), 5000);
+
+        WorkerClient other(fixture.directory.path(), {}, {});
+        other.connectToWorker(false);
+        QTRY_COMPARE(other.connectionState(), QString("ready"));
+        QCOMPARE(other.status().value("activeSessions").toInt(), 0);
+        QSignalSpy rejected(&other, &WorkerClient::exitPreparationFinished);
+        other.prepareForAppExit();
+        QTRY_COMPARE(rejected.size(), 1);
+        QVERIFY(!rejected.first().at(0).toBool());
+        QVERIFY(rejected.first().at(1).toString().contains("uncommitted"));
+        QCOMPARE(fixture.process.state(), QProcess::Running);
+
+        QVERIFY(QDir().rmdir(manifest));
+        QVERIFY(QFile::rename(backup, manifest));
+        QVERIFY(recording.stopRecording(sessionId));
+        QTRY_COMPARE_WITH_TIMEOUT(recording.recordingFor(sessionId).value("state").toString(),
+                                  QString("stopped"), 5000);
+        QVERIFY(committedFrames() >= beforeError);
+        QTRY_VERIFY(!recording.recordingMayBeActive());
+        QSignalSpy finished(&recording, &WorkerClient::exitPreparationFinished);
+        recording.prepareForAppExit();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(finished.first().at(0).toBool());
+        other.disconnectFromWorker();
+        recording.disconnectFromWorker();
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.process.state(), QProcess::NotRunning, 5000);
+        QFile saved(manifest);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        const auto persisted = QJsonDocument::fromJson(saved.readAll()).object();
+        QCOMPARE(persisted.value("state").toString(), QString("stopped"));
+        QCOMPARE(persisted.value("request").toObject(), QJsonObject::fromVariantMap(spec));
+        const auto pointId = spec.value("points").toList().first().toMap().value("id").toString();
+        TimeSeriesArchive archive(fixture.directory.filePath("recordings/" + sessionId + "/" + pointId),
+                                  {QUuid(sessionId), QUuid(pointId), 48000, 2.0});
+        QVERIFY2(archive.open(), qPrintable(archive.lastError()));
+        QVERIFY(archive.closure());
+        QVERIFY(archive.inputComplete());
+        QVERIFY(archive.recovery().nextSample >= beforeError);
+    }
+
     void existingDesktopRegistryUsesRemoteOwner()
     {
         Fixture fixture;

@@ -69,6 +69,10 @@ QString WorkerClient::connectionState() const { return m_state; }
 QString WorkerClient::lastError() const { return m_lastError; }
 QVariantMap WorkerClient::status() const { return m_status; }
 QString WorkerClient::lastUpdateUtc() const { return m_lastUpdateUtc; }
+bool WorkerClient::statusFresh() const
+{
+    return m_state == "ready" && m_statusAge.isValid() && m_statusAge.elapsed() < 5000;
+}
 bool WorkerClient::launchSupported() const
 {
 #ifdef Q_OS_ANDROID
@@ -89,6 +93,21 @@ qint64 WorkerClient::recordingAgeMs(const QString &sessionId) const
     return age == m_recordingAges.cend() || !age->isValid() ? -1 : age->elapsed();
 }
 bool WorkerClient::recordingMayBeActive() const { return m_recordingMayBeActive; }
+
+int WorkerClient::activeCheckCount() const
+{
+    if (!statusFresh() || !m_status.contains("activeCheckIds"))
+        return -1;
+    return static_cast<int>(m_status.value("activeCheckIds").toList().size());
+}
+
+int WorkerClient::activeRecordingCount() const
+{
+    const auto checks = activeCheckCount();
+    if (checks < 0 || !m_status.contains("activeSessions"))
+        return -1;
+    return m_status.value("activeSessions").toInt() - checks;
+}
 
 bool WorkerClient::guidedCheckMayBeActive() const
 {
@@ -264,7 +283,8 @@ bool WorkerClient::recordingCommand(const QString &method, const QJsonObject &ar
     const auto sessionId = requestSession(method, arguments);
     if (QUuid(sessionId).isNull())
         return rejectRecording(sessionId, tr("A valid recording session ID is required."));
-    if (m_state != "ready" || m_shutdownRequested || m_commands.size() >= 32)
+    if (m_state != "ready" || m_shutdownRequested || m_exitPreparationPending || m_exitPrepared ||
+        m_commands.size() >= 32)
         return rejectRecording(sessionId, tr("Connect to the worker and wait for the pending session commands."));
     if (method == "session-start") {
         const auto state = recordingFor(sessionId).value("state").toString();
@@ -312,6 +332,10 @@ bool WorkerClient::watchRecording(const QString &sessionId)
 
 void WorkerClient::dispatch()
 {
+    if (m_statusWasFresh && !statusFresh()) {
+        m_statusWasFresh = false;
+        emit statusChanged();
+    }
     for (auto it = m_recordingAges.cbegin(); it != m_recordingAges.cend(); ++it) {
         auto snapshot = recordingFor(it.key());
         if (it.value().elapsed() >= 5000 && snapshot.value("fresh").toBool()) {
@@ -321,7 +345,7 @@ void WorkerClient::dispatch()
     }
     if (!m_wanted || m_applicationSuspended || m_state != "ready" || !m_pendingId.isEmpty())
         return;
-    if (m_shutdownRequested || !m_statusAge.isValid() || m_statusAge.elapsed() >= 2000) {
+    if (m_shutdownRequested || m_exitPreparationPending || !m_statusAge.isValid() || m_statusAge.elapsed() >= 2000) {
         send("status");
         return;
     }
@@ -373,6 +397,8 @@ void WorkerClient::clearStatus()
     m_status.clear();
     m_instanceId.clear();
     m_lastUpdateUtc.clear();
+    m_statusAge.invalidate();
+    m_statusWasFresh = false;
     const auto sessionIds = m_recordings.keys();
     for (const auto &sessionId : sessionIds) {
         auto snapshot = recordingFor(sessionId);
@@ -386,6 +412,8 @@ void WorkerClient::clearStatus()
 
 void WorkerClient::fail(const QString &message)
 {
+    const bool exitPending = m_exitPreparationPending;
+    m_exitPreparationPending = false;
     m_wanted = false;
     m_retry.stop();
     m_heartbeat.stop();
@@ -404,6 +432,8 @@ void WorkerClient::fail(const QString &message)
     qWarning().noquote() << "Sound-level worker client:" << message;
     setState("error");
     emit lastErrorChanged();
+    if (exitPending)
+        emit exitPreparationFinished(false, message);
 }
 
 void WorkerClient::connectToWorker(bool launchIfNeeded)
@@ -427,6 +457,8 @@ void WorkerClient::connectToWorker(bool launchIfNeeded)
 
 void WorkerClient::disconnectFromWorker()
 {
+    const bool exitPending = m_exitPreparationPending;
+    m_exitPreparationPending = false;
     m_wanted = false;
     m_retry.stop();
     m_heartbeat.stop();
@@ -436,6 +468,8 @@ void WorkerClient::disconnectFromWorker()
     m_buffer.clear();
     clearStatus();
     setState("disconnected");
+    if (exitPending)
+        emit exitPreparationFinished(false, tr("The worker disconnected before application exit was confirmed."));
 }
 
 void WorkerClient::attemptConnection()
@@ -521,6 +555,10 @@ void WorkerClient::onDisconnected()
     clearStatus();
     if (!m_wanted)
         return;
+    if (m_exitPreparationPending) {
+        fail(tr("The worker disconnected before application exit was confirmed."));
+        return;
+    }
     if (m_shutdownRequested) {
         fail(tr("The connection was lost before idle shutdown was confirmed. Reconnect to check the worker state."));
         return;
@@ -612,6 +650,22 @@ void WorkerClient::handleReply(const QJsonObject &reply)
     const auto requestedSession = m_pendingSession;
     if (reply.contains("error")) {
         const auto error = reply.value("error").toObject();
+        if (method == "shutdown-when-unused") {
+            m_pendingId.clear();
+            m_pendingMethod.clear();
+            m_pendingSession.clear();
+            if (error.value("code") == QJsonValue("session-busy")) {
+                m_recordingMayBeActive = true;
+                emit statusChanged();
+            }
+            const auto message = tr("Cannot prepare the worker for application exit: %1")
+                                     .arg(error.value("message").toString());
+            m_lastError = message;
+            emit lastErrorChanged();
+            finishExitPreparation(message);
+            dispatch();
+            return;
+        }
         if (method.startsWith("session-")) {
             m_pendingId.clear();
             m_pendingMethod.clear();
@@ -698,11 +752,19 @@ void WorkerClient::handleReply(const QJsonObject &reply)
         m_lastUpdateUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
         m_statusAge.start();
         setState("ready");
+        m_statusWasFresh = true;
         emit statusChanged();
         if (!m_wanted)
             return;
         m_heartbeat.start();
-        if (m_shutdownRequested) {
+        if (m_exitPreparationPending) {
+            if (sessions > 0 || !m_startingSessions.isEmpty()) {
+                finishExitPreparation(tr("A recording or check is active. Stop it before closing."));
+                dispatch();
+            } else {
+                send("shutdown-when-unused");
+            }
+        } else if (m_shutdownRequested) {
             if (devices != 0) {
                 m_shutdownRequested = false;
                 m_lastError = tr("Close active audio input subscriptions before idle shutdown.");
@@ -743,6 +805,12 @@ void WorkerClient::handleReply(const QJsonObject &reply)
         if (method == "session-stop")
             m_statusAge.invalidate();
         dispatch();
+    } else if (method == "shutdown-when-unused") {
+        if (result.value("exitWhenUnused") != QJsonValue(true)) {
+            fail(tr("The worker did not confirm application exit."));
+            return;
+        }
+        finishExitPreparation();
     } else if (method == "shutdown") {
         if (result.value("stopping") != QJsonValue(true)) {
             fail(tr("The worker did not confirm idle shutdown."));
@@ -763,6 +831,47 @@ bool WorkerClient::shutdownIdleWorker()
     if (m_pendingId.isEmpty())
         return send("status");
     return true;
+}
+
+void WorkerClient::finishExitPreparation(const QString &error)
+{
+    if (!m_exitPreparationPending)
+        return;
+    m_exitPreparationPending = false;
+    m_exitPrepared = error.isEmpty();
+    emit exitPreparationFinished(error.isEmpty(), error);
+}
+
+void WorkerClient::prepareForAppExit()
+{
+    if (m_exitPreparationPending)
+        return;
+    m_exitPreparationPending = true;
+    if (m_applicationSuspended || m_shutdownRequested) {
+        finishExitPreparation(tr("The worker is not available to confirm application exit."));
+        return;
+    }
+    if (m_recordingMayBeActive || !m_startingSessions.isEmpty()) {
+        finishExitPreparation(tr("A recording or check is active or unconfirmed. Stop it before closing."));
+        return;
+    }
+    if (!m_wanted && !QFileInfo::exists(WorkerServer::keyPath(m_directory))) {
+        QTimer::singleShot(0, this, [this]() {
+            if (!m_exitPreparationPending || m_wanted)
+                return;
+            if (QFileInfo::exists(WorkerServer::keyPath(m_directory)))
+                connectToWorker(false);
+            else
+                finishExitPreparation();
+        });
+        return;
+    }
+    if (m_state == "ready") {
+        if (m_pendingId.isEmpty())
+            send("status");
+    } else if (!m_wanted) {
+        connectToWorker(false);
+    }
 }
 
 } // namespace soundlevel

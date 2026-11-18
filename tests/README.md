@@ -41,7 +41,13 @@ their meter or chart is removed. A chart-move test checks that rebuilt layouts
 take retained charts out of the old split views before those are destroyed. A
 normal window-close/restart test checks that later edits, split sizes, trace
 selections and numeric meter sources survive without overwriting the selected
-preset. A trace-group test checks that the closed group's color indicators
+preset. Worker lifecycle tests use temporary directories and synthetic inputs
+to check exit confirmation, active-capture protection and other clients keeping
+the worker alive, including recording while all clients are disconnected.
+They also check that a failed archive-state write blocks shutdown and can be
+retried without discarding the recording.
+Header tests distinguish recordings, guided checks, live input and unknown or
+outdated status. A trace-group test checks that the closed group's color indicators
 follow child reorder, removal and color edits. Trace drag tests hover into and
 out of groups, drop on a chart and use the new-group menu items; unit tests
 cover grouping selected traces, move refusals for remote and equalizer lists,

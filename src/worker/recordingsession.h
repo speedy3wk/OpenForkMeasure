@@ -20,6 +20,7 @@ public:
     static constexpr int MaximumInputGainChanges = 100;
     bool stop();
     bool active() const;
+    bool hasUncommittedState() const;
     bool guidedCheck() const;
     QJsonObject status() const;
     QString lastError() const;
@@ -39,6 +40,8 @@ private:
     QString m_root;
     QString m_directory;
     QString m_error;
+    QString m_pendingState;
+    QString m_pendingError;
     QJsonObject m_manifest;
     std::vector<std::unique_ptr<Point>> m_points;
     QTimer m_timer;

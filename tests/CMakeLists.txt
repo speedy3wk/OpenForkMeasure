@@ -322,7 +322,7 @@ endif()
 
 openforkmeasure_add_app_test(tst_meterplot)
 add_test(NAME meterplot COMMAND tst_meterplot)
-set_tests_properties(meterplot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+set_tests_properties(meterplot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 
 openforkmeasure_add_app_test(tst_remote)
 add_test(NAME remote COMMAND tst_remote)

@@ -665,7 +665,16 @@ capture commands still require the worker.
 Multiple views share session-specific snapshots, errors and freshness. Closing
 a view releases only its observation subscription; it does not stop recording.
 Stop addresses the explicitly selected session. App exit retains the existing
-active/unconfirmed-recording protection.
+active/unconfirmed-recording protection. The header combines worker status and
+the number of recordings in one button that opens Measurements. Guided checks
+are shown as checks rather than counted as recordings; an unconfirmed state
+or an outdated worker status is not displayed as idle or as a current count.
+
+On confirmed application exit, the worker verifies that no capture is active
+or has an uncommitted state, then exits once all input and control connections
+are gone. Other clients can keep it running. If the worker cannot confirm this
+request, the application stays open and shows the error. After an archive-state
+write fails, restore storage availability and use Stop again to retry saving.
 **Focus** hides navigation and enlarges the primary values in the same view;
 Stop remains reachable and **Leave focus** restores navigation.
 Drag the Measurements sidebar divider to resize it; the main-window width is

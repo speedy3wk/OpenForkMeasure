@@ -27,6 +27,9 @@
 #include <QPainter>
 #include <QQuickPaintedItem>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include "chart/seriesesitem.h"
 #include "chart/meterplot.h"
 #include "chart/variablechart.h"
@@ -66,6 +69,7 @@
 #include "common/timelineintervaljson.h"
 #include "source/measurementtimelinesource.h"
 #include "worker/workerclient.h"
+#include "worker/workerserver.h"
 #include "common/recentfilesmodel.h"
 #include "common/shortcutregistry.h"
 #include "generator/channelmodel.h"
@@ -5742,6 +5746,235 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(popup, "close"));
         }
         QVERIFY2(warnings.isEmpty(), "Opening a dropdown emitted a QML warning");
+    }
+
+    void mainWorkerStatusAndExitConfirmation()
+    {
+        const bool quitOnLastWindowClosed = QGuiApplication::quitOnLastWindowClosed();
+        QGuiApplication::setQuitOnLastWindowClosed(false);
+        const auto restoreQuit = qScopeGuard([quitOnLastWindowClosed] {
+            QGuiApplication::setQuitOnLastWindowClosed(quitOnLastWindowClosed);
+        });
+        QTemporaryDir directory;
+        const auto workerDirectory = directory.filePath("worker");
+        QVERIFY(QDir().mkpath(workerDirectory));
+        QFile key(soundlevel::WorkerServer::keyPath(workerDirectory));
+        QVERIFY(key.open(QIODevice::WriteOnly));
+        QCOMPARE(key.write(QByteArray(64, 'a')), 64);
+        key.close();
+        QLocalServer fake;
+        const auto endpoint = soundlevel::WorkerServer::endpointName(workerDirectory);
+        QVERIFY(fake.listen(endpoint));
+        const auto instanceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto recordingId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto checkId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        bool recording = false;
+        bool check = false;
+        bool input = false;
+        bool answerStatus = true;
+        QList<QPointer<QLocalSocket>> sockets;
+        QPointer<QLocalSocket> pendingExit;
+        QJsonValue pendingId;
+        QPointer<QLocalSocket> pendingStatus;
+        QJsonObject pendingStatusRequest;
+        int exitRequests = 0;
+        const auto respond = [](QLocalSocket *socket, const QJsonObject &request, const QJsonObject &result) {
+            socket->write(QJsonDocument(QJsonObject{
+                {"protocol", soundlevel::WorkerServer::ProtocolVersion}, {"id", request.value("id")},
+                {"result", result}}).toJson(QJsonDocument::Compact) + '\n');
+        };
+        connect(&fake, &QLocalServer::newConnection, &fake, [&]() {
+            while (fake.hasPendingConnections()) {
+                auto *socket = fake.nextPendingConnection();
+                sockets.append(socket);
+                connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+                connect(socket, &QLocalSocket::readyRead, socket,
+                        [&, socket, buffer = QByteArray()]() mutable {
+                    buffer.append(socket->readAll());
+                    while (buffer.contains('\n')) {
+                        const auto newline = buffer.indexOf('\n');
+                        const auto request = QJsonDocument::fromJson(buffer.first(newline)).object();
+                        buffer.remove(0, newline + 1);
+                        const auto method = request.value("method").toString();
+                        if (method == "authenticate") {
+                            respond(socket, request, {{"authenticated", true}, {"instanceId", instanceId}});
+                        } else if (method == "status") {
+                            if (!answerStatus) {
+                                pendingStatus = socket;
+                                pendingStatusRequest = request;
+                                continue;
+                            }
+                            QJsonArray sessions;
+                            QJsonArray checks;
+                            if (recording)
+                                sessions.append(recordingId);
+                            if (check) {
+                                sessions.append(checkId);
+                                checks.append(checkId);
+                            }
+                            const auto state = !sessions.isEmpty() ? "recording" : input ? "observing" : "idle";
+                            respond(socket, request, {{"instanceId", instanceId}, {"state", state},
+                                {"captureAvailable", false}, {"activeSessions", int(sessions.size())},
+                                {"activeDevices", !sessions.isEmpty() || input ? 1 : 0},
+                                {"sessionIds", sessions}, {"activeCheckIds", checks},
+                                {"activeSourceIds", sessions.isEmpty() ? QJsonArray{} : QJsonArray{sourceId}}});
+                        } else if (method == "shutdown-when-unused") {
+                            pendingExit = socket;
+                            pendingId = request.value("id");
+                            ++exitRequests;
+                        }
+                    }
+                });
+            }
+        });
+
+        Settings settings("worker-header-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        Appearance appearance(&settings);
+        auto sources = std::make_shared<SourceList>(nullptr, false);
+        auto generator = std::make_shared<Generator>(nullptr);
+        AutoSaver autoSaver(settings.getGroup("autosaver"), sources);
+        autoSaver.stop();
+        const auto removeAutosave = qScopeGuard([path = autoSaver.fileName().toLocalFile()] {
+            if (QFileInfo::exists(path))
+                QVERIFY(QFile::remove(path));
+        });
+        remote::Client remoteClient(settings.getGroup("apiClient"));
+        remoteClient.setSourceList(sources);
+        remote::Server remoteServer(generator);
+        remoteServer.setSourceList(sources);
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        soundlevel::WorkerClient worker(workerDirectory, {}, {});
+        provideTestQmlServices();
+        QQmlApplicationEngine engine;
+        qmlservices::provide(&settings);
+        qmlservices::provide(&appearance);
+        qmlservices::provide(sources.get());
+        qmlservices::provide(generator.get());
+        qmlservices::provide(TargetTrace::getInstance());
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        qmlservices::provide(&autoSaver);
+        qmlservices::provide(&remoteServer);
+        qmlservices::provide(&remoteClient);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        engine.loadFromModule("OpenForkMeasure.App", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1100, 760);
+        window->show();
+        auto *button = window->findChild<QObject *>("audioEngineStatus");
+        auto *indicator = window->findChild<QObject *>("workerStatusIndicator");
+        auto *pane = window->findChild<QObject *>("measurementWorkspacePane");
+        QVERIFY(button && indicator && pane);
+        QVERIFY(!window->findChild<QObject *>("activeRecordings"));
+        QCOMPARE(button->property("text").toString(), QString("Worker disconnected"));
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(window->property("measurementMode").toBool());
+        QCOMPARE(pane->property("page").toString(), QString("overview"));
+
+        worker.connectToWorker(false);
+        QTRY_COMPARE(button->property("text").toString(), QString("Worker idle"));
+        QCOMPARE(indicator->property("status").toString(), QString("idle"));
+        input = true;
+        QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(), QString("Live input active"), 5000);
+        QCOMPARE(indicator->property("status").toString(), QString("ready"));
+        recording = true;
+        check = true;
+        QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(), QString("1 recording active"), 5000);
+        recording = false;
+        QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(), QString("Check active"), 5000);
+        auto *captureExit = window->findChild<QObject *>("recordingExitDialog");
+        auto *returnFromCaptureExit = window->findChild<QObject *>("returnFromCaptureExit");
+        QVERIFY(captureExit && returnFromCaptureExit);
+        QVERIFY(window->setProperty("measurementMode", false));
+        window->close();
+        QTRY_VERIFY(captureExit->property("visible").toBool());
+        QCOMPARE(captureExit->property("title").toString(), QString("Capture is active or unconfirmed"));
+        QCOMPARE(returnFromCaptureExit->property("text").toString(), QString("Return"));
+        QVERIFY(QMetaObject::invokeMethod(returnFromCaptureExit, "clicked"));
+        QTRY_VERIFY(!captureExit->property("visible").toBool());
+        QVERIFY(!window->property("measurementMode").toBool());
+        recording = true;
+        check = false;
+        QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(), QString("1 recording active"), 5000);
+        window->close();
+        QTRY_VERIFY(captureExit->property("visible").toBool());
+        QCOMPARE(returnFromCaptureExit->property("text").toString(), QString("Return to measurements"));
+        QVERIFY(QMetaObject::invokeMethod(returnFromCaptureExit, "clicked"));
+        QTRY_VERIFY(window->property("measurementMode").toBool());
+        QTRY_VERIFY(!captureExit->property("visible").toBool());
+        answerStatus = false;
+        QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(), QString("Capture state unknown"), 6500);
+        QCOMPARE(worker.connectionState(), QString("ready"));
+        QCOMPARE(indicator->property("status").toString(), QString("busy"));
+        QVERIFY(pendingStatus);
+        answerStatus = true;
+        respond(pendingStatus, pendingStatusRequest,
+                {{"instanceId", instanceId}, {"state", "recording"}, {"captureAvailable", false},
+                 {"activeSessions", 1}, {"activeDevices", 1},
+                 {"sessionIds", QJsonArray{recordingId}}, {"activeCheckIds", QJsonArray{}},
+                 {"activeSourceIds", QJsonArray{sourceId}}});
+        QTRY_COMPARE(button->property("text").toString(), QString("1 recording active"));
+        fake.close();
+        for (const auto &socket : std::as_const(sockets))
+            if (socket)
+                socket->abort();
+        QTRY_COMPARE(button->property("text").toString(), QString("Capture state unknown"));
+        QCOMPARE(indicator->property("status").toString(), QString("busy"));
+        recording = false;
+        input = false;
+        QVERIFY(fake.listen(endpoint));
+        QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(), QString("Worker idle"), 5000);
+        pendingStatus = nullptr;
+        answerStatus = false;
+        QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(), QString("Worker status updating…"), 6500);
+        QCOMPARE(worker.connectionState(), QString("ready"));
+        QCOMPARE(indicator->property("status").toString(), QString("busy"));
+        QVERIFY(pendingStatus);
+        answerStatus = true;
+        respond(pendingStatus, pendingStatusRequest,
+                {{"instanceId", instanceId}, {"state", "idle"}, {"captureAvailable", false},
+                 {"activeSessions", 0}, {"activeDevices", 0},
+                 {"sessionIds", QJsonArray{}}, {"activeCheckIds", QJsonArray{}},
+                 {"activeSourceIds", QJsonArray{}}});
+        QTRY_COMPARE(button->property("text").toString(), QString("Worker idle"));
+
+        auto *dialog = window->property("dialog").value<QObject *>();
+        auto *message = window->property("message").value<QObject *>();
+        QVERIFY(dialog && message);
+        window->close();
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_COMPARE(exitRequests, 1);
+        QVERIFY(window->isVisible());
+        QVERIFY(window->property("exitPending").toBool());
+        QVERIFY(pendingExit);
+        pendingExit->write(QJsonDocument(QJsonObject{
+            {"protocol", soundlevel::WorkerServer::ProtocolVersion}, {"id", pendingId},
+            {"error", QJsonObject{{"code", "test"}, {"message", "Confirmation unavailable"}}}
+        }).toJson(QJsonDocument::Compact) + '\n');
+        QTRY_VERIFY(!window->property("exitPending").toBool());
+        QVERIFY(window->isVisible());
+        QTRY_VERIFY(message->property("visible").toBool());
+        QVERIFY(message->property("text").toString().contains("Confirmation unavailable"));
+        QVERIFY(QMetaObject::invokeMethod(message, "close"));
+
+        window->close();
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_COMPARE(exitRequests, 2);
+        QVERIFY(window->isVisible());
+        QVERIFY(pendingExit);
+        pendingExit->write(QJsonDocument(QJsonObject{
+            {"protocol", soundlevel::WorkerServer::ProtocolVersion}, {"id", pendingId},
+            {"result", QJsonObject{{"exitWhenUnused", true}}}
+        }).toJson(QJsonDocument::Compact) + '\n');
+        QTRY_VERIFY(!window->isVisible());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
     void mainNavigationPreservesAnalysis_data()

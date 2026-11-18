@@ -21,10 +21,13 @@ class WorkerClient : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY statusChanged)
+    Q_PROPERTY(bool statusFresh READ statusFresh NOTIFY statusChanged FINAL)
     Q_PROPERTY(bool launchSupported READ launchSupported CONSTANT)
     Q_PROPERTY(QVariantMap recording READ recording NOTIFY recordingChanged)
     Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged)
     Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY statusChanged)
+    Q_PROPERTY(int activeCheckCount READ activeCheckCount NOTIFY statusChanged FINAL)
+    Q_PROPERTY(int activeRecordingCount READ activeRecordingCount NOTIFY statusChanged FINAL)
 
 public:
     WorkerClient(const QString &stateDirectory, const QString &workerExecutable,
@@ -35,6 +38,7 @@ public:
     QString lastError() const;
     QVariantMap status() const;
     QString lastUpdateUtc() const;
+    bool statusFresh() const;
     bool launchSupported() const;
     QVariantMap recording() const;
     QVariantMap recordings() const;
@@ -43,6 +47,8 @@ public:
     Q_INVOKABLE bool observeRecording(QString sessionId, QString observerId);
     Q_INVOKABLE void releaseRecording(QString sessionId, QString observerId);
     bool recordingMayBeActive() const;
+    int activeCheckCount() const;
+    int activeRecordingCount() const;
     bool guidedCheckMayBeActive() const;
     Q_INVOKABLE bool sourceMayBeRecording(const QString &sourceId) const;
     using GuidedCheckStartGuard = std::function<bool(QString &)>;
@@ -55,6 +61,7 @@ public:
     Q_INVOKABLE void connectToWorker(bool launchIfNeeded = true);
     Q_INVOKABLE void disconnectFromWorker();
     Q_INVOKABLE bool shutdownIdleWorker();
+    Q_INVOKABLE void prepareForAppExit();
 
 signals:
     void connectionStateChanged();
@@ -63,6 +70,7 @@ signals:
     void workerLaunched(qint64 processId);
     void recordingChanged();
     void recordingsChanged();
+    void exitPreparationFinished(bool success, const QString &error);
 
 private:
     void attemptConnection();
@@ -80,6 +88,7 @@ private:
     void updateObservation(const QString &sessionId);
     void focusRecording(const QString &sessionId);
     void clearRequests();
+    void finishExitPreparation(const QString &error = {});
     QString requestSession(const QString &method, const QJsonObject &arguments) const;
     QString pendingCommandFor(const QString &sessionId) const;
     bool rejectRecording(const QString &sessionId, const QString &message);
@@ -106,6 +115,8 @@ private:
     bool m_launchIfNeeded = false;
     bool m_launched = false;
     bool m_shutdownRequested = false;
+    bool m_exitPreparationPending = false;
+    bool m_exitPrepared = false;
     QVariantMap m_recording;
     QVariantMap m_recordings;
     QHash<QString, QSet<QString>> m_observers;
@@ -117,6 +128,7 @@ private:
     struct Command { QString method; QJsonObject arguments; };
     QQueue<Command> m_commands;
     QElapsedTimer m_statusAge;
+    bool m_statusWasFresh = false;
     QElapsedTimer m_pollAge;
     bool m_lastRequestWasPoll = false;
     bool m_recordingMayBeActive = false;

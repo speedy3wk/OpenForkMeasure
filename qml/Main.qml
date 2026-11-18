@@ -43,39 +43,65 @@ ApplicationWindow {
     property bool layoutPersistenceReady: false
     property var soundLevelWindows: []
     property bool measurementMode: false
-    readonly property int activeRecordingCount: MeasurementWorkspace.sessions.filter(function(session) {
-        const recording = MeasurementWorker.recordings[session.id];
-        return recording && (recording.state === "recording" || recording.state === "starting" || recording.state === "persistence-error");
-    }).length
     function openMeasurementPreparation() {
         measurementPane.page = "preparation";
     }
-    readonly property bool unconfirmedRecording: MeasurementWorkspace.sessions.some(function(session) {
+    readonly property bool unconfirmedRecording: MeasurementWorkspace.sessions.some(function(session: var): bool {
         const recording = MeasurementWorker.recordings[session.id];
         return session.state === "recording-requested" && (!recording || recording.fresh !== true);
     })
-    // The audio engine serves both the measurement and the analysis section, so
-    // its state belongs in the always-visible header rather than a measurement
-    // sidebar. The dot colour is the state; the text names it.
+    readonly property bool recordingNeedsAttention: MeasurementWorkspace.sessions.some(function(session: var): bool {
+        const recording = MeasurementWorker.recordings[session.id];
+        return recording && recording.state === "persistence-error";
+    })
     readonly property string workerState: MeasurementWorker.connectionState
+    readonly property int activeCheckCount: MeasurementWorker.activeCheckCount
+    readonly property int activeRecordingCount: MeasurementWorker.activeRecordingCount
+    readonly property bool recordingStateUnknown: applicationWindow.unconfirmedRecording ||
+        (!MeasurementWorker.statusFresh && MeasurementWorker.recordingMayBeActive)
     readonly property string workerStateText: {
-        switch (workerState) {
+        if (applicationWindow.recordingNeedsAttention)
+            return qsTr("Recording needs attention");
+        if (applicationWindow.unconfirmedRecording)
+            return qsTr("Recording state unknown");
+        if (applicationWindow.recordingStateUnknown)
+            return qsTr("Capture state unknown");
+        switch (applicationWindow.workerState) {
         case "ready":
-            return qsTr("Audio engine ready");
+            if (!MeasurementWorker.statusFresh)
+                return qsTr("Worker status updating…");
+            if (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeSessions === 0)
+                return qsTr("Capture pending…");
+            if (applicationWindow.activeRecordingCount === 1)
+                return qsTr("1 recording active");
+            if (applicationWindow.activeRecordingCount > 1)
+                return qsTr("%1 recordings active").arg(applicationWindow.activeRecordingCount);
+            if (applicationWindow.activeCheckCount > 0)
+                return qsTr("Check active");
+            if (MeasurementWorker.status.state === "recording")
+                return qsTr("Capture active");
+            if (MeasurementWorker.status.state === "observing")
+                return qsTr("Live input active");
+            return qsTr("Worker idle");
         case "connecting":
         case "authenticating":
-            return qsTr("Audio engine starting…");
+            return qsTr("Worker connecting…");
         case "reconnecting":
-            return qsTr("Audio engine reconnecting…");
+            return qsTr("Worker reconnecting…");
         case "error":
-            return qsTr("Audio engine unavailable");
+            return qsTr("Worker unavailable");
         default:
-            return qsTr("Audio engine stopped");
+            return qsTr("Worker disconnected");
         }
     }
-    readonly property string workerStateKind: workerState === "ready" ? "ready" :
-        workerState === "error" ? "error" :
-        workerState === "disconnected" ? "idle" : "busy"
+    readonly property string workerStateKind: applicationWindow.recordingNeedsAttention ? "error" :
+        applicationWindow.recordingStateUnknown ? "busy" :
+        applicationWindow.workerState === "ready" ?
+            (!MeasurementWorker.statusFresh ||
+             (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeSessions === 0) ? "busy" :
+             MeasurementWorker.status.state === "idle" ? "idle" : "ready") :
+        applicationWindow.workerState === "error" ? "error" :
+        applicationWindow.workerState === "disconnected" ? "idle" : "busy"
 
     visible: true
     flags: Qt.Window
@@ -129,11 +155,17 @@ ApplicationWindow {
     }
 
     property bool askBeforeClose : true
-    onClosing: function (close) {
-        if (!askBeforeClose) {
+    property bool exitPending: false
+    onClosing: function (close: var): void {
+        if (applicationWindow.exitPending) {
+            close.accepted = false;
             return;
         }
-        if (MeasurementWorker.recordingMayBeActive) {
+        if (!applicationWindow.askBeforeClose) {
+            return;
+        }
+        if (MeasurementWorker.recordingMayBeActive || applicationWindow.unconfirmedRecording ||
+            applicationWindow.recordingNeedsAttention) {
             close.accepted = false;
             recordingExitDialog.open();
             return;
@@ -149,28 +181,43 @@ ApplicationWindow {
         }
 
         dialog.title = qsTr("Close OpenForkMeasure?")
-        dialog.accepted.connect(closeAccepted);
-        dialog.rejected.connect(closeRejected);
+        dialog.accepted.connect(applicationWindow.closeAccepted);
+        dialog.rejected.connect(applicationWindow.closeRejected);
         close.accepted = false;
         dialog.open();
     }
-    function closeAccepted() {
+    function closeAccepted(): void {
+        applicationWindow.closeRejected();
         AutoSaver.stop();
         if (!AutoSaver.save() || !ApplicationSettings.flush()) {
             AutoSaver.start();
-            closeRejected();
             message.showError(qsTr("The analysis sources or settings could not be saved."));
             return;
         }
-        askBeforeClose = false;
-        const windows = soundLevelWindows.slice();
-        for (let i = 0; i < windows.length; ++i)
-            windows[i].close();
-        close();
+        applicationWindow.exitPending = true;
+        MeasurementWorker.prepareForAppExit();
     }
-    function closeRejected() {
-        dialog.accepted.disconnect(closeAccepted);
-        dialog.rejected.disconnect(closeRejected);
+    function closeRejected(): void {
+        dialog.accepted.disconnect(applicationWindow.closeAccepted);
+        dialog.rejected.disconnect(applicationWindow.closeRejected);
+    }
+    Connections {
+        target: MeasurementWorker
+        function onExitPreparationFinished(success: bool, error: string): void {
+            if (!applicationWindow.exitPending)
+                return;
+            applicationWindow.exitPending = false;
+            if (!success) {
+                AutoSaver.start();
+                message.showError(error);
+                return;
+            }
+            applicationWindow.askBeforeClose = false;
+            const windows = applicationWindow.soundLevelWindows.slice();
+            for (let i = 0; i < windows.length; ++i)
+                windows[i].close();
+            applicationWindow.close();
+        }
     }
 
     MainMenuDrawer {
@@ -284,17 +331,17 @@ ApplicationWindow {
                 onClicked: applicationWindow.measurementMode = true
             }
             Item { Layout.fillWidth: true }
-            Design.StatusIndicator {
-                objectName: "audioEngineStatus"
-                status: applicationWindow.workerStateKind
-                text: applicationWindow.workerStateText
-                detail: MeasurementWorker.lastError
-            }
             Design.ToolButton {
-                objectName: "activeRecordings"
-                text: applicationWindow.unconfirmedRecording || MeasurementWorker.connectionState !== "ready" && MeasurementWorker.recordingMayBeActive ?
-                          qsTr("Recording state unknown") : applicationWindow.activeRecordingCount === 1 ? qsTr("1 active recording") :
-                          qsTr("%1 active recordings").arg(applicationWindow.activeRecordingCount)
+                objectName: "audioEngineStatus"
+                text: applicationWindow.workerStateText
+                Accessible.name: applicationWindow.workerStateText
+                Accessible.description: qsTr("Open Measurements")
+                contentItem: Design.StatusIndicator {
+                    objectName: "workerStatusIndicator"
+                    status: applicationWindow.workerStateKind
+                    text: applicationWindow.workerStateText
+                    detail: MeasurementWorker.lastError
+                }
                 onClicked: {
                     applicationWindow.measurementMode = true;
                     measurementPane.page = "overview";
@@ -414,17 +461,33 @@ ApplicationWindow {
         id: dialog
     }
     Dialog {
+        id: exitPreparationDialog
+        objectName: "exitPreparationDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 320)
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        visible: applicationWindow.exitPending
+        title: qsTr("Closing…")
+        contentItem: Label { text: qsTr("Checking worker status…") }
+    }
+    Dialog {
         id: recordingExitDialog
+        objectName: "recordingExitDialog"
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 560)
         modal: true
-        title: qsTr("Recording is active or unconfirmed")
+        title: applicationWindow.recordingNeedsAttention ? qsTr("Recording needs attention") :
+                                                          qsTr("Capture is active or unconfirmed")
         contentItem: ColumnLayout {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Stop recordings explicitly in Measurements before quitting, or keep the application minimized. A lost connection does not confirm that recording stopped.")
+                text: applicationWindow.recordingNeedsAttention ?
+                    qsTr("Resolve the archive error in Measurements before quitting. Once storage is available, use Stop to retry saving.") :
+                    qsTr("Stop recordings or checks before quitting, or keep the application minimized. A lost connection does not confirm that capture stopped.")
             }
             Button {
                 text: qsTr("Keep application minimized")
@@ -434,10 +497,16 @@ ApplicationWindow {
                 }
             }
             Design.Button {
-                text: qsTr("Return to measurements")
+                id: returnFromCaptureExitButton
+                objectName: "returnFromCaptureExit"
+                readonly property bool goToMeasurements: applicationWindow.recordingNeedsAttention ||
+                    applicationWindow.unconfirmedRecording || applicationWindow.activeRecordingCount > 0
+                text: returnFromCaptureExitButton.goToMeasurements ? qsTr("Return to measurements") : qsTr("Return")
                 onClicked: {
-                    applicationWindow.measurementMode = true;
-                    measurementPane.page = "overview";
+                    if (returnFromCaptureExitButton.goToMeasurements) {
+                        applicationWindow.measurementMode = true;
+                        measurementPane.page = "overview";
+                    }
                     recordingExitDialog.close();
                 }
             }

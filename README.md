@@ -74,6 +74,8 @@ monitoring against legal limits, event review and verifiable reports.
   a calibration applies app-wide while the input chain is unchanged, and
   changes of the system input volume are documented in the report
 - **Background recording** into checksummed, verified archives
+- A shared header status shows live input and recordings; an unused worker
+  closes after a confirmed application exit
 - **Live/History layouts**: arrange Timeline and catalog-filtered Numeric panels;
   save profile-specific presets with frozen archive readouts. Silence is `-inf`;
   interrupted timeline buckets are not presented as valid levels

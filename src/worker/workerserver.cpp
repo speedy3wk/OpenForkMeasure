@@ -70,14 +70,15 @@ WorkerServer::WorkerServer(const QString &stateDirectory, QObject *parent)
     connect(&m_server, &QLocalServer::newConnection, this, &WorkerServer::acceptConnections);
     m_checkLockTimer.setInterval(100);
     connect(&m_checkLockTimer, &QTimer::timeout, this, &WorkerServer::releaseCheckLockIfIdle);
+    m_exitTimer.setInterval(250);
+    connect(&m_exitTimer, &QTimer::timeout, this, &WorkerServer::shutdownIfUnused);
 #ifdef Q_OS_ANDROID
     m_androidIdleTimer.setInterval(5000);
     connect(&m_androidIdleTimer, &QTimer::timeout, this, [this]() {
         if (!m_connections.isEmpty() || m_server.hasPendingConnections())
             return;
-        for (const auto &entry : m_recordings)
-            if (entry.second->active())
-                return;
+        if (hasUnfinishedRecording())
+            return;
         emit shutdownRequested();
     });
 #endif
@@ -127,6 +128,29 @@ void WorkerServer::releaseCheckLockIfIdle()
             return;
     m_checkLockTimer.stop();
     m_checkPlaybackLock.reset();
+}
+
+bool WorkerServer::hasUnfinishedRecording() const
+{
+    for (const auto &entry : m_recordings) {
+        if (entry.second->active() || entry.second->hasUncommittedState())
+            return true;
+    }
+    return false;
+}
+
+void WorkerServer::shutdownIfUnused()
+{
+    if (!m_exitWhenUnused || !m_connections.isEmpty() || m_server.hasPendingConnections()) {
+        m_exitTimer.stop();
+        return;
+    }
+    if (hasUnfinishedRecording())
+        return;
+    m_stopping = true;
+    m_exitTimer.stop();
+    m_server.close();
+    emit shutdownRequested();
 }
 
 WorkerServer::StartResult WorkerServer::fail(const QString &message)
@@ -211,6 +235,8 @@ void WorkerServer::acceptConnections()
             if (input)
                 QTimer::singleShot(0, this, [input]() {});
             socket->deleteLater();
+            if (m_exitWhenUnused)
+                m_exitTimer.start();
         });
         connect(socket, &QLocalSocket::errorOccurred, this, [socket](QLocalSocket::LocalSocketError error) {
             if (error != QLocalSocket::PeerClosedError)
@@ -355,6 +381,12 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
                           {"activeDevices", int(devices.size())},
                           {"inputBridgeAvailable", bool(m_inputOpener)}});
     } else if (method == "session-start") {
+        for (const auto &entry : std::as_const(m_connections)) {
+            if (entry.exitRequested) {
+                reject(socket, id, "client-closing", tr("Wait for the closing application to disconnect before starting a capture."), false);
+                return;
+            }
+        }
         int active = 0;
         int activePoints = 0;
         for (const auto &entry : m_recordings) {
@@ -449,12 +481,27 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
                                {"channels", int(input->format().channelCount)}, {"depth", int(input->depth())},
                                {"encoding", "float32-native"}, {"streamProtocol", 1}}))
             input->start();
+    } else if (method == "shutdown-when-unused") {
+        if (hasUnfinishedRecording()) {
+            reject(socket, id, "session-busy",
+                   tr("Recording is active or has an uncommitted state. Resolve it before closing."), false);
+            return;
+        }
+        m_connections[socket].exitRequested = true;
+        if (!reply(socket, id, {{"exitWhenUnused", true}})) {
+            const auto current = m_connections.find(socket);
+            if (current != m_connections.end())
+                current->exitRequested = false;
+            return;
+        }
+        m_exitWhenUnused = true;
+        if (m_connections.isEmpty())
+            m_exitTimer.start();
     } else if (method == "shutdown") {
-        for (const auto &entry : m_recordings) {
-            if (entry.second->active()) {
-                reject(socket, id, "session-busy", tr("Stop recording sessions explicitly before shutting down the worker."));
-                return;
-            }
+        if (hasUnfinishedRecording()) {
+            reject(socket, id, "session-busy",
+                   tr("Stop recording sessions and resolve uncommitted state before shutting down the worker."));
+            return;
         }
         for (const auto &entry : std::as_const(m_connections)) {
             if (entry.input) {

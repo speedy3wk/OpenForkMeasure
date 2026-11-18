@@ -133,9 +133,13 @@ int main(int argc, char *argv[])
     const auto audioClient = audio::Client::getInstance();
     const auto workerDirectory = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
                                      .filePath("soundlevel/worker");
+    soundlevel::WorkerClient measurementWorker(
+        workerDirectory,
+        QCoreApplication::applicationFilePath(), {"--soundlevel-worker"});
 #ifndef Q_OS_IOS
-    if (!audioClient->setInputOpener([workerDirectory](const QString &device, InputDevice *endpoint,
-                                                      const audio::Format &format) {
+    if (!audioClient->setInputOpener([workerDirectory, &measurementWorker](const QString &device,
+                                                                          InputDevice *endpoint,
+                                                                          const audio::Format &format) {
         QString error;
         const auto key = audio::Client::getInstance()->inputDeviceKey(device);
         if (key.isEmpty()) {
@@ -146,6 +150,8 @@ int main(int argc, char *argv[])
                          {"--soundlevel-worker"}, key, endpoint, format, error);
         if (!stream)
             qWarning().noquote() << "Cannot open the shared worker input:" << error;
+        else
+            measurementWorker.connectToWorker(false);
         return stream;
     }))
         return 1;
@@ -215,9 +221,6 @@ int main(int argc, char *argv[])
             updated = source->toJSON();
             return true;
         });
-    soundlevel::WorkerClient measurementWorker(
-        workerDirectory,
-        QCoreApplication::applicationFilePath(), {"--soundlevel-worker"});
 #ifdef Q_OS_ANDROID
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &measurementWorker,
                      [&measurementWorker](Qt::ApplicationState state) {
