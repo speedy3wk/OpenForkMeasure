@@ -26,14 +26,14 @@ QtObject {
                 return ["leqADb", "laeDb", "lex8hDb", "sampledPeakCDb", "fastMaximumADb"];
             return ["leqADb", "leqCDb", "fastMaximumADb", "sampledPeakCDb"];
         }
+        // Observation and recording share the live layout, so the extras are
+        // level meters that show values in both; recording totals stay in History.
         if (detail)
             return [slowA, peakC, leq10, raster30];
-        if (kind === "audience")
-            return [slowA, fastC, "leqADb", "fastMaximumADb", "leqCDb", "sampledPeakCDb"];
         if (kind === "occupational")
-            return ["leqADb", "laeDb", slowA, fastC, "sampledPeakCDb"];
-        if (kind === "custom")
-            return [slowA, fastC, "leqADb", "leqCDb", "fastMaximumADb"];
+            return [slowA, fastA, peakC, leq10];
+        if (kind !== "")
+            return [slowA, fastC, peakC, leq10];
         return [fastA, slowA, peakC, leq10, raster30, fastC];
     }
 

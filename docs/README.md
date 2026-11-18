@@ -614,7 +614,9 @@ Analysis, with independent profile-scoped layouts. The layout selector sits in
 the header next to job and profile. Like Analysis, the current arrangement is
 saved automatically when leaving the view; each profile kind starts with a
 practical factory layout for Live and for History, and **View → Reset Layout**
-returns to it. Chart properties open in a bottom bar as in Analysis. Their chart
+returns to it. The Live factory layouts add level meters that run while
+observing and while recording to the rule values; recording totals and maxima
+are in the History layouts. Chart properties open in a bottom bar as in Analysis. Their chart
 selector offers Timeline and Numeric because these sources carry level
 intervals, not spectra.
 Numeric properties offer the profile's rule values first (marked *Profile*),
