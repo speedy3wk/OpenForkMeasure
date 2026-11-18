@@ -158,14 +158,14 @@
     {
         "id": "osha-1910-95",
         "name": "USA - occupational / OSHA 29 CFR 1910.95",
-        "revision": 3,
+        "revision": 4,
         "kind": "occupational",
         "scope": "Occupational noise dosimetry at the microphone position: OSHA permissible exposure limit (90 dB(A) TWA) and hearing conservation action level (85 dB(A) TWA), 5 dB exchange rate.",
         "source": "https://www.ecfr.gov/current/title-29/subtitle-B/chapter-XVII/part-1910/subpart-G/section-1910.95",
         "sources": [
             "https://www.ecfr.gov/current/title-29/subtitle-B/chapter-XVII/part-1910/subpart-G/section-1910.95"
         ],
-        "basis": "29 CFR 1910.95 (b) and Table G-16; Appendix A: A-weighted SLOW, T = 8/2^((L-90)/5) h, TWA = 16.61 log10(D/100) + 90. PEL integrates 90-140 dB(A); the action level of paragraph (c) integrates 80-130 dB(A).",
+        "basis": "29 CFR 1910.95 (b) and Table G-16; Appendix A: A-weighted SLOW, T = 8/2^((L-90)/5) h, TWA = 16.61 log10(D/100) + 90. PEL integrates 90-140 dB(A); the action level of paragraph (c) integrates 80-130 dB(A). Table G-16 ends at 115 dB(A) SLOW, so higher levels exceed the PEL regardless of the dose.",
         "legalStatus": "US federal regulation for general industry.",
         "instructions": [
             "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
@@ -190,6 +190,14 @@
                 }
             },
             {
+                "id": "osha-pel-ceiling",
+                "metric": "slowMaximumADb",
+                "label": "LAS max (OSHA 115 dB(A) ceiling)",
+                "unit": "dB(A)",
+                "limitDb": 115,
+                "comparison": "less-or-equal"
+            },
+            {
                 "id": "osha-action-level",
                 "doseLimitPercent": 50,
                 "metric": "twaDb",
@@ -211,7 +219,7 @@
             "de": {
                 "name": "USA – Arbeitsplatz / OSHA 29 CFR 1910.95",
                 "scope": "Lärmdosimetrie am Mikrofonort: OSHA-Expositionsgrenzwert (90 dB(A) TWA) und Auslösewert des Gehörschutzprogramms (85 dB(A) TWA), Halbierungsparameter 5 dB.",
-                "basis": "29 CFR 1910.95 (b) und Tabelle G-16; Anhang A: A-bewertet SLOW, T = 8/2^((L-90)/5) h, TWA = 16,61 log10(D/100) + 90. Der Grenzwert integriert 90–140 dB(A), der Auslösewert nach Absatz (c) 80–130 dB(A).",
+                "basis": "29 CFR 1910.95 (b) und Tabelle G-16; Anhang A: A-bewertet SLOW, T = 8/2^((L-90)/5) h, TWA = 16,61 log10(D/100) + 90. Der Grenzwert integriert 90–140 dB(A), der Auslösewert nach Absatz (c) 80–130 dB(A). Tabelle G-16 endet bei 115 dB(A) SLOW; höhere Pegel überschreiten den Grenzwert unabhängig von der Dosis.",
                 "legalStatus": "US-Bundesvorschrift für die allgemeine Industrie.",
                 "instructions": [
                     "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",

@@ -1799,7 +1799,8 @@ private slots:
             QVERIFY(profile.value("id") != "audience-de");
             QVERIFY(profile.value("id") != "immission-de");
             QVERIFY(profile.value("id") != "occupational-eu");
-            const auto revision = profile.value("id") == "eu-2003-10-ec" ? 4 : 3;
+            const auto id = profile.value("id");
+            const auto revision = id == "eu-2003-10-ec" || id == "osha-1910-95" ? 4 : 3;
             QVERIFY(profile.value("revision").toInt() == revision || profile.value("id") == "custom");
             QVERIFY(!profile.contains("limit"));
         }

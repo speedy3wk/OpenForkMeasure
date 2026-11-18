@@ -397,7 +397,8 @@ XML files. The catalog currently offers:
 - Occupational references: NIOSH REL, OSHA PEL / HCA, and EU 2003/10/EC.
   NIOSH/OSHA dose is integrated from calibrated A-weighted SLOW at every sample
   in the existing capture pipeline, not estimated from overall Leq. Live tiles
-  and reports show the same persisted dose percentages. EU uses LEX,8h and
+  and reports show the same persisted dose percentages. OSHA also fails the PEL
+  when LAS max exceeds 115 dB(A), where Table G-16 ends. EU uses LEX,8h and
   C-peak, not an invented EU dose. These are microphone-position contributions
   over the recorded period, not proof of personal full-shift exposure. EU
   action values are compared to unattenuated levels; its exposure limit values

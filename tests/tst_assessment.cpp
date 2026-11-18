@@ -74,7 +74,15 @@ private slots:
         const auto osha = Assessment::evaluate(profile("osha-1910-95"), {observed});
         QCOMPARE(ruleResult(osha).value("observedDb"), QJsonValue("-inf"));
         QCOMPARE(ruleResult(osha).value("status"), QJsonValue("under-limit"));
-        QCOMPARE(ruleResult(osha, 1).value("status"), QJsonValue("warning"));
+        QCOMPARE(ruleResult(osha, 2).value("status"), QJsonValue("warning"));
+        // Levels above the end of Table G-16 exceed the PEL even when the dose stays low.
+        observed["slowMaximumADb"] = 115.0;
+        QCOMPARE(ruleResult(Assessment::evaluate(profile("osha-1910-95"), {observed}), 1).value("status"),
+                 QJsonValue("under-limit"));
+        observed["slowMaximumADb"] = 115.1;
+        const auto ceiling = Assessment::evaluate(profile("osha-1910-95"), {observed});
+        QCOMPARE(ruleResult(ceiling, 1).value("status"), QJsonValue("over-limit"));
+        QCOMPARE(ceiling.value("status"), QJsonValue("over-limit"));
         observed["clippedSamples"] = "1";
         QCOMPARE(ruleResult(Assessment::evaluate(niosh, {observed})).value("status"), QJsonValue("over-limit"));
         QCOMPARE(ruleResult(Assessment::evaluate(profile("osha-1910-95"), {observed})).value("status"),

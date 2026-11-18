@@ -47,7 +47,7 @@ constexpr MetricDescriptor metricDescriptors[] = {
 bool occupationalMetric(const QString &metric)
 {
     return metric == QLatin1StringView("twaDb") || metric == QLatin1StringView("lex8hDb") ||
-        metric == QLatin1StringView("lcpeakInterpolatedEstimateDb");
+        metric == QLatin1StringView("lcpeakInterpolatedEstimateDb") || metric == QLatin1StringView("slowMaximumADb");
 }
 
 bool occupationalProfile(const QJsonObject &profile)
