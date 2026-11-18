@@ -229,6 +229,7 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
     if (!profile.value("source").isString() || profile.value("source").toString().trimmed().isEmpty())
         return "Custom thresholds require a saved source or user rationale.";
     QSet<QString> ids;
+    int shortLeqWindow = 0;
     for (const auto &entry : rules) {
         if (!entry.isObject())
             return "Invalid custom rule.";
@@ -240,6 +241,16 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
             !rule.value("limitDb").isDouble() || !std::isfinite(rule.value("limitDb").toDouble()) ||
             (rule.value("comparison") != "less-or-equal" && rule.value("comparison") != "less-than"))
             return "Custom rules require unique IDs, a supported metric, finite limitDb and a supported comparison.";
+        if (QLatin1StringView(metric->id) == QLatin1StringView("shortLeqADb")) {
+            const auto minutes = rule.value("windowMinutes");
+            const auto whole = minutes.toInt(-1);
+            if (!minutes.isDouble() || minutes.toDouble() != whole || whole <= 0 ||
+                !math::Leq::supportsWindowMinutes(unsigned(whole)))
+                return "Short LAeq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).";
+            if (shortLeqWindow > 0 && shortLeqWindow != whole)
+                return "All short LAeq rules of a profile must use the same window length.";
+            shortLeqWindow = whole;
+        }
         ids.insert(id);
     }
     return {};
@@ -593,7 +604,7 @@ QJsonArray metricCatalog()
         if (metric.observationAvailable)
             descriptor["observationBasis"] = "sliding-1-minute";
         if (QLatin1StringView(metric.id) == QLatin1StringView("shortLeqADb")) {
-            descriptor["windowConfiguration"] = "shortLeqWindowMinutes";
+            descriptor["windowConfiguration"] = "windowMinutes";
             descriptor["decisionResolutionSeconds"] = 1;
             descriptor["assessmentBasis"] = "maximum-complete-one-second-endpoints";
             QJsonArray options;
@@ -690,6 +701,16 @@ QString validateProfile(const QJsonObject &profile)
     bool custom = false;
     QJsonArray rules;
     return profileProblem(profile, custom, rules);
+}
+
+int shortLeqWindowMinutes(const QJsonObject &profile)
+{
+    for (const auto &entry : profile.value("assessmentRules").toArray()) {
+        const auto rule = entry.toObject();
+        if (rule.value("metric") == QJsonValue("shortLeqADb"))
+            return rule.value("windowMinutes").toInt();
+    }
+    return 0;
 }
 
 QString validateAudienceLocation(const QJsonObject &location)
@@ -895,7 +916,6 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
             comparison.insert("observedDb", windowMetric ? QJsonValue(QJsonValue::Null) : observed);
             if (metric == "shortLeqADb") {
                 comparison["assessmentBasis"] = "maximum-complete-one-second-endpoints";
-                comparison["windowMinutes"] = point.value("shortLeqWindowMinutes");
             }
             if (windowMetric) {
                 comparison["window"] = window;
@@ -911,6 +931,8 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
                 if (!minutes.isDouble() || minutes.toDouble() != wholeMinutes || wholeMinutes <= 0 ||
                     !math::Leq::supportsWindowMinutes(unsigned(wholeMinutes)))
                     reason = "The recorded short Leq window is unavailable or invalid.";
+                else if (comparison.value("windowMinutes") != QJsonValue(wholeMinutes))
+                    reason = "The recorded short Leq window does not match the profile rule.";
             }
             if (metric == "shortLeqADb" || windowMetric) {
                 comparison["currentDb"] = QJsonValue::Null;

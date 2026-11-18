@@ -44,7 +44,8 @@ Drawer {
         { action: drawer.actions.toggleTarget },
         { action: drawer.actions.calculator, separator: true },
         { action: drawer.actions.recording },
-        { action: drawer.actions.toggleAppearance, separator: true },
+        { action: drawer.actions.toggleAppearance },
+        { action: drawer.actions.resetLayout, separator: true },
         { action: drawer.actions.shortcuts },
         { action: drawer.actions.about }
     ]

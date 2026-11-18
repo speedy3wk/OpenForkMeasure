@@ -43,6 +43,7 @@ Item {
 
     signal modeToggleRequested()
     signal measurementWindowRequested(string jobId)
+    signal layoutResetRequested()
 
     readonly property bool analysis: !root.measurementMode
     readonly property bool measurements: root.measurementMode
@@ -59,6 +60,7 @@ Item {
     property alias toggleMode: toggleModeAction
     property alias toggleAppearance: toggleAppearanceAction
     property alias fullScreen: fullScreenAction
+    property alias resetLayout: resetLayoutAction
     property alias addMeasurement: addMeasurementAction
     property alias addMath: addMathAction
     property alias addStandardLine: addStandardLineAction
@@ -155,6 +157,13 @@ Item {
         text: ApplicationAppearance.darkMode ? qsTr("&Light Mode") : qsTr("&Dark Mode")
         shortcut: root.sequence("view.toggleAppearance")
         onTriggered: ApplicationAppearance.darkMode = !ApplicationAppearance.darkMode
+    }
+    Action {
+        id: resetLayoutAction
+        text: qsTr("&Reset Layout…")
+        shortcut: root.sequence("view.resetLayout")
+        enabled: root.analysis || root.workspacePane.layoutResettable
+        onTriggered: root.layoutResetRequested()
     }
     Action {
         id: fullScreenAction

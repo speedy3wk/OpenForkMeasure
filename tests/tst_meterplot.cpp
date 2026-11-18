@@ -582,6 +582,33 @@ private slots:
         QCOMPARE(layout.presets().size(), 1);
     }
 
+    void lateFactoryLayoutsApplyToFreshScopesOnly()
+    {
+        Settings settings("measurement-layout-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const QVariantList factory{QVariantMap{
+            {"id", "standard"}, {"name", "Standard"},
+            {"layout", QVariantMap{{"orientation", "vertical"}, {"ratio", 0.55},
+                                   {"first", QVariantMap{{"chart", 0}}},
+                                   {"second", QVariantMap{{"chart", 1}}}}},
+            {"charts", QVariantList{QVariantMap{{"type", "Numeric"}}, QVariantMap{{"type", "Timeline"}}}}}};
+        Chart::ViewLayout layout;
+        layout.setSettingsPrefix("measurement/live/din");
+        layout.setSettings(&settings);
+        QCoreApplication::processEvents();
+        QCOMPARE(layout.count(), 1);
+        layout.setFactoryPresets(factory);
+        QCoreApplication::processEvents();
+        QCOMPARE(layout.count(), 2);
+
+        layout.setSettingsPrefix("measurement/live/custom");
+        layout.setFactoryPresets({});
+        QCoreApplication::processEvents();
+        layout.quickLayout(3);
+        layout.setFactoryPresets(factory);
+        QCoreApplication::processEvents();
+        QCOMPARE(layout.count(), 3);
+    }
+
     void measurementTimelineSourcePreservesSamplesAndLeqCalibration()
     {
         soundlevel::MeasurementTimelineSource source;
@@ -619,6 +646,38 @@ private slots:
         // A display bucket is not sufficient evidence for another Leq/raster engine.
         QVERIFY(std::isnan(source.liveLeqWindow(Weighting::A, 30).windowDb));
         QCOMPARE(source.measurementMetric("shortLeqADb").value, 76.0);
+    }
+
+    void recordingLiveSourceAddsMetersButKeepsRecordedValues()
+    {
+        soundlevel::MeasurementTimelineSource source;
+        const QVariantMap point{
+            {"sampleRate", 48000}, {"fastADb", 81.0},
+            {"profileLevels", QVariantMap{{"clock30mA", QVariantMap{
+                {"currentDb", 77.0}, {"currentObservedSeconds", 600.0}, {"complete", false}, {"valid", true}}}}}
+        };
+        QVERIFY(source.update(point, {}));
+        auto live = std::make_shared<MeterSource>();
+        live->response = Meter::RollingWindow;
+        live->live.windowDb = -50;
+        live->live.windowSeconds = 1800;
+        live->live.windowComplete = true;
+        live->live.windowValid = true;
+
+        source.setLiveSource(live, true);
+        // Levels, time weighting and profile values stay those of the recording.
+        QCOMPARE(source.level(Weighting::A, Meter::Fast) + 140.0f, 81.0f);
+        QCOMPARE(source.levelResponse(), Meter::Exponential);
+        QCOMPARE(source.measurementMetric("clock30mA").value, 77.0);
+        QVERIFY(!source.measurementMetric("clock30mA").complete);
+        // Peaks and live Leq meters come from the recorded source.
+        QCOMPARE(source.peak(Weighting::A, Meter::Fast), live->peak(Weighting::A, Meter::Fast));
+        QCOMPARE(source.liveLeqWindow(Weighting::A, 30).windowDb, -50.0);
+
+        source.setLiveSource(live);
+        QCOMPARE(source.level(Weighting::A, Meter::Fast), live->level(Weighting::A, Meter::Fast));
+        QCOMPARE(source.levelResponse(), Meter::RollingWindow);
+        QCOMPARE(source.measurementMetric("clock30mA").value, -50.0 + math::Calibration::splOffsetDb);
     }
 
     void pinnedMeterSourceOverridesStoredSelection()
@@ -1161,6 +1220,28 @@ private slots:
         source->applyAutoGain(94 - 140);
         QCOMPARE(source->gain(), gain);
         QVERIFY(source->configurationError().contains("Recording"));
+
+        // A recorded source keeps every level-relevant input setting.
+        const auto channel = source->dataChanel();
+        const auto filter = source->inputFilter();
+        const auto lockedResponse = source->levelResponse();
+        const auto device = source->deviceId();
+        const auto calibration = source->calibration();
+        source->setDataChanel(channel + 1);
+        source->setInputFilter(filter == Meta::Measurement::InputFilter::A ? Meta::Measurement::InputFilter::C :
+                                                                               Meta::Measurement::InputFilter::A);
+        source->setProperty("levelResponse", lockedResponse == Meter::Exponential ? Meter::RollingWindow : Meter::Exponential);
+        source->setDeviceId(device + "-other");
+        source->setCalibration(!calibration);
+        QCOMPARE(source->dataChanel(), channel);
+        QCOMPARE(source->inputFilter(), filter);
+        QCOMPARE(source->levelResponse(), lockedResponse);
+        QCOMPARE(source->deviceId(), device);
+        QCOMPARE(source->calibration(), calibration);
+        source->setConfigurationGuard({});
+        source->setDataChanel(channel + 1);
+        QCOMPARE(source->dataChanel(), channel + 1);
+        QVERIFY(source->configurationError().isEmpty());
     }
 
     void quickSplCalibrationRejectsMissingStaleAndClippedInput()
@@ -7059,6 +7140,7 @@ private slots:
         source->live.minimumEndDb = -50;
         source->live.projectedEndDb = -40;
         source->live.windowCovered = true;
+        source->live.windowValid = true;
         source->live.windowSeconds = 60;
         source->live.windowStartUtcMs = QDateTime::currentMSecsSinceEpoch();
         source->live.windowEndUtcMs = source->live.windowStartUtcMs + 1800000;

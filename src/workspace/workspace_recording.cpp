@@ -593,18 +593,19 @@ bool Workspace::importRecordedSession(const QString &sessionId, const QString &d
             return false;
         if (request.isEmpty())
             return fail(tr("This measurement has no frozen recording request."));
-        const bool shortWindowCaptured = request.contains("shortLeqWindowMinutes");
         const auto shortWindowValue = request.value("shortLeqWindowMinutes");
-        const int requestedShortLeqWindowMinutes = shortWindowCaptured && shortWindowValue.isDouble() ?
-            shortWindowValue.toInt(-1) : shortWindowCaptured ? -1 : 0;
+        const int requestedShortLeqWindowMinutes = shortWindowValue.isDouble() ? shortWindowValue.toInt(-1) : -1;
         const bool timeZoneCaptured = request.contains("measurementTimeZone");
         const auto timeZoneValue = request.value("measurementTimeZone");
         const QTimeZone measurementTimeZone(timeZoneValue.isString() ? timeZoneValue.toString().toUtf8() :
             timeZoneCaptured ? QByteArray() : QTimeZone::systemTimeZoneId());
         if (!measurementTimeZone.isValid() ||
-            (shortWindowCaptured && shortWindowValue.toDouble(-1) != requestedShortLeqWindowMinutes) ||
-            (shortWindowCaptured && (requestedShortLeqWindowMinutes <= 0 ||
-             !math::Leq::supportsWindowMinutes(unsigned(requestedShortLeqWindowMinutes)))))
+            shortWindowValue.toDouble(-1) != requestedShortLeqWindowMinutes ||
+            requestedShortLeqWindowMinutes < 0 ||
+            (requestedShortLeqWindowMinutes > 0 &&
+             !math::Leq::supportsWindowMinutes(unsigned(requestedShortLeqWindowMinutes))) ||
+            requestedShortLeqWindowMinutes != Assessment::shortLeqWindowMinutes(
+                request.value("preparation").toObject().value("profile").toObject()))
             return fail(tr("The frozen recording request has an invalid time zone or short Leq window."));
         QFile file(QDir(root.canonicalFilePath()).filePath("session.json"));
         if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024)
@@ -657,9 +658,7 @@ bool Workspace::importRecordedSession(const QString &sessionId, const QString &d
                 return fail(tr("A finalized archive with the exact source and channel binding is required."));
             const auto recovery = archive.recovery();
             const int archiveShortLeqWindowMinutes = int(recovery.shortLeqWindowSeconds / 60);
-            if ((shortWindowCaptured && archiveShortLeqWindowMinutes != requestedShortLeqWindowMinutes) ||
-                (effectiveShortLeqWindowMinutes >= 0 &&
-                 effectiveShortLeqWindowMinutes != archiveShortLeqWindowMinutes))
+            if (archiveShortLeqWindowMinutes != requestedShortLeqWindowMinutes)
                 return fail(tr("The archived short Leq window does not match the frozen measurement request."));
             effectiveShortLeqWindowMinutes = archiveShortLeqWindowMinutes;
             const auto energy = EnergyAccumulator::resultFromTotals(
@@ -765,16 +764,12 @@ bool Workspace::importRecordedSession(const QString &sessionId, const QString &d
 }
 
 QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
-                                       bool confirmedUnvalidated, int shortLeqWindowMinutes,
+                                       bool confirmedUnvalidated,
                                        bool eventAudioEnabled, qint64 eventAudioBudgetBytes)
 {
     clearError();
     if (!m_ready || !m_recordingSourceResolver || !confirmedUnvalidated) {
         fail(tr("Initialize the workspace, connect existing Measurement sources and explicitly confirm unvalidated recording."));
-        return {};
-    }
-    if (shortLeqWindowMinutes <= 0 || !math::Leq::supportsWindowMinutes(unsigned(shortLeqWindowMinutes))) {
-        fail(tr("Select one of the available short Leq windows (1, 5, 10, 15, 30, 60 or 120 minutes)."));
         return {};
     }
     if (eventAudioEnabled && eventAudioBudgetBytes < 48) {
@@ -859,7 +854,8 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariant
         request = {{"sessionId", sessionId}, {"jobId", session.value("jobId").toString()},
                    {"operatorName", session.value("operatorName").toString()}, {"confirmedUnvalidated", true},
                    {"points", bindings}, {"preparation", QJsonObject::fromVariantMap(session)},
-                   {"shortLeqWindowMinutes", shortLeqWindowMinutes},
+                   {"shortLeqWindowMinutes", Assessment::shortLeqWindowMinutes(
+                       QJsonObject::fromVariantMap(session.value("profile").toMap()))},
                    {"measurementTimeZone", QString::fromUtf8(QTimeZone::systemTimeZoneId())}};
         if (eventAudioEnabled)
             request["eventAudio"] = QJsonObject{{"enabled", true}, {"budgetBytes", QString::number(eventAudioBudgetBytes)}};

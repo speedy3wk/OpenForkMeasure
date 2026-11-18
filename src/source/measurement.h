@@ -126,6 +126,13 @@ public:
     void setConfigurationGuard(const std::function<QString()> &guard);
     QString configurationBlocker() const;
     void setGain(float gain);
+    // Level-relevant settings stay fixed while the configuration guard reports a recording.
+    void setOffset(float offset);
+    void setDataChanel(unsigned int dataChanel);
+    void setInputFilter(Meta::Measurement::InputFilter inputFilter);
+    void setInputFilter(QVariant inputFilter);
+    void setLevelResponse(Meter::Response response);
+    void setLevelResponse(QVariant response);
     // Live calibration chain (see calibrationchain.h) and the one recorded by the last calibration.
     QJsonObject calibrationChain() const;
     QJsonObject lastCalibration() const { return m_lastCalibration; }

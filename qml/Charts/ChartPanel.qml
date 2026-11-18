@@ -70,8 +70,8 @@ Item {
         sourceList: panel.workspace.sourceList
         sourceId: panel.workspace.fixedSourceId
         chartTypes: panel.workspace.chartTypes
-        metricOptions: panel.workspace.metricOptions
-        rules: panel.workspace.rules
+        metricOptions: panel.workspace.scopedMetricOptions
+        rules: panel.workspace.scopedRules
         anchors.fill: parent
         type: {
             const saved = panel.viewSettings ? panel.viewSettings.value("type", panel.initialType) : panel.initialType;

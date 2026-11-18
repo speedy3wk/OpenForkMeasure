@@ -22,10 +22,11 @@ QJsonObject custom(const QString &metric = "leqADb", double limit = 80.0)
 {
     auto result = profile("custom");
     result.insert("source", "Operator test threshold, not a standard.");
-    result.insert("assessmentRules", QJsonArray{QJsonObject{
-        {"id", "operator-rule-1"}, {"metric", metric}, {"limitDb", limit},
-        {"comparison", "less-or-equal"}
-    }});
+    QJsonObject rule{{"id", "operator-rule-1"}, {"metric", metric}, {"limitDb", limit},
+                     {"comparison", "less-or-equal"}};
+    if (metric == "shortLeqADb")
+        rule.insert("windowMinutes", 1);
+    result.insert("assessmentRules", QJsonArray{rule});
     return result;
 }
 
@@ -264,7 +265,7 @@ void TestAssessment::eventTriggerRulesFollowProfileAndLocation()
     auto saved = definition.value("assessmentRules").toArray();
     saved.append(QJsonObject{{"id", "interpolated"}, {"metric", "lcpeakInterpolatedEstimateDb"},
                              {"limitDb", 135}, {"comparison", "less-than"}});
-    saved.append(QJsonObject{{"id", "sliding"}, {"metric", "shortLeqADb"},
+    saved.append(QJsonObject{{"id", "sliding"}, {"metric", "shortLeqADb"}, {"windowMinutes", 1},
                              {"limitDb", 95}, {"comparison", "less-or-equal"}});
     saved.append(QJsonObject{{"id", "clock-a"}, {"metric", "clock30mA"},
                              {"limitDb", 99}, {"comparison", "less-or-equal"}});
@@ -350,7 +351,7 @@ void TestAssessment::metricCatalogMatchesProfileValidationAndAvailability()
             QCOMPARE(descriptor.value("observationBasis").toString(), "sliding-1-minute");
         }
         if (id == "shortLeqADb") {
-            QCOMPARE(descriptor.value("windowConfiguration").toString(), "shortLeqWindowMinutes");
+            QCOMPARE(descriptor.value("windowConfiguration").toString(), "windowMinutes");
             QCOMPARE(descriptor.value("windowOptionsMinutes").toArray(), QJsonArray({1, 5, 10, 15, 30, 60, 120}));
         }
     }
@@ -547,6 +548,26 @@ void TestAssessment::customSlidingAndInterpolatedPeakRules()
     p["shortLeqWindowMinutes"] = 2;
     QCOMPARE(Assessment::evaluate(custom("shortLeqADb", 80.0), {p}).value("status"),
              QJsonValue("not-assessable"));
+    // The profile rule, not the recording, defines the window; a different recorded window is not assessed.
+    p["shortLeqWindowMinutes"] = 5;
+    QCOMPARE(Assessment::evaluate(custom("shortLeqADb", 80.0), {p}).value("status"),
+             QJsonValue("not-assessable"));
+    auto windowed = custom("shortLeqADb", 80.0);
+    auto windowRule = windowed.value("assessmentRules").toArray().first().toObject();
+    windowRule["windowMinutes"] = 5;
+    windowed["assessmentRules"] = QJsonArray{windowRule};
+    QCOMPARE(Assessment::shortLeqWindowMinutes(windowed), 5);
+    QCOMPARE(Assessment::evaluate(windowed, {p}).value("status"), QJsonValue("under-limit"));
+    QCOMPARE(Assessment::shortLeqWindowMinutes(custom("leqADb", 80.0)), 0);
+    auto secondRule = windowRule;
+    secondRule["id"] = "operator-rule-2";
+    secondRule["windowMinutes"] = 10;
+    windowed["assessmentRules"] = QJsonArray{windowRule, secondRule};
+    QVERIFY(!Assessment::validateProfile(windowed).isEmpty());
+    windowRule.remove("windowMinutes");
+    windowed["assessmentRules"] = QJsonArray{windowRule};
+    QVERIFY(!Assessment::validateProfile(windowed).isEmpty());
+    p["shortLeqWindowMinutes"] = 1;
 
     p["lcpeakInterpolatedEstimateDb"] = 135.0;
     auto definition = custom("lcpeakInterpolatedEstimateDb", 135.0);

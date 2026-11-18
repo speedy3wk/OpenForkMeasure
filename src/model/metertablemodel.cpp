@@ -29,6 +29,40 @@ MeterTableModel::MeterTableModel(QObject *parent) : QAbstractTableModel(parent),
     resize();
 }
 
+namespace {
+
+// Measurement views offer catalog metrics and a few level meters ("meterType");
+// a cell showing anything else is moved to the first offered entry.
+void restrictToOptions(Chart::MeterPlot &cell, const QVariantList &options)
+{
+    if (options.isEmpty())
+        return;
+    const auto metric = cell.metric();
+    const auto type = cell.typeName();
+    const bool allowed = std::any_of(options.cbegin(), options.cend(), [&](const QVariant &value) {
+        const auto entry = value.toMap();
+        const auto meterType = entry.value(QStringLiteral("meterType")).toString();
+        return metric.isEmpty() ? !meterType.isEmpty() && meterType == type
+                                : meterType.isEmpty() && entry.value(QStringLiteral("id")).toString() == metric;
+    });
+    if (allowed) {
+        if (metric.isEmpty())
+            cell.setMode(Chart::LevelObject::SPL);
+        return;
+    }
+    const auto first = options.first().toMap();
+    const auto meterType = first.value(QStringLiteral("meterType")).toString();
+    if (meterType.isEmpty()) {
+        cell.setMetric(first.value(QStringLiteral("id")).toString());
+    } else {
+        cell.setMetric({});
+        cell.setType(meterType);
+        cell.setMode(Chart::LevelObject::SPL);
+    }
+}
+
+} // namespace
+
 void MeterTableModel::resize()
 {
     m_data.resize(m_rows);
@@ -47,13 +81,7 @@ void MeterTableModel::resize()
                         cell->setSource(m_sourceId);
                     cell->setSourceList(sourceList());
                 }
-                if (!m_metricOptions.isEmpty()) {
-                    const auto metric = cell->metric();
-                    const bool allowed = std::any_of(m_metricOptions.cbegin(), m_metricOptions.cend(),
-                        [&](const QVariant &entry) { return entry.toMap().value("id").toString() == metric; });
-                    if (!allowed)
-                        cell->setMetric(m_metricOptions.first().toMap().value("id").toString());
-                }
+                restrictToOptions(*cell, m_metricOptions);
             }
             c++;
         }
@@ -183,13 +211,7 @@ void MeterTableModel::setMetricOptions(const QVariantList &options)
     for (auto &row : m_data) {
         for (auto &cell : row) {
             cell->setMetricOptions(options);
-            if (options.isEmpty())
-                continue;
-            const auto metric = cell->metric();
-            const bool allowed = std::any_of(options.cbegin(), options.cend(),
-                [&](const QVariant &entry) { return entry.toMap().value("id").toString() == metric; });
-            if (!allowed)
-                cell->setMetric(options.first().toMap().value("id").toString());
+            restrictToOptions(*cell, options);
         }
     }
     applyRules();

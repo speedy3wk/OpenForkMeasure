@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
+import OpenForkMeasure.Charts as Charts
 import OpenForkMeasure
 
 Design.Pane {
@@ -72,6 +73,7 @@ Design.Pane {
     readonly property var selectedJob: MeasurementWorkspace.jobs.find(function(job: var): bool { return job.id === selectedJobId; }) || null
     readonly property var selectedSession: MeasurementWorkspace.sessions.find(function(session) { return session.id === selectedSessionId; }) || null
     // Live without a measurement observes the selected source and records nothing.
+    readonly property bool dashboardShown: page === "live" || page === "history"
     readonly property bool liveObservation: page === "live" && !selectedSession && !currentRemoteSessionId
     readonly property var contextJobs: remoteContext ? workspaceProxy.jobs : MeasurementWorkspace.jobs
     readonly property string contextJobId: remoteContext ? selectedRemoteJobId : selectedJobId
@@ -88,6 +90,12 @@ Design.Pane {
     }) || null
     readonly property bool localPreparing: !!localPreparation
     onSelectedSessionIdChanged: rememberPreparation()
+    readonly property bool layoutResettable: dashboardShown && dashboard.layoutAvailable
+    function requestLayoutReset(): void {
+        if (workspace.layoutResettable)
+            jobLayoutSelector.requestReset();
+    }
+
     function rememberPreparation() {
         const session = MeasurementWorkspace.sessions.find(function(s) { return s.id === workspace.selectedSessionId; });
         if (session && session.state === "preparing")
@@ -609,14 +617,6 @@ Design.Pane {
                         Accessible.name: qsTr("Select measurement job")
                         onActivated: function(index) { workspace.selectJob(workspace.contextJobs[index].id); }
                     }
-                    Design.Label {
-                        Layout.fillWidth: true
-                        visible: !workspace.compactNavigation
-                        text: workspace.contextJob ? (workspace.contextJob.state === "draft" ? "" : qsTr("Archived · ")) +
-                            workspace.contextJob.profile.name : ""
-                        color: Design.Theme.secondary
-                        elide: Text.ElideRight
-                    }
                     Design.ToolButton {
                         id: jobActionsButton
                         objectName: "measurementJobActions"
@@ -668,6 +668,32 @@ Design.Pane {
                                 onTriggered: preparation.deleteCurrentJob()
                             }
                         }
+                    }
+                    Design.Label {
+                        Layout.fillWidth: true
+                        visible: !workspace.compactNavigation
+                        text: workspace.contextJob ? (workspace.contextJob.state === "draft" ? "" : qsTr("Archived · ")) +
+                            workspace.contextJob.profile.name : ""
+                        color: Design.Theme.secondary
+                        elide: Text.ElideRight
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                        visible: workspace.compactNavigation && jobLayoutSelector.visible
+                    }
+                    Design.Label {
+                        text: qsTr("Layout")
+                        color: Design.Theme.secondary
+                        visible: jobLayoutSelector.visible && !workspace.compactNavigation
+                    }
+                    Charts.LayoutSelector {
+                        id: jobLayoutSelector
+                        Layout.preferredWidth: 260
+                        Layout.minimumWidth: 140
+                        visible: workspace.dashboardShown && dashboard.layoutAvailable
+                        charts: dashboard.layoutCharts
+                        namePrefix: "measurement"
+                        description: dashboard.layoutDescription
                     }
                 }
             }
@@ -1215,9 +1241,11 @@ Design.Pane {
                     id: dashboard
                     session: workspace.currentRemoteSessionId ? workspace.remoteSelectedSession : workspace.selectedSession
                     backend: workspaceProxy
+                    jobProfile: !workspace.remoteContext && workspace.selectedJob ? workspace.selectedJob.profile : null
                     history: workspace.page === "history" ||
                              (workspace.page === "events" && !!session && session.state === "recorded")
                     focusMode: workspace.focusMode
+                    layoutInHeader: !workspace.focusMode && !workspace.remoteSessionId
                     selectedPointId: workspace.selectedPointId
                     eventMarkers: eventReview.point && point.id === eventReview.point.id ? eventReview.markers : []
                     markerCoverage: eventReview.markerCoverage

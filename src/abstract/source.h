@@ -55,6 +55,8 @@ public:
         double observedSeconds = 0;
         bool historical = false;
         bool complete = true;
+        //! False when the value includes invalid input; it is shown but marked.
+        bool valid = true;
         bool correctionApplied = false;
     };
 

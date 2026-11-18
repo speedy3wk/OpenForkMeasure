@@ -152,7 +152,8 @@ QJsonObject liveLevels(const Measurement &measurement)
                 {"windowStartUtcMs", value.windowStartUtcMs}, {"windowEndUtcMs", value.windowEndUtcMs},
                 {"sampleUtcMs", value.sampleUtcMs}, {"minimumEndDb", encodeLevel(value.minimumEndDb)},
                 {"projectedEndDb", encodeLevel(value.projectedEndDb)}, {"windowDb", encodeLevel(value.windowDb)},
-                {"windowSeconds", value.windowSeconds}, {"windowCovered", value.windowCovered}
+                {"windowSeconds", value.windowSeconds}, {"windowCovered", value.windowCovered},
+                {"windowValid", value.windowValid}, {"windowComplete", value.windowComplete}
             });
         }
         curves.insert(Weighting::curveName(curve), windows);
@@ -185,7 +186,8 @@ QJsonObject liveLeqWindows(const Measurement &measurement)
                 {"windowStartUtcMs", value.windowStartUtcMs}, {"windowEndUtcMs", value.windowEndUtcMs},
                 {"sampleUtcMs", value.sampleUtcMs}, {"minimumEndDb", encodeLevel(value.minimumEndDb)},
                 {"projectedEndDb", encodeLevel(value.projectedEndDb)}, {"windowDb", encodeLevel(value.windowDb)},
-                {"windowSeconds", value.windowSeconds}, {"windowCovered", value.windowCovered}
+                {"windowSeconds", value.windowSeconds}, {"windowCovered", value.windowCovered},
+                {"windowValid", value.windowValid}, {"windowComplete", value.windowComplete}
             });
         }
         curves.insert(Weighting::curveName(curve), windows);
@@ -1124,7 +1126,7 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
             } else {
                 result = m_workspace->prepareRecording(str("sessionId"), args.value("pressureScales").toObject().toVariantMap(),
                     args.value("confirmedUnvalidated") == QJsonValue(true),
-                    args.value("shortLeqWindowMinutes").toInt(1), enabled == QJsonValue(true),
+                    enabled == QJsonValue(true),
                     budget.isDouble() ? qint64(budget.toDouble()) : 1073741824LL);
                 ok = !result.isEmpty();
             }

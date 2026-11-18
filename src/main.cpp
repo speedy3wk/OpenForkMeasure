@@ -303,9 +303,9 @@ int main(int argc, char *argv[])
                              qOverload<>(&QTimer::start));
             source->setConfigurationGuard([&measurementWorker, generator, id]() {
                 if (QUuid(generator->autoShot()->lockedSource()) == QUuid(id))
-                    return QObject::tr("Stop generator automation before changing this source's calibration.");
+                    return QObject::tr("Stop generator automation before changing this source's input or calibration settings.");
                 return measurementWorker.sourceMayBeRecording(id) ?
-                    QObject::tr("This source is recording or its stop is unconfirmed. Stop it before changing calibration or location correction.") :
+                    QObject::tr("This source is recording or its stop is unconfirmed. Stop it before changing its input, level or calibration settings.") :
                     QString();
             });
         }

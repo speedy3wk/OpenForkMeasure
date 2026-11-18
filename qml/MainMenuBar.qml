@@ -136,6 +136,10 @@ MenuBar {
             action: menuBar.actions.toggleAppearance
         }
         ActionMenuItem {
+            objectName: "resetLayoutAction"
+            action: menuBar.actions.resetLayout
+        }
+        ActionMenuItem {
             action: menuBar.actions.fullScreen
             visible: menuBar.actions.fullScreenSupported
         }

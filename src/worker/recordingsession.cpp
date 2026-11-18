@@ -121,7 +121,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
     const auto points = request.value("points").toArray();
     const auto windowValue = request.value("shortLeqWindowMinutes");
     const auto shortLeqWindowMinutes = windowValue.isDouble() ? windowValue.toInt(-1) :
-                                       request.contains("shortLeqWindowMinutes") ? -1 : 1;
+                                       request.contains("shortLeqWindowMinutes") ? -1 : 0;
     const auto timeZoneValue = request.value("measurementTimeZone");
     const auto timeZoneId = timeZoneValue.isString() ? timeZoneValue.toString() :
         request.contains("measurementTimeZone") ? QString() :
@@ -130,11 +130,11 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
     if (!canonicalId(id) || points.isEmpty() || points.size() > 8 ||
         request.value("confirmedUnvalidated") != QJsonValue(true) ||
         request.value("operatorName").toString().trimmed().isEmpty() ||
-        (shortLeqWindowMinutes <= 0 ||
-         !math::Leq::supportsWindowMinutes(unsigned(shortLeqWindowMinutes))) ||
+        shortLeqWindowMinutes < 0 ||
+        (shortLeqWindowMinutes > 0 && !math::Leq::supportsWindowMinutes(unsigned(shortLeqWindowMinutes))) ||
         (windowValue.isDouble() && windowValue.toDouble() != shortLeqWindowMinutes) ||
         !measurementTimeZone.isValid())
-        return fail(tr("Confirm an unvalidated session with an operator, one to eight points, a supported short Leq window and a valid time zone."));
+        return fail(tr("Confirm an unvalidated session with an operator, one to eight points, a short Leq window (0 when unused) and a valid time zone."));
     QSet<QString> ids;
     std::optional<FieldCheckConfiguration> fieldCheck;
     auto archiveSessionId = id;

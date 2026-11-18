@@ -79,6 +79,8 @@ math::Leq::LiveValue MeasurementItem::liveLeq(Weighting::Curve curve, const QStr
     result.windowDb = decodeLevel(value.value("windowDb"));
     result.windowSeconds = value.value("windowSeconds").toDouble();
     result.windowCovered = value.value("windowCovered").toBool();
+    result.windowValid = value.value("windowValid").toBool();
+    result.windowComplete = value.value("windowComplete").toBool();
     return result;
 }
 
@@ -95,6 +97,8 @@ math::Leq::LiveValue MeasurementItem::liveLeqWindow(Weighting::Curve curve, unsi
     result.windowDb = decodeLevel(value.value("windowDb"));
     result.windowSeconds = value.value("windowSeconds").toDouble();
     result.windowCovered = value.value("windowCovered").toBool();
+    result.windowValid = value.value("windowValid").toBool();
+    result.windowComplete = value.value("windowComplete").toBool();
     return result;
 }
 

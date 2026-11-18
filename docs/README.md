@@ -417,6 +417,9 @@ short-term LAeq and the interpolated C-peak estimate. The available short-term
 windows come from the same Leq catalog used by capture and validation.
 The most recent valid, complete 30-minute A/C windows retain their UTC and
 sample-frame boundaries separately from each metric's historical maximum.
+Live meters, capture and the archive share one clock-window implementation.
+A gap or clock discontinuity inside a window yields no value for that window;
+invalid samples keep the value but mark the window invalid.
 
 **Procedure & limits...** updates the job for future preparations. Existing
 sessions retain their original profile and point snapshots. Custom thresholds
@@ -607,10 +610,20 @@ to see its measurements, or create further jobs as needed. Removing or
 archiving jobs does not recreate the default.
 
 Live and History use the same split, drag/resize and preset layout editor as
-Analysis, with independent profile-scoped layouts. Their chart selector offers
-Timeline and Numeric because these sources carry level intervals, not spectra.
-Numeric properties offer only supported catalog metrics for the selected profile;
-changing a tile never changes the recording or its assessment.
+Analysis, with independent profile-scoped layouts. The layout selector sits in
+the header next to job and profile. Like Analysis, the current arrangement is
+saved automatically when leaving the view; each profile kind starts with a
+practical factory layout for Live and for History, and **View → Reset Layout**
+returns to it. Chart properties open in a bottom bar as in Analysis. Their chart
+selector offers Timeline and Numeric because these sources carry level
+intervals, not spectra.
+Numeric properties offer the profile's rule values first (marked *Profile*),
+then the other values of the profile's domain (for example Slow/Fast maxima,
+C-peak and Leq for audience monitoring) and, live, the source level meters
+(RMS, Peak, rolling Leq, Leq Raster). Values from other domains are not offered.
+Changing a tile never changes the recording or its assessment. A compact strip
+next to the title lists the profile's rule values with their current state.
+The short-term LAeq window is part of the profile rule, not a recording option.
 Numerics read recording and assessment summaries, never recalculating profile
 windows from display buckets. Assessment correction provenance prevents applying
 the measurement-location correction twice.
@@ -636,9 +649,20 @@ Analysis source and all recordings running.
 Deactivation or an input error clears the source's published live timeline
 before state-change notifications; retained snapshots remain immutable.
 
+The recording **Live** tab offers the same meters. Levels, their time weighting
+and all profile values come from the recording itself. Peaks and the rolling
+Leq/Leq Raster meters read the recorded local Measurement source, which receives
+the same input samples; if that source is inactive, these meters are marked
+*source inactive* instead of being substituted. While a source records, its
+device, channel, input filter, level response, gain, microphone response and
+location correction are locked, so displayed meters cannot diverge from the
+recorded chain.
+
 **Live display profile** selects temporary display references from the profile
 library, independently in each view. The measurement's profile remains the
-default for recorded sessions. Switching display references never edits a job,
+default for recorded sessions; Live Observation, which has no session, uses the
+job's profile as its default reference, so its profile values appear next to
+the status line. Switching display references never edits a job,
 recording request or archived assessment. Only available current metrics are
 compared; source-only LAeq is explicitly labelled as a one-minute value.
 Missing peak, duration, profile-window or location-correction data is not

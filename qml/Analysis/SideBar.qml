@@ -29,6 +29,7 @@ import OpenForkMeasure.Elements
 import OpenForkMeasure.Remote as RemoteUI
 import OpenForkMeasure.Source
 import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Charts as ChartsUI
 
 /**
  * SideBar
@@ -48,6 +49,10 @@ Item {
     required property bool analysisActive
     readonly property int springLoadInterval: 1500
 
+    function requestLayoutReset(): void {
+        layoutSelector.requestReset();
+    }
+
     component SourcePage: ColumnLayout {
         final property var group: null
         final property SourceList sources
@@ -56,60 +61,6 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: Design.Theme.surface
-    }
-
-    Dialog {
-        id: presetNameDialog
-        objectName: "analysisPresetNameDialog"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(420, parent.width - 32)
-        property string mode: "new"
-        modal: true
-        title: mode === "new" ? qsTr("Save Analysis View") : qsTr("Rename Analysis View")
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onOpened: presetName.forceActiveFocus()
-        onAccepted: {
-            if (mode === "new")
-                sidebar.analysisCharts.savePreset(presetName.text);
-            else
-                sidebar.analysisCharts.renamePreset(
-                    sidebar.analysisCharts.currentPresetId, presetName.text);
-        }
-        contentItem: ColumnLayout {
-            Design.Label {
-                text: qsTr("Only the analysis layout, chart settings and trace selections are saved.")
-                wrapMode: Text.WordWrap
-                Layout.preferredWidth: 340
-            }
-            Design.TextField {
-                id: presetName
-                objectName: "analysisPresetName"
-                Layout.fillWidth: true
-                placeholderText: qsTr("View name")
-                onAccepted: presetNameDialog.accept()
-            }
-        }
-    }
-
-    Dialog {
-        id: deletePresetDialog
-        objectName: "deleteAnalysisPresetDialog"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(420, parent.width - 32)
-        modal: true
-        title: qsTr("Delete analysis view?")
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onAccepted: sidebar.analysisCharts.deletePreset(
-                        sidebar.analysisCharts.currentPresetId)
-        contentItem: ColumnLayout {
-            Design.Label {
-                Layout.preferredWidth: 340
-                text: qsTr("Delete “%1”? The current view and sources remain unchanged.").arg(presetSelector.currentText)
-                wrapMode: Text.WordWrap
-            }
-        }
     }
 
     // Default width keeps the generator controls on one row.
@@ -123,77 +74,12 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            Design.ComboBox {
-                id: presetSelector
-                objectName: "analysisPresetSelector"
+            ChartsUI.LayoutSelector {
+                id: layoutSelector
                 Layout.fillWidth: true
-                Layout.minimumWidth: 100
-                textRole: "name"
-                Accessible.name: qsTr("Analysis view preset")
-                model: {
-                    const entries = [{id: "", name: qsTr("Current view")}];
-                    for (const preset of sidebar.analysisCharts.presets)
-                        entries.push(preset);
-                    return entries;
-                }
-                currentIndex: selectedIndex()
-                function selectedIndex(): int {
-                    return Math.max(0, model.findIndex(function(entry: var): bool {
-                        return entry.id === sidebar.analysisCharts.currentPresetId;
-                    }));
-                }
-                onActivated: function(index: int): void {
-                    const id = model[index].id;
-                    if (id)
-                        sidebar.analysisCharts.applyPreset(id);
-                    else
-                        sidebar.analysisCharts.clearPresetSelection();
-                    currentIndex = Qt.binding(selectedIndex);
-                }
-            }
-            Design.ToolButton {
-                id: presetActions
-                objectName: "analysisPresetActions"
-                text: "⋯"
-                font.pixelSize: Design.Theme.fontSizeTitle
-                Accessible.name: qsTr("Analysis preset actions")
-                onClicked: presetMenu.open()
-                Design.Menu {
-                    id: presetMenu
-                    y: presetActions.height
-                        Design.MenuItem {
-                        objectName: "newAnalysisPreset"
-                        text: qsTr("Save View As…")
-                        onTriggered: {
-                            presetNameDialog.mode = "new";
-                            presetName.text = "";
-                            presetNameDialog.open();
-                        }
-                    }
-                    Design.MenuItem {
-                        objectName: "updateAnalysisPreset"
-                        text: qsTr("Update Selected View")
-                        enabled: !!sidebar.analysisCharts.currentPresetId
-                        onTriggered: sidebar.analysisCharts.updatePreset(sidebar.analysisCharts.currentPresetId)
-                    }
-                    Design.MenuItem {
-                        objectName: "renameAnalysisPreset"
-                        text: qsTr("Rename…")
-                        enabled: !!sidebar.analysisCharts.currentPresetId
-                        onTriggered: {
-                            presetNameDialog.mode = "rename";
-                            presetName.text = presetSelector.currentText;
-                            presetNameDialog.open();
-                        }
-                    }
-                    Design.MenuSeparator {}
-                    Design.MenuItem {
-                        objectName: "deleteAnalysisPreset"
-                        text: qsTr("Delete View…")
-                        enabled: !!sidebar.analysisCharts.currentPresetId
-                        onTriggered: deletePresetDialog.open()
-                    }
-                }
+                charts: sidebar.analysisCharts
+                namePrefix: "analysis"
+                description: qsTr("Only the analysis layout, chart settings and trace selections are saved.")
             }
             Design.Button {
                 font.family: Design.Theme.iconFontFamily

@@ -72,6 +72,15 @@ Item {
                 text: qsTr("The generator automation is using this measurement. Its settings are locked until the run ends or is stopped.")
             }
 
+            Design.Label {
+                objectName: "recordingLockBanner"
+                Layout.fillWidth: true
+                visible: measurementProperties.sourceBusy
+                wrapMode: Text.WordWrap
+                color: Design.Theme.warning
+                text: qsTr("This measurement is being recorded. Device, channel, input filter, level response and calibration are locked until the recording stops.")
+            }
+
             Flow {
                 spacing: 8
                 Layout.fillWidth: true
@@ -80,6 +89,7 @@ Item {
 
             DropDown {
                 objectName: "measurementLevelResponse"
+                enabled: !measurementProperties.sourceBusy
                 width: measurementProperties.elementWidth * 2 + 8
                 height: measurementProperties.controlHeight
                 model: [qsTr("Moving average"), qsTr("Fast / Slow: exponential")]
@@ -303,6 +313,8 @@ Item {
             }
 
             DropDown {
+                objectName: "measurementInputFilter"
+                enabled: !measurementProperties.sourceBusy
                 model: measurementProperties.dataObjectData.inputFilters
                 currentIndex: measurementProperties.dataObjectData.inputFilter
                 onActivated: function(index: int) { measurementProperties.dataObjectData.inputFilter = index; }
@@ -314,7 +326,7 @@ Item {
 
             DropDown {
                 id: measurementChannel
-                enabled: measurementProperties.isLocal
+                enabled: measurementProperties.isLocal && !measurementProperties.sourceBusy
                 currentIndex: {
                     const channelCount = model ? model.length : 0;
                     const channel = measurementProperties.dataObjectData.dataChanel;
@@ -346,7 +358,7 @@ Item {
 
             DropDown {
                 id: deviceSelect
-                enabled: measurementProperties.isLocal
+                enabled: measurementProperties.isLocal && !measurementProperties.sourceBusy
                 width: Math.max(240, Math.min(360, measurementProperties.width * 0.32))
                 height: measurementProperties.controlHeight
                 model: DeviceModel {

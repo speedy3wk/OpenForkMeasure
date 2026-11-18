@@ -130,19 +130,18 @@ bool WorkspaceProxy::cancelPreparation(const QString &sessionId, const QString &
 }
 
 QVariantMap WorkspaceProxy::prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
-                                             bool confirmedUnvalidated, int shortLeqWindowMinutes,
+                                             bool confirmedUnvalidated,
                                              bool eventAudioEnabled, qint64 eventAudioBudgetBytes)
 {
     return runPayload(QStringLiteral("prepareRecording"),
                       {{"sessionId", sessionId}, {"pressureScales", pressureScales},
                        {"confirmedUnvalidated", confirmedUnvalidated},
-                       {"shortLeqWindowMinutes", shortLeqWindowMinutes},
                        {"eventAudioEnabled", eventAudioEnabled},
                        {"eventAudioBudgetBytes", eventAudioBudgetBytes}},
-                      [this, sessionId, pressureScales, confirmedUnvalidated, shortLeqWindowMinutes,
+                      [this, sessionId, pressureScales, confirmedUnvalidated,
                        eventAudioEnabled, eventAudioBudgetBytes]() {
                           return m_workspace->prepareRecording(sessionId, pressureScales, confirmedUnvalidated,
-                                                               shortLeqWindowMinutes, eventAudioEnabled,
+                                                               eventAudioEnabled,
                                                                eventAudioBudgetBytes);
                       });
 }
@@ -201,6 +200,18 @@ bool WorkspaceProxy::updateTimelineSource(const QVariantMap &point, const QVaria
                                           bool historical, double correctionADb, double correctionCDb)
 {
     return m_timelineSource && m_timelineSource->update(point, intervals, historical, correctionADb, correctionCDb);
+}
+
+void WorkspaceProxy::setObservedTimelineSource(const Shared::Source &source, bool recording)
+{
+    if (m_timelineSource)
+        m_timelineSource->setLiveSource(source, recording);
+}
+
+void WorkspaceProxy::clearObservedTimelineSource()
+{
+    if (m_timelineSource)
+        m_timelineSource->setLiveSource({});
 }
 
 void WorkspaceProxy::clearTimelineSource()

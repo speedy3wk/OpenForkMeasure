@@ -529,7 +529,7 @@ QString WorkspaceProxy::call(const QString &operation, const QVariantMap &argume
     }
     if (operation == QLatin1String("prepareRecording")) {
         prepareRecording(str("sessionId"), map("pressureScales"), flag("confirmedUnvalidated"),
-                         integer("shortLeqWindowMinutes"), flag("eventAudioEnabled"),
+                         flag("eventAudioEnabled"),
                          qint64(num("eventAudioBudgetBytes")));
         return m_lastRequestId;
     }

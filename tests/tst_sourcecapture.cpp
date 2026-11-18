@@ -48,9 +48,11 @@ QJsonObject snapshot()
 
 QJsonObject eventProfile(const QString &metric, double limit)
 {
+    QJsonObject rule{{"id", "event-rule"}, {"metric", metric}, {"limitDb", limit}, {"comparison", "less-or-equal"}};
+    if (metric == QLatin1String("shortLeqADb"))
+        rule.insert("windowMinutes", 1);
     return {{"id", "custom"}, {"revision", 2}, {"source", "test threshold"},
-            {"assessmentRules", QJsonArray{QJsonObject{{"id", "event-rule"}, {"metric", metric},
-                {"limitDb", limit}, {"comparison", "less-or-equal"}}}}};
+            {"assessmentRules", QJsonArray{rule}}};
 }
 
 QVector<QJsonObject> eventClips(const QString &directory)

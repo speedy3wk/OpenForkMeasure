@@ -345,7 +345,7 @@ private slots:
         const auto preparation = workspace.sessions().first().toMap();
         const auto sessionId = preparation.value("id").toString();
         const auto pointId = preparation.value("points").toList().first().toMap().value("id").toString();
-        const auto request = workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true, 1, true, 1024 * 1024);
+        const auto request = workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true, true, 1024 * 1024);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
         RecordingSession recording(directory.filePath("worker/recordings"));
         InputDevice *endpoint = nullptr;
@@ -1147,6 +1147,9 @@ private slots:
         QVERIFY(workspace.saveProfile("Display reference", {QVariantMap{{"id", "leq"},
             {"metric", "leqADb"}, {"comparison", "less-or-equal"}, {"limitDb", 75.0}}}, "Display test"));
         const auto saved = workspace.profiles().last().toMap();
+        QVERIFY(workspace.ensureDefaultJob());
+        QVERIFY(workspace.updateJobProfile(workspace.jobs().first().toMap().value("id").toString(),
+                                           saved.value("id").toString()));
         ObservationSources sources;
         if (storedFirst) {
             sources.list.appendItem(Shared::Source(std::make_shared<Stored>()));
@@ -1183,6 +1186,12 @@ private slots:
         QTRY_COMPARE(sourceSelector->property("currentIndex").toInt(), storedFirst ? 1 : 0);
         QTRY_VERIFY(dashboard->property("observing").toBool());
         QTRY_VERIFY(dashboard->property("current").toBool());
+        // Without an explicit choice, observation shows the job profile as reference.
+        const auto jobProfileId = workspace.jobs().first().toMap().value("profile").toMap().value("id").toString();
+        QVERIFY(!jobProfileId.isEmpty());
+        QCOMPARE(dashboard->property("activeProfile").toMap().value("id").toString(), jobProfileId);
+        QTRY_COMPARE(dashboard->property("rules").toList().first().toMap().value("status").toString(), "over-limit");
+        QVERIFY(findVisual(window->contentItem(), "profileValueStrip", true));
         QVERIFY(dashboard->setProperty("displayProfileId", saved.value("id")));
         QTRY_COMPARE(dashboard->property("rules").toList().first().toMap().value("status").toString(), "over-limit");
         QCOMPARE(dashboard->property("rules").toList().first().toMap().value("currentDb").toDouble(), 80.0);
@@ -3071,14 +3080,6 @@ private slots:
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *dialog = engine.rootObjects().first()->findChild<QObject *>("recordingSetup");
         QVERIFY(dialog);
-        QVariantList expectedWindows;
-        for (const auto &value : workspace.metricCatalog()) {
-            const auto metric = value.toMap();
-            if (metric.value("id") == "shortLeqADb")
-                expectedWindows = metric.value("windowOptionsMinutes").toList();
-        }
-        QVERIFY(!expectedWindows.isEmpty());
-        QCOMPARE(dialog->property("shortLeqChoices").toList(), expectedWindows);
         QSignalSpy started(dialog, SIGNAL(recordingStarted(QString)));
         QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, session)));
         QTRY_VERIFY(dialog->property("visible").toBool());
@@ -3661,7 +3662,7 @@ private slots:
         QVERIFY(inputDescription->property("text").toString().contains("Measurement Mic 2"));
         QVERIFY(inputDescription->property("text").toString().contains("USB Audio"));
         QVERIFY(!find("startSessionRecording")->property("enabled").toBool());
-        QCOMPARE(find("shortLeqWindow")->property("currentIndex").toInt(), 0);
+        QVERIFY(!find("shortLeqWindow"));
         QVERIFY(find("recordingPressureScale")->setProperty("text", "2.0"));
         QVERIFY(find("confirmRecording")->setProperty("checked", true));
         QTRY_VERIFY(find("startSessionRecording")->property("enabled").toBool());
@@ -3704,7 +3705,7 @@ private slots:
         QTRY_COMPARE(root->property("page").toString(), QString("live"));
         QTRY_COMPARE(find("sessionRecordingStatus")->property("text").toString(), QString("Recording"));
         QCOMPARE(workspace.recordingRequest(workspace.sessions().first().toMap().value("id").toString())
-                     .value("shortLeqWindowMinutes").toInt(), 1);
+                     .value("shortLeqWindowMinutes"), QVariant(0));
         QVERIFY(!workspace.importRecordedSession(
             workspace.sessions().first().toMap().value("id").toString(), worker.recording().value("directory").toString()));
         QVERIFY(worker.recordingMayBeActive());
@@ -3789,7 +3790,7 @@ private slots:
         const auto sealed = workspace.sessions().first().toMap().value("recordingEvidence").toMap();
         const auto sealedPoint = sealed.value("points").toList().first().toMap();
         QVERIFY(sealedPoint.value("inputComplete").toBool());
-        QCOMPARE(sealedPoint.value("shortLeqWindowMinutes").toInt(), 1);
+        QVERIFY(sealedPoint.value("shortLeqWindowMinutes").isNull());
         QVERIFY(sealedPoint.value("halfHourLeqA").toList().size() > 0);
         QCOMPARE(sealedPoint.value("lcpeakSampledEstimateDb").typeId(), QMetaType::Double);
         QCOMPARE(sealedPoint.value("lcpeakInterpolatedEstimateDb").typeId(), QMetaType::Double);

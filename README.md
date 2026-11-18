@@ -77,8 +77,10 @@ monitoring against legal limits, event review and verifiable reports.
 - A shared header status shows live input and recordings; an unused worker
   closes after a confirmed application exit
 - **Live/History layouts**: arrange Timeline and catalog-filtered Numeric panels;
-  save profile-specific presets with frozen archive readouts. Silence is `-inf`;
-  interrupted timeline buckets are not presented as valid levels
+  practical factory layouts per profile, auto-saved like Analysis and resettable;
+  profile values in a compact strip; recording Live also offers Peak and Leq
+  meters; History shows frozen archive readouts. Silence is `-inf`; interrupted
+  timeline buckets are not presented as valid levels
 - **Event clips** around limit exceedances and timestamped operator notes
 - **PDF reports** (English/German) with JSON evidence and SHA-256 manifest
 - Separate windows per measurement and a focus mode for large readings

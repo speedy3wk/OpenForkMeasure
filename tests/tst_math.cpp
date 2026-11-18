@@ -84,6 +84,7 @@ private slots:
     void liveLeqHalfHourRolloverExcludesEarlierEnergy();
     void rollingAndRasterLeqRemainIndependent();
     void liveLeqMissingHistoryAndClockChangesAreExplicit();
+    void liveLeqWindowsSplitAtClockBoundaries();
     void leqSampleWindowsAreCompleteAndIndependent();
     void leqSampleMaximumRetainsEarlierCompleteWindows();
     void leqSampleGapsAndRateChangesResetCoverage();
@@ -310,8 +311,11 @@ void MathTest::liveLeqHalfHourRolloverExcludesEarlierEnergy()
     QVERIFY(preview.windowCovered);
     QVERIFY(std::abs(preview.minimumEndDb - 10 * std::log10(0.25 / 1800)) < 1e-10);
     QVERIFY(preview.db > 10);
-    QCOMPARE(math::Leq::halfHourStartUtcMs(start, QTimeZone("Asia/Kathmandu")),
+    QCOMPARE(soundlevel::ClockWindow::startUtcMs(start, QTimeZone("Asia/Kathmandu"), 30),
              start - 899250);
+    // 120 min windows are aligned to even local hours, not to every hour.
+    QCOMPARE(soundlevel::ClockWindow::startUtcMs(start, QTimeZone::UTC, 120),
+             QDateTime(QDate(2026, 11, 3), QTime(8, 0), QTimeZone::UTC).toMSecsSinceEpoch());
 }
 
 void MathTest::rollingAndRasterLeqRemainIndependent()
@@ -342,6 +346,35 @@ void MathTest::rollingAndRasterLeqRemainIndependent()
     QCOMPARE(leq.livePreview("  1 min").windowDb, live.windowDb);
 }
 
+void MathTest::liveLeqWindowsSplitAtClockBoundaries()
+{
+    const auto start = QDateTime(QDate(2026, 11, 3), QTime(8, 59, 59, 300), QTimeZone::UTC).toMSecsSinceEpoch();
+    const auto nine = start + 700;
+    math::Leq leq;
+    leq.setSampleRate(10);
+    leq.beginBlock(start, QTimeZone::UTC);
+    for (int i = 0; i < 8; ++i)
+        leq.addSample(1);
+    QCOMPARE(leq.sampleTimeline().size(), std::size_t(1));
+    QCOMPARE(leq.sampleTimeline().front().sampleCount, quint64(7));
+    QCOMPARE(leq.liveWindow(60).windowStartUtcMs, nine);
+    QVERIFY(leq.liveWindow(60).windowCovered);
+    // A 60 min window outlives the 30 min display timeline.
+    for (int i = 0; i < 3600 * 10 - 2; ++i)
+        leq.addSample(0.5f);
+    const auto hour = leq.liveWindow(60);
+    QVERIFY(hour.windowValid);
+    QVERIFY(!hour.windowComplete);
+    QVERIFY(std::abs(hour.windowSeconds - 3599.9) < 1e-9);
+    QVERIFY(std::abs(hour.windowDb - 10 * std::log10((1 + 0.25 * 35998) / 35999)) < 1e-10);
+    leq.addSample(0.5f);
+    QCOMPARE(leq.sampleTimeline().back().utcStartMs, nine + 3599300);
+    QCOMPARE(leq.liveWindow(60).windowStartUtcMs, nine + 3600000);
+    QCOMPARE(leq.liveWindow(60).windowSeconds, 0.0);
+    leq.addSample(0.5f);
+    QCOMPARE(leq.liveWindow(60).windowSeconds, 0.1);
+}
+
 void MathTest::liveLeqMissingHistoryAndClockChangesAreExplicit()
 {
     const auto start = QDateTime(QDate(2026, 11, 3), QTime(9, 10), QTimeZone::UTC).toMSecsSinceEpoch();
@@ -356,13 +389,33 @@ void MathTest::liveLeqMissingHistoryAndClockChangesAreExplicit()
     QCOMPARE(leq.livePreview(" 30 min").seconds, 0.5);
     QCOMPARE(leq.livePreview(" 30 min").windowSeconds, 0.5);
     QVERIFY(std::abs(leq.livePreview(" 30 min").windowDb - 20 * std::log10(double(0.1f))) < 1e-10);
+    QVERIFY(leq.livePreview(" 30 min").windowValid);
+    // A clock discontinuity inside the window leaves it without a value, the same
+    // rule the recording's profile levels apply to a gap.
     leq.beginBlock(start + 60000, QTimeZone::UTC);
     leq.addSample(0);
-    QCOMPARE(leq.livePreview(" 30 min").minimumEndDb, -std::numeric_limits<double>::infinity());
-    QCOMPARE(leq.livePreview(" 30 min").windowSeconds, 0.25);
-    QCOMPARE(leq.livePreview(" 30 min").windowDb, -std::numeric_limits<double>::infinity());
-    leq.addSample(std::numeric_limits<float>::quiet_NaN());
+    QCOMPARE(leq.livePreview(" 30 min").windowSeconds, 0.75);
+    QVERIFY(std::isnan(leq.livePreview(" 30 min").windowDb));
+    QVERIFY(std::isnan(leq.livePreview(" 30 min").minimumEndDb));
+    QVERIFY(!leq.livePreview(" 30 min").windowValid);
     QCOMPARE(leq.livePreview(" 30 min").budget(0), math::Leq::LiveValue::Unknown);
+    QVERIFY(std::isnan(leq.liveWindow(1).windowDb));
+    for (int i = 0; i < 3; ++i)
+        leq.addSample(0);
+    // The first interval after the discontinuity marks the gap for the display timeline.
+    QCOMPARE(leq.sampleTimeline().back().quality & soundlevel::EnergyInterval::GapBefore,
+             quint32(soundlevel::EnergyInterval::GapBefore));
+
+    // Invalid samples keep the value over the valid samples, marked invalid.
+    math::Leq invalid;
+    invalid.setSampleRate(4);
+    invalid.beginBlock(start, QTimeZone::UTC);
+    invalid.addSample(1);
+    invalid.addSample(std::numeric_limits<float>::quiet_NaN());
+    QCOMPARE(invalid.liveWindow(1).windowDb, 0.0);
+    QVERIFY(invalid.liveWindow(1).windowCovered);
+    QVERIFY(!invalid.liveWindow(1).windowValid);
+    QCOMPARE(invalid.livePreview(" 30 min").budget(0), math::Leq::LiveValue::Unknown);
     leq.setSampleRate(8);
     QCOMPARE(leq.livePreview(" 30 min").budget(0), math::Leq::LiveValue::Unknown);
 }

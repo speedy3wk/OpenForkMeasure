@@ -3,6 +3,9 @@
 #include "math/calibration.h"
 #include "common/timelineintervaljson.h"
 
+#include <QMetaMethod>
+#include <QMetaProperty>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -97,7 +100,18 @@ Abstract::Source::MetricReading MeasurementTimelineSource::measurementMetric(con
     const auto current = snapshot();
     MetricReading result;
     result.historical = current->historical;
-    if (metric == QLatin1StringView("clock30mA") || metric == QLatin1StringView("clock30mC")) {
+    const bool clockMetric = metric == QLatin1StringView("clock30mA") || metric == QLatin1StringView("clock30mC");
+    const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire);
+    if (clockMetric && live && !current->historical && !m_liveRecording.load(std::memory_order_acquire)) {
+        // While observing, the clock-aligned 30 min window comes from the
+        // observed source's raster, the same energy average a recording reports.
+        const auto window = live->liveLeqWindow(metric.endsWith(QLatin1Char('C')) ? Weighting::C : Weighting::A, 30);
+        if (window.windowSeconds > 0 && std::isfinite(window.windowDb))
+            result.value = window.windowDb + math::Calibration::splOffsetDb;
+        result.observedSeconds = window.windowSeconds;
+        result.complete = window.windowComplete;
+        result.valid = window.windowValid;
+    } else if (clockMetric) {
         const auto clock = current->point.value(QStringLiteral("profileLevels")).toMap().value(metric).toMap();
         result.observedSeconds = clock.value(QStringLiteral("currentObservedSeconds")).toDouble();
         if (current->historical) {
@@ -108,6 +122,7 @@ Abstract::Source::MetricReading MeasurementTimelineSource::measurementMetric(con
         } else {
             readLevel(clock.value(QStringLiteral("currentDb")), result.value);
             result.complete = clock.value(QStringLiteral("complete")).toBool();
+            result.valid = clock.value(QStringLiteral("valid")).toBool();
         }
     } else if (metric == QLatin1StringView("laeDb") || metric == QLatin1StringView("lex8hDb") ||
                metric == QLatin1StringView("twaDb")) {
@@ -133,8 +148,40 @@ Abstract::Source::MetricReading MeasurementTimelineSource::measurementMetric(con
     return result;
 }
 
+void MeasurementTimelineSource::setLiveSource(const std::shared_ptr<Abstract::Source> &source, bool recording)
+{
+    recording = recording && source;
+    if (std::atomic_load_explicit(&m_live, std::memory_order_acquire) == source &&
+        m_liveRecording.load(std::memory_order_acquire) == recording)
+        return;
+    m_liveRecording.store(recording, std::memory_order_release);
+    for (const auto &connection : std::as_const(m_liveConnections))
+        disconnect(connection);
+    m_liveConnections.clear();
+    std::atomic_store_explicit(&m_live, source, std::memory_order_release);
+    if (source) {
+        m_liveConnections.append(connect(source.get(), &Abstract::Source::readyRead,
+                                         this, &MeasurementTimelineSource::liveLevelsReady));
+        const auto index = source->metaObject()->indexOfProperty("levelResponse");
+        const auto slot = metaObject()->method(metaObject()->indexOfSlot("liveLevelResponseChanged()"));
+        if (index >= 0 && source->metaObject()->property(index).hasNotifySignal())
+            m_liveConnections.append(connect(source.get(), source->metaObject()->property(index).notifySignal(),
+                                             this, slot));
+    }
+    emit levelResponseChanged();
+    emit readyRead();
+}
+
+void MeasurementTimelineSource::liveLevelResponseChanged()
+{
+    emit levelResponseChanged();
+}
+
 float MeasurementTimelineSource::level(Weighting::Curve curve, Meter::Time time) const
 {
+    if (const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire);
+        live && !m_liveRecording.load(std::memory_order_acquire))
+        return live->level(curve, time);
     const auto response = time == Meter::Fast ? QStringLiteral("fast") : QStringLiteral("slow");
     const auto weighting = curve == Weighting::A ? QStringLiteral("A") :
                            curve == Weighting::C ? QStringLiteral("C") : QStringLiteral("Z");
@@ -146,9 +193,14 @@ float MeasurementTimelineSource::level(Weighting::Curve curve, Meter::Time time)
     return float(value - math::Calibration::splOffsetDb);
 }
 
-float MeasurementTimelineSource::peak(Weighting::Curve curve, Meter::Time) const
+float MeasurementTimelineSource::peak(Weighting::Curve curve, Meter::Time time) const
 {
+    if (const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire))
+        return live->peak(curve, time);
     const auto current = snapshot();
+    // A live recording point only holds the running maximum, not a windowed peak.
+    if (!current->historical)
+        return std::numeric_limits<float>::quiet_NaN();
     const auto key = curve == Weighting::A ? QStringLiteral("sampledPeakADb") :
                      curve == Weighting::C ? QStringLiteral("sampledPeakCDb") :
                                              QStringLiteral("sampledPeakZDb");
@@ -163,8 +215,28 @@ float MeasurementTimelineSource::referenceLevel() const
     return std::numeric_limits<float>::quiet_NaN();
 }
 
-Meter::Response MeasurementTimelineSource::levelResponse() const noexcept
+math::Leq::LiveValue MeasurementTimelineSource::liveLeq(Weighting::Curve curve, const QString &time) const
 {
+    if (const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire))
+        return live->liveLeq(curve, time);
+    return Abstract::Source::liveLeq(curve, time);
+}
+
+math::Leq::LiveValue MeasurementTimelineSource::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
+{
+    if (const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire))
+        return live->liveLeqWindow(curve, minutes);
+    return Abstract::Source::liveLeqWindow(curve, minutes);
+}
+
+Meter::Response MeasurementTimelineSource::levelResponse() const
+{
+    if (const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire);
+        live && !m_liveRecording.load(std::memory_order_acquire)) {
+        const auto response = live->property("levelResponse");
+        if (response.isValid())
+            return response.value<Meter::Response>();
+    }
     return Meter::Exponential;
 }
 

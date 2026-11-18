@@ -303,6 +303,46 @@ void Measurement::setGain(float gain)
     }
 }
 
+void Measurement::setOffset(float offset)
+{
+    if (qFuzzyCompare(offset, this->offset()) || configurationChangeAllowed())
+        Meta::Measurement::setOffset(offset);
+}
+
+void Measurement::setDataChanel(unsigned int dataChanel)
+{
+    if (dataChanel == this->dataChanel() || configurationChangeAllowed())
+        Meta::Measurement::setDataChanel(dataChanel);
+}
+
+void Measurement::setInputFilter(Meta::Measurement::InputFilter inputFilter)
+{
+    if (inputFilter == this->inputFilter() || configurationChangeAllowed())
+        Meta::Measurement::setInputFilter(inputFilter);
+}
+
+void Measurement::setInputFilter(QVariant inputFilter)
+{
+    setInputFilter(static_cast<Meta::Measurement::InputFilter>(inputFilter.toInt()));
+}
+
+void Measurement::setLevelResponse(Meter::Response response)
+{
+    if (response == levelResponse() || configurationChangeAllowed())
+        Meta::Measurement::setLevelResponse(response);
+}
+
+void Measurement::setLevelResponse(QVariant response)
+{
+    bool ok = false;
+    const auto value = response.toInt(&ok);
+    if (ok && response.toDouble() == value && response.metaType().id() != QMetaType::Bool &&
+        value == levelResponse())
+        return;
+    if (configurationChangeAllowed())
+        Meta::Measurement::setLevelResponse(response);
+}
+
 QJsonObject Measurement::calibrationChain() const
 {
     // The device rate is what a worker capture binds; the stream rate is the fallback while the device is absent.
@@ -713,7 +753,7 @@ audio::DeviceInfo::Id Measurement::deviceId() const
 }
 void Measurement::setDeviceId(const audio::DeviceInfo::Id &deviceId)
 {
-    if (!deviceId.isNull() && deviceId != m_deviceId) {
+    if (!deviceId.isNull() && deviceId != m_deviceId && configurationChangeAllowed()) {
         m_error = false;
         emit errorChanged(m_error);
         m_deviceId = deviceId;
@@ -1172,13 +1212,15 @@ bool Measurement::calibrationLoaded() const noexcept
 }
 void Measurement::setCalibration(bool c) noexcept
 {
-    if (c != m_enableCalibration) {
+    if (c != m_enableCalibration && configurationChangeAllowed()) {
         m_enableCalibration = c;
         emit calibrationChanged(m_enableCalibration);
     }
 }
 bool Measurement::loadCalibrationFile(const QUrl &fileName) noexcept
 {
+    if (!configurationChangeAllowed())
+        return false;
     QFile loadFile(fileName.toLocalFile());
     if (!loadFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
         qWarning("Couldn't open file");
@@ -1305,7 +1347,7 @@ void Measurement::checkChannels()
         setReferenceChanel(format.channelCount - 1);
     }
     if (m_dataChanel > format.channelCount) {
-        setDataChanel(format.channelCount - 1);
+        Meta::Measurement::setDataChanel(format.channelCount - 1);
     }
 }
 

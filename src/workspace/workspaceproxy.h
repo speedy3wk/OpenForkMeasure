@@ -152,7 +152,7 @@ public:
     Q_INVOKABLE bool renameSession(const QString &sessionId, const QString &displayName);
     Q_INVOKABLE bool cancelPreparation(const QString &sessionId, const QString &reason);
     Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
-                                      bool confirmedUnvalidated, int shortLeqWindowMinutes = 1,
+                                      bool confirmedUnvalidated,
                                       bool eventAudioEnabled = false,
                                       qint64 eventAudioBudgetBytes = 1073741824LL);
     Q_INVOKABLE bool importRecordedSession(const QString &sessionId, const QString &directory);
@@ -163,6 +163,10 @@ public:
     Q_INVOKABLE bool updateTimelineSource(const QVariantMap &point, const QVariantList &intervals,
                                           bool historical = false, double correctionADb = 0, double correctionCDb = 0);
     Q_INVOKABLE void clearTimelineSource();
+    //! Live Observation: current levels and live Leq of the timeline source
+    //! come from this measurement. History and recordings clear it.
+    Q_INVOKABLE void setObservedTimelineSource(const Shared::Source &source, bool recording = false);
+    Q_INVOKABLE void clearObservedTimelineSource();
 
     // Captured checks.
     // A local backend reads the guided capture from `directory`; a remote host owns the

@@ -27,6 +27,7 @@ class ViewLayout : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
     Q_PROPERTY(QString settingsPrefix READ settingsPrefix WRITE setSettingsPrefix NOTIFY settingsPrefixChanged)
     Q_PROPERTY(bool fixedSources READ fixedSources WRITE setFixedSources NOTIFY fixedSourcesChanged)
+    Q_PROPERTY(QVariantList factoryPresets READ factoryPresets WRITE setFactoryPresets NOTIFY factoryPresetsChanged FINAL)
 
 public:
     //! The prefix keeps the analysis and measurement layouts apart, so each
@@ -46,6 +47,12 @@ public:
     void setSettingsPrefix(const QString &prefix);
     bool fixedSources() const { return m_fixedSources; }
     void setFixedSources(bool fixed);
+    QVariantList factoryPresets() const { return m_factorySpec; }
+    //! Read-only layouts shipped with the app. Each entry has an id, a name,
+    //! a compact layout tree ({"chart": index} or {"orientation", "ratio",
+    //! "first", "second"}) and a "charts" list of chart settings. The first
+    //! one is the first-start and reset layout of this scope.
+    void setFactoryPresets(const QVariantList &presets);
 
     Q_INVOKABLE QStringList chartIds() const;
     Q_INVOKABLE bool splitChart(const QString &chartId, const QString &direction);
@@ -60,6 +67,9 @@ public:
     Q_INVOKABLE bool deletePreset(const QString &id);
     Q_INVOKABLE bool applyPreset(const QString &id);
     Q_INVOKABLE void clearPresetSelection();
+    //! Replaces the working layout with the first factory layout (or one
+    //! empty chart) and selects it as the current layout. Saved layouts stay.
+    Q_INVOKABLE bool resetLayout();
 
 signals:
     void settingsChanged();
@@ -72,6 +82,7 @@ signals:
     void lastErrorChanged();
     void settingsPrefixChanged();
     void fixedSourcesChanged();
+    void factoryPresetsChanged();
 
 private:
     bool fail(const QString &message);
@@ -80,6 +91,13 @@ private:
     bool writePresets(const QJsonArray &presets);
     QJsonObject presetSnapshot(const QString &id, const QString &name) const;
     int presetIndex(const QString &id) const;
+    QJsonArray factoryLayouts() const;
+    QJsonObject findPreset(const QString &id) const;
+    bool builtinPreset(const QString &id) const;
+    bool applySnapshot(const QJsonObject &preset);
+    bool storeCurrentSnapshot();
+    bool applyFactoryDefault();
+    void scheduleFactoryCheck();
     bool validPresetName(const QString &name, const QString &exceptId = {});
     bool validateReferences(const QJsonObject &preset);
     void setCurrentPresetId(const QString &id);
@@ -90,10 +108,14 @@ private:
     QJsonObject m_layout;
     QString m_prefix;
     QJsonArray m_presets;
+    QVariantList m_factorySpec;
     QStringList m_quickIds;
     QString m_currentPresetId;
     QString m_error;
     bool m_fixedSources = false;
+    // No saved layout existed when this scope was loaded.
+    bool m_fresh = false;
+    quint64 m_loadGeneration = 0;
 };
 
 } // namespace Chart

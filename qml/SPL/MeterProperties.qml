@@ -32,9 +32,12 @@ Item {
     readonly property int narrowWidth: 120
     readonly property int controlHeight: Design.Theme.controlHeightLarge
     readonly property string meterType: meter?.type ?? ""
-    readonly property bool catalogMetric: (meter?.metricOptions.length ?? 0) > 0
-    readonly property bool usesSource: !catalogMetric && meterType !== "Time"
-    readonly property bool usesScale: !catalogMetric && (meterType === "RMS" || meterType === "Peak")
+    // Measurement views offer catalog metrics and selected level meters; the
+    // source and scale are fixed there.
+    readonly property bool measurementContext: (meter?.metricOptions.length ?? 0) > 0
+    readonly property bool catalogMetric: measurementContext && (meter?.metric ?? "") !== ""
+    readonly property bool usesSource: !measurementContext && meterType !== "Time"
+    readonly property bool usesScale: !measurementContext && (meterType === "RMS" || meterType === "Peak")
     readonly property bool usesWeighting: !catalogMetric && ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
     readonly property bool usesTime: !catalogMetric && ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
     readonly property bool usesThreshold: usesWeighting
@@ -58,17 +61,26 @@ Item {
 
             TitledCombo {
                 objectName: "numericMetricChoice"
-                visible: meterProperties.catalogMetric
+                visible: meterProperties.measurementContext
                 width: meterProperties.wideWidth
                 height: meterProperties.controlHeight
                 model: meterProperties.meter?.metricOptions ?? []
-                textRole: "label"
+                textRole: "choiceLabel"
                 currentIndex: model.findIndex(function(entry: var): bool {
-                    return entry.id === meterProperties.meter?.metric;
+                    const metric = meterProperties.meter?.metric ?? "";
+                    return metric !== "" ? entry.id === metric :
+                        !!entry.meterType && entry.meterType === meterProperties.meterType;
                 })
-                tooltip: qsTr("Measurement metric")
+                tooltip: qsTr("Measurement value. ● marks values assessed by the profile.")
                 onActivated: function(index: int): void {
-                    meterProperties.meter.metric = model[index].id;
+                    const entry = model[index];
+                    if (entry.meterType) {
+                        meterProperties.meter.metric = "";
+                        meterProperties.meter.type = entry.meterType;
+                        meterProperties.meter.mode = LevelOptions.SPL;
+                    } else {
+                        meterProperties.meter.metric = entry.id;
+                    }
                 }
             }
 
@@ -90,7 +102,7 @@ Item {
             }
 
             DropDown {
-                visible: !meterProperties.catalogMetric
+                visible: !meterProperties.measurementContext
                 width: meterProperties.middleWidth
                 height: meterProperties.controlHeight
 

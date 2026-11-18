@@ -87,6 +87,7 @@ ShortcutRegistry::ShortcutRegistry(Settings *settings, QObject *parent) : QObjec
         {"help.shortcuts", QT_TRANSLATE_NOOP("ShortcutRegistry", "Keyboard shortcuts"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Application"), Global, keys(QKeySequence::HelpContents), {}},
         {"view.toggleMode", QT_TRANSLATE_NOOP("ShortcutRegistry", "Switch between Analysis and Measurements"), QT_TRANSLATE_NOOP("ShortcutRegistry", "View"), Global, keys("Ctrl+Shift+M"), {}},
         {"view.toggleAppearance", QT_TRANSLATE_NOOP("ShortcutRegistry", "Switch between dark and light mode"), QT_TRANSLATE_NOOP("ShortcutRegistry", "View"), Global, keys("Ctrl+D"), {}},
+        {"view.resetLayout", QT_TRANSLATE_NOOP("ShortcutRegistry", "Reset the layout of the current view"), QT_TRANSLATE_NOOP("ShortcutRegistry", "View"), Global, keys("Ctrl+Alt+R"), {}},
         {"view.fullScreen", QT_TRANSLATE_NOOP("ShortcutRegistry", "Enter or exit full screen"), QT_TRANSLATE_NOOP("ShortcutRegistry", "View"), Global, keys(QKeySequence::FullScreen), {}},
 
         {"analysis.addMeasurement", QT_TRANSLATE_NOOP("ShortcutRegistry", "Add measurement"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Analysis sources"), Analysis, keys("Ctrl+Shift+A"), {}},

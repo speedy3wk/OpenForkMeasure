@@ -11,6 +11,7 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include "math/clockwindow.h"
 #include "math/energyinterval.h"
 #include "math/fieldcheckaccumulator.h"
 
@@ -25,9 +26,6 @@ struct TimeSeriesFormat
     quint32 sampleRate = 0;
     double pascalsPerFullScale = 0;
 };
-
-bool intervalHasUncertainClock(const EnergyInterval &interval, const EnergyInterval *previous,
-                               quint32 sampleRate);
 
 struct TimeSeriesChunk
 {

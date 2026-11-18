@@ -87,6 +87,11 @@ Deactivation and input-error notifications expose an already-cleared timeline,
 allow synchronous level reads, and do not mutate retained snapshots.
 Timeline source, Remote and independent-window tests consume the same retained
 immutable snapshots as rendering; there is no separate copying Source API.
+In recording mode the timeline source keeps levels, time weighting and
+clock-window values of the recording point and reads only peaks and live Leq
+meters from the recorded source. A configuration guard blocks device, channel,
+input filter, level response and microphone-response changes of a recorded
+Measurement.
 Live input timing and sample-based levels survive analysis-average resets and
 FFT mode changes. Recording tests attach the shared capture components directly
 to input-registry subscriptions, not to a separate desktop Measurement tap.

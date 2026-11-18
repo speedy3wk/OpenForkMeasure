@@ -241,6 +241,12 @@ ApplicationWindow {
         shortcutEditor: shortcutsPopup
         aboutPopup: aboutpopup
         onModeToggleRequested: applicationWindow.measurementMode = !applicationWindow.measurementMode
+        onLayoutResetRequested: {
+            if (applicationWindow.measurementMode)
+                measurementPane.requestLayoutReset();
+            else
+                righttab.requestLayoutReset();
+        }
         onMeasurementWindowRequested: function(jobId) {
             applicationWindow.openMeasurementWindow(jobId, "");
         }

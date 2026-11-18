@@ -171,6 +171,10 @@ findings. Keep it that way:
   `on…Changed` or `Connections` that assign the bound property. Standalone
   draft fields assign `value = newValue` in `onValueModified`. `ColorPicker`
   instances bind `color` to the model and persist only `onColorEdited`.
+- Size layout fill items independently of their content. A `SplitView` fill
+  item whose implicit height follows its content, or a `Flow` that sets its
+  `RowLayout` width, can feed back into a relayout loop; give them a fixed
+  implicit/preferred size. Popups and dialogs are not children of layouts.
 
 ### Typed QML when touching a file
 
@@ -275,6 +279,14 @@ the `soundlevel` namespace.
   bucket or unavailable curve must not invent invalid samples or become
   drawable on a round trip.
   Display buckets are not complete raw intervals or profile-assessment evidence.
+- **Clock windows.** Clock-aligned Leq windows (live meters, capture and
+  archive) use `soundlevel::ClockWindow` in `src/math/clockwindow.h`. A gap or clock
+  discontinuity inside a window yields no value; invalid samples keep the
+  value with `valid = false`. Do not add another window accumulator.
+- **Recorded sources.** While a Measurement records, `Measurement` setters for
+  level-relevant settings check its configuration guard. The recording Live
+  view takes levels and profile values from the recording point and only peaks
+  and live Leq meters from the recorded source.
 - **Scientific correctness.** The scope is correct and efficient software.
   Hardware qualification, physical isolation and IEC class are out of scope;
   the app states its limits and reports list the user's equipment.

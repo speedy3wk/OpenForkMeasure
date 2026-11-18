@@ -17,6 +17,7 @@
  */
 #include "leq.h"
 #include <QDebug>
+#include <algorithm>
 #include <limits>
 
 namespace math {
@@ -27,7 +28,7 @@ Leq::LiveValue::Budget Leq::LiveValue::budget(double limitDb) const
         return Unknown;
     if (minimumEndDb >= limitDb)
         return Exhausted;
-    if (std::isnan(projectedEndDb))
+    if (!windowValid || std::isnan(projectedEndDb))
         return Unknown;
     if (projectedEndDb >= limitDb)
         return Reduce;
@@ -35,9 +36,11 @@ Leq::LiveValue::Budget Leq::LiveValue::budget(double limitDb) const
 }
 
 Leq::Leq() : m_integration((*m_timeMap.rbegin()).first, 13),
-    m_secondEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa)
+    m_secondEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa),
+    m_intervalEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa)
 {
-
+    for (std::size_t i = 0; i < m_windows.size(); ++i)
+        m_windows[i] = soundlevel::ClockWindow(supportedWindowMinutes[i]);
 }
 
 void Leq::addOneSecondValue(const float value)
@@ -58,51 +61,80 @@ void Leq::addSample(float value)
     ++m_samplePosition;
     m_secondEnergy.addSamples(&value, 1);
     if (m_clockUtcMs) {
-        ++m_clockSamples;
-        ++m_windowObservedSamples;
-        m_windowValid &= std::isfinite(value);
-        if (--m_windowSamplesRemaining == 0) {
-            m_windowStartUtcMs = m_windowEndUtcMs;
-            m_windowEndUtcMs += 1800000;
-            m_windowSamplesRemaining = quint64(m_sampleRate) * 1800;
-            m_windowObservedSamples = 0;
-            m_windowSquaredSum = m_windowCompensation = 0;
-            m_secondBaseline = m_secondEnergy.result().sumSquaredFullScale;
-            m_windowCovered = true;
-            m_windowValid = true;
+        m_intervalEnergy.addSamples(&value, 1);
+        if (++m_clockSamples == m_intervalEndClockSample) {
+            closeInterval();
+            startInterval();
         }
     }
     if (++m_secondSamples < m_sampleRate)
         return;
 
     const auto energy = m_secondEnergy.result();
-    if (m_clockUtcMs && !m_timelinePartial) {
-        const auto end = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
-        soundlevel::EnergyInterval interval;
-        interval.firstSample = m_samplePosition - m_sampleRate;
-        interval.utcStartMs = end - 1000;
-        interval.sampleCount = m_sampleRate;
-        interval.invalidSampleCount = energy.invalidSampleCount;
-        interval.sumSquaredFullScale = energy.sumSquaredFullScale;
-        interval.peakFullScale = energy.peakFullScale;
-        m_timeline.push_back(interval);
-        if (m_timeline.size() > 1800)
-            m_timeline.pop_front();
-    }
-    m_timelinePartial = false;
-    if (m_clockUtcMs) {
-        const auto corrected = energy.sumSquaredFullScale - m_secondBaseline - m_windowCompensation;
-        const auto sum = m_windowSquaredSum + corrected;
-        m_windowCompensation = (sum - m_windowSquaredSum) - corrected;
-        m_windowSquaredSum = sum;
-        m_secondBaseline = 0;
-    }
     m_integration.add_value(energy.valid ? energy.sumSquaredFullScale / m_sampleRate : 0.0);
     m_completeSeconds = std::min(m_completeSeconds + 1, m_integration.size());
     m_validSeconds = energy.valid ? std::min(m_validSeconds + 1, m_integration.size()) : 0;
     updateSampleMaximum();
     m_secondSamples = 0;
     m_secondEnergy.reset();
+}
+
+void Leq::startInterval()
+{
+    m_intervalEnergy.reset();
+    m_intervalUtcStartMs = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
+    // Intervals last one second from the clock start and also end at every local
+    // minute, so no interval crosses a clock window; the boundary frame is the
+    // one the recording uses to split its intervals.
+    const auto nextSecond = (m_clockSamples / m_sampleRate + 1) * m_sampleRate;
+    const auto nextMinute = soundlevel::ClockWindow::startUtcMs(m_intervalUtcStartMs, m_clockZone, 1) + 60000;
+    const auto minuteSample = (quint64(nextMinute - m_clockUtcMs) * m_sampleRate + 999) / 1000;
+    m_intervalEndClockSample = std::max(m_clockSamples + 1, std::min(nextSecond, minuteSample));
+}
+
+soundlevel::EnergyInterval Leq::openInterval() const
+{
+    const auto energy = m_intervalEnergy.result();
+    soundlevel::EnergyInterval interval;
+    interval.firstSample = m_samplePosition - energy.sampleCount;
+    interval.utcStartMs = m_intervalUtcStartMs;
+    interval.sampleCount = energy.sampleCount;
+    interval.invalidSampleCount = energy.invalidSampleCount;
+    interval.clippedSampleCount = energy.clippedSampleCount;
+    interval.sumSquaredFullScale = energy.sumSquaredFullScale;
+    interval.peakFullScale = energy.peakFullScale;
+    return interval;
+}
+
+void Leq::addToWindow(soundlevel::ClockWindow &window, const soundlevel::EnergyInterval &interval,
+                      const QTimeZone &zone, bool timingBad, unsigned int sampleRate)
+{
+    const auto start = soundlevel::ClockWindow::startUtcMs(interval.utcStartMs, zone, window.minutes());
+    if (window.startsNew(start))
+        window.begin(start, interval);
+    window.add(interval, interval.sumSquaredFullScale, std::isfinite(interval.sumSquaredFullScale),
+               timingBad, sampleRate);
+}
+
+void Leq::closeInterval()
+{
+    auto interval = openInterval();
+    if (!interval.sampleCount)
+        return;
+    const auto *previous = m_previousInterval ? &*m_previousInterval : nullptr;
+    const bool timingBad = soundlevel::intervalHasUncertainClock(interval, previous, m_sampleRate);
+    for (auto &window : m_windows)
+        addToWindow(window, interval, m_clockZone, timingBad, m_sampleRate);
+    m_previousInterval = interval;
+    if (timingBad && previous)
+        interval.quality |= soundlevel::EnergyInterval::GapBefore;
+    m_timeline.push_back(interval);
+    const auto end = [this](const soundlevel::EnergyInterval &value) {
+        return value.utcStartMs + qint64(value.sampleCount * 1000 / m_sampleRate);
+    };
+    while (m_timeline.size() > 1 && (m_timeline.size() > 4096 ||
+           end(m_timeline.back()) - m_timeline.front().utcStartMs > 1800000))
+        m_timeline.pop_front();
 }
 
 void Leq::setSampleRate(unsigned int sampleRate)
@@ -116,13 +148,14 @@ void Leq::setSampleRate(unsigned int sampleRate)
     m_sampleRate = sampleRate;
     m_secondEnergy = soundlevel::EnergyAccumulator(
         sampleRate, soundlevel::EnergyAccumulator::referencePressurePa);
+    m_intervalEnergy = soundlevel::EnergyAccumulator(
+        sampleRate, soundlevel::EnergyAccumulator::referencePressurePa);
     reset();
 }
 
 void Leq::reset()
 {
     m_timeline.clear();
-    m_timelinePartial = false;
     m_integration.reset();
     m_secondEnergy.reset();
     m_secondSamples = 0;
@@ -131,12 +164,12 @@ void Leq::reset()
     m_validSeconds = 0;
     m_clockUtcMs = 0;
     m_clockSamples = 0;
-    m_windowStartUtcMs = m_windowEndUtcMs = 0;
-    m_windowSamplesRemaining = 0;
-    m_windowObservedSamples = 0;
-    m_windowSquaredSum = m_windowCompensation = m_secondBaseline = 0;
-    m_windowCovered = false;
-    m_windowValid = true;
+    m_intervalEnergy.reset();
+    m_intervalUtcStartMs = 0;
+    m_intervalEndClockSample = 0;
+    m_previousInterval.reset();
+    for (std::size_t i = 0; i < m_windows.size(); ++i)
+        m_windows[i] = soundlevel::ClockWindow(supportedWindowMinutes[i]);
     m_maximumSampleValue = std::numeric_limits<float>::quiet_NaN();
 }
 
@@ -190,6 +223,8 @@ void Leq::beginBlock(qint64 utcStartMs, const QTimeZone &zone)
 {
     if (utcStartMs <= 0 || !zone.isValid() || m_sampleRate == 0) {
         qWarning() << "Live Leq preview needs a valid clock, time zone and sample rate.";
+        closeInterval();
+        m_intervalEnergy.reset();
         m_clockUtcMs = 0;
         return;
     }
@@ -198,97 +233,64 @@ void Leq::beginBlock(qint64 utcStartMs, const QTimeZone &zone)
         return;
     if (m_clockUtcMs)
         qWarning() << "Live Leq preview restarted after a clock or time-zone discontinuity.";
-    m_timelinePartial = m_secondSamples != 0;
+    closeInterval();
     m_clockUtcMs = utcStartMs;
     m_clockSamples = 0;
     m_clockZone = zone;
-    m_windowStartUtcMs = clockWindowStartUtcMs(utcStartMs, zone, 30);
-    m_windowEndUtcMs = m_windowStartUtcMs + 1800000;
-    m_windowSamplesRemaining = (quint64(m_windowEndUtcMs - utcStartMs) * m_sampleRate + 999) / 1000;
-    m_windowObservedSamples = 0;
-    m_windowSquaredSum = m_windowCompensation = 0;
-    m_secondBaseline = m_secondEnergy.result().sumSquaredFullScale;
-    m_windowCovered = utcStartMs == m_windowStartUtcMs;
-    m_windowValid = true;
+    startInterval();
 }
 
 Leq::LiveValue Leq::livePreview(const QString &time) const
 {
     auto result = liveValue(time);
-    if (!m_clockUtcMs || !m_windowValid || !m_clockSamples)
-        return result;
-    const auto partial = m_secondEnergy.result();
-    if (partial.invalidSampleCount)
-        return result;
-    result.windowStartUtcMs = m_windowStartUtcMs;
-    result.windowEndUtcMs = m_windowEndUtcMs;
-    result.sampleUtcMs = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
-    result.windowCovered = m_windowCovered;
-    const auto energySeconds = std::max(0.0, m_windowSquaredSum +
-        partial.sumSquaredFullScale - m_secondBaseline) / m_sampleRate;
-    result.windowSeconds = double(m_windowObservedSamples) / m_sampleRate;
-    if (result.windowSeconds > 0)
-        result.windowDb = 10.0 * std::log10(energySeconds / result.windowSeconds);
-    result.minimumEndDb = 10.0 * std::log10(energySeconds / 1800);
-    const auto recent = liveValue("  1 min");
-    if (!std::isnan(recent.db)) {
-        const auto remaining = double(m_windowSamplesRemaining) / m_sampleRate;
-        result.projectedEndDb = 10.0 * std::log10(
-            (energySeconds + std::pow(10.0, recent.db / 10.0) * remaining) / 1800);
-    }
+    const auto window = liveWindow(30);
+    result.windowStartUtcMs = window.windowStartUtcMs;
+    result.windowEndUtcMs = window.windowEndUtcMs;
+    result.sampleUtcMs = window.sampleUtcMs;
+    result.minimumEndDb = window.minimumEndDb;
+    result.projectedEndDb = window.projectedEndDb;
+    result.windowDb = window.windowDb;
+    result.windowSeconds = window.windowSeconds;
+    result.windowCovered = window.windowCovered;
+    result.windowValid = window.windowValid;
+    result.windowComplete = window.windowComplete;
     return result;
 }
 
 Leq::LiveValue Leq::liveWindow(unsigned int minutes) const
 {
     LiveValue result;
-    if (!m_clockUtcMs || !m_windowValid || !m_clockSamples || minutes == 0)
-        return result;
-    const auto partial = m_secondEnergy.result();
-    if (partial.invalidSampleCount)
+    const auto index = std::find(supportedWindowMinutes.begin(), supportedWindowMinutes.end(), minutes);
+    if (!m_clockUtcMs || m_sampleRate == 0 || index == supportedWindowMinutes.end())
         return result;
 
-    const auto windowMs = qint64(minutes) * 60000;
+    auto window = m_windows[std::size_t(index - supportedWindowMinutes.begin())];
+    const auto open = openInterval();
+    if (open.sampleCount) {
+        const auto *previous = m_previousInterval ? &*m_previousInterval : nullptr;
+        addToWindow(window, open, m_clockZone,
+                    soundlevel::intervalHasUncertainClock(open, previous, m_sampleRate), m_sampleRate);
+    }
     const auto sampleUtcMs = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
-    const auto windowStart = clockWindowStartUtcMs(sampleUtcMs, m_clockZone, minutes);
-
-    // Sum the completed one-second intervals that fall inside the clock-aligned window,
-    // then add the partial second that is still accumulating.
-    double energySeconds = 0;
-    double observedSeconds = 0;
-    bool continuous = true;
-    qint64 expectedStart = windowStart;
-    for (const auto &interval : m_timeline) {
-        const auto intervalEnd = interval.utcStartMs + 1000;
-        if (intervalEnd <= windowStart || interval.utcStartMs >= sampleUtcMs)
-            continue;
-        if (interval.utcStartMs != expectedStart)
-            continuous = false;
-        expectedStart = intervalEnd;
-        if (interval.invalidSampleCount != 0) {
-            continuous = false;
-            continue;
-        }
-        const auto seconds = double(intervalEnd - interval.utcStartMs) / 1000.0;
-        energySeconds += interval.sumSquaredFullScale / m_sampleRate * seconds;
-        observedSeconds += seconds;
-    }
-    const auto partialSeconds = double(m_secondSamples) / m_sampleRate;
-    if (partialSeconds > 0) {
-        energySeconds += partial.sumSquaredFullScale / m_sampleRate;
-        observedSeconds += partialSeconds;
-    }
-
-    result.windowStartUtcMs = windowStart;
-    result.windowEndUtcMs = windowStart + windowMs;
     result.sampleUtcMs = sampleUtcMs;
-    result.windowSeconds = observedSeconds;
-    // Covered means the window was observed from its very start, so the elapsed time
-    // equals the observed time. A gap inside the window also breaks coverage.
-    result.windowCovered = continuous && !m_timeline.empty() &&
-        windowStart >= m_timeline.front().utcStartMs;
-    if (observedSeconds > 0)
-        result.windowDb = 10.0 * std::log10(energySeconds / observedSeconds);
+    const auto currentStart = soundlevel::ClockWindow::startUtcMs(sampleUtcMs, m_clockZone, minutes);
+    if (window.start() != currentStart || !window.samples()) {
+        // The current window has no samples yet.
+        result.windowStartUtcMs = currentStart;
+        result.windowEndUtcMs = currentStart + qint64(minutes) * 60000;
+        return result;
+    }
+
+    result.windowStartUtcMs = window.start();
+    result.windowEndUtcMs = window.endUtcMs();
+    result.windowSeconds = double(window.samples()) / m_sampleRate;
+    result.windowCovered = window.startsAtBoundary() && window.continuous();
+    result.windowValid = window.valid();
+    result.windowComplete = window.complete(m_sampleRate);
+    const auto meanSquare = window.meanSquare();
+    result.windowDb = 10.0 * std::log10(meanSquare);
+    const auto validSamples = window.samples() - std::min(window.samples(), window.invalidSamples());
+    const auto energySeconds = meanSquare * double(validSamples) / m_sampleRate;
     const auto windowSeconds = double(minutes) * 60.0;
     result.minimumEndDb = 10.0 * std::log10(energySeconds / windowSeconds);
     const auto recent = liveValue("  1 min");

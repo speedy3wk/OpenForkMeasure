@@ -86,7 +86,26 @@ ColumnLayout {
         const metric = availableMetrics[additionalMetric.currentIndex];
         const definition = {id: uniqueId("custom-" + metric.id, rules), metric: metric.id,
                             comparison: "less-or-equal"};
+        if (metric.windowConfiguration === "windowMinutes")
+            definition.windowMinutes = sharedWindowMinutes(metric.id) || 1;
         additionalRules.append({definition: definition, thresholdText: "", comparison: definition.comparison});
+    }
+    function sharedWindowMinutes(metricId: string): int {
+        for (let i = 0; i < additionalRules.count; ++i) {
+            const definition = additionalRules.get(i).definition;
+            if (definition.metric === metricId && definition.windowMinutes > 0)
+                return definition.windowMinutes;
+        }
+        return 0;
+    }
+    // One recording computes one short-term window, so all rules of a metric share it.
+    function setWindowMinutes(metricId: string, minutes: int): void {
+        for (let i = 0; i < additionalRules.count; ++i) {
+            const definition = additionalRules.get(i).definition;
+            if (definition.metric === metricId)
+                additionalRules.setProperty(i, "definition",
+                    Object.assign({}, definition, {windowMinutes: minutes}));
+        }
     }
     function loadRules(profile) {
         leqRow.threshold.text = "";
@@ -257,6 +276,32 @@ ColumnLayout {
                             additionalRules.setProperty(extra.index, "thresholdText", text);
                     }
                     onRemoveRequested: additionalRules.remove(extra.index)
+                }
+                RowLayout {
+                    id: windowRow
+                    readonly property var options: extra.descriptor ? extra.descriptor.windowOptionsMinutes || [] : []
+                    visible: options.length > 0
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 6
+                    spacing: 8
+                    Design.Label {
+                        Layout.fillWidth: true
+                        color: Design.Theme.secondary
+                        font.pixelSize: Design.Theme.fontSizeBody
+                        text: qsTr("Sliding window")
+                    }
+                    Design.ComboBox {
+                        objectName: form.objectNamePrefix + "customWindow_" + extra.definition.id
+                        implicitWidth: 150
+                        model: windowRow.options.map(function(minutes: int): string {
+                            return minutes === 1 ? qsTr("1 minute") : qsTr("%1 minutes").arg(minutes);
+                        })
+                        currentIndex: windowRow.options.indexOf(extra.definition.windowMinutes || 0)
+                        Accessible.name: qsTr("%1 window").arg(extra.descriptor ? extra.descriptor.label : "")
+                        onActivated: function(index: int) {
+                            form.setWindowMinutes(extra.definition.metric, windowRow.options[index]);
+                        }
+                    }
                 }
             }
         }

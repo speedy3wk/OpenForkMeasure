@@ -15,14 +15,6 @@ constexpr quint32 KnownTiming = SampleTiming::DevicePositionValid | SampleTiming
                                SampleTiming::TimestampError | SampleTiming::InputRejectedBefore |
                                SampleTiming::UtcFromHostClock;
 
-quint64 framesUntilHalfHourBoundary(qint64 utcStartMs, quint32 sampleRate, const QTimeZone &timeZone,
-                                    qint64 &millisecondsUntilBoundary)
-{
-    millisecondsUntilBoundary = math::Leq::halfHourStartUtcMs(utcStartMs, timeZone) + 1800000 - utcStartMs;
-    const quint64 frames = quint64(millisecondsUntilBoundary) * sampleRate;
-    return std::max<quint64>(1, (frames + 999) / 1000);
-}
-
 } // namespace
 
 BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int channel, unsigned int channelCount,
@@ -93,8 +85,8 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
         bool splitAtBoundary = false;
         bool endsAtHalfHour = false;
         if (m_alignIntervalsToHalfHour && utcValid) {
-            const auto toBoundary = framesUntilHalfHourBoundary(segmentUtcStartMs,
-                m_archive.format().sampleRate, m_timeZone, millisecondsUntilBoundary);
+            const auto toBoundary = ClockWindow::framesUntilBoundary(segmentUtcStartMs,
+                m_archive.format().sampleRate, m_timeZone, 30, millisecondsUntilBoundary);
             if (toBoundary <= remaining) {
                 segmentFrames = static_cast<std::size_t>(toBoundary);
                 splitAtBoundary = toBoundary < remaining;

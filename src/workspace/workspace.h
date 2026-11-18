@@ -147,7 +147,7 @@ public:
     // Human channel label of a source snapshot, e.g. "Mic 1 · USB Interface".
     Q_INVOKABLE QString inputChannelName(const QVariantMap &sourceSnapshot) const;
     Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
-                                             bool confirmedUnvalidated, int shortLeqWindowMinutes = 1,
+                                             bool confirmedUnvalidated,
                                              bool eventAudioEnabled = false, qint64 eventAudioBudgetBytes = 1073741824LL);
     Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
     bool validateRecordingRequest(const QString &sessionId, QVariantMap &request);

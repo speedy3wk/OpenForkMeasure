@@ -135,6 +135,43 @@ QString chartGroup(const QString &prefix, const QString &id)
     return prefix + QStringLiteral("/charts/") + id;
 }
 
+QString factoryPrefix()
+{
+    return QStringLiteral("factory:");
+}
+
+// Factory chart ids are derived from the scope, so a factory layout always
+// addresses the same chart settings and re-applying it restores them.
+bool expandFactoryNode(const QVariantMap &node, const QString &seed, const QVariantList &charts,
+                       QJsonObject &result, QJsonObject &settings, int depth = 0)
+{
+    static const QUuid space(QStringLiteral("{8f8b2a0c-6a4e-4f0e-9d55-0f7c5b8e1a31}"));
+    const auto id = QUuid::createUuidV5(space, seed).toString(QUuid::WithoutBraces);
+    if (depth > 16)
+        return false;
+    if (node.contains(QStringLiteral("chart"))) {
+        bool ok = false;
+        const int index = node.value(QStringLiteral("chart")).toInt(&ok);
+        if (!ok || index < 0 || index >= charts.size() || settings.contains(id))
+            return false;
+        result = chartNode(id);
+        settings.insert(id, QJsonObject::fromVariantMap(charts.at(index).toMap()));
+        return true;
+    }
+    QJsonObject first;
+    QJsonObject second;
+    if (!expandFactoryNode(node.value(QStringLiteral("first")).toMap(), seed + QStringLiteral("/1"), charts,
+                           first, settings, depth + 1) ||
+        !expandFactoryNode(node.value(QStringLiteral("second")).toMap(), seed + QStringLiteral("/2"), charts,
+                           second, settings, depth + 1))
+        return false;
+    result = {{"kind", "split"}, {"id", id},
+              {"orientation", node.value(QStringLiteral("orientation")).toString()},
+              {"ratio", node.value(QStringLiteral("ratio"), 0.5).toDouble()},
+              {"first", first}, {"second", second}};
+    return true;
+}
+
 } // namespace
 
 ViewLayout::ViewLayout(QObject *parent, const QString &prefix)
@@ -175,6 +212,7 @@ void ViewLayout::setSettings(Settings *settings)
     m_layout = chartNode();
     m_presets = {};
     m_currentPresetId.clear();
+    m_fresh = false;
     if (m_settings) {
         const auto savedLayout = m_settings->value(m_prefix + "/layout").toByteArray();
         if (!savedLayout.isEmpty()) {
@@ -182,24 +220,28 @@ void ViewLayout::setSettings(Settings *settings)
             const auto document = QJsonDocument::fromJson(savedLayout, &error);
             if (error.error != QJsonParseError::NoError || !document.isObject() ||
                 layoutCharts(document.object()).isEmpty()) {
-                fail(tr("The saved analysis layout is invalid; a new view was opened."));
+                fail(tr("The saved layout is invalid; a new layout was opened."));
             } else {
                 m_layout = document.object();
             }
         } else if (!m_settings->setPersistentValue(m_prefix + "/layout", json(m_layout))) {
-            fail(tr("Could not save the initial analysis layout."));
+            fail(tr("Could not save the initial layout."));
+        } else {
+            m_fresh = true;
         }
         const auto savedPresets = m_settings->value(m_prefix + "/presets").toByteArray();
         if (!savedPresets.isEmpty()) {
             QJsonParseError error;
             const auto document = QJsonDocument::fromJson(savedPresets, &error);
             if (error.error != QJsonParseError::NoError || !document.isArray())
-                fail(tr("The saved analysis presets could not be read."));
+                fail(tr("The saved layouts could not be read."));
             else
                 m_presets = document.array();
         }
         const auto current = m_settings->value(m_prefix + "/currentPreset").toString();
-        if (presetIndex(current) >= 0)
+        // Factory layouts may arrive after the scope; they are checked once
+        // the deferred load step runs.
+        if (builtinPreset(current) || !findPreset(current).isEmpty())
             m_currentPresetId = current;
     }
     m_quickIds.clear();
@@ -210,7 +252,7 @@ void ViewLayout::setSettings(Settings *settings)
             const QUuid uuid(id);
             if (uuid.isNull() || seen.contains(uuid)) {
                 m_quickIds.clear();
-                fail(tr("The saved quick analysis views are invalid."));
+                fail(tr("The saved quick layouts are invalid."));
                 break;
             }
             seen.insert(uuid);
@@ -226,6 +268,75 @@ void ViewLayout::setSettings(Settings *settings)
     emit structureChanged();
     emit presetsChanged();
     emit currentPresetChanged();
+    scheduleFactoryCheck();
+}
+
+void ViewLayout::scheduleFactoryCheck()
+{
+    const auto generation = ++m_loadGeneration;
+    QMetaObject::invokeMethod(this, [this, generation]() {
+        if (generation != m_loadGeneration || !m_settings)
+            return;
+        // A fresh scope waits for its factory layouts, which may arrive later
+        // than the scope; any layout change by the user ends the wait.
+        if (m_fresh && !m_factorySpec.isEmpty())
+            applyFactoryDefault();
+        else if (!m_fresh && builtinPreset(m_currentPresetId) && findPreset(m_currentPresetId).isEmpty())
+            setCurrentPresetId({});
+    }, Qt::QueuedConnection);
+}
+
+void ViewLayout::setFactoryPresets(const QVariantList &presets)
+{
+    if (m_factorySpec == presets)
+        return;
+    m_factorySpec = presets;
+    emit factoryPresetsChanged();
+    emit presetsChanged();
+    if (m_settings)
+        scheduleFactoryCheck();
+}
+
+QJsonArray ViewLayout::factoryLayouts() const
+{
+    static const QRegularExpression validId(QStringLiteral("^[A-Za-z0-9_-]+$"));
+    QJsonArray result;
+    for (const auto &entry : m_factorySpec) {
+        const auto spec = entry.toMap();
+        const auto id = spec.value(QStringLiteral("id")).toString();
+        QJsonObject layout;
+        QJsonObject charts;
+        if (!validId.match(id).hasMatch() ||
+            !expandFactoryNode(spec.value(QStringLiteral("layout")).toMap(), m_prefix + QLatin1Char('/') + id,
+                               spec.value(QStringLiteral("charts")).toList(), layout, charts) ||
+            layoutCharts(layout).isEmpty()) {
+            qWarning().noquote() << "Chart layout: ignoring the invalid factory layout" << id;
+            continue;
+        }
+        result.append(QJsonObject{{"id", factoryPrefix() + id},
+                                  {"name", spec.value(QStringLiteral("name")).toString()},
+                                  {"layout", layout}, {"charts", charts}});
+    }
+    return result;
+}
+
+QJsonObject ViewLayout::findPreset(const QString &id) const
+{
+    if (id.isEmpty())
+        return {};
+    if (id.startsWith(factoryPrefix())) {
+        for (const auto &entry : factoryLayouts())
+            if (entry.toObject().value("id").toString() == id)
+                return entry.toObject();
+        return {};
+    }
+    const int index = presetIndex(id);
+    return index < 0 ? QJsonObject{} : m_presets.at(index).toObject();
+}
+
+bool ViewLayout::builtinPreset(const QString &id) const
+{
+    return id.startsWith(factoryPrefix());
 }
 
 SourceList *ViewLayout::sources() const { return m_sources; }
@@ -247,17 +358,22 @@ QString ViewLayout::lastError() const { return m_error; }
 QVariantList ViewLayout::presets() const
 {
     QVariantList result;
+    for (const auto &value : factoryLayouts()) {
+        const auto preset = value.toObject();
+        result.append(QVariantMap{{"id", preset.value("id").toString()},
+                                  {"name", preset.value("name").toString()}, {"builtin", true}});
+    }
     for (const auto &value : m_presets) {
         const auto preset = value.toObject();
         result.append(QVariantMap{{"id", preset.value("id").toString()},
-                                  {"name", preset.value("name").toString()}});
+                                  {"name", preset.value("name").toString()}, {"builtin", false}});
     }
     return result;
 }
 
 bool ViewLayout::fail(const QString &message)
 {
-    qWarning().noquote() << "Analysis view:" << message;
+    qWarning().noquote() << "Chart layout:" << message;
     if (m_error != message) {
         m_error = message;
         emit lastErrorChanged();
@@ -276,13 +392,14 @@ void ViewLayout::clearError()
 bool ViewLayout::commitLayout(const QJsonObject &layout, bool structure)
 {
     if (!m_settings)
-        return fail(tr("Analysis settings are unavailable."));
+        return fail(tr("Layout settings are unavailable."));
     if (layoutCharts(layout).isEmpty())
-        return fail(tr("The analysis layout is invalid."));
+        return fail(tr("The layout is invalid."));
     if (layout == m_layout)
         return true;
     if (!m_settings->setPersistentValue(m_prefix + "/layout", json(layout)))
-        return fail(tr("Could not save the analysis layout."));
+        return fail(tr("Could not save the layout."));
+    m_fresh = false;
     m_layout = layout;
     emit layoutChanged();
     if (structure)
@@ -343,7 +460,7 @@ bool ViewLayout::removeChart(const QString &chartId)
 {
     clearError();
     if (count() <= 1)
-        return fail(tr("At least one analysis chart is required."));
+        return fail(tr("At least one chart is required."));
     auto next = m_layout;
     QJsonObject removed;
     if (!removeChartNode(next, chartId, removed))
@@ -385,7 +502,7 @@ bool ViewLayout::setRatios(const QVariantMap &ratios)
         const double ratio = it.value().toDouble(&ok);
         if (!ok || !std::isfinite(ratio) || ratio <= 0 || ratio >= 1 ||
             !updateRatio(next, it.key(), ratio))
-            return fail(tr("An analysis split size is invalid."));
+            return fail(tr("A split size is invalid."));
     }
     return commitLayout(next, false);
 }
@@ -403,12 +520,15 @@ int ViewLayout::presetIndex(const QString &id) const
 bool ViewLayout::validPresetName(const QString &name, const QString &exceptId)
 {
     if (name.trimmed().isEmpty())
-        return fail(tr("Enter a name for the analysis preset."));
+        return fail(tr("Enter a name for the layout."));
+    for (const auto &entry : factoryLayouts())
+        if (entry.toObject().value("name").toString().compare(name.trimmed(), Qt::CaseInsensitive) == 0)
+            return fail(tr("A layout with that name already exists."));
     for (const auto &entry : m_presets) {
         const auto preset = entry.toObject();
         if (preset.value("id").toString() != exceptId &&
             preset.value("name").toString().compare(name.trimmed(), Qt::CaseInsensitive) == 0)
-            return fail(tr("An analysis preset with that name already exists."));
+            return fail(tr("A layout with that name already exists."));
     }
     return true;
 }
@@ -433,7 +553,7 @@ QJsonObject ViewLayout::presetSnapshot(const QString &id, const QString &name) c
 bool ViewLayout::writePresets(const QJsonArray &presets)
 {
     if (!m_settings || !m_settings->setPersistentValue(m_prefix + "/presets", json(presets)))
-        return fail(tr("Could not save the analysis presets."));
+        return fail(tr("Could not save the layouts."));
     m_presets = presets;
     emit presetsChanged();
     return true;
@@ -458,7 +578,7 @@ bool ViewLayout::savePreset(const QString &name)
 {
     clearError();
     if (!m_settings)
-        return fail(tr("Analysis settings are unavailable."));
+        return fail(tr("Layout settings are unavailable."));
     if (!validPresetName(name))
         return false;
     const auto id = newId();
@@ -473,9 +593,11 @@ bool ViewLayout::savePreset(const QString &name)
 bool ViewLayout::updatePreset(const QString &id)
 {
     clearError();
+    if (builtinPreset(id))
+        return fail(tr("Built-in layouts cannot be changed. Save the layout under a new name."));
     const int index = presetIndex(id);
     if (index < 0)
-        return fail(tr("The analysis preset no longer exists."));
+        return fail(tr("The layout no longer exists."));
     auto next = m_presets;
     next[index] = presetSnapshot(id, next.at(index).toObject().value("name").toString());
     if (!writePresets(next))
@@ -487,9 +609,11 @@ bool ViewLayout::updatePreset(const QString &id)
 bool ViewLayout::renamePreset(const QString &id, const QString &name)
 {
     clearError();
+    if (builtinPreset(id))
+        return fail(tr("Built-in layouts cannot be renamed."));
     const int index = presetIndex(id);
     if (index < 0)
-        return fail(tr("The analysis preset no longer exists."));
+        return fail(tr("The layout no longer exists."));
     if (!validPresetName(name, id))
         return false;
     auto next = m_presets;
@@ -502,9 +626,11 @@ bool ViewLayout::renamePreset(const QString &id, const QString &name)
 bool ViewLayout::deletePreset(const QString &id)
 {
     clearError();
+    if (builtinPreset(id))
+        return fail(tr("Built-in layouts cannot be deleted."));
     const int index = presetIndex(id);
     if (index < 0)
-        return fail(tr("The analysis preset no longer exists."));
+        return fail(tr("The layout no longer exists."));
     auto next = m_presets;
     next.removeAt(index);
     if (!writePresets(next))
@@ -517,10 +643,58 @@ bool ViewLayout::deletePreset(const QString &id)
 void ViewLayout::clearPresetSelection()
 {
     clearError();
-    if (m_settings)
-        setCurrentPresetId({});
-    else
-        fail(tr("Analysis settings are unavailable."));
+    if (!m_settings) {
+        fail(tr("Layout settings are unavailable."));
+        return;
+    }
+    if (m_currentPresetId.isEmpty())
+        return;
+    // Going back to the current layout restores the state it had when another
+    // layout was selected, as the working state is not a saved layout.
+    const auto saved = m_settings->value(m_prefix + "/current").toByteArray();
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(saved, &error);
+    if (!saved.isEmpty() && (error.error != QJsonParseError::NoError || !document.isObject() ||
+                             !applySnapshot(document.object())))
+        fail(tr("The previous current layout could not be restored; the shown layout is now the current layout."));
+    setCurrentPresetId({});
+}
+
+bool ViewLayout::storeCurrentSnapshot()
+{
+    if (!m_currentPresetId.isEmpty())
+        return true;
+    if (!m_settings->setPersistentValue(m_prefix + "/current", json(presetSnapshot({}, {}))))
+        return fail(tr("Could not keep the current layout."));
+    return true;
+}
+
+bool ViewLayout::applyFactoryDefault()
+{
+    m_fresh = false;
+    const auto factory = factoryLayouts();
+    if (factory.isEmpty())
+        return false;
+    if (!applySnapshot(factory.first().toObject()))
+        return false;
+    setCurrentPresetId({});
+    m_settings->setValue(m_prefix + "/current", QByteArray());
+    return true;
+}
+
+bool ViewLayout::resetLayout()
+{
+    clearError();
+    if (!m_settings)
+        return fail(tr("Layout settings are unavailable."));
+    if (!m_factorySpec.isEmpty())
+        return applyFactoryDefault();
+    const auto id = newId();
+    if (!applySnapshot(QJsonObject{{"layout", chartNode(id)}, {"charts", QJsonObject{{id, QJsonObject{}}}}}))
+        return false;
+    setCurrentPresetId({});
+    m_settings->setValue(m_prefix + "/current", QByteArray());
+    return true;
 }
 
 bool ViewLayout::validateReferences(const QJsonObject &preset)
@@ -529,29 +703,29 @@ bool ViewLayout::validateReferences(const QJsonObject &preset)
     const auto ids = layoutCharts(layout);
     const auto charts = preset.value("charts").toObject();
     if (ids.isEmpty() || charts.size() != ids.size())
-        return fail(tr("The analysis preset has an invalid layout."));
+        return fail(tr("The saved layout has an invalid structure."));
 
     for (const auto &id : ids) {
         if (!charts.value(id).isObject())
-            return fail(tr("The analysis preset is missing chart settings."));
+            return fail(tr("The saved layout is missing chart settings."));
         const auto values = charts.value(id).toObject();
         const auto selection = values.value("selectedSources").toString();
         if (!selection.isEmpty()) {
             QJsonParseError error;
             const auto document = QJsonDocument::fromJson(selection.toUtf8(), &error);
             if (error.error != QJsonParseError::NoError || !document.isArray())
-                return fail(tr("The analysis preset has an invalid trace selection."));
+                return fail(tr("The saved layout has an invalid trace selection."));
             for (const auto &source : document.array()) {
                 const QUuid sourceId(source.toString());
                 if (!source.isString() || sourceId.isNull() || !m_sources || !m_sources->getByUUid(sourceId))
-                    return fail(tr("A trace used by this preset is unavailable. The current view was not changed."));
+                    return fail(tr("A trace used by this layout is unavailable. The current layout was not changed."));
             }
         }
         if (values.value("type").toString() == "Numeric") {
             const int rows = values.value("rows").toInt(MeterTableModel::DefaultRows);
             const int columns = values.value("columns").toInt(MeterTableModel::DefaultColumns);
             if (rows < 1 || columns < 1)
-                return fail(tr("The analysis preset has an invalid numeric meter grid."));
+                return fail(tr("The saved layout has an invalid numeric meter grid."));
             for (auto it = values.begin(); it != values.end(); ++it) {
                 static const QRegularExpression sourceKey(QStringLiteral("^(\\d+)/(\\d+)/source$"));
                 const auto match = sourceKey.match(it.key());
@@ -565,7 +739,7 @@ bool ViewLayout::validateReferences(const QJsonObject &preset)
                     continue;
                 const QUuid sourceId(it.value().toString());
                 if (!sourceId.isNull() && (!m_sources || !m_sources->getByUUid(sourceId)))
-                    return fail(tr("A numeric meter source used by this preset is unavailable. The current view was not changed."));
+                    return fail(tr("A numeric meter source used by this layout is unavailable. The current layout was not changed."));
             }
         }
     }
@@ -575,10 +749,19 @@ bool ViewLayout::validateReferences(const QJsonObject &preset)
 bool ViewLayout::applyPreset(const QString &id)
 {
     clearError();
-    const int index = presetIndex(id);
-    if (index < 0)
-        return fail(tr("The analysis preset no longer exists."));
-    const auto preset = m_presets.at(index).toObject();
+    if (!m_settings)
+        return fail(tr("Layout settings are unavailable."));
+    const auto preset = findPreset(id);
+    if (preset.isEmpty())
+        return fail(tr("The layout no longer exists."));
+    if (!validateReferences(preset) || !storeCurrentSnapshot() || !applySnapshot(preset))
+        return false;
+    setCurrentPresetId(id);
+    return true;
+}
+
+bool ViewLayout::applySnapshot(const QJsonObject &preset)
+{
     if (!validateReferences(preset))
         return false;
     const auto nextLayout = preset.value("layout").toObject();
@@ -591,11 +774,11 @@ bool ViewLayout::applyPreset(const QString &id)
         previous.insert(group, m_settings->groupValues(group));
     }
     if (!m_settings->replaceGroups(groups))
-        return fail(tr("Could not restore the analysis chart settings."));
+        return fail(tr("Could not restore the chart settings."));
     if (!m_settings->setPersistentValue(m_prefix + "/layout", json(nextLayout))) {
         if (!m_settings->replaceGroups(previous))
-            qWarning("Could not roll back analysis chart settings.");
-        return fail(tr("Could not restore the analysis layout."));
+            qWarning("Could not roll back chart settings.");
+        return fail(tr("Could not restore the layout."));
     }
     emit aboutToReplaceLayout();
     m_layout = nextLayout;
@@ -603,7 +786,6 @@ bool ViewLayout::applyPreset(const QString &id)
     saveQuickIds();
     emit layoutChanged();
     emit structureChanged();
-    setCurrentPresetId(id);
     return true;
 }
 

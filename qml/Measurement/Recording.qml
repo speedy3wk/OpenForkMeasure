@@ -52,11 +52,6 @@ Design.Sheet {
     property var scaleSuggestions: ({})
     property int secondsSinceUpdate: 0
     property var session: null
-    readonly property var shortLeqChoices: {
-        const catalog = measurementWorkspace.metricCatalog || [];
-        const metric = catalog.find(function(entry) { return entry.id === "shortLeqADb"; });
-        return metric ? metric.windowOptionsMinutes || [] : [];
-    }
     readonly property bool eventAudioSupported: backend.eventAudioRecordingAvailable
     readonly property bool hasEventTrigger: !!session && (session.profile.assessmentRules || []).some(function(rule) {
         return (measurementWorkspace.metricCatalog || []).some(function(metric) {
@@ -231,9 +226,6 @@ Design.Sheet {
         lastSessionUpdate = "";
         archiveInspected = false;
         archiveError = "";
-        const selectedWindow = Number(frozenRequest.shortLeqWindowMinutes || 1);
-        const selectedIndex = shortLeqChoices.indexOf(selectedWindow);
-        shortLeqWindow.currentIndex = selectedIndex >= 0 ? selectedIndex : 0;
         open();
         scrollToTop();
         syncObservation();
@@ -436,22 +428,6 @@ Design.Sheet {
     Design.Card {
         visible: !dialog.monitoring
         Design.SettingRow {
-            label: qsTr("Short-term LAeq")
-            value: dialog.shortLeqChoices.length === 0 ?
-                qsTr("Unavailable. Reconnect the measurement host before recording.") : ""
-            Design.ComboBox {
-                id: shortLeqWindow
-
-                Accessible.name: qsTr("Short-term LAeq(A) window")
-                implicitWidth: 150
-                model: dialog.shortLeqChoices.map(function(minutes) {
-                    return minutes === 1 ? qsTr("1 minute") : qsTr("%1 minutes").arg(minutes);
-                })
-                objectName: "shortLeqWindow"
-            }
-        }
-        Design.Divider {}
-        Design.SettingRow {
             label: qsTr("Event audio")
             value: !dialog.eventAudioSupported ? qsTr("Not supported by the measurement host.") :
                 !dialog.hasEventTrigger ? qsTr("Needs a profile with an event threshold.") :
@@ -580,7 +556,7 @@ Design.Sheet {
                 color: Design.Theme.secondary
                 font.pixelSize: Design.Theme.fontSizeBody
                 objectName: "recordingPointLevels"
-                text: qsTr("%1\nCommitted frames: %2 / dropped input frames: %3\nTechnical input complete: %4 (not calibration acceptance)\nSample rate: %5 Hz / pressure factor: %6 Pa/full scale").arg(dialog.pointName(modelData.id)).arg(modelData.committedFrames).arg(modelData.droppedFrames).arg(modelData.inputComplete).arg(modelData.sampleRate).arg(modelData.pascalsPerFullScale) + "\n" + qsTr("Committed Z levels, reference 20 uPa:\nLeq: %1 / sampled peak: %2\nFast: %3 / Slow: %4\nFast maximum: %5 / Slow maximum: %6\nInvalid samples: %7 / clipped samples: %8").arg(dialog.db(modelData.leqZDb)).arg(dialog.db(modelData.sampledPeakZDb)).arg(dialog.db(modelData.fastZDb)).arg(dialog.db(modelData.slowZDb)).arg(dialog.db(modelData.fastMaximumZDb)).arg(dialog.db(modelData.slowMaximumZDb)).arg(modelData.invalidSamples).arg(modelData.clippedSamples) + "\n" + qsTr("Short-term LAeq(A), %1 min: %2\nC-weighted peak: sampled %3 / parabolic estimate %4\n%5").arg(modelData.shortLeqWindowMinutes || dialog.frozenRequest.shortLeqWindowMinutes || 1).arg(dialog.db(modelData.shortLeqADb, "A")).arg(dialog.db(modelData.lcpeakSampledEstimateDb, "C")).arg(dialog.db(modelData.lcpeakInterpolatedEstimateDb, "C")).arg(dialog.halfHourSummary(modelData)) + dialog.weightedLevels(modelData, "A") + dialog.weightedLevels(modelData, "C")
+                text: qsTr("%1\nCommitted frames: %2 / dropped input frames: %3\nTechnical input complete: %4 (not calibration acceptance)\nSample rate: %5 Hz / pressure factor: %6 Pa/full scale").arg(dialog.pointName(modelData.id)).arg(modelData.committedFrames).arg(modelData.droppedFrames).arg(modelData.inputComplete).arg(modelData.sampleRate).arg(modelData.pascalsPerFullScale) + "\n" + qsTr("Committed Z levels, reference 20 uPa:\nLeq: %1 / sampled peak: %2\nFast: %3 / Slow: %4\nFast maximum: %5 / Slow maximum: %6\nInvalid samples: %7 / clipped samples: %8").arg(dialog.db(modelData.leqZDb)).arg(dialog.db(modelData.sampledPeakZDb)).arg(dialog.db(modelData.fastZDb)).arg(dialog.db(modelData.slowZDb)).arg(dialog.db(modelData.fastMaximumZDb)).arg(dialog.db(modelData.slowMaximumZDb)).arg(modelData.invalidSamples).arg(modelData.clippedSamples) + "\n" + (modelData.shortLeqWindowMinutes > 0 ? qsTr("Short-term LAeq(A), %1 min: %2").arg(modelData.shortLeqWindowMinutes).arg(dialog.db(modelData.shortLeqADb, "A")) : qsTr("Short-term LAeq(A): not used by the profile")) + "\n" + qsTr("C-weighted peak: sampled %1 / parabolic estimate %2\n%3").arg(dialog.db(modelData.lcpeakSampledEstimateDb, "C")).arg(dialog.db(modelData.lcpeakInterpolatedEstimateDb, "C")).arg(dialog.halfHourSummary(modelData)) + dialog.weightedLevels(modelData, "A") + dialog.weightedLevels(modelData, "C")
                 wrapMode: Text.WrapAnywhere
             }
         }
@@ -618,7 +594,7 @@ Design.Sheet {
         },
         Design.Button {
 
-            enabled: !dialog.pendingRequestId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.backend.workerStatus.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.currentIndex >= 0) && shortLeqWindow.currentIndex >= 0 && shortLeqWindow.currentIndex < dialog.shortLeqChoices.length && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
+            enabled: !dialog.pendingRequestId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.backend.workerStatus.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.currentIndex >= 0) && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
                 return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
             })
             highlighted: true
@@ -630,13 +606,12 @@ Design.Sheet {
                 if (dialog.backend.remote) {
                     dialog.runCommand("prepareRecording", {sessionId: dialog.session.id,
                         pressureScales: dialog.scales, confirmedUnvalidated: true,
-                        shortLeqWindowMinutes: dialog.shortLeqChoices[shortLeqWindow.currentIndex],
                         eventAudioEnabled: eventAudio.checked,
                         eventAudioBudgetBytes: eventAudio.checked ? eventBudget.budgetMiB[eventBudget.currentIndex] * 1048576 : 1073741824});
                     return;
                 }
                 const request = measurementWorkspace.prepareRecording(dialog.session.id, dialog.scales, true,
-                    dialog.shortLeqChoices[shortLeqWindow.currentIndex], eventAudio.checked,
+                    eventAudio.checked,
                     eventAudio.checked ? eventBudget.budgetMiB[eventBudget.currentIndex] * 1048576 : 1073741824);
                 if (request.sessionId) {
                     dialog.frozenRequest = request;

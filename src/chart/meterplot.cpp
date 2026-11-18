@@ -95,6 +95,10 @@ void MeterPlot::setSource(QUuid sourceId)
             connect(m_source.get(), &Abstract::Source::nameChanged, this, &MeterPlot::sourceNameChanged);
             connect(m_source.get(), &Abstract::Source::activeChanged, this, &MeterPlot::updateLevelResponse);
             connect(m_source.get(), &Abstract::Source::splCorrectionChanged, this, &MeterPlot::reset);
+            const auto liveIndex = m_source->metaObject()->indexOfSignal("liveLevelsReady()");
+            if (liveIndex >= 0)
+                connect(m_source.get(), m_source->metaObject()->method(liveIndex), this,
+                        metaObject()->method(metaObject()->indexOfSlot("sourceReadyRead()")));
             const auto responseIndex = m_source->metaObject()->indexOfProperty("levelResponse");
             if (responseIndex >= 0) {
                 const auto signal = m_source->metaObject()->property(responseIndex).notifySignal();
@@ -234,6 +238,8 @@ QString MeterPlot::statusText() const
         if (std::isnan(reading.value))
             return reading.historical ? tr("No valid recorded value") : tr("Waiting for a valid measurement");
         const auto basis = metricDescriptor().value(QStringLiteral("basis")).toString();
+        if (!reading.valid)
+            return tr("Invalid input in this window · not usable for assessment");
         if (m_metric.startsWith(QLatin1StringView("clock30m")))
             return reading.historical
                 ? (reading.complete ? tr("Recorded maximum · complete 30 min windows")
@@ -252,8 +258,11 @@ QString MeterPlot::statusText() const
     const auto live = liveLeq();
     if (m_type == LeqRaster) {
         if (std::isnan(live.windowDb))
-            return tr("Waiting for timed audio");
+            return live.windowSeconds > 0 ? tr("No value: clock discontinuity in this window")
+                                          : tr("Waiting for timed audio");
         const auto window = timeName().trimmed();
+        if (!live.windowValid)
+            return tr("Invalid input in this window · %1 observed").arg(formatElapsed(live.windowSeconds));
         return (live.windowCovered ? tr("Elapsed: %1 / %2") : tr("Observed: %1 / %2"))
             .arg(formatElapsed(live.windowSeconds), window);
     }

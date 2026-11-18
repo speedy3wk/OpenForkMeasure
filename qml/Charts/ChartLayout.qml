@@ -35,8 +35,16 @@ Item {
         "Coherence", "Group Delay", "Phase Delay", "Spectrogram", "Level", "Timeline",
         "Numeric", "Crest Factor", "Nyquist"]
     property list<string> initialTypes: ["Spectrum"]
+    // Built-in layouts for this scope; the first is the first-start and reset layout.
+    property var factoryPresets: []
     property var metricOptions: []
     property var rules: []
+    // Settings scope the options and rules belong to. Charts receive them only
+    // while it matches, so a scope switch never restricts the other scope's charts.
+    property string metricOptionsScope: ""
+    readonly property bool optionsMatchScope: metricOptionsScope === "" || metricOptionsScope === settingsPrefix
+    readonly property var scopedMetricOptions: optionsMatchScope ? metricOptions : []
+    readonly property var scopedRules: optionsMatchScope ? rules : []
     property Component equalizerComponent: null
     property Component calculatorComponent: null
     property real rangeStart: 0
@@ -77,6 +85,7 @@ Item {
         objectName: "analysisViewState"
         settingsPrefix: chartsLayout.settingsPrefix
         fixedSources: chartsLayout.fixedSourceId.length > 0
+        factoryPresets: chartsLayout.factoryPresets
         settings: chartsLayout.settings
         sources: chartsLayout.sourceList
         onStructureChanged: {
@@ -123,7 +132,7 @@ Item {
         if (chartsLayout.settings.value(key, false))
             return;
         chartsLayout.settings.setValue(key, true);
-        if (chartsLayout.initialTypes.length > 1)
+        if (chartsLayout.factoryPresets.length === 0 && chartsLayout.initialTypes.length > 1)
             analysisViewState.quickLayout(chartsLayout.initialTypes.length);
     }
 
@@ -528,7 +537,7 @@ Item {
             return false;
         for (const id of Object.keys(chartItems)) {
             if (!chartItems[id].persist()) {
-                Notifier.showError(qsTr("The analysis chart is not ready to save."));
+                Notifier.showError(qsTr("The chart is not ready to save."));
                 return false;
             }
         }
@@ -557,11 +566,19 @@ Item {
     }
 
     function applyPreset(id: string): bool {
+        // The current layout is kept as it is when another layout is selected.
+        if (analysisViewState.currentPresetId.length === 0 && !preparePreset())
+            return false;
         return analysisViewState.applyPreset(id);
     }
 
     function clearPresetSelection(): void {
         analysisViewState.clearPresetSelection();
+    }
+
+    function resetLayout(): bool {
+        sizeTimer.stop();
+        return analysisViewState.resetLayout();
     }
 
     function beginChartDrag(id, x, y) {
