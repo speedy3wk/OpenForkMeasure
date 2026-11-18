@@ -544,6 +544,7 @@ void TestAssessment::customSlidingAndInterpolatedPeakRules()
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(82.0));
     QCOMPARE(ruleResult(result).value("currentDb"), QJsonValue(78.0));
     QCOMPARE(ruleResult(result).value("windowMinutes"), QJsonValue(1));
+    QCOMPARE(ruleResult(result).value("label"), QJsonValue("Max LAeq,1 min (sliding)"));
     p.remove("shortLeqMaximumADb");
     QCOMPARE(Assessment::evaluate(custom("shortLeqADb", 80.0), {p}).value("status"),
              QJsonValue("not-assessable"));

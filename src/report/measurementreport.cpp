@@ -291,8 +291,15 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             {"sampledPeakCDb", text("C sample peak", "C-Sample-Peak")},
             {"lcpeakInterpolatedEstimateDb", text("LC peak estimate", "LC-Peak-Schätzung")},
             {"fastMaximumADb", "LAFmax"}, {"slowMaximumADb", "LASmax"},
+            {"shortLeqADb", text("Max LAeq,T (sliding)", "Max LAeq,T (gleitend)")},
             {"laeDb", "LAE"}, {"lex8hDb", "LEX,8h"}, {"twaDb", "TWA"}};
         return names.value(metric, metric);
+    };
+    const auto ruleName = [&](const QJsonObject &rule) {
+        if (rule.value("metric") == "shortLeqADb" && rule.value("windowMinutes").toInt() > 0)
+            return text("Max LAeq,%1 min (sliding)", "Max LAeq,%1 min (gleitend)")
+                .arg(rule.value("windowMinutes").toInt());
+        return rule.value("label").toString(metricName(rule.value("metric").toString()));
     };
     const auto session = snapshot.value("session").toObject();
     const auto profile = session.value("profile").toObject();
@@ -357,7 +364,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         for (const auto &ruleValue : result.value("rules").toArray()) {
             const auto rule = ruleValue.toObject();
             if (!values.isEmpty()) values += "\n";
-            values += rule.value("label").toString(metricName(rule.value("metric").toString())) + ": " +
+            values += ruleName(rule) + ": " +
                 (rule.value("lowerBound").toBool() && finiteLevel(rule.value("observedDb")) ? QString::fromUtf8("≥ ") : QString()) +
                 number(rule.value("observedDb")) +
                 " / " + number(rule.value("limitDb")) + " " + rule.value("unit").toString("dB");
@@ -477,7 +484,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             QString ruleRows;
             for (const auto &ruleValue : result.value("rules").toArray()) {
                 const auto rule = ruleValue.toObject();
-                ruleRows += row({rule.value("label").toString(metricName(rule.value("metric").toString())),
+                ruleRows += row({ruleName(rule),
                     (rule.value("lowerBound").toBool() && finiteLevel(rule.value("observedDb")) ? QString::fromUtf8("≥ ") : QString()) +
                         number(rule.value("observedDb")),
                     number(rule.value("limitDb")), rule.value("unit").toString("dB"),
@@ -528,7 +535,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             if (!result.value("reason").toString().isEmpty())
                 detail += "<p class=\"notice\">" + escaped(reasonText(result.value("reason").toString())) + "</p>";
             if (!ruleRows.isEmpty())
-                detail += table({text("Profile metric", "Profil-Messwert"), text("Observed max.", "Beobachtetes Max."),
+                detail += table({text("Profile metric", "Profil-Messwert"), text("Assessed value", "Bewerteter Messwert"),
                     text("Limit", "Grenze"), text("Unit", "Einheit"), text("Result", "Ergebnis")}, ruleRows);
             else
                 detail += "<p>" + escaped(text("No assessment thresholds saved; recording only.", "Keine Grenzwerte gespeichert; reine Aufzeichnung.")) + "</p>";

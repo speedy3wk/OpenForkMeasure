@@ -416,6 +416,9 @@ the historical maximum, so a new window is not confused with an earlier peak.
 Custom rule definitions may also use these clock windows, the configured
 short-term LAeq and the interpolated C-peak estimate. The available short-term
 windows come from the same Leq catalog used by capture and validation.
+A short-term LAeq rule assesses the maximum of the sliding window over the
+recording, labelled "Max LAeq,T (sliding)"; the profile strip shows its current
+value. Report rule tables label the compared value "Assessed value".
 The most recent valid, complete 30-minute A/C windows retain their UTC and
 sample-frame boundaries separately from each metric's historical maximum.
 Live meters, capture and the archive share one clock-window implementation.

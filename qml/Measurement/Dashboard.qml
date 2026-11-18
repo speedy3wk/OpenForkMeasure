@@ -133,8 +133,9 @@ Design.Pane {
             const value = rule.currentDb !== undefined && rule.currentDb !== null ? rule.currentDb : rule.observedDb;
             const shown = value === undefined || value === null || !isFinite(Number(value)) ? "—" : Number(value).toFixed(1);
             const limit = Number(rule.limitDb);
-            const label = (rule.label || rule.metric) +
-                (rule.metric === "shortLeqADb" && Number(rule.windowMinutes) > 0 ? qsTr(" %1 min").arg(rule.windowMinutes) : "");
+            // The strip shows the current sliding value; the rule label names the assessed maximum.
+            const label = rule.metric === "shortLeqADb" && Number(rule.windowMinutes) > 0 ?
+                qsTr("LAeq,%1 min").arg(rule.windowMinutes) : (rule.label || rule.metric);
             return {
                 status: rule.status === "over-limit" ? "error" : rule.status === "warning" ? "busy" :
                         rule.status === "under-limit" ? "ready" : "idle",

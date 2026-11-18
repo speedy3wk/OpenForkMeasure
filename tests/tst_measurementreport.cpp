@@ -165,7 +165,9 @@ private slots:
         secondPoint["id"] = "point-2";
         const QJsonObject assessment{{"status", "over-limit"}, {"points", QJsonArray{QJsonObject{
             {"id", "point-1"}, {"rules", QJsonArray{QJsonObject{{"metric", "clock30mA"},
-                {"observedDb", 100.2}, {"limitDb", 99}, {"unit", "dB(A)"}, {"status", "over-limit"}}}}}}}};
+                {"observedDb", 100.2}, {"limitDb", 99}, {"unit", "dB(A)"}, {"status", "over-limit"}},
+                QJsonObject{{"metric", "shortLeqADb"}, {"windowMinutes", 10}, {"label", "Max LAeq,10 min (sliding)"},
+                {"observedDb", 97.0}, {"limitDb", 100}, {"unit", "dB(A)"}, {"status", "under-limit"}}}}}}}};
         const QJsonObject snapshot{{"language", language}, {"reportId", "report-test"},
             {"createdUtc", "2026-11-03T12:00:00.000Z"}, {"measurementDataAvailable", true},
             {"job", QJsonObject{{"name", "Event summary"}}},
@@ -180,6 +182,8 @@ private slots:
         QString html, error;
         QVERIFY2(soundlevel::measurementReportHtml(snapshot, "fixture-sha256", html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "GRENZWERT ÜBERSCHRITTEN" : "LIMIT EXCEEDED"));
+        QVERIFY(html.contains(language == "de" ? "Bewerteter Messwert" : "Assessed value"));
+        QVERIFY(html.contains(language == "de" ? "Max LAeq,10 min (gleitend)" : "Max LAeq,10 min (sliding)"));
         QVERIFY(html.indexOf("Event summary") < html.indexOf("FOH &lt;literal&gt;"));
         QVERIFY(html.indexOf(language == "de" ? "Messübersicht" : "Measurement overview") <
                 html.indexOf(language == "de" ? "Kalibrator-Funktionsprüfungen" : "Calibrator checks"));

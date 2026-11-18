@@ -902,7 +902,9 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
             const auto metric = comparison.value("metric").toString();
             const auto *descriptor = metricDescriptor(metric);
             if (descriptor && !comparison.contains("label"))
-                comparison["label"] = QString::fromLatin1(descriptor->label);
+                comparison["label"] = metric == "shortLeqADb" && comparison.value("windowMinutes").toInt() > 0 ?
+                    QStringLiteral("Max LAeq,%1 min (sliding)").arg(comparison.value("windowMinutes").toInt()) :
+                    QString::fromLatin1(descriptor->label);
             if (descriptor && !comparison.contains("unit"))
                 comparison["unit"] = QString::fromLatin1(descriptor->unit);
             const bool windowMetric = descriptor && QLatin1StringView(descriptor->basis) == "clock-30-minute";
