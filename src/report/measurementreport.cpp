@@ -101,7 +101,14 @@ QString germanReason(const QString &reason)
          "Der Eingang war übersteuert. Der wahre Pegel ist mindestens so hoch und überschreitet den Grenzwert bereits."},
         {"The input clipped. Levels are lower bounds; compliance cannot be confirmed.",
          "Der Eingang war übersteuert. Die Pegel sind Untergrenzen; die Einhaltung kann nicht bestätigt werden."},
-        {"The 30-minute window is not complete yet.", "Das 30-Minuten-Intervall ist noch nicht vollständig."},
+        {"A complete 30-minute window exceeded the limit.",
+         "Ein vollständiges 30-Minuten-Intervall hat den Grenzwert überschritten."},
+        {"The energy observed in a 30-minute window already exceeds the limit for the whole window.",
+         "Die in einem 30-Minuten-Intervall gemessene Schallenergie überschreitet bereits allein den Grenzwert für das ganze Intervall."},
+        {"At the current level the running 30-minute window ends above the limit.",
+         "Beim aktuellen Pegel endet das laufende 30-Minuten-Intervall über dem Grenzwert."},
+        {"The running 30-minute window is provisional until it completes.",
+         "Das laufende 30-Minuten-Intervall ist bis zu seinem Ende vorläufig."},
         {"The 30-minute window has uncertain timing or input.", "Das 30-Minuten-Intervall hat eine unsichere Zeitbasis oder unsichere Eingangsdaten."},
         {"The measurement window has uncertain timing or input.", "Das Messintervall hat eine unsichere Zeitbasis oder unsichere Eingangsdaten."},
         {"Waiting for valid measured levels.", "Es liegen noch keine gültigen Messwerte vor."},
@@ -140,10 +147,6 @@ QString germanReason(const QString &reason)
         {"Unsupported or unavailable measurement profile.", "Nicht unterstütztes oder nicht verfügbares Messprofil."},
         {"The selected measurement procedure does not match a supported profile revision.",
          "Das gewählte Messverfahren entspricht keiner unterstützten Profilrevision."}};
-    static const QString earlier = QStringLiteral("An earlier complete 30-minute window exceeded the limit. ");
-    if (reason.startsWith(earlier))
-        return QString::fromUtf8("Ein früheres vollständiges 30-Minuten-Intervall hat den Grenzwert überschritten. ") +
-            germanReason(reason.mid(earlier.size()));
     return sentences.value(reason, reason);
 }
 
@@ -311,6 +314,11 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                                                               profile.value(QLatin1StringView(key));
     };
     const auto reasonText = [german](const QString &reason) { return german ? germanReason(reason) : reason; };
+    // Clipped levels and observed-energy bounds of partial clock windows are lower bounds.
+    const auto atLeast = [](const QJsonObject &rule) {
+        return (rule.value("lowerBound").toBool() || rule.value("assessedWindow") == QJsonValue("observed-energy")) &&
+            finiteLevel(rule.value("observedDb")) ? QString::fromUtf8("≥ ") : QString();
+    };
     const bool recorded = snapshot.value("measurementDataAvailable").toBool();
     const bool audience = profile.value("kind") == "audience";
     const auto findPoint = [](const QJsonArray &array, const QJsonValue &id) {
@@ -365,7 +373,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             const auto rule = ruleValue.toObject();
             if (!values.isEmpty()) values += "\n";
             values += ruleName(rule) + ": " +
-                (rule.value("lowerBound").toBool() && finiteLevel(rule.value("observedDb")) ? QString::fromUtf8("≥ ") : QString()) +
+                atLeast(rule) +
                 number(rule.value("observedDb")) +
                 " / " + number(rule.value("limitDb")) + " " + rule.value("unit").toString("dB");
             if (rule.value("dosePercent").isDouble())
@@ -485,7 +493,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             for (const auto &ruleValue : result.value("rules").toArray()) {
                 const auto rule = ruleValue.toObject();
                 ruleRows += row({ruleName(rule),
-                    (rule.value("lowerBound").toBool() && finiteLevel(rule.value("observedDb")) ? QString::fromUtf8("≥ ") : QString()) +
+                    atLeast(rule) +
                         number(rule.value("observedDb")),
                     number(rule.value("limitDb")), rule.value("unit").toString("dB"),
                     status(rule.value("status").toString())});
@@ -496,6 +504,12 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                                 number(rule.value("dosePercent")) + " %") + "</td></tr>";
                 if (!rule.value("reason").toString().isEmpty())
                     ruleRows += "<tr><td colspan=\"5\">" + escaped(reasonText(rule.value("reason").toString())) + "</td></tr>";
+                if (rule.value("provisional").toBool())
+                    ruleRows += "<tr><td colspan=\"5\">" + escaped(text(
+                        "Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.", "Letztes 30-Minuten-Intervall unvollständig "
+                        "(%1 von 30 min gemessen): sein Pegel ist vorläufig.").arg(number(QJsonValue(
+                        rule.value("window").toObject().value("currentObservedSeconds").toDouble() / 60.0)))) +
+                        "</td></tr>";
             }
             if (data.value("inputGain").isObject()) {
                 const auto gain = data.value("inputGain").toObject();

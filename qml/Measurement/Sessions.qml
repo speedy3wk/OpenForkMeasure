@@ -123,7 +123,7 @@ Item {
                 reason = reason || (rule.status === "not-assessable" ? rule.reason || "" : "");
         }
         reason = reason || assessment.reason || qsTr("Some required values are unavailable.");
-        const next = reason.indexOf("30-minute window is not complete") >= 0 ?
+        const next = incompleteWindow ?
             qsTr("Next: record a complete clock-aligned 30-minute window to assess this limit.") :
             qsTr("Next: check the input and measurement chain, then record again.");
         return reason + " " + next;

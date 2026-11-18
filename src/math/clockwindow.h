@@ -3,6 +3,7 @@
 
 #include <QDateTime>
 #include <QTimeZone>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
@@ -73,6 +74,8 @@ public:
     quint32 quality() const { return m_quality; }
     bool startsAtBoundary() const { return m_startsAtBoundary; }
     bool continuous() const { return m_continuous; }
+    //! UTC end of the last observed interval, 0 without timing.
+    qint64 observedEndUtcMs() const { return m_observedEndUtcMs; }
 
     //! Whether an interval of the window starting at windowStartUtcMs begins a new window.
     bool startsNew(qint64 windowStartUtcMs) const { return !m_samples || m_start != windowStartUtcMs; }
@@ -101,6 +104,8 @@ public:
         m_timed &= !timingBad && m_start > 0 &&
             interval.utcStartMs + durationMs <= m_start + qint64(m_minutes) * 60000 + 1000.0L / sampleRate;
         m_available &= available;
+        if (interval.utcStartMs > 0)
+            m_observedEndUtcMs = std::max(m_observedEndUtcMs, interval.utcStartMs + qint64(std::llround(durationMs)));
         const long double value = energy;
         const auto sum = m_energy + value;
         m_compensation += std::abs(m_energy) >= std::abs(value) ?
@@ -121,6 +126,18 @@ public:
             std::numeric_limits<double>::quiet_NaN();
     }
 
+    //! Level-equivalent mean square of the observed valid energy spread over
+    //! the whole window: a certain lower bound of the window level, because
+    //! unobserved and invalid samples can only add energy.
+    double lowerBoundMeanSquare(quint32 sampleRate) const
+    {
+        const auto validSamples = m_samples - std::min(m_samples, m_invalidSamples);
+        const double observed = meanSquare();
+        // Same operation order as the live Leq raster's minimum end level.
+        return validSamples ? observed * double(validSamples) / sampleRate / (double(m_minutes) * 60.0) :
+            std::numeric_limits<double>::quiet_NaN();
+    }
+
     //! The whole window, observed from its boundary without gaps and valid.
     bool complete(quint32 sampleRate) const
     {
@@ -138,6 +155,7 @@ private:
     quint64 m_endFrame = 0;
     quint64 m_invalidSamples = 0;
     quint64 m_clippedSamples = 0;
+    qint64 m_observedEndUtcMs = 0;
     quint32 m_quality = 0;
     bool m_timed = true;
     bool m_available = true;

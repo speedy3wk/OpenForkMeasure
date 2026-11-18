@@ -883,7 +883,7 @@ struct TimeSeriesArchive::ProfileState
     QByteArray zone;
     bool captured = false;
     std::optional<EnergyInterval> previousInterval;
-    std::array<Rolling, 5> rolling{{{900, false}, {900, true}, {1800, false},
+    std::array<Rolling, 7> rolling{{{60, false}, {60, true}, {900, false}, {900, true}, {1800, false},
                                    {1800, true}, {3600, false}}};
     std::array<Clock, 2> clocks;
     std::array<double, 2> maximumClock{{std::numeric_limits<double>::quiet_NaN(),
@@ -891,6 +891,8 @@ struct TimeSeriesArchive::ProfileState
     std::array<double, 2> maximumCompleteClock{{std::numeric_limits<double>::quiet_NaN(),
                                                std::numeric_limits<double>::quiet_NaN()}};
     std::array<CompleteClock, 2> latestCompleteClock;
+    std::array<double, 2> maximumLowerBoundClock{{std::numeric_limits<double>::quiet_NaN(),
+                                                 std::numeric_limits<double>::quiet_NaN()}};
     std::array<bool, 2> maximumClockComplete{{false, false}};
     double resolution = 0;
     bool hostMappedUtc = false;
@@ -927,6 +929,16 @@ struct TimeSeriesArchive::ProfileState
     double validClockDb(const Clock &clock, const TimeSeriesFormat &format) const
     {
         return clock.valid() ? clockDb(clock, format) : std::numeric_limits<double>::quiet_NaN();
+    }
+
+    // Observed valid energy over the full window length; also defined for
+    // windows with invalid samples, because missing energy only lowers it.
+    double lowerBoundDb(const Clock &clock, const TimeSeriesFormat &format) const
+    {
+        const auto meanSquare = clock.lowerBoundMeanSquare(format.sampleRate);
+        return captured && !zone.isEmpty() && !std::isnan(meanSquare) ?
+            EnergyAccumulator::levelFromMeanSquare(meanSquare, format.pascalsPerFullScale) :
+            std::numeric_limits<double>::quiet_NaN();
     }
 
     bool clockComplete(const Clock &clock, const TimeSeriesFormat &format) const
@@ -997,6 +1009,8 @@ struct TimeSeriesArchive::ProfileState
                         maximumClock[curve] = previous;
                         maximumClockComplete[curve] = clockComplete(clock, format);
                     }
+                    if (clock.samples())
+                        maximize(maximumLowerBoundClock[curve], lowerBoundDb(clock, format));
                     if (clockComplete(clock, format) && !std::isnan(previous)) {
                         maximize(maximumCompleteClock[curve], previous);
                         latestCompleteClock[curve] = {clock.start(), clock.endFrame(), previous};
@@ -1703,6 +1717,12 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
             ProfileState::maximize(maximumComplete, validLevel);
             latestComplete = {clock.start(), clock.endFrame(), validLevel};
         }
+        const auto currentLowerBound = terminalValid && clock.samples() ? profile.lowerBoundDb(clock, m_format) :
+            std::numeric_limits<double>::quiet_NaN();
+        auto maximumLowerBound = profile.maximumLowerBoundClock[curve];
+        ProfileState::maximize(maximumLowerBound, currentLowerBound);
+        const auto remainingMs = clock.observedEndUtcMs() && clock.endUtcMs() ?
+            std::max<qint64>(0, clock.endUtcMs() - clock.observedEndUtcMs()) : qint64(-1);
         result[curve ? "clock30mC" : "clock30mA"] = QJsonObject{
             {"currentDb", levelValue(clockLevel)}, {"maximumDb", levelValue(maximumClock)},
             {"maximumObservedDb", levelValue(maximumClock)},
@@ -1717,6 +1737,10 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
             {"currentStartUtc", utc(clock.start())},
             {"currentEndUtc", utc(clock.endUtcMs())},
             {"currentObservedSeconds", double(clock.samples()) / m_format.sampleRate},
+            {"currentRemainingSeconds", remainingMs < 0 ? QJsonValue(QJsonValue::Null) :
+                QJsonValue(double(remainingMs) / 1000.0)},
+            {"currentLowerBoundDb", levelValue(currentLowerBound)},
+            {"maximumLowerBoundDb", levelValue(maximumLowerBound)},
             {"complete", complete},
             {"valid", valid},
             {"currentBasis", std::isnan(clockLevel) ? "unavailable" : !valid ? "invalid-input" :
@@ -1743,6 +1767,13 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
                      window.maximumFullExact ? "full-window" : "enclosing-full-window"},
                 {"maximumFullWindowExact", std::isnan(window.maximumFull) ?
                      QJsonValue(QJsonValue::Null) : QJsonValue(window.maximumFullExact)}};
+    }
+    // The running clock windows forecast their end level with the recent minute,
+    // like the live Leq raster.
+    for (const auto *key : {"A", "C"}) {
+        auto clock = result.value(QStringLiteral("clock30m") + key).toObject();
+        clock["recentDb"] = result.value(QStringLiteral("rolling1m") + key).toObject().value("currentDb");
+        result[QStringLiteral("clock30m") + key] = clock;
     }
     result["timeResolutionSeconds"] = profile.resolution;
     result["windowMethod"] = "conservative-enclosing-intervals";

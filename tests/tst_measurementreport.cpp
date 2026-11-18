@@ -166,6 +166,9 @@ private slots:
         const QJsonObject assessment{{"status", "over-limit"}, {"points", QJsonArray{QJsonObject{
             {"id", "point-1"}, {"rules", QJsonArray{QJsonObject{{"metric", "clock30mA"},
                 {"observedDb", 100.2}, {"limitDb", 99}, {"unit", "dB(A)"}, {"status", "over-limit"}},
+                QJsonObject{{"metric", "clock30mC"}, {"observedDb", 118.4}, {"limitDb", 118}, {"unit", "dB(C)"},
+                {"status", "over-limit"}, {"assessedWindow", "observed-energy"}, {"provisional", true},
+                {"window", QJsonObject{{"currentObservedSeconds", 720.0}}}},
                 QJsonObject{{"metric", "shortLeqADb"}, {"windowMinutes", 10}, {"label", "Max LAeq,10 min (sliding)"},
                 {"observedDb", 97.0}, {"limitDb", 100}, {"unit", "dB(A)"}, {"status", "under-limit"}}}}}}}};
         const QJsonObject snapshot{{"language", language}, {"reportId", "report-test"},
@@ -184,6 +187,8 @@ private slots:
         QVERIFY(html.contains(language == "de" ? "GRENZWERT ÜBERSCHRITTEN" : "LIMIT EXCEEDED"));
         QVERIFY(html.contains(language == "de" ? "Bewerteter Messwert" : "Assessed value"));
         QVERIFY(html.contains(language == "de" ? "Max LAeq,10 min (gleitend)" : "Max LAeq,10 min (sliding)"));
+        QVERIFY(html.contains(language == "de" ? "≥ 118,4" : "≥ 118.4"));
+        QVERIFY(html.contains(language == "de" ? "(12,0 von 30 min gemessen)" : "(12.0 of 30 min observed)"));
         QVERIFY(html.indexOf("Event summary") < html.indexOf("FOH &lt;literal&gt;"));
         QVERIFY(html.indexOf(language == "de" ? "Messübersicht" : "Measurement overview") <
                 html.indexOf(language == "de" ? "Kalibrator-Funktionsprüfungen" : "Calibrator checks"));

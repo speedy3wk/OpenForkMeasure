@@ -161,6 +161,9 @@ public:
     // maximumObservedDb (also maximumDb) for completed/partial observed blocks.
     // Clock maxima compare finalized block means and the replaceable current
     // mean, never successive prefixes of the same block.
+    // currentLowerBoundDb/maximumLowerBoundDb spread the observed valid energy
+    // over the whole 30 minutes: certain lower bounds of the block level, also
+    // for partial blocks. currentRemainingSeconds runs to the block end.
     // A missing/unfrozen zone invalidates clock metrics, not rolling metrics.
     bool profileLevels(const QTimeZone &timeZone, QJsonObject &result, QString &error,
                        bool timeZoneCaptured = true) const;

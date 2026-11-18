@@ -408,8 +408,17 @@ Each built-in includes its source, scope, operator instructions and limits.
 It is a usable numerical monitoring procedure, not equipment certification or
 automatic confirmation that all event duties have been fulfilled. The C peak
 is the existing interpolated estimate. Unsuitable or missing input is not a
-successful assessment. Partial start/end blocks are reference-only and do not
-establish a completed-window limit result or coverage of unrecorded time.
+successful assessment. A partial start/end block never yields a "below limit"
+result or coverage of unrecorded time, but energy already observed in a
+30-minute window, spread over the whole window, is a certain lower bound of its
+level (shown as "≥ level"): if that bound exceeds the limit, the window is over
+the limit before it completes. A running window is otherwise provisional: only
+a completed window establishes "below limit", so until then it stays not
+assessable unless it is at risk. Its traffic light matches the Leq Raster forecast: yellow when the remaining
+budget (the average level the rest of the window may still reach) is below the
+last minute's LAeq/LCeq, or when the warning threshold is reached. The strip
+and report show the observed minutes, the certain lower bound and the remaining
+budget. The Leq Raster tile and the archive share this lower-bound computation.
 The profile-level data distinguishes the latest valid complete half-hour from
 the historical maximum, so a new window is not confused with an earlier peak.
 Custom rule definitions may also use these clock windows, the configured

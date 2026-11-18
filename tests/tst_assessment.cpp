@@ -3,6 +3,7 @@
 #include "math/calibration.h"
 #include "assessment/assessment.h"
 
+#include <cmath>
 #include <limits>
 
 using namespace soundlevel;
@@ -501,7 +502,8 @@ void TestAssessment::audienceMissingDataAndHistory()
     QCOMPARE(viennaIncomplete.value("status"), QJsonValue("not-assessable"));
     QVERIFY(viennaIncomplete.value("incompleteEvidence").toBool());
     QCOMPARE(ruleResult(viennaIncomplete).value("currentDb"), QJsonValue(100.1));
-    QVERIFY(ruleResult(viennaIncomplete).value("observedDb").isNull());
+    QCOMPARE(ruleResult(viennaIncomplete).value("status"), QJsonValue("warning"));
+    QVERIFY(ruleResult(viennaIncomplete).value("provisional").toBool());
 }
 
 void TestAssessment::audiencePartialWindowsDoNotBecomeLimitResults()
@@ -516,18 +518,52 @@ void TestAssessment::audiencePartialWindowsDoNotBecomeLimitResults()
                               {"currentDb", 120.0}, {"maximumDb", 120.0},
                               {"maximumCompleteDb", 99.0}};
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
+    // A running window above the limit is a provisional warning, not yet an exceedance.
     auto result = Assessment::evaluate(profile("din15905-5-2022"), {p});
-    QCOMPARE(result.value("status"), QJsonValue("not-assessable"));
-    QCOMPARE(ruleResult(result).value("status"), QJsonValue("not-assessable"));
+    QCOMPARE(result.value("status"), QJsonValue("warning"));
+    QVERIFY(result.value("provisional").toBool());
+    QCOMPARE(ruleResult(result).value("status"), QJsonValue("warning"));
     QCOMPARE(ruleResult(result).value("currentDb"), QJsonValue(120.0));
-    QVERIFY(ruleResult(result).value("observedDb").isNull());
+    QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(99.0));
 
+    // Observed energy alone above the limit for the whole window is certain.
+    window["currentLowerBoundDb"] = 99.5;
+    window["maximumLowerBoundDb"] = 100.5;
+    p["profileLevels"] = QJsonObject{{"clock30mA", window}};
+    result = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    QCOMPARE(result.value("status"), QJsonValue("over-limit"));
+    QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(100.5));
+    QCOMPARE(ruleResult(result).value("assessedWindow"), QJsonValue("observed-energy"));
+
+    // 1200 s at 90 dB leave a budget for the remaining 600 s; a recent level above it is at risk.
+    window.remove("maximumLowerBoundDb");
+    window["maximumCompleteDb"] = QJsonValue::Null;
+    window["currentDb"] = 90.0;
+    window["currentLowerBoundDb"] = 90.0 + 10.0 * std::log10(1200.0 / 1800.0);
+    window["currentRemainingSeconds"] = 600.0;
+    window["recentDb"] = 90.0;
+    p["profileLevels"] = QJsonObject{{"clock30mA", window}};
+    result = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    // Without a complete window, a running window below its budget establishes nothing yet.
+    QCOMPARE(ruleResult(result).value("status"), QJsonValue("not-assessable"));
+    QVERIFY(ruleResult(result).value("provisional").toBool());
+    const double budget = ruleResult(result).value("remainingBudgetDb").toDouble();
+    QVERIFY(std::abs(budget - 10.0 * std::log10((std::pow(10.0, 9.9) - std::pow(10.0, 9.0) * 1200.0 / 1800.0) * 3.0)) < 1e-9);
+    window["recentDb"] = budget + 0.1;
+    p["profileLevels"] = QJsonObject{{"clock30mA", window}};
+    result = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    QCOMPARE(ruleResult(result).value("status"), QJsonValue("warning"));
+
+    window = QJsonObject{{"valid", true}, {"complete", false}, {"maximumCompleteDb", 99.0}};
     window["currentDb"] = 85.0;
     window["maximumCompleteDb"] = 100.0;
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
     result = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    // An earlier complete window exceeding the limit is certain, not provisional.
     QCOMPARE(result.value("status"), QJsonValue("over-limit"));
-    QVERIFY(result.value("incompleteEvidence").toBool());
+    QVERIFY(!result.value("incompleteEvidence").toBool());
+    QVERIFY(!result.value("provisional").toBool());
+    QCOMPARE(ruleResult(result).value("assessedWindow"), QJsonValue("complete"));
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(100.0));
     QCOMPARE(ruleResult(result).value("currentDb"), QJsonValue(85.0));
 }
@@ -596,15 +632,15 @@ void TestAssessment::customClockRulesRequireCompleteWindows()
                               {"maximumCompleteDb", 79.0}};
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
     auto result = Assessment::evaluate(custom("clock30mA", 80.0), {p});
-    QCOMPARE(result.value("status"), QJsonValue("not-assessable"));
-    QCOMPARE(ruleResult(result).value("status"), QJsonValue("not-assessable"));
-    QVERIFY(ruleResult(result).value("observedDb").isNull());
+    QCOMPARE(result.value("status"), QJsonValue("warning"));
+    QVERIFY(result.value("provisional").toBool());
+    QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(79.0));
     QCOMPARE(ruleResult(result).value("currentDb"), QJsonValue(120.0));
 
     window["maximumCompleteDb"] = 81.0;
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
     result = Assessment::evaluate(custom("clock30mA", 80.0), {p});
-    QCOMPARE(result.value("status"), QJsonValue("not-assessable"));
+    QCOMPARE(result.value("status"), QJsonValue("over-limit"));
     QCOMPARE(ruleResult(result).value("status"), QJsonValue("over-limit"));
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(81.0));
 

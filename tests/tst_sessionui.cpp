@@ -3876,7 +3876,7 @@ private slots:
             QVERIFY(!summary.contains(sessionPointId));
 
             const QVariantMap windowRule{{"metric", "clock30mA"}, {"status", "not-assessable"},
-                {"reason", "The 30-minute window is not complete yet."},
+                {"reason", "Waiting for valid measured levels."},
                 {"window", QVariantMap{{"complete", false}}}};
             const QVariantMap recordedAssessment{{"status", "not-assessable"},
                 {"points", QVariantList{QVariantMap{

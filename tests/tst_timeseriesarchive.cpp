@@ -892,6 +892,11 @@ private slots:
                 QVERIFY(clock.value("latestCompleteStartUtc").isNull());
                 QVERIFY(clock.value("latestCompleteEndFrame").isNull());
                 QCOMPARE(clock.value("maximumBasis").toString(), "observed-only");
+                // 5 observed minutes spread over the whole block bound its level from below.
+                const double bound = level((key == QLatin1String("clock30mA") ? 0.81 : 0.01) * 300 / 1800);
+                QVERIFY(std::abs(clock.value("currentLowerBoundDb").toDouble() - bound) < 1e-10);
+                QCOMPARE(clock.value("maximumLowerBoundDb"), clock.value("currentLowerBoundDb"));
+                QCOMPARE(clock.value("currentRemainingSeconds").toDouble(), 0.0);
             }
             // A/C maxima occur in different full blocks.
             QVERIFY(archive.append({profileInterval(2, 600, 3600, epoch, 0.04, 0.49)}));
@@ -901,6 +906,9 @@ private slots:
             QCOMPARE(a.value("maximumCompleteDb").toDouble(), level(0.04));
             QCOMPARE(c.value("maximumCompleteDb").toDouble(), level(0.49));
             QCOMPARE(a.value("maximumObservedDb").toDouble(), level(0.81));
+            // The partial startup block keeps the highest certain bound of A.
+            QVERIFY(std::abs(a.value("maximumLowerBoundDb").toDouble() - level(0.81 * 300 / 1800)) < 1e-10);
+            QVERIFY(std::abs(c.value("maximumLowerBoundDb").toDouble() - level(0.49)) < 1e-10);
             QVERIFY(a.value("complete").toBool());
             QVERIFY(c.value("complete").toBool());
             QVERIFY(archive.append({profileInterval(2, 4200, 3600, epoch, 0.16, 0.09)}));

@@ -292,7 +292,7 @@ Leq::LiveValue Leq::liveWindow(unsigned int minutes) const
     const auto validSamples = window.samples() - std::min(window.samples(), window.invalidSamples());
     const auto energySeconds = meanSquare * double(validSamples) / m_sampleRate;
     const auto windowSeconds = double(minutes) * 60.0;
-    result.minimumEndDb = 10.0 * std::log10(energySeconds / windowSeconds);
+    result.minimumEndDb = 10.0 * std::log10(window.lowerBoundMeanSquare(m_sampleRate));
     const auto recent = liveValue("  1 min");
     if (!std::isnan(recent.db)) {
         const auto remaining = std::max(0.0, double(result.windowEndUtcMs - sampleUtcMs) / 1000.0);

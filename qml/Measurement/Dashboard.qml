@@ -136,12 +136,33 @@ Design.Pane {
             // The strip shows the current sliding value; the rule label names the assessed maximum.
             const label = rule.metric === "shortLeqADb" && Number(rule.windowMinutes) > 0 ?
                 qsTr("LAeq,%1 min").arg(rule.windowMinutes) : (rule.label || rule.metric);
+            let text = qsTr("%1 %2 / %3 %4").arg(label).arg(shown)
+                .arg(isFinite(limit) ? limit.toFixed(limit % 1 === 0 ? 0 : 1) : "—").arg(rule.unit || "dB");
+            const details = rule.reason ? [rule.reason] : [];
+            if (rule.window !== undefined) {
+                // Clock windows: the running value carries the light; the deciding
+                // completed window or certain lower bound is shown beside it.
+                const assessed = Number(rule.observedDb);
+                if (rule.assessedWindow === "complete" && isFinite(assessed) && rule.observedDb !== rule.currentDb)
+                    text += qsTr(" · max %1").arg(assessed.toFixed(1));
+                else if (rule.assessedWindow === "observed-energy" && isFinite(assessed))
+                    text += qsTr(" · ≥ %1").arg(assessed.toFixed(1));
+                const observedMinutes = Number(rule.window.currentObservedSeconds) / 60;
+                if (rule.provisional && isFinite(observedMinutes))
+                    details.push(qsTr("%1 of 30 min observed.").arg(observedMinutes.toFixed(1)));
+                const lowerBound = Number(rule.lowerBoundDb);
+                if (rule.lowerBoundDb !== null && rule.lowerBoundDb !== undefined && isFinite(lowerBound))
+                    details.push(qsTr("Window certainly ≥ %1 %2.").arg(lowerBound.toFixed(1)).arg(rule.unit || "dB"));
+                const budget = Number(rule.remainingBudgetDb);
+                if (rule.remainingBudgetDb !== null && rule.remainingBudgetDb !== undefined && isFinite(budget))
+                    details.push(qsTr("Remaining budget: %1 %2 average until the window ends.")
+                        .arg(budget.toFixed(1)).arg(rule.unit || "dB"));
+            }
             return {
                 status: rule.status === "over-limit" ? "error" : rule.status === "warning" ? "busy" :
                         rule.status === "under-limit" ? "ready" : "idle",
-                text: qsTr("%1 %2 / %3 %4").arg(label).arg(shown)
-                    .arg(isFinite(limit) ? limit.toFixed(limit % 1 === 0 ? 0 : 1) : "—").arg(rule.unit || "dB"),
-                detail: rule.reason || ""
+                text: text,
+                detail: details.join(" ")
             };
         });
         const signedDb = function(value: real): string { return (value > 0 ? "+" : "") + value.toFixed(1); };
