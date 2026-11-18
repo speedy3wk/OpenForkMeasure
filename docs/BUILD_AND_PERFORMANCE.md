@@ -375,9 +375,10 @@ documented observations are not automatically accepted calibration.
 
 The shared recorder integrates Z energy and reuses the shared A/C weighting and
 Fast/Slow meters on those same samples. It persists weighted statistics in the
-same source/archive consumer and reports them from that evidence. It does not
-claim that its parabolic intersample estimate is a validated true-peak detector
-or an IEC instrument-class measurement.
+same source/archive consumer and reports them from that evidence. Its LCpeak
+(parabolic intersample interpolation) is tested against the IEC 61672-1 C-peak
+tone-burst reference differences; this verifies the software method only, not
+an IEC instrument class.
 
 This is an **experimental, unvalidated A/C/Z recorder, not a regulatory measurement log**.
 Worker-owned desktop input delivery, session start/stop, durable energy intervals

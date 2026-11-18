@@ -16,6 +16,8 @@ Covered behavior:
   times one transform
 - A- and C-weighting response points at 48 kHz
 - RMS, peak, and rolling-window metering
+- LCpeak − LC for the IEC 61672-1 one-cycle and half-cycle tone bursts at
+  44.1, 48 and 96 kHz with sub-sample burst offsets
 - Weighting and meter name mappings
 - Calibration CSV/TSV parsing, sorting, clamping, and interpolation
 - Remote TCP frame headers, fragmented input and bounded payload handling
@@ -55,7 +57,7 @@ and charts unrolling dropped groups. The tests use isolated settings
 and synthetic data.
 
 Measurement regressions cover frozen incomplete/complete half-hour values,
-the interpolated C-peak metric (not a Slow sampled peak), silent versus missing
+the LCpeak metric (not a Slow sampled peak), silent versus missing
 levels, viewport stability on source updates, and profile-scoped presets that
 do not retain per-window source IDs. Numeric-to-Timeline switches retain the
 measurement viewport, corrections and limit; fixed-source properties hide

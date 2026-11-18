@@ -3923,7 +3923,7 @@ private slots:
         QVERIFY(germanHtml.contains("Messbericht"));
         QVERIFY(germanHtml.contains("Nachprüfung: fehlt"));
         QVERIFY(germanHtml.contains("Halb-Stunden-Raster LAeq(A)"));
-        QVERIFY(germanHtml.contains("True-Peak"));
+        QVERIFY(germanHtml.contains("Parabelinterpolation"));
         auto priorPost = QDateTime::fromString(sealed.value("startedUtc").toString(), Qt::ISODateWithMs);
         QVERIFY(workspace.exportMeasurementReport(sessionId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
         QVERIFY(QMetaObject::invokeMethod(find("recordingDialog"), "close"));
@@ -3990,7 +3990,7 @@ private slots:
         QVERIFY(html.contains("Leq dB(Z)"));
         QVERIFY(html.contains("Leq dB(A)"));
         QVERIFY(html.contains("Leq dB(C)"));
-        QVERIFY(html.contains("C-weighted parabolic peak estimate"));
+        QVERIFY(html.contains("LCpeak dB(C)"));
         QVERIFY(!html.contains("135 dB(C) interpolated-peak threshold"));
         QVERIFY(html.contains(audience ? "Assessment unavailable" : "Below limits in recorded data"));
         if (audience) {

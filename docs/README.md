@@ -63,7 +63,7 @@ remove the background recording worker.
 | Data family | Current capability / limitation | Integration contract |
 | --- | --- | --- |
 | Recording energy | A/C/Z whole-recording Leq, LAE and eight-hour-normalized contribution | Sample-energy integration with declared pressure scale; no gap filling, shift extrapolation, point summation or personal-exposure claim. |
-| Time response and peak | A/C/Z Fast/Slow and maxima; sampled peak and C parabolic peak estimate | Reuse Weighting/Meter/LevelDetector. Sampled/interpolated estimates are not certified True Peak; lifetime maxima are not current trigger signals. |
+| Time response and peak | A/C/Z Fast/Slow and maxima; sampled peak and LCpeak | Reuse Weighting/Meter/LevelDetector. LCpeak refines the largest C-weighted sample by parabolic interpolation and is tested against the IEC 61672-1 tone-burst reference differences at 44.1, 48 and 96 kHz; lifetime maxima are not current trigger signals. |
 | Short Leq | Sliding A-Leq; selectable 1/5/10/15/30/60/120 minutes | Complete one-second endpoints supply separate current and recorded-maximum values. Do not silently reinterpret whole-recording, short-window or maximum values as one another. |
 | Audience windows | Clock-aligned 30-minute A/C profile levels, including explicit observed/complete coverage | Existing timezone/UTC provenance and energy grouping; plot bins are not profile windows. An incomplete window is not a completed interval. |
 | Custom rules | A/C/Z Leq, sampled C-Peak, A Fast/Slow/Impulse maxima, LAE, LEX8h are accepted rule keys | Accepted key does not guarantee available input. In particular, Impulse is not supplied by the current recording detector; remain unavailable until correctly implemented. |
@@ -402,8 +402,7 @@ XML files. The catalog currently offers:
   C-peak, not an invented EU dose. These are microphone-position contributions
   over the recorded period, not proof of personal full-shift exposure. EU
   action values are compared to unattenuated levels; its exposure limit values
-  are not assessed without hearing-protector attenuation data. Interpolated
-  EU C-peak values are estimates.
+  are not assessed without hearing-protector attenuation data.
 
 Each built-in includes its source, scope, operator instructions and limits.
 It is a usable numerical monitoring procedure, not equipment certification or
@@ -414,7 +413,7 @@ establish a completed-window limit result or coverage of unrecorded time.
 The profile-level data distinguishes the latest valid complete half-hour from
 the historical maximum, so a new window is not confused with an earlier peak.
 Custom rule definitions may also use these clock windows, the configured
-short-term LAeq and the interpolated C-peak estimate. The available short-term
+short-term LAeq and LCpeak. The available short-term
 windows come from the same Leq catalog used by capture and validation.
 A short-term LAeq rule assesses the maximum of the sliding window over the
 recording, labelled "Max LAeq,T (sliding)"; the profile strip shows its current

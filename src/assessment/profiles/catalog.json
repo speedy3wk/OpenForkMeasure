@@ -2,7 +2,7 @@
     {
         "id": "din15905-5-2022",
         "name": "Germany - audience / DIN 15905-5:2022-07",
-        "revision": 3,
+        "revision": 4,
         "kind": "audience",
         "scope": "Audience sound-level monitoring: clock-aligned 30-minute LAeq and C-weighted peak.",
         "source": "https://download.levelcheck.de/LCPro-Anleitung.pdf",
@@ -32,7 +32,7 @@
             {
                 "id": "din-lcpeak",
                 "metric": "lcpeakInterpolatedEstimateDb",
-                "label": "LC peak estimate",
+                "label": "LCpeak",
                 "unit": "dB(C)",
                 "limitDb": 135,
                 "comparison": "less-or-equal",
@@ -232,7 +232,7 @@
     {
         "id": "eu-2003-10-ec",
         "name": "EU - occupational / Directive 2003/10/EC",
-        "revision": 4,
+        "revision": 5,
         "kind": "occupational",
         "scope": "Workplace noise at the microphone position: daily exposure LEX,8h and C-weighted peak against the lower and upper exposure action values and the exposure limit values.",
         "source": "https://eur-lex.europa.eu/eli/dir/2003/10/oj",
@@ -277,7 +277,7 @@
             {
                 "id": "eu-peak-lower",
                 "metric": "lcpeakInterpolatedEstimateDb",
-                "label": "LC peak lower action value (estimate)",
+                "label": "LCpeak lower action value",
                 "unit": "dB(C)",
                 "limitDb": 134.96376054012399,
                 "thresholdPa": 112,
@@ -287,7 +287,7 @@
             {
                 "id": "eu-peak-upper",
                 "metric": "lcpeakInterpolatedEstimateDb",
-                "label": "LC peak upper action value (estimate)",
+                "label": "LCpeak upper action value",
                 "unit": "dB(C)",
                 "limitDb": 136.90196080028514,
                 "thresholdPa": 140,
@@ -297,7 +297,7 @@
             {
                 "id": "eu-peak-limit",
                 "metric": "lcpeakInterpolatedEstimateDb",
-                "label": "LC peak exposure limit value (estimate; after hearing protection; attenuation unknown)",
+                "label": "LCpeak exposure limit value (after hearing protection; attenuation unknown)",
                 "unit": "dB(C)",
                 "limitDb": 140,
                 "thresholdPa": 200,

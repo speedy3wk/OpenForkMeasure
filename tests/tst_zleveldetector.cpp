@@ -108,6 +108,63 @@ private slots:
         QCOMPARE(split.result().energy.sumSquaredFullScale, whole.result().energy.sumSquaredFullScale);
     }
 
+    // IEC 61672-1:2002 5.12 / Table 4: zero-crossing bursts cut from a steady sinusoid, LCpeak - LC against
+    // the reference difference. Limits are the class 1 tolerances without the 0.4 dB uncertainty allowance.
+    void cPeakMatchesIecToneBursts_data()
+    {
+        QTest::addColumn<unsigned int>("rate");
+        QTest::addColumn<double>("frequency");
+        QTest::addColumn<double>("cycles");
+        QTest::addColumn<double>("sign");
+        QTest::addColumn<double>("referenceDb");
+        QTest::addColumn<double>("toleranceDb");
+        for (auto rate : {44100u, 48000u, 96000u}) {
+            const auto name = [rate](const char *signal) { return qPrintable(QString("%1-%2").arg(rate).arg(signal)); };
+            QTest::newRow(name("cycle-31.5Hz")) << rate << 31.5 << 1.0 << 1.0 << 2.5 << 2.0;
+            QTest::newRow(name("cycle-500Hz")) << rate << 500.0 << 1.0 << 1.0 << 3.5 << 1.0;
+            QTest::newRow(name("cycle-8kHz")) << rate << 8000.0 << 1.0 << 1.0 << 3.4 << 2.0;
+            QTest::newRow(name("positive-half-500Hz")) << rate << 500.0 << 0.5 << 1.0 << 2.4 << 1.0;
+            QTest::newRow(name("negative-half-500Hz")) << rate << 500.0 << 0.5 << -1.0 << 2.4 << 1.0;
+        }
+    }
+
+    void cPeakMatchesIecToneBursts()
+    {
+        QFETCH(unsigned int, rate);
+        QFETCH(double, frequency);
+        QFETCH(double, cycles);
+        QFETCH(double, sign);
+        QFETCH(double, referenceDb);
+        QFETCH(double, toleranceDb);
+        const double pi = std::acos(-1.0);
+        constexpr double amplitude = 0.1;
+        std::vector<float> steady(rate * 4);
+        for (std::size_t i = 0; i < steady.size(); ++i)
+            steady[i] = float(amplitude * std::sin(2 * pi * frequency * i / rate));
+        // LC of the steady signal from the last two seconds, after the filter has settled.
+        ZLevelDetector settled(rate, 1.0, Weighting::C);
+        settled.addSamples(steady.data(), rate * 2);
+        const double settledEnergy = settled.result().energy.sumSquaredFullScale;
+        settled.addSamples(steady.data() + rate * 2, rate * 2);
+        const double lcDb = 10 * std::log10((settled.result().energy.sumSquaredFullScale - settledEnergy) / (rate * 2));
+        // Sub-sample burst offsets cover the phase relation between the burst and the sampling grid.
+        for (int phase = 0; phase < 16; ++phase) {
+            const double offset = phase / 16.0;
+            const std::size_t start = rate / 2;
+            std::vector<float> burst(rate * 2, 0.0f);
+            for (std::size_t i = 0; i < burst.size(); ++i) {
+                const double t = (double(i) - double(start) - offset) / rate;
+                if (t >= 0 && t <= cycles / frequency)
+                    burst[i] = float(sign * amplitude * std::sin(2 * pi * frequency * t));
+            }
+            ZLevelDetector detector(rate, 1.0, Weighting::C);
+            detector.addSamples(burst.data(), burst.size());
+            const double differenceDb = 20 * std::log10(detector.result().interpolatedPeakFullScale) - lcDb;
+            QVERIFY2(std::abs(differenceDb - referenceDb) <= toleranceDb,
+                     qPrintable(QString("offset %1: LCpeak - LC = %2 dB").arg(offset).arg(differenceDb)));
+        }
+    }
+
     void parabolicPeakEstimateFindsSubSampleMaximumAcrossBlocks()
     {
         ZLevelDetector detector(48000, 1.0);

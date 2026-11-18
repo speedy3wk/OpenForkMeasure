@@ -107,9 +107,8 @@ private slots:
         QCOMPARE(ruleResult(evaluated, 2).value("status"), QJsonValue("not-assessable"));
         QVERIFY(ruleResult(evaluated, 2).value("reason").toString().contains("attenuation"));
         QCOMPARE(evaluated.value("status"), QJsonValue("not-assessable"));
-        QVERIFY(ruleResult(Assessment::evaluate(eu, {observed}), 3).value("label").toString().contains("estimate"));
-        QVERIFY(ruleResult(Assessment::evaluate(eu, {observed}), 4).value("label").toString().contains("estimate"));
-        QVERIFY(ruleResult(Assessment::evaluate(eu, {observed}), 5).value("label").toString().contains("estimate"));
+        for (int index : {3, 4, 5})
+            QVERIFY(ruleResult(Assessment::evaluate(eu, {observed}), index).value("label").toString().startsWith("LCpeak"));
         QVERIFY(ruleResult(Assessment::evaluate(eu, {observed}), 5).value("reason").toString().contains("attenuation"));
     }
 
@@ -425,7 +424,7 @@ void TestAssessment::catalog()
 void TestAssessment::audienceLimitsAndCorrections()
 {
     const auto procedure = profile("din15905-5-2022");
-    QCOMPARE(procedure.value("revision"), QJsonValue(3));
+    QCOMPARE(procedure.value("revision"), QJsonValue(4));
     auto p = point();
     p["audienceLocation"] = QJsonObject{
         {"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"},

@@ -1386,7 +1386,7 @@ Design.Pane {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: Design.Theme.secondary
-            text: qsTr("Checks are documented observations, not automatic pass/fail results. LC peak is an interpolated estimate. Missing data and incomplete intervals remain unknown. Profile comparisons, input quality and recording state are reported separately. Recordings store level data; event audio is optional.")
+            text: qsTr("Checks are documented observations, not automatic pass/fail results. Missing data and incomplete intervals remain unknown. Profile comparisons, input quality and recording state are reported separately. Recordings store level data; event audio is optional.")
         }
         actions: [
             Design.Button { text: qsTr("Done"); highlighted: true; onClicked: limits.close() }

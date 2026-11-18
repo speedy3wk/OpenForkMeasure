@@ -289,7 +289,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             {"leqADb", "LAeq"}, {"leqCDb", "LCeq"}, {"leqZDb", "LZeq"},
             {"clock30mA", "LAeq 30 min"}, {"clock30mC", "LCeq 30 min"},
             {"sampledPeakCDb", text("C sample peak", "C-Sample-Peak")},
-            {"lcpeakInterpolatedEstimateDb", text("LC peak estimate", "LC-Peak-Schätzung")},
+            {"lcpeakInterpolatedEstimateDb", "LCpeak"},
             {"fastMaximumADb", "LAFmax"}, {"slowMaximumADb", "LASmax"},
             {"shortLeqADb", text("Max LAeq,T (sliding)", "Max LAeq,T (gleitend)")},
             {"laeDb", "LAE"}, {"lex8hDb", "LEX,8h"}, {"twaDb", "TWA"}};
@@ -375,7 +375,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         }
         if (values.isEmpty() && recorded)
             values = "LAeq: " + number(data.value("leqADb")) + " dB(A)\n" +
-                text("LC peak estimate: ", "LC-Peak-Schätzung: ") + number(data.value("lcpeakInterpolatedEstimateDb")) + " dB(C)";
+                QStringLiteral("LCpeak: ") + number(data.value("lcpeakInterpolatedEstimateDb")) + " dB(C)";
         const auto checks = point.value("checks").toArray();
         QJsonObject pre, post;
         QString checkRows;
@@ -544,11 +544,10 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                 row({"Leq dB(C)", number(data.value("leqCDb"))}) +
                 row({"Leq dB(Z)", number(data.value("leqZDb"))}) +
                 row({"LAFmax dB(A)", number(data.value("fastMaximumADb"))}) +
-                row({text("C-weighted parabolic peak estimate", "C-bewertete parabolische Peak-Schätzung"),
-                     number(data.value("lcpeakInterpolatedEstimateDb"))}));
+                row({"LCpeak dB(C)", number(data.value("lcpeakInterpolatedEstimateDb"))}));
             detail += "<p class=\"muted\">" + escaped(text(
-                "The interpolated C peak is an estimate, not a certified true-peak instrument result. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.",
-                "Der interpolierte C-Peak ist eine Schätzung, kein zertifiziertes True-Peak-Geräteergebnis. Teilintervalle vergleichen nur beobachtete Samples; unbeobachtete Exposition oder angenommene Stille gehen nicht ein.")) + "</p>";
+                "LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.",
+                "LCpeak ist der größte C-bewertete Abtastbetrag, zwischen den Abtastwerten per Parabelinterpolation verfeinert; das Verfahren gibt die Referenzdifferenzen der Tonbursts nach IEC 61672-1 wieder. Teilintervalle vergleichen nur beobachtete Samples; unbeobachtete Exposition oder angenommene Stille gehen nicht ein.")) + "</p>";
             detail += "<h3>" + escaped(text("Recording quality", "Aufzeichnungsqualität")) + "</h3>";
             detail += table({text("Recorded duration", "Aufgezeichnete Dauer"), text("Missing samples", "Fehlende Samples"),
                 text("Clipped samples", "Übersteuerte Samples"), text("Invalid samples", "Ungültige Samples"),
@@ -573,7 +572,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                 for (const auto &value : timelineRows)
                     clippedHistory |= clippedRow(value.toObject());
                 const auto legend = "<p><font color=\"#24658a\">LAeq</font> &nbsp; <font color=\"#637b38\">LCeq</font> &nbsp; <font color=\"#a74c37\">" +
-                    escaped(text("LC peak estimate", "LC-Peak-Schätzung")) + "</font>" + (clippedHistory ? " &nbsp; <font color=\"#b0503a\">" +
+                    QStringLiteral("LCpeak") + "</font>" + (clippedHistory ? " &nbsp; <font color=\"#b0503a\">" +
                     escaped(text("Shaded: input clipped, levels are lower bounds", "Hinterlegt: Eingang übersteuert, Pegel sind Untergrenzen")) +
                     "</font>" : QString()) + "</p>";
                 if (overviewChart.isEmpty() && !chart.isEmpty()) {

@@ -39,7 +39,7 @@ constexpr MetricDescriptor metricDescriptors[] = {
     {"lex8hDb", "LEX,8h contribution", "dB(A)", "A", "recording-contribution", true, false, true, false},
     {"clock30mA", "LAeq 30 min", "dB(A)", "A", "clock-30-minute", true, true, true, false, EventTriggerMetric::ClockLeqA},
     {"clock30mC", "LCeq 30 min", "dB(C)", "C", "clock-30-minute", true, true, true, false, EventTriggerMetric::ClockLeqC},
-    {"lcpeakInterpolatedEstimateDb", "LC peak estimate", "dB(C)", "C", "recording-maximum", true, true, true, false, EventTriggerMetric::InterpolatedPeakC},
+    {"lcpeakInterpolatedEstimateDb", "LCpeak", "dB(C)", "C", "recording-maximum", true, true, true, false, EventTriggerMetric::InterpolatedPeakC},
     {"shortLeqADb", "Short LAeq", "dB(A)", "A", "sliding", true, false, true, true, EventTriggerMetric::SlidingLeqA},
     {"twaDb", "TWA (dosimeter)", "dB(A)", "A", "recording-dose", false, false, true, false}
 };
