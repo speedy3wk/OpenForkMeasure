@@ -57,8 +57,7 @@ monitoring against legal limits, event review and verifiable reports.
   octave steps for sine frequency
 - **Auto Shot** assistants: level check, transfer capture, delay finder,
   top/sub alignment, delay speakers, spatial averaging, EQ proposals
-- **Calibration** with microphone response files, 94/114 dB calibrators and
-  read-only CoreAudio input-volume status where exposed (macOS)
+- **Calibration** with microphone response files and 94/114 dB calibrators
 - Apply the detected delay with one click; reset it to zero beside the delay field
 - Piano keyboard overlay for musical frequency reference, with historical temperaments
 
@@ -72,8 +71,7 @@ monitoring against legal limits, event review and verifiable reports.
   NIOSH, OSHA and EU 2003/10/EC — plus custom templates
 - **Live A/C/Z levels**: Fast/Slow, Leq, peak and half-hour budget forecast
 - **Guided calibrator checks** before and after, plus location correction
-- **Background recording** into checksummed, verified archives; reports include
-  detected CoreAudio input-volume changes and observation gaps
+- **Background recording** into checksummed, verified archives
 - **Live/History layouts**: arrange Timeline and catalog-filtered Numeric panels;
   save profile-specific presets with frozen archive readouts. Silence is `-inf`;
   interrupted timeline buckets are not presented as valid levels

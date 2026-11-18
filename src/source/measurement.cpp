@@ -46,19 +46,6 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
 {
     setName("Measurement");
     setObjectName(name());
-    const auto audioClient = audio::Client::getInstance();
-    connect(audioClient.get(), &audio::Client::deviceListChanged, this, [this]() {
-        noteHardwareInputGainChange(false);
-    });
-    connect(audioClient.get(), &audio::Client::inputGainChanged, this,
-            [this](const audio::DeviceInfo::Id &id, int channel) {
-        if (id == m_deviceId && (channel < 0 || channel == static_cast<int>(dataChanel())))
-            noteHardwareInputGainChange(true);
-    });
-    connect(this, &Measurement::dataChanelChanged, this, [this](unsigned int) {
-        noteHardwareInputGainChange(true);
-    });
-    m_hardwareInputGainLastObservedSnapshot = hardwareInputGainStateSnapshot();
 
     if (m_settings) {
         setMode(        m_settings->reactValue<Measurement, Mode>(              "mode",         this,
@@ -190,13 +177,6 @@ QJsonObject Measurement::toJSON() const noexcept
     data["referenceChanel"] = static_cast<int>(referenceChanel());
     data["polarity"]        = polarity();
     data["deviceName"]      = deviceName();
-    auto inputGainSnapshot = hardwareInputGainStateSnapshot();
-    {
-        std::lock_guard<std::mutex> guard(m_hardwareInputGainMutex);
-        inputGainSnapshot["revision"] = QString::number(m_hardwareInputGainRevision);
-        data["hardwareInputGainSnapshot"] = inputGainSnapshot;
-        data["hardwareInputGainCalibrationSnapshot"] = m_hardwareInputGainCalibrationSnapshot;
-    }
     data["mode"]            = mode();
     data["inputFilters"]    = static_cast<int>(inputFilter());
     data["levelResponse"]   = static_cast<int>(levelResponse());
@@ -240,19 +220,6 @@ void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
     setWindowFunctionType(data["window.type"     ].toInt(m_windowFunctionType));
     setPolarity(         data["polarity"         ].toBool(polarity()));
     selectDevice(        data["deviceName"       ].toString(deviceName()));
-    const auto sourceGainSnapshot = data.value("hardwareInputGainSnapshot").toObject();
-    bool revisionOk = false;
-    const auto savedRevision = sourceGainSnapshot.value("revision").toString().toULongLong(&revisionOk);
-    const auto currentGainSnapshot = hardwareInputGainStateSnapshot();
-    {
-        std::lock_guard<std::mutex> guard(m_hardwareInputGainMutex);
-        if (revisionOk)
-            m_hardwareInputGainRevision = savedRevision;
-        m_hardwareInputGainCalibrationSnapshot =
-            data.value("hardwareInputGainCalibrationSnapshot").toObject();
-        m_hardwareInputGainLastObservedSnapshot = currentGainSnapshot;
-    }
-    emit hardwareInputGainChanged();
     setInputFilter(      data["inputFilters"     ].toInt(inputFilter()));
     setLevelResponse(data.contains("levelResponse") ? data.value("levelResponse").toVariant() :
                      QVariant::fromValue(Meter::RollingWindow));
@@ -312,274 +279,8 @@ void Measurement::setGain(float gain)
         qWarning().noquote() << m_configurationError;
         return;
     }
-    if (configurationChangeAllowed()) {
+    if (configurationChangeAllowed())
         Meta::Measurement::setGain(gain);
-        emit hardwareInputGainChanged();
-    }
-}
-
-bool Measurement::recordVerifiedHardwareInputGainCalibration(const QJsonObject &verifiedSnapshot, QString &error)
-{
-    error.clear();
-    if (!configurationChangeAllowed()) {
-        error = m_configurationError;
-        return false;
-    }
-    const auto currentSnapshot = hardwareInputGainSnapshot();
-    QJsonObject calibrationSnapshot;
-    QJsonObject previousSnapshot;
-    {
-        std::lock_guard<std::mutex> guard(m_hardwareInputGainMutex);
-        previousSnapshot = m_hardwareInputGainCalibrationSnapshot;
-    }
-    if (!buildVerifiedHardwareInputGainCalibrationSnapshot(currentSnapshot, verifiedSnapshot,
-            previousSnapshot, calibrationSnapshot, error))
-        return false;
-    {
-        std::lock_guard<std::mutex> guard(m_hardwareInputGainMutex);
-        if (currentSnapshot.value("revision").toString() != QString::number(m_hardwareInputGainRevision) ||
-            m_hardwareInputGainCalibrationSnapshot != previousSnapshot) {
-            error = tr("The input-gain state changed after the verified calibration capture.");
-            return false;
-        }
-        m_hardwareInputGainCalibrationSnapshot = calibrationSnapshot;
-    }
-    emit hardwareInputGainChanged();
-    return true;
-}
-
-void Measurement::restoreHardwareInputGainCalibrationSnapshot(const QJsonObject &snapshot)
-{
-    {
-        std::lock_guard<std::mutex> guard(m_hardwareInputGainMutex);
-        m_hardwareInputGainCalibrationSnapshot = snapshot;
-    }
-    emit hardwareInputGainChanged();
-}
-
-QList<audio::InputGainInfo> Measurement::hardwareInputGainInfos() const
-{
-    return audio::Client::getInstance()->inputGainInfos(m_deviceId, static_cast<int>(dataChanel()));
-}
-
-audio::InputGainInfo Measurement::hardwareInputGainInfo() const
-{
-    return audio::Client::getInstance()->inputGainInfo(m_deviceId, static_cast<int>(dataChanel()));
-}
-
-QJsonArray Measurement::hardwareInputGainControlsSnapshot(const QList<audio::InputGainInfo> &controls)
-{
-    auto sortedControls = controls;
-    std::sort(sortedControls.begin(), sortedControls.end(), [](const auto &left, const auto &right) {
-        if (left.shared != right.shared)
-            return left.shared < right.shared;
-        if (left.channel != right.channel)
-            return left.channel < right.channel;
-        return left.controlId < right.controlId;
-    });
-
-    QJsonArray snapshot;
-    for (const auto &info : sortedControls) {
-        if (!info.available)
-            continue;
-        snapshot.append(QJsonObject{
-            {"controlId", info.controlId},
-            {"controlType", info.controlType},
-            {"hardwareProven", info.hardwareProven},
-            {"shared", info.shared},
-            {"channel", info.channel},
-            {"settable", info.settable && info.hardwareProven && !info.shared && info.channel >= 0},
-            {"backendSettable", info.settable},
-            {"observable", info.observable},
-            {"minimumDb", info.minimumDb},
-            {"maximumDb", info.maximumDb},
-            {"valueDb", info.valueDb}
-        });
-    }
-    return snapshot;
-}
-
-bool Measurement::buildVerifiedHardwareInputGainCalibrationSnapshot(
-    const QJsonObject &currentSnapshot, const QJsonObject &verifiedSnapshot,
-    const QJsonObject &previousSnapshot, QJsonObject &calibrationSnapshot, QString &error)
-{
-    error.clear();
-    calibrationSnapshot = {};
-    if (verifiedSnapshot.isEmpty() || currentSnapshot != verifiedSnapshot) {
-        error = Measurement::tr("The input-gain state changed after the verified calibration capture.");
-        return false;
-    }
-
-    const bool currentAvailable = currentSnapshot.value("available").toBool();
-    if (!currentAvailable) {
-        calibrationSnapshot = previousSnapshot;
-        return true;
-    }
-
-    if (!currentSnapshot.value("observable").toBool()) {
-        calibrationSnapshot = previousSnapshot;
-        return true;
-    }
-
-    if (currentSnapshot.value("deviceKey").toString().isEmpty() ||
-        !currentSnapshot.value("controls").isArray() ||
-        currentSnapshot.value("controls").toArray().isEmpty()) {
-        error = Measurement::tr("The current input control cannot be verified for calibration.");
-        return false;
-    }
-    calibrationSnapshot = currentSnapshot;
-    return true;
-}
-
-QJsonObject Measurement::hardwareInputGainStateSnapshot() const
-{
-    const auto client = audio::Client::getInstance();
-    const auto info = hardwareInputGainInfo();
-    auto controls = hardwareInputGainInfos();
-    if (controls.isEmpty() && info.available)
-        controls.append(info);
-    const auto controlSnapshot = hardwareInputGainControlsSnapshot(controls);
-    const auto available = info.available || !controlSnapshot.isEmpty();
-    const auto observable = !controlSnapshot.isEmpty() &&
-        std::all_of(controls.cbegin(), controls.cend(), [](const auto &control) {
-            return !control.available || control.observable;
-        });
-    const auto sharedControlAvailable = std::any_of(controls.cbegin(), controls.cend(), [](const auto &control) {
-        return control.available && control.shared;
-    });
-    const auto settable = info.available && info.settable && info.hardwareProven &&
-        !info.shared && info.channel == static_cast<int>(dataChanel());
-    return {
-        {"available", available},
-        {"settable", settable},
-        {"observable", observable},
-        {"shared", info.shared},
-        {"sharedControlAvailable", sharedControlAvailable},
-        {"hardwareProven", info.available && info.hardwareProven},
-        {"channel", info.channel},
-        {"controlType", info.controlType},
-        {"minimumDb", info.minimumDb},
-        {"maximumDb", info.maximumDb},
-        {"valueDb", info.valueDb},
-        {"controlId", info.controlId},
-        {"deviceKey", client->inputDeviceKey(m_deviceId)},
-        {"controls", controlSnapshot}
-    };
-}
-
-QJsonObject Measurement::hardwareInputGainSnapshot() const
-{
-    auto snapshot = hardwareInputGainStateSnapshot();
-    std::lock_guard<std::mutex> guard(m_hardwareInputGainMutex);
-    snapshot["revision"] = QString::number(m_hardwareInputGainRevision);
-    return snapshot;
-}
-
-void Measurement::noteHardwareInputGainChange(bool observedChange)
-{
-    const auto currentSnapshot = hardwareInputGainStateSnapshot();
-    {
-        std::lock_guard<std::mutex> guard(m_hardwareInputGainMutex);
-        if (observedChange || currentSnapshot != m_hardwareInputGainLastObservedSnapshot) {
-            ++m_hardwareInputGainRevision;
-            m_hardwareInputGainLastObservedSnapshot = currentSnapshot;
-        }
-    }
-    emit hardwareInputGainChanged();
-}
-
-bool Measurement::hardwareInputGainAvailable() const
-{
-    return hardwareInputGainStateSnapshot().value("available").toBool();
-}
-
-bool Measurement::hardwareInputGainObservable() const
-{
-    return hardwareInputGainStateSnapshot().value("observable").toBool();
-}
-
-bool Measurement::hardwareInputGainSettable() const
-{
-    return hardwareInputGainStateSnapshot().value("settable").toBool();
-}
-
-bool Measurement::hardwareInputGainShared() const { return hardwareInputGainInfo().shared; }
-bool Measurement::hardwareInputGainHardwareProven() const { return hardwareInputGainInfo().hardwareProven; }
-bool Measurement::hardwareInputGainSharedControlAvailable() const
-{
-    return hardwareInputGainStateSnapshot().value("sharedControlAvailable").toBool();
-}
-
-bool Measurement::hardwareInputGainCalibrationValid() const
-{
-    const auto currentSnapshot = hardwareInputGainStateSnapshot();
-    const auto currentAvailable = currentSnapshot.value("available").toBool();
-    QJsonObject calibratedSnapshot;
-    quint64 revision;
-    {
-        std::lock_guard<std::mutex> guard(m_hardwareInputGainMutex);
-        calibratedSnapshot = m_hardwareInputGainCalibrationSnapshot;
-        revision = m_hardwareInputGainRevision;
-    }
-    const auto calibratedAvailable = calibratedSnapshot.value("available").toBool();
-    if (!currentAvailable && !calibratedAvailable)
-        return true;
-    if (!currentAvailable || !calibratedAvailable || !currentSnapshot.value("observable").toBool() ||
-        currentSnapshot.value("deviceKey").toString().isEmpty())
-        return false;
-    const auto calibrationRevision = calibratedSnapshot.value("revision").toString();
-    if (calibrationRevision.isEmpty() || calibrationRevision != QString::number(revision))
-        return false;
-    calibratedSnapshot.remove("revision");
-    return currentSnapshot == calibratedSnapshot;
-}
-
-qulonglong Measurement::hardwareInputGainRevision() const
-{
-    std::lock_guard<std::mutex> guard(m_hardwareInputGainMutex);
-    return static_cast<qulonglong>(m_hardwareInputGainRevision);
-}
-
-int Measurement::hardwareInputGainChannel() const { return hardwareInputGainInfo().channel; }
-double Measurement::hardwareInputGainMinimumDb() const { return hardwareInputGainInfo().minimumDb; }
-double Measurement::hardwareInputGainMaximumDb() const { return hardwareInputGainInfo().maximumDb; }
-double Measurement::hardwareInputGainDb() const { return hardwareInputGainInfo().valueDb; }
-
-QVariantMap Measurement::hardwareInputGain() const
-{
-    return hardwareInputGainStateSnapshot().toVariantMap();
-}
-
-void Measurement::setHardwareInputGainDb(double valueDb)
-{
-    if (!configurationChangeAllowed())
-        return;
-    if (m_hardwareInputGainGuard) {
-        const auto error = m_hardwareInputGainGuard(hardwareInputGainInfo());
-        if (!error.isEmpty()) {
-            m_configurationError = error;
-            emit configurationErrorChanged();
-            qWarning().noquote() << "Measurement input gain:" << error;
-            return;
-        }
-    }
-    QString error;
-    if (!audio::Client::getInstance()->setInputGain(m_deviceId, static_cast<int>(dataChanel()),
-                                                     valueDb, error)) {
-        m_configurationError = error;
-        emit configurationErrorChanged();
-        qWarning().noquote() << "Measurement input gain:" << error;
-        return;
-    }
-    m_configurationError.clear();
-    emit configurationErrorChanged();
-    noteHardwareInputGainChange(true);
-}
-
-void Measurement::setHardwareInputGainGuard(
-    const std::function<QString(const audio::InputGainInfo &)> &guard)
-{
-    m_hardwareInputGainGuard = guard;
 }
 
 QVariantMap Measurement::locationCorrection() const
@@ -951,7 +652,6 @@ void Measurement::setDeviceId(const audio::DeviceInfo::Id &deviceId)
         emit errorChanged(m_error);
         m_deviceId = deviceId;
         emit deviceIdChanged(m_deviceId);
-        noteHardwareInputGainChange(true);
         updateAudio();
     }
 }
@@ -1375,13 +1075,6 @@ Shared::Source Measurement::clone() const
     cloned->setGain(gain());
     cloned->setLocationCorrection(locationCorrection());
     cloned->setDeviceId(deviceId());
-    const auto clonedGainSnapshot = cloned->hardwareInputGainStateSnapshot();
-    {
-        std::scoped_lock guard(m_hardwareInputGainMutex, cloned->m_hardwareInputGainMutex);
-        cloned->m_hardwareInputGainCalibrationSnapshot = m_hardwareInputGainCalibrationSnapshot;
-        cloned->m_hardwareInputGainRevision = m_hardwareInputGainRevision;
-        cloned->m_hardwareInputGainLastObservedSnapshot = clonedGainSnapshot;
-    }
 
     cloned->setName(name());
     cloned->setActive(active());

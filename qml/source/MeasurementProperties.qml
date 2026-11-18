@@ -37,8 +37,6 @@ Item {
     readonly property int elementWidth: 132
     readonly property int controlHeight: 44
     readonly property bool isLocal : dataObjectData.objectName === "Measurement"
-    readonly property Measurement localMeasurement: measurementProperties.isLocal ?
-        measurementProperties.dataObjectData as Measurement : null
     readonly property bool autoShotLocked: isLocal &&
         GeneratorModel.autoShot.lockedSource === String(dataObjectData.uuid)
     readonly property string setupSourceId: String(dataObjectData.uuid).replace(/[{}]/g, "")
@@ -514,14 +512,6 @@ Item {
                     }
                 }
                 Design.Divider {}
-                MeasureUI.HardwareInputGain {
-                    id: inputGain
-                    measurement: measurementProperties.localMeasurement
-                    busy: measurementProperties.sourceBusy || measurementProperties.autoShotLocked
-                }
-                Design.Divider {
-                    visible: inputGain.visible
-                }
                 Design.SettingRow {
                     label: qsTr("Reference channel offset")
                     value: qsTr("Reference input only, not SPL calibration")
@@ -575,7 +565,6 @@ Item {
         Overlay.modal: Rectangle { color: Design.Theme.scrim }
         contentItem: MeasureUI.CapturedCheck {
             id: calibrationAssistant
-            hardwareGainMeasurement: measurementProperties.localMeasurement
             // Analysis always works on the local measurement computer.
             backend: WorkspaceProxy {
                 localWorkspace: MeasurementWorkspace

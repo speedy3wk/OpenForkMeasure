@@ -17,17 +17,10 @@ Design.InlineEditor {
     readonly property WorkspaceProxy measurementWorkspace: backend
     property string calibrationSourceId: ""
     property string calibrationSourceName: ""
-    property Measurement hardwareGainMeasurement: null
     property bool sourceLocked: false
     readonly property bool sourceOnly: calibrationSourceId !== ""
     readonly property string capturePointId: sourceOnly ? calibrationSourceId : point ? point.id : ""
     readonly property string inputSourceId: sourceOnly ? calibrationSourceId : point ? point.snapshot.sourceId : ""
-    readonly property Measurement localGainMeasurement:
-        editor.backend.remote ? null : editor.hardwareGainMeasurement
-    property real hardwareGainRevisionAtCapture: -1
-    readonly property bool hardwareGainChangedSinceCapture: editor.localGainMeasurement !== null &&
-        editor.hardwareGainRevisionAtCapture >= 0 &&
-        editor.localGainMeasurement.hardwareInputGainRevision !== editor.hardwareGainRevisionAtCapture
     property string phase: "pre"
     property string operationId: ""
     property string inspectionError: ""
@@ -81,7 +74,6 @@ Design.InlineEditor {
         phase = nextPhase;
         preview = null;
         operationId = "";
-        hardwareGainRevisionAtCapture = -1;
         inspectionError = "";
         captureInspected = false;
         adjusting = false;
@@ -145,11 +137,6 @@ Design.InlineEditor {
     }
     function inspect(): void {
         inspectionError = "";
-        if (editor.hardwareGainChangedSinceCapture) {
-            preview = null;
-            inspectionError = qsTr("The reported input gain changed during or after this check. Measure again.");
-            return;
-        }
         if (backend.remote) {
             runCommand("inspectCapturedCheck", {pointId: point.id, checkSessionId: operationId});
             return;
@@ -174,8 +161,6 @@ Design.InlineEditor {
     function startCapture(): void {
         operationId = "";
         preview = null;
-        hardwareGainRevisionAtCapture = editor.backend.remote || !editor.localGainMeasurement ? -1 :
-            editor.localGainMeasurement.hardwareInputGainRevision;
         savedCheckId = "";
         inspectionError = "";
         captureInspected = false;
@@ -209,23 +194,14 @@ Design.InlineEditor {
         Qt.callLater(startCapture);
     }
     function saveCheck(adjust: bool): void {
-        if (editor.hardwareGainChangedSinceCapture) {
-            preview = null;
-            inspectionError = qsTr("The reported input gain changed during or after this check. Measure again.");
-            return;
-        }
-        if (editor.sourceOnly) {
-            if (!adjust && (!editor.localGainMeasurement ||
-                            editor.localGainMeasurement.hardwareInputGainCalibrationValid)) {
-                editor.close();
-            } else if (editor.measurementWorkspace.applySourceAcousticGain(editor.calibrationSourceId,
-                editor.operationId, String(editor.preview["digest"] || ""), true, !adjust)) {
-                if (adjust)
-                    Qt.callLater(editor.startCapture);
-                else
-                    editor.close();
+        if (sourceOnly) {
+            if (!adjust) {
+                close();
+            } else if (measurementWorkspace.applySourceAcousticGain(calibrationSourceId, operationId,
+                preview.digest, true)) {
+                Qt.callLater(startCapture);
             } else {
-                editor.inspectionError = editor.measurementWorkspace.lastError;
+                inspectionError = measurementWorkspace.lastError;
             }
             return;
         }
@@ -265,15 +241,6 @@ Design.InlineEditor {
         }
         savedCheckId = updatedPoint.checks[updatedPoint.checks.length - 1].id;
         finishAdjustment(measurementWorkspace.applyCapturedGain(point.id, savedCheckId, true));
-    }
-    Connections {
-        target: editor.localGainMeasurement
-        function onHardwareInputGainChanged(): void {
-            if (editor.hardwareGainChangedSinceCapture) {
-                editor.preview = null;
-                editor.inspectionError = qsTr("The reported input gain changed during or after this check. Measure again.");
-            }
-        }
     }
     Connections {
         target: editor.backend
@@ -488,10 +455,6 @@ Design.InlineEditor {
             Design.Label { text: qsTr("s"); color: Design.Theme.secondary }
         }
     }
-    HardwareInputGain {
-        measurement: editor.localGainMeasurement
-        busy: editor.sourceBlocked
-    }
     Design.Disclosure {
         id: importArchive
         objectName: "importAcousticArchive"
@@ -679,13 +642,6 @@ Design.InlineEditor {
     Design.Label {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        color: Design.Theme.danger
-        visible: editor.hardwareGainChangedSinceCapture
-        text: qsTr("The reported input gain changed since this check began. Repeat the measurement before applying calibration.")
-    }
-    Design.Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
         color: Design.Theme.secondary
         visible: editor.sourceBlocked && !editor.captureActive && !editor.busy &&
             (editor.offersCorrection || editor.setupStep && !editor.importing && editor.backend.workerState === "ready")
@@ -739,8 +695,7 @@ Design.InlineEditor {
             highlighted: !editor.offersCorrection
             visible: !!editor.preview
             enabled: !editor.busy && !!editor.preview && (editor.guided ||
-                confirmation.checked && !!operatorName.text && !!protocol.text && !!observedUtc.text) &&
-                !editor.hardwareGainChangedSinceCapture
+                confirmation.checked && !!operatorName.text && !!protocol.text && !!observedUtc.text)
             onClicked: editor.saveCheck(false)
         },
         Design.Button {
@@ -750,7 +705,7 @@ Design.InlineEditor {
             visible: editor.offersCorrection
             enabled: !editor.busy && !!editor.preview && editor.preview.inputComplete === true &&
                 editor.preview.stabilityAvailable === true && editor.preview.levelsAvailable === true &&
-                editor.levelStable && !editor.sourceBlocked && !editor.hardwareGainChangedSinceCapture
+                editor.levelStable && !editor.sourceBlocked
             onClicked: editor.saveCheck(true)
         }
     ]

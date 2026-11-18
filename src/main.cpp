@@ -83,12 +83,6 @@ int main(int argc, char *argv[])
                     return static_cast<audio::Stream *>(nullptr);
                 }
                 return client->openInput(localDevice, endpoint, format);
-            },
-            [](const QString &device, int channel) {
-                const auto client = audio::Client::getInstance();
-                const auto localDevice = client->inputDeviceId(device);
-                return localDevice.isEmpty() ? QList<audio::InputGainInfo>{} :
-                    client->inputGainInfos(localDevice, channel);
             });
 
     QElapsedTimer startupTimer;
@@ -198,25 +192,15 @@ int main(int argc, char *argv[])
         });
     measurementWorkspace.setAcousticGainAdjuster(
         [sourceList](const QString &sourceId, const QJsonObject &expected, double gain,
-                     bool verifiedInputGain, const QJsonObject &restoreCalibration,
                      QJsonObject &updated, QString &error) {
             const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(sourceId)));
             if (!source || source->toJSON() != expected) {
                 error = QObject::tr("The existing Measurement changed; repeat the acoustic check with its current settings.");
                 return false;
             }
-            const auto previousCalibration = expected.value("hardwareInputGainCalibrationSnapshot").toObject();
-            if (verifiedInputGain) {
-                if (!source->recordVerifiedHardwareInputGainCalibration(
-                        expected.value("hardwareInputGainSnapshot").toObject(), error))
-                    return false;
-            } else if (restoreCalibration != previousCalibration) {
-                source->restoreHardwareInputGainCalibrationSnapshot(restoreCalibration);
-            }
             source->setGain(gain);
             if (!source->configurationError().isEmpty()) {
                 error = source->configurationError();
-                source->restoreHardwareInputGainCalibrationSnapshot(previousCalibration);
                 return false;
             }
             updated = source->toJSON();
@@ -294,61 +278,15 @@ int main(int argc, char *argv[])
             error = QObject::tr("The current point's committed sample position or rate is unavailable.");
             return false;
         });
-    const std::weak_ptr<SourceList> weakSourceList = sourceList;
-    const auto configureSource = [&measurementWorker, generator, weakSourceList](const Shared::Source &item) {
+    const auto configureSource = [&measurementWorker, generator](const Shared::Source &item) {
         if (const auto source = std::dynamic_pointer_cast<Measurement>(item)) {
             const auto id = source->uuid().toString(QUuid::WithoutBraces);
             source->setConfigurationGuard([&measurementWorker, generator, id]() {
                 if (QUuid(generator->autoShot()->lockedSource()) == QUuid(id))
                     return QObject::tr("Stop generator automation before changing this source's calibration.");
                 return measurementWorker.sourceMayBeRecording(id) ?
-                    QObject::tr("This source is recording or its stop is unconfirmed. Stop it before changing calibration, input gain or location correction.") :
+                    QObject::tr("This source is recording or its stop is unconfirmed. Stop it before changing calibration or location correction.") :
                     QString();
-            });
-            const std::weak_ptr<Measurement> weakSource = source;
-            source->setHardwareInputGainGuard(
-                [weakSourceList, &measurementWorker, generator, weakSource](const audio::InputGainInfo &gain) {
-                const auto changedSource = weakSource.lock();
-                if (!changedSource)
-                    return QObject::tr("The Measurement source is no longer available.");
-                if (!gain.hardwareProven || gain.shared || gain.channel < 0 ||
-                    static_cast<unsigned int>(gain.channel) != changedSource->dataChanel())
-                    return QObject::tr("Only a verified physical input gain dedicated to this channel can be changed.");
-                const auto sourceList = weakSourceList.lock();
-                if (!sourceList)
-                    return QObject::tr("The source list is no longer available.");
-                QString error;
-                std::function<void(SourceList *)> inspectList;
-                inspectList = [&](SourceList *list) {
-                    if (!list || !error.isEmpty())
-                        return;
-                    for (const auto &candidate : list->items()) {
-                        if (const auto measurement = std::dynamic_pointer_cast<Measurement>(candidate)) {
-                            if (measurement->deviceId() != changedSource->deviceId())
-                                continue;
-                            if (measurement->dataChanel() != changedSource->dataChanel() &&
-                                measurement->referenceChanel() != changedSource->dataChanel())
-                                continue;
-                            if (measurement->uuid() == changedSource->uuid())
-                                continue;
-                            const auto candidateId = measurement->uuid().toString(QUuid::WithoutBraces);
-                            if (QUuid(generator->autoShot()->lockedSource()) == QUuid(candidateId)) {
-                                error = QObject::tr("The shared input gain affects another source used by generator automation.");
-                                return;
-                            }
-                            if (measurementWorker.sourceMayBeRecording(candidateId)) {
-                                error = QObject::tr("The shared input gain affects another source that is recording or whose stop is unconfirmed.");
-                                return;
-                            }
-                        } else if (const auto group = std::dynamic_pointer_cast<Source::Group>(candidate)) {
-                            inspectList(group->sourceList());
-                            if (!error.isEmpty())
-                                return;
-                        }
-                    }
-                };
-                inspectList(sourceList.get());
-                return error;
             });
         }
     };

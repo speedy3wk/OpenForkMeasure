@@ -22,7 +22,6 @@
 #include <QJsonArray>
 #include <QFile>
 #include <QFileInfo>
-#include <QJSEngine>
 #include <QSet>
 
 #include "common/wavfile.h"
@@ -222,15 +221,6 @@ Shared::Source SourceList::getByUUid(QUuid id) const noexcept
     }
 
     return {};
-}
-
-Measurement *SourceList::measurementById(const QString &id) const noexcept
-{
-    const auto source = getByUUid(QUuid(id));
-    auto *measurement = qobject_cast<Measurement *>(source.get());
-    if (measurement)
-        QJSEngine::setObjectOwnership(measurement, QJSEngine::CppOwnership);
-    return measurement;
 }
 
 int SourceList::getIndexByUUid(QUuid id) const noexcept

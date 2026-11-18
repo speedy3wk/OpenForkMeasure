@@ -19,7 +19,6 @@
 #define AUDIO_PLUGIN_H
 
 #include <map>
-#include <QList>
 #include <QString>
 #include <QObject>
 #include <QIODevice>
@@ -27,22 +26,6 @@
 #include "stream.h"
 
 namespace audio {
-
-struct InputGainInfo
-{
-    bool available = false;
-    bool settable = false;
-    bool observable = false;
-    bool shared = false;
-    // True only when the backend identifies a dedicated physical input gain.
-    bool hardwareProven = false;
-    int channel = -1;
-    QString controlType;
-    double minimumDb = 0.0;
-    double maximumDb = 0.0;
-    double valueDb = 0.0;
-    QString controlId;
-};
 
 class Plugin : public QObject
 {
@@ -61,13 +44,9 @@ public:
 
     virtual Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const = 0;
     virtual Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) = 0;
-    virtual InputGainInfo inputGainInfo(const DeviceInfo::Id &id, int channel) const;
-    virtual QList<InputGainInfo> inputGainInfos(const DeviceInfo::Id &id, int channel) const;
-    virtual bool setInputGain(const DeviceInfo::Id &id, int channel, double valueDb, QString &error);
 
 signals:
     void deviceListChanged();
-    void inputGainChanged(const DeviceInfo::Id &id, int channel);
 
 protected:
     QString m_error = {};

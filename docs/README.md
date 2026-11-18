@@ -103,35 +103,6 @@ Reference-channel offset changes leave the live level meters untouched. A
 calibration gain change rescales the linear weighting/filter state and the
 meter energies exactly as if the new gain had applied to the whole history; it
 starts a new Leq interval and ends source captures.
-CoreAudio-reported input-volume controls are separate from SPL calibration and
-are never applied as an additional software correction. The Measurement source
-shows a readable dB control affecting its selected channel and indicates when
-a shared control is also reported. CoreAudio cannot reliably establish whether
-a control is physical or software-based, so these controls are currently
-read-only; guided calibration does not adjust them automatically. Other
-backends keep the existing manual interface-gain workflow. If a previously
-observed control disappears or cannot report changes, calibration can still
-proceed, but the interface warns that its state cannot be monitored, even when
-the input-gain section is collapsed.
-A kept measurement pre-check does not update the source's saved input-gain
-calibration state. To refresh a readable, observable control when no correction
-is needed, complete guided source calibration in Analysis and create a fresh
-preparation; the existing preparation remains unchanged.
-
-The saved source snapshot identifies the device, controls and values. A
-detected change invalidates the SPL calibration; managed acoustic and location
-checks must be repeated if gain observation changes or becomes incomplete. During
-capture the worker samples exposed controls affecting the source channel at
-nominal 100 ms intervals and freezes detected changes or observation gaps into
-the recording evidence and report. A busy worker or backend can delay reads.
-Event times are detection times, not sample-accurate
-boundaries; a change that begins and ends between polls may be missed. Evidence
-is capped at 256 events per session, divided between points, and indicates
-truncation. A recording without monitoring evidence remains available, but its
-report explicitly states that gain observation is unknown. Raw samples and
-reported levels are not retroactively corrected, and normal recordings remain
-available for review. Only readable dB controls exposed by the backend are
-observed; other gain stages cannot be monitored.
 
 The shared WAV helper supports bounded streaming mono Float32, explicit
 write/commit error handling and full header/sample-digest verification.

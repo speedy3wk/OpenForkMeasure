@@ -142,17 +142,6 @@ private slots:
             {"durationSeconds", 120.0}, {"missingSamples", "0"}, {"clippedSamples", "0"},
             {"invalidSamples", "0"}, {"uncertainIntervals", "0"},
             {"lcpeakInterpolatedEstimateDb", 120.0}, {"sampleRate", 48000}, {"pascalsPerFullScale", 1.0},
-            {"inputGainMonitoring", QJsonObject{{"state", "observed"}, {"eventsTruncated", false},
-                {"controls", QJsonArray{QJsonObject{{"controlId", "coreaudio-channel-1"},
-                    {"state", "observed"}, {"initial", QJsonObject{{"controlType", "coreaudio-input-volume-control"},
-                        {"scope", "channel"}, {"value", -5.0}, {"unit", "dB"}}},
-                    {"lastKnown", QJsonObject{{"controlType", "coreaudio-input-volume-control"},
-                        {"scope", "channel"}, {"value", 2.5}, {"unit", "dB"}}}}}},
-                {"events", QJsonArray{QJsonObject{{"kind", "gain-changed"},
-                    {"controlId", "coreaudio-channel-1"}, {"detectedUtc", "2026-11-03T10:01:00.000Z"},
-                    {"timing", "detection-time"},
-                    {"previous", QJsonObject{{"scope", "channel"}, {"value", -5.0}, {"unit", "dB"}}},
-                    {"current", QJsonObject{{"scope", "channel"}, {"value", 2.5}, {"unit", "dB"}}}}}}}},
             {"halfHourLeqA", QJsonArray{
                 QJsonObject{{"startLocal", "13:00"}, {"endLocal", "13:30"}, {"recordedSamples", "5760000"},
                     {"expectedSamples", "86400000"}, {"complete", false}, {"leqADb", QJsonValue()}},
@@ -196,16 +185,6 @@ private slots:
         QVERIFY(html.contains(language == "de" ? "Teilintervall oder unsichere Daten" : "Partial or uncertain interval"));
         QVERIFY(html.contains(language == "de" ? "<td>Vollständig</td>" : "<td>Complete</td>"));
         QVERIFY(html.contains(language == "de" ? "Übersteuerungen" : "Overloads"));
-        QVERIFY(html.contains(language == "de" ? "Verstärkung geändert" : "Gain changed"));
-        QVERIFY(html.contains("10:01:00 UTC"));
-        QVERIFY(html.contains(language == "de" ? "2,50 dB" : "2.50 dB"));
-        QVERIFY(html.contains(language == "de" ? "Sofern das Backend Eingangsregler meldet, liest der Worker sie periodisch aus" :
-                                                 "where the backend reports input-gain controls, the worker reads them periodically"));
-        QVERIFY(html.contains(language == "de" ? "kann bereits vor der ersten Erkennung ihre Gültigkeit verloren haben" :
-                                                 "may have ceased to apply already before the first detection"));
-        QVERIFY(html.contains(language == "de" ? "Erkennungszeiten markieren keine exakten Samplegrenzen" :
-                                                 "Detection times do not mark exact sample boundaries"));
-        QVERIFY(html.contains(language == "de" ? "<td>beobachtet</td>" : "<td>observed</td>"));
         QVERIFY(html.contains("1:05"));
         QVERIFY(!html.contains("secretTestKey"));
         QVERIFY(!html.contains("rawPayload"));
@@ -218,7 +197,7 @@ private slots:
         int pages = 0;
         QVERIFY2(soundlevel::writePreparationPdf(buffer, snapshot, "fixture-sha256", pages, error), qPrintable(error));
         QVERIFY(pages >= 3);
-        QVERIFY(pages <= 7);
+        QVERIFY(pages <= 6);
         QVERIFY(pdf.startsWith("%PDF-"));
         const auto output = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");
         if (!output.isEmpty()) {
@@ -226,63 +205,6 @@ private slots:
             QVERIFY(file.open(QIODevice::WriteOnly));
             QCOMPARE(file.write(pdf), pdf.size());
         }
-        const auto withGainMonitoring = [&](const QJsonObject &monitoring) {
-            auto changedData = data;
-            changedData["inputGainMonitoring"] = monitoring;
-            auto session = snapshot.value("session").toObject();
-            auto evidence = session.value("recordingEvidence").toObject();
-            evidence["points"] = QJsonArray{changedData};
-            session["recordingEvidence"] = evidence;
-            auto changed = snapshot;
-            changed["session"] = session;
-            return changed;
-        };
-        auto preparedMonitoring = data.value("inputGainMonitoring").toObject();
-        preparedMonitoring["pollIntervalMs"] = 100;
-        preparedMonitoring["events"] = QJsonArray{QJsonObject{{"kind", "prepared-control-changed"},
-            {"controlId", "coreaudio-channel-1"}, {"detectedUtc", "2026-11-03T10:00:00.050Z"},
-            {"timing", "before-first-observation"},
-            {"previous", QJsonObject{{"scope", "channel"}, {"value", -6.0}, {"unit", "dB"}}},
-            {"current", QJsonObject{{"scope", "channel"}, {"value", -5.0}, {"unit", "dB"}}}}};
-        QVERIFY2(soundlevel::preparationReportHtml(withGainMonitoring(preparedMonitoring), {}, html, error), qPrintable(error));
-        QVERIFY(html.contains(language == "de" ? "versucht der Worker, sie alle 100 ms auszulesen" :
-                                                 "the worker aims to read them every 100 ms"));
-        QVERIFY(html.contains(language == "de" ? "Abfragen können durch den Worker oder das Backend verzögert werden" :
-                                                 "Reads can be delayed by the worker or backend"));
-        QVERIFY(html.contains(language == "de" ? "möglicherweise für keinen Teil dieser Aufzeichnung" :
-                                                 "may not apply to any part of this recording"));
-        QVERIFY(!html.contains(language == "de" ? "vor der ersten Erkennung" : "before the first detection"));
-        QVERIFY(html.contains(language == "de" ? "Weicht von vorbereiteter Quelle ab" : "Differs from prepared source"));
-        QVERIFY(html.contains(language == "de" ? "Unbekannter Zeitpunkt vor erster Abfrage (" :
-                                                 "Unknown time before first reading ("));
-        // A full event budget without retained events is reported as incomplete observation, not as a detection.
-        auto truncatedMonitoring = data.value("inputGainMonitoring").toObject();
-        truncatedMonitoring["events"] = QJsonArray{};
-        truncatedMonitoring["eventsTruncated"] = true;
-        truncatedMonitoring["droppedEvents"] = 3;
-        QVERIFY2(soundlevel::preparationReportHtml(withGainMonitoring(truncatedMonitoring), {}, html, error), qPrintable(error));
-        QVERIFY(html.contains(language == "de" ? "Die Beobachtung der Eingangsverstärkung war unvollständig" :
-                                                 "Input-gain observation was incomplete"));
-        QVERIFY(!html.contains(language == "de" ? "Beobachtungslücken wurden erkannt" : "observation gaps were detected"));
-        QVERIFY(!html.contains(language == "de" ? "Erkennungszeiten markieren" : "Detection times do not mark"));
-        QVERIFY(html.contains(language == "de" ? "Nicht aufgeführte Erkennungen: 3." : "Unlisted detections: 3."));
-        // Without a readable control the poll interval describes the method, not readings that took place.
-        const QJsonObject unavailableMonitoring{{"schema", 1}, {"state", "unavailable"}, {"pollIntervalMs", 100},
-            {"controls", QJsonArray{}}, {"events", QJsonArray{}}, {"eventsTruncated", false}};
-        QVERIFY2(soundlevel::preparationReportHtml(withGainMonitoring(unavailableMonitoring), {}, html, error), qPrintable(error));
-        QVERIFY(html.contains(language == "de" ? "Überwachungsverfahren: Sofern das Backend Eingangsregler meldet" :
-                                                 "Monitoring method: where the backend reports input-gain controls"));
-        QVERIFY(html.contains(language == "de" ? "Es war keine lesbare, quellenrelevante Eingangsverstärkung" :
-                                                 "No readable source-related input gain was available"));
-        QVERIFY(!html.contains(language == "de" ? "Der Worker hat vom Backend gemeldete Regler" : "The worker sampled"));
-        QVERIFY(!html.contains(language == "de" ? "Die ursprüngliche Kalibrierung" : "The original calibration"));
-        const QJsonObject missingMonitoring{{"state", "unknown"}, {"reason", "monitoring-evidence-missing"}};
-        QVERIFY2(soundlevel::preparationReportHtml(withGainMonitoring(missingMonitoring), {}, html, error),
-                 qPrintable(error));
-        QVERIFY(html.contains(language == "de" ? "Nachweise zur Überwachung der Eingangsverstärkung fehlen" :
-                                                 "Input-gain monitoring evidence is missing"));
-        QVERIFY(!html.contains(language == "de" ? "Es war keine lesbare, quellenrelevante Eingangsverstärkung" :
-                                                  "No readable source-related input gain was available"));
         auto silent = snapshot;
         auto timeline = silent.value("reportTimelines").toArray().first().toObject();
         timeline.insert("rows", QJsonArray{QJsonObject{{"startSeconds", 0}, {"endSeconds", 10},

@@ -659,8 +659,7 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
                     return fail(tr("Cannot rebind the measurement point: %1").arg(rebind.lastError().text()));
             }
             if (current != previous) {
-                if (current.value("gain") != previous.value("gain") ||
-                    current.value("hardwareInputGainSnapshot") != previous.value("hardwareInputGainSnapshot"))
+                if (current.value("gain") != previous.value("gain"))
                     chain.remove("acousticCalibration");
                 chain["sourceSnapshot"] = current;
                 if (current.contains("locationCorrection")) {

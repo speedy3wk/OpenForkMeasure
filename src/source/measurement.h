@@ -19,7 +19,6 @@
 #define MEASUREMENT_H
 
 #include <QtQml/qqmlregistration.h>
-#include <QJsonArray>
 #include <QObject>
 #include <QTimer>
 #include <QElapsedTimer>
@@ -29,7 +28,6 @@
 
 #include "meta/metameasurement.h"
 #include "audio/deviceinfo.h"
-#include "audio/plugin.h"
 #include "audio/stream.h"
 #include "inputdevice.h"
 #include "chart/type.h"
@@ -55,25 +53,6 @@ class Measurement : public Abstract::Source, public Meta::Measurement
     Q_PROPERTY(bool polarity READ polarity WRITE setPolarity NOTIFY polarityChanged)
     //meta properties
     Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged)
-    Q_PROPERTY(QVariantMap hardwareInputGain READ hardwareInputGain NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(bool hardwareInputGainAvailable READ hardwareInputGainAvailable NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(bool hardwareInputGainObservable READ hardwareInputGainObservable NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(bool hardwareInputGainSettable READ hardwareInputGainSettable NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(bool hardwareInputGainShared READ hardwareInputGainShared NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(bool hardwareInputGainHardwareProven READ hardwareInputGainHardwareProven
-               NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(bool hardwareInputGainSharedControlAvailable READ hardwareInputGainSharedControlAvailable
-               NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(bool hardwareInputGainCalibrationValid READ hardwareInputGainCalibrationValid
-               NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(qulonglong hardwareInputGainRevision READ hardwareInputGainRevision
-               NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(int hardwareInputGainChannel READ hardwareInputGainChannel NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(double hardwareInputGainMinimumDb READ hardwareInputGainMinimumDb NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(double hardwareInputGainMaximumDb READ hardwareInputGainMaximumDb NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(double hardwareInputGainDb READ hardwareInputGainDb WRITE setHardwareInputGainDb
-               NOTIFY hardwareInputGainChanged FINAL)
-    Q_PROPERTY(QString hardwareInputGainError READ hardwareInputGainError NOTIFY configurationErrorChanged FINAL)
     Q_PROPERTY(float offset READ offset WRITE setOffset NOTIFY offsetChanged)
     Q_PROPERTY(QVariantMap locationCorrection READ locationCorrection WRITE setLocationCorrection NOTIFY locationCorrectionChanged)
     Q_PROPERTY(QString configurationError READ configurationError NOTIFY configurationErrorChanged)
@@ -145,24 +124,6 @@ public:
     void setConfigurationGuard(const std::function<QString()> &guard);
     QString configurationBlocker() const;
     void setGain(float gain);
-    bool recordVerifiedHardwareInputGainCalibration(const QJsonObject &verifiedSnapshot, QString &error);
-    void restoreHardwareInputGainCalibrationSnapshot(const QJsonObject &snapshot);
-    QVariantMap hardwareInputGain() const;
-    bool hardwareInputGainAvailable() const;
-    bool hardwareInputGainObservable() const;
-    bool hardwareInputGainSettable() const;
-    bool hardwareInputGainShared() const;
-    bool hardwareInputGainHardwareProven() const;
-    bool hardwareInputGainSharedControlAvailable() const;
-    bool hardwareInputGainCalibrationValid() const;
-    qulonglong hardwareInputGainRevision() const;
-    int hardwareInputGainChannel() const;
-    double hardwareInputGainMinimumDb() const;
-    double hardwareInputGainMaximumDb() const;
-    double hardwareInputGainDb() const;
-    QString hardwareInputGainError() const { return m_configurationError; }
-    void setHardwareInputGainDb(double valueDb);
-    void setHardwareInputGainGuard(const std::function<QString(const audio::InputGainInfo &)> &guard);
 
     float measurementPeak() const;
     float rawInputPeak() const;
@@ -211,22 +172,8 @@ protected slots:
 private:
     mutable std::mutex m_locationMutex;
     QVariantMap m_locationCorrection;
-    QList<audio::InputGainInfo> hardwareInputGainInfos() const;
-    audio::InputGainInfo hardwareInputGainInfo() const;
-    static QJsonArray hardwareInputGainControlsSnapshot(const QList<audio::InputGainInfo> &controls);
-    static bool buildVerifiedHardwareInputGainCalibrationSnapshot(
-        const QJsonObject &currentSnapshot, const QJsonObject &verifiedSnapshot,
-        const QJsonObject &previousSnapshot, QJsonObject &calibrationSnapshot, QString &error);
-    QJsonObject hardwareInputGainStateSnapshot() const;
-    QJsonObject hardwareInputGainSnapshot() const;
-    void noteHardwareInputGainChange(bool observedChange);
     std::function<QString()> m_configurationGuard;
-    std::function<QString(const audio::InputGainInfo &)> m_hardwareInputGainGuard;
     QString m_configurationError;
-    mutable std::mutex m_hardwareInputGainMutex;
-    QJsonObject m_hardwareInputGainCalibrationSnapshot;
-    QJsonObject m_hardwareInputGainLastObservedSnapshot;
-    quint64 m_hardwareInputGainRevision = 0;
     bool configurationChangeAllowed();
     void applyFilterFrequency();
     std::deque<soundlevel::EnergyInterval> sampleTimelineLocked() const;
@@ -321,7 +268,6 @@ private:
 signals:
     void locationCorrectionChanged();
     void configurationErrorChanged();
-    void hardwareInputGainChanged();
     void audioFormatChanged();
     void deviceIdChanged(audio::DeviceInfo::Id);
     void deviceNameChanged(QString);
