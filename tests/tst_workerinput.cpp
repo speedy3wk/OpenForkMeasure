@@ -409,6 +409,30 @@ private slots:
         QVERIFY(archive.levelMetrics(true).value("leqCDb").isDouble());
     }
 
+    void inputVolumeChangesAreDocumentedWithoutStopping()
+    {
+        QTemporaryDir directory;
+        RecordingSession session(directory.path());
+        QJsonObject volume{{"device", 2.0}};
+        QVERIFY2(session.start(QJsonObject::fromVariantMap(recordingSpec()),
+            [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
+                if (!input->open(QIODevice::WriteOnly))
+                    return nullptr;
+                auto *stream = new audio::Stream(format);
+                connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
+                return stream;
+            }, [&](const QString &, int) { return volume; }), qPrintable(session.lastError()));
+        volume["device"] = 6.0;
+        QVERIFY(session.active());
+        QVERIFY(session.stop());
+        const auto gain = session.status().value("points").toArray().first().toObject().value("inputGain").toObject();
+        QCOMPARE(gain.value("start").toObject(), QJsonObject({{"device", 2.0}}));
+        QCOMPARE(gain.value("end").toObject(), volume);
+        const auto changes = gain.value("changes").toArray();
+        QCOMPARE(changes.size(), 1);
+        QCOMPARE(changes.first().toObject().value("to").toObject(), volume);
+    }
+
     void recoveringDeletedArchivesPreservesExports_data()
     {
         QTest::addColumn<bool>("damaged");

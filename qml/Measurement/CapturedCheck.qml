@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs as NativeDialogs
-import QtCore as Core
 import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
@@ -24,6 +22,8 @@ Design.InlineEditor {
     property string phase: "pre"
     property string operationId: ""
     property string inspectionError: ""
+    // Local archive directory of the finished guided capture.
+    property string captureDirectory: ""
     property string pendingRequestId: ""
     property string pendingAction: ""
     signal contextWarning(string warning)
@@ -78,11 +78,7 @@ Design.InlineEditor {
         captureInspected = false;
         adjusting = false;
         savedCheckId = "";
-        importArchive.checked = false;
-        confirmation.checked = false;
-        operatorName.text = "";
-        protocol.text = "";
-        observedUtc.text = "";
+        captureDirectory = "";
         const known = nextPoint ? nextPoint.snapshot.chain.acousticCalibration || {} : {};
         if (Number.isFinite(known.referenceDb) && Number.isFinite(known.frequencyHz)) {
             referenceDb.value = known.referenceDb;
@@ -122,19 +118,6 @@ Design.InlineEditor {
         pendingAction = action;
         pendingRequestId = backend.call(action, args);
     }
-    function localFolderPath(folderUrl: url): string {
-        const url = folderUrl.toString();
-        if (!url.startsWith("file://"))
-            return url;
-        let path = decodeURIComponent(url.substring(7));
-        if (Qt.platform.os === "windows") {
-            if (/^\/[A-Za-z]:\//.test(path))
-                path = path.substring(1);
-            else if (!path.startsWith("/"))
-                path = "//" + path;
-        }
-        return path;
-    }
     function inspect(): void {
         inspectionError = "";
         if (backend.remote) {
@@ -142,9 +125,7 @@ Design.InlineEditor {
             return;
         }
         preview = sourceOnly ? measurementWorkspace.inspectSourceAcousticCheck(calibrationSourceId, operationId) :
-            guided ? measurementWorkspace.inspectGuidedCheck(point.id, archivePath.directory, phase === "post") :
-            measurementWorkspace.inspectCapturedCheck(point.id, operationId, archivePath.directory,
-                                                      phase === "post");
+            measurementWorkspace.inspectCapturedCheck(point.id, operationId, captureDirectory, phase === "post");
         if (!preview.digest) {
             preview = null;
             inspectionError = measurementWorkspace.lastError;
@@ -155,7 +136,7 @@ Design.InlineEditor {
             return;
         captureInspected = true;
         if (!backend.remote)
-            archivePath.directory = capture.directory + "/" + capturePointId;
+            captureDirectory = capture.directory + "/" + capturePointId;
         inspect();
     }
     function startCapture(): void {
@@ -179,7 +160,6 @@ Design.InlineEditor {
         else
             inspectionError = backend.lastError;
     }
-    // The gain changes in place; the same point then needs a fresh calibration check.
     function finishAdjustment(session: var): void {
         if (!session.id) {
             inspectionError = measurementWorkspace.lastError || qsTr("Calibration adjustment failed.");
@@ -195,7 +175,13 @@ Design.InlineEditor {
     }
     function saveCheck(adjust: bool): void {
         if (sourceOnly) {
-            if (!adjust) {
+            // A capture matching the calibrator becomes the source's calibration, valid wherever it is used.
+            if (!adjust && deviationNegligible) {
+                if (measurementWorkspace.confirmSourceCalibration(calibrationSourceId, operationId, preview.digest))
+                    close();
+                else
+                    inspectionError = measurementWorkspace.lastError;
+            } else if (!adjust) {
                 close();
             } else if (measurementWorkspace.applySourceAcousticGain(calibrationSourceId, operationId,
                 preview.digest, true)) {
@@ -215,14 +201,11 @@ Design.InlineEditor {
         }
         if (backend.remote) {
             runCommand("recordCapturedCheck", {pointId: point.id, checkSessionId: operationId,
-                expectedDigest: preview.digest, guided: guided});
+                expectedDigest: preview.digest});
             return;
         }
-        const saved = measurementWorkspace.recordCapturedCheck(point.id, operationId, archivePath.directory,
-            preview.digest, {
-                operatorName: operatorName.text, observedUtc: observedUtc.text, calibrator: point.snapshot.chain.calibrator,
-                evidenceReference: protocol.text, confirmedForThisMeasurement: confirmation.checked},
-            phase === "post", guided);
+        const saved = measurementWorkspace.recordCapturedCheck(point.id, operationId, captureDirectory,
+            preview.digest, phase === "post");
         if (!saved) {
             inspectionError = measurementWorkspace.lastError;
             return;
@@ -296,7 +279,6 @@ Design.InlineEditor {
         onTriggered: editor.currentTimeMs = Date.now()
     }
     readonly property bool setupStep: !preview && !captureActive
-    readonly property bool importing: importArchive.checked
     readonly property bool levelStable: !!preview && preview.stabilityAvailable === true &&
         preview.evidence.stabilityRangeDb <= 0.5
     // Deviations below the display resolution of the report need no gain change.
@@ -312,6 +294,7 @@ Design.InlineEditor {
         return value === undefined || value === null ? NaN : Number(value);
     }
     readonly property var previewEvidence: editor.field(editor.preview, "evidence") ?? null
+    readonly property string inputGainText: editor.field(editor.preview, "inputGainText") ?? ""
     // Clipped levels are lower bounds: shown as such, never accepted as calibration.
     readonly property bool liveClipped: editor.numberField(editor.liveCheck, "clippedSamples") > 0
     readonly property bool previewClipped: editor.numberField(editor.previewEvidence, "clippedSampleCount") > 0
@@ -358,7 +341,8 @@ Design.InlineEditor {
             return sourceOnly ? qsTr("The source matches the calibrator. No gain adjustment is needed.") :
                 qsTr("The input already matches the calibrator. Keep the check to document it for this measurement.");
         if (offersCorrection)
-            return qsTr("Apply the correction to align the input with the calibrator. The check then runs again.");
+            return sourceOnly ? qsTr("Apply the correction to set this source's SPL gain. The measurement then runs again.") :
+                qsTr("Apply the correction to align the input with the calibrator. The check then runs again.");
         return qsTr("Keep the check to document it for this measurement.");
     }
     function formatDb(value: real): string {
@@ -382,20 +366,13 @@ Design.InlineEditor {
     }
     Design.Label {
         Layout.fillWidth: true
-        visible: editor.setupStep && !editor.importing
-        text: qsTr("Fit the calibrator on the microphone and switch it on. Level and timing are captured automatically.")
-        color: Design.Theme.secondary
-        wrapMode: Text.WordWrap
-    }
-    Design.Label {
-        Layout.fillWidth: true
-        visible: editor.sourceOnly
-        text: qsTr("Changes this source's SPL gain. Prepare measurements again after adjustment; existing recordings remain unchanged.")
+        visible: editor.setupStep
+        text: qsTr("Place the calibrator on the microphone, switch it on and press Measure.")
         color: Design.Theme.secondary
         wrapMode: Text.WordWrap
     }
     Design.Card {
-        visible: editor.setupStep && !editor.importing
+        visible: editor.setupStep
         Design.SettingRow {
             label: qsTr("Calibrator reference")
             Design.ComboBox {
@@ -455,49 +432,6 @@ Design.InlineEditor {
             Design.Label { text: qsTr("s"); color: Design.Theme.secondary }
         }
     }
-    Design.Disclosure {
-        id: importArchive
-        objectName: "importAcousticArchive"
-        Layout.fillWidth: true
-        visible: !editor.sourceOnly && !editor.backend.remote && !editor.captureActive && !editor.guided && !editor.preview
-        text: qsTr("Use a check recorded by another instrument")
-    }
-    Design.Card {
-        visible: editor.importing && !editor.preview
-        verticalPadding: 14
-        spacing: 6
-        Design.Label { text: qsTr("Check archive folder"); color: Design.Theme.secondary }
-        RowLayout {
-            Layout.fillWidth: true
-            Design.Label {
-                id: archivePath
-                objectName: "capturedArchivePath"
-                Layout.fillWidth: true
-                visible: editor.importing && !editor.preview
-                property string directory: ""
-                text: directory || qsTr("No folder chosen")
-                elide: Text.ElideMiddle
-                color: Design.Theme.secondary
-                onDirectoryChanged: {
-                    editor.preview = null;
-                    confirmation.checked = false;
-                }
-            }
-            Design.Button {
-                text: qsTr("Choose…")
-                onClicked: archiveFolderDialog.open()
-            }
-        }
-        NativeDialogs.FolderDialog {
-            id: archiveFolderDialog
-            title: qsTr("Choose check archive folder")
-            currentFolder: Core.StandardPaths.standardLocations(Core.StandardPaths.HomeLocation)[0]
-            onAccepted: {
-                archivePath.directory = editor.localFolderPath(selectedFolder);
-            }
-        }
-    }
-
     ColumnLayout {
         Layout.fillWidth: true
         visible: editor.captureActive
@@ -584,6 +518,14 @@ Design.InlineEditor {
         color: Design.Theme.secondary
         wrapMode: Text.WordWrap
     }
+    Design.Label {
+        objectName: "calibrationInputGain"
+        Layout.fillWidth: true
+        visible: editor.inputGainText.length > 0
+        text: qsTr("Input volume (system): %1").arg(editor.inputGainText)
+        color: Design.Theme.secondary
+        wrapMode: Text.WordWrap
+    }
     RangeWarning {
         range: editor.range
     }
@@ -597,7 +539,7 @@ Design.InlineEditor {
             wrapMode: Text.WordWrap
         }
         Design.Button {
-            text: editor.importing ? qsTr("Choose Another…") : qsTr("Measure Again")
+            text: qsTr("Measure Again")
             enabled: !editor.busy
             onClicked: {
                 editor.preview = null;
@@ -606,31 +548,6 @@ Design.InlineEditor {
             }
         }
     }
-    Design.Card {
-        visible: !editor.guided && !!editor.preview
-        verticalPadding: 14
-        spacing: 8
-        Design.Label { text: qsTr("Documentation"); font.weight: Font.DemiBold }
-        Design.TextField { id: operatorName; objectName: "capturedOperator"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("Operator") }
-        ObservationTimeField {
-            id: observedUtc
-            objectName: "capturedObservedUtc"
-            Layout.fillWidth: true
-            visible: !editor.guided && !!editor.preview
-            Accessible.name: qsTr("Check observation date and time")
-        }
-        Design.TextField { id: protocol; objectName: "capturedProtocol"; Layout.fillWidth: true; visible: !editor.guided && !!editor.preview; placeholderText: qsTr("Protocol or certificate reference") }
-        Design.CheckBox {
-            id: confirmation
-            objectName: "confirmCapturedMeasurement"
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            visible: !editor.guided && !!editor.preview
-            text: qsTr("This check was performed for this measurement.")
-            contentItem: Design.Label { text: confirmation.text; wrapMode: Text.WordWrap; leftPadding: confirmation.indicator.width + confirmation.spacing }
-        }
-    }
-
     Design.Label {
         Layout.fillWidth: true
         visible: text.length > 0
@@ -644,7 +561,7 @@ Design.InlineEditor {
         wrapMode: Text.WordWrap
         color: Design.Theme.secondary
         visible: editor.sourceBlocked && !editor.captureActive && !editor.busy &&
-            (editor.offersCorrection || editor.setupStep && !editor.importing && editor.backend.workerState === "ready")
+            (editor.offersCorrection || editor.setupStep && editor.backend.workerState === "ready")
         text: editor.sourceLocked ? qsTr("Stop generator automation before calibrating this source.") :
             editor.offersCorrection ? qsTr("Waiting for the input to become free before changing calibration.") :
             qsTr("This input is in use by a running recording.")
@@ -660,27 +577,13 @@ Design.InlineEditor {
     actions: [
         Design.Button { text: qsTr("Close"); enabled: !editor.busy; onClicked: editor.close() },
         Design.Button {
-            objectName: "retryCapturedInspection"
-            text: qsTr("Verify Again")
-            visible: !!editor.inspectionError && !editor.captureActive && (!!editor.operationId || editor.importing)
-            onClicked: editor.inspect()
-        },
-        Design.Button {
             objectName: "startAcousticCheck"
             text: qsTr("Measure")
             highlighted: true
-            visible: editor.setupStep && !editor.importing
+            visible: editor.setupStep
             enabled: editor.backend.workerState === "ready" && !editor.busy &&
                 editor.guidedAvailable && !editor.sourceBlocked
             onClicked: editor.startCapture()
-        },
-        Design.Button {
-            objectName: "inspectCapturedCheck"
-            text: qsTr("Inspect")
-            highlighted: true
-            visible: editor.importing && !editor.preview
-            enabled: archivePath.directory.length > 0
-            onClicked: editor.inspect()
         },
         Design.Button {
             objectName: "stopAcousticCheck"
@@ -694,8 +597,7 @@ Design.InlineEditor {
             text: editor.sourceOnly ? qsTr("Done") : qsTr("Keep Check")
             highlighted: !editor.offersCorrection
             visible: !!editor.preview
-            enabled: !editor.busy && !!editor.preview && (editor.guided ||
-                confirmation.checked && !!operatorName.text && !!protocol.text && !!observedUtc.text)
+            enabled: !editor.busy && !!editor.preview
             onClicked: editor.saveCheck(false)
         },
         Design.Button {

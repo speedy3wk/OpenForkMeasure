@@ -21,6 +21,7 @@
 #include "wasapiinputtiming.h"
 #include "../../inputdevice.h"
 #include <algorithm>
+#include <cmath>
 #include <vector>
 #include <comdef.h>
 #include <Audioclient.h>
@@ -109,6 +110,53 @@ private:
         return S_OK;
     }
 
+    std::atomic<ULONG> m_references{1};
+    std::mutex m_mutex;
+    WasapiPlugin *m_plugin;
+};
+
+// Endpoint volume changes arrive on system threads, like device notifications.
+class WasapiVolumeCallback final : public IAudioEndpointVolumeCallback
+{
+public:
+    explicit WasapiVolumeCallback(WasapiPlugin *plugin) : m_plugin(plugin) {}
+
+    void detach()
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_plugin = nullptr;
+    }
+
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++m_references; }
+    ULONG STDMETHODCALLTYPE Release() override
+    {
+        const auto references = --m_references;
+        if (references == 0)
+            delete this;
+        return references;
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void **object) override
+    {
+        if (!object)
+            return E_POINTER;
+        if (iid == __uuidof(IUnknown) || iid == __uuidof(IAudioEndpointVolumeCallback)) {
+            *object = static_cast<IAudioEndpointVolumeCallback *>(this);
+            AddRef();
+            return S_OK;
+        }
+        *object = nullptr;
+        return E_NOINTERFACE;
+    }
+
+    HRESULT STDMETHODCALLTYPE OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA) override
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_plugin)
+            emit m_plugin->inputGainChanged();
+        return S_OK;
+    }
+
+private:
     std::atomic<ULONG> m_references{1};
     std::mutex m_mutex;
     WasapiPlugin *m_plugin;
@@ -206,6 +254,17 @@ WasapiPlugin::WasapiPlugin() : m_com(COINIT_APARTMENTTHREADED)
 WasapiPlugin::~WasapiPlugin()
 {
     emit stopStreams(QPrivateSignal{});
+    {
+        std::lock_guard<std::mutex> lock(m_volumeMutex);
+        if (m_volumeCallback)
+            m_volumeCallback->detach();
+        for (auto &entry : m_volumes) {
+            entry.second->UnregisterControlChangeNotify(m_volumeCallback);
+            releaseCom(entry.second);
+        }
+        m_volumes.clear();
+        releaseCom(m_volumeCallback);
+    }
     if (m_notifications) {
         m_notifications->detach();
         if (m_enumerator)
@@ -312,6 +371,47 @@ Format WasapiPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Direct
         device.defaultSampleRate(),
         channelCount
     };
+}
+
+QJsonObject WasapiPlugin::inputGain(const DeviceInfo::Id &id, int channel) const
+{
+    checkEnumerator({});
+    if (id.isEmpty() || channel < 0)
+        return {};
+    ComScope com(COINIT_APARTMENTTHREADED);
+    std::lock_guard<std::mutex> lock(m_volumeMutex);
+    auto &volume = m_volumes[id];
+    if (!volume) {
+        IMMDevice *device = nullptr;
+        const auto deviceId = id.toStdWString();
+        if (FAILED(m_enumerator->GetDevice(deviceId.c_str(), &device))) {
+            m_volumes.erase(id);
+            return {};
+        }
+        const auto activated = device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                                                reinterpret_cast<void **>(&volume));
+        device->Release();
+        if (FAILED(activated) || !volume) {
+            m_volumes.erase(id);
+            return {};
+        }
+        if (!m_volumeCallback)
+            m_volumeCallback = new WasapiVolumeCallback(const_cast<WasapiPlugin *>(this));
+        volume->RegisterControlChangeNotify(m_volumeCallback);
+    }
+
+    // Shared-mode capture always receives the endpoint volume, applied in hardware or by the
+    // audio engine. A channel level already includes the master level, so only one is reported.
+    float decibels = 0;
+    UINT channels = 0;
+    if (SUCCEEDED(volume->GetChannelCount(&channels)) && UINT(channel) < channels) {
+        if (SUCCEEDED(volume->GetChannelVolumeLevel(UINT(channel), &decibels)) && std::isfinite(decibels))
+            return {{QStringLiteral("channel"), double(decibels)}};
+        return {};
+    }
+    if (SUCCEEDED(volume->GetMasterVolumeLevel(&decibels)) && std::isfinite(decibels))
+        return {{QStringLiteral("device"), double(decibels)}};
+    return {};
 }
 
 QDebug operator << (QDebug dbg, const WAVEFORMATEX &format)

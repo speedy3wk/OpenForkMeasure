@@ -25,6 +25,8 @@
 #include "measurement.h"
 #include "common/timelineintervaljson.h"
 #include "audio/client.h"
+#include "audio/inputgain.h"
+#include "calibrationchain.h"
 #include "generator/generatorthread.h"
 #include "math/notch.h"
 #include "math/bandpass.h"
@@ -144,6 +146,20 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
     connect(this, &Measurement::dataChanelChanged, this, resetRawInput, Qt::DirectConnection);
     connect(this, &Measurement::deviceIdChanged, this, resetRawInput, Qt::DirectConnection);
 
+    connect(audio::Client::getInstance().data(), &audio::Client::inputGainChanged, this, &Measurement::refreshInputGain);
+    connect(this, &Measurement::deviceIdChanged, this, &Measurement::refreshInputGain);
+    connect(this, &Measurement::dataChanelChanged, this, &Measurement::refreshInputGain);
+    refreshInputGain();
+    connect(this, &Measurement::inputGainChanged, this, &Measurement::calibrationStateChanged);
+    connect(audio::Client::getInstance().data(), &audio::Client::deviceListChanged,
+            this, &Measurement::calibrationStateChanged);
+    connect(this, &Measurement::dataChanelChanged, this, &Measurement::calibrationStateChanged);
+    connect(this, &Measurement::gainChanged, this, &Measurement::calibrationStateChanged);
+    connect(this, &Measurement::deviceIdChanged, this, &Measurement::calibrationStateChanged);
+    connect(this, &Measurement::sampleRateChanged, this, &Measurement::calibrationStateChanged);
+    connect(this, &Measurement::calibrationChanged, this, &Measurement::calibrationStateChanged);
+    connect(this, &Measurement::calibrationLoadedChanged, this, &Measurement::calibrationStateChanged);
+
     m_timerThread.start();
     if (startActive)
         this->setActive(true);
@@ -180,6 +196,8 @@ QJsonObject Measurement::toJSON() const noexcept
     data["mode"]            = mode();
     data["inputFilters"]    = static_cast<int>(inputFilter());
     data["levelResponse"]   = static_cast<int>(levelResponse());
+    if (!m_lastCalibration.isEmpty())
+        data["lastCalibration"] = m_lastCalibration;
 
     QJsonObject calibration;
     calibration["enabled"] = m_enableCalibration;
@@ -223,6 +241,7 @@ void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
     setInputFilter(      data["inputFilters"     ].toInt(inputFilter()));
     setLevelResponse(data.contains("levelResponse") ? data.value("levelResponse").toVariant() :
                      QVariant::fromValue(Meter::RollingWindow));
+    setLastCalibration(data.value("lastCalibration").toObject());
 
     QJsonObject calibration = data["calibration"].toObject();
     if (!calibration.isEmpty()) {
@@ -279,8 +298,55 @@ void Measurement::setGain(float gain)
         qWarning().noquote() << m_configurationError;
         return;
     }
-    if (configurationChangeAllowed())
+    if (configurationChangeAllowed()) {
         Meta::Measurement::setGain(gain);
+    }
+}
+
+QJsonObject Measurement::calibrationChain() const
+{
+    // The device rate is what a worker capture binds; the stream rate is the fallback while the device is absent.
+    const auto format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
+    return calibrationchain::of(toJSON(), int(format.isValid() ? format.sampleRate : sampleRate()), m_inputGain);
+}
+
+void Measurement::setLastCalibration(const QJsonObject &record)
+{
+    if (record == m_lastCalibration)
+        return;
+    m_lastCalibration = record;
+    emit calibrationStateChanged();
+}
+
+void Measurement::recordCalibration(const QString &captureId)
+{
+    refreshInputGain();
+    QJsonObject record{{"chain", calibrationChain()},
+                       {"utc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}};
+    if (!captureId.isEmpty())
+        record["captureId"] = captureId;
+    setLastCalibration(record);
+}
+
+void Measurement::refreshInputGain()
+{
+    const auto gain = audio::Client::getInstance()->inputGain(m_deviceId, int(dataChanel()));
+    if (gain == m_inputGain)
+        return;
+    m_inputGain = gain;
+    emit inputGainChanged();
+}
+
+QString Measurement::inputGainText() const
+{
+    return audio::inputgain::describe(m_inputGain);
+}
+
+QString Measurement::changesSinceCalibration() const
+{
+    if (m_lastCalibration.isEmpty())
+        return {};
+    return calibrationchain::changes(m_lastCalibration.value("chain").toObject(), calibrationChain()).join(" · ");
 }
 
 QVariantMap Measurement::locationCorrection() const
@@ -692,6 +758,8 @@ void Measurement::applyAutoGain(const float reference)
         return;
     }
     setGain(adjustedGain);
+    if (m_configurationError.isEmpty() && qFuzzyCompare(float(adjustedGain), gain()))
+        recordCalibration();
 }
 
 void Measurement::calculateDataLength()
@@ -1075,6 +1143,7 @@ Shared::Source Measurement::clone() const
     cloned->setGain(gain());
     cloned->setLocationCorrection(locationCorrection());
     cloned->setDeviceId(deviceId());
+    cloned->setLastCalibration(m_lastCalibration);
 
     cloned->setName(name());
     cloned->setActive(active());

@@ -255,20 +255,6 @@ open an audio stream or start recording. Preparations may be cancelled with a
 reason; their snapshots and observations remain retained. Cancel outstanding
 preparations before archiving the parent draft.
 
-The preparation UI can document an **external pre-check observation** performed
-after that individual preparation was created. It requires the chain's
-calibrator identification, actual observation start time with UTC offset, operator,
-reference/observed SPL, frequency, duration, observed stability range and an
-external instrument protocol reference. These are manually transcribed values:
-the whole stated observation interval must have elapsed before recording it.
-These entries are not a minimum-duration acceptance test:
-the software has not captured their samples, verified the external evidence,
-applied an adjustment, or evaluated a normative tolerance. The result remains
-**unassessed**, and the post-check remains missing. Do not enter a theoretical
-or earlier measurement's check as if it were performed for this session.
-Corrections append a new revision linked to the previous observation and require
-a reason; originals are not overwritten. Cross-session correction links are rejected.
-
 **Guided acoustic pre-check / import capture** opens the shared capture and
 inspect/confirm workflow in each prepared session point. Fit the documented
 calibrator, enter its reference and nominal frequency, and capture 3-300 whole
@@ -293,8 +279,8 @@ Its time is operator-declared, not verified by the native audio clock.
 Saving revalidates the archive and preview digest. The complete numerical
 evidence summary, source snapshot, input-quality status, operator declaration
 and digest are copied into the existing SQLite field-check table and audit
-event in one transaction. Duplicate imports are rejected; external manual
-corrections cannot replace a captured record. Failed acoustic observations
+event in one transaction. Duplicate imports are rejected and captured records
+are never replaced. Failed acoustic observations
 remain documentable and **unassessed**, not hidden or passed.
 Retained journal summaries survive removal of the imported archive, but are
 not a backup of its original chunks/audio. The original archive is not modified
@@ -327,15 +313,15 @@ application is blocked while capture may be active, like ordinary recording.
 These observations remain unassessed; drift limits, reviewer release and
 normative acceptance are separate remaining work.
 
-### Preparation evidence export (not a completed measurement report)
+### Measurement report export
 
-Each individual preparation now offers **Export preparation evidence**, including
-cancelled preparations. Select German or English, choose an existing local directory,
-and acknowledge the draft-only scope. A new `ofm-preparation-<report UUID>` directory
-contains `report.pdf`, `snapshot.json` and `manifest.json`; existing exports are not
-overwritten. The PDF has A4 pagination, report identity/digest and page numbers.
-It lists the immutable session chain, original profile/source references, every
-retained pre-check revision with correction links, captured observation availability
+Each individual measurement offers **Export Report…** (*Measurement report* /
+*Messbericht*), also before recording and for cancelled preparations. Select
+German or English and an existing local directory. A new `ofm-report-<report UUID>`
+directory contains `report.pdf`, `snapshot.json` and `manifest.json`; existing
+exports are not overwritten. The PDF has A4 pagination, report identity/digest and
+page numbers. It lists the immutable session chain, original profile/source
+references, every retained check, captured observation availability
 and quality counters, and the session-specific journal. Missing pre/post checks,
 measurement time series, uncertainty, corrections and normative assessment are
 explicitly marked; the export never turns an observation into an accepted check.
@@ -353,7 +339,7 @@ transaction: a process/power failure between those steps may leave an intact
 unjournaled bundle. There is no signature, trusted external timestamp, PDF/A or
 accessible-PDF certification, reviewer release, original-audio backup or full
 completed-measurement report yet. Generation currently runs synchronously on the
-UI thread; this preparation-only export is not a recording-time background service.
+UI thread; the export is not a recording-time background service.
 
 Report layout lives in the embedded HTML resources under
 `src/report/templates/`: document, point, check and field templates.
@@ -409,9 +395,9 @@ metadata restart persistence, profile snapshots, invalid inputs, archival,
 concurrent views, schema rejection, storage errors and journal rollback.
 Session tests additionally cover non-destructive rejection of obsolete
 workspaces, per-session snapshot isolation, non-reuse of checks, observation provenance and
-numeric validation, cancellation, correction history and transaction rollback.
-An offscreen QML integration test exercises the actual preparation and external
-observation dialogs against a temporary SQLite workspace.
+numeric validation, cancellation and transaction rollback.
+An offscreen QML integration test exercises the actual preparation and guided
+check dialogs against a temporary SQLite workspace.
 SQLite driver deployment must also be verified for distributable bundles.
 The native macOS preview was checked with two shared windows, job/point creation,
 archival, clean application shutdown and restart persistence. The minimum-size
@@ -602,8 +588,8 @@ Pre-check edits, cancellation and preparation-only report export then become
 unavailable. The persistent workspace state is **recording requested**, not
 proof that samples were acquired; only the authenticated worker reply confirms that.
 The original preparation and pre-checks remain frozen after stop. Stopped
-recordings can now be verified/imported for external post-check observations
-and an unvalidated recorded-evidence PDF/JSON bundle, as described below.
+recordings can now be verified/imported for guided post-checks and the
+measurement report, as described below.
 
 The worker supports at most four simultaneous sessions and eight total points.
 Each point uses the existing `SourceCapture` -> `SourceArchiveConsumer` ->
@@ -649,7 +635,7 @@ existing evidence. On worker restart, persisted `starting`/`recording` manifests
 become `interrupted`, without reopening devices or inventing continuity.
 Retained status summaries do not replace revalidating the hashed archives.
 
-### Recorded evidence, external post-checks and report reuse
+### Recorded evidence, post-checks and report reuse
 
 After a confirmed stop, **Verify archives for post-checks and evidence report**
 opens each existing point archive with its existing lock, recovery, hash-chain
@@ -669,16 +655,14 @@ Clipping and uncertain clock intervals remain explicit even when input coverage
 is complete. Import does not certify native timestamps, clocks or acoustic validity.
 Identical verified imports are idempotent; different replacement evidence is refused.
 
-The existing external-check form now also documents **post** observations after
-the imported recording end. Calibrator/source identity, actual duration, UTC
-offset, operator, protocol and correction history retain the existing checks.
-Corrections cannot replace a pre-check with a post-check or replace captured
-evidence. Pre-check history stays frozen. A documented post-check is unassessed,
-not passed drift, calibration or instrument acceptance.
+A post-check is a guided calibration capture after the imported recording end.
+The measurement report states whether it was made. Pre-check history stays
+frozen. A documented post-check is unassessed, not passed drift, calibration or
+instrument acceptance.
 
-**Export recording evidence** reuses the same embedded HTML field/point/check
-templates, PDF renderer, frozen JSON snapshot, staged SHA-256 bundle and journal
-rollback as preparation exports. DE/EN reports include recorded levels, quality,
+After recording, the same measurement report export adds the recorded results;
+it uses the same embedded HTML field/point/check templates, PDF renderer, frozen
+JSON snapshot, staged SHA-256 bundle and journal rollback. DE/EN reports include recorded levels, quality,
 archive references and pre/post history, with missing checks explicitly missing.
 The standard report does not copy original archive chunks or audio. A separate
 local backend operation can export selected event clips after verifying their

@@ -72,6 +72,7 @@ Design.Sheet {
         (backend.recordingCommands || {})[session.id] || ({}) : ({})
 
     signal recordingStarted(string sessionId)
+    signal calibrationRequested(var point)
     function runCommand(action: string, args: var): void {
         if (pendingRequestId)
             return;
@@ -193,9 +194,18 @@ Design.Sheet {
             return window.startLocal + " - " + window.endLocal + ": " + value + coverage;
         }).join("\n");
     }
-    function openFor(session) {
+    // Rereads the preparation after a calibration; the gain and with it the pressure factor may have changed.
+    function refreshPreparation(): void {
+        if (!visible || !session || monitoring)
+            return;
+        const current = measurementWorkspace.sessions.find(function(candidate: var): bool {
+            return candidate.id === dialog.session.id;
+        });
+        if (current)
+            loadScales(current);
+    }
+    function loadScales(session: var): void {
         dialog.session = session;
-        frozenRequest = !backend.remote && (session.state === "recording-requested" || session.state === "recorded") ? measurementWorkspace.recordingRequest(session.id) : {};
         const suggestions = {};
         if (!backend.remote && session.state === "preparing") {
             session.points.forEach(function(point) {
@@ -209,6 +219,10 @@ Design.Sheet {
             initialScales[point.id] = Number.isFinite(value) && value > 0 ? value : 0;
         });
         scales = initialScales;
+    }
+    function openFor(session) {
+        frozenRequest = !backend.remote && (session.state === "recording-requested" || session.state === "recorded") ? measurementWorkspace.recordingRequest(session.id) : {};
+        loadScales(session);
         confirmation.checked = false;
         eventAudio.checked = false;
         eventBudget.currentIndex = 1;
@@ -239,9 +253,6 @@ Design.Sheet {
     function signedDb(value) {
         const number = Number(value);
         return Number.isFinite(number) ? (number > 0 ? "+" : "") + number.toFixed(1) : "--";
-    }
-    function checkStatus(status) {
-        return status === "missing" ? qsTr("not documented") : qsTr("documented");
     }
     // Sound pressure level that a full-scale signal represents for a pressure
     // factor, so the assumption behind an uncalibrated factor stays visible.
@@ -325,14 +336,33 @@ Design.Sheet {
             Design.SettingRow {
                 label: point.modelData.snapshot.name
                 valueObjectName: "recordingInputDescription"
-                value: [qsTr("Calibration %1").arg(dialog.checkStatus(point.modelData.preCheckStatus)),
-                    point.source.dataChanel === undefined ? "" : dialog.backend.inputChannelName(point.source),
+                value: [point.source.dataChanel === undefined ? "" : dialog.backend.inputChannelName(point.source),
                     typeof point.source.gain === "number" ? qsTr("Gain %1 dB").arg(point.source.gain.toFixed(1)) : ""]
                     .filter(function(part: string): bool { return part.length > 0; }).join(" · ")
             }
             RangeWarning {
                 Layout.bottomMargin: 6
                 range: point.modelData.measurementRange
+            }
+            Design.Divider {}
+            Design.SettingRow {
+                id: calibrationRow
+                readonly property bool current: point.modelData.preCheckStatus !== "missing"
+                label: qsTr("Calibration")
+                value: calibrationRow.current ? qsTr("Documented") : ""
+                valueObjectName: "recordingCalibrationStatus"
+                Design.Label {
+                    visible: !calibrationRow.current
+                    text: qsTr("Not calibrated")
+                    color: Design.Theme.danger
+                }
+                Design.Button {
+                    objectName: "recordingCalibrate"
+                    visible: !calibrationRow.current
+                    text: qsTr("Calibrate…")
+                    enabled: !!dialog.session && dialog.session.state === "preparing"
+                    onClicked: dialog.calibrationRequested(point.modelData)
+                }
             }
             Design.Divider {}
             Design.SettingRow {
@@ -354,7 +384,10 @@ Design.Sheet {
                     const factor = Number.isFinite(spl) ?
                         qsTr("%1 Pa/FS · max SPL %2 dB @ full scale").arg(scale.toPrecision(4)).arg(spl.toFixed(1)) :
                         qsTr("%1 Pa/FS").arg(scale.toPrecision(4));
+                    const suggestion = Number(point.suggestion.pascalsPerFullScale);
                     return point.calibration ? qsTr("%1 · from the calibration check").arg(factor) :
+                        calibrationRow.current && suggestion > 0 && Math.abs(scale - suggestion) <= suggestion * 1e-12 ?
+                            qsTr("%1 · source gain, checked by the pre-check").arg(factor) :
                         qsTr("%1 · not calibrated").arg(factor);
                 }
             }

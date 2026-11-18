@@ -1,5 +1,5 @@
 #include "workspace.h"
-#include "report/preparationreport.h"
+#include "report/measurementreport.h"
 #include "storage/eventaudioarchive.h"
 #include "storage/timeseriesarchive.h"
 
@@ -87,7 +87,7 @@ QVariantMap Workspace::clippingEvents(const QString &sessionId, const QString &p
     return {{"events", events.toVariantList()}, {"error", QString()}};
 }
 
-bool Workspace::preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,
+bool Workspace::measurementReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,
                                           bool recorded)
 {
     return transact([&]() {
@@ -105,11 +105,11 @@ bool Workspace::preparationReportSnapshot(const QString &sessionId, const QStrin
             for (const auto &check : point.toObject().value("checks").toArray()) {
                 const auto observation = check.toObject().value("observation").toObject();
                 const auto kind = observation.value("kind").toString();
-                if ((kind != "external-observation" && kind != "captured-observation") ||
+                if (kind != "captured-observation" ||
                     (observation.value("phase").toString() != "pre" &&
                      (!recorded || observation.value("phase").toString() != "post")) ||
                     observation.value("assessment").toString() != "unassessed")
-                    return fail(tr("A field-check record is not supported by this preparation report."));
+                    return fail(tr("A field-check record is not supported by this measurement report."));
             }
         }
         QSqlQuery job(m_database);
@@ -138,7 +138,7 @@ bool Workspace::preparationReportSnapshot(const QString &sessionId, const QStrin
         if (events.lastError().isValid())
             return fail(tr("Cannot finish reading the report journal: %1").arg(events.lastError().text()));
         const auto version = QCoreApplication::applicationVersion();
-        snapshot = {{"schema", 1}, {"kind", recorded ? "unvalidated-recording-report" : "unvalidated-preparation-report"},
+        snapshot = {{"schema", 1}, {"kind", "unvalidated-measurement-report"},
                     {"reportId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
                     {"createdUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
                     {"language", language}, {"assessment", "unvalidated"}, {"release", "draft"},
@@ -186,7 +186,7 @@ bool Workspace::preparationReportSnapshot(const QString &sessionId, const QStrin
     });
 }
 
-QVariantMap Workspace::exportPreparationReport(const QString &sessionId, const QUrl &directory,
+QVariantMap Workspace::exportMeasurementReport(const QString &sessionId, const QUrl &directory,
                                                const QString &language)
 {
     return exportEvidenceReport(sessionId, directory, language, false);
@@ -360,7 +360,7 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
         return {};
     }
     QJsonObject snapshot;
-    if (sessionId.isEmpty() || !preparationReportSnapshot(sessionId, language, snapshot, recorded)) {
+    if (sessionId.isEmpty() || !measurementReportSnapshot(sessionId, language, snapshot, recorded)) {
         if (sessionId.isEmpty())
             fail(tr("Select an existing individual measurement preparation."));
         return {};
@@ -399,7 +399,7 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
             fail(tr("Cannot create the PDF: %1").arg(pdf.errorString()));
             return {};
         }
-        if (!writePreparationPdf(pdf, snapshot, snapshotDigest, pages, error)) {
+        if (!writeMeasurementReportPdf(pdf, snapshot, snapshotDigest, pages, error)) {
             fail(tr("Cannot render the PDF: %1").arg(error));
             return {};
         }
@@ -426,12 +426,12 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
     for (const auto &file : audioFiles)
         files.append(file);
     const auto reportId = snapshot.value("reportId").toString();
-    const QJsonObject manifest{{"schema", 1}, {"kind", recorded ? "unvalidated-recording-bundle" : "unvalidated-preparation-bundle"},
+    const QJsonObject manifest{{"schema", 1}, {"kind", "unvalidated-measurement-report-bundle"},
                                {"reportId", reportId}, {"snapshotSha256", QString::fromLatin1(snapshotDigest)},
                                {"pdfPages", pages}, {"files", files}, {"signed", false}};
     if (!writeJson("manifest.json", QJsonDocument(manifest).toJson(QJsonDocument::Indented)))
         return {};
-    const auto folderName = (recorded ? "ofm-recording-" : "ofm-preparation-") + reportId;
+    const auto folderName = "ofm-report-" + reportId;
     const auto published = QDir(target.canonicalFilePath()).filePath(folderName);
     if (!QDir().rename(staging.path(), published)) {
         fail(tr("Cannot publish the complete report directory. No report was exported."));
@@ -440,7 +440,7 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
     staging.setAutoRemove(false);
     if (!transact([&]() {
         return appendEvent(snapshot.value("session").toObject().value("jobId").toString(),
-                           recorded ? "recording-report-exported" : "preparation-report-exported",
+                           "measurement-report-exported",
                            {{"sessionId", sessionId}, {"reportId", reportId}, {"language", language},
                             {"snapshotSha256", QString::fromLatin1(snapshotDigest)}, {"manifest", manifest}});
     })) {

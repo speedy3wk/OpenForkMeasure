@@ -116,6 +116,7 @@ QString WorkerServer::checkPlaybackLockPath(const QString &directory)
 QString WorkerServer::lastError() const { return m_lastError; }
 
 void WorkerServer::setInputOpener(const WorkerInputOpener &opener) { m_inputOpener = opener; }
+void WorkerServer::setInputGainReader(const WorkerInputGainReader &reader) { m_inputGainReader = reader; }
 
 void WorkerServer::releaseCheckLockIfIdle()
 {
@@ -384,7 +385,7 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
         auto session = std::make_unique<RecordingSession>(QDir(m_directory).filePath("recordings"));
         if (guidedCheck)
             ++m_startingChecks;
-        const auto started = session->start(spec, m_inputOpener);
+        const auto started = session->start(spec, m_inputOpener, m_inputGainReader);
         if (guidedCheck)
             --m_startingChecks;
         if (!started) {
@@ -474,7 +475,8 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
     }
 }
 
-int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOpener)
+int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOpener,
+                         const WorkerInputGainReader &inputGainReader)
 {
 #ifdef Q_OS_WIN
     const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -505,6 +507,7 @@ int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOp
         WorkerServer server(QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
                                 .filePath("soundlevel/worker"));
         server.setInputOpener(inputOpener);
+        server.setInputGainReader(inputGainReader);
         const auto result = server.start();
         if (result == WorkerServer::StartResult::AlreadyRunning) {
             exitCode = 2;

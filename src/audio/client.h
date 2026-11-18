@@ -60,6 +60,7 @@ public:
     bool workerInputSupported(const DeviceInfo::Id &id) const;
     QString inputDeviceKey(const DeviceInfo::Id &id) const;
     DeviceInfo::Id inputDeviceId(const QString &key) const;
+    QJsonObject inputGain(const DeviceInfo::Id &id, int channel) const;
 
 private:
     explicit Client();
@@ -78,6 +79,7 @@ private:
 
 signals:
     void deviceListChanged();
+    void inputGainChanged();
 };
 
 } // namespace audio

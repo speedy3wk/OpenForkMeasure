@@ -17,6 +17,7 @@
  */
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QTimer>
 #include <QQmlApplicationEngine>
 #include <QtQuick/QQuickView>
 #include <QQuickStyle>
@@ -83,6 +84,10 @@ int main(int argc, char *argv[])
                     return static_cast<audio::Stream *>(nullptr);
                 }
                 return client->openInput(localDevice, endpoint, format);
+            },
+            [](const QString &device, int channel) {
+                const auto client = audio::Client::getInstance();
+                return client->inputGain(client->inputDeviceId(device), channel);
             });
 
     QElapsedTimer startupTimer;
@@ -192,7 +197,7 @@ int main(int argc, char *argv[])
         });
     measurementWorkspace.setAcousticGainAdjuster(
         [sourceList](const QString &sourceId, const QJsonObject &expected, double gain,
-                     QJsonObject &updated, QString &error) {
+                     const std::optional<QJsonObject> &restoreCalibration, QJsonObject &updated, QString &error) {
             const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(sourceId)));
             if (!source || source->toJSON() != expected) {
                 error = QObject::tr("The existing Measurement changed; repeat the acoustic check with its current settings.");
@@ -203,6 +208,10 @@ int main(int argc, char *argv[])
                 error = source->configurationError();
                 return false;
             }
+            if (restoreCalibration)
+                source->setLastCalibration(*restoreCalibration);
+            else
+                source->recordCalibration();
             updated = source->toJSON();
             return true;
         });
@@ -278,9 +287,17 @@ int main(int argc, char *argv[])
             error = QObject::tr("The current point's committed sample position or rate is unavailable.");
             return false;
         });
-    const auto configureSource = [&measurementWorker, generator](const Shared::Source &item) {
+    // Coalesces calibration chain changes; queued, because gain changes may happen inside a workspace transaction.
+    QTimer calibrationRefresh;
+    calibrationRefresh.setSingleShot(true);
+    calibrationRefresh.setInterval(0);
+    QObject::connect(&calibrationRefresh, &QTimer::timeout,
+                     &measurementWorkspace, &soundlevel::Workspace::refreshCalibrationStates);
+    const auto configureSource = [&measurementWorker, &calibrationRefresh, generator](const Shared::Source &item) {
         if (const auto source = std::dynamic_pointer_cast<Measurement>(item)) {
             const auto id = source->uuid().toString(QUuid::WithoutBraces);
+            QObject::connect(source.get(), &Measurement::calibrationStateChanged, &calibrationRefresh,
+                             qOverload<>(&QTimer::start));
             source->setConfigurationGuard([&measurementWorker, generator, id]() {
                 if (QUuid(generator->autoShot()->lockedSource()) == QUuid(id))
                     return QObject::tr("Stop generator automation before changing this source's calibration.");
@@ -347,6 +364,21 @@ int main(int argc, char *argv[])
             error = QObject::tr("This source has an active or unconfirmed capture. Stop it before fitting a calibrator or moving the microphone.");
             return false;
         }
+        return true;
+    });
+    measurementWorkspace.setCalibrationStateReader([sourceList](const QString &id) {
+        const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
+        return source ? QJsonObject{{"chain", source->calibrationChain()},
+                                    {"lastCalibration", source->lastCalibration()}} : QJsonObject();
+    });
+    measurementWorkspace.setCalibrationRecorder([sourceList](const QString &id, const QString &captureId,
+                                                              QString &error) {
+        const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
+        if (!source) {
+            error = QObject::tr("The Measurement source is unavailable.");
+            return false;
+        }
+        source->recordCalibration(captureId);
         return true;
     });
     measurementWorkspace.setSourceSnapshotReader(

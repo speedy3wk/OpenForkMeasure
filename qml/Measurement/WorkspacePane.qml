@@ -71,6 +71,8 @@ Design.Pane {
         Object.keys(verificationErrors).some(function(id: string): bool { return verificationErrors[id] === MeasurementWorkspace.lastError; }) ? "" : MeasurementWorkspace.lastError)
     readonly property var selectedJob: MeasurementWorkspace.jobs.find(function(job: var): bool { return job.id === selectedJobId; }) || null
     readonly property var selectedSession: MeasurementWorkspace.sessions.find(function(session) { return session.id === selectedSessionId; }) || null
+    // Live without a measurement observes the selected source and records nothing.
+    readonly property bool liveObservation: page === "live" && !selectedSession && !currentRemoteSessionId
     readonly property var contextJobs: remoteContext ? workspaceProxy.jobs : MeasurementWorkspace.jobs
     readonly property string contextJobId: remoteContext ? selectedRemoteJobId : selectedJobId
     readonly property var contextJob: contextJobs.find(function(job) { return job.id === contextJobId; }) || null
@@ -118,8 +120,8 @@ Design.Pane {
     Loader {
         id: remoteReportLoader
         active: false
-        sourceComponent: PreparationReport {
-            objectName: "remotePreparationReportDialog"
+        sourceComponent: MeasurementReport {
+            objectName: "remoteMeasurementReportDialog"
             // A card can target a host other than this pane's context, so the
             // report gets its own proxy bound to that host.
             backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker }
@@ -166,6 +168,10 @@ Design.Pane {
             selectedSessionId = "";
         }
         page = "overview";
+    }
+    function observeLive(): void {
+        selectSession("");
+        page = "live";
     }
     function sessionPage(session) {
         return session && session.state === "preparing" ? "preparation" :
@@ -441,6 +447,14 @@ Design.Pane {
                     selected: workspace.page === "setup"
                     onClicked: workspace.page = "setup"
                 }
+                Design.SidebarRow {
+                    objectName: "measurementLiveObservation"
+                    Layout.fillWidth: true
+                    visible: !workspace.remoteSessionId
+                    title: qsTr("Live Observation")
+                    selected: workspace.liveObservation
+                    onClicked: workspace.observeLive()
+                }
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.topMargin: 14
@@ -673,6 +687,7 @@ Design.Pane {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: workspace.page === "overview" ? qsTr("Overview") : workspace.page === "setup" ? qsTr("Setup") :
+                          workspace.liveObservation ? qsTr("Live Observation") :
                           workspace.remoteSelectedSession ?
                               workspace.remoteSelectedSession.displayName || workspace.remoteSelectedSession.name :
                           workspace.selectedSession ? workspace.selectedSession.displayName || workspace.selectedSession.name :
@@ -736,7 +751,8 @@ Design.Pane {
                 Layout.leftMargin: 20
                 Layout.rightMargin: 20
                 Layout.bottomMargin: 8
-                visible: workspace.page !== "overview" && workspace.page !== "setup" && !workspace.focusMode
+                visible: workspace.page !== "overview" && workspace.page !== "setup" && !workspace.liveObservation &&
+                         !workspace.focusMode
                 objectNamePrefix: "measurementPage_"
                 model: [{value: "preparation", text: qsTr("Preparation")}, {value: "live", text: qsTr("Live")},
                         {value: "events", text: qsTr("Events")}, {value: "history", text: qsTr("History")}]
@@ -851,6 +867,11 @@ Design.Pane {
                                 enabled: visible && !!workspace.remoteBackend && workspace.remoteBackend.connectionState === "connected" &&
                                          workspace.remoteSnapshot.controlEnabled === true
                                 onClicked: workspace.beginRemotePreparation()
+                            }
+                            Design.Button {
+                                objectName: "liveObservationCompact"
+                                text: qsTr("Live Observation")
+                                onClicked: workspace.observeLive()
                             }
                         }
                         Repeater {
@@ -1059,7 +1080,7 @@ Design.Pane {
                                                                   remoteCard.session.state === "recorded")
                                                         onClicked: {
                                                             remoteReportLoader.active = true;
-                                                            const report = remoteReportLoader.item as PreparationReport;
+                                                            const report = remoteReportLoader.item as MeasurementReport;
                                                             report.backend.remoteHost = remoteCard.host;
                                                             report.openFor(remoteCard.session.id,
                                                                 remoteCard.session.state === "recorded", []);
@@ -1144,10 +1165,7 @@ Design.Pane {
                                 objectName: "observeWithoutRecording"
                                 Layout.alignment: Qt.AlignHCenter
                                 text: qsTr("Observe live without recording")
-                                onClicked: {
-                                    workspace.selectSession("");
-                                    workspace.page = "live";
-                                }
+                                onClicked: workspace.observeLive()
                             }
                         }
                         Item { implicitHeight: 20 }
@@ -1228,7 +1246,7 @@ Design.Pane {
             }
         }
     }
-    PreparationReport { id: eventReport; objectName: "eventAudioReportDialog"; backend: workspaceProxy }
+    MeasurementReport { id: eventReport; objectName: "eventAudioReportDialog"; backend: workspaceProxy }
     // Local recordings remain observed even while this window displays a remote host.
     WorkspaceProxy {
         id: localProxy

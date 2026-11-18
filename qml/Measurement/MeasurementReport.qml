@@ -9,7 +9,7 @@ import OpenForkMeasure
 
 Design.Sheet {
     id: dialog
-    objectName: "preparationReportDialog"
+    objectName: "measurementReportDialog"
     property string sessionId: ""
     property url destination: ""
     property var exportResult: null
@@ -27,8 +27,8 @@ Design.Sheet {
     }
     readonly property bool exporting: !!pendingRequestId || !!audioExportRequestId
     preferredWidth: 560
-    scrollObjectName: "preparationReportScroll"
-    title: recorded ? qsTr("Export Recording Report") : qsTr("Export Preparation Report")
+    scrollObjectName: "measurementReportScroll"
+    title: qsTr("Export Measurement Report")
     subtitle: qsTr("PDF with matching JSON data and a SHA-256 manifest")
 
     // Reading a property of a QVariantMap return value inline crashes qmlcachegen 6.12.
@@ -103,14 +103,14 @@ Design.Sheet {
         text: dialog.recorded && includeAudio.checked ?
             qsTr("Contains the recorded levels, check history and the selected event clips. Each clip is verified before it is copied.") : dialog.recorded ?
             qsTr("Contains the recorded levels, check history and archive references. Audio is not included.") :
-            qsTr("Contains this preparation and its check history. Missing information is listed in the report.")
+            qsTr("Contains the preparation and its check history; no levels have been recorded. Missing information is listed in the report.")
     }
     Design.Card {
         Design.SettingRow {
             label: qsTr("Language")
             Design.ComboBox {
                 id: language
-                objectName: "preparationReportLanguage"
+                objectName: "measurementReportLanguage"
                 Layout.preferredWidth: 150
                 model: ["Deutsch", "English"]
                 Accessible.name: qsTr("Report language")
@@ -160,7 +160,7 @@ Design.Sheet {
         visible: !!dialog.exportResult
         verticalPadding: 10
         Design.Label {
-            objectName: "preparationReportResult"
+            objectName: "measurementReportResult"
             Layout.fillWidth: true
             font.weight: Font.DemiBold
             text: qsTr("Report exported")
@@ -214,7 +214,7 @@ Design.Sheet {
             }
         },
         Design.Button {
-            objectName: "exportPreparationReport"
+            objectName: "exportMeasurementReport"
             visible: !dialog.exportResult
             highlighted: true
             text: qsTr("Export")
@@ -236,7 +236,7 @@ Design.Sheet {
                 const reportLanguage = language.currentIndex === 0 ? "de" : "en";
                 const exported = dialog.recorded ?
                     dialog.backend.exportRecordedReport(dialog.sessionId, dialog.destination, reportLanguage) :
-                    dialog.backend.exportPreparationReport(dialog.sessionId, dialog.destination, reportLanguage);
+                    dialog.backend.exportMeasurementReport(dialog.sessionId, dialog.destination, reportLanguage);
                 dialog.acceptExport(exported);
             }
         }

@@ -545,21 +545,13 @@ QString WorkspaceProxy::call(const QString &operation, const QVariantMap &argume
         stopRecording(str("sessionId"));
         return m_lastRequestId;
     }
-    if (operation == QLatin1String("externalPreCheck")) {
-        recordExternalPreCheck(str("pointId"), map("observation"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("externalPostCheck")) {
-        recordExternalPostCheck(str("pointId"), map("observation"));
-        return m_lastRequestId;
-    }
     if (operation == QLatin1String("inspectCapturedCheck")) {
         inspectCapturedCheck(str("pointId"), str("checkSessionId"), str("directory"), flag("post"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("recordCapturedCheck")) {
         recordCapturedCheck(str("pointId"), str("checkSessionId"), str("directory"),
-                            str("expectedDigest"), map("documentation"), flag("post"), flag("guided"));
+                            str("expectedDigest"), flag("post"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("captureCheck")) {

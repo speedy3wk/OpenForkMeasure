@@ -286,6 +286,7 @@ bool Workspace::reload()
     if (profilesQuery.lastError().isValid())
         return fail(tr("Cannot finish reading saved profiles: %1").arg(profilesQuery.lastError().text()));
     m_jobs = loaded;
+    describeCalibrationStates(sessions);
     m_sessions = sessions;
     m_savedProfiles = savedProfiles;
     if (!m_ready) {

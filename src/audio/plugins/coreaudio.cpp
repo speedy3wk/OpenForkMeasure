@@ -19,6 +19,7 @@
 #include "coreaudiotiming.h"
 #include "../../inputdevice.h"
 #include <cstdlib>
+#include <cmath>
 #include <AudioToolbox/AudioToolbox.h>
 #include <Block.h>
 #include <dispatch/dispatch.h>
@@ -131,10 +132,17 @@ QString deviceUid(AudioObjectID device)
     return returnval;\
 };
 
-static OSStatus audioObjectListener(AudioObjectID, UInt32, const AudioObjectPropertyAddress *, void *inClientData)
+static OSStatus audioObjectListener(AudioObjectID, UInt32 count, const AudioObjectPropertyAddress *addresses,
+                                    void *inClientData)
 {
     auto plugin = reinterpret_cast<CoreaudioPlugin *>(inClientData);
-    emit plugin->deviceListChanged();
+    bool deviceChange = false, gainChange = false;
+    for (UInt32 index = 0; index < count; ++index)
+        (addresses[index].mSelector == kAudioDevicePropertyVolumeDecibels ? gainChange : deviceChange) = true;
+    if (gainChange)
+        emit plugin->inputGainChanged();
+    if (deviceChange)
+        emit plugin->deviceListChanged();
     return noErr;
 };
 
@@ -257,6 +265,29 @@ Format CoreaudioPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Dir
         getDeviceDefaultSampleRate(id.toInt()),
         getDeviceChannelCount(id.toInt(), mode)
     };
+}
+
+QJsonObject CoreaudioPlugin::inputGain(const DeviceInfo::Id &id, int channel) const
+{
+    bool ok = false;
+    const auto device = static_cast<AudioObjectID>(id.toUInt(&ok));
+    if (!ok || !device || channel < 0)
+        return {};
+    QJsonObject gain;
+    const auto read = [&](AudioObjectPropertyElement element, const char *key) {
+        const AudioObjectPropertyAddress address{
+            kAudioDevicePropertyVolumeDecibels, kAudioObjectPropertyScopeInput, element};
+        if (!AudioObjectHasProperty(device, &address))
+            return;
+        watchDeviceProperty(device, address);
+        Float32 value = 0;
+        UInt32 size = sizeof(value);
+        if (AudioObjectGetPropertyData(device, &address, 0, nullptr, &size, &value) == noErr && std::isfinite(value))
+            gain.insert(QLatin1String(key), double(value));
+    };
+    read(static_cast<AudioObjectPropertyElement>(channel + 1), "channel");
+    read(kAudioObjectPropertyElementMain, "device");
+    return gain;
 }
 
 unsigned int CoreaudioPlugin::getDeviceDefaultSampleRate(const int &deviceID) const

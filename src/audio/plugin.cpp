@@ -24,4 +24,6 @@ Plugin::~Plugin() = default;
 
 QString Plugin::deviceKey(const DeviceInfo::Id &id) const { return id; }
 
+QJsonObject Plugin::inputGain(const DeviceInfo::Id &, int) const { return {}; }
+
 } // namespace audio

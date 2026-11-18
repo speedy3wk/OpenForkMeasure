@@ -22,6 +22,7 @@
 #include <QString>
 #include <QObject>
 #include <QIODevice>
+#include <QJsonObject>
 #include "deviceinfo.h"
 #include "stream.h"
 
@@ -44,9 +45,12 @@ public:
 
     virtual Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const = 0;
     virtual Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) = 0;
+    // Readable system input volumes affecting the channel in dB, keyed "channel" and/or "device"; empty if none.
+    virtual QJsonObject inputGain(const DeviceInfo::Id &id, int channel) const;
 
 signals:
     void deviceListChanged();
+    void inputGainChanged();
 
 protected:
     QString m_error = {};

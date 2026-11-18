@@ -497,6 +497,8 @@ QVariantMap Workspace::prepareAcousticCheck(const QString &sessionPointId, const
         fail(tr("Select a pre/post check and 3-300 whole seconds."));
         return {};
     }
+    if (phase == "pre" && !syncPreparedSources())
+        return {};
     QJsonObject request;
     if (!transact([&]() {
         QSqlQuery query(m_database);
@@ -702,8 +704,11 @@ bool Workspace::importRecordedSession(const QString &sessionId, const QString &d
             QJsonObject eventStatus;
             for (const auto &statusValue : manifest.value("points").toArray()) {
                 const auto pointStatus = statusValue.toObject();
-                if (pointStatus.value("id") == pointId)
-                    eventStatus = pointStatus.value("eventAudio").toObject();
+                if (pointStatus.value("id") != pointId)
+                    continue;
+                eventStatus = pointStatus.value("eventAudio").toObject();
+                if (pointStatus.value("inputGain").isObject())
+                    recordedPoint["inputGain"] = pointStatus.value("inputGain");
             }
             const EventAudioIdentity eventIdentity{
                 QUuid(sessionId), QUuid(pointId), source->sourceId, source->channel,
@@ -776,6 +781,9 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariant
         fail(tr("Event audio requires a budget of at least 48 bytes."));
         return {};
     }
+    // The recording binds the current source; a matching calibration is documented with it.
+    if (!syncPreparedSources(sessionId, true) || !adoptSourceCalibrations(sessionId))
+        return {};
     QJsonObject request;
     if (!transact([&]() {
         QVariantList sessions;

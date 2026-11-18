@@ -28,6 +28,9 @@
 #include <optional>
 #include <vector>
 #include <QThread>
+#include <QRegularExpression>
+#include <QSocketNotifier>
+#include <poll.h>
 
 namespace audio {
 
@@ -228,6 +231,85 @@ AlsaPlugin::AlsaPlugin() : m_list()
 AlsaPlugin::~AlsaPlugin()
 {
     emit stopStreams(QPrivateSignal{});
+    for (auto &entry : m_cardWatches) {
+        delete entry.second.notifier;
+        snd_ctl_close(entry.second.ctl);
+    }
+}
+
+QJsonObject AlsaPlugin::inputGain(const DeviceInfo::Id &id, int channel) const
+{
+    // Only hw/plughw PCMs map to a card mixer; sound-server PCMs apply their volume elsewhere.
+    static const QRegularExpression cardPcm(QStringLiteral("^(?:plug)?hw:(\\d+),\\d+$"));
+    const auto match = cardPcm.match(id);
+    if (!match.hasMatch() || channel < 0)
+        return {};
+    const int card = match.captured(1).toInt();
+    watchCard(card);
+
+    snd_mixer_t *mixer = nullptr;
+    if (snd_mixer_open(&mixer, 0) < 0)
+        return {};
+    const auto cardName = QStringLiteral("hw:%1").arg(card).toLocal8Bit();
+    QJsonObject gain;
+    if (snd_mixer_attach(mixer, cardName.constData()) >= 0 && snd_mixer_selem_register(mixer, nullptr, nullptr) >= 0 &&
+        snd_mixer_load(mixer) >= 0) {
+        // The simple mixer does not tell which control feeds which PCM; a single capture
+        // volume on the card is unambiguous, several are not attributed to the channel.
+        snd_mixer_elem_t *capture = nullptr;
+        int controls = 0;
+        for (auto *element = snd_mixer_first_elem(mixer); element; element = snd_mixer_elem_next(element)) {
+            if (snd_mixer_selem_is_active(element) && snd_mixer_selem_has_capture_volume(element)) {
+                capture = element;
+                ++controls;
+            }
+        }
+        long centibels = 0;
+        if (controls == 1) {
+            if (snd_mixer_selem_is_capture_mono(capture)) {
+                if (snd_mixer_selem_get_capture_dB(capture, SND_MIXER_SCHN_MONO, &centibels) >= 0)
+                    gain.insert(QStringLiteral("device"), centibels / 100.0);
+            } else {
+                const auto selemChannel = static_cast<snd_mixer_selem_channel_id_t>(channel);
+                if (snd_mixer_selem_has_capture_channel(capture, selemChannel) &&
+                    snd_mixer_selem_get_capture_dB(capture, selemChannel, &centibels) >= 0)
+                    gain.insert(QStringLiteral("channel"), centibels / 100.0);
+            }
+        }
+    }
+    snd_mixer_close(mixer);
+    return gain;
+}
+
+void AlsaPlugin::watchCard(int card) const
+{
+    // Notifiers belong to the plugin thread; other threads only read.
+    if (QThread::currentThread() != thread() || m_cardWatches.count(card))
+        return;
+    snd_ctl_t *ctl = nullptr;
+    const auto name = QStringLiteral("hw:%1").arg(card).toLocal8Bit();
+    if (snd_ctl_open(&ctl, name.constData(), SND_CTL_NONBLOCK) < 0)
+        return;
+    pollfd descriptor{};
+    if (snd_ctl_subscribe_events(ctl, 1) < 0 || snd_ctl_poll_descriptors(ctl, &descriptor, 1) != 1) {
+        snd_ctl_close(ctl);
+        return;
+    }
+    auto *notifier = new QSocketNotifier(descriptor.fd, QSocketNotifier::Read);
+    auto *self = const_cast<AlsaPlugin *>(this);
+    QObject::connect(notifier, &QSocketNotifier::activated, self, [self, ctl]() {
+        snd_ctl_event_t *event;
+        snd_ctl_event_alloca(&event);
+        bool valueChanged = false;
+        while (snd_ctl_read(ctl, event) > 0) {
+            if (snd_ctl_event_get_type(event) == SND_CTL_EVENT_ELEM &&
+                (snd_ctl_event_elem_get_mask(event) & SND_CTL_EVENT_MASK_VALUE))
+                valueChanged = true;
+        }
+        if (valueChanged)
+            emit self->inputGainChanged();
+    });
+    m_cardWatches[card] = {ctl, notifier};
 }
 
 QString AlsaPlugin::name() const

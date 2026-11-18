@@ -46,8 +46,8 @@ full CTest suite.
 - **Bit-exact optimization.** Performance changes keep results bit-identical
   (same operation order, no fast-math/FMA/approximations) and are verified
   bitwise against the previous implementation.
-- **Frozen evidence.** Never rewrite preparation, recording or profile
-  snapshots after the fact.
+- **Frozen evidence.** Never rewrite recording or profile snapshots after the
+  fact. Unrecorded preparations follow their sources; journal each update.
 - **Deletion stays local.** Never expose deletion of measurements or archives
   to remote clients.
 - **No backward compatibility** for unreleased development formats; no

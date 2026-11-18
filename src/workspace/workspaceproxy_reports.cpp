@@ -77,7 +77,7 @@ QString WorkspaceProxy::exportReport(const QString &sessionId, const QUrl &direc
     if (!m_remoteHost) {
         const auto result = !m_workspace ? QVariantMap() :
             recorded ? m_workspace->exportRecordedReport(sessionId, directory, language)
-                     : m_workspace->exportPreparationReport(sessionId, directory, language);
+                     : m_workspace->exportMeasurementReport(sessionId, directory, language);
         const auto error = result.value("reportId").toString().isEmpty()
             ? (!m_workspace ? tr("The measurement workspace is unavailable.") :
                m_workspace->lastError().isEmpty() ? tr("The report could not be exported.")
@@ -100,13 +100,13 @@ QString WorkspaceProxy::exportReport(const QString &sessionId, const QUrl &direc
     return requestId;
 }
 
-QVariantMap WorkspaceProxy::exportPreparationReport(const QString &sessionId, const QUrl &directory,
+QVariantMap WorkspaceProxy::exportMeasurementReport(const QString &sessionId, const QUrl &directory,
                                                     const QString &language)
 {
-    return runPayload(QStringLiteral("exportPreparationReport"),
+    return runPayload(QStringLiteral("exportMeasurementReport"),
                       {{"sessionId", sessionId}, {"directory", directory}, {"language", language}},
                       [this, sessionId, directory, language]() {
-                          return m_workspace->exportPreparationReport(sessionId, directory, language);
+                          return m_workspace->exportMeasurementReport(sessionId, directory, language);
                       }, true);
 }
 

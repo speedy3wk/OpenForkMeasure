@@ -14,7 +14,10 @@ class RecordingSession : public QObject
 public:
     explicit RecordingSession(const QString &root, QObject *parent = nullptr);
     ~RecordingSession() override;
-    bool start(const QJsonObject &request, const WorkerInputOpener &opener);
+    bool start(const QJsonObject &request, const WorkerInputOpener &opener,
+               const WorkerInputGainReader &inputGainReader = {});
+    // Input volume changes kept per point; later changes are only counted.
+    static constexpr int MaximumInputGainChanges = 100;
     bool stop();
     bool active() const;
     bool guidedCheck() const;
@@ -28,6 +31,7 @@ private:
     bool persist(const QString &state, const QString &error = {});
     bool fail(const QString &error);
     void drain();
+    void sampleInputGain();
     void detach();
     void releaseArchives();
     QJsonObject pointStatus() const;
@@ -41,6 +45,8 @@ private:
     bool m_active = false;
     int m_flushTicks = 0;
     QElapsedTimer m_healthCheck;
+    QElapsedTimer m_inputGainCheck;
+    WorkerInputGainReader m_inputGainReader;
 };
 
 } // namespace soundlevel

@@ -287,8 +287,9 @@ the `soundlevel` namespace.
   a bitwise comparison before merging (see `tst_fouriertransform`). Hot
   per-sample paths such as `Measurement::Meters::add` cache stable pointers
   instead of looking up containers per sample.
-- **Evidence is frozen.** Preparations and recordings snapshot their profile,
-  points and settings; later edits never rewrite them.
+- **Evidence is frozen.** Recordings snapshot their profile, points and
+  settings; later edits never rewrite them. Until recording is requested, a
+  preparation follows its source settings and each update is journaled.
 - **Deletion is host-local.** Deleting measurements or archives is never
   exposed to remote clients, including authenticated controllers.
 - **No pre-release compatibility.** Until the first release there are no

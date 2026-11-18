@@ -5,24 +5,6 @@
 
 namespace soundlevel {
 
-bool WorkspaceProxy::recordExternalPreCheck(const QString &sessionPointId, const QVariantMap &observation)
-{
-    return runCommand(QStringLiteral("externalPreCheck"),
-                      {{"pointId", sessionPointId}, {"observation", observation}},
-                      [this, sessionPointId, observation]() {
-                          return m_workspace->recordExternalPreCheck(sessionPointId, observation);
-                      });
-}
-
-bool WorkspaceProxy::recordExternalPostCheck(const QString &sessionPointId, const QVariantMap &observation)
-{
-    return runCommand(QStringLiteral("externalPostCheck"),
-                      {{"pointId", sessionPointId}, {"observation", observation}},
-                      [this, sessionPointId, observation]() {
-                          return m_workspace->recordExternalPostCheck(sessionPointId, observation);
-                      });
-}
-
 QVariantMap WorkspaceProxy::inspectCapturedCheck(const QString &sessionPointId, const QString &checkSessionId,
                                                  const QString &directory, bool post)
 {
@@ -30,27 +12,18 @@ QVariantMap WorkspaceProxy::inspectCapturedCheck(const QString &sessionPointId, 
                       {{"pointId", sessionPointId}, {"checkSessionId", checkSessionId},
                        {"directory", directory}, {"post", post}},
                       [this, sessionPointId, directory, post]() {
-                          return post ? m_workspace->inspectCapturedPostCheck(sessionPointId, directory)
-                                      : m_workspace->inspectCapturedPreCheck(sessionPointId, directory);
+                          return m_workspace->inspectGuidedCheck(sessionPointId, directory, post);
                       });
 }
 
 bool WorkspaceProxy::recordCapturedCheck(const QString &sessionPointId, const QString &checkSessionId,
-                                         const QString &directory, const QString &expectedDigest,
-                                         const QVariantMap &documentation, bool post, bool guided)
+                                         const QString &directory, const QString &expectedDigest, bool post)
 {
     return runCommand(QStringLiteral("recordCapturedCheck"),
                       {{"pointId", sessionPointId}, {"checkSessionId", checkSessionId},
-                       {"directory", directory}, {"expectedDigest", expectedDigest},
-                       {"documentation", documentation}, {"post", post}, {"guided", guided}},
-                      [this, sessionPointId, directory, expectedDigest, documentation, post, guided]() {
-                          if (guided)
-                              return m_workspace->recordGuidedCheck(sessionPointId, directory,
-                                                                    expectedDigest, post);
-                          return post ? m_workspace->recordCapturedPostCheck(sessionPointId, directory,
-                                                                             expectedDigest, documentation)
-                                      : m_workspace->recordCapturedPreCheck(sessionPointId, directory,
-                                                                            expectedDigest, documentation);
+                       {"directory", directory}, {"expectedDigest", expectedDigest}, {"post", post}},
+                      [this, sessionPointId, directory, expectedDigest, post]() {
+                          return m_workspace->recordGuidedCheck(sessionPointId, directory, expectedDigest, post);
                       });
 }
 
@@ -135,6 +108,16 @@ bool WorkspaceProxy::applySourceAcousticGain(const QString &sourceId, const QStr
                        {"expectedDigest", expectedDigest}, {"confirmed", confirmed}},
                       [this, sourceId, captureId, expectedDigest, confirmed]() {
                           return m_workspace->applySourceAcousticGain(sourceId, captureId, expectedDigest, confirmed);
+                      }, true);
+}
+
+bool WorkspaceProxy::confirmSourceCalibration(const QString &sourceId, const QString &captureId,
+                                              const QString &expectedDigest)
+{
+    return runCommand(QStringLiteral("confirmSourceCalibration"),
+                      {{"sourceId", sourceId}, {"captureId", captureId}, {"expectedDigest", expectedDigest}},
+                      [this, sourceId, captureId, expectedDigest]() {
+                          return m_workspace->confirmSourceCalibration(sourceId, captureId, expectedDigest);
                       }, true);
 }
 

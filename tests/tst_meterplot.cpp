@@ -1041,6 +1041,9 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(quick114, "clicked"));
         QVERIFY(std::abs(140 + source->gain() + rawDb - 114) < 0.001);
         QTRY_VERIFY(std::abs(gain->property("value").toDouble() - source->gain()) < 0.001);
+        auto *changedSinceCalibration = panel->findChild<QObject *>("sourceChangedSinceCalibration");
+        QVERIFY(changedSinceCalibration);
+        QTRY_VERIFY(!changedSinceCalibration->property("visible").toBool());
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
             gain->mapToScene(QPointF(gain->width() / 2, gain->height() / 2)).toPoint());
         QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
@@ -1062,6 +1065,9 @@ private slots:
         QCOMPARE(errorLabel->property("text").toString(), gain->property("inputError").toString());
         source->setGain(6.0412f);
         QTRY_VERIFY(std::abs(gain->property("value").toDouble() - 6.0412) < 0.001);
+        // A typed gain after the calibrator alignment is listed as a change.
+        QTRY_VERIFY(changedSinceCalibration->property("visible").toBool());
+        QVERIFY(changedSinceCalibration->property("text").toString().endsWith(QString::fromUtf8(" → 6.04 dB")));
         QVERIFY(gain->property("inputError").toString().isEmpty());
 
         source->setConfigurationGuard([] { return QString("Calibration is locked"); });
@@ -1099,7 +1105,6 @@ private slots:
         QVERIFY(assistant->property("sourceOnly").toBool());
         QCOMPARE(assistant->property("inputSourceId").toString(), source->uuid().toString(QUuid::WithoutBraces));
         QVERIFY(!assistant->property("point").value<QObject *>());
-        QVERIFY(!assistant->findChild<QObject *>("importAcousticArchive")->property("visible").toBool());
         if (!screenshots.isEmpty()) {
             QTest::qWait(250);
             QVERIFY(window.grabWindow().save(QDir(screenshots).filePath("analysis-source-calibration.png")));
@@ -1127,7 +1132,11 @@ private slots:
         auto source = autoShotSource(list, stream);
         source->setLevelResponse(static_cast<Meter::Response>(response));
         source->setInputFilter(Meta::Measurement::InputFilter::Notch);
+        source->recordCalibration();
+        QVERIFY(source->changesSinceCalibration().isEmpty());
+        // A typed gain is no calibration; it is reported as a change since the last one.
         source->setGain(6);
+        QCOMPARE(source->changesSinceCalibration(), QString::fromUtf8("Gain 0.00 → 6.00 dB"));
         source->setOffset(-3);
         for (const auto reference : {94.f, 114.f}) {
             feedAutoShot(*source, 128, 0.1f, 1.f, true);
@@ -1138,6 +1147,9 @@ private slots:
             QVERIFY(std::abs(140 + source->gain() + rawDb - reference) < 0.001);
             QCOMPARE(source->offset(), -3.f);
             QCOMPARE(source->inputFilter(), Meta::Measurement::InputFilter::Notch);
+            // The calibrator alignment is recorded as the current calibration.
+            QCOMPARE(source->lastCalibration().value("chain").toObject(), source->calibrationChain());
+            QVERIFY(source->changesSinceCalibration().isEmpty());
         }
         feedAutoShot(*source, 128, 0.1f, 1.f, true);
         source->setConfigurationGuard([] { return QString("Recording is active"); });

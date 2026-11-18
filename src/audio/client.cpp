@@ -100,6 +100,7 @@ void Client::initPlugins()
         connect(plugin.data(), &Plugin::deviceListChanged, this, [this]() {
             refreshDeviceList();
         });
+        connect(plugin.data(), &Plugin::inputGainChanged, this, &Client::inputGainChanged, Qt::QueuedConnection);
     }
     refreshDeviceList();
 }
@@ -271,6 +272,12 @@ QString Client::inputDeviceKey(const DeviceInfo::Id &id) const
 {
     const auto backend = pluginForDevice(id);
     return backend ? backend->deviceKey(id) : QString{};
+}
+
+QJsonObject Client::inputGain(const DeviceInfo::Id &id, int channel) const
+{
+    const auto backend = pluginForDevice(id);
+    return backend ? backend->inputGain(id, channel) : QJsonObject{};
 }
 
 DeviceInfo::Id Client::inputDeviceId(const QString &key) const

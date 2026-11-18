@@ -1279,29 +1279,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(QMetaObject::invokeMethod(confirmPreparation, "clicked"));
     QTRY_VERIFY_WITH_TIMEOUT(!prepareDialog->property("visible").toBool(), 10000);
     QTRY_VERIFY_WITH_TIMEOUT(mainPane->property("remoteSelectedSession").toMap().value("name").toString() == "Remote UI session", 10000);
-    auto *externalToggle = findVisual(mainQuickWindow->contentItem(), "showExternalChecks");
-    QTRY_VERIFY_WITH_TIMEOUT(externalToggle, 10000);
-    QVERIFY(externalToggle->setProperty("checked", true));
-    auto *externalAction = findVisual(mainQuickWindow->contentItem(), "externalPreCheck");
-    QVERIFY(externalAction && QMetaObject::invokeMethod(externalAction, "clicked"));
-    auto *checkDialog = mainWindow->findChild<QObject *>("checkDialog");
-    QVERIFY(checkDialog);
-    QTRY_VERIFY(checkDialog->property("visible").toBool());
-    QTest::qWait(6000);
-    auto *observedUtc = checkDialog->findChild<QObject *>("observedUtc");
-    QVERIFY(observedUtc && observedUtc->setProperty("text", QDateTime::currentDateTimeUtc().addSecs(-5).toString(Qt::ISODateWithMs)));
-    for (const auto &field : QList<QPair<const char *, const char *>>{
-             {"checkOperator", "Operator"}, {"measuredDb", "94"}, {"durationSeconds", "5"},
-             {"stabilityDb", "0.2"}, {"evidenceReference", "External instrument record"}}) {
-        auto *input = checkDialog->findChild<QObject *>(field.first);
-        QVERIFY(input && input->setProperty("text", field.second));
-    }
-    auto *saveCheck = checkDialog->findChild<QObject *>("saveExternalCheck");
-    QTRY_VERIFY(saveCheck && saveCheck->property("enabled").toBool());
-    QVERIFY(QMetaObject::invokeMethod(saveCheck, "clicked"));
-    QTRY_VERIFY_WITH_TIMEOUT(!checkDialog->property("visible").toBool(), 10000);
-    QTRY_VERIFY_WITH_TIMEOUT(!mainPane->property("remoteSelectedSession").toMap().value("points").toList()
-        .first().toMap().value("checks").toList().isEmpty(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(findVisual(mainQuickWindow->contentItem(), "capturedPreCheck"), 10000);
     auto *guidedAction = findVisual(mainQuickWindow->contentItem(), "capturedPreCheck");
     QVERIFY(guidedAction && QMetaObject::invokeMethod(guidedAction, "clicked"));
     auto *guidedDialog = mainWindow->findChild<QObject *>("capturedCheckDialog");
@@ -1379,11 +1357,11 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     auto *remoteReport = findVisual(firstQuickWindow->contentItem(), "remoteReport");
     QVERIFY(remoteReport);
     QVERIFY(QMetaObject::invokeMethod(remoteReport, "clicked"));
-    QTRY_VERIFY_WITH_TIMEOUT(firstWindow->findChild<QObject *>("remotePreparationReportDialog"), 5000);
-    auto *dialog = firstWindow->findChild<QObject *>("remotePreparationReportDialog");
+    QTRY_VERIFY_WITH_TIMEOUT(firstWindow->findChild<QObject *>("remoteMeasurementReportDialog"), 5000);
+    auto *dialog = firstWindow->findChild<QObject *>("remoteMeasurementReportDialog");
     QVERIFY(dialog->property("visible").toBool());
     QVERIFY(dialog->setProperty("destination", QUrl::fromLocalFile(output)));
-    auto *exportAction = dialog->findChild<QObject *>("exportPreparationReport");
+    auto *exportAction = dialog->findChild<QObject *>("exportMeasurementReport");
     QVERIFY(exportAction);
     QSignalSpy qmlExport(firstHost, &remote::Client::reportExportFinished);
     QVERIFY(QMetaObject::invokeMethod(exportAction, "clicked"));
@@ -2079,10 +2057,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     const auto digest = response.value("result").toObject().value("digest").toString();
     QVERIFY(!digest.isEmpty());
     send(command("recordCapturedCheck", {{"pointId", pointId}, {"checkSessionId", checkId},
-         {"expectedDigest", digest}, {"documentation", QJsonObject{
-             {"operatorName", "Operator"}, {"calibrator", "Calibrator"},
-             {"evidenceReference", "Synthetic check"}, {"confirmedForThisMeasurement", true},
-             {"observedUtc", worker.recordingFor(checkId).value("startedUtc").toString()}}}}));
+         {"expectedDigest", digest}}));
     QTRY_COMPARE_WITH_TIMEOUT(replies, 3, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("completed"));
     replies = 0;

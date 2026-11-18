@@ -58,6 +58,18 @@ observation skips stored traces and preserves explicit deselection on source
 list changes. Remote point editing/removal is disabled in QML and explicitly
 denied by the workspace proxy. Event tests click the actual timeline
 markers inside the shared split layout.
+
+Input-volume tests cover the worker documenting a changed system volume
+without stopping the capture, its import into recording evidence, the report
+listing changes or confirming an unchanged volume, rejection of a source
+calibration captured across a change and the stored volume after applying it.
+App-wide calibration tests keep a guided source calibration valid for later
+preparations while the chain is unchanged, invalidate it after gain, sample
+rate or input volume changes, ignore unstable or deviating captures, and store
+it as pre-check with its original capture time when recording is requested.
+Workspace, report and UI tests document pre-checks through `capturedcheck.h`,
+which writes a short synthetic calibrator capture and confirms it like a guided
+check; checks are never entered manually.
 The common timeline codec is checked through a JSON text round trip with sample
 positions above JavaScript's exact integer range, bit-identical linear energy,
 silent C energy, exact invalid counts, gaps, unavailable weightings,

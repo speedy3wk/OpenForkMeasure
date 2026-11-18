@@ -486,7 +486,7 @@ QByteArray Server::reportRequest(const QJsonObject &message)
         const auto target = QUrl::fromLocalFile(QFileInfo(root).absoluteFilePath());
         const auto exported = message.value("recorded").toBool()
             ? m_workspace->exportRecordedReport(sessionId, target, language)
-            : m_workspace->exportPreparationReport(sessionId, target, language);
+            : m_workspace->exportMeasurementReport(sessionId, target, language);
         if (exported.isEmpty())
             return error(m_workspace->lastError());
         const auto reportId = QUuid(exported.value("reportId").toString());
@@ -968,11 +968,6 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                         result.insert("sessionId", id);
                 }
             }
-        } else if (operation == "externalPreCheck" || operation == "externalPostCheck") {
-            if (operation == "externalPreCheck")
-                ok = m_workspace->recordExternalPreCheck(str("pointId"), args.value("observation").toObject().toVariantMap());
-            else
-                ok = m_workspace->recordExternalPostCheck(str("pointId"), args.value("observation").toObject().toVariantMap());
         } else if (operation == "captureCheck") {
             releaseStoppedChecks(str("pointId"), str("phase"));
             if (args.value("confirmed") != QJsonValue(true) || m_worker->connectionState() != "ready")
@@ -1026,11 +1021,7 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                     result = m_workspace->inspectGuidedCheck(pointId, directory, post);
                     ok = !result.isEmpty();
                 } else {
-                    const auto documentation = args.value("documentation").toObject().toVariantMap();
-                    ok = args.value("guided") == QJsonValue(true) ?
-                        m_workspace->recordGuidedCheck(pointId, directory, str("expectedDigest"), post) :
-                        post ? m_workspace->recordCapturedPostCheck(pointId, directory, str("expectedDigest"), documentation)
-                              : m_workspace->recordCapturedPreCheck(pointId, directory, str("expectedDigest"), documentation);
+                    ok = m_workspace->recordGuidedCheck(pointId, directory, str("expectedDigest"), post);
                     if (ok) {
                         QString documentedCheck;
                         for (const auto &session : m_workspace->sessions())

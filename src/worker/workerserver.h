@@ -34,6 +34,7 @@ public:
 
     StartResult start();
     void setInputOpener(const WorkerInputOpener &opener);
+    void setInputGainReader(const WorkerInputGainReader &reader);
     QString lastError() const;
     static QString endpointName(const QString &stateDirectory);
     static QString keyPath(const QString &stateDirectory);
@@ -70,6 +71,7 @@ private:
     bool m_started = false;
     bool m_stopping = false;
     WorkerInputOpener m_inputOpener;
+    WorkerInputGainReader m_inputGainReader;
     std::unique_ptr<QLockFile> m_checkPlaybackLock;
     QTimer m_checkLockTimer;
 #ifdef Q_OS_ANDROID
@@ -80,7 +82,8 @@ private:
     QJsonArray m_recoveredRecordings;
 };
 
-int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOpener = {});
+int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOpener = {},
+                         const WorkerInputGainReader &inputGainReader = {});
 
 } // namespace soundlevel
 

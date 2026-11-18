@@ -40,7 +40,6 @@ Item {
         pane.pendingAction = "";
         prepareDialog.close();
         cancelDialog.close();
-        checkDialog.close();
         gainConfirmation.close();
         recordingDialog.close();
     }
@@ -60,8 +59,6 @@ Item {
                 prepareDialog.close();
                 if (sessionId)
                     pane.measurementSelected(sessionId);
-            } else if (pane.pendingAction === "externalPreCheck" || pane.pendingAction === "externalPostCheck") {
-                checkDialog.close();
             } else if (pane.pendingAction === "cancelPreparation") {
                 cancelDialog.close();
             } else if (pane.pendingAction === "applyCapturedGain" && gainConfirmation.point) {
@@ -145,32 +142,36 @@ Item {
         for (let i = checks.length - 1; i >= 0; --i) {
             const check = checks[i];
             const observation = check.observation || {};
-            if (observation.phase !== phase || check.outdated ||
-                checks.some(function(other) { return other.supersedesId === check.id; }))
+            if (observation.phase !== phase || check.outdated)
                 continue;
-            if (observation.kind === "captured-observation") {
-                if (!observation.levelsAvailable)
-                    return qsTr("Captured check · reading unavailable");
-                return qsTr("Captured check · %1 dB · deviation %2 dB%3")
-                    .arg(levelText(observation.evidence.leqDb))
-                    .arg(levelText(observation.evidence.deviationDb))
-                    .arg(observation.inputComplete ? "" : qsTr(" · incomplete"));
-            }
-            return qsTr("External check · %1 dB · deviation %2 dB")
-                .arg(levelText(observation.measuredDb)).arg(levelText(observation.deviationDb));
+            if (!observation.levelsAvailable)
+                return qsTr("Captured check · reading unavailable");
+            return qsTr("Captured check · %1 dB · deviation %2 dB%3")
+                .arg(levelText(observation.evidence.leqDb))
+                .arg(levelText(observation.evidence.deviationDb))
+                .arg(observation.inputComplete ? "" : qsTr(" · incomplete"));
         }
+        if (phase === "pre" && point.preCheckStatus !== "missing")
+            return qsTr("Calibrated · measurement chain unchanged");
         return checks.some(function(check) { return check.outdated && (check.observation || {}).phase === phase; }) ?
             qsTr("Outdated after the gain change · calibrate again") : qsTr("Not documented");
+    }
+    // Locally the calibration belongs to the source and applies wherever the unchanged source is used;
+    // a remote controller documents a check for this measurement point.
+    function calibrate(point: var): void {
+        if (pane.backend.remote)
+            capturedDialog.openFor(point, "pre");
+        else
+            capturedDialog.openForSource(String(point.snapshot.sourceId), String(point.snapshot.name));
     }
     // Latest valid captured pre-check whose deviation is large enough to justify a gain change.
     function gainCorrectionCheck(point) {
         const checks = point.checks || [];
         return checks.slice().reverse().find(function(check) {
             const o = check.observation || {};
-            return !check.outdated && o.kind === "captured-observation" && o.phase === "pre" && o.inputComplete &&
+            return !check.outdated && o.phase === "pre" && o.inputComplete &&
                 o.levelsAvailable && o.stabilityAvailable && o.suggestedGainDb !== undefined &&
-                Math.abs(o.evidence ? o.evidence.deviationDb : 0) >= 0.1 &&
-                !checks.some(function(other) { return other.supersedesId === check.id; });
+                Math.abs(o.evidence ? o.evidence.deviationDb : 0) >= 0.1;
         }) || null;
     }
     function locationSummary(point) {
@@ -325,8 +326,11 @@ Item {
                             }
                             Design.Divider {}
                             Design.SettingRow {
+                                id: preCalibrationRow
+                                readonly property bool calibrated: sessionPoint.modelData.preCheckStatus !== "missing"
                                 label: qsTr("Calibration")
-                                value: pane.latestCheck(sessionPoint.modelData, "pre")
+                                value: !sessionPoint.preparing || preCalibrationRow.calibrated ?
+                                    pane.latestCheck(sessionPoint.modelData, "pre") : ""
                                 Design.Button {
                                     objectName: "applyAcousticGain"
                                     text: qsTr("Apply Gain…")
@@ -338,6 +342,12 @@ Item {
                                         gainConfirmation.open();
                                     }
                                 }
+                                Design.Label {
+                                    objectName: "preCheckMissing"
+                                    visible: sessionPoint.preparing && !preCalibrationRow.calibrated
+                                    text: qsTr("Not calibrated")
+                                    color: Design.Theme.danger
+                                }
                                 Design.Button {
                                     objectName: "capturedPreCheck"
                                     text: sessionPoint.modelData.preCheckStatus === "missing" ?
@@ -346,7 +356,7 @@ Item {
                                     enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
                                     onClicked: {
                                         locationDialog.close();
-                                        capturedDialog.openFor(sessionPoint.modelData, "pre");
+                                        pane.calibrate(sessionPoint.modelData);
                                     }
                                 }
                             }
@@ -400,47 +410,10 @@ Item {
                                 Layout.topMargin: 2
                                 Layout.bottomMargin: 2
                                 Design.Disclosure {
-                                    id: externalChecks
-                                    objectName: "showExternalChecks"
-                                    text: qsTr("External instrument")
-                                    visible: sessionPoint.preparing || sessionPoint.recorded
-                                }
-                                Design.Disclosure {
                                     id: checkHistory
                                     text: qsTr("Equipment & history")
                                 }
                                 Item { Layout.fillWidth: true }
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 18
-                                Layout.bottomMargin: 8
-                                visible: externalChecks.checked
-                                spacing: 8
-                                Design.Label {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Document a check that was made with a separate sound level meter.")
-                                    color: Design.Theme.secondary
-                                    wrapMode: Text.WordWrap
-                                }
-                                Flow {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-                                    Design.Button {
-                                        objectName: "externalPreCheck"
-                                        visible: sessionPoint.preparing
-                                        text: qsTr("Document Pre-check…")
-                                        enabled: measurementWorkspace.ready && sessionPoint.preparing
-                                        onClicked: checkDialog.openFor(sessionPoint.modelData, null)
-                                    }
-                                    Design.Button {
-                                        objectName: "externalPostCheck"
-                                        visible: sessionPoint.recorded
-                                        text: qsTr("Document Post-check…")
-                                        enabled: measurementWorkspace.ready
-                                        onClicked: checkDialog.openFor(sessionPoint.modelData, null, "post")
-                                    }
-                                }
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -463,18 +436,13 @@ Item {
                                         id: checkRecord
                                         required property var modelData
                                         readonly property var observation: modelData.observation
-                                        readonly property bool superseded: sessionPoint.modelData.checks.some(function (check) {
-                                            return check.supersedesId === checkRecord.modelData.id;
-                                        })
                                         Layout.fillWidth: true
                                         spacing: 4
                                         Design.Divider {}
                                         Design.Label {
                                             Layout.fillWidth: true
                                             text: (observation.phase === "post" ? qsTr("Post-check") : qsTr("Pre-check")) + " · " +
-                                                (observation.kind === "captured-observation" ? qsTr("captured") : qsTr("external instrument")) +
-                                                " · " + pane.formatTime(observation.observedUtc) +
-                                                (checkRecord.superseded ? qsTr(" · corrected") : "")
+                                                pane.formatTime(observation.observedUtc)
                                             font.weight: Font.DemiBold
                                             wrapMode: Text.WordWrap
                                         }
@@ -482,8 +450,7 @@ Item {
                                             Layout.fillWidth: true
                                             wrapMode: Text.WrapAnywhere
                                             color: Design.Theme.secondary
-                                            text: observation.kind === "captured-observation" ?
-                                                qsTr("Reference %1 dB · reading %2 dB · deviation %3 dB · stability %4 dB\n%5 s · %6 samples · clipped %7 · invalid %8\nOperator: %9 · protocol: %10\nInput: %11\nDigest: %12")
+                                            text: qsTr("Reference %1 dB · reading %2 dB · deviation %3 dB · stability %4 dB\n%5 s · %6 samples · clipped %7 · invalid %8\nOperator: %9 · protocol: %10\nInput: %11\nDigest: %12")
                                                     .arg(observation.evidence.referenceDb)
                                                     .arg(observation.levelsAvailable ? Number(observation.evidence.leqDb).toFixed(2) : qsTr("unavailable"))
                                                     .arg(observation.levelsAvailable ? Number(observation.evidence.deviationDb).toFixed(2) : qsTr("unavailable"))
@@ -495,30 +462,7 @@ Item {
                                                     .arg(observation.operatorName)
                                                     .arg(observation.evidenceReference)
                                                     .arg(observation.inputComplete ? qsTr("complete (observation, not a pass/fail result)") : qsTr("incomplete"))
-                                                    .arg(observation.capturedDigest) :
-                                                qsTr("Reference %1 dB · reading %2 dB · deviation %3 dB · stability %4 dB\n%5 Hz · %6 s\nOperator: %7 · protocol: %8")
-                                                    .arg(observation.referenceDb)
-                                                    .arg(observation.measuredDb)
-                                                    .arg(Number(observation.deviationDb).toFixed(2))
-                                                    .arg(observation.stabilityDb)
-                                                    .arg(observation.frequencyHz)
-                                                    .arg(observation.durationSeconds)
-                                                    .arg(observation.operatorName)
-                                                    .arg(observation.evidenceReference)
-                                        }
-                                        Design.Label {
-                                            Layout.fillWidth: true
-                                            visible: !!checkRecord.modelData.supersedesId
-                                            text: qsTr("Correction · reason: %1").arg(checkRecord.modelData.reason)
-                                            color: Design.Theme.secondary
-                                            wrapMode: Text.WordWrap
-                                        }
-                                        Design.Button {
-                                            text: qsTr("Correct…")
-                                            visible: observation.kind === "external-observation"
-                                            enabled: measurementWorkspace.ready && !checkRecord.superseded &&
-                                                (observation.phase === "post" ? sessionPoint.recorded : sessionPoint.preparing)
-                                            onClicked: checkDialog.openFor(sessionPoint.modelData, checkRecord.modelData)
+                                                    .arg(observation.capturedDigest)
                                         }
                                     }
                                 }
@@ -531,7 +475,7 @@ Item {
                     Layout.topMargin: 4
                     Design.Button {
                         objectName: "prepareReport"
-                        text: sessionFrame.recorded ? qsTr("Export Report…") : qsTr("Export Preparation…")
+                        text: qsTr("Export Report…")
                         enabled: pane.backend.ready && sessionFrame.modelData.state !== "recording-requested"
                         onClicked: reportDialog.openFor(sessionFrame.modelData.id, sessionFrame.recorded)
                     }
@@ -568,7 +512,10 @@ Item {
             backend: pane.backend
             maximumHeight: Math.max(160, Math.min(680, calibrationSheet.parent.height - 32))
             onOpened: calibrationSheet.open()
-            onClosed: calibrationSheet.close()
+            onClosed: {
+                calibrationSheet.close();
+                recordingDialog.refreshPreparation();
+            }
             onContextWarning: function(warning: string): void { pane.contextWarning(warning); }
         }
     }
@@ -634,7 +581,7 @@ Item {
             }
         ]
     }
-    PreparationReport {
+    MeasurementReport {
         id: reportDialog
         backend: pane.backend
     }
@@ -645,6 +592,7 @@ Item {
             recordingDialog.close();
             pane.liveRequested(sessionId);
         }
+        onCalibrationRequested: function(point: var): void { pane.calibrate(point); }
     }
 
     Design.Sheet {
@@ -755,202 +703,6 @@ Item {
                         cancellationReason.clear();
                         cancelDialog.close();
                     }
-                }
-            }
-        ]
-    }
-
-    component FieldLabel: Design.Label {
-        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-        color: Design.Theme.secondary
-    }
-
-    Design.Sheet {
-        id: checkDialog
-        objectName: "checkDialog"
-        property var point: null
-        property string supersedesId: ""
-        property string phase: "pre"
-        preferredWidth: 560
-        title: supersedesId ? qsTr("Correct external check") :
-            phase === "post" ? qsTr("External post-check") : qsTr("External pre-check")
-        subtitle: (checkDialog.point ? qsTr("Calibrator: %1").arg(checkDialog.point.snapshot.chain.calibrator) + "\n" : "") +
-            (checkDialog.phase === "post" ?
-                qsTr("Only document a check made after this recording ended. It is an observation, not a pass/fail result.") :
-                qsTr("Only document a check made for this measurement. It is an observation, not a pass/fail result."))
-
-        function openFor(point, earlier, selectedPhase) {
-            checkDialog.point = point;
-            phase = earlier ? earlier.observation.phase : selectedPhase || "pre";
-            supersedesId = earlier ? earlier.id : "";
-            const observation = earlier ? earlier.observation : null;
-            checkOperator.text = observation ? observation.operatorName : "";
-            observedUtc.text = observation ? observation.observedUtc : new Date().toISOString();
-            reference.text = observation ? String(observation.referenceDb) : "94";
-            reading.text = observation ? String(observation.measuredDb) : "";
-            frequency.text = observation ? String(observation.frequencyHz) : "1000";
-            frequencyPreset.currentIndex = frequency.text === "250" ? 0 :
-                frequency.text === "1000" ? 1 : 2;
-            duration.text = observation ? String(observation.durationSeconds) : "";
-            stability.text = observation ? String(observation.stabilityDb) : "";
-            evidence.text = observation ? observation.evidenceReference : "";
-            correctionReason.clear();
-            open();
-        }
-
-        GridLayout {
-            Layout.fillWidth: true
-            columns: 2
-            columnSpacing: 12
-            rowSpacing: 8
-            FieldLabel { text: qsTr("Operator") }
-            Design.TextField {
-                id: checkOperator
-                objectName: "checkOperator"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Name or initials")
-                Accessible.name: qsTr("Operator identification")
-                maximumLength: 200
-            }
-            FieldLabel { text: qsTr("Started") }
-            ObservationTimeField {
-                id: observedUtc
-                objectName: "observedUtc"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Observation start")
-            }
-            FieldLabel { text: qsTr("Reference (dB SPL)") }
-            Design.TextField {
-                id: reference
-                objectName: "referenceDb"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Reference level (dB SPL)")
-                validator: DoubleValidator { bottom: 0; top: 200; locale: "en_US" }
-                placeholderText: qsTr("dB SPL")
-                inputMethodHints: Qt.ImhFormattedNumbersOnly
-            }
-            FieldLabel { text: qsTr("Reading (dB SPL)") }
-            Design.TextField {
-                id: reading
-                objectName: "measuredDb"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Observed level (dB SPL)")
-                validator: DoubleValidator { bottom: 0; top: 200; locale: "en_US" }
-                placeholderText: qsTr("dB SPL")
-                inputMethodHints: Qt.ImhFormattedNumbersOnly
-            }
-            FieldLabel { text: qsTr("Frequency (Hz)") }
-            RowLayout {
-                Layout.fillWidth: true
-                Design.ComboBox {
-                    id: frequencyPreset
-                    Layout.preferredWidth: 150
-                    model: [qsTr("250 Hz"), qsTr("1 kHz"), qsTr("Other…")]
-                    Accessible.name: qsTr("Common check frequency")
-                    onActivated: function(index) {
-                        if (index === 0)
-                            frequency.text = "250";
-                        else if (index === 1)
-                            frequency.text = "1000";
-                    }
-                }
-                Design.TextField {
-                    id: frequency
-                    objectName: "frequencyHz"
-                    visible: frequencyPreset.currentIndex === 2
-                    Layout.fillWidth: true
-                    Accessible.name: qsTr("Frequency (Hz)")
-                    validator: DoubleValidator { bottom: 0.000001; top: 100000; locale: "en_US" }
-                    placeholderText: qsTr("Hz")
-                    inputMethodHints: Qt.ImhFormattedNumbersOnly
-                }
-            }
-            FieldLabel { text: qsTr("Duration (s)") }
-            Design.TextField {
-                id: duration
-                objectName: "durationSeconds"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Observation duration (s)")
-                validator: DoubleValidator { bottom: 0.000001; locale: "en_US" }
-                placeholderText: qsTr("seconds")
-                inputMethodHints: Qt.ImhFormattedNumbersOnly
-            }
-            FieldLabel { text: qsTr("Stability (dB)") }
-            Design.TextField {
-                id: stability
-                objectName: "stabilityDb"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Observed level range")
-                Accessible.name: qsTr("Observed level range / stability (dB)")
-                validator: DoubleValidator { bottom: 0; locale: "en_US" }
-                inputMethodHints: Qt.ImhFormattedNumbersOnly
-            }
-            FieldLabel { text: qsTr("Protocol") }
-            Design.TextField {
-                id: evidence
-                objectName: "evidenceReference"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Instrument protocol or reference")
-                Accessible.name: qsTr("External instrument protocol / evidence reference")
-                maximumLength: 1000
-            }
-            FieldLabel { text: qsTr("Reason"); visible: !!checkDialog.supersedesId }
-            Design.TextField {
-                id: correctionReason
-                visible: !!checkDialog.supersedesId
-                Layout.fillWidth: true
-                placeholderText: qsTr("Why is it corrected? The original is kept.")
-                Accessible.name: qsTr("Correction reason")
-                maximumLength: 1000
-            }
-        }
-        Design.Label {
-            Layout.fillWidth: true
-            text: qsTr("Use a period as decimal separator.")
-            color: Design.Theme.secondary
-            font.pixelSize: Design.Theme.fontSizeBody
-        }
-        Design.Label {
-            Layout.fillWidth: true
-            visible: text.length > 0
-            text: measurementWorkspace.lastError
-            color: Design.Theme.danger
-            wrapMode: Text.WordWrap
-        }
-        actions: [
-            Design.Button {
-                text: qsTr("Cancel")
-                onClicked: checkDialog.close()
-            },
-            Design.Button {
-                objectName: "saveExternalCheck"
-                text: qsTr("Save")
-                highlighted: true
-                enabled: !pane.pendingRequestId && checkOperator.text.trim().length > 0 && observedUtc.text.trim().length > 0 && reference.acceptableInput && reading.acceptableInput && frequency.acceptableInput && duration.acceptableInput && stability.acceptableInput && evidence.text.trim().length > 0 && (!checkDialog.supersedesId || correctionReason.text.trim().length > 0)
-                onClicked: {
-                    const observation = {
-                        operatorName: checkOperator.text,
-                        observedUtc: observedUtc.text,
-                        calibrator: checkDialog.point.snapshot.chain.calibrator,
-                        referenceDb: Number(reference.text),
-                        measuredDb: Number(reading.text),
-                        frequencyHz: Number(frequency.text),
-                        durationSeconds: Number(duration.text),
-                        stabilityDb: Number(stability.text),
-                        evidenceReference: evidence.text,
-                        supersedesId: checkDialog.supersedesId,
-                        reason: correctionReason.text
-                    };
-                    if (pane.backend.remote) {
-                        pane.runCommand(checkDialog.phase === "post" ? "externalPostCheck" : "externalPreCheck",
-                                        {pointId: checkDialog.point.id, observation: observation});
-                        return;
-                    }
-                    const saved = checkDialog.phase === "post" ?
-                        pane.backend.recordExternalPostCheck(checkDialog.point.id, observation) :
-                        pane.backend.recordExternalPreCheck(checkDialog.point.id, observation);
-                    if (saved)
-                        checkDialog.close();
                 }
             }
         ]

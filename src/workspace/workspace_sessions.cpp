@@ -49,16 +49,6 @@ bool readObject(const QVariant &value, QJsonObject &object)
     return true;
 }
 
-bool finiteNumber(const QVariantMap &values, const QString &key, double &number)
-{
-    const auto value = values.value(key);
-    if (value.metaType().id() == QMetaType::Bool || value.metaType().id() == QMetaType::QString)
-        return false;
-    bool ok = false;
-    number = value.toDouble(&ok);
-    return ok && std::isfinite(number);
-}
-
 } // namespace
 
 namespace {
@@ -123,7 +113,7 @@ bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
                 return fail(tr("A session measurement-chain snapshot is damaged."));
             QVariantList checks;
             QSqlQuery checksQuery(m_database);
-            checksQuery.prepare("SELECT id,recorded_utc,observation,supersedes_id,reason "
+            checksQuery.prepare("SELECT id,recorded_utc,observation "
                                 "FROM field_checks WHERE session_point_id=? ORDER BY rowid");
             checksQuery.addBindValue(pointsQuery.value(0));
             if (!checksQuery.exec())
@@ -135,7 +125,6 @@ bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
                     return fail(tr("A session field-check observation is damaged."));
                 checks.append(QVariantMap{{"id", checksQuery.value(0)}, {"recordedUtc", checksQuery.value(1)},
                                            {"observation", observation.toVariantMap()},
-                                           {"supersedesId", checksQuery.value(3)}, {"reason", checksQuery.value(4)},
                                            {"outdated", outdated.contains(checksQuery.value(0).toString())}});
             }
             if (checksQuery.lastError().isValid())
@@ -607,6 +596,18 @@ QJsonObject Workspace::locationSnapshot(QJsonObject location, const QString &poi
     return location;
 }
 
+void Workspace::followSource(QJsonObject &chain, const QJsonObject &source, const QString &pointName)
+{
+    const auto previous = chain.value("sourceSnapshot").toObject();
+    if (source.value("gain") != previous.value("gain"))
+        chain.remove("acousticCalibration");
+    chain["sourceSnapshot"] = source;
+    if (source.contains("locationCorrection"))
+        chain["audienceLocation"] = locationSnapshot(source.value("locationCorrection").toObject(), pointName);
+    else if (previous.contains("locationCorrection"))
+        chain["audienceLocation"] = locationSnapshot({}, pointName);
+}
+
 bool Workspace::insertPreparation(const QString &jobId, const QString &name, const QString &operatorName,
                                   const QString &id)
 {
@@ -659,15 +660,7 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
                     return fail(tr("Cannot rebind the measurement point: %1").arg(rebind.lastError().text()));
             }
             if (current != previous) {
-                if (current.value("gain") != previous.value("gain"))
-                    chain.remove("acousticCalibration");
-                chain["sourceSnapshot"] = current;
-                if (current.contains("locationCorrection")) {
-                    chain["audienceLocation"] = locationSnapshot(current.value("locationCorrection").toObject(),
-                                                                points.value(1).toString());
-                } else if (previous.contains("locationCorrection")) {
-                    chain["audienceLocation"] = locationSnapshot({}, points.value(1).toString());
-                }
+                followSource(chain, current, points.value(1).toString());
                 QSqlQuery update(m_database);
                 update.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
                 update.addBindValue(json(chain));
@@ -736,120 +729,6 @@ bool Workspace::cancelPreparation(const QString &sessionId, const QString &reaso
             return fail(tr("Cannot cancel measurement preparation: %1").arg(query.lastError().text()));
         return appendEvent(jobId, "session-preparation-cancelled",
                            {{"sessionId", sessionId}, {"reason", reason.trimmed()}});
-    }))
-        return false;
-    return reload();
-}
-
-bool Workspace::recordExternalPreCheck(const QString &sessionPointId, const QVariantMap &observation)
-{
-    return recordExternalCheck(sessionPointId, observation, false);
-}
-
-bool Workspace::recordExternalPostCheck(const QString &sessionPointId, const QVariantMap &observation)
-{
-    return recordExternalCheck(sessionPointId, observation, true);
-}
-
-bool Workspace::recordExternalCheck(const QString &sessionPointId, const QVariantMap &observation, bool post)
-{
-    clearError();
-    if (!m_ready)
-        return fail(tr("The workspace is not ready."));
-    for (const auto &key : {"operatorName", "calibrator", "evidenceReference"}) {
-        if (observation.value(key).toString().trimmed().isEmpty())
-            return fail(tr("An operator, calibrator identification and external protocol reference are required."));
-    }
-    double referenceDb, measuredDb, frequencyHz, durationSeconds, stabilityDb;
-    if (!finiteNumber(observation, "referenceDb", referenceDb) ||
-        !finiteNumber(observation, "measuredDb", measuredDb) ||
-        !finiteNumber(observation, "frequencyHz", frequencyHz) ||
-        !finiteNumber(observation, "durationSeconds", durationSeconds) ||
-        !finiteNumber(observation, "stabilityDb", stabilityDb) ||
-        referenceDb < 0 || referenceDb > 200 || measuredDb < 0 || measuredDb > 200 ||
-        frequencyHz <= 0 || frequencyHz > 100000 || durationSeconds <= 0 || stabilityDb < 0)
-        return fail(tr("Enter finite field-check levels (0-200 dB), positive frequency/duration and nonnegative stability."));
-    const auto observed = QDateTime::fromString(observation.value("observedUtc").toString(), Qt::ISODateWithMs);
-    if (!observed.isValid() || observed.timeSpec() == Qt::LocalTime ||
-        observed > QDateTime::currentDateTimeUtc())
-        return fail(tr("The observation time must include a UTC offset and must not be in the future."));
-    const double elapsedSeconds = static_cast<double>(observed.msecsTo(QDateTime::currentDateTimeUtc())) / 1000.0;
-    if (durationSeconds > elapsedSeconds)
-        return fail(tr("The complete observation interval must be in the past; enter its start time and actual duration."));
-    const auto supersedes = observation.value("supersedesId").toString();
-    const auto reason = observation.value("reason").toString().trimmed();
-    if (!supersedes.isEmpty() && reason.isEmpty())
-        return fail(tr("A correction must identify the earlier check and document its reason."));
-    QJsonObject record{{"kind", "external-observation"}, {"phase", post ? "post" : "pre"},
-                       {"operatorName", observation.value("operatorName").toString().trimmed()},
-                       {"calibrator", observation.value("calibrator").toString().trimmed()},
-                       {"evidenceReference", observation.value("evidenceReference").toString().trimmed()},
-                       {"observedUtc", observed.toUTC().toString(Qt::ISODateWithMs)},
-                       {"referenceDb", referenceDb}, {"measuredDb", measuredDb},
-                       {"deviationDb", measuredDb - referenceDb}, {"frequencyHz", frequencyHz},
-                       {"durationSeconds", durationSeconds}, {"stabilityDb", stabilityDb},
-                       {"assessment", "unassessed"}};
-    const auto checkId = newId();
-    if (!transact([&]() {
-        QSqlQuery point(m_database);
-        point.prepare("SELECT s.id,s.job_id,s.state,p.snapshot,s.created_utc FROM session_points p "
-                      "JOIN sessions s ON s.id=p.session_id WHERE p.id=?");
-        point.addBindValue(sessionPointId);
-        if (!point.exec())
-            return fail(tr("Cannot read the session measurement chain: %1").arg(point.lastError().text()));
-        if (!point.next() || point.value(2).toString() != "preparing")
-            return fail(tr("Pre-check observations require an existing measurement preparation."));
-        const auto sessionId = point.value(0).toString();
-        if (post) {
-            QJsonObject recorded;
-            if (!readSessionEvent(sessionId, "session-recording-imported", recorded))
-                return false;
-            const auto ended = QDateTime::fromString(recorded.value("endedUtc").toString(), Qt::ISODateWithMs);
-            if (recorded.isEmpty() || !ended.isValid() || observed < ended)
-                return fail(tr("A post-check must start after the verified recording has ended."));
-        } else if (!requireUnrecordedPreparation(sessionId)) {
-            return false;
-        }
-        const auto jobId = point.value(1).toString();
-        QJsonObject snapshot;
-        if (!readObject(point.value(3), snapshot))
-            return fail(tr("The session measurement-chain snapshot is damaged."));
-        if (snapshot.value("chain").toObject().value("calibrator").toString().trimmed() !=
-            record.value("calibrator").toString())
-            return fail(tr("The observed calibrator does not match this session's documented chain."));
-        const auto created = QDateTime::fromString(point.value(4).toString(), Qt::ISODateWithMs);
-        if (!created.isValid() || observed < created)
-            return fail(tr("A pre-check must be performed for this measurement, after its preparation was created."));
-        point.finish();
-        if (!supersedes.isEmpty()) {
-            point.prepare("SELECT c.observation FROM field_checks c WHERE c.id=? AND c.session_point_id=? "
-                          "AND NOT EXISTS(SELECT 1 FROM field_checks r WHERE r.supersedes_id=c.id)");
-            point.addBindValue(supersedes);
-            point.addBindValue(sessionPointId);
-            if (!point.exec())
-                return fail(tr("Cannot read the earlier field check: %1").arg(point.lastError().text()));
-            if (!point.next())
-                return fail(tr("Corrections may only supersede the latest revision of a check for this session point."));
-            QJsonObject earlier;
-            if (!readObject(point.value(0), earlier) || earlier.value("kind").toString() != "external-observation" ||
-                earlier.value("phase") != record.value("phase"))
-                return fail(tr("A correction must retain the evidence type and pre/post phase."));
-            point.finish();
-        }
-        QSqlQuery insert(m_database);
-        insert.prepare("INSERT INTO field_checks(id,session_point_id,recorded_utc,observation,supersedes_id,reason) "
-                       "VALUES(?,?,?,?,?,?)");
-        insert.addBindValue(checkId);
-        insert.addBindValue(sessionPointId);
-        insert.addBindValue(utcNow());
-        insert.addBindValue(json(record));
-        insert.addBindValue(supersedes.isEmpty() ? QVariant(QMetaType::fromType<QString>()) : QVariant(supersedes));
-        insert.addBindValue(reason.isEmpty() ? QStringLiteral("") : reason);
-        if (!insert.exec())
-            return fail(tr("Cannot record the external field check: %1").arg(insert.lastError().text()));
-        return appendEvent(jobId, post ? "external-post-check-recorded" : "external-pre-check-recorded",
-                           {{"sessionId", sessionId}, {"sessionPointId", sessionPointId}, {"checkId", checkId},
-                            {"supersedesId", supersedes}, {"reason", reason}});
     }))
         return false;
     return reload();

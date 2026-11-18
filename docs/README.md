@@ -39,7 +39,7 @@ qualifying a user's measurement chain is outside the project scope.
 | Individual preparation, rename, cancellation, frozen point/profile snapshots | [Session persistence](../src/workspace/workspace_sessions.cpp), [Sessions](../qml/Measurement/Sessions.qml) | Active; retain independent measurements under a job and immutable evidence. | Workspace / UI tests |
 | Built-in profiles and custom template save/edit/delete | [Assessment](../src/assessment/assessment.cpp), [catalog](../src/assessment/profiles/catalog.json), [Profile library](../qml/Measurement/ProfileLibrary.qml) | Active. Template edits do not rewrite existing preparations or their profile snapshots. | [Assessment tests](../tests/tst_assessment.cpp), Workspace / UI tests |
 | Custom metric editing and availability | Assessment, [Profile form](../qml/Measurement/ProfileForm.qml) | The editor uses the shared metric catalog for available recording metrics and comparison operators. Unavailable saved metrics remain visible and are not represented as available measurements. | Assessment / UI tests |
-| External pre/post observations and captured archive inspection/import | [Check persistence](../src/workspace/workspace_capturedchecks.cpp), [Captured check](../qml/Measurement/CapturedCheck.qml) | Active; retain explicit distinction between operator documentation and captured evidence. `recordGuidedCheck` has local and Remote callers. | Workspace / UI / [Remote tests](../tests/tst_remote.cpp) |
+| Guided pre/post checks and the app-wide source calibration as pre-check | [Check persistence](../src/workspace/workspace_capturedchecks.cpp), [Captured check](../qml/Measurement/CapturedCheck.qml) | Active; checks are captured evidence only. `recordGuidedCheck` has local and Remote callers; `confirmSourceCalibration` is local only. | Workspace / UI / [Remote tests](../tests/tst_remote.cpp) |
 | Guided acoustic checks and gain adjustment with repeated pre-check | Check persistence, shared [Calibration](../src/math/calibration.h), Captured check | Active; preserve guarded gain change, rollback and fresh preparation. No automatic equipment certification. | Workspace / [field-check tests](../tests/tst_fieldcheckaccumulator.cpp) / UI tests |
 | A/C location comparison, application and enable/disable | Check persistence, [Measurement source](../src/source/measurement.cpp), [Location check](../qml/Measurement/LocationCheck.qml) | Active; one source correction, applied once. Remove misleading per-location setup action: use New measurement, then its real guided checks. | Workspace / [chart tests](../tests/tst_meterplot.cpp) / UI tests |
 | Source binding, capture and bounded concurrent recording | [Input registry](../src/audio/inputstreamregistry.cpp), [RecordingSession](../src/worker/recordingsession.cpp), [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp) | Active; reuse input registry and sole queue consumer. Four sessions/eight points is the current worker-wide limit, not unlimited capture. | [Input tests](../tests/tst_workerinput.cpp), [source tests](../tests/tst_sourcecapture.cpp), [registry tests](../tests/tst_inputstreamregistry.cpp) |
@@ -47,7 +47,7 @@ qualifying a user's measurement chain is outside the project scope.
 | Observation without recording | Measurement source, [Dashboard](../qml/Measurement/Dashboard.qml) | Active; bounded display-only history, no archive or new input. Do not substitute it for recorded evidence. | UI / chart tests |
 | Recorded Live, profile preview and independent measurement windows | WorkerClient session subscriptions, Dashboard / [Workspace pane](../qml/Measurement/WorkspacePane.qml) | Active; selected-session freshness and targeted Stop. Display-profile overrides never edit the frozen recording. Closing a view releases its subscription, not capture. | UI / chart / client tests |
 | Finalized archive import, assessment, history and bounded timelines | Recording persistence, [TimeSeriesArchive](../src/storage/timeseriesarchive.cpp), Assessment, [TimelinePlot](../src/chart/timelineplot.cpp) | Active; digest verification and explicit coverage/quality. Keep committed Live separate from finalized History. | [Archive tests](../tests/tst_timeseriesarchive.cpp), Workspace / UI tests |
-| Preparation/recorded PDF, JSON and manifest export | [Report persistence](../src/workspace/workspace_reports.cpp), [report renderer](../src/report/preparationreport.cpp), Sessions | Active; one frozen snapshot/export pipeline. Preserve rollback and archive re-verification; synchronous export is a performance watchpoint. | [Report tests](../tests/tst_preparationreport.cpp), Workspace tests |
+| Measurement report: PDF, JSON and manifest export | [Report persistence](../src/workspace/workspace_reports.cpp), [report renderer](../src/report/measurementreport.cpp), Sessions | Active; one frozen snapshot/export pipeline. Preserve rollback and archive re-verification; synchronous export is a performance watchpoint. | [Report tests](../tests/tst_measurementreport.cpp), Workspace tests |
 | Measurement/job/archive deletion and recovery | Session persistence, local Sessions / Preparation actions | Active; host-local only, identity/path/lock guards and staged cleanup. The same transaction includes owned event clips and refuses changed or unowned evidence. | Workspace / Remote tests |
 | Remote discovery, pairing, roles, commands and multi-session status | [Remote server](../src/remote/server.cpp), [remote client](../src/remote/remoteclient.cpp), shared workspace views | Active; keep persistent trust, explicit revocation, command deduplication and pending/unknown states. No Remote deletion or clip retrieval/playback. | Remote / client / worker tests |
 | Event-triggered audio, event review and human annotations | [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp), [EventAudioArchive](../src/storage/eventaudioarchive.cpp), [EventAudioPlayer](../src/audio/eventaudioplayer.cpp), [Event review](../qml/Measurement/EventReview.qml), workspace/report owners above | Opt-in capture, local review and selected-clip export are integrated. Hardware validation remains. No second capture, DSP or WAV implementation. | [Event-audio tests](../tests/tst_eventaudio.cpp), source / worker / UI tests |
@@ -305,9 +305,8 @@ Moving-average Analysis sources do not need to switch to exponential response
 for this unweighted calibration.
 
 Active or unconfirmed recordings and generator automation block gain changes.
-Existing recording/preparation snapshots are not rewritten; after changing the
-source gain, refresh preparations before recording. Source-only calibration is
-not a documented pre/post-check for a recording. Recording-specific checks,
+Recording snapshots are not rewritten. Preparations that have not started
+recording follow their source; each update is journaled. Post-checks,
 preparation selection and measured location corrections belong in
 **Measurements**, not in the Analysis source properties.
 
@@ -497,8 +496,26 @@ with the observation.
 Operator/equipment identification is taken from the preparation and capture time
 from the worker, not re-entered in a dialog. Worker time is not independent clock
 verification, and the nominal calibrator frequency is not a measured frequency.
-Archive import retains explicit external documentation; manual external
-instrument declarations are collapsed separately in the measurement history.
+
+### App-wide calibration
+
+A calibration belongs to the Measurement source and applies everywhere in the
+app, regardless of where it was made. It stays valid while the calibration
+chain is unchanged: device, channel, sample rate, system input volume, source
+gain and microphone correction file. Any calibrator alignment (94 dB/114 dB or
+**Guided…**) records the chain. When the chain differs, Analysis shows the
+changes in orange below **SPL calibration**, e.g. `Gain 0.00 → 6.04 dB`.
+
+In Measurements, only a guided calibration capture that was complete, unclipped,
+stable (range at most 0.5 dB) and within 0.1 dB of the calibrator counts as
+pre-check. While its chain matches the current one, the point shows it as
+calibrated; otherwise the point, **Set Up Recording…** and the dashboard show
+**Not calibrated** in red with **Calibrate…**. Locally, **Calibrate…** opens the
+source calibration, so the result also applies in Analysis; remote controllers
+record a pre-check for the point. When recording is requested, the source
+calibration is stored as the point's pre-check with its original capture time;
+the report names it as a source calibration made before the preparation.
+Recording without a pre-check remains possible.
 
 A saved pre-check can propose an adjustment of the existing Measurement source
 gain through **Apply calibration and measure again**. Stable captures (range at
@@ -506,9 +523,37 @@ most 0.5 dB) are required. This applies source gain and starts a repeated check 
 a fresh preparation; prior observations are retained. Set location correction
 before the final pre-check, since applying it creates a new preparation.
 Sources with active or unconfirmed captures cannot be calibrated or moved for
-comparison; unrelated stages can continue recording. Post-checks
-do not change gain. Captured observations are not automatically accepted as a
+comparison; unrelated stages can continue recording. A post-check is a guided
+calibration after the recording; the measurement report states whether one was
+made. Post-checks do not change gain. Captured observations are not automatically accepted as a
 calibration pass or an equipment certification.
+
+### System input volume
+
+Where the audio backend exposes it, the system input volume of the device and
+channel is shown below **SPL calibration** in the
+Analysis source settings. A calibration with the calibrator (94 dB/114 dB or
+**Guided…**) stores the volume read at that moment with the source; the SPL
+calibration is only valid for that volume. Typing a gain is not a calibration
+and keeps the stored volume. A later difference is shown in the source settings
+and in the calibration result. A different volume invalidates the calibration
+(see [App-wide calibration](#app-wide-calibration)).
+
+The worker reads the volume when a capture starts, about once per second while it
+runs and when it stops. Calibrator checks, post-checks and location captures
+are rejected if the volume changed during the capture; they are short and are
+repeated. Recordings are never stopped or rejected because of a volume change.
+The report shows, directly below the point's results, the volume at the start,
+each change with UTC time (up to 100, further changes counted) and a difference
+from the calibration. Recorded levels are not corrected. Inputs without a
+readable volume are unaffected.
+
+Readable volumes: CoreAudio (channel or master volume in dB), WASAPI (endpoint
+channel or master volume in dB) and ALSA hardware devices (`hw:`/`plughw:` with
+exactly one capture volume control). Not available: ALSA devices of a sound
+server (`default`, PulseAudio, PipeWire), whose volume lives in the server; iOS,
+which reports only an unscaled 0–1 gain; Android; ASIO, which has no standard
+volume interface.
 
 ## PDF measurement protocols
 
@@ -578,6 +623,8 @@ are `--`; stale or disconnected data is not presented as live.
 Fast/Slow and sample-energy Leq. Its bounded A/C display history is retained in
 memory only, with no recording request, archive or additional input. It is not
 substituted for archived evidence or a validated recording peak detector.
+It is opened from **Live Observation** in the sidebar below Setup (or the
+overview in compact windows) and shows no measurement tabs.
 The Live view shows the selected measurement source directly, without a start
 or stop button. The source selector preselects the first Measurement source, so
 stored or calculated traces at the start of the list do not block observation.
@@ -680,14 +727,15 @@ Deletion of jobs and measurement archives is available only locally on the host,
 never through Remote control.
 Archiving retains data and disables future setup changes and preparations;
 pending preparations must first be cancelled. Cancelling a preparation keeps it
-in the list as cancelled, together with its checks, and it stays exportable as a
-preparation report. The cancellation reason is optional: a preparation that
+in the list as cancelled, together with its checks, and its measurement report
+stays exportable. The cancellation reason is optional: a preparation that
 never recorded needs no justification, and a reason that is entered appears in
 the report.
 
 After a confirmed stop, the archive is verified and imported automatically.
 Failed verification remains visible with an explicit retry. Post-checks and
-report export follow; the export dialog requires only language and destination,
+the measurement report (*Messbericht*) follow. Each export creates a new
+`ofm-report-<report UUID>` folder; the export dialog requires only language and destination,
 not a repeated liability acknowledgement. General limitations live under
 **Measurement methods & limits**, while missing checks and input problems remain
 visible where relevant.

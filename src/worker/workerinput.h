@@ -1,6 +1,7 @@
 #ifndef SOUNDLEVEL_WORKERINPUT_H
 #define SOUNDLEVEL_WORKERINPUT_H
 
+#include <QJsonObject>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -16,6 +17,8 @@ namespace audio { class Stream; }
 namespace soundlevel {
 
 using WorkerInputOpener = std::function<audio::Stream *(const QString &, InputDevice *, const audio::Format &)>;
+// Reads the system input volume (see audio::Plugin::inputGain) for a device key and channel.
+using WorkerInputGainReader = std::function<QJsonObject(const QString &, int)>;
 
 // An IPC observer is one logical subscriber, never the owner of other recordings.
 class WorkerInput : public QObject

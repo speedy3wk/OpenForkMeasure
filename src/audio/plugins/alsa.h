@@ -25,7 +25,11 @@
 #undef ALSA_PCM_NEW_SW_PARAMS_API
 
 #include "../plugin.h"
+#include <map>
 #include <mutex>
+
+class QSocketNotifier;
+
 namespace audio {
 class AlsaPlugin : public Plugin
 {
@@ -41,15 +45,25 @@ public:
 
     Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
     Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) override;
+    QJsonObject inputGain(const DeviceInfo::Id &id, int channel) const override;
 
 signals:
     void stopStreams(QPrivateSignal);
 
 private:
+    void watchCard(int card) const;
+
     // Guards only the cached list; never held while waiting for audio threads.
     mutable std::mutex m_listMutex;
     mutable DeviceInfo::List m_list;
     mutable QMap<Direction, DeviceInfo::Id> m_default;
+
+    struct CardWatch {
+        snd_ctl_t *ctl = nullptr;
+        QSocketNotifier *notifier = nullptr;
+    };
+    // Control-change subscriptions per card, touched only from the plugin thread.
+    mutable std::map<int, CardWatch> m_cardWatches;
 };
 
 } // namespace audio

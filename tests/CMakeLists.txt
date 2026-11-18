@@ -95,7 +95,7 @@ add_executable(tst_soundlevelworkspace
     ../src/workspace/workspace_capturedchecks.cpp
     ../src/workspace/workspace_reports.cpp
     ../src/workspace/workspace_recording.cpp
-    ../src/report/preparationreport.cpp
+    ../src/report/measurementreport.cpp
     ../src/storage/timeseriesarchive.cpp
     ../src/math/fieldcheckaccumulator.cpp
     ../src/math/energyaccumulator.cpp
@@ -151,11 +151,11 @@ endfunction()
 
 openforkmeasure_add_app_test(tst_sessionui)
 
-add_executable(tst_preparationreport
+add_executable(tst_measurementreport
     ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
     ../src/assessment/profiles/catalog.qrc
-    tst_preparationreport.cpp
+    tst_measurementreport.cpp
     ../src/workspace/workspace.cpp
     ../src/workspace/workspace_sessions.cpp
     ../src/workspace/workspace_capturedchecks.cpp
@@ -164,12 +164,12 @@ add_executable(tst_preparationreport
     ../src/storage/timeseriesarchive.cpp
     ../src/math/fieldcheckaccumulator.cpp
     ../src/math/energyaccumulator.cpp
-    ../src/report/preparationreport.cpp
+    ../src/report/measurementreport.cpp
     ../src/report/templates.qrc
 )
-target_sources(tst_preparationreport PRIVATE ../src/common/timelineintervaljson.cpp)
-target_include_directories(tst_preparationreport PRIVATE ../src)
-target_link_libraries(tst_preparationreport PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
+target_sources(tst_measurementreport PRIVATE ../src/common/timelineintervaljson.cpp)
+target_include_directories(tst_measurementreport PRIVATE ../src)
+target_link_libraries(tst_measurementreport PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
 add_executable(tst_timeseriesarchive
     tst_timeseriesarchive.cpp
@@ -354,14 +354,14 @@ set_tests_properties(shortcutregistry PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=of
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
-    tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_preparationreport tst_workerinput
+    tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_workerinput
     tst_meterplot tst_remote tst_shortcutregistry
 )
 foreach(test_target tst_eventaudio tst_sourcecapture
-        tst_measurementworker tst_workerclient tst_workerinput tst_soundlevelworkspace tst_preparationreport)
+        tst_measurementworker tst_workerclient tst_workerinput tst_soundlevelworkspace tst_measurementreport)
     target_sources(${test_target} PRIVATE ../src/storage/eventaudioarchive.cpp)
 endforeach()
-foreach(test_target tst_soundlevelworkspace tst_preparationreport)
+foreach(test_target tst_soundlevelworkspace tst_measurementreport)
     target_sources(${test_target} PRIVATE ../src/common/wavfile.cpp)
 endforeach()
 target_sources(tst_soundlevelworkspace PRIVATE ../src/audio/capture/eventaudiorecorder.cpp)
@@ -400,7 +400,7 @@ add_test(NAME inputstreamregistry COMMAND tst_inputstreamregistry)
 add_test(NAME outputstreamregistry COMMAND tst_outputstreamregistry)
 add_test(NAME measurementworker COMMAND tst_measurementworker)
 add_test(NAME workerclient COMMAND tst_workerclient)
-add_test(NAME preparationreport COMMAND tst_preparationreport)
+add_test(NAME measurementreport COMMAND tst_measurementreport)
 add_test(NAME workerinput COMMAND tst_workerinput)
 if(UNIX)
     find_program(OPENFORKMEASURE_REPORT_BASH bash)
@@ -415,7 +415,7 @@ endif()
 set_tests_properties(sessionui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
-set_tests_properties(preparationreport PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+set_tests_properties(measurementreport PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 if(WIN32)
     target_link_libraries(tst_measurementworker PRIVATE ole32)

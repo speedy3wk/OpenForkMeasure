@@ -10,6 +10,7 @@
 #include <QUrl>
 #include <QStringList>
 #include <functional>
+#include <optional>
 
 namespace soundlevel {
 
@@ -68,10 +69,6 @@ public:
     Q_INVOKABLE bool deleteJob(const QString &jobId);
     Q_INVOKABLE QVariantMap recordingScaleSuggestion(const QString &sessionPointId);
     Q_INVOKABLE bool cancelPreparation(const QString &sessionId, const QString &reason);
-    Q_INVOKABLE bool recordExternalPreCheck(const QString &sessionPointId,
-                                           const QVariantMap &observation);
-    Q_INVOKABLE bool recordExternalPostCheck(const QString &sessionPointId,
-                                            const QVariantMap &observation);
     Q_INVOKABLE QVariantMap inspectCapturedPreCheck(const QString &sessionPointId, const QString &directory);
     Q_INVOKABLE QVariantMap inspectCapturedPostCheck(const QString &sessionPointId, const QString &directory);
     Q_INVOKABLE bool recordCapturedPreCheck(const QString &sessionPointId, const QString &directory,
@@ -85,7 +82,10 @@ public:
     Q_INVOKABLE QVariantMap inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId);
     Q_INVOKABLE bool applySourceAcousticGain(const QString &sourceId, const QString &captureId,
                                              const QString &expectedDigest, bool confirmed);
+    // Sets the source gain. Without `restoreCalibration` the new gain is recorded as an alignment
+    // (see Measurement::recordCalibration); with it, that earlier calibration record is restored.
     using AcousticGainAdjuster = std::function<bool(const QString &, const QJsonObject &, double,
+                                                    const std::optional<QJsonObject> &restoreCalibration,
                                                     QJsonObject &, QString &)>;
     void setAcousticGainAdjuster(const AcousticGainAdjuster &adjuster);
     Q_INVOKABLE QVariantMap applyCapturedGain(const QString &sessionPointId, const QString &checkId,
@@ -103,7 +103,10 @@ public:
     Q_INVOKABLE QVariantMap inspectGuidedCheck(const QString &sessionPointId, const QString &directory, bool post);
     Q_INVOKABLE bool recordGuidedCheck(const QString &sessionPointId, const QString &directory,
                                       const QString &expectedDigest, bool post);
-    Q_INVOKABLE QVariantMap exportPreparationReport(const QString &sessionId, const QUrl &directory,
+    // Records a source calibration that needed no gain change as the source's last calibration.
+    Q_INVOKABLE bool confirmSourceCalibration(const QString &sourceId, const QString &captureId,
+                                              const QString &expectedDigest);
+    Q_INVOKABLE QVariantMap exportMeasurementReport(const QString &sessionId, const QUrl &directory,
                                                     const QString &language);
     Q_INVOKABLE QVariantMap exportRecordedReport(const QString &sessionId, const QUrl &directory,
                                                  const QString &language);
@@ -131,6 +134,14 @@ public:
     QVariantMap testSignalSettings() const;
     using InputChannelNamer = std::function<QString(const QString &deviceName, int channel)>;
     void setInputChannelNamer(const InputChannelNamer &namer);
+    // {"chain": live calibration chain, "lastCalibration": record} of a Measurement source; empty if unavailable.
+    using CalibrationStateReader = std::function<QJsonObject(const QString &sourceId)>;
+    void setCalibrationStateReader(const CalibrationStateReader &reader);
+    // Stores the current chain of a source as calibrated by the given capture.
+    using CalibrationRecorder = std::function<bool(const QString &sourceId, const QString &captureId, QString &)>;
+    void setCalibrationRecorder(const CalibrationRecorder &recorder);
+    // Unrecorded preparations follow their sources; their calibration status follows the live chain.
+    void refreshCalibrationStates();
     static QString formatInputChannelName(const QVariantMap &sourceSnapshot,
                                           const InputChannelNamer &namer = {});
     // Human channel label of a source snapshot, e.g. "Mic 1 · USB Interface".
@@ -167,6 +178,8 @@ signals:
 private:
     friend class EventAudioPlayer;
     static QJsonObject locationSnapshot(QJsonObject location, const QString &pointName);
+    // Takes over the current source settings; a changed gain drops the retained acoustic calibration.
+    static void followSource(QJsonObject &chain, const QJsonObject &source, const QString &pointName);
     QVariantMap updateLocationCorrection(const QString &sessionPointId, const QJsonObject &location,
                                            const QJsonObject &expectedSource);
     bool selectProfile(const QString &profileId, const QVariantList &rules,
@@ -180,7 +193,7 @@ private:
     bool insertPreparation(const QString &jobId, const QString &name, const QString &operatorName,
                            const QString &id);
     bool loadSessions(QVariantList &sessions, const QString &sessionId = {});
-    bool preparationReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,
+    bool measurementReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,
                                    bool recorded = false);
     QVariantMap exportEvidenceReport(const QString &sessionId, const QUrl &directory,
                                      const QString &language, bool recorded,
@@ -190,7 +203,6 @@ private:
                              EventAudioInventory &inventory, QString &state);
     bool recordingPointPosition(const QVariantMap &session, const QString &pointId,
                                 quint64 &lastFrame, quint32 &sampleRate);
-    bool recordExternalCheck(const QString &sessionPointId, const QVariantMap &observation, bool post);
     QVariantMap inspectCapturedCheck(const QString &sessionPointId, const QString &directory, bool post);
     QVariantMap inspectAcousticArchive(const QString &directory, const QString &sessionId,
                                        const QString &pointId, const QString &sourceId,
@@ -198,9 +210,16 @@ private:
                                        const QJsonObject &profile = {}, const QJsonObject &location = {});
     QVariantMap inspectGuidedCapture(const QString &sessionPointId, const QString &directory, bool post,
                                      QVariantMap &documentation);
-    bool recordCapturedCheck(const QString &sessionPointId, const QString &directory,
+    QVariantMap inspectSourceCalibration(const QString &sessionPointId, const QString &captureId,
+                                         QVariantMap &documentation);
+    bool describeCalibrationStates(QVariantList &sessions) const;
+    bool syncPreparedSources(const QString &sessionId = {}, bool outdateChangedChecks = false);
+    bool adoptSourceCalibrations(const QString &sessionId);
+    enum class CheckOrigin { Declared, Guided, SourceCalibration };
+    // For a guided check `capture` is the archive directory, for a source calibration its capture id.
+    bool recordCapturedCheck(const QString &sessionPointId, const QString &capture,
                              const QString &expectedDigest, const QVariantMap &documentation, bool post,
-                             bool capturedTime = false);
+                             CheckOrigin origin = CheckOrigin::Declared);
     bool readRecordingRequest(const QString &sessionId, QJsonObject &request);
     bool readSessionEvent(const QString &sessionId, const QString &kind, QJsonObject &payload);
     bool requireUnrecordedPreparation(const QString &sessionId);
@@ -223,6 +242,8 @@ private:
     SourceActivityGuard m_sourceActivityGuard;
     TestSignalReader m_testSignalReader;
     InputChannelNamer m_inputChannelNamer;
+    CalibrationStateReader m_calibrationStateReader;
+    CalibrationRecorder m_calibrationRecorder;
     AcousticGainAdjuster m_acousticGainAdjuster;
     LocationAdjuster m_locationAdjuster;
     SessionDeletionGuard m_sessionDeletionGuard;

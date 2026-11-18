@@ -37,6 +37,9 @@ Item {
     readonly property int elementWidth: 132
     readonly property int controlHeight: 44
     readonly property bool isLocal : dataObjectData.objectName === "Measurement"
+    readonly property Measurement localMeasurement: measurementProperties.dataObjectData as Measurement
+    readonly property string inputGain: localMeasurement?.inputGain ?? ""
+    readonly property string changesSinceCalibration: localMeasurement?.changesSinceCalibration ?? ""
     readonly property bool autoShotLocked: isLocal &&
         GeneratorModel.autoShot.lockedSource === String(dataObjectData.uuid)
     readonly property string setupSourceId: String(dataObjectData.uuid).replace(/[{}]/g, "")
@@ -505,11 +508,26 @@ Item {
                                 enabled: measurementProperties.isLocal
                                 onClicked: calibrationAssistant.openForSource(measurementProperties.setupSourceId, measurementProperties.dataObjectData.name)
                                 ToolTip.visible: hovered
-                                ToolTip.text: qsTr("Measure the calibrator level and stability, apply the gain correction and verify again. No measurement preparation required.")
+                                ToolTip.text: qsTr("Measure the calibrator level and stability and apply the gain correction.")
                                 Accessible.name: qsTr("Open guided source SPL calibration")
                             }
                         }
                     }
+                }
+                Design.SettingRow {
+                    visible: measurementProperties.inputGain.length > 0
+                    label: qsTr("Input volume (system)")
+                    value: measurementProperties.inputGain
+                    valueObjectName: "sourceInputGain"
+                }
+                Design.Label {
+                    objectName: "sourceChangedSinceCalibration"
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 6
+                    visible: measurementProperties.changesSinceCalibration.length > 0
+                    text: qsTr("Changed since calibration: %1").arg(measurementProperties.changesSinceCalibration)
+                    color: Design.Theme.warning
+                    wrapMode: Text.WordWrap
                 }
                 Design.Divider {}
                 Design.SettingRow {

@@ -19,11 +19,15 @@
 #define AUDIO_WINAUDIO_H
 
 #include <mmdeviceapi.h>
+#include <endpointvolume.h>
+#include <map>
+#include <mutex>
 #include "../plugin.h"
 
 namespace audio {
 
 class WasapiNotificationClient;
+class WasapiVolumeCallback;
 
 // Balances CoInitializeEx on the current thread. A thread already initialised in the
 // other apartment model (RPC_E_CHANGED_MODE) can still use COM and is left untouched.
@@ -56,6 +60,7 @@ public:
 
     Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
     Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) override;
+    QJsonObject inputGain(const DeviceInfo::Id &id, int channel) const override;
 
 signals:
     void stopStreams(QPrivateSignal);
@@ -64,6 +69,10 @@ private:
     ComScope m_com;
     IMMDeviceEnumerator *m_enumerator = nullptr;
     WasapiNotificationClient *m_notifications = nullptr;
+    // Endpoint volumes stay registered for change notifications until the plugin is destroyed.
+    mutable std::mutex m_volumeMutex;
+    mutable std::map<QString, IAudioEndpointVolume *> m_volumes;
+    mutable WasapiVolumeCallback *m_volumeCallback = nullptr;
 };
 
 } // namespace audio

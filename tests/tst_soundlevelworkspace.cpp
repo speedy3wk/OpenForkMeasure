@@ -15,9 +15,11 @@
 #include <algorithm>
 
 #include "workspace/workspace.h"
+#include "source/calibrationchain.h"
 #include "assessment/assessment.h"
 #include "audio/capture/eventaudiorecorder.h"
 #include "storage/timeseriesarchive.h"
+#include "capturedcheck.h"
 
 namespace {
 
@@ -58,10 +60,8 @@ QVariantMap preCheck()
 {
     QTest::qWait(2);
     return {{"operatorName", "Test operator"}, {"calibrator", chain().value("calibrator")},
-            {"evidenceReference", "External instrument protocol / test record"},
-            {"observedUtc", QDateTime::currentDateTimeUtc().addMSecs(-1).toString(Qt::ISODateWithMs)},
-            {"referenceDb", 94.0}, {"measuredDb", 94.2}, {"frequencyHz", 1000.0},
-            {"durationSeconds", 0.001}, {"stabilityDb", 0.05}};
+            {"evidenceReference", "Test record"},
+            {"observedUtc", QDateTime::currentDateTimeUtc().addMSecs(-1).toString(Qt::ISODateWithMs)}};
 }
 
 QString addPreparedSession(soundlevel::Workspace &workspace, const QVariantList &rules = {})
@@ -89,7 +89,8 @@ private slots:
         QTest::newRow("94-dB") << QString("valid") << 94.0;
         QTest::newRow("114-dB") << QString("valid") << 114.0;
         for (const auto *name : {"confirmation", "changed-source", "changed-input", "blocked",
-                                "digest", "clipped", "unstable", "short", "request-changed"})
+                                "digest", "clipped", "unstable", "short", "request-changed",
+                                "input-volume", "input-volume-changed"})
             QTest::newRow(name) << QString(name) << 94.0;
     }
 
@@ -124,13 +125,18 @@ private slots:
             return !blocked;
         });
         workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain,
-                                              QJsonObject &updated, QString &error) {
+                                              const std::optional<QJsonObject> &restore, QJsonObject &updated,
+                                              QString &error) {
             if (source != expected) {
                 error = "Source changed";
                 return false;
             }
             ++adjustments;
             source["gain"] = gain;
+            if (restore && restore->isEmpty())
+                source.remove("lastCalibration");
+            else
+                source["lastCalibration"] = restore ? *restore : QJsonObject{{"aligned", gain}};
             updated = source;
             return true;
         });
@@ -170,15 +176,26 @@ private slots:
         if (scenario == "request-changed")
             capturedRequest["operatorName"] = "Changed";
         const auto began = QDateTime::currentDateTimeUtc().addSecs(-10);
-        QFile manifest(QDir(root).filePath("session.json"));
-        QVERIFY(manifest.open(QIODevice::WriteOnly));
-        QVERIFY(manifest.write(QJsonDocument(QJsonObject{{"schema", 1}, {"kind", "unvalidated-recording"},
+        QJsonObject manifestData{{"schema", 1}, {"kind", "unvalidated-recording"},
             {"sessionId", captureId}, {"request", capturedRequest}, {"state", "stopped"},
             {"startedUtc", began.toString(Qt::ISODateWithMs)},
-            {"updatedUtc", began.addSecs(5).toString(Qt::ISODateWithMs)}}).toJson()) > 0);
+            {"updatedUtc", began.addSecs(5).toString(Qt::ISODateWithMs)}};
+        const QJsonObject volume{{"device", 4.0}};
+        if (scenario.startsWith("input-volume")) {
+            QJsonArray changes;
+            if (scenario == "input-volume-changed")
+                changes.append(QJsonObject{{"utc", began.addSecs(2).toString(Qt::ISODateWithMs)},
+                                           {"from", QJsonObject{{"device", 2.0}}}, {"to", volume}});
+            manifestData["points"] = QJsonArray{QJsonObject{{"id", sourceId}, {"inputGain", QJsonObject{
+                {"start", changes.isEmpty() ? volume : QJsonObject{{"device", 2.0}}}, {"end", volume},
+                {"changes", changes}, {"omittedChanges", 0}}}}};
+        }
+        QFile manifest(QDir(root).filePath("session.json"));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        QVERIFY(manifest.write(QJsonDocument(manifestData).toJson()) > 0);
         manifest.close();
         const auto preview = workspace.inspectSourceAcousticCheck(sourceId, captureId);
-        if (scenario == "short" || scenario == "request-changed") {
+        if (scenario == "short" || scenario == "request-changed" || scenario == "input-volume-changed") {
             QVERIFY(preview.isEmpty());
             QVERIFY(!workspace.lastError().isEmpty());
             QCOMPARE(adjustments, 0);
@@ -202,7 +219,14 @@ private slots:
         const auto before = source;
         const auto digest = scenario == "digest" ? QString("changed") : preview.value("digest").toString();
         const bool applied = workspace.applySourceAcousticGain(sourceId, captureId, digest, scenario != "confirmation");
-        QCOMPARE(applied, scenario == "valid");
+        if (scenario == "input-volume") {
+            QCOMPARE(preview.value("inputGainText").toString(), QString("4.0 dB"));
+        } else {
+            QVERIFY(!preview.contains("inputGainText"));
+        }
+        QCOMPARE(applied, scenario == "valid" || scenario == "input-volume");
+        if (applied)
+            QCOMPARE(source.value("lastCalibration").toObject(), (QJsonObject{{"aligned", source.value("gain")}}));
         if (applied) {
             QCOMPARE(adjustments, 1);
             QVERIFY(std::abs(source.value("gain").toDouble() -
@@ -223,6 +247,145 @@ private slots:
         }
         QVERIFY(workspace.jobs().isEmpty());
         QVERIFY(workspace.sessions().isEmpty());
+    }
+
+    void appWideCalibrationState_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        for (const auto *name : {"unchanged", "gain-changed", "rate-changed", "volume-changed", "unstable", "deviation"})
+            QTest::newRow(name) << QString(name);
+    }
+
+    // An Analysis calibration documents every preparation of its source while the chain is unchanged.
+    void appWideCalibrationState()
+    {
+        using namespace soundlevel;
+        QFETCH(QString, scenario);
+        QTemporaryDir directory;
+        const auto databasePath = directory.filePath("workspace.sqlite");
+        Workspace workspace(databasePath);
+        QVERIFY(workspace.initialize());
+        const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const float level = 0.0025f;
+        // The calibrated gain maps the synthetic level exactly onto the 94 dB calibrator.
+        const double gain = 94.0 - (140.0 + 20 * std::log10(double(level)));
+        QJsonObject source{{"gain", gain}, {"dataChannel", 0}, {"deviceName", "USB"}};
+        int rate = 8000;
+        QJsonObject volume{{"device", 2.0}}, record;
+        const auto liveChain = [&]() { return calibrationchain::of(source, rate, volume); };
+        const auto resolver = [&](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "existing"}, {"channel", 0}, {"channels", 1}, {"sampleRate", rate}};
+            return true;
+        };
+        workspace.setSourceSnapshotReader([&](const QString &, QJsonObject &snapshot, QString &) {
+            snapshot = source;
+            return true;
+        });
+        workspace.setCalibrationSourceResolver(resolver);
+        workspace.setRecordingSourceResolver(resolver);
+        workspace.setCalibrationStateReader([&](const QString &) {
+            return QJsonObject{{"chain", liveChain()}, {"lastCalibration", record}};
+        });
+        workspace.setCalibrationRecorder([&](const QString &, const QString &captureId, QString &) {
+            record = {{"chain", liveChain()}, {"captureId", captureId}};
+            return true;
+        });
+
+        // Prepared before the calibration: the status follows the source live.
+        QVERIFY(workspace.createJob("Job", "custom", {}, {}));
+        const auto jobId = workspace.jobs().last().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "Point", sourceId, chain()));
+        QVERIFY(workspace.prepareSession(jobId, "Measurement", "Test operator"));
+        const auto sessionId = workspace.sessions().last().toMap().value("id").toString();
+        const auto firstPoint = [&]() {
+            return workspace.sessions().last().toMap().value("points").toList().first().toMap();
+        };
+        const auto pointId = firstPoint().value("id").toString();
+        QCOMPARE(firstPoint().value("preCheckStatus").toString(), QString("missing"));
+
+        const auto request = workspace.prepareSourceAcousticCheck(sourceId, 94, 1000, 5);
+        QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
+        const auto captureId = request.value("sessionId").toString();
+        const auto root = directory.filePath("worker/recordings/" + captureId);
+        const auto scale = request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble();
+        {
+            TimeSeriesArchive archive(QDir(root).filePath(sourceId), {QUuid(captureId), QUuid(sourceId), 8000, scale});
+            QVERIFY(archive.open());
+            const FieldCheckConfiguration configuration{FieldCheckConfiguration::Phase::Pre, 94, 1000};
+            QVERIFY(archive.recordSourceStart({QUuid(sourceId), source, 1, 0, configuration}));
+            std::vector<float> samples(40000, scenario == "deviation" ? 2 * level : level);
+            if (scenario == "unstable")
+                std::fill(samples.begin() + 16000, samples.end(), 2 * level);
+            FieldCheckAccumulator accumulator(8000, scale, configuration);
+            accumulator.addSamples(samples.data(), samples.size());
+            const auto energy = accumulator.result().energy;
+            EnergyInterval interval;
+            interval.sampleCount = energy.sampleCount;
+            interval.sumSquaredFullScale = energy.sumSquaredFullScale;
+            interval.peakFullScale = energy.peakFullScale;
+            QVERIFY(archive.append({interval}));
+            QVERIFY(archive.finalize({QUuid(sourceId), source, 1, 0,
+                SourceArchiveClosure::Reason::Stopped, quint64(samples.size()), 0, 0, false}));
+            QVERIFY(archive.recordFieldCheck(accumulator.result()));
+        }
+        const auto began = QDateTime::currentDateTimeUtc().addSecs(-10);
+        QFile manifest(QDir(root).filePath("session.json"));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        QVERIFY(manifest.write(QJsonDocument(QJsonObject{{"schema", 1}, {"kind", "unvalidated-recording"},
+            {"sessionId", captureId}, {"request", QJsonObject::fromVariantMap(request)}, {"state", "stopped"},
+            {"points", QJsonArray{QJsonObject{{"id", sourceId}, {"inputGain", QJsonObject{
+                {"start", volume}, {"end", volume}}}}}},
+            {"startedUtc", began.toString(Qt::ISODateWithMs)},
+            {"updatedUtc", began.addSecs(5).toString(Qt::ISODateWithMs)}}).toJson()) > 0);
+        manifest.close();
+        const auto preview = workspace.inspectSourceAcousticCheck(sourceId, captureId);
+        QVERIFY2(preview.contains("digest"), qPrintable(workspace.lastError()));
+        const auto digest = preview.value("digest").toString();
+        QVERIFY(!workspace.confirmSourceCalibration(sourceId, captureId, "changed"));
+        const bool confirmed = workspace.confirmSourceCalibration(sourceId, captureId, digest);
+        QCOMPARE(confirmed, scenario != "unstable" && scenario != "deviation");
+        if (!confirmed) {
+            QVERIFY(record.isEmpty());
+            return;
+        }
+        QCOMPARE(record.value("captureId").toString(), captureId);
+        workspace.refreshCalibrationStates();
+        QCOMPARE(firstPoint().value("preCheckStatus").toString(), QString("unassessed"));
+        QVERIFY(firstPoint().value("checks").toList().isEmpty());
+
+        // A changed chain shows the point as not calibrated; undoing the change restores it.
+        const auto eventsBefore = countRows(databasePath, "events");
+        const auto original = source;
+        if (scenario == "gain-changed")
+            source["gain"] = gain + 1;
+        else if (scenario == "rate-changed")
+            rate = 16000;
+        else if (scenario == "volume-changed")
+            volume = {{"device", 4.0}};
+        workspace.refreshCalibrationStates();
+        const bool changed = scenario != "unchanged";
+        QCOMPARE(firstPoint().value("preCheckStatus").toString(), QString(changed ? "missing" : "unassessed"));
+        // The preparation follows source changes until recording; each change is journaled.
+        QCOMPARE(firstPoint().value("snapshot").toMap().value("chain").toMap().value("sourceSnapshot").toMap(),
+                 source.toVariantMap());
+        QCOMPARE(countRows(databasePath, "events"), eventsBefore + (scenario == "gain-changed" ? 1 : 0));
+        if (changed) {
+            // An undocumented calibration does not block the recording; the report states it.
+            QVERIFY2(!workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true).isEmpty(),
+                     qPrintable(workspace.lastError()));
+            QVERIFY(firstPoint().value("checks").toList().isEmpty());
+            return;
+        }
+        source = original;
+
+        // Recording documents the matching calibration for the measurement.
+        QVERIFY2(!workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true).isEmpty(),
+                 qPrintable(workspace.lastError()));
+        const auto checks = firstPoint().value("checks").toList();
+        QCOMPARE(checks.size(), 1);
+        const auto observation = checks.first().toMap().value("observation").toMap();
+        QCOMPARE(observation.value("provenance").toString(), QString("source-calibration"));
+        QCOMPARE(observation.value("evidenceReference").toString(), captureId);
     }
 
     void defaultJobIsNeutralAndNotRecreatedAfterDeletion()
@@ -759,7 +922,7 @@ private slots:
         QVERIFY(!id.isEmpty());
         const auto session = workspace.sessions().first().toMap();
         const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
-        QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
+        QVERIFY(testsupport::recordCapturedPreCheck(workspace, pointId, directory.path(), preCheck()));
         const auto otherId = addPreparedSession(workspace);
         const auto root = directory.filePath("recording");
         const auto pointPath = QDir(root).filePath(pointId);
@@ -1175,13 +1338,18 @@ private slots:
         });
         int adjustments = 0;
         workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain,
-                                              QJsonObject &updated, QString &error) {
+                                              const std::optional<QJsonObject> &restore, QJsonObject &updated,
+                                              QString &error) {
             if (currentSource != expected) {
                 error = "Source changed";
                 return false;
             }
             ++adjustments;
             currentSource["gain"] = gain;
+            if (restore && restore->isEmpty())
+                currentSource.remove("lastCalibration");
+            else
+                currentSource["lastCalibration"] = restore ? *restore : QJsonObject{{"aligned", gain}};
             updated = currentSource;
             return true;
         });
@@ -1422,7 +1590,7 @@ private slots:
         QVERIFY(workspace.prepareRecording(sessionId, {{pointId, "2"}}, true).isEmpty());
         QVERIFY(workspace.prepareRecording(sessionId, {{pointId, -1.0}}, true).isEmpty());
         QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true, 2).isEmpty());
-        QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
+        QVERIFY(testsupport::recordCapturedPreCheck(workspace, pointId, directory.path(), preCheck()));
         const auto request = workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
         QCOMPARE(request.value("sessionId").toString(), sessionId);
@@ -1433,12 +1601,12 @@ private slots:
         QCOMPARE(workspace.sessions().last().toMap().value("state").toString(), "recording-requested");
         QCOMPARE(workspace.sessions().last().toMap().value("recording").toBool(), false);
         QVERIFY(!workspace.cancelPreparation(sessionId, "Too late"));
-        QVERIFY(!workspace.recordExternalPreCheck(pointId, preCheck()));
+        QVERIFY(!testsupport::recordCapturedPreCheck(workspace, pointId, directory.path(), preCheck()));
         QVERIFY(workspace.inspectCapturedPreCheck(pointId, directory.path()).isEmpty());
         QVERIFY(workspace.lastError().contains("frozen"));
         QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 3.0}}, true).isEmpty());
         QCOMPARE(workspace.recordingRequest(sessionId), request);
-        QVERIFY(workspace.exportPreparationReport(sessionId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
+        QVERIFY(workspace.exportMeasurementReport(sessionId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
         soundlevel::Workspace reloaded(path);
         QVERIFY(reloaded.initialize());
         QCOMPARE(reloaded.recordingRequest(sessionId), request);
@@ -1612,10 +1780,6 @@ private slots:
         QCOMPARE(record.value("capturedDigest").toString(), digest);
         QCOMPARE(record.value("evidence").toMap(), preview.value("evidence").toMap());
         QCOMPARE(record.value("levelsAvailable").toBool(), scenario != "failed-acoustics");
-        auto correction = preCheck();
-        correction.insert("supersedesId", checks.first().toMap().value("id"));
-        correction.insert("reason", "Cannot overwrite captured evidence");
-        QVERIFY(!workspace.recordExternalPreCheck(pointId, correction));
         QVERIFY(workspace.reload());
         QCOMPARE(countRows(dbPath, "field_checks"), 1);
         QVERIFY(QFile::remove(QDir(archivePath).filePath("field-check.ofmfc")));
@@ -1840,7 +2004,8 @@ private slots:
             firstPoint = first.value("points").toList().first().toMap();
             QCOMPARE(firstPoint.value("snapshot").toMap().value("chain").toMap(), chain());
             QCOMPARE(firstPoint.value("preCheckStatus").toString(), "missing");
-            QVERIFY(workspace.recordExternalPreCheck(firstPoint.value("id").toString(), preCheck()));
+            QVERIFY(testsupport::recordCapturedPreCheck(workspace, firstPoint.value("id").toString(),
+                                                        directory.path(), preCheck()));
             const auto jobId = first.value("jobId").toString();
             QVERIFY(workspace.addPoint(jobId, "Later point", QUuid::createUuid().toString(), chain()));
             QVERIFY(workspace.prepareSession(jobId, "Second measurement", "Other operator"));
@@ -1865,8 +2030,7 @@ private slots:
         QCOMPARE(point.value("postCheckStatus").toString(), "missing");
         const auto observation = point.value("checks").toList().first().toMap().value("observation").toMap();
         QCOMPARE(observation.value("assessment").toString(), "unassessed");
-        QCOMPARE(observation.value("kind").toString(), "external-observation");
-        QVERIFY(std::abs(observation.value("deviationDb").toDouble() - 0.2) < 1e-10);
+        QCOMPARE(observation.value("kind").toString(), "captured-observation");
     }
 
     void invalidSessionPreparationHasNoSideEffects()
@@ -1916,12 +2080,12 @@ private slots:
         const auto session = workspace.sessions().first().toMap();
         const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
         const auto jobId = session.value("jobId").toString();
-        QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
+        QVERIFY(testsupport::recordCapturedPreCheck(workspace, pointId, directory.path(), preCheck()));
         QVERIFY(!workspace.archiveDraft(jobId));
         // The reason is optional: a preparation can be cancelled without one.
         QVERIFY(!workspace.cancelPreparation("missing", "Reason"));
         QVERIFY(workspace.cancelPreparation(sessionId, "Test cancellation"));
-        QVERIFY(!workspace.recordExternalPreCheck(pointId, preCheck()));
+        QVERIFY(!testsupport::recordCapturedPreCheck(workspace, pointId, directory.path(), preCheck()));
         QVERIFY(!workspace.cancelPreparation(sessionId, "Again"));
         QVERIFY(workspace.archiveDraft(jobId));
         QVERIFY(!workspace.prepareSession(jobId, "Cannot prepare", "Operator"));
@@ -1929,81 +2093,6 @@ private slots:
         QCOMPARE(countRows(path, "session_points"), 1);
         QCOMPARE(countRows(path, "field_checks"), 1);
         QCOMPARE(workspace.sessions().first().toMap().value("state").toString(), "cancelled");
-    }
-
-    void externalChecksValidateProvenanceAndNumbers()
-    {
-        QTemporaryDir directory;
-        const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
-        QVERIFY(workspace.initialize());
-        QVERIFY(!addPreparedSession(workspace).isEmpty());
-        const auto pointId = workspace.sessions().first().toMap().value("points").toList()
-                .first().toMap().value("id").toString();
-        QVERIFY(!workspace.recordExternalPreCheck("missing", preCheck()));
-        for (const auto &key : {"operatorName", "calibrator", "evidenceReference"}) {
-            auto check = preCheck();
-            check[key] = " ";
-            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
-        }
-        for (const auto &key : {"referenceDb", "measuredDb", "frequencyHz", "durationSeconds", "stabilityDb"}) {
-            auto check = preCheck();
-            check[key] = std::numeric_limits<double>::quiet_NaN();
-            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
-            check[key] = std::numeric_limits<double>::infinity();
-            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
-            check[key] = -1.0;
-            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
-            check[key] = "94";
-            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
-            check[key] = true;
-            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
-        }
-        for (const auto &date : {"invalid", "2020-01-01T10:00:00.000Z", "2099-01-01T10:00:00.000Z",
-                                 "2020-01-01T10:00:00.000"}) {
-            auto check = preCheck();
-            check["observedUtc"] = date;
-            QVERIFY(!workspace.recordExternalPreCheck(pointId, check));
-        }
-        auto wrongCalibrator = preCheck();
-        wrongCalibrator["calibrator"] = "Another calibrator";
-        QVERIFY(!workspace.recordExternalPreCheck(pointId, wrongCalibrator));
-        auto unfinishedObservation = preCheck();
-        unfinishedObservation["durationSeconds"] = 60.0;
-        QVERIFY(!workspace.recordExternalPreCheck(pointId, unfinishedObservation));
-        QCOMPARE(countRows(path, "field_checks"), 0);
-        QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
-    }
-
-    void correctionsAreAppendOnlyAndSessionSpecific()
-    {
-        QTemporaryDir directory;
-        const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
-        QVERIFY(workspace.initialize());
-        QVERIFY(!addPreparedSession(workspace).isEmpty());
-        const auto session = workspace.sessions().first().toMap();
-        const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
-        QVERIFY(workspace.recordExternalPreCheck(pointId, preCheck()));
-        const auto originalId = workspace.sessions().first().toMap().value("points").toList()
-                .first().toMap().value("checks").toList().first().toMap().value("id").toString();
-        auto correction = preCheck();
-        correction["supersedesId"] = originalId;
-        QVERIFY(!workspace.recordExternalPreCheck(pointId, correction));
-        correction["reason"] = "Corrected transcription";
-        correction["measuredDb"] = 94.1;
-        QVERIFY(workspace.recordExternalPreCheck(pointId, correction));
-        QVERIFY(!workspace.recordExternalPreCheck(pointId, correction));
-        QVERIFY(workspace.prepareSession(session.value("jobId").toString(), "Other", "Operator"));
-        const auto otherPoint = workspace.sessions().last().toMap().value("points").toList()
-                .first().toMap().value("id").toString();
-        QVERIFY(!workspace.recordExternalPreCheck(otherPoint, correction));
-        QCOMPARE(countRows(path, "field_checks"), 2);
-        const auto checks = workspace.sessions().first().toMap().value("points").toList()
-                .first().toMap().value("checks").toList();
-        QCOMPARE(checks.first().toMap().value("observation").toMap().value("measuredDb").toDouble(), 94.2);
-        QCOMPARE(checks.last().toMap().value("observation").toMap().value("measuredDb").toDouble(), 94.1);
-        QCOMPARE(checks.last().toMap().value("supersedesId").toString(), originalId);
     }
 
     void journalFailureRollsBackSessionsChecksAndCancellation()
@@ -2021,7 +2110,7 @@ private slots:
                                "BEGIN SELECT RAISE(FAIL,'journal test failure'); END"));
         });
         QVERIFY(!workspace.prepareSession(session.value("jobId").toString(), "Other", "Operator"));
-        QVERIFY(!workspace.recordExternalPreCheck(pointId, preCheck()));
+        QVERIFY(!testsupport::recordCapturedPreCheck(workspace, pointId, directory.path(), preCheck()));
         QVERIFY(!workspace.cancelPreparation(session.value("id").toString(), "Reason"));
         QCOMPARE(countRows(path, "sessions"), 1);
         QCOMPARE(countRows(path, "session_points"), 1);

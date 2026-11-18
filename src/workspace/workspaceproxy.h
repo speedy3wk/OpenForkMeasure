@@ -165,16 +165,13 @@ public:
     Q_INVOKABLE void clearTimelineSource();
 
     // Captured checks.
-    Q_INVOKABLE bool recordExternalPreCheck(const QString &sessionPointId, const QVariantMap &observation);
-    Q_INVOKABLE bool recordExternalPostCheck(const QString &sessionPointId, const QVariantMap &observation);
-    // A local backend reads the capture from `directory`; a remote host owns the
+    // A local backend reads the guided capture from `directory`; a remote host owns the
     // capture and resolves it from `checkSessionId`, so both are passed and each
     // backend uses the one it has.
     Q_INVOKABLE QVariantMap inspectCapturedCheck(const QString &sessionPointId, const QString &checkSessionId,
                                                  const QString &directory, bool post);
     Q_INVOKABLE bool recordCapturedCheck(const QString &sessionPointId, const QString &checkSessionId,
-                                         const QString &directory, const QString &expectedDigest,
-                                         const QVariantMap &documentation, bool post, bool guided);
+                                         const QString &directory, const QString &expectedDigest, bool post);
     Q_INVOKABLE QVariantMap inspectGuidedCheck(const QString &sessionPointId, const QString &directory, bool post);
     Q_INVOKABLE bool recordGuidedCheck(const QString &sessionPointId, const QString &directory,
                                        const QString &expectedDigest, bool post);
@@ -191,6 +188,8 @@ public:
     Q_INVOKABLE QVariantMap inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId);
     Q_INVOKABLE bool applySourceAcousticGain(const QString &sourceId, const QString &captureId,
                                              const QString &expectedDigest, bool confirmed);
+    Q_INVOKABLE bool confirmSourceCalibration(const QString &sourceId, const QString &captureId,
+                                              const QString &expectedDigest);
     Q_INVOKABLE QVariantMap applyCapturedGain(const QString &sessionPointId, const QString &checkId, bool confirmed);
     // Prepares and starts a location capture in one step, like captureCheck.
     Q_INVOKABLE QString captureLocation(const QString &sessionPointId, const QString &position,
@@ -218,7 +217,7 @@ public:
     // reportExportFinished so the caller does not branch on the backend.
     Q_INVOKABLE QString exportReport(const QString &sessionId, const QUrl &directory,
                                      const QString &language, bool recorded);
-    Q_INVOKABLE QVariantMap exportPreparationReport(const QString &sessionId, const QUrl &directory,
+    Q_INVOKABLE QVariantMap exportMeasurementReport(const QString &sessionId, const QUrl &directory,
                                              const QString &language);
     Q_INVOKABLE QVariantMap exportRecordedReport(const QString &sessionId, const QUrl &directory,
                                           const QString &language);

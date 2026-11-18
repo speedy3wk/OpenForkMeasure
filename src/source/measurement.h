@@ -56,6 +56,8 @@ class Measurement : public Abstract::Source, public Meta::Measurement
     Q_PROPERTY(float offset READ offset WRITE setOffset NOTIFY offsetChanged)
     Q_PROPERTY(QVariantMap locationCorrection READ locationCorrection WRITE setLocationCorrection NOTIFY locationCorrectionChanged)
     Q_PROPERTY(QString configurationError READ configurationError NOTIFY configurationErrorChanged)
+    Q_PROPERTY(QString inputGain READ inputGainText NOTIFY inputGainChanged FINAL)
+    Q_PROPERTY(QString changesSinceCalibration READ changesSinceCalibration NOTIFY calibrationStateChanged FINAL)
     Q_PROPERTY(int dataChanel READ dataChanel WRITE setDataChanel NOTIFY dataChanelChanged)
     Q_PROPERTY(int referenceChanel READ referenceChanel WRITE setReferenceChanel NOTIFY
                referenceChanelChanged)
@@ -124,6 +126,14 @@ public:
     void setConfigurationGuard(const std::function<QString()> &guard);
     QString configurationBlocker() const;
     void setGain(float gain);
+    // Live calibration chain (see calibrationchain.h) and the one recorded by the last calibration.
+    QJsonObject calibrationChain() const;
+    QJsonObject lastCalibration() const { return m_lastCalibration; }
+    void setLastCalibration(const QJsonObject &record);
+    // captureId names the archived calibrator capture that verified the chain; empty for an alignment only.
+    void recordCalibration(const QString &captureId = {});
+    QString inputGainText() const;
+    QString changesSinceCalibration() const;
 
     float measurementPeak() const;
     float rawInputPeak() const;
@@ -174,6 +184,8 @@ private:
     QVariantMap m_locationCorrection;
     std::function<QString()> m_configurationGuard;
     QString m_configurationError;
+    QJsonObject m_inputGain, m_lastCalibration;
+    void refreshInputGain();
     bool configurationChangeAllowed();
     void applyFilterFrequency();
     std::deque<soundlevel::EnergyInterval> sampleTimelineLocked() const;
@@ -268,6 +280,8 @@ private:
 signals:
     void locationCorrectionChanged();
     void configurationErrorChanged();
+    void inputGainChanged();
+    void calibrationStateChanged();
     void audioFormatChanged();
     void deviceIdChanged(audio::DeviceInfo::Id);
     void deviceNameChanged(QString);

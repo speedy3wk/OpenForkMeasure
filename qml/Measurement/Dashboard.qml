@@ -364,7 +364,7 @@ Design.Pane {
                             Layout.fillWidth: true
                             visible: dashboard.history && dashboard.archiveAvailable
                             text: dashboard.session && dashboard.session.points.some(function(p: var): bool { return p.postCheckStatus === "missing"; }) ?
-                                qsTr("Next: document the post-check in Preparation, then export the report.") :
+                                qsTr("No post-check yet. Run it in Preparation before exporting the report.") :
                                 qsTr("Post-check documented. The report is ready to export.")
                             wrapMode: Text.WordWrap
                         }
@@ -767,5 +767,5 @@ Design.Pane {
                 dashboard.remoteCommandMessage = "";
         }
     }
-    PreparationReport { id: report; backend: dashboard.backend }
+    MeasurementReport { id: report; backend: dashboard.backend }
 }

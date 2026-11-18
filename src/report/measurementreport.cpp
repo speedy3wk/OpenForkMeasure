@@ -1,4 +1,4 @@
-#include "preparationreport.h"
+#include "measurementreport.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QBuffer>
@@ -251,7 +251,7 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
 
 } // namespace
 
-bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapshotDigest,
+bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapshotDigest,
                            QString &html, QString &error)
 {
     html.clear();
@@ -333,6 +333,14 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                 metadata += field(text("Cancellation reason", "Abbruchgrund"),
                     event.toObject().value("payload").toObject().value("reason").toString());
     }
+    const auto inputGain = [&](const QJsonValue &value) {
+        const auto gain = value.toObject();
+        const auto dB = [&](const char *key) { return number(gain.value(key)) + " dB"; };
+        const bool channel = gain.value("channel").isDouble(), device = gain.value("device").isDouble();
+        if (channel && device)
+            return text("channel ", "Kanal ") + dB("channel") + text(", device ", ", Gerät ") + dB("device");
+        return channel ? dB("channel") : device ? dB("device") : text("not readable", "nicht lesbar");
+    };
     QString summaryRows, pointSections, overviewChart;
     for (const auto &pointValue : session.value("points").toArray()) {
         const auto point = pointValue.toObject();
@@ -344,6 +352,7 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         const auto result = findPoint(assessment.value("points").toArray(), id);
         const auto timeline = findPoint(snapshot.value("reportTimelines").toArray(), id);
         const auto name = setup.value("name").toString();
+        const auto calibratedInputGain = chain.value("sourceSnapshot").toObject().value("inputGainAtCalibration");
         QString values;
         for (const auto &ruleValue : result.value("rules").toArray()) {
             const auto rule = ruleValue.toObject();
@@ -366,42 +375,38 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         for (const auto &checkValue : checks) {
             const auto check = checkValue.toObject();
             const auto observation = check.value("observation").toObject();
-            bool superseded = false;
-            for (const auto &other : checks)
-                superseded |= other.toObject().value("supersedesId") == check.value("id");
             const bool after = observation.value("phase") == "post";
             const bool outdated = check.value("outdated").toBool();
-            if (!superseded && !outdated) {
+            if (!outdated) {
                 if (after) post = observation;
                 else pre = observation;
             }
-            const bool captured = observation.value("kind") == "captured-observation";
-            const auto measured = captured ? observation.value("evidence").toObject() : observation;
-            const bool levels = !captured || observation.value("levelsAvailable").toBool();
-            const bool stable = !captured || observation.value("stabilityAvailable").toBool();
+            const auto measured = observation.value("evidence").toObject();
+            const bool levels = observation.value("levelsAvailable").toBool();
             checkRows += row({
                 (after ? text("Post-check", "Nachprüfung") : text("Pre-check", "Vorprüfung")) +
-                    (superseded ? text(" / SUPERSEDED", " / ERSETZT") :
-                     outdated ? text(" / OUTDATED BY GAIN CHANGE", " / VERALTET DURCH VERSTÄRKUNGSÄNDERUNG") : ""),
+                    (outdated ? text(" / OUTDATED BY GAIN CHANGE", " / VERALTET DURCH VERSTÄRKUNGSÄNDERUNG") : ""),
                 stamp(observation.value("observedUtc")),
                 number(measured.value("referenceDb")),
-                number(levels ? measured.value(captured ? "leqDb" : "measuredDb") : QJsonValue()),
+                number(levels ? measured.value("leqDb") : QJsonValue()),
                 number(levels ? measured.value("deviationDb") : QJsonValue(), 2),
-                number(stable ? measured.value(captured ? "stabilityRangeDb" : "stabilityDb") : QJsonValue(), 2)});
+                number(observation.value("stabilityAvailable").toBool() ? measured.value("stabilityRangeDb") : QJsonValue(), 2)});
             checkRows += "<tr><td colspan=\"6\">" + escaped(
-                (captured ? text("Automatic capture", "Automatische Erfassung") :
-                            text("External instrument declaration", "Externe Geräteangabe")) +
+                (observation.value("provenance") == "source-calibration" ?
+                     text("Calibration of the source; measurement chain unchanged until recording",
+                          "Kalibrierung der Quelle; Messkette bis zur Aufzeichnung unverändert") :
+                     text("Automatic capture", "Automatische Erfassung")) +
                 " | " + observation.value("operatorName").toString() + " | " +
                 observation.value("calibrator").toString() + " | " + observation.value("evidenceReference").toString()) +
-                (check.value("reason").toString().isEmpty() ? "" :
-                 "<br>" + escaped(text("Correction: ", "Korrektur: ") + check.value("reason").toString())) + "</td></tr>";
-            if (captured) {
-                checkRows += "<tr><td colspan=\"6\">" +
-                    escaped(text("Clipped samples: ", "Übersteuerte Samples: ") + number(measured.value("clippedSampleCount")) +
-                        " | " + text("Invalid samples: ", "Ungültige Samples: ") + number(measured.value("invalidSampleCount")) +
-                        " | " + text("Duration: ", "Dauer: ") + withUnit(observation.value("durationSeconds"), " s")) +
-                    "<br>" + escaped("SHA-256: " + observation.value("capturedDigest").toString()) + "</td></tr>";
-            }
+                "</td></tr>";
+            checkRows += "<tr><td colspan=\"6\">" +
+                escaped(text("Clipped samples: ", "Übersteuerte Samples: ") + number(measured.value("clippedSampleCount")) +
+                    " | " + text("Invalid samples: ", "Ungültige Samples: ") + number(measured.value("invalidSampleCount")) +
+                    " | " + text("Duration: ", "Dauer: ") + withUnit(observation.value("durationSeconds"), " s") +
+                    (observation.value("inputGain").isObject() ?
+                        " | " + text("Input volume: ", "Eingangslautstärke: ") +
+                            inputGain(observation.value("inputGain").toObject().value("end")) : QString())) +
+                "<br>" + escaped("SHA-256: " + observation.value("capturedDigest").toString()) + "</td></tr>";
         }
         const auto checkStatus = (pre.isEmpty() ? text("Pre-check: missing", "Vorprüfung: fehlt") :
             text("Pre-check: documented", "Vorprüfung: dokumentiert")) + "\n" +
@@ -484,6 +489,41 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                                 number(rule.value("dosePercent")) + " %") + "</td></tr>";
                 if (!rule.value("reason").toString().isEmpty())
                     ruleRows += "<tr><td colspan=\"5\">" + escaped(reasonText(rule.value("reason").toString())) + "</td></tr>";
+            }
+            if (data.value("inputGain").isObject()) {
+                const auto gain = data.value("inputGain").toObject();
+                const auto changes = gain.value("changes").toArray();
+                const bool sinceCalibration = calibratedInputGain.isObject() &&
+                                              calibratedInputGain != gain.value("start");
+                if (changes.isEmpty() && !gain.value("omittedChanges").toInt() && !sinceCalibration) {
+                    detail += field(text("Input volume (system)", "Eingangslautstärke (System)"),
+                        inputGain(gain.value("start")) + text(", unchanged during the recording",
+                                                              ", während der Aufzeichnung unverändert"));
+                } else {
+                    QString notice;
+                    if (sinceCalibration)
+                        notice += text("The input volume at the start of the recording differs from the calibration: ",
+                                       "Die Eingangslautstärke zu Aufzeichnungsbeginn weicht von der Kalibrierung ab: ") +
+                                  inputGain(calibratedInputGain) + QString::fromUtf8(" → ") + inputGain(gain.value("start")) + ". ";
+                    if (!changes.isEmpty() || gain.value("omittedChanges").toInt())
+                        notice += text("The input volume changed during the recording.",
+                                       "Die Eingangslautstärke wurde während der Aufzeichnung geändert.") + " ";
+                    notice += text("Recorded levels are not corrected for this.",
+                                   "Die aufgezeichneten Pegel sind dafür nicht korrigiert.");
+                    detail += "<p class=\"notice\">" + escaped(notice) + "</p>";
+                    QString changeRows;
+                    for (const auto &changeValue : changes) {
+                        const auto change = changeValue.toObject();
+                        changeRows += row({stamp(change.value("utc")), inputGain(change.value("from")),
+                                           inputGain(change.value("to"))});
+                    }
+                    if (!changeRows.isEmpty())
+                        detail += table({text("Time", "Zeit"), text("Input volume before", "Eingangslautstärke vorher"),
+                                         text("after", "nachher")}, changeRows);
+                    if (gain.value("omittedChanges").toInt())
+                        detail += field(text("Further changes (not listed)", "Weitere Änderungen (nicht aufgeführt)"),
+                                        QString::number(gain.value("omittedChanges").toInt()));
+                }
             }
             if (!result.value("reason").toString().isEmpty())
                 detail += "<p class=\"notice\">" + escaped(reasonText(result.value("reason").toString())) + "</p>";
@@ -645,25 +685,22 @@ bool preparationReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         "<p>" + escaped(text(
             "The complete source configuration, numerical evidence, check history and event journal are retained in snapshot.json, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.",
             "Vollständige Quellenkonfiguration, numerische Nachweise, Prüfhistorie und Ereignisjournal stehen in snapshot.json, nicht als JSON-Rohtext im PDF. manifest.json bindet PDF und Snapshot per SHA-256. Prüfsummen sind keine digitale Signatur. Originalarchive und Audio sind nicht enthalten.")) + "</p>";
-    html = render(source, {{"title", escaped(recorded ? text("Sound-level report", "Pegelprotokoll") :
-        text("Measurement preparation", "Messvorbereitung"))}, {"outcome", escaped(outcome)}, {"metadata", metadata},
+    html = render(source, {{"title", escaped(text("Measurement report", "Messbericht"))}, {"outcome", escaped(outcome)}, {"metadata", metadata},
         {"summary", summary}, {"points", pointSections}, {"procedure", procedure},
         {"procedureHeading", escaped(text("Measurement procedure & responsibilities", "Messverfahren und Verantwortlichkeiten"))},
         {"integrity", integrity}, {"integrityHeading", escaped(text("Export & traceability", "Export und Nachvollziehbarkeit"))}}, error);
     return error.isEmpty();
 }
 
-bool writePreparationPdf(QIODevice &output, const QJsonObject &snapshot, const QByteArray &snapshotDigest,
+bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, const QByteArray &snapshotDigest,
                          int &pageCount, QString &error)
 {
     pageCount = 0;
     QString html;
-    if (!preparationReportHtml(snapshot, snapshotDigest, html, error))
+    if (!measurementReportHtml(snapshot, snapshotDigest, html, error))
         return false;
     const bool german = snapshot.value("language") == "de";
-    const bool recorded = snapshot.value("measurementDataAvailable").toBool();
-    const QString title = german ? (recorded ? "Pegelprotokoll" : "Messvorbereitung") :
-                                   (recorded ? "Sound-level report" : "Measurement preparation");
+    const QString title = german ? "Messbericht" : "Measurement report";
     QPdfWriter writer(&output);
     writer.setResolution(96);
     writer.setPageSize(QPageSize(QPageSize::A4));

@@ -48,6 +48,10 @@ struct RecordingSession::Point
 {
     QString id;
     QString device;
+    int channel = 0;
+    QJsonObject inputGainStart, inputGain;
+    QJsonArray inputGainChanges;
+    int omittedInputGainChanges = 0;
     InputDevice endpoint{nullptr};
     QPointer<audio::Stream> stream;
     std::shared_ptr<SourceCapture> capture;
@@ -103,7 +107,8 @@ bool RecordingSession::persist(const QString &state, const QString &error)
     return true;
 }
 
-bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener &opener)
+bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener &opener,
+                             const WorkerInputGainReader &inputGainReader)
 {
     m_error.clear();
     if (m_active || !m_directory.isEmpty() || !opener)
@@ -242,6 +247,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
         auto point = std::make_unique<Point>();
         point->id = spec.value("id").toString();
         point->device = spec.value("device").toString();
+        point->channel = spec.value("channel").toInt();
         auto *raw = point.get();
         // The native registry's detach barrier precedes capture/endpoint destruction.
         point->endpoint.setPacketCallback([raw](const char *bytes, qint64 count, const audio::InputTiming &timing) {
@@ -304,7 +310,10 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
         }
         if (fieldCheck)
             m_manifest["fieldCheck"] = request.value("fieldCheck");
+        if (inputGainReader)
+            raw->inputGainStart = raw->inputGain = inputGainReader(raw->device, raw->channel);
     }
+    m_inputGainReader = inputGainReader;
     if (!m_error.isEmpty() || !persist("recording")) {
         auto error = m_error;
         detach();
@@ -317,6 +326,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
     }
     m_active = true;
     m_healthCheck.start();
+    m_inputGainCheck.start();
     m_timer.start();
     return true;
 }
@@ -346,6 +356,10 @@ void RecordingSession::drain()
         m_healthCheck.restart();
     if (flush)
         m_flushTicks = 0;
+    if (m_inputGainCheck.elapsed() >= 1000) {
+        m_inputGainCheck.restart();
+        sampleInputGain();
+    }
     for (const auto &point : m_points) {
         if (checkInput) {
             const auto observed = point->capture->statistics().nextFrame;
@@ -391,6 +405,7 @@ bool RecordingSession::stop()
     if (!m_active)
         return fail(tr("This session is not recording."));
     m_timer.stop();
+    sampleInputGain();
     detach();
     m_active = false;
     bool complete = true;
@@ -409,6 +424,23 @@ bool RecordingSession::stop()
     if (!saved)
         return false;
     return error.isEmpty() || fail(error);
+}
+
+// The volume is only documented; a change never interrupts or invalidates the capture itself.
+void RecordingSession::sampleInputGain()
+{
+    if (!m_inputGainReader)
+        return;
+    for (const auto &point : m_points) {
+        const auto gain = m_inputGainReader(point->device, point->channel);
+        if (gain == point->inputGain)
+            continue;
+        if (point->inputGainChanges.size() < MaximumInputGainChanges)
+            point->inputGainChanges.append(QJsonObject{{"utc", utcNow()}, {"from", point->inputGain}, {"to", gain}});
+        else
+            ++point->omittedInputGainChanges;
+        point->inputGain = gain;
+    }
 }
 
 void RecordingSession::releaseArchives()
@@ -460,6 +492,9 @@ QJsonObject RecordingSession::pointStatus() const
             {"finished", status.finished}, {"inputComplete", status.inputComplete}};
         if (!status.eventAudio.isEmpty())
             observation["eventAudio"] = status.eventAudio;
+        if (m_inputGainReader)
+            observation["inputGain"] = QJsonObject{{"start", point->inputGainStart}, {"end", point->inputGain},
+                {"changes", point->inputGainChanges}, {"omittedChanges", point->omittedInputGainChanges}};
         const auto archivedLevels = point->archive->levelMetrics(status.finished);
         for (auto it = archivedLevels.begin(); it != archivedLevels.end(); ++it)
             observation[it.key()] = it.value();
