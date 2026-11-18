@@ -190,6 +190,10 @@ scrolls if the layout needs more space. By default Ctrl+1/2/3 (⌘ on macOS)
 select a quick one-, two- or three-chart layout, and Ctrl+4 redistributes split
 sizes.
 
+On first start Analysis opens the **Standard** layout: Spectrum and a Numeric
+panel (Gain, Peak C Fast, LAeq Raster 30 min) above a Timeline. The window
+opens at 80 % of the available screen until its size has been saved.
+
 The Analysis sidebar opens wide enough to keep the generator switch and level
 on one row; when narrowed toward its 200 px minimum, the level moves below the
 switch.
@@ -834,7 +838,8 @@ The Measurement level option changes **Fast/Slow time weighting**, not FFT
 windowing or FFT averaging. **Moving average** weights all samples within the last
 125 ms (Fast) or 1 s (Slow) equally. **Exponential Fast / Slow** progressively reduces
 older samples' contribution, with time constants of 125 ms and 1 s. Its Leq uses
-sample energy in the existing Leq integration.
+sample energy in the existing Leq integration. New measurements use exponential
+Fast / Slow.
 
 Numeric **RMS** displays the time-weighted level: select C and Fast for LCF.
 **Peak** displays the weighted sample peak within the last 125 ms (Fast) or

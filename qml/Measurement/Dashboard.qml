@@ -396,12 +396,18 @@ Design.Pane {
         interval: 180
         onTriggered: dashboard.refreshTimeline()
     }
-    padding: 16
+    // The properties bar spans the full pane width like the job header; the
+    // content keeps its inset.
+    readonly property int contentInset: 16
+    padding: 0
+    topPadding: contentInset
     RowLayout {
         id: statusRow
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.leftMargin: dashboard.contentInset
+        anchors.rightMargin: dashboard.contentInset
         spacing: 8
         Rectangle {
             Layout.alignment: Qt.AlignVCenter
@@ -539,6 +545,9 @@ Design.Pane {
             // The content height follows availableHeight; a split that falls back
             // to the implicit height must not feed it back into the view height.
             implicitHeight: SplitView.minimumHeight
+            leftPadding: dashboard.contentInset
+            rightPadding: dashboard.contentInset
+            bottomPadding: dashboard.contentInset
             clip: true
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -825,8 +834,9 @@ Design.Pane {
             id: measurementProperties
             objectName: "measurementChartProperties"
             visible: dashboard.showMeasurements && !dashboard.focusMode
-            SplitView.minimumHeight: 140
-            SplitView.preferredHeight: 180
+            // Small windows keep most of the height for the charts.
+            SplitView.minimumHeight: Math.min(140, dashboardSplit.height * 0.25)
+            SplitView.preferredHeight: Math.min(180, dashboardSplit.height * 0.3)
             SplitView.maximumHeight: Math.max(180, dashboardSplit.height * 0.55)
         }
     }

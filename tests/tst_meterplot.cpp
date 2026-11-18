@@ -180,6 +180,8 @@ class MeterPlotTest : public QObject
         source->m_timerThread.wait(3000);
         source->setMode(mode);
         source->setAverageType(Meta::Measurement::Off);
+        // Short synthetic input settles within one second with the moving average.
+        source->setLevelResponse(Meter::RollingWindow);
         source->Abstract::Source::setActive(true);
         source->attachAudioStream(stream);
         list.appendItem(Shared::Source(source));
@@ -4541,6 +4543,9 @@ private slots:
             firstSource->setName("Restart first");
             auto secondSource = std::make_shared<Stored>();
             secondSource->setName("Restart second");
+            // The first start opens the factory layout; the test builds its own view.
+            QTRY_COMPARE(layout->count(), 3);
+            QVERIFY(layout->quickLayout(1));
             const auto firstId = layout->chartIds().first();
             QVERIFY(QMetaObject::invokeMethod(charts, "splitChart",
                                               Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
@@ -4657,7 +4662,7 @@ private slots:
             QCOMPARE(layout->count(), 3);
             QCOMPARE(layout->chartIds(), settings.value("restartTest/chartIds").toStringList());
             QVERIFY(!layout->currentPresetId().isEmpty());
-            QCOMPARE(layout->presets().size(), 1);
+            QCOMPARE(layout->presets().size(), 2);
             QCOMPARE(layout->layout().value("orientation").toString(), QString("horizontal"));
             QVERIFY(std::abs(layout->layout().value("ratio").toDouble() -
                              settings.value("restartTest/ratio").toDouble()) < 0.02);
@@ -6111,6 +6116,11 @@ private slots:
         window->show();
         auto *charts = window->property("charts").value<QObject *>();
         QVERIFY(charts);
+        // The first start opens the factory layout; the checks below start from one chart.
+        QTRY_COMPARE(charts->property("count").toInt(), 3);
+        auto *factoryLayout = window->findChild<Chart::ViewLayout *>("analysisViewState");
+        QVERIFY(factoryLayout && factoryLayout->quickLayout(1));
+        QTRY_COMPARE(charts->property("count").toInt(), 1);
         const auto count = charts->property("count");
         auto *measurements = window->findChild<QObject *>("measurementsMode");
         auto *analysis = window->findChild<QObject *>("analysisMode");

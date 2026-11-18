@@ -2911,6 +2911,41 @@ private slots:
         QTRY_VERIFY(setup->property("visible").toBool());
     }
 
+    void measurementPresetsFillTheirNumericGrid()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import OpenForkMeasure.Measurement as Measurement
+            Measurement.MeasurementLayouts {}
+        )", inlineUrl("MeasurementLayoutsTest.qml"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> layouts(component.create());
+        QVERIFY(layouts);
+        const auto meter = [](const char *type) { return QVariantMap{{"meterType", type}}; };
+        const QVariantList all{meter("RMS"), meter("Peak"), meter("Leq"), meter("Leq Raster")};
+        const QVariantList noRaster{meter("RMS"), meter("Peak"), meter("Leq")};
+        const QVariantMap free{{"id", "custom"}, {"kind", "custom"}, {"assessmentRules", QVariantList{}}};
+        // The meter table has no empty tiles; a partly filled grid used to repeat its default meter.
+        for (const auto &[options, rows, columns] : {std::tuple{all, 2, 3}, std::tuple{noRaster, 2, 2}}) {
+            QVariant result;
+            QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariant, result),
+                Q_ARG(QVariant, free), Q_ARG(bool, false), Q_ARG(QVariant, options)));
+            const auto presets = result.toList();
+            QVERIFY(!presets.isEmpty());
+            for (const auto &preset : presets) {
+                const auto chart = preset.toMap().value("charts").toList().first().toMap();
+                const auto cells = std::count_if(chart.keyBegin(), chart.keyEnd(),
+                    [](const QString &key) { return key.endsWith("/metric"); });
+                QCOMPARE(chart.value("rows").toInt() * chart.value("columns").toInt(), int(cells));
+            }
+            const auto standard = presets.first().toMap().value("charts").toList().first().toMap();
+            QCOMPARE(standard.value("rows").toInt(), rows);
+            QCOMPARE(standard.value("columns").toInt(), columns);
+        }
+    }
+
     void displayingRecordedLevels()
     {
         provideTestQmlServices();

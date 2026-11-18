@@ -1104,24 +1104,24 @@ void MathTest::measurementLevelResponsePropertyRoundTrip()
 {
     MeasurementOptionsFixture options;
     QSignalSpy changes(&options, &MeasurementOptionsFixture::levelResponseChanged);
-    QCOMPARE(options.levelResponse(), Meter::RollingWindow);
-    QVERIFY(options.setProperty("levelResponse", 1));
     QCOMPARE(options.levelResponse(), Meter::Exponential);
+    QVERIFY(options.setProperty("levelResponse", 0));
+    QCOMPARE(options.levelResponse(), Meter::RollingWindow);
     QCOMPARE(changes.size(), 1);
     const auto json = QJsonObject{{"levelResponse", options.property("levelResponse").toInt()}};
     MeasurementOptionsFixture restored;
     restored.setLevelResponse(json.value("levelResponse").toVariant());
-    QCOMPARE(restored.levelResponse(), Meter::Exponential);
-    restored.setLevelResponse(QVariant::fromValue(Meter::RollingWindow));
     QCOMPARE(restored.levelResponse(), Meter::RollingWindow);
+    restored.setLevelResponse(QVariant::fromValue(Meter::Exponential));
+    QCOMPARE(restored.levelResponse(), Meter::Exponential);
     QTest::ignoreMessage(QtWarningMsg, "Invalid Measurement level response: QVariant(int, 2)");
     options.setLevelResponse(QVariant(2));
     QTest::ignoreMessage(QtWarningMsg, "Invalid Measurement level response: QVariant(double, 0.5)");
     options.setLevelResponse(QVariant(0.5));
-    QCOMPARE(options.levelResponse(), Meter::Exponential);
-    QCOMPARE(changes.size(), 1);
-    QVERIFY(options.setProperty("levelResponse", 0));
     QCOMPARE(options.levelResponse(), Meter::RollingWindow);
+    QCOMPARE(changes.size(), 1);
+    QVERIFY(options.setProperty("levelResponse", 1));
+    QCOMPARE(options.levelResponse(), Meter::Exponential);
     QCOMPARE(changes.size(), 2);
 }
 
@@ -1158,12 +1158,12 @@ void MathTest::measurementLevelResponseIsSelectableFromQml()
     QTRY_COMPARE(component.status(), QQmlComponent::Ready);
     QScopedPointer<QObject> object(component.create());
     QVERIFY2(object, qPrintable(component.errorString()));
-    QCOMPARE(object->property("response").toInt(), 0);
-    QVERIFY(QMetaObject::invokeMethod(object.data(), "choose", Q_ARG(QVariant, 1)));
-    QCOMPARE(options.levelResponse(), Meter::Exponential);
     QCOMPARE(object->property("response").toInt(), 1);
-    options.setLevelResponse(Meter::RollingWindow);
+    QVERIFY(QMetaObject::invokeMethod(object.data(), "choose", Q_ARG(QVariant, 0)));
+    QCOMPARE(options.levelResponse(), Meter::RollingWindow);
     QCOMPARE(object->property("response").toInt(), 0);
+    options.setLevelResponse(Meter::Exponential);
+    QCOMPARE(object->property("response").toInt(), 1);
     QVERIFY(warnings.isEmpty());
 }
 

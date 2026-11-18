@@ -32,7 +32,7 @@ QtObject {
             return [slowA, peakC, leq10, raster30];
         if (kind === "occupational")
             return [slowA, fastA, peakC, leq10];
-        if (kind !== "")
+        if (kind === "audience")
             return [slowA, fastC, peakC, leq10];
         return [fastA, slowA, peakC, leq10, raster30, fastC];
     }
@@ -44,8 +44,11 @@ QtObject {
         });
     }
 
+    // The table has no empty tiles, so the grid must be filled completely.
     function numeric(cells: var): var {
-        const columns = Math.min(3, cells.length);
+        if (cells.length === 5)
+            cells.pop();
+        const columns = cells.length % 3 === 0 ? 3 : Math.min(2, cells.length);
         const chart = {type: "Numeric", rows: Math.ceil(cells.length / columns), columns: columns,
                        profileMetricsInitialized: true};
         cells.forEach(function(cell: var, index: int): void {

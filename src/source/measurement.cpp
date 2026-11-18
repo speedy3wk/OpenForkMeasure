@@ -136,6 +136,7 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
         m_levelMeters.setGain(m_gain);
     }, Qt::DirectConnection);
     m_levelMeters.setGain(m_gain);
+    m_levelMeters.setResponse(levelResponse());
     connect(this, &Measurement::dataChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
     connect(this, &Measurement::referenceChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
     connect(this, &Measurement::inputFilterChanged, this, resetWeightedLevels, Qt::DirectConnection);
@@ -240,7 +241,7 @@ void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
     selectDevice(        data["deviceName"       ].toString(deviceName()));
     setInputFilter(      data["inputFilters"     ].toInt(inputFilter()));
     setLevelResponse(data.contains("levelResponse") ? data.value("levelResponse").toVariant() :
-                     QVariant::fromValue(Meter::RollingWindow));
+                     QVariant::fromValue(Meter::Exponential));
     setLastCalibration(data.value("lastCalibration").toObject());
 
     QJsonObject calibration = data["calibration"].toObject();

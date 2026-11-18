@@ -124,7 +124,7 @@ protected:
     std::atomic<bool> m_polarity;
     std::atomic<float> m_gain;
     std::atomic<float> m_offset;
-    std::atomic<Meter::Response> m_levelResponse{Meter::RollingWindow};
+    std::atomic<Meter::Response> m_levelResponse{Meter::Exponential};
     unsigned int m_dataChanel, m_referenceChanel;
     int m_delay;
     std::atomic<unsigned int> m_average;

@@ -609,8 +609,9 @@ Design.Pane {
                     Design.ComboBox {
                         objectName: "measurementJobSelector"
                         Layout.preferredWidth: 260
+                        Layout.maximumWidth: workspace.compactNavigation ? Number.POSITIVE_INFINITY : 260
                         Layout.minimumWidth: 120
-                        Layout.fillWidth: workspace.compactNavigation
+                        Layout.fillWidth: true
                         model: workspace.contextJobs
                         textRole: "name"
                         currentIndex: workspace.contextJobs.findIndex(function(job: var): bool { return job.id === workspace.contextJobId; })
@@ -671,6 +672,8 @@ Design.Pane {
                     }
                     Design.Label {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: implicitWidth
                         visible: !workspace.compactNavigation
                         text: workspace.contextJob ? (workspace.contextJob.state === "draft" ? "" : qsTr("Archived · ")) +
                             workspace.contextJob.profile.name : ""
@@ -684,11 +687,14 @@ Design.Pane {
                     Design.Label {
                         text: qsTr("Layout")
                         color: Design.Theme.secondary
-                        visible: jobLayoutSelector.visible && !workspace.compactNavigation
+                        visible: jobLayoutSelector.visible && !workspace.compactNavigation && jobBar.width >= 720
                     }
                     Charts.LayoutSelector {
                         id: jobLayoutSelector
+                        objectName: "measurementJobLayout"
+                        Layout.fillWidth: true
                         Layout.preferredWidth: 260
+                        Layout.maximumWidth: 260
                         Layout.minimumWidth: 140
                         visible: workspace.dashboardShown && dashboard.layoutAvailable
                         charts: dashboard.layoutCharts

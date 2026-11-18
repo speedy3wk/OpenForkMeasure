@@ -423,7 +423,7 @@ weighting and calibration-file facilities where their semantics fit.
 OSM `Meter` now supports both rectangular 125-ms/1-s means and exponential
 Fast/Slow time weighting in the same class. The existing **Measurement options**
 offer **Level: rolling window (legacy)** and **Level: exponential Fast/Slow**.
-Rolling windows remain the default, including files without `levelResponse`;
+Exponential Fast/Slow is the default, including files without `levelResponse`;
 FFT bin averaging is unchanged. The choice is saved, restored, cloned, exposed
 through existing remote Measurement metadata and included in source snapshots.
 Numeric RMS/Peak/Crest titles identify `[window]` or `[exp]` for these sources.
