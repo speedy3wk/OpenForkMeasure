@@ -1881,6 +1881,9 @@ private slots:
         if (!screenshots.isEmpty())
             QVERIFY(secondWindow->grabWindow().save(QDir(screenshots).filePath(QString("measurement-focus-%1.png").arg(dark ? "dark" : "light"))));
         QVERIFY(second->setProperty("focusMode", false));
+        auto *liveRange = findVisual(secondWindow->contentItem(), "historyTimeRange", true);
+        QVERIFY(liveRange);
+        QVERIFY(liveRange->setProperty("currentIndex", 1));
         auto snapshot = worker.snapshots.value(ids[1]).toMap();
         auto points = snapshot.value("points").toList();
         auto point = points.first().toMap();
@@ -1891,6 +1894,15 @@ private slots:
             interval["leqADb"] = 96.5;
             entry = interval;
         }
+        // Growing past a minute boundary must not reset the chosen time range.
+        for (int second = 90; second < 150; second += 5) {
+            auto interval = timeline.last().toMap();
+            interval["startSeconds"] = second;
+            interval["endSeconds"] = second + 5;
+            interval["firstSample"] = QString::number(quint64(second) * 48000);
+            timeline.append(interval);
+        }
+        point["committedFrames"] = 48000 * 150;
         point["timeline"] = timeline;
         points[0] = point;
         snapshot["points"] = points;
@@ -1899,6 +1911,8 @@ private slots:
             auto *value = findVisual(secondWindow->contentItem(), "numericMeterValue", true);
             return value && value->property("text").toString() == "96.5";
         }(), 5000);
+        QTRY_COMPARE(findVisual(secondWindow->contentItem(), "measurementTimeline", true)->property("rangeEnd").toDouble(), 150.0);
+        QCOMPARE(liveRange->property("currentIndex").toInt(), 1);
         snapshot["state"] = "failed";
         snapshot["error"] = "Recording input lost";
         snapshot["lastError"] = "";

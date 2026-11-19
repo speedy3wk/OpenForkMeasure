@@ -36,6 +36,8 @@ Item {
     // The source list the chart draws from. The analysis uses the global list;
     // a measurement view supplies its own with the observed source.
     property SourceList sourceList: Sources
+    // Numeric tiles may read another list than the plot, e.g. a measurement view's level source.
+    property SourceList numericSourceList: sourceList
     // The chart types the type selector offers. The analysis offers every type;
     // a measurement view passes the profile's catalog instead.
     property var chartTypes: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step", "Coherence",
@@ -497,7 +499,7 @@ Item {
         visible: variablePlot.type == "Numeric"
         anchors.topMargin: 44
 
-        sourceList: chartview.sourceList
+        sourceList: chartview.numericSourceList
         settings: chartview.settings
     }
 

@@ -68,8 +68,14 @@ Design.Pane {
     // Live Observation and Recording Live share one layout per profile.
     readonly property string layoutScope: "measurement/" + (history ? "history/" : "live/") +
         String(activeProfile.id || "none").replace(/[^A-Za-z0-9_-]/g, "_")
-    // Archive and worker level snapshots do not contain spectral data.
-    readonly property list<string> chartTypes: ["Timeline", "Numeric"]
+    // Archive and worker level snapshots have no spectral data; local live views
+    // also offer the spectral charts of the observed or recorded source.
+    readonly property string liveSourceId: {
+        const source = dashboard.observing ? dashboard.observedSource as Measurement : dashboard.recordingSource;
+        return source ? String(source.uuid).replace(/[{}]/g, "") : "";
+    }
+    readonly property list<string> chartTypes: history || backend.remote ? ["Timeline", "Numeric"] :
+        ["Timeline", "Numeric", "Spectrum", "Spectrogram"]
     // Rules for the numeric tiles, named after the profile for the properties bar.
     readonly property var tileRules: dashboard.rules.map(function(rule: var): var {
         return Object.assign({}, rule, {profileName: dashboard.activeProfile.name || ""});
@@ -192,7 +198,10 @@ Design.Pane {
     readonly property var intervals: history ? archiveTimeline : point.timeline || []
     readonly property real timelineEnd: history ? duration : intervals.length ? intervals[intervals.length - 1].endSeconds : 1
     readonly property real rangeEnd: history ? Math.max(1, timelineEnd - scrollBack.value) : Math.max(1, timelineEnd)
-    readonly property real rangeStart: Math.max(0, rangeEnd - windowChoice.currentValue * 60)
+    // 0 selects the whole recording; the choice model stays static so the selection survives growth.
+    readonly property real rangeMinutes: windowChoice.currentValue > 0 ? windowChoice.currentValue :
+        Math.max(1, Math.ceil(timelineEnd / 60))
+    readonly property real rangeStart: Math.max(0, rangeEnd - rangeMinutes * 60)
     signal verificationRequested
     signal historyRequested
     signal pointSelected(string pointId)
@@ -653,8 +662,7 @@ Design.Pane {
                             implicitWidth: Math.max(140, implicitContentWidth + leftPadding + rightPadding +
                                 (contentItem ? contentItem.leftPadding + contentItem.rightPadding : 0))
                             model: [{text: qsTr("5 min"), value: 5}, {text: qsTr("30 min"), value: 30},
-                                {text: dashboard.history ? qsTr("Whole recording") : qsTr("Everything"),
-                                 value: Math.max(1, Math.ceil(dashboard.timelineEnd / 60))}]
+                                {text: dashboard.history ? qsTr("Whole recording") : qsTr("Everything"), value: 0}]
                             textRole: "text"
                             valueRole: "value"
                             currentIndex: 1
@@ -667,7 +675,7 @@ Design.Pane {
                         Layout.fillWidth: true
                         visible: dashboard.history && to > 0
                         from: 0
-                        to: Math.max(0, dashboard.timelineEnd - windowChoice.currentValue * 60)
+                        to: Math.max(0, dashboard.timelineEnd - dashboard.rangeMinutes * 60)
                         Accessible.name: qsTr("Scroll back in recording")
                     }
                 }
@@ -695,6 +703,7 @@ Design.Pane {
                     chartTypes: dashboard.chartTypes
                     sourceList: dashboard.backend.timelineSourceList
                     fixedSourceId: String(dashboard.backend.timelineSourceId).replace(/[{}]/g, "")
+                    liveSourceId: dashboard.liveSourceId
                     measurement: true
                     rules: dashboard.tileRules
                     rangeStart: dashboard.rangeStart
@@ -781,6 +790,7 @@ Design.Pane {
         Elements.PropertiesBar {
             id: measurementProperties
             objectName: "measurementChartProperties"
+            placeholderText: qsTr("Click a chart or tile to change its properties")
             visible: dashboard.showMeasurements && !dashboard.focusMode
             // Small windows keep most of the height for the charts.
             SplitView.minimumHeight: Math.min(140, dashboardSplit.height * 0.25)

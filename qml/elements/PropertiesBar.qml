@@ -24,6 +24,7 @@ Item {
     property var currentObject : null
     property Component currentComponent: null
     property string errorMessage: ""
+    property string placeholderText: qsTr("Click a chart or a trace to change its properties")
 
     Rectangle {
         anchors.fill: parent
@@ -41,7 +42,7 @@ Item {
         wrapMode: Text.Wrap
         font.pixelSize: Design.Theme.fontSizeLabel
         font.weight: Font.Light
-        text: propertiesBar.errorMessage || qsTr("Select an item in the right bar to change its properties")
+        text: propertiesBar.errorMessage || propertiesBar.placeholderText
         color: propertiesBar.errorMessage ? Design.Theme.danger : Design.Theme.secondary
     }
 

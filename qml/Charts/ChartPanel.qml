@@ -14,6 +14,8 @@ Item {
     property Settings viewSettings: null
     property bool selectionReady: false
     readonly property VariableChart variableChart: view.variableChart
+    readonly property bool liveSpectral: workspace.fixedSourceId.length > 0 &&
+        workspace.spectralTypes.includes(view.type)
 
     function ownsProperties(object: var): bool {
         return view.ownsProperties(object);
@@ -67,7 +69,8 @@ Item {
         propertiesBar: panel.propertiesBar
         equalizerComponent: panel.workspace.equalizerComponent
         calculatorComponent: panel.workspace.calculatorComponent
-        sourceList: panel.workspace.sourceList
+        sourceList: panel.liveSpectral ? panel.workspace.liveSourceList : panel.workspace.sourceList
+        numericSourceList: panel.workspace.sourceList
         sourceId: panel.workspace.fixedSourceId
         chartTypes: panel.workspace.chartTypes
         measurement: panel.workspace.measurement
@@ -91,6 +94,11 @@ Item {
     function configureTimeline(): void {
         if (!panel.workspace.fixedSourceId || !panel.variableChart || !panel.variableChart.plot)
             return;
+        if (panel.liveSpectral) {
+            const live = panel.workspace.liveSourceId;
+            panel.variableChart.setSelectedSourceIds(live ? [live] : []);
+            return;
+        }
         const plot = panel.variableChart.plot as TimelinePlot;
         panel.variableChart.setSelectedSourceIds([panel.workspace.fixedSourceId]);
         if (plot) {
@@ -115,6 +123,7 @@ Item {
         function onLimitDbChanged(): void { panel.configureTimeline(); }
         function onUnavailableReasonChanged(): void { panel.configureTimeline(); }
         function onFixedSourceIdChanged(): void { panel.configureTimeline(); }
+        function onLiveSourceIdChanged(): void { panel.configureTimeline(); }
     }
 
     DropArea {

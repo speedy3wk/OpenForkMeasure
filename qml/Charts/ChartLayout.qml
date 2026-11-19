@@ -31,6 +31,10 @@ Item {
     property string settingsPrefix: "analysis"
     property SourceList sourceList: Sources
     property string fixedSourceId: ""
+    // Spectral charts of a measurement view draw this live source from the shared list.
+    property SourceList liveSourceList: Sources
+    property string liveSourceId: ""
+    readonly property list<string> spectralTypes: ["Spectrum", "Spectrogram"]
     property list<string> chartTypes: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step",
         "Coherence", "Group Delay", "Phase Delay", "Spectrogram", "Level", "Timeline",
         "Numeric", "Crest Factor", "Nyquist"]

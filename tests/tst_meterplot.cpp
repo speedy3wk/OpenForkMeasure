@@ -3453,6 +3453,10 @@ private slots:
         SourceList sources(nullptr, false);
         auto source = std::make_shared<soundlevel::MeasurementTimelineSource>();
         sources.appendItem(Shared::Source(source));
+        SourceList liveSources(nullptr, false);
+        liveSources.appendItem(Shared::Source(std::make_shared<Stored>()));
+        auto live = Shared::Source(std::make_shared<Stored>());
+        liveSources.appendItem(live);
         qmlservices::provide(&settings);
         qmlservices::provide(&appearance);
         qmlservices::provide(&sources);
@@ -3469,7 +3473,9 @@ private slots:
             {"settings", QVariant::fromValue(&settings)},
             {"sourceList", QVariant::fromValue(&sources)},
             {"fixedSourceId", source->uuid().toString(QUuid::WithoutBraces)},
-            {"chartTypes", QStringList{"Timeline", "Numeric"}},
+            {"liveSourceList", QVariant::fromValue(&liveSources)},
+            {"liveSourceId", live.uuid().toString(QUuid::WithoutBraces)},
+            {"chartTypes", QStringList{"Timeline", "Numeric", "Spectrum"}},
             {"initialTypes", QStringList{"Numeric"}},
             {"rangeStart", 120.0}, {"rangeEnd", 180.0},
             {"correctionADb", 4.5}, {"correctionCDb", -2.0},
@@ -3490,6 +3496,12 @@ private slots:
         QCOMPARE(plot->property("xmax").toFloat(), 180.0f);
         QCOMPARE(plot->unavailableReason(), QString("No recorded input"));
         QCOMPARE(plot->selected().size(), 1);
+        QTest::failOnWarning(QRegularExpression("Numeric meter source is unavailable"));
+        chart->setTypeByString("Spectrum");
+        QTRY_COMPARE(chart->plot()->selected(), QList<QUuid>({live.uuid()}));
+        QCOMPARE(chart->sources(), &liveSources);
+        chart->setTypeByString("Timeline");
+        QTRY_COMPARE(chart->plot()->selected(), QList<QUuid>({source->uuid()}));
         QVERIFY(warnings.isEmpty());
     }
 
@@ -3884,6 +3896,26 @@ private slots:
         QCOMPARE(layout.layout(), beforeFailedApply);
         QCOMPARE(chart->value("xmin").toInt(), 120);
         QCOMPARE(source->toJSON(), sourceSnapshot);
+    }
+
+    void analysisChartSourceListSwitchReplacesSeries()
+    {
+        SourceList first(nullptr, false);
+        SourceList second(nullptr, false);
+        first.appendItem(Shared::Source(std::make_shared<Stored>()));
+        first.appendItem(Shared::Source(std::make_shared<Stored>()));
+        auto kept = Shared::Source(std::make_shared<Stored>());
+        second.appendItem(kept);
+        Chart::VariableChart chart;
+        chart.setSources(&first);
+        QCOMPARE(chart.plot()->findChildren<SeriesItem *>().size(), 2);
+        chart.setSources(&second);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const auto series = chart.plot()->findChildren<SeriesItem *>();
+        QCOMPARE(series.size(), 1);
+        QCOMPARE(series.first()->source().uuid(), kept.uuid());
+        first.appendItem(Shared::Source(std::make_shared<Stored>()));
+        QCOMPARE(chart.plot()->findChildren<SeriesItem *>().size(), 1);
     }
 
     void analysisChartSelectionDoesNotChangeSources()

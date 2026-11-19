@@ -639,8 +639,12 @@ practical factory layout for Live and for History, and **View → Reset Layout**
 returns to it. The Live factory layouts add level meters that run while
 observing and while recording to the rule values; recording totals and maxima
 are in the History layouts. Chart properties open in a bottom bar as in Analysis. Their chart
-selector offers Timeline and Numeric because these sources carry level
-intervals, not spectra.
+selector offers Timeline and Numeric everywhere. Local Live views also offer
+Spectrum and Spectrogram; these draw the observed or recorded Measurement
+itself, the same source as in Analysis, and are display only. History and
+remote views stay level-only because archives and worker snapshots carry level
+intervals, not spectra. The time-range selector keeps its choice while the
+recording grows.
 Numeric tiles are the same level meters as in Analysis; there is no separate
 catalog tile. The type selector lists the profile's rule values first (`● `),
 then a divider and all level meters (RMS, Peak, Crest, Leq, Leq Raster, LE,

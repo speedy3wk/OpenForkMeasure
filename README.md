@@ -77,7 +77,8 @@ monitoring against legal limits, event review and verifiable reports.
 - A shared header status shows live input and recordings; an unused worker
   closes after a confirmed application exit
 - **Live/History layouts**: arrange Timeline and Numeric panels with the same
-  level meters as Analysis; profile values are offered first and marked `●`,
+  level meters as Analysis (Live also offers Spectrum and Spectrogram of the
+  measured source); profile values are offered first and marked `●`,
   everything stays configurable; practical factory layouts per profile,
   auto-saved like Analysis and resettable; profile values in a compact strip;
   History shows frozen archive readouts. Silence is `-inf`; interrupted

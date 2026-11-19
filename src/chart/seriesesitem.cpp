@@ -43,6 +43,11 @@ void SeriesesItem::connectSources(SourceList *sourceList, bool selectExisting)
     if (!sourceList) {
         return;
     }
+    if (m_sources && m_sources != sourceList) {
+        // A different list replaces every series and connection of the previous one.
+        disconnect(m_sources, nullptr, this, nullptr);
+        clear();
+    }
     m_sources = sourceList;
     if (m_sources && m_plot) {
         for (int i = 0; i < m_sources->count(); ++i) {
