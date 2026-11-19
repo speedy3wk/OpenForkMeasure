@@ -13,6 +13,8 @@ Basic.ComboBox {
     palette.base: Theme.background
     palette.highlight: Theme.accent
     palette.highlightedText: Theme.background
+    // Draws a divider above this entry, e.g. between quick picks and the full list.
+    property int separatorIndex: -1
     delegate: Basic.ItemDelegate {
         id: option
         required property int index
@@ -38,6 +40,14 @@ Basic.ComboBox {
             objectName: "comboBoxOptionBackground"
             radius: Theme.radiusSmall
             color: option.highlighted ? Theme.selection : option.hovered ? Theme.surface : "transparent"
+
+            Rectangle {
+                objectName: "comboBoxOptionSeparator"
+                visible: option.index === control.separatorIndex
+                width: parent.width
+                height: Theme.borderWidth
+                color: Theme.border
+            }
         }
     }
     // No popup padding: Qt sizes the popup to the raw content height, so any

@@ -22,7 +22,10 @@ public:
 
     bool update(const QVariantMap &point, const QVariantList &intervals, bool historical = false,
                 double correctionADb = 0, double correctionCDb = 0);
-    MetricReading measurementMetric(const QString &metric) const override;
+    Abstract::StatisticReading levelStatistic(Abstract::LevelStatistic statistic, Weighting::Curve curve,
+                                              Meter::Time time, unsigned int minutes) const override;
+    bool resetLevelStatistics() override;
+    bool canResetLevelStatistics() const override;
     std::shared_ptr<const EnergyTimeline> timelineSnapshot() const override;
     float level(Weighting::Curve curve, Meter::Time time) const override;
     float peak(Weighting::Curve curve, Meter::Time time) const override;

@@ -50,16 +50,6 @@ class Source : public QObject, public Data
     Q_PROPERTY(bool     cloneable  READ cloneable  CONSTANT)
 
 public:
-    struct MetricReading {
-        double value = std::numeric_limits<double>::quiet_NaN();
-        double observedSeconds = 0;
-        bool historical = false;
-        bool complete = true;
-        //! False when the value includes invalid input; it is shown but marked.
-        bool valid = true;
-        bool correctionApplied = false;
-    };
-
     explicit         Source(QObject *parent = nullptr);
     virtual         ~Source();
 
@@ -71,7 +61,19 @@ public:
     virtual             QJsonObject         levels();
     virtual             void                setLevels(const QJsonObject &data);
     virtual std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const;
-    virtual MetricReading measurementMetric(const QString &metric) const;
+    //! Calls f(statistic, time, minutes) for every level statistic a source can report.
+    template <typename F> static void forEachStatistic(F &&f)
+    {
+        for (const auto time : Meter::allTimes)
+            f(LevelStatistic::Maximum, time, 0u);
+        f(LevelStatistic::SampledPeak, Meter::Fast, 0u);
+        f(LevelStatistic::InterpolatedPeak, Meter::Fast, 0u);
+        f(LevelStatistic::Leq, Meter::Fast, 0u);
+        for (const auto minutes : math::Leq::supportedWindowMinutes) {
+            f(LevelStatistic::LeqMaximum, Meter::Fast, minutes);
+            f(LevelStatistic::RasterMaximum, Meter::Fast, minutes);
+        }
+    }
     float splCorrection(Weighting::Curve curve) const;
     math::Leq::LiveValue currentLeq(Weighting::Curve curve, const QString &time,
                                    const math::Leq &snapshots) const;

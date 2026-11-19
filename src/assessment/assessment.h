@@ -42,6 +42,9 @@ QString validateProfile(const QJsonObject &profile);
 int shortLeqWindowMinutes(const QJsonObject &profile);
 QString validateAudienceLocation(const QJsonObject &location);
 QString correctionCurve(const QString &metric);
+// Level meter configuration showing a catalog metric: type, curve, time,
+// maximum and interpolated. Empty when no meter shows the metric.
+QJsonObject meterConfiguration(const QString &metric, int windowMinutes = 0);
 std::optional<bool> exceedsLimit(double value, double limit, const QString &comparison);
 // Unsupported rules are reported separately; no lifetime maximum is used as a trigger.
 bool eventTriggerRules(const QJsonObject &profile, const QJsonObject &location,

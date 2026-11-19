@@ -177,6 +177,47 @@ math::Leq::LiveValue Data::liveLeqWindow(Weighting::Curve curve, unsigned int mi
     return {};
 }
 
+StatisticReading Data::levelStatistic(LevelStatistic statistic, Weighting::Curve curve,
+                                     Meter::Time time, unsigned int minutes) const
+{
+    const auto values = m_levelsData.m_statistics.find(curve);
+    if (values != m_levelsData.m_statistics.end()) {
+        const auto value = values->second.find(statisticKey(statistic, time, minutes));
+        if (value != values->second.end())
+            return value->second;
+    }
+    return {};
+}
+
+bool Data::resetLevelStatistics()
+{
+    return false;
+}
+
+bool Data::canResetLevelStatistics() const
+{
+    return false;
+}
+
+QString Data::statisticKey(LevelStatistic statistic, Meter::Time time, unsigned int minutes)
+{
+    switch (statistic) {
+    case LevelStatistic::Maximum:
+        return QStringLiteral("Maximum ") + Meter::timeName(time);
+    case LevelStatistic::SampledPeak:
+        return QStringLiteral("SampledPeak");
+    case LevelStatistic::InterpolatedPeak:
+        return QStringLiteral("InterpolatedPeak");
+    case LevelStatistic::Leq:
+        return QStringLiteral("Leq");
+    case LevelStatistic::LeqMaximum:
+        return QStringLiteral("LeqMaximum %1").arg(minutes);
+    case LevelStatistic::RasterMaximum:
+        return QStringLiteral("RasterMaximum %1").arg(minutes);
+    }
+    return {};
+}
+
 float Data::sampleLeq(Weighting::Curve curve, const QString &time) const
 {
     const auto values = m_levelsData.m_sampleLeq.find(curve);

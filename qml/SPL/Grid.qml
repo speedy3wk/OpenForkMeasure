@@ -31,9 +31,9 @@ Item {
     property SourceList sourceList: Sources
     // Pins every tile to one source. Empty means the list's first source.
     property alias sourceId: meterTableModel.sourceId
-    // The profile's assessment rules, one tile each. Empty keeps the user's layout.
+    // The profile's assessment rules; matching tiles are marked and use the rule's limit.
     property alias rules: meterTableModel.rules
-    property alias metricOptions: meterTableModel.metricOptions
+    property alias measurement: meterTableModel.measurement
     anchors.fill: parent
 
     function ownsProperties(object: var): bool {

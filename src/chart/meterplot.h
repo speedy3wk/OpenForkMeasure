@@ -42,6 +42,8 @@ public:
         Gain    = 0x06,
         Delay   = 0x07,
         LeqRaster = 0x08,
+        LE      = 0x09,
+        LEX     = 0x0A,
     };
     Q_OBJECT
     QML_ELEMENT
@@ -49,7 +51,7 @@ public:
 
     Q_PROPERTY(QVariant availableCurves READ getAvailableCurves CONSTANT)
     Q_PROPERTY(QVariant availableTimes READ getAvailableTimes NOTIFY typeChanged)
-    Q_PROPERTY(QVariant availableTypes READ getAvailableTypes CONSTANT)
+    Q_PROPERTY(QVariant availableTypes READ getAvailableTypes NOTIFY measurementChanged)
 
     Q_PROPERTY(QUuid source READ source WRITE setSource NOTIFY sourceChanged FINAL)
     Q_PROPERTY(SourceList *list READ sourceList WRITE setSourceList NOTIFY sourceListChanged)
@@ -60,7 +62,7 @@ public:
     Q_PROPERTY(Chart::LevelObject::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(QString modeName READ modeName NOTIFY modeChanged)
 
-    Q_PROPERTY(QString title READ title NOTIFY titleChanged)
+    Q_PROPERTY(QString title READ title NOTIFY titleChanged FINAL)
     Q_PROPERTY(QString titleDetail READ titleDetail NOTIFY titleChanged)
     Q_PROPERTY(QString value READ value NOTIFY valueChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY valueChanged)
@@ -71,9 +73,26 @@ public:
     Q_PROPERTY(QString sourceName READ sourceName NOTIFY sourceNameChanged)
     Q_PROPERTY(float threshold READ threshold WRITE setThreshold NOTIFY thresholdChanged)
     Q_PROPERTY(bool pause READ pause WRITE setPause NOTIFY pauseChanged)
-    Q_PROPERTY(bool peakHold READ peakHold WRITE setPeakHold NOTIFY peakHoldChanged)
-    Q_PROPERTY(QString metric READ metric WRITE setMetric NOTIFY metricChanged FINAL)
-    Q_PROPERTY(QVariantList metricOptions READ metricOptions WRITE setMetricOptions NOTIFY metricOptionsChanged FINAL)
+    //! Highest value since the start (or reset) of the source's statistics.
+    Q_PROPERTY(bool maximum READ maximum WRITE setMaximum NOTIFY maximumChanged FINAL)
+    Q_PROPERTY(bool maximumAvailable READ maximumAvailable NOTIFY titleChanged FINAL)
+    //! Peak maximum refined between samples.
+    Q_PROPERTY(bool interpolated READ interpolated WRITE setInterpolated NOTIFY interpolatedChanged FINAL)
+    Q_PROPERTY(bool resettable READ resettable NOTIFY titleChanged FINAL)
+    //! Measurement views: sound level types only, always SPL.
+    Q_PROPERTY(bool measurement READ measurement WRITE setMeasurement NOTIFY measurementChanged FINAL)
+    //! Profile rules of the view; profileName is read from the rules.
+    Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
+    Q_PROPERTY(bool profileMatched READ profileMatched NOTIFY profileChanged FINAL)
+    Q_PROPERTY(QString profileLabel READ profileLabel NOTIFY profileChanged FINAL)
+    Q_PROPERTY(QString profileName READ profileName NOTIFY rulesChanged FINAL)
+    Q_PROPERTY(QStringList profileChoices READ profileChoices NOTIFY rulesChanged FINAL)
+    //! Type selector entries: "● " profile choices first, then availableTypes.
+    Q_PROPERTY(QStringList choices READ choices NOTIFY choicesChanged FINAL)
+    //! Writing selects that profile choice or type.
+    Q_PROPERTY(int choiceIndex READ choiceIndex WRITE setChoiceIndex NOTIFY profileChanged FINAL)
+    //! choices index of the profile rule closest to the current configuration.
+    Q_PROPERTY(int nearestProfileChoice READ nearestProfileChoice NOTIFY profileChanged FINAL)
 
 public:
     MeterPlot(QObject *parent = nullptr);
@@ -109,13 +128,28 @@ public:
 
     void setSettings(Settings *newSettings);
 
-    bool peakHold() const;
-    void setPeakHold(bool newPeakHold);
+    bool maximum() const;
+    void setMaximum(bool maximum);
+    bool maximumAvailable() const;
+    bool interpolated() const;
+    void setInterpolated(bool interpolated);
+    bool resettable() const;
+    //! Restarts the source's maxima and totals.
     Q_INVOKABLE void reset();
-    QString metric() const;
-    void setMetric(const QString &metric);
-    QVariantList metricOptions() const;
-    void setMetricOptions(const QVariantList &options);
+
+    bool measurement() const;
+    void setMeasurement(bool measurement);
+    QVariantList rules() const;
+    void setRules(const QVariantList &rules);
+    bool profileMatched() const;
+    QString profileLabel() const;
+    QString profileName() const;
+    QStringList profileChoices() const;
+    QStringList choices() const;
+    int choiceIndex() const;
+    void applyChoice(int index);
+    void setChoiceIndex(int index) { applyChoice(index); }
+    int nearestProfileChoice() const;
 
 signals:
     void curveChanged(QString) override;
@@ -133,9 +167,12 @@ signals:
 
     void sourceListChanged();
 
-    void peakHoldChanged();
-    void metricChanged(QString);
-    void metricOptionsChanged();
+    void maximumChanged(bool);
+    void interpolatedChanged(bool);
+    void measurementChanged();
+    void rulesChanged();
+    void profileChanged();
+    void choicesChanged();
 
 private slots:
     void updateThreshold();
@@ -149,7 +186,23 @@ private:
     QString timeValue() const;
     QString thdnValue() const;
     QString delayValue() const;
-    QVariantMap metricDescriptor() const;
+    struct ProfileRule {
+        QString label;
+        float limit;
+        QString type;
+        QString curve;
+        QString time;
+        bool maximum;
+        bool interpolated;
+    };
+    bool matches(const ProfileRule &rule) const;
+    const ProfileRule *matchedRule() const;
+    void applyRule(const ProfileRule &rule);
+    bool leqTotal() const;
+    bool usesStatistic() const;
+    Abstract::StatisticReading reading() const;
+    float displayOffset() const;
+    QString statisticStatus() const;
     bool sampleEnergyLeq() const;
     math::Leq::LiveValue liveLeq() const;
     //! Clock-aligned raster windows offered by the Leq Raster type.
@@ -166,11 +219,13 @@ private:
     Type m_type;
     math::Leq m_leq;
     QString m_rasterTime = QStringLiteral(" 30 min");
+    bool m_leqTotal = false;
     float m_threshold;
-    bool m_peakHold;
-    mutable float m_peakLevel;
-    QString m_metric;
-    QVariantList m_metricOptions;
+    bool m_maximum = false;
+    bool m_interpolated = false;
+    bool m_measurement = false;
+    QVariantList m_rules;
+    std::vector<ProfileRule> m_profileRules;
 
     static const std::map<Type, QString> m_typesMap;
 };

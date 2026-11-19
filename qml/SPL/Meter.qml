@@ -37,13 +37,14 @@ MeterTile {
     indication: dataSource ? dataSource.indication : ""
     sourceName: dataSource ? dataSource.sourceName : ""
     threshold: dataSource ? dataSource.threshold : 0
+    profileMatched: dataSource ? dataSource.profileMatched : false
 
     DropArea {
         id: traceDrop
         objectName: "numericMeterTraceDrop"
         anchors.fill: parent
         enabled: !!control.dataSource && control.dataSource.type !== "Time" &&
-                 control.dataSource.metricOptions.length === 0
+                 !control.dataSource.measurement
         onEntered: function(event) {
             const drag = event.source as TraceDragProxy;
             if (!drag || drag.isGroup)

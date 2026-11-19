@@ -32,17 +32,16 @@ Item {
     readonly property int narrowWidth: 120
     readonly property int controlHeight: Design.Theme.controlHeightLarge
     readonly property string meterType: meter?.type ?? ""
-    // Measurement views offer catalog metrics and selected level meters; the
-    // source and scale are fixed there.
-    readonly property bool measurementContext: (meter?.metricOptions.length ?? 0) > 0
-    readonly property bool catalogMetric: measurementContext && (meter?.metric ?? "") !== ""
+    // Measurement views offer sound level types only; source and scale are fixed there.
+    readonly property bool measurementContext: meter?.measurement ?? false
     readonly property bool usesSource: !measurementContext && meterType !== "Time"
     readonly property bool usesScale: !measurementContext && (meterType === "RMS" || meterType === "Peak")
-    readonly property bool usesWeighting: !catalogMetric && ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
-    readonly property bool usesTime: !catalogMetric && ["RMS", "Peak", "Crest", "Leq", "Leq Raster"].includes(meterType)
+    readonly property bool usesWeighting: ["RMS", "Peak", "Crest", "Leq", "Leq Raster", "LE", "LEX,8h"].includes(meterType)
+    readonly property bool usesTime: meterType !== "" && !["LE", "LEX,8h", "Time", "THD+N", "Gain", "Delay"].includes(meterType)
     readonly property bool usesThreshold: usesWeighting
-    readonly property bool usesPeakHold: !catalogMetric && ["RMS", "Peak", "Crest", "Leq", "Gain"].includes(meterType)
+    readonly property bool profileMatched: meter?.profileMatched ?? false
     readonly property bool needsReference: meterType === "Gain" || meterType === "THD+N"
+    readonly property int profileChoiceCount: meter?.profileChoices.length ?? 0
 
     ScrollView {
         id: meterScroll
@@ -58,31 +57,6 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: childrenRect.height
             spacing: 8
-
-            TitledCombo {
-                objectName: "numericMetricChoice"
-                visible: meterProperties.measurementContext
-                width: meterProperties.wideWidth
-                height: meterProperties.controlHeight
-                model: meterProperties.meter?.metricOptions ?? []
-                textRole: "choiceLabel"
-                currentIndex: model.findIndex(function(entry: var): bool {
-                    const metric = meterProperties.meter?.metric ?? "";
-                    return metric !== "" ? entry.id === metric :
-                        !!entry.meterType && entry.meterType === meterProperties.meterType;
-                })
-                tooltip: qsTr("Measurement value. ● marks values assessed by the profile.")
-                onActivated: function(index: int): void {
-                    const entry = model[index];
-                    if (entry.meterType) {
-                        meterProperties.meter.metric = "";
-                        meterProperties.meter.type = entry.meterType;
-                        meterProperties.meter.mode = LevelOptions.SPL;
-                    } else {
-                        meterProperties.meter.metric = entry.id;
-                    }
-                }
-            }
 
             TitledCombo {
                 tooltip: qsTr("show only this source")
@@ -102,17 +76,20 @@ Item {
             }
 
             DropDown {
-                visible: !meterProperties.measurementContext
-                width: meterProperties.middleWidth
+                objectName: "numericMeterType"
+                width: meterProperties.wideWidth
                 height: meterProperties.controlHeight
 
-                model: meterProperties.meter?.availableTypes ?? []
-                currentIndex: model.indexOf(meterProperties.meter?.type)
+                // Profile quick picks first, then every type the context offers.
+                model: meterProperties.meter?.choices ?? []
+                separatorIndex: meterProperties.profileChoiceCount > 0 ? meterProperties.profileChoiceCount : -1
+                currentIndex: meterProperties.meter?.choiceIndex ?? -1
+                displayText: meterProperties.meter?.title ?? ""
 
-                onActivated: function(index: int) { meterProperties.meter.type = valueAt(index); }
+                onActivated: function(index: int): void { meterProperties.meter.choiceIndex = index; }
 
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("RMS: time-weighted level (e.g. C + Fast = LCF). Peak: sample peak within the Fast/Slow window, not peak hold. Leq: rolling energy average over the selected duration. Leq Raster: energy average in the current clock-aligned window (5, 10, 15 or 30 min), with forecast and budget indication.")
+                ToolTip.text: qsTr("● values are assessed by the profile. RMS: time-weighted level (e.g. C + Fast = LCF). Peak: sample peak within the Fast/Slow window. Leq: rolling energy average or since start. Leq Raster: energy average in the current clock-aligned window, with forecast and budget indication. LE / LEX,8h: sound exposure since start.")
             }
 
             TitledCombo {
@@ -161,17 +138,46 @@ Item {
                 ToolTip.text: qsTr("integration time")
             }
 
+            Design.Button {
+                objectName: "numericMeterMaximum"
+                text: qsTr("Max")
+                width: 80
+                height: meterProperties.controlHeight
+                checkable: true
+                checked: meterProperties.meter?.maximum ?? false
+                onToggled: meterProperties.meter.maximum = checked
+                visible: meterProperties.meter?.maximumAvailable ?? false
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Highest value since the start or the last reset, from every sample of the source.")
+            }
+
+            Design.Button {
+                objectName: "numericMeterInterpolated"
+                text: qsTr("Interpolated")
+                width: 120
+                height: meterProperties.controlHeight
+                checkable: true
+                checked: meterProperties.meter?.interpolated ?? false
+                onToggled: meterProperties.meter.interpolated = checked
+                visible: meterProperties.meterType === "Peak" && (meterProperties.meter?.maximum ?? false)
+
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Refines the peak between samples to estimate the true peak of the signal.")
+            }
+
             FloatSpinBox {
                 id:threshold
                 min: -150
                 max: 150
                 step: 1.0
                 value: meterProperties.meter?.threshold ?? 0
-                tooltiptext: qsTr("warning threshold")
+                tooltiptext: meterProperties.profileMatched ? qsTr("limit of the profile rule") : qsTr("warning threshold")
                 onValueModified: function(newValue: real) { meterProperties.meter.threshold = newValue; }
                 width: meterProperties.wideWidth
                 height: meterProperties.controlHeight
                 units: "dB"
+                enabled: !meterProperties.profileMatched
                 visible: meterProperties.usesThreshold
             }
         }
@@ -205,27 +211,28 @@ Item {
             }
 
             Design.Button {
-                text: qsTr("Peak hold")
-                width: 110
+                objectName: "numericMeterProfile"
+                text: (meterProperties.profileMatched ? "● " : "") + (meterProperties.meter?.profileName ?? "")
                 height: meterProperties.controlHeight
-                checkable: true
-                checked: meterProperties.meter?.peakHold ?? false
-                onCheckedChanged: meterProperties.meter.peakHold = checked
+                enabled: !meterProperties.profileMatched
+                visible: (meterProperties.meter?.profileName ?? "") !== "" && meterProperties.profileChoiceCount > 0
+                onClicked: meterProperties.meter.choiceIndex = meterProperties.meter.nearestProfileChoice
 
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Hold the highest displayed value until reset; independent of the selected meter type.")
-                visible: meterProperties.usesPeakHold
+                ToolTip.text: meterProperties.profileMatched ?
+                    qsTr("Shows %1 as assessed by the profile.").arg(meterProperties.meter?.profileLabel ?? "") :
+                    qsTr("Show the closest value the profile assesses.")
             }
 
             Design.Button {
-                text: "reset"
+                text: qsTr("reset")
                 width: 80
                 height: meterProperties.controlHeight
                 onClicked: meterProperties.meter.reset()
 
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("reset peak")
-                visible: meterProperties.usesPeakHold
+                ToolTip.text: qsTr("Restart the maxima and the values since start of this source.")
+                visible: meterProperties.meter?.resettable ?? false
             }
         }
 

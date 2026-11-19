@@ -68,64 +68,12 @@ Design.Pane {
     // Live Observation and Recording Live share one layout per profile.
     readonly property string layoutScope: "measurement/" + (history ? "history/" : "live/") +
         String(activeProfile.id || "none").replace(/[^A-Za-z0-9_-]/g, "_")
-    readonly property string profileKind: !activeProfile.id ? "" :
-        activeProfile.kind === "audience" || activeProfile.kind === "occupational" ? activeProfile.kind : "custom"
-    readonly property list<string> profileMetrics: (activeProfile.assessmentRules || []).map(function(rule: var): string {
-        return rule.metric;
-    })
     // Archive and worker level snapshots do not contain spectral data.
     readonly property list<string> chartTypes: ["Timeline", "Numeric"]
-    // Values offered by the numeric charts: the profile's rule values, the
-    // values of its domain and, live, the level meters of the observed source.
-    // The live list is the same while observing and recording, so the shared
-    // layout keeps its tiles; values of the other context are marked.
-    readonly property var metricOptions: {
-        const kind = dashboard.profileKind;
-        const recordingContext = !!dashboard.session;
-        const domain = kind === "audience" ?
-            ["leqADb", "leqCDb", "leqZDb", "sampledPeakCDb", "lcpeakInterpolatedEstimateDb",
-             "fastMaximumADb", "slowMaximumADb", "clock30mA", "clock30mC"] :
-            ["lex8hDb", "lcpeakInterpolatedEstimateDb", "leqADb", "laeDb", "sampledPeakCDb",
-             "leqCDb", "fastMaximumADb", "slowMaximumADb"];
-        const suffix = function(profile: bool, available: bool, meter: bool): string {
-            return (profile ? qsTr(" · Profile") : "") +
-                (available ? "" : meter ? qsTr(" · source inactive") :
-                 recordingContext ? qsTr(" · observation only") : qsTr(" · recording only"));
-        };
-        const catalog = dashboard.backend.metricCatalog.filter(function(metric: var): bool {
-            const observable = metric.observationAvailable === true || metric.id === "clock30mA" || metric.id === "clock30mC";
-            if (!metric.recordingAvailable && (dashboard.history || !observable))
-                return false;
-            if (dashboard.profileMetrics.includes(metric.id))
-                return true;
-            if (metric.id === "shortLeqADb" || metric.id === "twaDb")
-                return false;
-            if (kind === "custom")
-                return metric.customRule === true;
-            return kind !== "" ? domain.includes(metric.id) : !dashboard.history && observable;
-        }).map(function(metric: var): var {
-            const observable = metric.observationAvailable === true || metric.id === "clock30mA" || metric.id === "clock30mC";
-            const profile = dashboard.profileMetrics.includes(metric.id);
-            const available = dashboard.history || (recordingContext ? metric.recordingAvailable === true : observable);
-            return Object.assign({}, metric, {profile: profile, available: available,
-                                              choiceLabel: metric.label + suffix(profile, available, false)});
-        }).sort(function(left: var, right: var): int {
-            return Number(right.profile) - Number(left.profile);
-        });
-        if (dashboard.history)
-            return catalog;
-        const meters = [{id: "meter:RMS", meterType: "RMS", label: qsTr("Level meter (RMS, Fast/Slow)")},
-                        {id: "meter:Peak", meterType: "Peak", label: qsTr("Sample peak (Fast/Slow window)")},
-                        {id: "meter:Leq", meterType: "Leq", label: qsTr("Rolling Leq")},
-                        {id: "meter:LeqRaster", meterType: "Leq Raster", label: qsTr("Clock-aligned Leq raster")}];
-        // The recording reports RMS levels itself; the other meters need the recorded source.
-        const sourceMeters = !recordingContext || !!dashboard.recordingSource;
-        return catalog.concat(meters.map(function(meter: var): var {
-            const available = sourceMeters || meter.meterType === "RMS";
-            return Object.assign(meter, {profile: false, available: available,
-                                         choiceLabel: meter.label + suffix(false, available, true)});
-        }));
-    }
+    // Rules for the numeric tiles, named after the profile for the properties bar.
+    readonly property var tileRules: dashboard.rules.map(function(rule: var): var {
+        return Object.assign({}, rule, {profileName: dashboard.activeProfile.name || ""});
+    })
     // Compact profile values next to the status: rule value / limit and the
     // display settings that change what the values mean.
     readonly property var profileStripItems: {
@@ -172,7 +120,7 @@ Design.Pane {
                             .arg(signedDb(dashboard.appliedCorrectionCDb))});
         return items;
     }
-    readonly property var factoryLayouts: measurementLayouts.presets(activeProfile, history, metricOptions)
+    readonly property var factoryLayouts: measurementLayouts.presets(activeProfile, history, backend)
     property string timelineError: ""
     property string timelineRequestId: ""
     property string archivePointId: ""
@@ -741,14 +689,14 @@ Design.Pane {
                     Layout.preferredHeight: Math.max(420, scroll.availableHeight - rangeControls.implicitHeight - 110)
                     propertiesBar: measurementProperties
                     settingsPrefix: dashboard.layoutScope
-                    metricOptionsScope: dashboard.layoutScope
+                    rulesScope: dashboard.layoutScope
                     factoryPresets: dashboard.factoryLayouts
                     initialTypes: ["Numeric", "Timeline"]
                     chartTypes: dashboard.chartTypes
                     sourceList: dashboard.backend.timelineSourceList
                     fixedSourceId: String(dashboard.backend.timelineSourceId).replace(/[{}]/g, "")
-                    metricOptions: dashboard.metricOptions
-                    rules: dashboard.rules
+                    measurement: true
+                    rules: dashboard.tileRules
                     rangeStart: dashboard.rangeStart
                     rangeEnd: dashboard.rangeEnd
                     correctionADb: dashboard.appliedCorrectionADb

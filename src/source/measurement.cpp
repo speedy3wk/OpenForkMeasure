@@ -476,6 +476,65 @@ math::Leq::LiveValue Measurement::liveLeqWindow(Weighting::Curve curve, unsigned
         it->second.liveWindow(minutes) : math::Leq::LiveValue{};
 }
 
+::Abstract::StatisticReading Measurement::levelStatistic(::Abstract::LevelStatistic statistic,
+                                                        Weighting::Curve curve, Meter::Time time,
+                                                        unsigned int minutes) const
+{
+    using ::Abstract::LevelStatistic;
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    const auto it = m_levelMeters.m_leq.find(curve);
+    if (!active() || levelResponse() != Meter::Exponential || it == m_levelMeters.m_leq.end())
+        return {};
+    const auto &leq = it->second;
+    const auto fromLeq = [](const math::Leq::Statistic &value) {
+        ::Abstract::StatisticReading result;
+        result.value = value.db;
+        result.observedSeconds = value.seconds;
+        result.complete = value.complete;
+        result.valid = value.valid;
+        return result;
+    };
+    switch (statistic) {
+    case LevelStatistic::Maximum: {
+        const auto meter = m_levelMeters.m_meters.find({curve, time});
+        if (meter == m_levelMeters.m_meters.end())
+            return {};
+        auto result = fromLeq(leq.total());
+        result.value = 10.0 * std::log10(meter->second.maximumSquared());
+        return result;
+    }
+    case LevelStatistic::SampledPeak:
+        return fromLeq(leq.sampledPeak());
+    case LevelStatistic::InterpolatedPeak:
+        return fromLeq(leq.interpolatedPeak());
+    case LevelStatistic::Leq: {
+        auto result = fromLeq(leq.total());
+        result.complete = false;
+        return result;
+    }
+    case LevelStatistic::LeqMaximum:
+        return fromLeq(leq.rollingMaximum(QStringLiteral("%1 min").arg(int(minutes), 3)));
+    case LevelStatistic::RasterMaximum:
+        return fromLeq(leq.windowMaximum(minutes));
+    }
+    return {};
+}
+
+bool Measurement::canResetLevelStatistics() const
+{
+    return levelResponse() == Meter::Exponential;
+}
+
+bool Measurement::resetLevelStatistics()
+{
+    std::lock_guard<std::mutex> guard(m_dataMutex);
+    for (auto &[key, meter] : m_levelMeters.m_meters)
+        meter.resetMaximum();
+    for (auto &[curve, leq] : m_levelMeters.m_leq)
+        leq.resetStatistics();
+    return true;
+}
+
 std::shared_ptr<const soundlevel::EnergyTimeline> Measurement::timelineSnapshot() const
 {
     return std::atomic_load_explicit(&m_timelineSnapshot, std::memory_order_acquire);

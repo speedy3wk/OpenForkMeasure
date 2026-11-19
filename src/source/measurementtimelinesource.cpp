@@ -3,6 +3,7 @@
 #include "math/calibration.h"
 #include "common/timelineintervaljson.h"
 
+#include <QDateTime>
 #include <QMetaMethod>
 #include <QMetaProperty>
 
@@ -95,57 +96,80 @@ std::shared_ptr<const EnergyTimeline> MeasurementTimelineSource::timelineSnapsho
     return snapshot();
 }
 
-Abstract::Source::MetricReading MeasurementTimelineSource::measurementMetric(const QString &metric) const
+Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::LevelStatistic statistic,
+                                                                   Weighting::Curve curve, Meter::Time time,
+                                                                   unsigned int minutes) const
 {
+    using Abstract::LevelStatistic;
+    if (const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire);
+        live && !m_liveRecording.load(std::memory_order_acquire))
+        return live->levelStatistic(statistic, curve, time, minutes);
+
+    // Recorded points: the recorder's own statistics over the whole recording.
     const auto current = snapshot();
-    MetricReading result;
+    const auto &point = current->point;
+    Abstract::StatisticReading result;
     result.historical = current->historical;
-    const bool clockMetric = metric == QLatin1StringView("clock30mA") || metric == QLatin1StringView("clock30mC");
-    const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire);
-    if (clockMetric && live && !current->historical && !m_liveRecording.load(std::memory_order_acquire)) {
-        // While observing, the clock-aligned 30 min window comes from the
-        // observed source's raster, the same energy average a recording reports.
-        const auto window = live->liveLeqWindow(metric.endsWith(QLatin1Char('C')) ? Weighting::C : Weighting::A, 30);
-        if (window.windowSeconds > 0 && std::isfinite(window.windowDb))
-            result.value = window.windowDb + math::Calibration::splOffsetDb;
-        result.observedSeconds = window.windowSeconds;
-        result.complete = window.windowComplete;
-        result.valid = window.windowValid;
-    } else if (clockMetric) {
-        const auto clock = current->point.value(QStringLiteral("profileLevels")).toMap().value(metric).toMap();
-        result.observedSeconds = clock.value(QStringLiteral("currentObservedSeconds")).toDouble();
-        if (current->historical) {
-            if (!readLevel(clock.value(QStringLiteral("maximumCompleteDb")), result.value)) {
-                readLevel(clock.value(QStringLiteral("maximumObservedDb")), result.value);
-                result.complete = false;
-            }
-        } else {
-            readLevel(clock.value(QStringLiteral("currentDb")), result.value);
-            result.complete = clock.value(QStringLiteral("complete")).toBool();
-            result.valid = clock.value(QStringLiteral("valid")).toBool();
+    result.complete = current->historical;
+    result.observedSeconds = point.value(QStringLiteral("durationSeconds")).toDouble();
+    const QString weighting = curve == Weighting::A ? QStringLiteral("A") :
+                              curve == Weighting::C ? QStringLiteral("C") : QStringLiteral("Z");
+    double value = std::numeric_limits<double>::quiet_NaN();
+    switch (statistic) {
+    case LevelStatistic::Maximum:
+        readLevel(point.value((time == Meter::Fast ? QStringLiteral("fastMaximum") : QStringLiteral("slowMaximum")) +
+                              weighting + QStringLiteral("Db")), value);
+        break;
+    case LevelStatistic::SampledPeak:
+        readLevel(point.value(QStringLiteral("sampledPeak") + weighting + QStringLiteral("Db")), value);
+        break;
+    case LevelStatistic::InterpolatedPeak:
+        if (curve == Weighting::C)
+            readLevel(point.value(QStringLiteral("lcpeakInterpolatedEstimateDb")), value);
+        break;
+    case LevelStatistic::Leq:
+        readLevel(point.value(QStringLiteral("leq") + weighting + QStringLiteral("Db")), value);
+        break;
+    case LevelStatistic::LeqMaximum: {
+        result.observedSeconds = std::min(result.observedSeconds, minutes * 60.0);
+        if (curve == Weighting::A &&
+            point.value(QStringLiteral("shortLeqWindowMinutes")).toUInt() == minutes) {
+            result.complete = readLevel(point.value(QStringLiteral("shortLeqMaximumADb")), value);
+            break;
         }
-    } else if (metric == QLatin1StringView("laeDb") || metric == QLatin1StringView("lex8hDb") ||
-               metric == QLatin1StringView("twaDb")) {
-        const auto assessment = current->point.value(QStringLiteral("assessment")).toMap();
-        result.correctionApplied = assessment.value(QStringLiteral("metricsCorrected")).toBool();
-        if (metric == QLatin1StringView("twaDb")) {
-            result.correctionApplied = true;
-            for (const auto &entry : assessment.value(QStringLiteral("rules")).toList()) {
-                const auto rule = entry.toMap();
-                if (rule.value(QStringLiteral("metric")).toString() == metric) {
-                    readLevel(rule.value(QStringLiteral("observedDb")), result.value);
-                    break;
-                }
-            }
-        } else {
-            readLevel(assessment.value(QStringLiteral("metrics")).toMap().value(metric), result.value);
-        }
-    } else {
-        const auto key = current->historical && metric == QLatin1StringView("shortLeqADb")
-            ? QStringLiteral("shortLeqMaximumADb") : metric;
-        readLevel(current->point.value(key), result.value);
+        const auto rolling = point.value(QStringLiteral("profileLevels")).toMap()
+            .value(QStringLiteral("rolling%1m%2").arg(minutes).arg(weighting)).toMap();
+        result.complete = readLevel(rolling.value(QStringLiteral("maximumFullDb")), value);
+        if (!result.complete)
+            readLevel(rolling.value(QStringLiteral("maximumDb")), value);
+        result.valid = current->historical || rolling.isEmpty() || rolling.value(QStringLiteral("valid")).toBool();
+        break;
     }
+    case LevelStatistic::RasterMaximum: {
+        const auto clock = point.value(QStringLiteral("profileLevels")).toMap()
+            .value(QStringLiteral("clock%1m%2").arg(minutes).arg(weighting)).toMap();
+        result.observedSeconds = clock.value(QStringLiteral("currentObservedSeconds")).toDouble();
+        result.complete = readLevel(clock.value(QStringLiteral("maximumCompleteDb")), value);
+        if (!result.complete)
+            readLevel(clock.value(QStringLiteral("maximumObservedDb")), value);
+        result.valid = current->historical || clock.isEmpty() || clock.value(QStringLiteral("valid")).toBool();
+        break;
+    }
+    }
+    result.value = value - math::Calibration::splOffsetDb;
     return result;
+}
+
+bool MeasurementTimelineSource::resetLevelStatistics()
+{
+    const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire);
+    return live && !m_liveRecording.load(std::memory_order_acquire) && live->resetLevelStatistics();
+}
+
+bool MeasurementTimelineSource::canResetLevelStatistics() const
+{
+    const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire);
+    return live && !m_liveRecording.load(std::memory_order_acquire) && live->canResetLevelStatistics();
 }
 
 void MeasurementTimelineSource::setLiveSource(const std::shared_ptr<Abstract::Source> &source, bool recording)
@@ -224,6 +248,37 @@ math::Leq::LiveValue MeasurementTimelineSource::liveLeq(Weighting::Curve curve, 
 
 math::Leq::LiveValue MeasurementTimelineSource::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
 {
+    const auto current = snapshot();
+    const auto clock = current->point.value(QStringLiteral("profileLevels")).toMap()
+        .value(QStringLiteral("clock%1m%2").arg(minutes).arg(curve == Weighting::C ? 'C' : 'A')).toMap();
+    if (curve != Weighting::Z && !current->historical && m_liveRecording.load(std::memory_order_acquire) &&
+        !clock.isEmpty()) {
+        // The recorder reports this window itself; its value, not the GUI input, is authoritative.
+        math::Leq::LiveValue result;
+        const auto offset = math::Calibration::splOffsetDb;
+        result.windowStartUtcMs = QDateTime::fromString(clock.value(QStringLiteral("currentStartUtc")).toString(),
+                                                        Qt::ISODateWithMs).toMSecsSinceEpoch();
+        result.windowEndUtcMs = QDateTime::fromString(clock.value(QStringLiteral("currentEndUtc")).toString(),
+                                                      Qt::ISODateWithMs).toMSecsSinceEpoch();
+        result.windowSeconds = clock.value(QStringLiteral("currentObservedSeconds")).toDouble();
+        result.windowComplete = clock.value(QStringLiteral("complete")).toBool();
+        result.windowValid = clock.value(QStringLiteral("valid")).toBool();
+        result.windowCovered = result.windowValid;
+        double value = 0;
+        if (readLevel(clock.value(QStringLiteral("currentDb")), value))
+            result.windowDb = value - offset;
+        if (readLevel(clock.value(QStringLiteral("currentLowerBoundDb")), value))
+            result.minimumEndDb = value - offset;
+        double recent = 0;
+        if (readLevel(clock.value(QStringLiteral("recentDb")), recent) && std::isfinite(result.windowDb)) {
+            const auto remaining = clock.value(QStringLiteral("currentRemainingSeconds")).toDouble();
+            const auto energySeconds = std::pow(10.0, result.windowDb / 10.0) * result.windowSeconds;
+            result.projectedEndDb = math::Leq::projectedWindowDb(energySeconds, recent - offset, remaining,
+                                                                 minutes * 60.0);
+        }
+        result.sampleUtcMs = result.windowStartUtcMs + qint64(result.windowSeconds * 1000.0);
+        return result;
+    }
     if (const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire))
         return live->liveLeqWindow(curve, minutes);
     return Abstract::Source::liveLeqWindow(curve, minutes);

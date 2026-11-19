@@ -117,6 +117,10 @@ public:
     float sampleLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
+    ::Abstract::StatisticReading levelStatistic(::Abstract::LevelStatistic statistic, Weighting::Curve curve,
+                                                Meter::Time time, unsigned int minutes) const override;
+    bool resetLevelStatistics() override;
+    bool canResetLevelStatistics() const override;
     std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const override;
     Q_INVOKABLE QVariantMap liveMeasurement() const;
     QVariantMap locationCorrection() const;

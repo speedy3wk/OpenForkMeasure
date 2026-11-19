@@ -1756,8 +1756,9 @@ private slots:
         auto *meter = meterModel->data(meterModel->index(0, 0), MeterTableModel::MeterRole)
                           .value<Chart::MeterPlot *>();
         QVERIFY(meter);
-        meter->setMetric(QStringLiteral("leqADb"));
+        meter->setType(QStringLiteral("Leq"));
         meter->setCurve(QStringLiteral("A"));
+        meter->setTime(math::Leq::totalTimeName());
         auto *dashboard = first->findChild<QObject *>("measurementDashboard");
         QVERIFY(dashboard);
         auto *firstBackend = dashboard->property("backend").value<soundlevel::WorkspaceProxy *>();
@@ -1773,8 +1774,9 @@ private slots:
         auto *secondMeter = secondModel->data(secondModel->index(0, 0), MeterTableModel::MeterRole)
                                 .value<Chart::MeterPlot *>();
         QVERIFY(secondMeter);
-        secondMeter->setMetric(QStringLiteral("leqADb"));
+        secondMeter->setType(QStringLiteral("Leq"));
         secondMeter->setCurve(QStringLiteral("A"));
+        secondMeter->setTime(math::Leq::totalTimeName());
         auto *secondDashboard = second->findChild<QObject *>("measurementDashboard");
         QVERIFY(secondDashboard);
         auto *secondBackend = secondDashboard->property("backend").value<soundlevel::WorkspaceProxy *>();
@@ -1792,8 +1794,10 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!secondTimelineSource->timelineSnapshot()->intervals.empty(), 5000);
         QTRY_COMPARE_WITH_TIMEOUT(firstValue->property("text").toString(), "93.0", 5000);
         QTRY_COMPARE_WITH_TIMEOUT(secondValue->property("text").toString(), "94.0", 5000);
-        QCOMPARE(firstTimelineSource->measurementMetric("leqADb").value, 93.0);
-        QCOMPARE(secondTimelineSource->measurementMetric("leqADb").value, 94.0);
+        QCOMPARE(firstTimelineSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value +
+                     math::Calibration::splOffsetDb, 93.0);
+        QCOMPARE(secondTimelineSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value +
+                     math::Calibration::splOffsetDb, 94.0);
         const auto frozenSessions = workspace.sessions();
         QVERIFY(workspace.saveProfile("Live display", {QVariantMap{{"id", "leq"},
             {"metric", "leqADb"}, {"limitDb", 90.0}, {"comparison", "less-or-equal"}}}, "Display reference"));
@@ -2943,26 +2947,25 @@ private slots:
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> layouts(component.create());
         QVERIFY(layouts);
-        const auto meter = [](const char *type) { return QVariantMap{{"meterType", type}}; };
-        const QVariantList all{meter("RMS"), meter("Peak"), meter("Leq"), meter("Leq Raster")};
-        const QVariantList noRaster{meter("RMS"), meter("Peak"), meter("Leq")};
-        const QVariantMap free{{"id", "custom"}, {"kind", "custom"}, {"assessmentRules", QVariantList{}}};
         // The meter table has no empty tiles; a partly filled grid used to repeat its default meter.
-        for (const auto &[options, rows, columns] : {std::tuple{all, 2, 3}, std::tuple{noRaster, 2, 2}}) {
-            QVariant result;
-            QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariant, result),
-                Q_ARG(QVariant, free), Q_ARG(bool, false), Q_ARG(QVariant, options)));
-            const auto presets = result.toList();
+        for (const auto &[profile, history, rows, columns] : {
+                 std::tuple{QVariantMap{{"id", "custom"}, {"kind", "custom"}}, false, 2, 3},
+                 std::tuple{QVariantMap{}, false, 2, 3}}) {
+            QVariantList presets;
+            QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariantList, presets),
+                Q_ARG(QVariant, profile), Q_ARG(bool, history),
+                Q_ARG(soundlevel::WorkspaceProxy *, nullptr)));
             QVERIFY(!presets.isEmpty());
             for (const auto &preset : presets) {
                 const auto chart = preset.toMap().value("charts").toList().first().toMap();
                 const auto cells = std::count_if(chart.keyBegin(), chart.keyEnd(),
-                    [](const QString &key) { return key.endsWith("/metric"); });
+                    [](const QString &key) { return key.endsWith("/type"); });
                 QCOMPARE(chart.value("rows").toInt() * chart.value("columns").toInt(), int(cells));
             }
             const auto standard = presets.first().toMap().value("charts").toList().first().toMap();
             QCOMPARE(standard.value("rows").toInt(), rows);
             QCOMPARE(standard.value("columns").toInt(), columns);
+            QCOMPARE(standard.value("0/0/type").toString(), QString("RMS"));
         }
     }
 
@@ -2971,8 +2974,8 @@ private slots:
         provideTestQmlServices();
         QQmlEngine engine;
         provideTestAppearance(false);
-        // The measurement view shows the profile's metrics through the same meter
-        // grid the analysis uses, so the tiles are configured from the rules.
+        // Rules do not rearrange the user's tiles; a tile showing a rule's value
+        // is marked and uses the rule's limit, every other tile stays free.
         QQmlComponent component(&engine);
         component.setData(R"(
             import QtQuick
@@ -2982,9 +2985,10 @@ private slots:
                 objectName: "levels"
                 width: 1000
                 height: 200
+                measurement: true
                 rules: [
-                    {metric: "leqADb", correction: "A", limitDb: 99},
-                    {metric: "lcpeakInterpolatedEstimateDb", correction: "C", limitDb: 135}
+                    {metric: "leqADb", label: "LAeq", limitDb: 99, profileName: "DIN"},
+                    {metric: "lcpeakInterpolatedEstimateDb", label: "LCpeak", limitDb: 135}
                 ]
             }
         )", inlineUrl("RecordedLevelsTest.qml"));
@@ -2995,18 +2999,29 @@ private slots:
         QVERIFY(item);
         auto *model = item->findChild<MeterTableModel *>();
         QVERIFY(model);
-        QCOMPARE(model->columns(), 2);
-        QCOMPARE(model->rows(), 1);
+        QCOMPARE(model->columns(), MeterTableModel::DefaultColumns);
+        QCOMPARE(model->rows(), MeterTableModel::DefaultRows);
         auto *leq = model->data(model->index(0, 0), MeterTableModel::MeterRole)
                         .value<Chart::MeterPlot *>();
         QVERIFY(leq);
-        QCOMPARE(leq->metric(), QString("leqADb"));
-        QCOMPARE(leq->curveName(), QString("A"));
+        QVERIFY(leq->measurement());
+        QVERIFY(!leq->getAvailableTypes().toStringList().contains("Gain"));
+        QVERIFY(!leq->profileMatched());
+        leq->setThreshold(70.0f);
+        leq->setChoiceIndex(0);
+        QVERIFY(leq->profileMatched());
+        QCOMPARE(leq->typeName(), QString("Leq"));
+        QCOMPARE(leq->timeName(), math::Leq::totalTimeName());
         QCOMPARE(leq->threshold(), 99.0f);
+        QCOMPARE(leq->profileName(), QString("DIN"));
+        leq->setType(QStringLiteral("RMS"));
+        QCOMPARE(leq->threshold(), 70.0f);
         auto *peak = model->data(model->index(0, 1), MeterTableModel::MeterRole)
                          .value<Chart::MeterPlot *>();
         QVERIFY(peak);
-        QCOMPARE(peak->metric(), QString("lcpeakInterpolatedEstimateDb"));
+        peak->setChoiceIndex(1);
+        QVERIFY(peak->maximum());
+        QVERIFY(peak->interpolated());
         QCOMPARE(peak->curveName(), QString("C"));
         QCOMPARE(peak->threshold(), 135.0f);
     }
@@ -3032,8 +3047,7 @@ private slots:
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         QQmlComponent component(&engine);
-        // An audience profile assesses a clock window and a peak, so the grid
-        // shows exactly those two tiles with the profile's limits.
+        // Tiles showing an audience profile's clock window and peak are marked.
         component.setData(R"(
             import QtQuick
             import QtQuick.Window
@@ -3045,9 +3059,10 @@ private slots:
                     objectName: "profilePanel"
                     width: parent.width
                     height: 200
+                    measurement: true
                     rules: [
-                        {metric: "clock30mA", correction: "A", limitDb: 99},
-                        {metric: "lcpeakInterpolatedEstimateDb", correction: "C", limitDb: 135}
+                        {metric: "clock30mA", label: "LAeq,30min", limitDb: 99},
+                        {metric: "lcpeakInterpolatedEstimateDb", label: "LCpeak", limitDb: 135}
                     ]
                 }
             }
@@ -3064,20 +3079,28 @@ private slots:
         QVERIFY(panel);
         auto *model = panel->findChild<MeterTableModel *>();
         QVERIFY(model);
-        QCOMPARE(model->columns(), 2);
-        QCOMPARE(model->rows(), 1);
+        model->setColumns(2);
         auto *windowTile = model->data(model->index(0, 0), MeterTableModel::MeterRole)
                                .value<Chart::MeterPlot *>();
         QVERIFY(windowTile);
-        QCOMPARE(windowTile->metric(), QString("clock30mA"));
+        windowTile->setChoiceIndex(0);
+        QCOMPARE(windowTile->typeName(), QString("Leq Raster"));
         QCOMPARE(windowTile->curveName(), QString("A"));
         QCOMPARE(windowTile->threshold(), 99.0f);
         auto *peakTile = model->data(model->index(0, 1), MeterTableModel::MeterRole)
                              .value<Chart::MeterPlot *>();
         QVERIFY(peakTile);
-        QCOMPARE(peakTile->metric(), QString("lcpeakInterpolatedEstimateDb"));
+        peakTile->setChoiceIndex(1);
         QCOMPARE(peakTile->curveName(), QString("C"));
         QCOMPARE(peakTile->threshold(), 135.0f);
+        const std::function<int(QQuickItem *)> markedTitles = [&](QQuickItem *item) {
+            int count = item->objectName() == QLatin1String("numericMeterTitle") && item->isVisible() &&
+                item->property("text").toString().startsWith(QStringLiteral("● "));
+            for (auto *child : item->childItems())
+                count += markedTitles(child);
+            return count;
+        };
+        QTRY_COMPARE(markedTitles(panel), 2);
         const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshotDirectory.isEmpty())
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
@@ -3872,9 +3895,12 @@ private slots:
             const auto clock = sealedPoint.value("profileLevels").toMap().value("clock30mA").toMap();
             const auto observed = clock.value("maximumObservedDb");
             QVERIFY(observed.metaType() == QMetaType::fromType<double>());
-            QTRY_COMPARE(source->measurementMetric("clock30mA").value, observed.toDouble());
-            QVERIFY(source->measurementMetric("clock30mA").historical);
-            QVERIFY(!source->measurementMetric("clock30mA").complete);
+            const auto raster = [&]() {
+                return source->levelStatistic(Abstract::LevelStatistic::RasterMaximum, Weighting::A, Meter::Fast, 30);
+            };
+            QTRY_COMPARE(raster().value + math::Calibration::splOffsetDb, observed.toDouble());
+            QVERIFY(raster().historical);
+            QVERIFY(!raster().complete);
         }
         if (verifyWhileRemote) {
             auto *dashboard = find("measurementDashboard");

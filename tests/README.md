@@ -59,7 +59,11 @@ and synthetic data.
 Measurement regressions cover frozen incomplete/complete half-hour values,
 the LCpeak metric (not a Slow sampled peak), silent versus missing
 levels, viewport stability on source updates, and profile-scoped presets that
-do not retain per-window source IDs. Numeric-to-Timeline switches retain the
+fill their grid and do not retain per-window source IDs. Meter tests check that
+a tile matching a rule is marked and uses its limit without overwriting the
+tile's own threshold, that Max/Interpolated/LE/LEX read the archive or recorder
+values with location corrections applied once, and that Leq statistics since a
+reset keep the running windows. Numeric-to-Timeline switches retain the
 measurement viewport, corrections and limit; fixed-source properties hide
 dashboard-managed time controls without removing Analysis controls. Initial
 observation skips stored traces and preserves explicit deselection on source

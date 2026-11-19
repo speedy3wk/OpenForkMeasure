@@ -35,6 +35,8 @@ Rectangle {
     property string indication
     property string sourceName
     property real threshold
+    // The tile shows a value the active profile assesses.
+    property bool profileMatched: false
     border.width: 1
     border.color: Design.Theme.meterBorder
     color: Design.Theme.meterSurface
@@ -109,7 +111,7 @@ Rectangle {
                 objectName: "numericMeterTitle"
                 Layout.fillWidth: true
                 Layout.preferredHeight: implicitHeight
-                text: control.title
+                text: control.profileMatched ? "● " + control.title : control.title
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight

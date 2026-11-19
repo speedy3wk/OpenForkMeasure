@@ -4,6 +4,7 @@
 #include "math/meter.h"
 #include "math/leq.h"
 #include "math/dose.h"
+#include "math/peakinterpolator.h"
 
 namespace soundlevel {
 
@@ -59,13 +60,9 @@ private:
     unsigned int m_shortLeqWindowMinutes = 0;
     double m_interpolatedPeakFullScale = 0.0;
     double m_blockInterpolatedPeakFullScale = 0.0;
-    float m_previousPeakSample = 0.0f;
-    float m_lastPeakSample = 0.0f;
-    unsigned int m_peakHistorySize = 0;
+    math::PeakInterpolator m_peakInterpolator;
     double m_sampleSeconds;
     std::array<double, 3> m_blockDosePercent{};
-
-    void addPeakSample(float sample);
 };
 
 using ZLevelResult = LevelResult;

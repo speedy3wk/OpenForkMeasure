@@ -97,7 +97,7 @@ QJsonValue lex8hContribution(const QJsonObject &point)
         return leq;
     if (!leq.isDouble() || !std::isfinite(leq.toDouble()) || !(seconds > 0) || !std::isfinite(seconds))
         return QJsonValue::Null;
-    return leq.toDouble() + 10.0 * (std::log10(seconds) - std::log10(28800.0));
+    return math::Leq::normalizedExposureLevel(leq.toDouble(), seconds, 28800.0);
 }
 
 const MetricDescriptor *metricDescriptor(const QString &id)
@@ -196,8 +196,8 @@ QJsonObject measuredMetrics(const QJsonObject &point, bool usable)
     double aDb;
     if (usable && level(point.value("leqADb"), aDb)) {
         const double seconds = point.value("durationSeconds").toDouble();
-        result.insert("laeDb", jsonLevel(aDb + 10.0 * std::log10(seconds)));
-        result.insert("lex8hDb", jsonLevel(aDb + 10.0 * (std::log10(seconds) - std::log10(28800.0))));
+        result.insert("laeDb", jsonLevel(math::Leq::exposureLevel(aDb, seconds)));
+        result.insert("lex8hDb", jsonLevel(math::Leq::normalizedExposureLevel(aDb, seconds, 28800.0)));
     } else {
         result.insert("laeDb", QJsonValue::Null);
         result.insert("lex8hDb", QJsonValue::Null);
@@ -737,6 +737,37 @@ QString correctionCurve(const QString &metric)
 {
     const auto *descriptor = metricDescriptor(metric);
     return descriptor ? QString::fromLatin1(descriptor->correction) : QString();
+}
+
+QJsonObject meterConfiguration(const QString &metric, int windowMinutes)
+{
+    const auto *descriptor = metricDescriptor(metric);
+    if (!descriptor)
+        return {};
+    const auto correction = QString::fromLatin1(descriptor->correction);
+    const auto meter = [&](const char *type, const QString &time, bool maximum = false, bool interpolated = false) {
+        return QJsonObject{{"type", QLatin1StringView(type)}, {"curve", correction.isEmpty() ? "Z" : correction},
+                           {"time", time}, {"maximum", maximum}, {"interpolated", interpolated}};
+    };
+    if (metric == "leqADb" || metric == "leqCDb" || metric == "leqZDb")
+        return meter("Leq", math::Leq::totalTimeName());
+    if (metric == "sampledPeakCDb")
+        return meter("Peak", "Fast", true);
+    if (metric == "lcpeakInterpolatedEstimateDb")
+        return meter("Peak", "Fast", true, true);
+    if (metric == "fastMaximumADb")
+        return meter("RMS", "Fast", true);
+    if (metric == "slowMaximumADb")
+        return meter("RMS", "Slow", true);
+    if (metric == "laeDb")
+        return meter("LE", {});
+    if (metric == "lex8hDb")
+        return meter("LEX,8h", {});
+    if (metric == "clock30mA" || metric == "clock30mC")
+        return meter("Leq Raster", math::Leq::windowTimeName(30));
+    if (metric == "shortLeqADb" && windowMinutes > 0 && math::Leq::supportsWindowMinutes(unsigned(windowMinutes)))
+        return meter("Leq", math::Leq::windowTimeName(unsigned(windowMinutes)), true);
+    return {};
 }
 
 std::optional<bool> exceedsLimit(double value, double limit, const QString &comparison)

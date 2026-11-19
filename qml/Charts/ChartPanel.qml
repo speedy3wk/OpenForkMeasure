@@ -70,7 +70,7 @@ Item {
         sourceList: panel.workspace.sourceList
         sourceId: panel.workspace.fixedSourceId
         chartTypes: panel.workspace.chartTypes
-        metricOptions: panel.workspace.scopedMetricOptions
+        measurement: panel.workspace.measurement
         rules: panel.workspace.scopedRules
         anchors.fill: parent
         type: {

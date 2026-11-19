@@ -20,11 +20,34 @@
 #define ABSTRACT_LEVELSDATA_H
 
 #include <cstdlib>
+#include <limits>
+#include <map>
 #include <unordered_map>
+#include <QString>
 
 #include "math/meter.h"
 
 namespace Abstract {
+
+//! Level statistics over the observed period, as shown by the level meters.
+enum class LevelStatistic {
+    Maximum,            //!< highest Fast/Slow level since start
+    SampledPeak,        //!< highest sample magnitude since start
+    InterpolatedPeak,   //!< sampled peak refined between samples
+    Leq,                //!< equivalent level since start
+    LeqMaximum,         //!< highest full rolling Leq window
+    RasterMaximum       //!< highest clock-aligned Leq window
+};
+
+struct StatisticReading {
+    //! dB re full scale, like Data::level(); calibration offset and location correction are not applied.
+    double value = std::numeric_limits<double>::quiet_NaN();
+    double observedSeconds = 0;
+    bool historical = false;
+    bool complete = true;
+    //! False when the value includes invalid input; it is shown but marked.
+    bool valid = true;
+};
 
 struct LevelsData {
 
@@ -48,6 +71,7 @@ struct LevelsData {
     key_map     m_data;
     key_map     m_peaks;
     std::map<Weighting::Curve, std::map<QString, float>> m_sampleLeq;
+    std::map<Weighting::Curve, std::map<QString, StatisticReading>> m_statistics;
     float       m_referenceLevel;
 };
 

@@ -87,6 +87,7 @@ private slots:
     void liveLeqWindowsSplitAtClockBoundaries();
     void leqSampleWindowsAreCompleteAndIndependent();
     void leqSampleMaximumRetainsEarlierCompleteWindows();
+    void leqStatisticsSinceResetKeepRunningWindows();
     void leqSampleGapsAndRateChangesResetCoverage();
     void leqLongWindowUsesAllSeconds();
     void integrationTreeTrailingRangesWrap();
@@ -474,6 +475,35 @@ void MathTest::leqSampleMaximumRetainsEarlierCompleteWindows()
     QCOMPARE(leq.maximumSampleValue(), maximum);
     leq.reset();
     QVERIFY(std::isnan(leq.maximumSampleValue()));
+}
+
+void MathTest::leqStatisticsSinceResetKeepRunningWindows()
+{
+    math::Leq leq;
+    leq.setSampleRate(1);
+    leq.beginBlock(QDateTime::fromString("2026-11-07T10:00:00Z", Qt::ISODate).toMSecsSinceEpoch(), QTimeZone::UTC);
+    for (int i = 0; i < 60; ++i)
+        leq.addSample(0.5f);
+    for (int i = 0; i < 60; ++i)
+        leq.addSample(0.25f);
+    const auto total = leq.total();
+    QCOMPARE(total.seconds, 120.0);
+    QVERIFY(std::abs(total.db - 10.0 * std::log10((0.25 + 0.0625) / 2.0)) < 1e-9);
+    QVERIFY(std::abs(leq.sampledPeak().db - 20.0 * std::log10(0.5)) < 1e-9);
+    const auto rolling = leq.rollingMaximum(math::Leq::windowTimeName(1));
+    QVERIFY(rolling.complete);
+    QVERIFY(std::abs(rolling.db - 20.0 * std::log10(0.5)) < 1e-6);
+    const auto window = leq.windowMaximum(1);
+    QVERIFY(window.complete);
+    QVERIFY(std::abs(window.db - 20.0 * std::log10(0.5)) < 1e-9);
+    // A reset restarts the statistics but not the running Leq the meters show.
+    leq.resetStatistics();
+    QVERIFY(std::isnan(leq.total().db));
+    QVERIFY(std::isnan(leq.rollingMaximum(math::Leq::windowTimeName(1)).db));
+    QVERIFY(!leq.windowMaximum(1).complete);
+    QVERIFY(std::abs(leq.sampleValue(math::Leq::windowTimeName(1)) - 20.0 * std::log10(0.25)) < 1e-6);
+    leq.addSample(0.25f);
+    QCOMPARE(leq.total().seconds, 1.0);
 }
 
 void MathTest::leqSampleGapsAndRateChangesResetCoverage()

@@ -1,6 +1,7 @@
 #include "workspaceproxy.h"
 
 #include "workspace.h"
+#include "assessment/assessment.h"
 #include "worker/workerclient.h"
 #include "remote/remoteclient.h"
 
@@ -266,6 +267,11 @@ QStringList WorkspaceProxy::availableChartTypes(const QString &profileId) const
         return types;
     }
     return m_workspace ? m_workspace->availableChartTypes(profileId) : QStringList();
+}
+
+QVariantMap WorkspaceProxy::meterConfiguration(const QString &metric, int windowMinutes) const
+{
+    return soundlevel::Assessment::meterConfiguration(metric, windowMinutes).toVariantMap();
 }
 
 QVariantList WorkspaceProxy::metricCatalog() const

@@ -37,10 +37,12 @@ Leq::LiveValue::Budget Leq::LiveValue::budget(double limitDb) const
 
 Leq::Leq() : m_integration((*m_timeMap.rbegin()).first, 13),
     m_secondEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa),
-    m_intervalEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa)
+    m_intervalEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa),
+    m_totalEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa)
 {
     for (std::size_t i = 0; i < m_windows.size(); ++i)
         m_windows[i] = soundlevel::ClockWindow(supportedWindowMinutes[i]);
+    resetStatistics();
 }
 
 void Leq::addOneSecondValue(const float value)
@@ -60,6 +62,8 @@ void Leq::addSample(float value)
         return;
     ++m_samplePosition;
     m_secondEnergy.addSamples(&value, 1);
+    m_totalEnergy.addSamples(&value, 1);
+    m_peakInterpolator.add(value, m_interpolatedPeak);
     if (m_clockUtcMs) {
         m_intervalEnergy.addSamples(&value, 1);
         if (++m_clockSamples == m_intervalEndClockSample) {
@@ -123,8 +127,12 @@ void Leq::closeInterval()
         return;
     const auto *previous = m_previousInterval ? &*m_previousInterval : nullptr;
     const bool timingBad = soundlevel::intervalHasUncertainClock(interval, previous, m_sampleRate);
-    for (auto &window : m_windows)
+    for (std::size_t i = 0; i < m_windows.size(); ++i) {
+        auto &window = m_windows[i];
+        if (window.startsNew(soundlevel::ClockWindow::startUtcMs(interval.utcStartMs, m_clockZone, window.minutes())))
+            recordWindowMaximum(i, window);
         addToWindow(window, interval, m_clockZone, timingBad, m_sampleRate);
+    }
     m_previousInterval = interval;
     if (timingBad && previous)
         interval.quality |= soundlevel::EnergyInterval::GapBefore;
@@ -150,6 +158,8 @@ void Leq::setSampleRate(unsigned int sampleRate)
         sampleRate, soundlevel::EnergyAccumulator::referencePressurePa);
     m_intervalEnergy = soundlevel::EnergyAccumulator(
         sampleRate, soundlevel::EnergyAccumulator::referencePressurePa);
+    m_totalEnergy = soundlevel::EnergyAccumulator(
+        sampleRate, soundlevel::EnergyAccumulator::referencePressurePa);
     reset();
 }
 
@@ -170,11 +180,113 @@ void Leq::reset()
     m_previousInterval.reset();
     for (std::size_t i = 0; i < m_windows.size(); ++i)
         m_windows[i] = soundlevel::ClockWindow(supportedWindowMinutes[i]);
+    resetStatistics();
+}
+
+void Leq::resetStatistics()
+{
     m_maximumSampleValue = std::numeric_limits<float>::quiet_NaN();
+    m_totalEnergy.reset();
+    m_peakInterpolator.reset();
+    m_interpolatedPeak = 0.0;
+    m_rollingMaxima.fill(std::numeric_limits<float>::quiet_NaN());
+    m_windowMaximaComplete.fill(std::numeric_limits<double>::quiet_NaN());
+    m_windowMaximaObserved.fill(std::numeric_limits<double>::quiet_NaN());
+}
+
+std::size_t Leq::windowIndex(unsigned int minutes)
+{
+    return std::size_t(std::find(supportedWindowMinutes.begin(), supportedWindowMinutes.end(), minutes) -
+                       supportedWindowMinutes.begin());
+}
+
+void Leq::recordWindowMaximum(std::size_t index, const soundlevel::ClockWindow &window)
+{
+    if (!window.samples() || !window.valid())
+        return;
+    const auto db = 10.0 * std::log10(window.meanSquare());
+    auto &maximum = window.complete(m_sampleRate) ? m_windowMaximaComplete[index] : m_windowMaximaObserved[index];
+    if (std::isnan(maximum) || db > maximum)
+        maximum = db;
+}
+
+Leq::Statistic Leq::total() const
+{
+    Statistic result;
+    const auto energy = m_totalEnergy.result();
+    if (!energy.sampleCount || m_sampleRate == 0)
+        return result;
+    result.seconds = double(energy.sampleCount) / m_sampleRate;
+    result.valid = energy.invalidSampleCount == 0;
+    const auto finite = energy.sampleCount - energy.invalidSampleCount;
+    if (finite)
+        result.db = 10.0 * std::log10(energy.sumSquaredFullScale / double(finite));
+    return result;
+}
+
+Leq::Statistic Leq::sampledPeak() const
+{
+    auto result = total();
+    const auto energy = m_totalEnergy.result();
+    result.db = energy.sampleCount > energy.invalidSampleCount ?
+        20.0 * std::log10(energy.peakFullScale) : std::numeric_limits<double>::quiet_NaN();
+    return result;
+}
+
+Leq::Statistic Leq::interpolatedPeak() const
+{
+    auto result = sampledPeak();
+    if (!std::isnan(result.db))
+        result.db = 20.0 * std::log10(m_interpolatedPeak);
+    return result;
+}
+
+Leq::Statistic Leq::rollingMaximum(const QString &time) const
+{
+    Statistic result;
+    const auto it = std::find_if(m_timeMap.begin(), m_timeMap.end(), [&time](const auto &entry) {
+        return entry.second == time;
+    });
+    if (it == m_timeMap.end() || it->first > m_integration.size())
+        return result;
+    const auto index = windowIndex(unsigned(it->first / 60));
+    result.db = m_rollingMaxima[index];
+    result.seconds = double(std::min(m_validSeconds, it->first));
+    result.complete = !std::isnan(result.db);
+    return result;
+}
+
+Leq::Statistic Leq::windowMaximum(unsigned int minutes) const
+{
+    Statistic result;
+    const auto index = windowIndex(minutes);
+    if (index >= supportedWindowMinutes.size())
+        return result;
+    if (!std::isnan(m_windowMaximaComplete[index])) {
+        result.db = m_windowMaximaComplete[index];
+        result.complete = true;
+        return result;
+    }
+    // Without a complete window, the highest observed part is a lower bound.
+    result.db = m_windowMaximaObserved[index];
+    const auto current = liveWindow(minutes);
+    if (current.windowValid && !std::isnan(current.windowDb) &&
+        (std::isnan(result.db) || current.windowDb > result.db))
+        result.db = current.windowDb;
+    result.seconds = current.windowSeconds;
+    return result;
 }
 
 void Leq::updateSampleMaximum()
 {
+    for (std::size_t i = 0; i < supportedWindowMinutes.size(); ++i) {
+        const std::size_t seconds = supportedWindowMinutes[i] * 60;
+        if (seconds > m_integration.size() || m_validSeconds < seconds || m_completeSeconds < seconds)
+            continue;
+        const float value = 10.0 * std::log10(m_integration.lastValue(seconds) / seconds);
+        if (std::isnan(m_rollingMaxima[i]) || value > m_rollingMaxima[i])
+            m_rollingMaxima[i] = value;
+    }
     if (m_validSeconds < m_integration.size())
         return;
     const auto mean = m_integration.value() / m_integration.size();
@@ -296,8 +408,7 @@ Leq::LiveValue Leq::liveWindow(unsigned int minutes) const
     const auto recent = liveValue("  1 min");
     if (!std::isnan(recent.db)) {
         const auto remaining = std::max(0.0, double(result.windowEndUtcMs - sampleUtcMs) / 1000.0);
-        result.projectedEndDb = 10.0 * std::log10(
-            (energySeconds + std::pow(10.0, recent.db / 10.0) * remaining) / windowSeconds);
+        result.projectedEndDb = projectedWindowDb(energySeconds, recent.db, remaining, windowSeconds);
     }
     return result;
 }
@@ -351,7 +462,7 @@ float Leq::value() const
 const std::map<std::size_t, QString> Leq::m_timeMap = [] {
     std::map<std::size_t, QString> times;
     for (const auto minutes : supportedWindowMinutes)
-        times.emplace(minutes * 60, QStringLiteral("%1 min").arg(int(minutes), 3));
+        times.emplace(minutes * 60, windowTimeName(minutes));
     return times;
 }();
 

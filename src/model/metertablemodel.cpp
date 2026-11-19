@@ -20,48 +20,11 @@
 
 #include <QDebug>
 
-#include <algorithm>
-#include <cmath>
-
 MeterTableModel::MeterTableModel(QObject *parent) : QAbstractTableModel(parent),
     m_sourceList(nullptr), m_settings(nullptr)
 {
     resize();
 }
-
-namespace {
-
-// Measurement views offer catalog metrics and a few level meters ("meterType");
-// a cell showing anything else is moved to the first offered entry.
-void restrictToOptions(Chart::MeterPlot &cell, const QVariantList &options)
-{
-    if (options.isEmpty())
-        return;
-    const auto metric = cell.metric();
-    const auto type = cell.typeName();
-    const bool allowed = std::any_of(options.cbegin(), options.cend(), [&](const QVariant &value) {
-        const auto entry = value.toMap();
-        const auto meterType = entry.value(QStringLiteral("meterType")).toString();
-        return metric.isEmpty() ? !meterType.isEmpty() && meterType == type
-                                : meterType.isEmpty() && entry.value(QStringLiteral("id")).toString() == metric;
-    });
-    if (allowed) {
-        if (metric.isEmpty())
-            cell.setMode(Chart::LevelObject::SPL);
-        return;
-    }
-    const auto first = options.first().toMap();
-    const auto meterType = first.value(QStringLiteral("meterType")).toString();
-    if (meterType.isEmpty()) {
-        cell.setMetric(first.value(QStringLiteral("id")).toString());
-    } else {
-        cell.setMetric({});
-        cell.setType(meterType);
-        cell.setMode(Chart::LevelObject::SPL);
-    }
-}
-
-} // namespace
 
 void MeterTableModel::resize()
 {
@@ -73,7 +36,8 @@ void MeterTableModel::resize()
         for (auto &cell : row) {
             if (!cell) {
                 cell = std::make_shared<Chart::MeterPlot>(this);
-                cell->setMetricOptions(m_metricOptions);
+                cell->setMeasurement(m_measurement);
+                cell->setRules(m_rules);
                 if (m_settings)
                     cell->setSettings(m_settings->getSubGroup(QStringLiteral("/%1/%2").arg(r).arg(c)));
                 if (sourceList()) {
@@ -81,7 +45,6 @@ void MeterTableModel::resize()
                         cell->setSource(m_sourceId);
                     cell->setSourceList(sourceList());
                 }
-                restrictToOptions(*cell, m_metricOptions);
             }
             c++;
         }
@@ -127,7 +90,6 @@ void MeterTableModel::setSettings(Settings *newSettings)
         }
         r++;
     }
-    applyRules();
 }
 
 SourceList *MeterTableModel::sourceList() const
@@ -197,74 +159,26 @@ void MeterTableModel::setRules(const QVariantList &newRules)
         return;
 
     m_rules = newRules;
-    applyRules();
+    for (auto &row : m_data)
+        for (auto &cell : row)
+            cell->setRules(m_rules);
     emit rulesChanged();
 }
 
-QVariantList MeterTableModel::metricOptions() const { return m_metricOptions; }
-
-void MeterTableModel::setMetricOptions(const QVariantList &options)
+bool MeterTableModel::measurement() const
 {
-    if (m_metricOptions == options)
-        return;
-    m_metricOptions = options;
-    for (auto &row : m_data) {
-        for (auto &cell : row) {
-            cell->setMetricOptions(options);
-            restrictToOptions(*cell, options);
-        }
-    }
-    applyRules();
-    emit metricOptionsChanged();
+    return m_measurement;
 }
 
-void MeterTableModel::applyRules()
+void MeterTableModel::setMeasurement(bool newMeasurement)
 {
-    if (m_rules.isEmpty())
+    if (m_measurement == newMeasurement)
         return;
-    if (m_settings && m_settings->value(QStringLiteral("profileMetricsInitialized"), false).toBool()) {
-        for (auto &row : m_data)
-            for (auto &cell : row)
-                for (const auto &entry : m_rules) {
-                    const auto rule = entry.toMap();
-                    if (rule.value("metric").toString() == cell->metric()) {
-                        const auto limit = rule.value("limitDb").toDouble();
-                        if (std::isfinite(limit))
-                            cell->setThreshold(float(limit));
-                    }
-                }
-        return;
-    }
-
-    const int count = int(m_rules.size());
-    const int columns = std::max(1, std::min(count, DefaultColumns));
-    const int rows = (count + columns - 1) / columns;
-    setColumns(columns);
-    setRows(rows);
-
-    for (int index = 0; index < count; ++index) {
-        const auto rule = m_rules.at(index).toMap();
-        const int row = index / columns;
-        const int column = index % columns;
-        if (row >= m_rows || column >= m_columns)
-            continue;
-        auto &cell = m_data[row][column];
-        if (!cell)
-            continue;
-
-        const auto metric = rule.value("metric").toString();
-        const auto correction = rule.value("correction").toString();
-        const auto limit = rule.value("limitDb");
-
-        cell->setMetric(metric);
-
-        if (!correction.isEmpty())
-            cell->setCurve(correction);
-        if (limit.isValid() && std::isfinite(limit.toDouble()))
-            cell->setThreshold(float(limit.toDouble()));
-    }
-    if (m_settings)
-        m_settings->setValue(QStringLiteral("profileMetricsInitialized"), true);
+    m_measurement = newMeasurement;
+    for (auto &row : m_data)
+        for (auto &cell : row)
+            cell->setMeasurement(m_measurement);
+    emit measurementChanged();
 }
 
 int MeterTableModel::rowCount(const QModelIndex &parent) const

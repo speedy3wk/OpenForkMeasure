@@ -20,6 +20,7 @@
 #include "math/leq.h"
 #include <QDebug>
 #include <QDateTime>
+#include <QJsonArray>
 #include <QMetaMethod>
 #include <limits>
 
@@ -143,6 +144,19 @@ QJsonObject Source::levels()
             }
             curveData["Leq"] = leq;
         }
+        if (!curveData.contains("Statistics")) {
+            QJsonObject statistics;
+            const auto statisticCurve = key.curve;
+            forEachStatistic([&](LevelStatistic statistic, Meter::Time time, unsigned int minutes) {
+                const auto reading = levelStatistic(statistic, statisticCurve, time, minutes);
+                if (std::isnan(reading.value) && reading.observedSeconds == 0)
+                    return;
+                statistics[statisticKey(statistic, time, minutes)] = QJsonArray{
+                    levelValue(float(reading.value)), reading.observedSeconds,
+                    reading.historical, reading.complete, reading.valid};
+            });
+            curveData["Statistics"] = statistics;
+        }
         levels[curve] = curveData;
     }
     return levels;
@@ -163,6 +177,7 @@ void Source::setLevels(const QJsonObject &data)
     setSplCorrections(correction(Weighting::A), correction(Weighting::C));
     m_levelsData.m_sampleLeq.clear();
     m_levelsData.m_peaks.clear();
+    m_levelsData.m_statistics.clear();
     for (auto &&[key, value] : m_levelsData) {
 
         auto curve = Weighting::curveName(key.curve);
@@ -175,6 +190,19 @@ void Source::setLevels(const QJsonObject &data)
             const auto leq = curveData["Leq"].toObject();
             for (const auto &window : math::Leq::availableTimes().toStringList())
                 m_levelsData.m_sampleLeq[key.curve][window] = readLevelValue(leq[window]);
+            const auto statistics = curveData["Statistics"].toObject();
+            for (auto it = statistics.begin(); it != statistics.end(); ++it) {
+                const auto entry = it.value().toArray();
+                if (entry.size() != 5)
+                    continue;
+                StatisticReading reading;
+                reading.value = readLevelValue(entry[0]);
+                reading.observedSeconds = entry[1].toDouble();
+                reading.historical = entry[2].toBool();
+                reading.complete = entry[3].toBool();
+                reading.valid = entry[4].toBool();
+                m_levelsData.m_statistics[key.curve][it.key()] = reading;
+            }
         }
 
     }
@@ -192,11 +220,6 @@ void Source::setSplCorrections(float aDb, float cDb)
     const auto oldC = m_splCorrectionC.exchange(cDb);
     if (oldA != aDb || oldC != cDb)
         emit splCorrectionChanged();
-}
-
-Source::MetricReading Source::measurementMetric(const QString &) const
-{
-    return {};
 }
 
 math::Leq::LiveValue Source::currentLeq(Weighting::Curve curve, const QString &time,

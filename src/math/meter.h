@@ -58,6 +58,7 @@ public:
     bool valid() const noexcept;
     void invalidate() noexcept;
     void  reset() noexcept;
+    void  resetMaximum() noexcept { m_maximum = 0.0; }
     //! Linear calibration change: state becomes what amplitudeFactor-scaled input would have produced.
     void rescale(double amplitudeFactor) noexcept;
 

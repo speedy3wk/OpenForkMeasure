@@ -491,20 +491,38 @@ private slots:
         QCOMPARE(meter.value(), QString("unavailable"));
     }
 
-    void archivedMetricsUseFrozenEvidenceNotViewport()
+    void archivedProfileValuesUseFrozenEvidenceNotViewport()
     {
         SourceList sources(nullptr, false);
         auto source = std::make_shared<soundlevel::MeasurementTimelineSource>();
         sources.appendItem(Shared::Source(source));
-        QVariantMap point{{"sampleRate", 48000}, {"leqADb", 84.2},
+        QVariantMap point{{"sampleRate", 48000}, {"leqADb", 84.2}, {"durationSeconds", 3600.0},
             {"lcpeakInterpolatedEstimateDb", 122.6}, {"sampledPeakCDb", 118.1},
             {"profileLevels", QVariantMap{{"clock30mA", QVariantMap{{"maximumObservedDb", 91.3},
                  {"currentDb", 80.0}, {"currentObservedSeconds", 47.0}, {"complete", false}}}}}};
         QVERIFY(source->update(point, {}, true));
         Chart::MeterPlot meter;
+        meter.setMeasurement(true);
         meter.setSourceList(&sources);
-        meter.setMetricOptions(soundlevel::Assessment::metricCatalog().toVariantList());
-        meter.setMetric("clock30mA");
+        const QVariantList rules{
+            QVariantMap{{"metric", "clock30mA"}, {"label", "LAeq,30min"}, {"limitDb", 99.0}, {"profileName", "DIN"}},
+            QVariantMap{{"metric", "lcpeakInterpolatedEstimateDb"}, {"label", "LCpeak"}, {"limitDb", 135.0}},
+            QVariantMap{{"metric", "leqADb"}, {"label", "LAeq"}, {"limitDb", 95.0}},
+            QVariantMap{{"metric", "laeDb"}, {"label", "LAE"}, {"limitDb", 140.0}},
+            QVariantMap{{"metric", "lex8hDb"}, {"label", "LEX,8h"}, {"limitDb", 85.0}},
+            QVariantMap{{"metric", "leqZDb"}, {"label", "LZeq"}, {"limitDb", 100.0}}};
+        meter.setRules(rules);
+        QCOMPARE(meter.profileName(), QString("DIN"));
+        QCOMPARE(meter.choices().mid(0, 2), QStringList({"● LAeq,30min", "● LCpeak"}));
+
+        meter.setThreshold(80.0f);
+        meter.applyChoice(0);
+        QVERIFY(meter.profileMatched());
+        QCOMPARE(meter.choiceIndex(), 0);
+        QCOMPARE(meter.threshold(), 99.0f);
+        meter.setMaximum(true);
+        // The current window and the highest window are both readings of the rule.
+        QVERIFY(meter.profileMatched());
         QCOMPARE(meter.value(), QString("91.3"));
         QVERIFY(meter.statusText().contains("observed windows only"));
         QVERIFY(meter.previewText().isEmpty());
@@ -512,10 +530,18 @@ private slots:
         const auto status = meter.statusText();
         QTest::qWait(1100);
         QCOMPARE(meter.statusText(), status);
-        meter.setMetric("lcpeakInterpolatedEstimateDb");
+        meter.setTime(" 10 min");
+        QVERIFY(!meter.profileMatched());
+        QCOMPARE(meter.threshold(), 80.0f);
+        QCOMPARE(meter.nearestProfileChoice(), 0);
+
+        meter.applyChoice(1);
         QCOMPARE(meter.value(), QString("122.6"));
         QVERIFY(!meter.title().contains("Slow"));
-        meter.setMetric("leqADb");
+        meter.setInterpolated(false);
+        QVERIFY(!meter.profileMatched());
+        QCOMPARE(meter.value(), QString("118.1"));
+        meter.applyChoice(2);
         QCOMPARE(meter.value(), QString("84.2"));
         point["leqADb"] = QStringLiteral("-inf");
         QVERIFY(source->update(point, {}, true));
@@ -526,35 +552,28 @@ private slots:
         point["leqADb"] = QStringLiteral("invalid");
         QVERIFY(source->update(point, {}, true));
         QCOMPARE(meter.value(), QString("unavailable"));
+        point["leqADb"] = 84.2;
         point["profileLevels"] = QVariantMap{{"clock30mA", QVariantMap{{"maximumCompleteDb", 89.4},
             {"maximumObservedDb", 99.0}, {"currentObservedSeconds", 47.0}}}};
         QVERIFY(source->update(point, {}, true));
-        meter.setMetric("clock30mA");
+        meter.applyChoice(0);
+        meter.setMaximum(true);
         QCOMPARE(meter.value(), QString("89.4"));
         QVERIFY(meter.statusText().contains("complete 30 min windows"));
+
+        // Location corrections apply once, to the shown value.
         point["leqZDb"] = 82.0;
         QVERIFY(source->update(point, {}, true, 3.0, 5.0));
-        meter.setMetric("lcpeakInterpolatedEstimateDb");
+        meter.applyChoice(1);
         QCOMPARE(meter.value(), QString("127.6"));
-        meter.setMetric("leqZDb");
+        meter.applyChoice(5);
         QCOMPARE(meter.curveName(), QString("Z"));
         QCOMPARE(meter.value(), QString("82.0"));
-        point["assessment"] = QVariantMap{{"metrics", QVariantMap{{"laeDb", 105.4}, {"lex8hDb", 60.8}}},
-            {"metricsCorrected", true},
-            {"rules", QVariantList{QVariantMap{{"metric", "twaDb"}, {"observedDb", 72.1}}}}};
-        QVERIFY(source->update(point, {}, true, 3.0, 5.0));
-        meter.setMetric("laeDb");
-        QCOMPARE(meter.value(), QString("105.4"));
-        meter.setMetric("lex8hDb");
-        QCOMPARE(meter.value(), QString("60.8"));
-        meter.setMetric("twaDb");
-        QCOMPARE(meter.value(), QString("72.1"));
-        auto assessment = point.value("assessment").toMap();
-        assessment["metricsCorrected"] = false;
-        point["assessment"] = assessment;
-        QVERIFY(source->update(point, {}, true, 3.0, 5.0));
-        meter.setMetric("laeDb");
-        QCOMPARE(meter.value(), QString("108.4"));
+        // LAE and LEX,8h follow from the corrected LAeq and the recorded duration.
+        meter.applyChoice(3);
+        QCOMPARE(meter.value(), QString::number(87.2 + 10.0 * std::log10(3600.0), 'f', 1));
+        meter.applyChoice(4);
+        QCOMPARE(meter.value(), QString::number(87.2 + 10.0 * std::log10(3600.0 / 28800.0), 'f', 1));
     }
 
     void measurementLayoutPresetsDoNotKeepEphemeralSources()
@@ -616,7 +635,7 @@ private slots:
         soundlevel::MeasurementTimelineSource source;
         const QVariantMap point{
             {"sampleRate", 48000}, {"fastADb", 81.0},
-            {"shortLeqWindowMinutes", 5}, {"shortLeqADb", 76.0}
+            {"shortLeqWindowMinutes", 5}, {"shortLeqADb", 76.0}, {"shortLeqMaximumADb", 77.0}
         };
         const QVariantList intervals{QVariantMap{
             {"firstSample", QStringLiteral("48000")}, {"sampleCount", QStringLiteral("48000")},
@@ -647,7 +666,9 @@ private slots:
             (reference.liveValue(QStringLiteral("  1 min")).db + math::Calibration::splOffsetDb)) < 1e-5);
         // A display bucket is not sufficient evidence for another Leq/raster engine.
         QVERIFY(std::isnan(source.liveLeqWindow(Weighting::A, 30).windowDb));
-        QCOMPARE(source.measurementMetric("shortLeqADb").value, 76.0);
+        // The recorder's short Leq maximum stays the authoritative rolling maximum.
+        QCOMPARE(source.levelStatistic(Abstract::LevelStatistic::LeqMaximum, Weighting::A, Meter::Fast, 5).value +
+                     math::Calibration::splOffsetDb, 77.0);
     }
 
     void recordingLiveSourceAddsMetersButKeepsRecordedValues()
@@ -670,16 +691,17 @@ private slots:
         // Levels, time weighting and profile values stay those of the recording.
         QCOMPARE(source.level(Weighting::A, Meter::Fast) + 140.0f, 81.0f);
         QCOMPARE(source.levelResponse(), Meter::Exponential);
-        QCOMPARE(source.measurementMetric("clock30mA").value, 77.0);
-        QVERIFY(!source.measurementMetric("clock30mA").complete);
-        // Peaks and live Leq meters come from the recorded source.
+        // The raster window is the recorder's, not one computed from the GUI input.
+        QCOMPARE(source.liveLeqWindow(Weighting::A, 30).windowDb + math::Calibration::splOffsetDb, 77.0);
+        QVERIFY(!source.liveLeqWindow(Weighting::A, 30).windowComplete);
+        QVERIFY(!source.canResetLevelStatistics());
+        // Peaks and rolling Leq meters come from the recorded source.
         QCOMPARE(source.peak(Weighting::A, Meter::Fast), live->peak(Weighting::A, Meter::Fast));
-        QCOMPARE(source.liveLeqWindow(Weighting::A, 30).windowDb, -50.0);
 
         source.setLiveSource(live);
         QCOMPARE(source.level(Weighting::A, Meter::Fast), live->level(Weighting::A, Meter::Fast));
         QCOMPARE(source.levelResponse(), Meter::RollingWindow);
-        QCOMPARE(source.measurementMetric("clock30mA").value, -50.0 + math::Calibration::splOffsetDb);
+        QCOMPARE(source.liveLeqWindow(Weighting::A, 30).windowDb, -50.0);
     }
 
     void pinnedMeterSourceOverridesStoredSelection()
@@ -7042,16 +7064,14 @@ private slots:
         QTest::addColumn<int>("time");
         QTest::addColumn<int>("mode");
         QTest::addColumn<int>("type");
-        QTest::addColumn<bool>("hold");
         for (const int response : {Meter::RollingWindow, Meter::Exponential})
             for (const auto curve : Weighting::allCurves)
                 for (const auto time : Meter::allTimes)
                     for (const int mode : {Chart::LevelObject::DBFS, Chart::LevelObject::SPL})
                         for (const int type : {Chart::MeterPlot::RMS, Chart::MeterPlot::Peak, Chart::MeterPlot::Crest})
-                            for (const bool hold : {false, true})
-                                QTest::newRow(qPrintable(QString("%1-%2-%3-%4-%5-%6")
-                                    .arg(response).arg(curve).arg(time).arg(mode).arg(type).arg(hold)))
-                                    << response << int(curve) << int(time) << mode << type << hold;
+                            QTest::newRow(qPrintable(QString("%1-%2-%3-%4-%5")
+                                .arg(response).arg(curve).arg(time).arg(mode).arg(type)))
+                                << response << int(curve) << int(time) << mode << type;
     }
 
     void combinations()
@@ -7061,7 +7081,6 @@ private slots:
         QFETCH(int, time);
         QFETCH(int, mode);
         QFETCH(int, type);
-        QFETCH(bool, hold);
         SourceList list(nullptr, false);
         auto source = std::make_shared<MeterSource>();
         source->response = response;
@@ -7072,7 +7091,6 @@ private slots:
         meter.setCurve(Weighting::curveName(static_cast<Weighting::Curve>(curve)));
         meter.setTime(Meter::timeName(static_cast<Meter::Time>(time)));
         meter.setMode(mode);
-        meter.setPeakHold(hold);
         const auto initial = meter.value().toDouble();
         const double expected = type == Chart::MeterPlot::Crest ? source->crest :
             source->rms + curve + time + (type == Chart::MeterPlot::Peak ? source->crest : 0) +
@@ -7082,8 +7100,6 @@ private slots:
         source->crest -= 2;
         emit source->readyRead();
         const auto change = type == Chart::MeterPlot::Crest ? 2 : type == Chart::MeterPlot::Peak ? 14 : 12;
-        QCOMPARE(meter.value().toDouble(), hold ? initial : initial - change);
-        meter.reset();
         QCOMPARE(meter.value().toDouble(), initial - change);
     }
 
@@ -7094,7 +7110,6 @@ private slots:
         list.appendItem(Shared::Source(source));
         Chart::MeterPlot meter;
         meter.setSourceList(&list);
-        meter.setPeakHold(true);
         QVERIFY(meter.value().toDouble() > 0);
         meter.setMode(Chart::LevelObject::DBFS);
         QCOMPARE(meter.value().toDouble(), double(source->level(Weighting::A, Meter::Slow)));

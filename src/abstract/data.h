@@ -77,6 +77,13 @@ struct Data {
     virtual math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const;
     //! Clock-aligned Leq window of the given length; only live sources provide it.
     virtual math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const;
+    //! time selects Fast/Slow for Maximum; minutes the window for LeqMaximum/RasterMaximum.
+    virtual StatisticReading levelStatistic(LevelStatistic statistic, Weighting::Curve curve,
+                                            Meter::Time time, unsigned int minutes) const;
+    //! Restarts maxima and totals; false when the source cannot do so.
+    virtual bool resetLevelStatistics();
+    virtual bool canResetLevelStatistics() const;
+    static QString statisticKey(LevelStatistic statistic, Meter::Time time, unsigned int minutes);
 
     void            copyTo(Data &dist) const;
     void            setFrequencyDomainData(std::vector<FTData> &&data);

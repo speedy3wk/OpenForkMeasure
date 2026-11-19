@@ -636,12 +636,18 @@ observing and while recording to the rule values; recording totals and maxima
 are in the History layouts. Chart properties open in a bottom bar as in Analysis. Their chart
 selector offers Timeline and Numeric because these sources carry level
 intervals, not spectra.
-Numeric properties offer the profile's rule values first (marked *Profile*),
-then the other values of the profile's domain (for example Slow/Fast maxima,
-C-peak and Leq for audience monitoring) and, live, the source level meters
-(RMS, Peak, rolling Leq, Leq Raster). Values from other domains are not offered.
-Changing a tile never changes the recording or its assessment. A compact strip
-next to the title lists the profile's rule values with their current state.
+Numeric tiles are the same level meters as in Analysis; there is no separate
+catalog tile. The type selector lists the profile's rule values first (`● `),
+then a divider and all level meters (RMS, Peak, Crest, Leq, Leq Raster, LE,
+LEX,8h, THD+N). Live, the meters run on the observed or recorded source; in
+History they read the frozen archive values. Every tile stays freely
+configurable, for example a 5-minute raster as a preview next to the profile's
+30-minute raster. A tile whose configuration equals a rule value is marked `● `
+and uses the rule's limit; its own threshold returns when it is changed. The
+profile button in the properties shows the profile's name and switches a tile
+to the nearest rule value. Changing a tile never changes the recording or its
+assessment. A compact strip next to the title lists the profile's rule values
+with their current state; it remains the authoritative display.
 The short-term LAeq window is part of the profile rule, not a recording option.
 Numerics read recording and assessment summaries, never recalculating profile
 windows from display buckets. Assessment correction provenance prevents applying
@@ -845,10 +851,17 @@ Fast / Slow.
 Numeric **RMS** displays the time-weighted level: select C and Fast for LCF.
 **Peak** displays the weighted sample peak within the last 125 ms (Fast) or
 1 s (Slow), including with exponential RMS time weighting. It is not a
-since-start maximum or a validated true-peak detector. The separate **Peak hold**
-switch holds the highest displayed value until reset and adds `max` to the title.
-Recorded Fast/Slow maxima and recording peak estimates retain their independent
-whole-recording scope.
+since-start maximum or a validated true-peak detector.
+
+**Max** shows the highest value since the start (Live, resettable while
+observing) or of the whole recording (History), taken from every sample, not
+from the displayed values: Fast/Slow maxima, sampled peak, the highest full
+rolling Leq window and the highest clock-aligned Raster window (complete
+windows take precedence; otherwise the observed part is a lower bound and
+marked so). **Interpolated** shows the interpolated C peak estimate the
+recording assesses. Leq *since start* is the energy average since the start or
+the last reset; **LE** and **LEX,8h** derive from it and its duration. While
+recording, these values come from the recorder, not from the GUI input.
 
 Remote level packets carry Fast/Slow peaks separately from RMS. If a packet
 omits peaks, Numeric Peak/Crest is unavailable instead of substituting RMS.
@@ -864,7 +877,7 @@ a clock-aligned forecast. **Leq Raster** separately displays the energy average
 within the current local-clock half-hour (`:00` to `:30`, then `:30` to `:00`),
 using the same accumulated sample energy. It requires exponential Fast / Slow.
 When started mid-window, its value covers only the observed portion; earlier
-exposure remains explicitly unknown. Raster does not support peak hold.
+exposure remains explicitly unknown.
 
 The A-weighted Raster option also shows a half-hour forecast.
 It extrapolates the last minute's mean-square

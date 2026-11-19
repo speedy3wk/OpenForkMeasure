@@ -30,6 +30,7 @@
 #include "energyaccumulator.h"
 #include "clockwindow.h"
 #include "energyinterval.h"
+#include "peakinterpolator.h"
 
 namespace math {
 
@@ -57,6 +58,16 @@ public:
         Budget budget(double limitDb) const;
     };
 
+    //! A level statistic since the last reset, in dB re full scale.
+    struct Statistic {
+        double db = std::numeric_limits<double>::quiet_NaN();
+        double seconds = 0;
+        //! Based on complete windows; false for a total or a window that is still open.
+        bool complete = false;
+        //! False when invalid input contributed; the value is still reported.
+        bool valid = true;
+    };
+
     Leq();
 
     void addOneSecondValue(const float value);
@@ -66,6 +77,34 @@ public:
     void reset();
     float sampleValue(const QString &time) const;
     float maximumSampleValue() const;
+
+    // Sample input only: energy, sampled and interpolated peak of all samples
+    // since the last reset, the same statistics the recorder reports.
+    Statistic total() const;
+    Statistic sampledPeak() const;
+    Statistic interpolatedPeak() const;
+    //! Highest full rolling window of the given time since the last reset.
+    Statistic rollingMaximum(const QString &time) const;
+    //! Highest clock-aligned window; complete windows take precedence.
+    Statistic windowMaximum(unsigned int minutes) const;
+    //! Restarts totals and maxima, keeping the running windows.
+    void resetStatistics();
+
+    //! Window level at its end if the recent level continues for the remaining time.
+    static double projectedWindowDb(double energySeconds, double recentDb, double remainingSeconds,
+                                    double windowSeconds)
+    {
+        return 10.0 * std::log10((energySeconds + std::pow(10.0, recentDb / 10.0) * remainingSeconds) /
+                                 windowSeconds);
+    }
+    static double exposureLevel(double leqDb, double seconds)
+    {
+        return leqDb + 10.0 * std::log10(seconds);
+    }
+    static double normalizedExposureLevel(double leqDb, double seconds, double referenceSeconds)
+    {
+        return leqDb + 10.0 * (std::log10(seconds) - std::log10(referenceSeconds));
+    }
     LiveValue liveValue(const QString &time) const;
     void beginBlock(qint64 utcStartMs, const QTimeZone &zone);
     LiveValue livePreview(const QString &time) const;
@@ -78,6 +117,9 @@ public:
     const std::deque<soundlevel::EnergyInterval> &sampleTimeline() const { return m_timeline; }
 
     static QVariant availableTimes();
+    //! Meter time naming the Leq since the start or last reset instead of a rolling window.
+    static QString totalTimeName() { return QStringLiteral("since start"); }
+    static QString windowTimeName(unsigned int minutes) { return QStringLiteral("%1 min").arg(int(minutes), 3); }
     inline static constexpr std::array<unsigned int, 7> supportedWindowMinutes{{1, 5, 10, 15, 30, 60, 120}};
     static constexpr bool supportsWindowMinutes(unsigned int minutes)
     {
@@ -108,9 +150,17 @@ private:
     std::optional<soundlevel::EnergyInterval> m_previousInterval;
     std::array<soundlevel::ClockWindow, supportedWindowMinutes.size()> m_windows;
     float m_maximumSampleValue = std::numeric_limits<float>::quiet_NaN();
+    soundlevel::EnergyAccumulator m_totalEnergy;
+    PeakInterpolator m_peakInterpolator;
+    double m_interpolatedPeak = 0.0;
+    std::array<float, supportedWindowMinutes.size()> m_rollingMaxima;
+    std::array<double, supportedWindowMinutes.size()> m_windowMaximaComplete;
+    std::array<double, supportedWindowMinutes.size()> m_windowMaximaObserved;
     std::deque<soundlevel::EnergyInterval> m_timeline;
 
     void updateSampleMaximum();
+    void recordWindowMaximum(std::size_t index, const soundlevel::ClockWindow &window);
+    static std::size_t windowIndex(unsigned int minutes);
     void startInterval();
     soundlevel::EnergyInterval openInterval() const;
     void closeInterval();

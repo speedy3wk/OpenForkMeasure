@@ -37,14 +37,14 @@ Item {
     property list<string> initialTypes: ["Spectrum"]
     // Built-in layouts for this scope; the first is the first-start and reset layout.
     property var factoryPresets: []
-    property var metricOptions: []
+    // Measurement views: numeric tiles offer sound level types only.
+    property bool measurement: false
     property var rules: []
-    // Settings scope the options and rules belong to. Charts receive them only
-    // while it matches, so a scope switch never restricts the other scope's charts.
-    property string metricOptionsScope: ""
-    readonly property bool optionsMatchScope: metricOptionsScope === "" || metricOptionsScope === settingsPrefix
-    readonly property var scopedMetricOptions: optionsMatchScope ? metricOptions : []
-    readonly property var scopedRules: optionsMatchScope ? rules : []
+    // Settings scope the rules belong to. Charts receive them only while it
+    // matches, so a scope switch never marks the other scope's tiles.
+    property string rulesScope: ""
+    readonly property bool rulesMatchScope: rulesScope === "" || rulesScope === settingsPrefix
+    readonly property var scopedRules: rulesMatchScope ? rules : []
     property Component equalizerComponent: null
     property Component calculatorComponent: null
     property real rangeStart: 0

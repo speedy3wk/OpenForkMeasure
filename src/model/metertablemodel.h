@@ -35,11 +35,10 @@ class MeterTableModel : public QAbstractTableModel
     // Pins every tile to one source. The analysis leaves it empty and the tiles
     // follow the list's first source; a measurement view sets the observed one.
     Q_PROPERTY(QUuid sourceId READ sourceId WRITE setSourceId NOTIFY sourceIdChanged)
-    // Configures the tiles from the profile's assessment rules: each rule becomes
-    // one tile with its metric, weighting and limit. Empty leaves the tiles as
-    // the user arranged them.
+    // Profile rules of the view: tiles matching a rule are marked and use its limit.
     Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged)
-    Q_PROPERTY(QVariantList metricOptions READ metricOptions WRITE setMetricOptions NOTIFY metricOptionsChanged)
+    // Measurement views offer sound level types only.
+    Q_PROPERTY(bool measurement READ measurement WRITE setMeasurement NOTIFY measurementChanged)
     Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
 
 public:
@@ -71,8 +70,8 @@ public:
 
     QVariantList rules() const;
     void setRules(const QVariantList &newRules);
-    QVariantList metricOptions() const;
-    void setMetricOptions(const QVariantList &options);
+    bool measurement() const;
+    void setMeasurement(bool newMeasurement);
 
     Settings *settings() const;
     void setSettings(Settings *newSettings);
@@ -86,13 +85,12 @@ signals:
     void sourceIdChanged();
 
     void rulesChanged();
-    void metricOptionsChanged();
+    void measurementChanged();
 
     void settingsChanged();
 
 private:
     void resize();
-    void applyRules();
     QUuid tileSourceId() const;
 
     int m_columns = DefaultColumns;
@@ -102,7 +100,7 @@ private:
     SourceList *m_sourceList;
     QUuid       m_sourceId;
     QVariantList m_rules;
-    QVariantList m_metricOptions;
+    bool         m_measurement = false;
     Settings   *m_settings;
 };
 
