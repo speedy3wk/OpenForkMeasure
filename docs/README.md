@@ -190,9 +190,10 @@ scrolls if the layout needs more space. By default Ctrl+1/2/3 (⌘ on macOS)
 select a quick one-, two- or three-chart layout, and Ctrl+4 redistributes split
 sizes.
 
-On first start Analysis opens the **Standard** layout: Spectrum and a Numeric
-panel (Gain, Peak C Fast, LAeq Raster 30 min) above a Timeline. The window
-opens at 80 % of the available screen until its size has been saved.
+On first start Analysis opens the **Standard** layout: Spectrum above a
+Spectrogram, a Numeric panel (RMS A Slow, Peak C Fast with 135 dB threshold,
+LAeq Raster 30 min) beside them and a Timeline below. The window opens at 80 %
+of the available screen, at most 1600×1000, until its size has been saved.
 
 The Analysis sidebar opens wide enough to keep the generator switch and level
 on one row; when narrowed toward its 200 px minimum, the level moves below the

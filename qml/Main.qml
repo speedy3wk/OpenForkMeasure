@@ -114,8 +114,8 @@ ApplicationWindow {
         var mainwindowSettings = ApplicationSettings.getGroup("mainwindow");
 
         // First start: most of the screen, so charts and the properties bar both fit.
-        width   = mainwindowSettings.value("width", Math.max(minimumWidth, Math.round(Screen.desktopAvailableWidth * 0.8)));
-        height  = mainwindowSettings.value("height", Math.max(minimumHeight, Math.round(Screen.desktopAvailableHeight * 0.8)));
+        width   = mainwindowSettings.value("width", Math.max(minimumWidth, Math.min(1600, Math.round(Screen.desktopAvailableWidth * 0.8))));
+        height  = mainwindowSettings.value("height", Math.max(minimumHeight, Math.min(1000, Math.round(Screen.desktopAvailableHeight * 0.8))));
         x       = mainwindowSettings.value("x", (Screen.width  - width)  / 2);
         y       = mainwindowSettings.value("y", (Screen.height - height) / 2);
 

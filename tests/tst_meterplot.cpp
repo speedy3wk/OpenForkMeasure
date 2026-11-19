@@ -4544,7 +4544,7 @@ private slots:
             auto secondSource = std::make_shared<Stored>();
             secondSource->setName("Restart second");
             // The first start opens the factory layout; the test builds its own view.
-            QTRY_COMPARE(layout->count(), 3);
+            QTRY_COMPARE(layout->count(), 4);
             QVERIFY(layout->quickLayout(1));
             const auto firstId = layout->chartIds().first();
             QVERIFY(QMetaObject::invokeMethod(charts, "splitChart",
@@ -6117,7 +6117,7 @@ private slots:
         auto *charts = window->property("charts").value<QObject *>();
         QVERIFY(charts);
         // The first start opens the factory layout; the checks below start from one chart.
-        QTRY_COMPARE(charts->property("count").toInt(), 3);
+        QTRY_COMPARE(charts->property("count").toInt(), 4);
         auto *factoryLayout = window->findChild<Chart::ViewLayout *>("analysisViewState");
         QVERIFY(factoryLayout && factoryLayout->quickLayout(1));
         QTRY_COMPARE(charts->property("count").toInt(), 1);

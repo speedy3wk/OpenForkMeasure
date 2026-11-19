@@ -190,6 +190,8 @@ Item {
                 objectName: "analysisChartDrag-" + panel.chartId
                 anchors.fill: parent
                 hoverEnabled: true
+                // Scrolling views around the layout must not take over the drag.
+                preventStealing: true
                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                 // Set once the pointer leaves the click slop, so releasing a
                 // drag does not also open the menu.

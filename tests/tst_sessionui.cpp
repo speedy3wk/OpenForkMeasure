@@ -1186,6 +1186,26 @@ private slots:
         QTRY_COMPARE(sourceSelector->property("currentIndex").toInt(), storedFirst ? 1 : 0);
         QTRY_VERIFY(dashboard->property("observing").toBool());
         QTRY_VERIFY(dashboard->property("current").toBool());
+        // Charts are rearranged by dragging their handle, inside the scrolling dashboard as in Analysis.
+        auto *viewState = window->findChild<QObject *>("measurementTimeline")->findChild<QObject *>("analysisViewState");
+        QVERIFY(viewState);
+        QTRY_VERIFY(viewState->property("count").toInt() >= 2);
+        QStringList chartIds;
+        QVERIFY(QMetaObject::invokeMethod(viewState, "chartIds", Q_RETURN_ARG(QStringList, chartIds)));
+        QQuickItem *dragHandle = nullptr;
+        QQuickItem *dropPanel = nullptr;
+        QTRY_VERIFY((dragHandle = qobject_cast<QQuickItem *>(findVisual(window->contentItem(),
+                         "analysisChartDrag-" + chartIds.first(), true))) && dragHandle->isVisible());
+        QTRY_VERIFY((dropPanel = qobject_cast<QQuickItem *>(findVisual(window->contentItem(),
+                         "analysisChart-" + chartIds.last(), true))) && dropPanel->height() > 0);
+        const auto layoutBeforeDrag = viewState->property("layout");
+        const QPointF dragStart = dragHandle->mapToScene(QPointF(dragHandle->width() / 2, dragHandle->height() / 2));
+        const QPointF dragEnd = dropPanel->mapToScene(QPointF(dropPanel->width() / 2, dropPanel->height() * 0.9));
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, dragStart.toPoint());
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, (dragStart + (dragEnd - dragStart) * step / 10.0).toPoint(), 10);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dragEnd.toPoint(), 10);
+        QTRY_VERIFY(viewState->property("layout") != layoutBeforeDrag);
         // Without an explicit choice, observation shows the job profile as reference.
         const auto jobProfileId = workspace.jobs().first().toMap().value("profile").toMap().value("id").toString();
         QVERIFY(!jobProfileId.isEmpty());
