@@ -110,6 +110,7 @@ private slots:
     void meterPeakMatchesRemainingWindow();
     void liveLeqRejectsInvalidPartialSecond();
     void meterExponentialStepAndDecay();
+    void meterExponentialSilenceDecaysToZero();
     void meterExponentialPeakExpiresWithoutLosingRecordedMaximum();
     void meterResponseSwitchResetsHistory();
     void meterExponentialInvalidInputRequiresReset();
@@ -1017,6 +1018,23 @@ void MathTest::meterExponentialStepAndDecay()
         QVERIFY(std::abs(meter.value() - expected * std::exp(-1.0 / tau)) < 1e-12);
         QVERIFY(std::abs(meter.maximumSquared() - expected) < 1e-12);
         QCOMPARE(meter.peakSquared(), 0.0);
+    }
+}
+
+void MathTest::meterExponentialSilenceDecaysToZero()
+{
+    for (const auto time : Meter::allTimes) {
+        Meter meter(Weighting::Z, time, Meter::Exponential);
+        meter.setSampleRate(48000);
+        meter.addWeighted(1.0);
+        const auto tau = time == Meter::Fast ? 0.125 : 1.0;
+        // Ideal decay reaches the double subnormal range after about 1630 tau.
+        const auto samples = static_cast<int>(48000 * tau * 1700);
+        for (int i = 0; i < samples; ++i)
+            meter.addWeighted(0.0);
+        QVERIFY(meter.valid());
+        QVERIFY(meter.value() == 0.0);
+        QVERIFY(std::isinf(meter.dB()) && meter.dB() < 0);
     }
 }
 

@@ -58,11 +58,15 @@ void Meter::addWeighted(const data_t &data) noexcept
             return;
         }
         const double square = data * data;
-        const auto next = std::fma(m_exponentialGain, square - m_integrator, m_integrator);
+        auto next = std::fma(m_exponentialGain, square - m_integrator, m_integrator);
         if (!std::isfinite(next) || next < 0.0) {
             invalidate();
             return;
         }
+        // In the subnormal range the decay step rounds to zero and the integrator
+        // would freeze at an arbitrary residue (about -3049 dB SPL at 48 kHz Slow).
+        if (next < std::numeric_limits<double>::min())
+            next = 0.0;
         m_integrator = next;
         m_maximum = std::max(m_maximum, next);
         updatePeak(square);
