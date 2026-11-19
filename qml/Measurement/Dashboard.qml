@@ -793,9 +793,9 @@ Design.Pane {
             placeholderText: qsTr("Click a chart or tile to change its properties")
             visible: dashboard.showMeasurements && !dashboard.focusMode
             // Small windows keep most of the height for the charts.
-            SplitView.minimumHeight: Math.min(140, dashboardSplit.height * 0.25)
+            SplitView.minimumHeight: collapsed ? collapsedHeight : Math.min(140, dashboardSplit.height * 0.25)
             SplitView.preferredHeight: Math.min(180, dashboardSplit.height * 0.3)
-            SplitView.maximumHeight: Math.max(180, dashboardSplit.height * 0.55)
+            SplitView.maximumHeight: collapsed ? collapsedHeight : Math.max(180, dashboardSplit.height * 0.55)
         }
     }
     Design.ConfirmationDialog {

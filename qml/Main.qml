@@ -127,6 +127,7 @@ ApplicationWindow {
         Qt.callLater(function() {
             righttab.SplitView.preferredWidth = ApplicationSettings.value("layout/sidebar/width", righttab.defaultWidth);
             bottomtab.SplitView.preferredHeight = ApplicationSettings.value("layout/properties/height", 180);
+            bottomtab.collapsed = String(ApplicationSettings.value("layout/properties/collapsed", false)) === "true";
             layoutPersistenceReady = true;
         });
     }
@@ -381,10 +382,11 @@ ApplicationWindow {
 
             Elements.PropertiesBar {
                 id: bottomtab
-                SplitView.minimumHeight: 140
+                SplitView.minimumHeight: collapsed ? collapsedHeight : 140
                 SplitView.preferredHeight: 180
-                SplitView.maximumHeight: Math.max(180, workspaceSplit.height * 0.55)
+                SplitView.maximumHeight: collapsed ? collapsedHeight : Math.max(180, workspaceSplit.height * 0.55)
                 onHeightChanged: if (layoutPersistenceReady) propertiesSaveTimer.restart()
+                onCollapsedChanged: if (layoutPersistenceReady) ApplicationSettings.setValue("layout/properties/collapsed", collapsed)
             }
         }
 
@@ -427,7 +429,8 @@ ApplicationWindow {
     Timer {
         id: propertiesSaveTimer
         interval: 200
-        onTriggered: ApplicationSettings.setValue("layout/properties/height", bottomtab.height)
+        onTriggered: ApplicationSettings.setValue("layout/properties/height",
+                                                  bottomtab.collapsed ? bottomtab.expandedHeight : bottomtab.height)
     }
 
     Timer {

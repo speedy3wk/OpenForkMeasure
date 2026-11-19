@@ -621,7 +621,12 @@ The main window switches between **Analysis** and **Measurements** without
 stopping or resetting acquisition. Measurements provides a job overview and
 **Preparation / Live / Events / History** for the selected measurement. The existing
 analysis charts, source sidebar and properties layout are retained. Both areas
-share the same semantic palette and restrained controls.
+share the same semantic palette and restrained controls. The chevron tab at the
+top edge of either properties bar collapses it to a thin strip and gives the
+height to the charts; clicking the strip restores the previous height with the
+opened panel unchanged. Each area collapses independently; Analysis remembers
+the state across restarts. Selecting a chart or trace while collapsed does not
+expand the bar.
 Ordinary product labels use OpenForkMeasure; About retains upstream attribution
 and the compatible `.osm` format remains supported.
 

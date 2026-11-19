@@ -1401,6 +1401,81 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void collapsedPropertiesKeepPanelAndRestoreHeight()
+    {
+        QObject plot;
+        plot.setObjectName("plot");
+        provideTestQmlServices();
+        QQmlEngine engine;
+        provideTestAppearance(false);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent panel(&engine);
+        panel.setData(R"(
+            import QtQuick
+            Item {
+                property var dataObject
+                objectName: "plotProperties"
+            }
+        )", inlineUrl("Properties.qml"));
+        QVERIFY2(panel.isReady(), qPrintable(panel.errorString()));
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import OpenForkMeasure.Elements as Elements
+            ApplicationWindow {
+                width: 900; height: 600
+                SplitView {
+                    anchors.fill: parent
+                    orientation: Qt.Vertical
+                    Item { SplitView.fillHeight: true }
+                    Elements.PropertiesBar {
+                        objectName: "propertiesBar"
+                        SplitView.minimumHeight: collapsed ? collapsedHeight : 140
+                        SplitView.preferredHeight: 220
+                        SplitView.maximumHeight: collapsed ? collapsedHeight : 400
+                    }
+                }
+            }
+        )", inlineUrl("CollapsiblePropertiesTest.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *bar = qobject_cast<QQuickItem *>(root->findChild<QObject *>("propertiesBar"));
+        QVERIFY(bar);
+        QTRY_COMPARE(bar->height(), 220.0);
+        QVERIFY(QMetaObject::invokeMethod(bar, "open",
+            Q_ARG(QVariant, QVariant::fromValue<QObject *>(&plot)),
+            Q_ARG(QVariant, QVariant::fromValue<QObject *>(&panel))));
+        QPointer<QQuickItem> plotPanel = qobject_cast<QQuickItem *>(
+            findVisual(window->contentItem(), "plotProperties", true));
+        QTRY_VERIFY(plotPanel);
+
+        auto *toggle = qobject_cast<QQuickItem *>(findVisual(bar, "propertiesCollapseToggle", true));
+        QVERIFY(toggle);
+        const auto clickToggle = [&] {
+            QTest::mouseClick(window, Qt::LeftButton, {},
+                toggle->mapToScene(QPointF(toggle->width() / 2, toggle->height() / 2)).toPoint());
+        };
+        clickToggle();
+        QTRY_VERIFY(bar->property("collapsed").toBool());
+        QTRY_COMPARE(bar->height(), bar->property("collapsedHeight").toReal());
+        QVERIFY(plotPanel);
+        QVERIFY(!plotPanel->isVisible());
+        QCOMPARE(bar->property("currentObject").value<QObject *>(), &plot);
+
+        clickToggle();
+        QTRY_VERIFY(!bar->property("collapsed").toBool());
+        QTRY_COMPARE(bar->height(), 220.0);
+        QTRY_VERIFY(plotPanel && plotPanel->isVisible());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void switchingPropertiesReplacesPlaceholder()
     {
         QObject plot;

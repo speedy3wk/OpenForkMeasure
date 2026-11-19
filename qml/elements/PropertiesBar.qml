@@ -25,6 +25,20 @@ Item {
     property Component currentComponent: null
     property string errorMessage: ""
     property string placeholderText: qsTr("Click a chart or a trace to change its properties")
+    // Collapsing keeps the opened panel; hosts bound their SplitView size to collapsedHeight.
+    property bool collapsed: false
+    readonly property int collapsedHeight: 16
+    property real expandedHeight: -1
+
+    onCollapsedChanged: {
+        // Restores the height a SplitView drag may have clamped while collapsed.
+        if (!(parent && parent.parent instanceof SplitView))
+            return;
+        if (collapsed)
+            expandedHeight = SplitView.preferredHeight;
+        else if (expandedHeight > 0 && SplitView.preferredHeight !== expandedHeight)
+            SplitView.preferredHeight = expandedHeight;
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -36,7 +50,7 @@ Item {
         objectName: "propertiesPlaceholder"
         anchors.fill: parent
         anchors.margins: 12
-        visible: propertiesStack.depth === 0
+        visible: !propertiesBar.collapsed && propertiesStack.depth === 0
         horizontalAlignment: Label.AlignHCenter
         verticalAlignment: Label.AlignVCenter
         wrapMode: Text.Wrap
@@ -50,6 +64,7 @@ Item {
         id: propertiesStack
         anchors.fill: parent
         anchors.margins: 12
+        visible: !propertiesBar.collapsed
 
         replaceEnter: Transition {
             PropertyAnimation {
@@ -65,6 +80,45 @@ Item {
                 from:       1
                 to:         0
                 duration:   100
+            }
+        }
+    }
+
+    // Tab in the top margin; collapsed, the whole remaining strip opens the bar again.
+    AbstractButton {
+        id: collapseToggle
+        objectName: "propertiesCollapseToggle"
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: propertiesBar.collapsed ? parent.width : 64
+        height: propertiesBar.collapsed ? parent.height : 12
+        z: 1
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        text: propertiesBar.collapsed ? qsTr("Show properties") : qsTr("Hide properties")
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        ToolTip.visible: hovered
+        ToolTip.delay: 600
+        ToolTip.text: text
+        onClicked: propertiesBar.collapsed = !propertiesBar.collapsed
+        contentItem: Item {}
+        background: Item {
+            Rectangle {
+                anchors.centerIn: parent
+                width: 40
+                height: 12
+                radius: Design.Theme.radiusSmall
+                color: collapseToggle.down || collapseToggle.hovered ? Design.Theme.hover : "transparent"
+                border.color: collapseToggle.activeFocus ? Design.Theme.accent : "transparent"
+                Text {
+                    anchors.centerIn: parent
+                    text: "\u203A"
+                    font.pixelSize: Design.Theme.fontSizeLarge
+                    color: collapseToggle.hovered ? Design.Theme.foreground : Design.Theme.secondary
+                    rotation: propertiesBar.collapsed ? -90 : 90
+                    Behavior on rotation { NumberAnimation { duration: Design.Theme.durationNormal } }
+                }
             }
         }
     }
@@ -99,14 +153,14 @@ Item {
         console.error("Could not open item properties:", message);
     }
 
-    function reset() {
+    function reset(): void {
         propertiesStack.clear();
         currentObject = null;
         currentComponent = null;
         errorMessage = "";
     }
 
-    function clear() {
+    function clear(): void {
         reset();
     }
 }
