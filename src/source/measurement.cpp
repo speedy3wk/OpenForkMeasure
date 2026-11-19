@@ -21,6 +21,7 @@
 #include <QDateTime>
 #include <QtMath>
 #include <algorithm>
+#include <limits>
 #include <utility>
 #include "measurement.h"
 #include "common/timelineintervaljson.h"
@@ -302,6 +303,14 @@ void Measurement::setGain(float gain)
     if (configurationChangeAllowed()) {
         Meta::Measurement::setGain(gain);
     }
+}
+
+bool Measurement::applyPressureScale(double pascalsPerFullScale)
+{
+    const auto gain = pascalsPerFullScale > 0 ? math::Calibration::gainDbFromPressureScale(pascalsPerFullScale) :
+                                                std::numeric_limits<double>::quiet_NaN();
+    setGain(static_cast<float>(gain));
+    return m_configurationError.isEmpty() && qFuzzyCompare(static_cast<float>(gain), this->gain());
 }
 
 void Measurement::setOffset(float offset)

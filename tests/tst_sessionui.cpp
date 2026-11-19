@@ -345,7 +345,7 @@ private slots:
         const auto preparation = workspace.sessions().first().toMap();
         const auto sessionId = preparation.value("id").toString();
         const auto pointId = preparation.value("points").toList().first().toMap().value("id").toString();
-        const auto request = workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true, true, 1024 * 1024);
+        const auto request = workspace.prepareRecording(sessionId, true, true, 1024 * 1024);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
         RecordingSession recording(directory.filePath("worker/recordings"));
         InputDevice *endpoint = nullptr;
@@ -977,7 +977,9 @@ private slots:
         QCOMPARE(pages.value(secondPage).value("total").toInt(), 1);
         const auto profile = QJsonObject::fromVariantMap(preparation.value("profile").toMap());
         const EventAudioIdentity identity{QUuid(sessionId), QUuid(pointId), QUuid(sourceId),
-                                          quint32(0), quint32(8000), 2.0, EventAudioArchive::profileDigest(profile)};
+                                          quint32(0), quint32(8000),
+                                          request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(),
+                                          EventAudioArchive::profileDigest(profile)};
         QVector<EventAudioEvidence> clips;
         QString error;
         const auto pointPath = QFileInfo(QDir(root).filePath(pointId)).canonicalFilePath();
@@ -1661,7 +1663,7 @@ private slots:
             return true;
         });
         const auto pointId = workspace.sessions().first().toMap().value("points").toList().first().toMap().value("id").toString();
-        QVERIFY(!workspace.prepareRecording(secondId, {{pointId, 2.0}}, true).isEmpty());
+        QVERIFY(!workspace.prepareRecording(secondId, true).isEmpty());
         auto *secondWindow = qobject_cast<QQuickWindow *>(second.get());
         QVERIFY(secondWindow);
         secondWindow->show();
@@ -1707,7 +1709,7 @@ private slots:
             const auto id = session.value("id").toString();
             ids.append(id);
             const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
-            QVERIFY(!workspace.prepareRecording(id, {{pointId, 200.0}}, true).isEmpty());
+            QVERIFY(!workspace.prepareRecording(id, true).isEmpty());
             QVariantList timeline;
             for (int second = 0; second < 90; second += 5)
                 timeline.append(QVariantMap{{"startSeconds", second}, {"endSeconds", second + 5},
@@ -2686,7 +2688,7 @@ private slots:
 
         soundlevel::WorkspaceProxy unavailable;
         QSignalSpy unavailableFinished(&unavailable, &soundlevel::WorkspaceProxy::commandFinished);
-        QVERIFY(unavailable.prepareRecording("missing", {}, true).isEmpty());
+        QVERIFY(unavailable.prepareRecording("missing", true).isEmpty());
         QTRY_COMPARE(unavailableFinished.size(), 1);
         QCOMPARE(unavailableFinished.first().at(2).toString(), QString("failed"));
         QVERIFY(!unavailableFinished.first().at(3).toString().isEmpty());
@@ -3741,7 +3743,6 @@ private slots:
         QVERIFY(inputDescription->property("text").toString().contains("USB Audio"));
         QVERIFY(!find("startSessionRecording")->property("enabled").toBool());
         QVERIFY(!find("shortLeqWindow"));
-        QVERIFY(find("recordingPressureScale")->setProperty("text", "2.0"));
         QVERIFY(find("confirmRecording")->setProperty("checked", true));
         QTRY_VERIFY(find("startSessionRecording")->property("enabled").toBool());
         QTRY_COMPARE(find("recordingDialog")->property("opacity").toDouble(), 1.0);
@@ -3813,7 +3814,14 @@ private slots:
         QTRY_VERIFY(!worker.recordingMayBeActive());
         const auto levels = worker.recording().value("points").toList().first().toMap();
         QVERIFY(levels.value("levelsValid").toBool());
-        QVERIFY(std::abs(levels.value("leqZDb").toDouble() - 20 * std::log10(1.0 / 20e-6)) < 1e-10);
+        // The recording freezes the prepared chain's factor; the synthetic input has an RMS of 0.5 FS.
+        const auto frozen = workspace.recordingRequest(workspace.sessions().first().toMap().value("id").toString());
+        const auto frozenPoint = frozen.value("points").toList().first().toMap();
+        const auto preparedChain = QJsonObject::fromVariantMap(frozen.value("preparation").toMap().value("points")
+            .toList().first().toMap().value("snapshot").toMap().value("chain").toMap());
+        QCOMPARE(frozenPoint.value("pascalsPerFullScale").toDouble(), soundlevel::Workspace::preparedPressureScale(preparedChain));
+        QVERIFY(std::abs(levels.value("leqZDb").toDouble() -
+                         20 * std::log10(0.5 * frozenPoint.value("pascalsPerFullScale").toDouble() / 20e-6)) < 1e-10);
         QCOMPARE(levels.value("invalidSamples").toString(), "0");
         QVariantMap finalProfileAssessment;
         if (audience) {
@@ -3839,7 +3847,8 @@ private slots:
         const auto sessionId = workspace.sessions().first().toMap().value("id").toString();
         {
             soundlevel::TimeSeriesArchive recorded(QDir(recordingDirectory).filePath(point.value("id").toString()),
-                {QUuid(sessionId), QUuid(point.value("id").toString()), 48000, 2.0});
+                {QUuid(sessionId), QUuid(point.value("id").toString()), 48000,
+                 frozenPoint.value("pascalsPerFullScale").toDouble()});
             QVERIFY2(recorded.open(), qPrintable(recorded.lastError()));
             QVERIFY(recorded.inputComplete());
             QVERIFY(recorded.recovery().nextSample > 0);
@@ -3880,7 +3889,9 @@ private slots:
             QCOMPARE(sealedPoint.value(key), levels.value(key));
         }
         const auto comparison = sealed.value("profileAssessment").toMap();
-        QVERIFY2(comparison.value("status").toString() == (audience ? "not-assessable" : "under-limit"),
+        // The gain correction was cancelled, so the recording keeps the prepared 0 dB gain (about 134 dB here);
+        // a short DIN recording at that level projects its 30-minute window above the limit.
+        QVERIFY2(comparison.value("status").toString() == (audience ? "warning" : "under-limit"),
                  qPrintable(QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(comparison)).toJson())));
         QVERIFY(root->setProperty("page", "history"));
         QTRY_VERIFY(find("historyTimeRange") && find("historyTimeRange")->property("visible").toBool());
@@ -3952,7 +3963,7 @@ private slots:
             QCOMPARE(comparison.value("points").toList().first().toMap().value("rules"),
                      finalProfileAssessment.value("points").toList().first().toMap().value("rules"));
             const auto summary = find("sessionAssessment")->property("text").toString();
-            QVERIFY(summary.contains("Assessment unavailable"));
+            QVERIFY(summary.contains("Warning level reached"));
             QVERIFY(!summary.contains("clock30mA"));
             QVERIFY(!summary.contains(sessionPointId));
 
@@ -4073,7 +4084,7 @@ private slots:
         QVERIFY(html.contains("Leq dB(C)"));
         QVERIFY(html.contains("LCpeak dB(C)"));
         QVERIFY(!html.contains("135 dB(C) interpolated-peak threshold"));
-        QVERIFY(html.contains(audience ? "Assessment unavailable" : "Below limits in recorded data"));
+        QVERIFY(html.contains(audience ? "Warning level reached" : "Below limits in recorded data"));
         if (audience) {
             QVERIFY(html.contains("Applied location correction"));
             QVERIFY(html.contains("3.5 dB(A)"));

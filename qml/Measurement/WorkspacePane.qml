@@ -106,7 +106,7 @@ Design.Pane {
             return false;
         if (selectedSession.state !== "recording-requested")
             return true;
-        const data = localProxy.recordingFor(selectedSessionId);
+        const data = localProxy.recordings[selectedSessionId] || null;
         return localProxy.workerState === "ready" && !!data && data.fresh === true &&
             (data.state === "stopped" || data.state === "incomplete" || data.state === "failed");
     }
@@ -235,7 +235,7 @@ Design.Pane {
         for (const session of MeasurementWorkspace.sessions) {
             if (session.state !== "recording-requested")
                 continue;
-            const recording = localProxy.recordingFor(session.id);
+            const recording = localProxy.recordings[session.id] || null;
             if (!recording || recording.fresh !== true || (recording.state !== "stopped" && recording.state !== "incomplete") || !recording.directory)
                 continue;
             if (workspace.verificationAttempts[session.id] === recording.directory)
@@ -323,7 +323,7 @@ Design.Pane {
             return qsTr("Recorded");
         if (session.state === "cancelled")
             return qsTr("Cancelled");
-        const recording = localProxy.recordingFor(session.id);
+        const recording = localProxy.recordings[session.id] || null;
         if (!recording)
             return qsTr("Starting");
         switch (recording.state) {
@@ -1296,7 +1296,7 @@ Design.Pane {
         remoteHost: workspace.contextHost
     }
     function sessionState(session: var): string {
-        const recording = localProxy.recordingFor(session.id);
+        const recording = localProxy.recordings[session.id] || null;
         if (session.state === "recorded")
             return qsTr("Archive verified");
         if (session.state === "preparing")

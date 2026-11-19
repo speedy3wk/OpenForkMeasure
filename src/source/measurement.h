@@ -130,6 +130,8 @@ public:
     void setConfigurationGuard(const std::function<QString()> &guard);
     QString configurationBlocker() const;
     void setGain(float gain);
+    // Sets the gain from a sensitivity in Pa/full scale; gain stays the single calibration value.
+    Q_INVOKABLE bool applyPressureScale(double pascalsPerFullScale);
     // Level-relevant settings stay fixed while the configuration guard reports a recording.
     void setOffset(float offset);
     void setDataChanel(unsigned int dataChanel);

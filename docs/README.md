@@ -537,6 +537,11 @@ calibration is stored as the point's pre-check with its original capture time;
 the report names it as a source calibration made before the preparation.
 Recording without a pre-check remains possible.
 
+A recording's pressure factor (Pa/FS) is never entered separately: it is frozen
+from the prepared source gain, or from the captured calibration after an
+acoustic gain adjustment. **Set factor manually** in **Set Up Recording…**
+converts a known sensitivity into the source gain, exactly like the gain spinner
+in Analysis; pre-checks made with the old gain become outdated.
 A saved pre-check can propose an adjustment of the existing Measurement source
 gain through **Apply calibration and measure again**. Stable captures (range at
 most 0.5 dB) are required. This applies source gain and starts a repeated check on

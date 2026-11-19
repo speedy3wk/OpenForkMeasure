@@ -371,7 +371,7 @@ private slots:
         QCOMPARE(countRows(databasePath, "events"), eventsBefore + (scenario == "gain-changed" ? 1 : 0));
         if (changed) {
             // An undocumented calibration does not block the recording; the report states it.
-            QVERIFY2(!workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true).isEmpty(),
+            QVERIFY2(!workspace.prepareRecording(sessionId, true).isEmpty(),
                      qPrintable(workspace.lastError()));
             QVERIFY(firstPoint().value("checks").toList().isEmpty());
             return;
@@ -379,7 +379,7 @@ private slots:
         source = original;
 
         // Recording documents the matching calibration for the measurement.
-        QVERIFY2(!workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true).isEmpty(),
+        QVERIFY2(!workspace.prepareRecording(sessionId, true).isEmpty(),
                  qPrintable(workspace.lastError()));
         const auto checks = firstPoint().value("checks").toList();
         QCOMPARE(checks.size(), 1);
@@ -745,8 +745,7 @@ private slots:
             QCOMPARE(query.value(0).toInt(), 1);
         });
         const auto replacementPoint = frozen.first().toMap().value("id").toString();
-        QVERIFY(workspace.prepareRecording(replacement.value("id").toString(),
-            {{replacementPoint, 200.0}}, true).isEmpty());
+        QVERIFY(workspace.prepareRecording(replacement.value("id").toString(), true).isEmpty());
         QVERIFY(workspace.lastError().contains("shared source correction"));
         const auto disabled = workspace.setLocationEnabled(replacementPoint, false);
         QVERIFY2(!disabled.isEmpty(), qPrintable(workspace.lastError()));
@@ -1070,7 +1069,7 @@ private slots:
             return true;
         });
         const auto point = workspace.sessions().first().toMap().value("points").toList().first().toMap().value("id").toString();
-        QVERIFY(!workspace.prepareRecording(id, {{point, 2.0}}, true).isEmpty());
+        QVERIFY(!workspace.prepareRecording(id, true).isEmpty());
         QVERIFY(!workspace.deleteSession(id));
         QCOMPARE(workspace.sessions().size(), 1);
     }
@@ -1204,7 +1203,7 @@ private slots:
             return true;
         });
         const auto pointId = original.value("points").toList().first().toMap().value("id").toString();
-        const auto request = workspace.prepareRecording(id, {{pointId, 2.0}}, true);
+        const auto request = workspace.prepareRecording(id, true);
         QVERIFY(!request.isEmpty());
         QVERIFY(workspace.renameSession(id, " New display name "));
         QVERIFY(workspace.renameSession(id, "Final display name"));
@@ -1457,7 +1456,7 @@ private slots:
         });
         const auto newSessionId = sessionId;
         const auto newPointId = pointId;
-        QVERIFY(workspace.prepareRecording(newSessionId, {{newPointId, scale}}, true).isEmpty());
+        QVERIFY(workspace.prepareRecording(newSessionId, true).isEmpty());
         const auto request = workspace.prepareAcousticCheck(newPointId, "pre", 94, 1, 3);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
         QCOMPARE(request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(), scale);
@@ -1476,9 +1475,9 @@ private slots:
         documentation["observedUtc"] = QDateTime::currentDateTimeUtc().addSecs(-3).toString(Qt::ISODateWithMs);
         QVERIFY2(workspace.recordCapturedPreCheck(newPointId, controlPath, control.value("digest").toString(), documentation),
                  qPrintable(workspace.lastError()));
-        QVERIFY(workspace.prepareRecording(newSessionId, {{newPointId, scale * 2}}, true).isEmpty());
-        QVERIFY2(!workspace.prepareRecording(newSessionId, {{newPointId, scale}}, true).isEmpty(),
-                 qPrintable(workspace.lastError()));
+        const auto recordingRequest = workspace.prepareRecording(newSessionId, true);
+        QVERIFY2(!recordingRequest.isEmpty(), qPrintable(workspace.lastError()));
+        QCOMPARE(recordingRequest.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(), scale);
         Workspace reopened(dbPath);
         QVERIFY(reopened.initialize());
         QCOMPARE(reopened.sessions().size(), 1);
@@ -1509,7 +1508,7 @@ private slots:
             QVERIFY(workspace.lastError().contains("sample rate"));
             QVERIFY(workspace.prepareLocationCheck(pointId, "measurement", "FOH", 15, signal).isEmpty());
             QVERIFY(workspace.lastError().contains("sample rate"));
-            QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true).isEmpty());
+            QVERIFY(workspace.prepareRecording(sessionId, true).isEmpty());
             QVERIFY(workspace.lastError().contains("sample rate"));
         }
         QCOMPARE(countRows(databasePath, "events"), eventsBefore);
@@ -1534,7 +1533,7 @@ private slots:
                  qPrintable(workspace.lastError()));
         QVERIFY2(!workspace.prepareLocationCheck(pointId, "measurement", "FOH", 15, signal).isEmpty(),
                  qPrintable(workspace.lastError()));
-        const auto request = workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true);
+        const auto request = workspace.prepareRecording(sessionId, true);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
         const auto root = directory.filePath("low-rate-recording");
         writeLowRateArchive(QDir(root).filePath(pointId));
@@ -1568,12 +1567,12 @@ private slots:
         QVERIFY(!sessionId.isEmpty());
         const auto point = workspace.sessions().last().toMap().value("points").toList().first().toMap();
         const auto pointId = point.value("id").toString();
-        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true).isEmpty());
+        QVERIFY(workspace.prepareRecording(sessionId, true).isEmpty());
         workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &, QString &error) {
             error = "Existing source changed or uses unsupported ASIO";
             return false;
         });
-        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true).isEmpty());
+        QVERIFY(workspace.prepareRecording(sessionId, true).isEmpty());
         QVERIFY(workspace.lastError().contains("Existing source changed"));
         QCOMPARE(workspace.sessions().last().toMap().value("state").toString(), "preparing");
         workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &snapshot,
@@ -1585,18 +1584,17 @@ private slots:
             binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 48000}};
             return true;
         });
-        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 2.0}}, false).isEmpty());
-        QVERIFY(workspace.prepareRecording(sessionId, {}, true).isEmpty());
-        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, "2"}}, true).isEmpty());
-        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, -1.0}}, true).isEmpty());
+        QVERIFY(workspace.prepareRecording(sessionId, false).isEmpty());
         QVERIFY(testsupport::recordCapturedPreCheck(workspace, pointId, directory.path(), preCheck()));
-        const auto request = workspace.prepareRecording(sessionId, {{pointId, 2.0}}, true);
+        const auto request = workspace.prepareRecording(sessionId, true);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
         QCOMPARE(request.value("sessionId").toString(), sessionId);
         // The profile has no short LAeq rule, so the recording computes none.
         QCOMPARE(request.value("shortLeqWindowMinutes"), QVariant(0));
         QVERIFY(!request.value("measurementTimeZone").toString().isEmpty());
-        QCOMPARE(request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(), 2.0);
+        // The frozen factor is the prepared source gain's, not a separately entered value.
+        QCOMPARE(request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(),
+                 math::Calibration::pressureScaleFromGainDb(0.0));
         QCOMPARE(request.value("preparation").toMap().value("points").toList().first().toMap().value("checks").toList().size(), 1);
         QCOMPARE(workspace.sessions().last().toMap().value("state").toString(), "recording-requested");
         QCOMPARE(workspace.sessions().last().toMap().value("recording").toBool(), false);
@@ -1604,7 +1602,7 @@ private slots:
         QVERIFY(!testsupport::recordCapturedPreCheck(workspace, pointId, directory.path(), preCheck()));
         QVERIFY(workspace.inspectCapturedPreCheck(pointId, directory.path()).isEmpty());
         QVERIFY(workspace.lastError().contains("frozen"));
-        QVERIFY(workspace.prepareRecording(sessionId, {{pointId, 3.0}}, true).isEmpty());
+        QVERIFY(workspace.prepareRecording(sessionId, true).isEmpty());
         QCOMPARE(workspace.recordingRequest(sessionId), request);
         QVERIFY(workspace.exportMeasurementReport(sessionId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
         soundlevel::Workspace reloaded(path);
@@ -1625,7 +1623,7 @@ private slots:
         });
         const auto unsupportedPoint = workspace.sessions().last().toMap().value("points").toList().first().toMap()
                                           .value("id").toString();
-        QVERIFY(workspace.prepareRecording(unsupported, {{unsupportedPoint, 2.0}}, true, true).isEmpty());
+        QVERIFY(workspace.prepareRecording(unsupported, true, true).isEmpty());
         QVERIFY(workspace.lastError().contains("supported threshold"));
         const QVariantList rules{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
                                             {"comparison", "less-or-equal"}, {"limitDb", 90.0}}};
@@ -1636,8 +1634,8 @@ private slots:
         const auto session = workspace.sessions().last().toMap();
         const auto id = session.value("id").toString();
         const auto pointId = session.value("points").toList().first().toMap().value("id").toString();
-        QVERIFY(workspace.prepareRecording(id, {{pointId, 2.0}}, true, true, 47).isEmpty());
-        const auto request = workspace.prepareRecording(id, {{pointId, 2.0}}, true, true, 2 * 1024 * 1024);
+        QVERIFY(workspace.prepareRecording(id, true, true, 47).isEmpty());
+        const auto request = workspace.prepareRecording(id, true, true, 2 * 1024 * 1024);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
         const auto options = request.value("eventAudio").toMap();
         QCOMPARE(options.value("enabled").toBool(), true);
@@ -1663,7 +1661,7 @@ private slots:
             QVERIFY(query.exec("CREATE TRIGGER reject_start BEFORE INSERT ON events "
                                "WHEN NEW.kind='session-recording-requested' BEGIN SELECT RAISE(FAIL,'blocked'); END"));
         });
-        QVERIFY(workspace.prepareRecording(sessionId, {{id, 2.0}}, true).isEmpty());
+        QVERIFY(workspace.prepareRecording(sessionId, true).isEmpty());
         QVERIFY(workspace.lastError().contains("blocked"));
         QCOMPARE(workspace.sessions().last().toMap().value("state").toString(), "preparing");
         QVERIFY(workspace.cancelPreparation(sessionId, "Still unused"));

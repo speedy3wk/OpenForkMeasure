@@ -55,15 +55,21 @@ namespace {
 
 QVariantMap measurementRange(const QJsonObject &profile, const QJsonObject &chain)
 {
-    const auto calibration = chain.value("acousticCalibration").toObject();
-    const auto gain = chain.value("sourceSnapshot").toObject().value("gain");
-    const double scale = calibration.value("pascalsPerFullScale").isDouble() ?
-        calibration.value("pascalsPerFullScale").toDouble() :
-        gain.isDouble() ? math::Calibration::pressureScaleFromGainDb(gain.toDouble()) : 0.0;
-    return Assessment::measurementRange(profile, chain.value("audienceLocation").toObject(), scale).toVariantMap();
+    return Assessment::measurementRange(profile, chain.value("audienceLocation").toObject(),
+                                        Workspace::preparedPressureScale(chain)).toVariantMap();
 }
 
 } // namespace
+
+double Workspace::preparedPressureScale(const QJsonObject &chain)
+{
+    const auto calibration = chain.value("acousticCalibration").toObject();
+    if (calibration.value("pascalsPerFullScale").isDouble())
+        return calibration.value("pascalsPerFullScale").toDouble();
+    const auto gain = chain.value("sourceSnapshot").toObject().value("gain");
+    return gain.isDouble() && std::isfinite(gain.toDouble()) ?
+        math::Calibration::pressureScaleFromGainDb(gain.toDouble()) : 0.0;
+}
 
 bool Workspace::loadSessions(QVariantList &sessions, const QString &sessionId)
 {
@@ -556,24 +562,13 @@ QVariantMap Workspace::recordingScaleSuggestion(const QString &sessionPointId)
         return {};
     }
     const auto chain = snapshot.value("chain").toObject();
-    const auto calibration = chain.value("acousticCalibration").toObject();
-    const auto source = chain.value("sourceSnapshot").toObject();
-    double scale = 0;
-    QString provenance;
-    if (calibration.value("pascalsPerFullScale").isDouble()) {
-        scale = calibration.value("pascalsPerFullScale").toDouble();
-        provenance = "captured-calibration";
-    } else if (source.value("gain").isDouble() && std::isfinite(source.value("gain").toDouble())) {
-        scale = math::Calibration::pressureScaleFromGainDb(source.value("gain").toDouble());
-        provenance = "source-gain";
-    } else {
-        fail(tr("The prepared source has no pressure factor or finite source gain. Enter an external factor explicitly."));
-        return {};
-    }
+    const auto scale = preparedPressureScale(chain);
     if (!std::isfinite(scale) || scale <= 0) {
-        fail(tr("The prepared pressure factor must be finite and positive."));
+        fail(tr("The prepared source has no finite calibration gain."));
         return {};
     }
+    const QString provenance = chain.value("acousticCalibration").toObject().value("pascalsPerFullScale").isDouble() ?
+        QStringLiteral("captured-calibration") : QStringLiteral("source-gain");
     return {{"pascalsPerFullScale", scale}, {"provenance", provenance},
             {"gainDb", math::Calibration::gainDbFromPressureScale(scale)}};
 }

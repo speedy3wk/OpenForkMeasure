@@ -153,8 +153,7 @@ public:
     Q_INVOKABLE bool prepareSession(const QString &jobId, const QString &name, const QString &operatorName);
     Q_INVOKABLE bool renameSession(const QString &sessionId, const QString &displayName);
     Q_INVOKABLE bool cancelPreparation(const QString &sessionId, const QString &reason);
-    Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
-                                      bool confirmedUnvalidated,
+    Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, bool confirmedUnvalidated,
                                       bool eventAudioEnabled = false,
                                       qint64 eventAudioBudgetBytes = 1073741824LL);
     Q_INVOKABLE bool importRecordedSession(const QString &sessionId, const QString &directory);

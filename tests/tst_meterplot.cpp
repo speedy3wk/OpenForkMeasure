@@ -674,10 +674,12 @@ private slots:
     void recordingLiveSourceAddsMetersButKeepsRecordedValues()
     {
         soundlevel::MeasurementTimelineSource source;
-        const QVariantMap point{
-            {"sampleRate", 48000}, {"fastADb", 81.0},
+        QVariantMap point{
+            {"sampleRate", 48000}, {"fastADb", 81.0}, {"committedFrames", 48000 * 600},
             {"profileLevels", QVariantMap{{"clock30mA", QVariantMap{
-                {"currentDb", 77.0}, {"currentObservedSeconds", 600.0}, {"complete", false}, {"valid", true}}}}}
+                {"currentDb", 77.0}, {"currentObservedSeconds", 600.0}, {"complete", false}, {"valid", true},
+                {"currentStartUtc", "2026-01-01T12:00:00.000Z"}, {"currentEndUtc", "2026-01-01T12:30:00.000Z"},
+                {"currentRemainingSeconds", 1200.0}}}}}
         };
         QVERIFY(source.update(point, {}));
         auto live = std::make_shared<MeterSource>();
@@ -691,12 +693,28 @@ private slots:
         // Levels, time weighting and profile values stay those of the recording.
         QCOMPARE(source.level(Weighting::A, Meter::Fast) + 140.0f, 81.0f);
         QCOMPARE(source.levelResponse(), Meter::Exponential);
+        // A running recording has no final duration yet; its statistics span the committed frames.
+        QCOMPARE(source.levelStatistic(Abstract::LevelStatistic::Maximum, Weighting::A, Meter::Fast, 0).observedSeconds,
+                 600.0);
         // The raster window is the recorder's, not one computed from the GUI input.
         QCOMPARE(source.liveLeqWindow(Weighting::A, 30).windowDb + math::Calibration::splOffsetDb, 77.0);
         QVERIFY(!source.liveLeqWindow(Weighting::A, 30).windowComplete);
+        // The recording observed the block from its start: 12:00 to 12:10.
+        QCOMPARE(source.liveLeqWindow(Weighting::A, 30).sampleUtcMs,
+                 QDateTime::fromString("2026-01-01T12:10:00.000Z", Qt::ISODateWithMs).toMSecsSinceEpoch());
+        QVERIFY(source.liveLeqWindow(Weighting::A, 30).windowCovered);
         QVERIFY(!source.canResetLevelStatistics());
         // Peaks and rolling Leq meters come from the recorded source.
         QCOMPARE(source.peak(Weighting::A, Meter::Fast), live->peak(Weighting::A, Meter::Fast));
+
+        // A recording started inside the block has not covered it.
+        auto levels = point["profileLevels"].toMap();
+        auto clock = levels["clock30mA"].toMap();
+        clock["currentObservedSeconds"] = 300.0;
+        levels["clock30mA"] = clock;
+        point["profileLevels"] = levels;
+        QVERIFY(source.update(point, {}));
+        QVERIFY(!source.liveLeqWindow(Weighting::A, 30).windowCovered);
 
         source.setLiveSource(live);
         QCOMPARE(source.level(Weighting::A, Meter::Fast), live->level(Weighting::A, Meter::Fast));

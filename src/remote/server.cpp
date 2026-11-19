@@ -1124,7 +1124,7 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                 (enabled == QJsonValue(true) && !args.contains("eventAudioBudgetBytes"))) {
                 error = tr("Invalid event-audio recording options.");
             } else {
-                result = m_workspace->prepareRecording(str("sessionId"), args.value("pressureScales").toObject().toVariantMap(),
+                result = m_workspace->prepareRecording(str("sessionId"),
                     args.value("confirmedUnvalidated") == QJsonValue(true),
                     enabled == QJsonValue(true),
                     budget.isDouble() ? qint64(budget.toDouble()) : 1073741824LL);

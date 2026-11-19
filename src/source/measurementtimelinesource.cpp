@@ -112,6 +112,10 @@ Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::L
     result.historical = current->historical;
     result.complete = current->historical;
     result.observedSeconds = point.value(QStringLiteral("durationSeconds")).toDouble();
+    // A running recording reports committed frames instead of a final duration.
+    if (const auto rate = point.value(QStringLiteral("sampleRate")).toDouble();
+        !point.contains(QStringLiteral("durationSeconds")) && rate > 0)
+        result.observedSeconds = point.value(QStringLiteral("committedFrames")).toDouble() / rate;
     const QString weighting = curve == Weighting::A ? QStringLiteral("A") :
                               curve == Weighting::C ? QStringLiteral("C") : QStringLiteral("Z");
     double value = std::numeric_limits<double>::quiet_NaN();
@@ -263,20 +267,27 @@ math::Leq::LiveValue MeasurementTimelineSource::liveLeqWindow(Weighting::Curve c
         result.windowSeconds = clock.value(QStringLiteral("currentObservedSeconds")).toDouble();
         result.windowComplete = clock.value(QStringLiteral("complete")).toBool();
         result.windowValid = clock.value(QStringLiteral("valid")).toBool();
-        result.windowCovered = result.windowValid;
+        // A recording started inside the clock block observes only part of it.
+        double remaining = 0;
+        const bool timed = readFinite(clock.value(QStringLiteral("currentRemainingSeconds")), remaining) &&
+                           result.windowStartUtcMs > 0 && result.windowEndUtcMs > result.windowStartUtcMs;
+        result.sampleUtcMs = timed ? result.windowEndUtcMs - qint64(std::llround(remaining * 1000.0)) : 0;
+        const auto resolution = current->point.value(QStringLiteral("profileLevels")).toMap()
+            .value(QStringLiteral("timeResolutionSeconds")).toDouble();
+        result.windowCovered = result.windowValid && timed &&
+            double(result.sampleUtcMs - result.windowStartUtcMs) / 1000.0 - result.windowSeconds <=
+                std::max(0.0, resolution);
         double value = 0;
         if (readLevel(clock.value(QStringLiteral("currentDb")), value))
             result.windowDb = value - offset;
         if (readLevel(clock.value(QStringLiteral("currentLowerBoundDb")), value))
             result.minimumEndDb = value - offset;
         double recent = 0;
-        if (readLevel(clock.value(QStringLiteral("recentDb")), recent) && std::isfinite(result.windowDb)) {
-            const auto remaining = clock.value(QStringLiteral("currentRemainingSeconds")).toDouble();
+        if (timed && readLevel(clock.value(QStringLiteral("recentDb")), recent) && std::isfinite(result.windowDb)) {
             const auto energySeconds = std::pow(10.0, result.windowDb / 10.0) * result.windowSeconds;
             result.projectedEndDb = math::Leq::projectedWindowDb(energySeconds, recent - offset, remaining,
                                                                  minutes * 60.0);
         }
-        result.sampleUtcMs = result.windowStartUtcMs + qint64(result.windowSeconds * 1000.0);
         return result;
     }
     if (const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire))

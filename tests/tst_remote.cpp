@@ -2061,8 +2061,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     QTRY_COMPARE_WITH_TIMEOUT(replies, 3, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("completed"));
     replies = 0;
-    send(command("prepareRecording", {{"sessionId", sessionId}, {"confirmedUnvalidated", true},
-         {"pressureScales", QJsonObject{{pointId, 1.0}}}}));
+    send(command("prepareRecording", {{"sessionId", sessionId}, {"confirmedUnvalidated", true}}));
     QTRY_COMPARE_WITH_TIMEOUT(replies, 1, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("completed"));
     send({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "workspaceSnapshot"}});
@@ -2526,8 +2525,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     const auto eventPointId = eventPoints.first().toMap().value("id").toString();
     QVERIFY(!eventPointId.isEmpty());
     int boundaryReplies = replies;
-    const QJsonObject recordingArguments{{"sessionId", eventSessionId}, {"confirmedUnvalidated", true},
-        {"pressureScales", QJsonObject{{eventPointId, 1.0}}}};
+    const QJsonObject recordingArguments{{"sessionId", eventSessionId}, {"confirmedUnvalidated", true}};
     const QList<QJsonObject> invalidAudioOptions{
         {{"eventAudioEnabled", true}},
         {{"eventAudioEnabled", "true"}, {"eventAudioBudgetBytes", 1024 * 1024}},

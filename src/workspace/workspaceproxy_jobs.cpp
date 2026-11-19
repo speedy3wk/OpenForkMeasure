@@ -129,18 +129,17 @@ bool WorkspaceProxy::cancelPreparation(const QString &sessionId, const QString &
                       });
 }
 
-QVariantMap WorkspaceProxy::prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
-                                             bool confirmedUnvalidated,
+QVariantMap WorkspaceProxy::prepareRecording(const QString &sessionId, bool confirmedUnvalidated,
                                              bool eventAudioEnabled, qint64 eventAudioBudgetBytes)
 {
     return runPayload(QStringLiteral("prepareRecording"),
-                      {{"sessionId", sessionId}, {"pressureScales", pressureScales},
+                      {{"sessionId", sessionId},
                        {"confirmedUnvalidated", confirmedUnvalidated},
                        {"eventAudioEnabled", eventAudioEnabled},
                        {"eventAudioBudgetBytes", eventAudioBudgetBytes}},
-                      [this, sessionId, pressureScales, confirmedUnvalidated,
+                      [this, sessionId, confirmedUnvalidated,
                        eventAudioEnabled, eventAudioBudgetBytes]() {
-                          return m_workspace->prepareRecording(sessionId, pressureScales, confirmedUnvalidated,
+                          return m_workspace->prepareRecording(sessionId, confirmedUnvalidated,
                                                                eventAudioEnabled,
                                                                eventAudioBudgetBytes);
                       });

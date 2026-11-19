@@ -142,12 +142,14 @@ public:
     void setCalibrationRecorder(const CalibrationRecorder &recorder);
     // Unrecorded preparations follow their sources; their calibration status follows the live chain.
     void refreshCalibrationStates();
+    // Pa/full scale of a prepared chain: its captured calibration, else its source gain; 0 if unavailable.
+    static double preparedPressureScale(const QJsonObject &chain);
     static QString formatInputChannelName(const QVariantMap &sourceSnapshot,
                                           const InputChannelNamer &namer = {});
     // Human channel label of a source snapshot, e.g. "Mic 1 · USB Interface".
     Q_INVOKABLE QString inputChannelName(const QVariantMap &sourceSnapshot) const;
-    Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
-                                             bool confirmedUnvalidated,
+    // Freezes each point's pressure factor from its prepared source gain or captured calibration.
+    Q_INVOKABLE QVariantMap prepareRecording(const QString &sessionId, bool confirmedUnvalidated,
                                              bool eventAudioEnabled = false, qint64 eventAudioBudgetBytes = 1073741824LL);
     Q_INVOKABLE QVariantMap recordingRequest(const QString &sessionId);
     bool validateRecordingRequest(const QString &sessionId, QVariantMap &request);

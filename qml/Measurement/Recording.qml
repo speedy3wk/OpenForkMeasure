@@ -77,6 +77,11 @@ Design.Sheet {
     }
     Connections {
         target: dialog.backend
+        // A gain change, also from the manual factor, re-syncs the preparation and its frozen factor.
+        function onSessionsChanged(): void {
+            if (dialog.session && dialog.session.state === "preparing")
+                dialog.refreshPreparation();
+        }
         function onRemoteHostChanged(): void {
             dialog.observedSessionId = "";
             Qt.callLater(dialog.syncObservation);
@@ -371,7 +376,7 @@ Design.Sheet {
                 value: {
                     const scale = Number(dialog.scales[point.modelData.id]);
                     if (!(scale > 0))
-                        return qsTr("Not available. Enter a verified sensitivity.");
+                        return qsTr("Not available. Set a finite source gain.");
                     const spl = dialog.maxSplAtFullScale(scale);
                     const factor = Number.isFinite(spl) ?
                         qsTr("%1 Pa/FS · max SPL %2 dB @ full scale").arg(scale.toPrecision(4)).arg(spl.toFixed(1)) :
@@ -386,38 +391,67 @@ Design.Sheet {
             Design.Disclosure {
                 id: manualFactor
                 Layout.bottomMargin: 6
-                visible: !point.calibration
-                enabled: dialog.session && dialog.session.state === "preparing"
-                text: qsTr("Enter factor manually")
+                visible: !point.calibration && !dialog.backend.remote
+                enabled: !!dialog.session && dialog.session.state === "preparing"
+                text: qsTr("Set factor manually")
             }
             Design.SettingRow {
+                id: manualFactorRow
+                property string error: ""
                 visible: manualFactor.visible && manualFactor.checked
                 label: qsTr("Pascals at full scale")
+
+                // The factor is the source gain; there is no second, recording-only value.
+                function apply(): void {
+                    const shared = Sources.getByUUid(point.modelData.snapshot.sourceId);
+                    const source = shared ? shared.data : null;
+                    if (!source || typeof source.applyPressureScale !== "function") {
+                        manualFactorRow.error = qsTr("The prepared source is not available.");
+                        return;
+                    }
+                    manualFactorRow.error = source.applyPressureScale(Number(manualFactorField.text)) ? "" :
+                        (source.configurationError || qsTr("The source rejected the factor."));
+                }
+
                 Design.TextField {
+                    id: manualFactorField
                     Accessible.name: qsTr("Pressure factor in pascals per full scale")
                     implicitWidth: 160
-                    enabled: dialog.session.state === "preparing"
-                    readOnly: !!point.calibration
+                    enabled: manualFactor.enabled
                     objectName: "recordingPressureScale"
                     placeholderText: qsTr("e.g. 2.0")
-                    text: dialog.frozenScale(point.modelData.id)
+                    text: {
+                        const scale = Number(dialog.scales[point.modelData.id]);
+                        return scale > 0 ? String(Number(scale.toPrecision(6))) : "";
+                    }
 
                     validator: DoubleValidator {
                         bottom: 0
                         locale: "C"
                         notation: DoubleValidator.ScientificNotation
                     }
-
-                    onTextChanged: {
-                        const values = Object.assign({}, dialog.scales);
-                        values[point.modelData.id] = acceptableInput && text.trim().length ? Number(text) : 0;
-                        dialog.scales = values;
-                    }
                 }
                 Design.Label {
                     text: qsTr("Pa/FS")
                     color: Design.Theme.secondary
                 }
+                Design.Button {
+                    objectName: "recordingApplyPressureScale"
+                    text: qsTr("Apply to Source")
+                    enabled: manualFactor.enabled && manualFactorField.acceptableInput &&
+                        Number(manualFactorField.text) > 0
+                    onClicked: manualFactorRow.apply()
+                }
+            }
+            Design.Label {
+                Layout.fillWidth: true
+                Layout.bottomMargin: 6
+                visible: manualFactorRow.visible
+                objectName: "recordingPressureScaleNote"
+                text: manualFactorRow.error.length ? manualFactorRow.error :
+                    qsTr("Sets the source gain everywhere, as in Analysis. Pre-checks made with the old gain become outdated.")
+                color: manualFactorRow.error.length ? Design.Theme.danger : Design.Theme.secondary
+                wrapMode: Text.WordWrap
             }
         }
     }
@@ -594,9 +628,9 @@ Design.Sheet {
         },
         Design.Button {
 
-            enabled: !dialog.pendingRequestId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.backend.workerStatus.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.currentIndex >= 0) && dialog.session && dialog.session.points.length > 0 && dialog.session.points.every(function (point) {
+            enabled: !dialog.pendingRequestId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.backend.workerStatus.sessionRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.currentIndex >= 0) && dialog.session && dialog.session.points.length > 0 && (dialog.backend.remote || dialog.session.points.every(function(point: var): bool {
                 return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
-            })
+            }))
             highlighted: true
             objectName: "startSessionRecording"
             text: qsTr("Start Recording")
@@ -605,12 +639,12 @@ Design.Sheet {
             onClicked: {
                 if (dialog.backend.remote) {
                     dialog.runCommand("prepareRecording", {sessionId: dialog.session.id,
-                        pressureScales: dialog.scales, confirmedUnvalidated: true,
+                        confirmedUnvalidated: true,
                         eventAudioEnabled: eventAudio.checked,
                         eventAudioBudgetBytes: eventAudio.checked ? eventBudget.budgetMiB[eventBudget.currentIndex] * 1048576 : 1073741824});
                     return;
                 }
-                const request = measurementWorkspace.prepareRecording(dialog.session.id, dialog.scales, true,
+                const request = measurementWorkspace.prepareRecording(dialog.session.id, true,
                     eventAudio.checked,
                     eventAudio.checked ? eventBudget.budgetMiB[eventBudget.currentIndex] * 1048576 : 1073741824);
                 if (request.sessionId) {

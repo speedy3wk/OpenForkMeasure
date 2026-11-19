@@ -763,8 +763,7 @@ bool Workspace::importRecordedSession(const QString &sessionId, const QString &d
     return reload();
 }
 
-QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariantMap &pressureScales,
-                                       bool confirmedUnvalidated,
+QVariantMap Workspace::prepareRecording(const QString &sessionId, bool confirmedUnvalidated,
                                        bool eventAudioEnabled, qint64 eventAudioBudgetBytes)
 {
     clearError();
@@ -789,20 +788,18 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariant
             return fail(tr("Select an unused individual measurement preparation."));
         const auto session = sessions.first().toMap();
         const auto points = session.value("points").toList();
-        if (points.isEmpty() || points.size() > 8 || pressureScales.size() != points.size())
-            return fail(tr("Supply a Pa/full-scale factor for every point (one to eight points)."));
+        if (points.isEmpty() || points.size() > 8)
+            return fail(tr("A recording needs one to eight measurement points."));
         QJsonArray bindings;
         for (const auto &value : points) {
             const auto point = value.toMap();
             const auto id = point.value("id").toString();
-            const auto scaleValue = pressureScales.value(id);
-            bool ok = false;
-            const auto scale = scaleValue.toDouble(&ok);
-            if (scaleValue.metaType().id() == QMetaType::Bool || scaleValue.metaType().id() == QMetaType::QString ||
-                !ok || !std::isfinite(scale) || scale <= 0)
-                return fail(tr("Every pressure factor must be a finite positive number in Pa/full scale; gain is not a substitute."));
             const auto snapshot = QJsonObject::fromVariantMap(point.value("snapshot").toMap());
             const auto chain = snapshot.value("chain").toObject();
+            // The source gain is the only calibration; the recording freezes its factor.
+            const auto scale = preparedPressureScale(chain);
+            if (!std::isfinite(scale) || scale <= 0)
+                return fail(tr("The prepared source needs a finite calibration gain."));
             if (eventAudioEnabled) {
                 const auto profile = QJsonObject::fromVariantMap(session.value("profile").toMap());
                 if (profile.value("id") == "custom" && profile.value("assessmentRules").isArray() &&
@@ -823,8 +820,6 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariant
                 return fail(tr("The shared source correction was determined at %1. Determine a correction for %2, or disable it before recording.")
                     .arg(correction.value("measurementLocation").toString(), snapshot.value("name").toString()));
             if (chain.contains("acousticCalibration")) {
-                const auto calibration = chain.value("acousticCalibration").toObject();
-                const auto calibratedScale = calibration.value("pascalsPerFullScale").toDouble();
                 bool controlCheck = false;
                 for (const auto &checkValue : point.value("checks").toList()) {
                     if (checkValue.toMap().value("outdated").toBool())
@@ -834,9 +829,8 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, const QVariant
                         check.value("phase").toString() == "pre" && check.value("inputComplete").toBool() &&
                         check.value("levelsAvailable").toBool() && check.value("stabilityAvailable").toBool();
                 }
-                if (!std::isfinite(calibratedScale) || calibratedScale <= 0 ||
-                    std::abs(scale - calibratedScale) > calibratedScale * 1e-12 || !controlCheck)
-                    return fail(tr("After an acoustic gain adjustment, repeat the captured pre-check and use its retained Pa/full-scale factor without another correction."));
+                if (!controlCheck)
+                    return fail(tr("After an acoustic gain adjustment, repeat the captured pre-check before recording."));
             }
             QJsonObject binding;
             QString error;
