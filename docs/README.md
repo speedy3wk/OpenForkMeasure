@@ -626,7 +626,9 @@ top edge of either properties bar collapses it to a thin strip and gives the
 height to the charts; clicking the strip restores the previous height with the
 opened panel unchanged. Each area collapses independently; Analysis remembers
 the state across restarts. Selecting a chart or trace while collapsed does not
-expand the bar.
+expand the bar. The Analysis and Measurements sidebars have the same chevron tab
+on their inner edge; collapsed, the thin strip restores the previous width.
+Both remember their state across restarts.
 Ordinary product labels use OpenForkMeasure; About retains upstream attribution
 and the compatible `.osm` format remains supported.
 
@@ -738,9 +740,8 @@ or has an uncommitted state, then exits once all input and control connections
 are gone. Other clients can keep it running. If the worker cannot confirm this
 request, the application stays open and shows the error. After an archive-state
 write fails, restore storage availability and use Stop again to retry saving.
-**Focus** hides navigation and enlarges the primary values in the same view;
-Stop remains reachable and **Leave focus** restores navigation.
-Drag the Measurements sidebar divider to resize it; the main-window width is
+Drag the Measurements sidebar divider to resize it, or collapse it with its
+chevron tab to give the readings more room; the main-window width is
 remembered. The sidebar lists the selected job's measurements, and remote
 sessions are identified separately. Changing jobs filters this navigation; it
 does not change existing measurements or their frozen profiles and points.

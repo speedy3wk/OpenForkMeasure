@@ -1692,6 +1692,22 @@ private slots:
         QTest::mouseMove(window, divider + QPoint(90, 0));
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, divider + QPoint(90, 0));
         QTRY_VERIFY(sidebar->width() > oldWidth + 50);
+        const auto draggedWidth = sidebar->width();
+        auto *sidebarToggle = qobject_cast<QQuickItem *>(
+            findVisual(window->contentItem(), "measurementSidebarCollapseToggle", true));
+        QVERIFY(sidebarToggle);
+        const auto clickSidebarToggle = [&] {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              sidebarToggle->mapToScene(QPointF(sidebarToggle->width() / 2,
+                                                                sidebarToggle->height() / 2)).toPoint());
+        };
+        clickSidebarToggle();
+        QTRY_VERIFY(first->property("sidebarCollapsed").toBool());
+        QTRY_COMPARE(sidebar->width(), 16.0);
+        QCOMPARE(first->property("sidebarWidth").toReal(), std::round(draggedWidth));
+        clickSidebarToggle();
+        QTRY_VERIFY(!first->property("sidebarCollapsed").toBool());
+        QTRY_COMPARE(sidebar->width(), std::round(draggedWidth));
         QCOMPARE(first->property("selectedSessionId").toString(), firstId);
         QCOMPARE(second->property("sidebarWidth").toInt(), 230);
         auto *jobSelector = findVisual(window->contentItem(), "measurementJobSelector", true);
@@ -1948,14 +1964,8 @@ private slots:
         QTRY_VERIFY(extra.isNull());
         QTRY_COMPARE(worker.observerCount(ids[1]), 1);
         QCOMPARE(worker.stoppedId, ids[0]);
-        QVERIFY(second->setProperty("focusMode", true));
-        QTest::qWait(100);
         QCOMPARE(second->property("selectedSessionId").toString(), ids[1]);
         QVERIFY(findVisual(secondWindow->contentItem(), "stopSessionRecording", true));
-        QVERIFY(findVisual(secondWindow->contentItem(), "measurementFocus", true));
-        if (!screenshots.isEmpty())
-            QVERIFY(secondWindow->grabWindow().save(QDir(screenshots).filePath(QString("measurement-focus-%1.png").arg(dark ? "dark" : "light"))));
-        QVERIFY(second->setProperty("focusMode", false));
         auto *liveRange = findVisual(secondWindow->contentItem(), "historyTimeRange", true);
         QVERIFY(liveRange);
         QVERIFY(liveRange->setProperty("currentIndex", 1));

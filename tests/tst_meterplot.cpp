@@ -6752,6 +6752,23 @@ private slots:
         QVERIFY(sidebarWidth.write(defaultSidebarWidth));
         QTRY_VERIFY(!generatorRow->property("compact").toBool());
 
+        auto *sidebarToggle = window->findChild<QQuickItem *>("analysisSidebarCollapseToggle");
+        QVERIFY(sidebarToggle);
+        const auto clickSidebarToggle = [&] {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              sidebarToggle->mapToScene(QPointF(sidebarToggle->width() / 2,
+                                                                sidebarToggle->height() / 2)).toPoint());
+        };
+        const auto expandedSidebarWidth = analysisSidebar->width();
+        clickSidebarToggle();
+        QTRY_VERIFY(analysisSidebar->property("collapsed").toBool());
+        QTRY_COMPARE(analysisSidebar->width(), analysisSidebar->property("collapsedWidth").toReal());
+        QVERIFY(!generatorRow->isVisible());
+        clickSidebarToggle();
+        QTRY_VERIFY(!analysisSidebar->property("collapsed").toBool());
+        QTRY_COMPARE(analysisSidebar->width(), expandedSidebarWidth);
+        QTRY_VERIFY(generatorRow->isVisible());
+
         auto *traceList = window->findChild<QQuickItem *>("analysisTraceList");
         auto *selectionToggle = window->findChild<QQuickItem *>("analysisTraceSelectionToggle");
         auto *traceActions = window->findChild<QQuickItem *>("analysisTraceActions");

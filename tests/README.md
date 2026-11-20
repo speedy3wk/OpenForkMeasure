@@ -40,7 +40,9 @@ Analysis view tests exercise split/rearrange and preset persistence, trace
 management and averaging, and restoration across processes. The QML tests also
 check numeric-grid resizing without a window resize and close properties when
 their meter or chart is removed. A properties-bar test collapses and expands the
-bar in a split view and checks that the open panel and previous height return. A chart-move test checks that rebuilt layouts
+bar in a split view and checks that the open panel and previous height return.
+Both sidebars are collapsed and expanded through their chevron tab and must
+return to their previous width. A chart-move test checks that rebuilt layouts
 take retained charts out of the old split views before those are destroyed. A
 normal window-close/restart test checks that later edits, split sizes, trace
 selections and numeric meter sources survive without overwriting the selected

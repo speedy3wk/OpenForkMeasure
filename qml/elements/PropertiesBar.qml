@@ -84,43 +84,13 @@ Item {
         }
     }
 
-    // Tab in the top margin; collapsed, the whole remaining strip opens the bar again.
-    AbstractButton {
-        id: collapseToggle
+    CollapseToggle {
         objectName: "propertiesCollapseToggle"
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: propertiesBar.collapsed ? parent.width : 64
-        height: propertiesBar.collapsed ? parent.height : 12
-        z: 1
-        hoverEnabled: true
-        focusPolicy: Qt.TabFocus
-        text: propertiesBar.collapsed ? qsTr("Show properties") : qsTr("Hide properties")
-        Accessible.role: Accessible.Button
-        Accessible.name: text
-        ToolTip.visible: hovered
-        ToolTip.delay: 600
-        ToolTip.text: text
+        edge: Qt.TopEdge
+        collapsed: propertiesBar.collapsed
+        collapsedText: qsTr("Show properties")
+        expandedText: qsTr("Hide properties")
         onClicked: propertiesBar.collapsed = !propertiesBar.collapsed
-        contentItem: Item {}
-        background: Item {
-            Rectangle {
-                anchors.centerIn: parent
-                width: 40
-                height: 12
-                radius: Design.Theme.radiusSmall
-                color: collapseToggle.down || collapseToggle.hovered ? Design.Theme.hover : "transparent"
-                border.color: collapseToggle.activeFocus ? Design.Theme.accent : "transparent"
-                Text {
-                    anchors.centerIn: parent
-                    text: "\u203A"
-                    font.pixelSize: Design.Theme.fontSizeLarge
-                    color: collapseToggle.hovered ? Design.Theme.foreground : Design.Theme.secondary
-                    rotation: propertiesBar.collapsed ? -90 : 90
-                    Behavior on rotation { NumberAnimation { duration: Design.Theme.durationNormal } }
-                }
-            }
-        }
     }
 
     function open(pushObject: var, propertiesComponent: var): void {

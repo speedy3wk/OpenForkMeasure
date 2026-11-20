@@ -85,7 +85,7 @@ monitoring against legal limits, event review and verifiable reports.
   timeline buckets are not presented as valid levels
 - **Event clips** around limit exceedances and timestamped operator notes
 - **PDF reports** (English/German) with JSON evidence and SHA-256 manifest
-- Separate windows per measurement and a focus mode for large readings
+- Separate windows per measurement and collapsible sidebars for large readings
 
 </td>
 </tr>

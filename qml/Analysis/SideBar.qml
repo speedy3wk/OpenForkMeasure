@@ -48,6 +48,18 @@ Item {
     required property Templates.Dialog confirmDialog
     required property bool analysisActive
     readonly property int springLoadInterval: 1500
+    // Collapsing keeps the sidebar state; the host binds its SplitView width to collapsedWidth.
+    property bool collapsed: false
+    readonly property int collapsedWidth: 16
+    property real expandedWidth: -1
+
+    onCollapsedChanged: {
+        // Restores the width a SplitView drag may have clamped while collapsed.
+        if (collapsed)
+            expandedWidth = SplitView.preferredWidth;
+        else if (expandedWidth > 0 && SplitView.preferredWidth !== expandedWidth)
+            SplitView.preferredWidth = expandedWidth;
+    }
 
     function requestLayoutReset(): void {
         layoutSelector.requestReset();
@@ -64,13 +76,17 @@ Item {
     }
 
     // Default width keeps the generator controls on one row.
-    readonly property int defaultWidth: Math.ceil(generator.singleRowWidth + 2 * sidebarContent.anchors.margins)
+    readonly property int defaultWidth: Math.ceil(generator.singleRowWidth + sidebarContent.anchors.leftMargin +
+                                                  sidebarContent.anchors.rightMargin)
 
     ColumnLayout {
         id: sidebarContent
         anchors.fill: parent
         anchors.margins: 8
+        // Leaves room for the collapse tab on the inner edge.
+        anchors.leftMargin: 12
         spacing: 6
+        visible: !sidebar.collapsed
 
         RowLayout {
             Layout.fillWidth: true
@@ -528,5 +544,14 @@ Item {
         id: traceDragProxy
         anchors.fill: parent
         z: 100
+    }
+
+    CollapseToggle {
+        objectName: "analysisSidebarCollapseToggle"
+        edge: Qt.LeftEdge
+        collapsed: sidebar.collapsed
+        collapsedText: qsTr("Show sidebar")
+        expandedText: qsTr("Hide sidebar")
+        onClicked: sidebar.collapsed = !sidebar.collapsed
     }
 }

@@ -13,7 +13,6 @@ Design.Pane {
     property var session: null
     required property WorkspaceProxy backend
     property bool history: false
-    property bool focusMode: false
     property int pointIndex: 0
     property string selectedPointId: ""
     property var eventMarkers: []
@@ -56,7 +55,7 @@ Design.Pane {
     // Set when the surrounding page shows the layout selector in its header.
     property bool layoutInHeader: false
     readonly property alias layoutCharts: timelineChart
-    readonly property bool layoutAvailable: dashboard.showMeasurements && !dashboard.focusMode
+    readonly property bool layoutAvailable: dashboard.showMeasurements
     readonly property string layoutDescription: dashboard.history ?
         qsTr("Saved for History with this profile: charts and their settings.") :
         qsTr("Saved for Live views with this profile: charts and their settings.")
@@ -577,7 +576,7 @@ Design.Pane {
                         id: profileChoice
                         objectName: "liveDisplayProfile"
                         width: Math.min(320, viewOptions.width)
-                        visible: !dashboard.history && !dashboard.archiveAvailable && !dashboard.focusMode
+                        visible: !dashboard.history && !dashboard.archiveAvailable
                         model: dashboard.profileChoices
                         textRole: "name"
                         currentIndex: dashboard.profileChoices.findIndex(function(profile) { return profile.id === dashboard.displayProfileId; })
@@ -791,7 +790,7 @@ Design.Pane {
             id: measurementProperties
             objectName: "measurementChartProperties"
             placeholderText: qsTr("Click a chart or tile to change its properties")
-            visible: dashboard.showMeasurements && !dashboard.focusMode
+            visible: dashboard.showMeasurements
             // Small windows keep most of the height for the charts.
             SplitView.minimumHeight: collapsed ? collapsedHeight : Math.min(140, dashboardSplit.height * 0.25)
             SplitView.preferredHeight: Math.min(180, dashboardSplit.height * 0.3)

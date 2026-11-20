@@ -126,6 +126,7 @@ ApplicationWindow {
 
         Qt.callLater(function() {
             righttab.SplitView.preferredWidth = ApplicationSettings.value("layout/sidebar/width", righttab.defaultWidth);
+            righttab.collapsed = String(ApplicationSettings.value("layout/sidebar/collapsed", false)) === "true";
             bottomtab.SplitView.preferredHeight = ApplicationSettings.value("layout/properties/height", 180);
             bottomtab.collapsed = String(ApplicationSettings.value("layout/properties/collapsed", false)) === "true";
             layoutPersistenceReady = true;
@@ -287,7 +288,8 @@ ApplicationWindow {
         const window = soundLevelWindow.createObject(applicationWindow, {
             selectedJobId: jobId || "",
             selectedSessionId: sessionId || "",
-            sidebarWidth: measurementPane.sidebarWidth
+            sidebarWidth: measurementPane.sidebarWidth,
+            sidebarCollapsed: measurementPane.sidebarCollapsed
         });
         if (!window) {
             console.error("Could not create the sound-level workspace window");
@@ -303,7 +305,8 @@ ApplicationWindow {
         const window = soundLevelWindow.createObject(applicationWindow, {
             remoteHostContext: host,
             remoteSessionId: sessionId,
-            sidebarWidth: measurementPane.sidebarWidth
+            sidebarWidth: measurementPane.sidebarWidth,
+            sidebarCollapsed: measurementPane.sidebarCollapsed
         });
         if (!window)
             return;
@@ -399,10 +402,11 @@ ApplicationWindow {
             aboutPopup: aboutpopup
             confirmDialog: dialog
             analysisActive: !applicationWindow.measurementMode
-            SplitView.minimumWidth: 200
+            SplitView.minimumWidth: collapsed ? collapsedWidth : 200
             SplitView.preferredWidth: defaultWidth
-            SplitView.maximumWidth: Math.min(440, applicationWindow.width * 0.45)
+            SplitView.maximumWidth: collapsed ? collapsedWidth : Math.min(440, applicationWindow.width * 0.45)
             onWidthChanged: if (layoutPersistenceReady) sidebarSaveTimer.restart()
+            onCollapsedChanged: if (layoutPersistenceReady) ApplicationSettings.setValue("layout/sidebar/collapsed", collapsed)
         }
     }
 
@@ -410,6 +414,8 @@ ApplicationWindow {
         id: measurementPane
         sidebarWidth: ApplicationSettings.value("layout/measurements/sidebarWidth", 230)
         onSidebarWidthChanged: measurementSidebarSaveTimer.restart()
+        sidebarCollapsed: String(ApplicationSettings.value("layout/measurements/sidebarCollapsed", false)) === "true"
+        onSidebarCollapsedChanged: ApplicationSettings.setValue("layout/measurements/sidebarCollapsed", sidebarCollapsed)
         anchors.fill: parent
         visible: applicationWindow.measurementMode
         onNewWindowRequested: function(jobId, sessionId) {
@@ -436,7 +442,8 @@ ApplicationWindow {
     Timer {
         id: sidebarSaveTimer
         interval: 200
-        onTriggered: ApplicationSettings.setValue("layout/sidebar/width", righttab.width)
+        onTriggered: ApplicationSettings.setValue("layout/sidebar/width",
+                                                  righttab.collapsed ? righttab.expandedWidth : righttab.width)
     }
 
     About {

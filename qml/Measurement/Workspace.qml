@@ -12,8 +12,8 @@ ApplicationWindow {
     property alias selectedSessionId: workspace.selectedSessionId
     property alias selectedJob: workspace.selectedJob
     property alias page: workspace.page
-    property alias focusMode: workspace.focusMode
     property alias sidebarWidth: workspace.sidebarWidth
+    property alias sidebarCollapsed: workspace.sidebarCollapsed
     property alias remoteHostContext: workspace.remoteHostContext
     property alias remoteSessionId: workspace.remoteSessionId
     signal newWindowRequested(string jobId, string sessionId)
