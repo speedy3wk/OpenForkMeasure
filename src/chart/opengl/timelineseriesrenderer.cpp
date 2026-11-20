@@ -18,6 +18,7 @@
 #include "timelineseriesrenderer.h"
 #include "common/notifier.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace Chart {
@@ -55,9 +56,7 @@ void TimelineSeriesRenderer::synchronize(QQuickFramebufferObject *item)
 {
     XYSeriesRenderer::synchronize(item);
     if (auto *plot = dynamic_cast<TimelinePlot *>(m_item ? m_item->parent() : nullptr)) {
-        m_correctionADb = plot->correctionADb();
-        m_correctionCDb = plot->correctionCDb();
-        m_points = plot->timelinePoints(m_source.get());
+        m_traces = plot->timelineTraces(m_source.get());
     }
 }
 
@@ -69,71 +68,66 @@ void TimelineSeriesRenderer::updateMatrix()
 
 void TimelineSeriesRenderer::renderSeries()
 {
-    if (m_points.isEmpty())
+    unsigned int points = 0;
+    unsigned int segments = 0;
+    for (const auto &trace : std::as_const(m_traces)) {
+        for (const auto &run : trace.runs) {
+            points += static_cast<unsigned int>(run.size()) + 1;
+            segments += static_cast<unsigned int>(std::max<qsizetype>(run.size() - 1, 0));
+        }
+    }
+    if (segments == 0)
         return;
 
-    // Two traces; a strip vertex is two floats, an OpenGL 2 segment twelve.
-    const auto maxSegments = static_cast<unsigned int>(m_points.size()) * 2 + 1;
-    unsigned int maxBufferSize =
-        maxSegments * (m_openGL33CoreFunctions ? 4 : VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE);
+    // A strip vertex is two floats with NaN breaks; an OpenGL 2 segment carries its color.
+    const unsigned int maxBufferSize =
+        m_openGL33CoreFunctions ? points * 2 : segments * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE;
     unsigned int verticiesCount = 0;
-
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
         m_refreshBuffers = true;
     }
 
+    struct Range {
+        unsigned int start;
+        unsigned int count;
+        QColor color;
+        float opacity;
+    };
+    QVector<Range> ranges;
     unsigned int j = 0;
-    const auto appendBreak = [&]() {
-        if (m_openGL33CoreFunctions && j + 2 <= m_vertices.size()) {
-            m_vertices[j] = NAN;
-            m_vertices[j + 1] = NAN;
-            verticiesCount += 1;
-            j += 2;
-        }
-    };
-    const auto drawTrace = [&](bool useA) {
-        const float alpha = useA ? 1.f : TimelinePlot::cTraceOpacity;
-        bool havePrevious = false;
-        float previousX = 0;
-        float previousY = 0;
-        for (const auto &point : m_points) {
-            const bool available = useA ? point.aAvailable : point.cAvailable;
-            if (!available || point.gapBefore) {
-                appendBreak();
-                havePrevious = false;
-            }
-            if (!available)
-                continue;
-            const double value = useA ? point.aDb + m_correctionADb :
-                                        point.cDb + m_correctionCDb;
-            if (!std::isfinite(value)) {
-                appendBreak();
-                havePrevious = false;
-                continue;
-            }
-            const auto x = static_cast<float>((point.startSeconds + point.endSeconds) / 2);
-            const auto y = static_cast<float>(value);
+    for (const auto &trace : std::as_const(m_traces)) {
+        for (const auto &run : trace.runs) {
             if (m_openGL33CoreFunctions) {
-                if (j + 2 > m_vertices.size())
-                    return;
-                m_vertices[j] = x;
-                m_vertices[j + 1] = y;
-                verticiesCount += 1;
+                if (run.size() > 1)
+                    ranges.append({verticiesCount, static_cast<unsigned int>(run.size()), trace.color,
+                                   trace.opacity});
+                for (const auto &point : run) {
+                    m_vertices[j] = static_cast<float>(point.x());
+                    m_vertices[j + 1] = static_cast<float>(point.y());
+                    j += 2;
+                    verticiesCount += 1;
+                }
+                m_vertices[j] = NAN;
+                m_vertices[j + 1] = NAN;
                 j += 2;
-            } else {
-                if (havePrevious)
-                    addLineSegment(j, verticiesCount, previousX, previousY, x, y, alpha, alpha);
+                verticiesCount += 1;
+                continue;
             }
-            previousX = x;
-            previousY = y;
-            havePrevious = true;
+            for (qsizetype i = 1; i < run.size(); ++i) {
+                addLineSegment(j, verticiesCount,
+                               static_cast<float>(run[i - 1].x()), static_cast<float>(run[i - 1].y()),
+                               static_cast<float>(run[i].x()), static_cast<float>(run[i].y()),
+                               trace.opacity, trace.opacity);
+                // addLineSegment takes the source color; each curve has its own.
+                for (unsigned int k = j - VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE; k < j; k += LINE_VERTEX_SIZE) {
+                    m_vertices[k + 2] = static_cast<GLfloat>(trace.color.redF());
+                    m_vertices[k + 3] = static_cast<GLfloat>(trace.color.greenF());
+                    m_vertices[k + 4] = static_cast<GLfloat>(trace.color.blueF());
+                }
+            }
         }
-    };
-    drawTrace(true);
-    appendBreak();
-    const unsigned int cStart = verticiesCount;
-    drawTrace(false);
+    }
 
     m_program.setUniformValue(m_matrixUniform, m_matrix);
     if (m_openGL33CoreFunctions) {
@@ -155,26 +149,13 @@ void TimelineSeriesRenderer::renderSeries()
         m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 2 * sizeof(GLfloat) * verticiesCount,
                                                  m_vertices.data());
         m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
-        const auto color = m_source->color();
-        const auto setAlpha = [&](float alpha) {
-            m_program.setUniformValue(m_colorUniform, static_cast<GLfloat>(color.redF()),
-                                      static_cast<GLfloat>(color.greenF()),
-                                      static_cast<GLfloat>(color.blueF()),
-                                      static_cast<GLfloat>(color.alphaF()) * alpha);
-        };
-        setAlpha(1.f);
-        bool cTrace = false;
-        unsigned int start = 0;
-        for (unsigned int i = 0; i <= verticiesCount; ++i) {
-            if (i == verticiesCount || !std::isfinite(m_vertices[2 * i + 1])) {
-                if (!cTrace && start >= cStart) {
-                    setAlpha(TimelinePlot::cTraceOpacity);
-                    cTrace = true;
-                }
-                if (i > start + 1)
-                    m_openGL33CoreFunctions->glDrawArrays(GL_LINE_STRIP, start, i - start);
-                start = i + 1;
-            }
+        for (const auto &range : std::as_const(ranges)) {
+            m_program.setUniformValue(m_colorUniform, static_cast<GLfloat>(range.color.redF()),
+                                      static_cast<GLfloat>(range.color.greenF()),
+                                      static_cast<GLfloat>(range.color.blueF()),
+                                      static_cast<GLfloat>(range.opacity));
+            m_openGL33CoreFunctions->glDrawArrays(GL_LINE_STRIP, static_cast<GLint>(range.start),
+                                                  static_cast<GLsizei>(range.count));
         }
         m_openGL33CoreFunctions->glDisableVertexAttribArray(0);
         m_refreshBuffers = false;

@@ -567,6 +567,7 @@ void Measurement::publishTimelineLocked()
         auto next = std::make_shared<soundlevel::EnergyTimeline>();
         next->sampleRate = rate;
         next->intervals = sampleTimelineLocked();
+        next->curves = runningCurvesLocked();
         std::atomic_store_explicit(&m_timelineSnapshot,
             std::shared_ptr<const soundlevel::EnergyTimeline>(std::move(next)), std::memory_order_release);
         m_publishedTimelineGeneration = m_levelMeters.m_timelineGeneration;
@@ -604,6 +605,48 @@ std::deque<soundlevel::EnergyInterval> Measurement::sampleTimelineLocked() const
     return result;
 }
 
+// Running values since the start or last statistics reset, one per A interval,
+// in the units of the recording's timeline curves. Dose needs a recording.
+std::deque<soundlevel::TimelineCurveValues> Measurement::runningCurvesLocked() const
+{
+    using Value = soundlevel::TimelineCurveValues;
+    const auto a = m_levelMeters.m_leq.find(Weighting::A);
+    const auto rate = sampleRate();
+    if (a == m_levelMeters.m_leq.end() || rate == 0)
+        return {};
+    const auto spl = [](double db) { return db + math::Calibration::splOffsetDb; };
+    const auto squaredSpl = [&spl](double squared) { return spl(10.0 * std::log10(squared)); };
+
+    static const std::deque<math::Leq::Running> none;
+    const auto c = m_levelMeters.m_leq.find(Weighting::C);
+    const auto &cRunning = c == m_levelMeters.m_leq.end() ? none : c->second.runningTimeline();
+    auto cValue = cRunning.cbegin();
+    std::deque<Value> result;
+    for (const auto &running : a->second.runningTimeline()) {
+        Value curves;
+        curves.seconds = double(running.endSample) / rate;
+        auto &values = curves.values;
+        values[Value::ClockA] = spl(running.clockDb);
+        if (!std::isnan(running.clockDb))
+            values[Value::ClockStartSeconds] = double(running.clockFirstSample) / rate;
+        values[Value::SlowMaximumA] = squaredSpl(running.slowMaximumSquared);
+        values[Value::FastMaximumA] = squaredSpl(running.fastMaximumSquared);
+        if (running.totalSeconds > 0) {
+            values[Value::Lex8hA] = math::Leq::normalizedExposureLevel(spl(running.totalDb),
+                                                                       running.totalSeconds, 28800.0);
+            values[Value::LaeA] = math::Leq::exposureLevel(spl(running.totalDb), running.totalSeconds);
+        }
+        while (cValue != cRunning.cend() && cValue->endSample < running.endSample)
+            ++cValue;
+        if (cValue != cRunning.cend() && cValue->endSample == running.endSample) {
+            values[Value::ClockC] = spl(cValue->clockDb);
+            values[Value::PeakC] = spl(cValue->peakDb);
+        }
+        result.push_back(curves);
+    }
+    return result;
+}
+
 QVariantMap Measurement::liveMeasurement() const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
@@ -619,12 +662,15 @@ QVariantMap Measurement::liveMeasurement() const
     };
     const auto live = a->second.livePreview("  1 min");
     const auto history = sampleTimelineLocked();
+    const auto running = runningCurvesLocked();
+    Q_ASSERT(running.size() == history.size());
     QVariantList timeline;
     const auto count = history.size();
     const auto stride = std::max<std::size_t>(1, (count + 359) / 360);
     for (std::size_t begin = 0; begin < count;) {
         auto end = begin;
         double sumA = 0, sumC = 0;
+        double peakC = std::numeric_limits<double>::quiet_NaN();
         quint64 invalidSamples = 0;
         bool valid = true;
         while (end < count && end - begin < stride) {
@@ -637,6 +683,9 @@ QVariantMap Measurement::liveMeasurement() const
             sumA += interval.a.sumSquaredFullScale;
             sumC += interval.c.sumSquaredFullScale;
             invalidSamples += interval.invalidSampleCount;
+            if (const auto peak = running[end].values[soundlevel::TimelineCurveValues::PeakC];
+                std::isnan(peakC) || peak > peakC)
+                peakC = peak;
             ++end;
         }
         const auto &first = history[begin];
@@ -655,7 +704,10 @@ QVariantMap Measurement::liveMeasurement() const
         bucket.invalidSampleCount = invalidSamples;
         bucket.utcStartMs = first.utcStartMs;
         bucket.quality = gapBefore ? soundlevel::EnergyInterval::GapBefore : 0;
-        timeline.append(soundlevel::timelineIntervalToJson(bucket, samplesPerSecond).toVariantMap());
+        // Running values hold after the bucket's last interval; LCpeak is the bucket's maximum.
+        auto curves = running[end - 1];
+        curves.values[soundlevel::TimelineCurveValues::PeakC] = peakC;
+        timeline.append(soundlevel::timelineIntervalToJson(bucket, samplesPerSecond, curves).toVariantMap());
         if (timeline.size() > 360)
             timeline.removeFirst();
         begin = end;
@@ -1471,6 +1523,7 @@ Measurement::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow),
     for (std::size_t i = 0; i < std::size(Weighting::allCurves); ++i) {
         const auto curve = Weighting::allCurves[i];
         m_lanes[i].fast = &m_meters.at({curve, Meter::Fast});
+        m_lanes[i].slow = &m_meters.at({curve, Meter::Slow});
         for (std::size_t t = 0; t < std::size(Meter::allTimes); ++t)
             m_lanes[i].times[t] = &m_meters.at({curve, Meter::allTimes[t]});
     }
@@ -1556,8 +1609,8 @@ void Measurement::Meters::add(float value)
         const auto weighted = lane.fast->filterSample(value);
         for (auto *meter : lane.times)
             meter->addWeighted(weighted);
-        if (lane.fast->response() == Meter::Exponential)
-            lane.leq->addSample(weighted);
+        if (lane.fast->response() == Meter::Exponential && lane.leq->addSample(weighted))
+            lane.leq->setRunningMaxima(lane.slow->maximumSquared(), lane.fast->maximumSquared());
     }
 }
 

@@ -510,11 +510,11 @@ QJsonObject RecordingSession::pointStatus() const
         const auto archivedLevels = point->archive->levelMetrics(status.finished);
         for (auto it = archivedLevels.begin(); it != archivedLevels.end(); ++it)
             observation[it.key()] = it.value();
-        observation["timeline"] = point->archive->liveTimeline();
         const auto request = m_manifest.value("request").toObject();
         const bool timeZoneCaptured = request.contains("measurementTimeZone");
         const auto timeZone = QTimeZone(request.value("measurementTimeZone")
             .toString(QString::fromUtf8(QTimeZone::systemTimeZoneId())).toUtf8());
+        observation["timeline"] = point->archive->liveTimeline(timeZone, timeZoneCaptured);
         QJsonObject profiles;
         QString profileError;
         if (point->archive->profileLevels(timeZone, profiles, profileError, timeZoneCaptured))

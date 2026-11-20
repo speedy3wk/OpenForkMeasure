@@ -17,6 +17,8 @@
  */
 #include "timelineseriesnode.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <Metal/Metal.h>
 
@@ -41,61 +43,63 @@ void TimelineSeriesNode::initRender()
 void TimelineSeriesNode::synchronizeSeries()
 {
     synchronizeMatrix();
-    if (auto *timeline = dynamic_cast<TimelinePlot *>(plot())) {
-        m_correctionADb = timeline->correctionADb();
-        m_correctionCDb = timeline->correctionCDb();
-        m_points = timeline->timelinePoints(m_source.get());
-    }
+    if (auto *timeline = dynamic_cast<TimelinePlot *>(plot()))
+        m_traces = timeline->timelineTraces(m_source.get());
 }
 
 void TimelineSeriesNode::renderSeries()
 {
-    if (m_points.isEmpty()) {
+    unsigned int maxSegments = 0;
+    for (const auto &trace : std::as_const(m_traces))
+        for (const auto &run : trace.runs)
+            maxSegments += static_cast<unsigned int>(std::max<qsizetype>(run.size() - 1, 0));
+    if (maxSegments == 0 || !m_pipeline) {
         clearRender();
         return;
     }
 
-    // Two traces, each segment needs six vertices.
-    const auto maxSegments = static_cast<unsigned int>(m_points.size()) * 2 + 1;
-    unsigned int maxBufferSize = maxSegments * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE;
+    float *vertex_ptr = vertexBuffer(maxSegments * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE);
     unsigned int verticiesCount = 0;
-    float *vertex_ptr = vertexBuffer(maxBufferSize);
     unsigned int j = 0;
-
-    // A gap in the recording must not be bridged: the line stops and restarts.
-    // The vertex weight is the fragment alpha, so C is drawn lighter than A.
-    const auto drawTrace = [&](bool useA) {
-        const float alpha = useA ? 1.f : TimelinePlot::cTraceOpacity;
-        bool havePrevious = false;
-        float previousX = 0;
-        float previousY = 0;
-        for (const auto &point : m_points) {
-            const bool available = useA ? point.aAvailable : point.cAvailable;
-            if (!available || point.gapBefore) {
-                havePrevious = false;
-            }
-            if (!available)
-                continue;
-            const double value = (useA ? point.aDb + m_correctionADb :
-                                  point.cDb + m_correctionCDb);
-            if (!std::isfinite(value)) {
-                havePrevious = false;
-                continue;
-            }
-            const auto x = static_cast<float>((point.startSeconds + point.endSeconds) / 2);
-            const auto y = static_cast<float>(value);
-            if (havePrevious) {
-                addLineSegment(vertex_ptr, j, verticiesCount, previousX, previousY, x, y, alpha, alpha);
-            }
-            previousX = x;
-            previousY = y;
-            havePrevious = true;
-        }
+    struct Range {
+        unsigned int start;
+        unsigned int count;
+        std::array<float, 4> color;
     };
-    drawTrace(true);
-    drawTrace(false);
+    QVector<Range> ranges;
+    // Runs never bridge a gap; the vertex weight is the fragment alpha.
+    for (const auto &trace : std::as_const(m_traces)) {
+        const unsigned int start = verticiesCount;
+        for (const auto &run : trace.runs) {
+            for (qsizetype i = 1; i < run.size(); ++i) {
+                addLineSegment(vertex_ptr, j, verticiesCount,
+                               static_cast<float>(run[i - 1].x()), static_cast<float>(run[i - 1].y()),
+                               static_cast<float>(run[i].x()), static_cast<float>(run[i].y()),
+                               trace.opacity, trace.opacity);
+            }
+        }
+        if (verticiesCount > start)
+            ranges.append({start, verticiesCount - start,
+                           {{static_cast<float>(trace.color.redF()), static_cast<float>(trace.color.greenF()),
+                             static_cast<float>(trace.color.blueF()), 1.f}}});
+    }
 
-    encodeLine(m_pipeline, verticiesCount);
+    void *matrix_ptr = [id_cast(MTLBuffer, m_matrixBuffer) contents];
+    if (matrix_ptr)
+        m_matrix.copyDataTo(static_cast<float *>(matrix_ptr));
+    auto encoder = id_cast(MTLRenderCommandEncoder, commandEncoder());
+    [encoder setVertexBuffer: id_cast(MTLBuffer, m_vertexBuffer) offset: 0 atIndex: 0];
+    [encoder setVertexBuffer: id_cast(MTLBuffer, m_matrixBuffer) offset: 0 atIndex: 1];
+    [encoder setVertexBuffer: id_cast(MTLBuffer, m_sizeBuffer)   offset: 0 atIndex: 2];
+    [encoder setVertexBuffer: id_cast(MTLBuffer, m_widthBuffer)  offset: 0 atIndex: 3];
+    [encoder setRenderPipelineState: id_cast(MTLRenderPipelineState, m_pipeline)];
+    for (const auto &range : std::as_const(ranges)) {
+        [encoder setFragmentBytes: range.color.data() length: sizeof(range.color) atIndex: 1];
+        [encoder drawPrimitives: MTLPrimitiveTypeTriangle
+                 vertexStart: range.start
+                 vertexCount: range.count];
+    }
+    [encoder endEncoding];
 }
 
 void TimelineSeriesNode::updateMatrix()

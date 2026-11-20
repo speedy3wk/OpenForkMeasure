@@ -496,6 +496,10 @@ QJsonObject occupationalRuleResult(const QJsonObject &profile, QJsonObject rule,
     rule["profileSource"] = profile.value("source");
     if (lowerBound)
         rule["lowerBound"] = true;
+    math::DosimeterSettings ruleDosimeter;
+    if (metric == "twaDb" && dosimeterSettings(rule.value("dosimeter"), ruleDosimeter) &&
+        !doseId(ruleDosimeter).isEmpty())
+        rule["doseId"] = doseId(ruleDosimeter);
     if (reason.isEmpty()) {
         double measured;
         if (metric == "twaDb") {

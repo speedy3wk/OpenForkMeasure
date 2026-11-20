@@ -55,7 +55,6 @@ Item {
     property real rangeEnd: 1
     property real correctionADb: 0
     property real correctionCDb: 0
-    property real limitDb: NaN
     property string unavailableReason: ""
     property var eventMarkers: []
     signal eventRequested(var marker)

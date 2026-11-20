@@ -709,13 +709,6 @@ Design.Pane {
                     rangeEnd: dashboard.rangeEnd
                     correctionADb: dashboard.appliedCorrectionADb
                     correctionCDb: dashboard.appliedCorrectionCDb
-                    limitDb: {
-                        const rule = dashboard.rules.find(function(r: var): bool {
-                            return !r.occupational && r.unit === "dB(A)" && r.metric !== "clock30mA" &&
-                                (!dashboard.usesReference || r.status !== "not-assessable");
-                        });
-                        return rule ? Number(rule.limitDb) : NaN;
-                    }
                     unavailableReason: dashboard.history ? dashboard.timelineError : dashboard.observationError
                     eventMarkers: dashboard.eventMarkers
                     onEventRequested: function(marker: var): void { dashboard.eventRequested(marker); }

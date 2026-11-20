@@ -58,6 +58,24 @@ public:
         Budget budget(double limitDb) const;
     };
 
+    //! Running values after a closed timeline interval, in dB re full scale,
+    //! read from the same state as the live statistics.
+    struct Running {
+        //! End of the interval, in samples since the reset.
+        quint64 endSample = 0;
+        //! Current 30 min clock window; kept for display even with invalid samples.
+        double clockDb = std::numeric_limits<double>::quiet_NaN();
+        quint64 clockFirstSample = 0;
+        //! Total since the start or last statistics reset; NaN with invalid input.
+        double totalDb = std::numeric_limits<double>::quiet_NaN();
+        double totalSeconds = 0;
+        //! Interpolated peak of this interval.
+        double peakDb = std::numeric_limits<double>::quiet_NaN();
+        //! Filled by the owner of the meters, in squared full scale.
+        double slowMaximumSquared = std::numeric_limits<double>::quiet_NaN();
+        double fastMaximumSquared = std::numeric_limits<double>::quiet_NaN();
+    };
+
     //! A level statistic since the last reset, in dB re full scale.
     struct Statistic {
         double db = std::numeric_limits<double>::quiet_NaN();
@@ -72,7 +90,8 @@ public:
 
     void addOneSecondValue(const float value);
     // Alternative to snapshot input: complete sample-aligned seconds, with full window coverage required.
-    void addSample(float value);
+    //! Returns true when the sample closed a timeline interval.
+    bool addSample(float value);
     void setSampleRate(unsigned int sampleRate);
     void reset();
     float sampleValue(const QString &time) const;
@@ -115,6 +134,16 @@ public:
     // both describe a measurement the same way. Intervals end at every local
     // minute, so no interval crosses a window boundary.
     const std::deque<soundlevel::EnergyInterval> &sampleTimeline() const { return m_timeline; }
+    //! One entry per sampleTimeline() interval.
+    const std::deque<Running> &runningTimeline() const { return m_running; }
+    //! Running meter maxima at the end of the latest closed interval.
+    void setRunningMaxima(double slowSquared, double fastSquared)
+    {
+        if (!m_running.empty()) {
+            m_running.back().slowMaximumSquared = slowSquared;
+            m_running.back().fastMaximumSquared = fastSquared;
+        }
+    }
 
     static QVariant availableTimes();
     //! Meter time naming the Leq since the start or last reset instead of a rolling window.
@@ -153,10 +182,12 @@ private:
     soundlevel::EnergyAccumulator m_totalEnergy;
     PeakInterpolator m_peakInterpolator;
     double m_interpolatedPeak = 0.0;
+    double m_intervalInterpolatedPeak = 0.0;
     std::array<float, supportedWindowMinutes.size()> m_rollingMaxima;
     std::array<double, supportedWindowMinutes.size()> m_windowMaximaComplete;
     std::array<double, supportedWindowMinutes.size()> m_windowMaximaObserved;
     std::deque<soundlevel::EnergyInterval> m_timeline;
+    std::deque<Running> m_running;
 
     void updateSampleMaximum();
     void recordWindowMaximum(std::size_t index, const soundlevel::ClockWindow &window);
@@ -164,6 +195,7 @@ private:
     void startInterval();
     soundlevel::EnergyInterval openInterval() const;
     void closeInterval();
+    Running running(const soundlevel::EnergyInterval &interval) const;
     static void addToWindow(soundlevel::ClockWindow &window, const soundlevel::EnergyInterval &interval,
                             const QTimeZone &zone, bool timingBad, unsigned int sampleRate);
     static const std::map<std::size_t, QString> m_timeMap;

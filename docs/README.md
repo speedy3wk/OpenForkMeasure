@@ -714,22 +714,40 @@ maxima and a navigable archive timeline. An incomplete half-hour is labelled
 observed-only, never displayed as a completed 30-minute window. History values
 and durations remain frozen and independent of the visible timeline range.
 Navigation moves the viewport over one verified archive overview without
-clearing/reloading it on every slider movement. Analysis Timeline properties
-control the visible A/C curves, automatic ranges and manual axes.
-The Timeline chart (Analysis and Measurements) has a legend naming the
-interval, LAeq (solid) and LCeq (lighter), the dashed limit and the applied
-correction; clicking LAeq/LCeq toggles the curve. With several sources the
-legend lists their colours. The crosshair readout adds the time and each
-source's corrected interval levels, or "gap". Gaps and interrupted intervals
-are hatched. Intervals whose LAeq exceeds the limit can be filled (on by
-default, colour selectable; it follows the theme's limit colour until changed).
+clearing/reloading it on every slider movement. Timeline properties
+select the visible curves and control automatic ranges and manual axes.
+
+The Timeline chart (Analysis and Measurements) draws selectable curves. Every
+source offers the interval LAeq, LCeq and LC−LA. Recorded archives also carry
+running values computed by the archive's own recovery, dose and profile steps,
+so each bucket shows the value of the recording up to its end and the last one
+equals the recording's assessment values: LAeq 30 min and LCeq 30 min (the
+current clock block, broken at block bounds, which are drawn dotted), LCpeak,
+LAS/LAF max, LEX,8h, LAE and the NIOSH/OSHA TWA (readout adds the dose). Live
+Measurement sources (Analysis, unrecorded Measurements and remote sources)
+carry the same running values from their live statistics since the start or
+the last statistics reset, the values the numerics show: LAeq/LCeq 30 min,
+LCpeak, LAS/LAF max, LEX,8h and LAE; dose and TWA need a recording. The Leq
+maxima of the numerics are the block values of the 30-minute curve. The picker only
+offers curves a shown source delivers, and limits follow the drawn curves. By default
+a timeline shows LAeq and every curve its profile assesses (LAeq and LCeq
+without a profile); a changed selection is stored per profile curve set, and
+"profile curves" returns to the default. Each shown curve draws its profile
+limits (warning and action values dotted) in its own colour and can fill
+intervals above its lowest limit (on by default, colour selectable; it follows
+the theme's limit colour until changed). A shown provisional 30-minute clock
+rule adds a box with the minutes left in the block and the level the rest may
+reach. The legend names the interval, each available curve (clicking toggles
+it), the limits and the applied correction; with several sources it lists
+their colours. The crosshair readout adds the time and each source's values of
+the shown curves, or "gap". Gaps and interrupted intervals are hatched.
 Event markers widen on hover and show their kind and time. Reset in the
 properties or a double-click returns to the measurement range (or follows the
 timeline in Analysis) with automatic level scaling.
 In Measurements, the dashboard controls the time viewport, so chart properties
 hide the competing follow/start/end controls; weighting and level-range
 properties remain available. Switching a tile back from Numeric to Timeline
-immediately restores its measurement viewport, corrections and limit.
+immediately restores its measurement viewport, corrections and profile rules.
 History does not offer source observation or
 display-profile overrides. With no verified recording selected, it explains how
 to reach History rather than showing another Live dashboard. Local recording

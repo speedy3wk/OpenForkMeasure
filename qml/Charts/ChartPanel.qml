@@ -105,7 +105,7 @@ Item {
             plot.setHomeViewport(panel.workspace.rangeStart, panel.workspace.rangeEnd);
             plot.correctionADb = panel.workspace.correctionADb;
             plot.correctionCDb = panel.workspace.correctionCDb;
-            plot.limitDb = panel.workspace.limitDb;
+            plot.rules = panel.workspace.scopedRules;
             plot.unavailableReason = panel.workspace.unavailableReason;
         }
     }
@@ -120,7 +120,7 @@ Item {
         function onRangeEndChanged(): void { panel.configureTimeline(); }
         function onCorrectionADbChanged(): void { panel.configureTimeline(); }
         function onCorrectionCDbChanged(): void { panel.configureTimeline(); }
-        function onLimitDbChanged(): void { panel.configureTimeline(); }
+        function onScopedRulesChanged(): void { panel.configureTimeline(); }
         function onUnavailableReasonChanged(): void { panel.configureTimeline(); }
         function onFixedSourceIdChanged(): void { panel.configureTimeline(); }
         function onLiveSourceIdChanged(): void { panel.configureTimeline(); }

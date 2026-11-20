@@ -55,10 +55,11 @@ QtObject {
         return chart;
     }
 
-    function layout(id: string, name: string, cells: list<var>, showC: bool): var {
+    // The timeline shows the profile's curves by default.
+    function layout(id: string, name: string, cells: list<var>): var {
         return {id: id, name: name,
                 layout: {orientation: "vertical", ratio: 0.55, first: {chart: 0}, second: {chart: 1}},
-                charts: [layouts.numeric(cells), {type: "Timeline", showA: true, showC: showC}]};
+                charts: [layouts.numeric(cells), {type: "Timeline"}]};
     }
 
     // profile: the active profile or {}; backend maps rule values to tiles.
@@ -92,13 +93,12 @@ QtObject {
             });
             return cells;
         };
-        const showC = kind !== "occupational";
         const standard = build(false);
-        const result = standard.length ? [layouts.layout("standard", qsTr("Standard"), standard, showC)] : [];
+        const result = standard.length ? [layouts.layout("standard", qsTr("Standard"), standard)] : [];
         if (!history && kind !== "") {
             const detail = build(true);
             if (detail.length)
-                result.push(layouts.layout("observation", qsTr("Observation detail"), detail, showC));
+                result.push(layouts.layout("observation", qsTr("Observation detail"), detail));
         }
         return result;
     }

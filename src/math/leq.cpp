@@ -56,23 +56,25 @@ void Leq::addOneSecondValue(const float value)
     updateSampleMaximum();
 }
 
-void Leq::addSample(float value)
+bool Leq::addSample(float value)
 {
     if (m_sampleRate == 0)
-        return;
+        return false;
+    bool closed = false;
     ++m_samplePosition;
     m_secondEnergy.addSamples(&value, 1);
     m_totalEnergy.addSamples(&value, 1);
-    m_peakInterpolator.add(value, m_interpolatedPeak);
+    m_peakInterpolator.add(value, m_intervalInterpolatedPeak);
     if (m_clockUtcMs) {
         m_intervalEnergy.addSamples(&value, 1);
         if (++m_clockSamples == m_intervalEndClockSample) {
             closeInterval();
             startInterval();
+            closed = true;
         }
     }
     if (++m_secondSamples < m_sampleRate)
-        return;
+        return closed;
 
     const auto energy = m_secondEnergy.result();
     m_integration.add_value(energy.valid ? energy.sumSquaredFullScale / m_sampleRate : 0.0);
@@ -81,10 +83,13 @@ void Leq::addSample(float value)
     updateSampleMaximum();
     m_secondSamples = 0;
     m_secondEnergy.reset();
+    return closed;
 }
 
 void Leq::startInterval()
 {
+    m_interpolatedPeak = std::max(m_interpolatedPeak, m_intervalInterpolatedPeak);
+    m_intervalInterpolatedPeak = 0.0;
     m_intervalEnergy.reset();
     m_intervalUtcStartMs = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
     // Intervals last one second from the clock start and also end at every local
@@ -137,12 +142,34 @@ void Leq::closeInterval()
     if (timingBad && previous)
         interval.quality |= soundlevel::EnergyInterval::GapBefore;
     m_timeline.push_back(interval);
+    m_running.push_back(running(interval));
     const auto end = [this](const soundlevel::EnergyInterval &value) {
         return value.utcStartMs + qint64(value.sampleCount * 1000 / m_sampleRate);
     };
     while (m_timeline.size() > 1 && (m_timeline.size() > 4096 ||
-           end(m_timeline.back()) - m_timeline.front().utcStartMs > 1800000))
+           end(m_timeline.back()) - m_timeline.front().utcStartMs > 1800000)) {
         m_timeline.pop_front();
+        m_running.pop_front();
+    }
+}
+
+Leq::Running Leq::running(const soundlevel::EnergyInterval &interval) const
+{
+    Running result;
+    result.endSample = interval.firstSample + interval.sampleCount;
+    const auto &clock = m_windows[windowIndex(30)];
+    if (clock.samples()) {
+        result.clockDb = 10.0 * std::log10(clock.meanSquare());
+        result.clockFirstSample = clock.firstFrame();
+    }
+    const auto statistic = total();
+    if (statistic.valid) {
+        result.totalDb = statistic.db;
+        result.totalSeconds = statistic.seconds;
+    }
+    if (interval.invalidSampleCount < interval.sampleCount)
+        result.peakDb = 20.0 * std::log10(m_intervalInterpolatedPeak);
+    return result;
 }
 
 void Leq::setSampleRate(unsigned int sampleRate)
@@ -166,6 +193,7 @@ void Leq::setSampleRate(unsigned int sampleRate)
 void Leq::reset()
 {
     m_timeline.clear();
+    m_running.clear();
     m_integration.reset();
     m_secondEnergy.reset();
     m_secondSamples = 0;
@@ -189,6 +217,7 @@ void Leq::resetStatistics()
     m_totalEnergy.reset();
     m_peakInterpolator.reset();
     m_interpolatedPeak = 0.0;
+    m_intervalInterpolatedPeak = 0.0;
     m_rollingMaxima.fill(std::numeric_limits<float>::quiet_NaN());
     m_windowMaximaComplete.fill(std::numeric_limits<double>::quiet_NaN());
     m_windowMaximaObserved.fill(std::numeric_limits<double>::quiet_NaN());
@@ -237,7 +266,7 @@ Leq::Statistic Leq::interpolatedPeak() const
 {
     auto result = sampledPeak();
     if (!std::isnan(result.db))
-        result.db = 20.0 * std::log10(m_interpolatedPeak);
+        result.db = 20.0 * std::log10(std::max(m_interpolatedPeak, m_intervalInterpolatedPeak));
     return result;
 }
 

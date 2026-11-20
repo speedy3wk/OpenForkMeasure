@@ -37,22 +37,12 @@ Item {
                     onToggled: properties.dataObject.autoScale = checked
                 }
                 Design.CheckBox {
-                    text: qsTr("A weighting")
-                    checked: properties.dataObject.showA
-                    onToggled: properties.dataObject.showA = checked
-                }
-                Design.CheckBox {
-                    text: qsTr("C weighting")
-                    checked: properties.dataObject.showC
-                    onToggled: properties.dataObject.showC = checked
-                }
-                Design.CheckBox {
                     objectName: "timelineShowExceedance"
                     text: qsTr("Highlight exceedance")
                     checked: properties.dataObject.showExceedance
                     onToggled: properties.dataObject.showExceedance = checked
                     ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Fill the A-weighted trace above the limit")
+                    ToolTip.text: qsTr("Fill each shown curve above its profile limit")
                 }
                 ColorPicker {
                     objectName: "timelineExceedanceColor"
@@ -74,6 +64,36 @@ Item {
                     ToolTip.text: properties.fixedSource
                         ? qsTr("Show the whole measurement range again with the automatic level range.")
                         : qsTr("Follow the full timeline again with the automatic level range.")
+                }
+            }
+            // Curves the source provides; running curves come from recordings.
+            Flow {
+                objectName: "timelineCurves"
+                Layout.fillWidth: true
+                Layout.preferredHeight: childrenRect.height
+                spacing: 8
+                Repeater {
+                    model: properties.dataObject.curveEntries
+                    delegate: Design.CheckBox {
+                        required property timelineCurveEntry modelData
+                        objectName: "timelineCurve" + modelData.curve
+                        text: modelData.name
+                        checked: modelData.shown
+                        onToggled: properties.dataObject.setCurveShown(modelData.curve, checked)
+                        ToolTip.visible: hovered
+                        ToolTip.text: (modelData.running ? qsTr("Running value of the recording") :
+                                       qsTr("Level of each interval")) +
+                                      (modelData.limitText ? " · " + modelData.limitText : "")
+                    }
+                }
+                Design.Button {
+                    objectName: "timelineDefaultCurves"
+                    text: qsTr("profile curves")
+                    height: 32
+                    enabled: !properties.dataObject.defaultCurves
+                    onClicked: properties.dataObject.resetCurves()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Show LAeq and the curves the profile assesses")
                 }
             }
             Flow {
@@ -137,7 +157,7 @@ Item {
             Design.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Interval Leq on the sample-based elapsed-time axis. Missing or invalid intervals break the trace; UTC does not change its position.")
+                text: qsTr("Interval levels and running recording values on the sample-based elapsed-time axis. Limits come from the profile rules of each curve. Missing or invalid intervals break the trace; UTC does not change its position.")
                 color: Design.Theme.secondary
             }
         }

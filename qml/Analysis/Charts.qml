@@ -19,6 +19,6 @@ ChartLayout {
                   "0/0/type": "RMS", "0/0/curve": "A", "0/0/time": "Slow", "0/0/mode": 1,
                   "1/0/type": "Peak", "1/0/curve": "C", "1/0/time": "Fast", "1/0/mode": 1, "1/0/threshold": 135,
                   "2/0/type": "Leq Raster", "2/0/curve": "A", "2/0/time": " 30 min", "2/0/mode": 1},
-                 {type: "Timeline", showA: true, showC: true}]
+                 {type: "Timeline"}]
     }]
 }

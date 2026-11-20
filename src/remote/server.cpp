@@ -169,8 +169,12 @@ QJsonArray liveTimeline(const Measurement &measurement)
     const auto timeline = measurement.timelineSnapshot();
     if (timeline->intervals.empty())
         return intervals;
-    for (const auto &interval : timeline->intervals) {
-        intervals.append(soundlevel::timelineIntervalToJson(interval, timeline->sampleRate));
+    const bool curves = timeline->curves.size() == timeline->intervals.size();
+    for (std::size_t i = 0; i < timeline->intervals.size(); ++i) {
+        const auto &interval = timeline->intervals[i];
+        intervals.append(curves ?
+            soundlevel::timelineIntervalToJson(interval, timeline->sampleRate, timeline->curves[i]) :
+            soundlevel::timelineIntervalToJson(interval, timeline->sampleRate));
     }
     return intervals;
 }

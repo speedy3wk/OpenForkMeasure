@@ -50,10 +50,15 @@ QVariantMap Workspace::recordingTimeline(const QString &sessionId, const QString
         fail(tr("The frozen recording archive digest is invalid."));
         return {{"error", m_lastError}};
     }
+    // A null zone was not captured; clock-window curves are then unavailable.
+    const auto zoneValue = evidence.value("measurementTimeZone");
+    const bool zoneCaptured = zoneValue.typeId() == QMetaType::QString;
+    const QTimeZone zone = zoneCaptured ? QTimeZone(zoneValue.toString().toUtf8()) : QTimeZone();
     QJsonArray intervals;
     QString error;
     if (!TimeSeriesArchive::timeline(QDir(evidence.value("directory").toString()).filePath(pointId),
-                                    fromSeconds, toSeconds, maxBuckets, intervals, error, digest)) {
+                                    fromSeconds, toSeconds, maxBuckets, intervals, error, digest,
+                                    zone, zoneCaptured)) {
         fail(tr("Cannot read the verified timeline: %1").arg(error));
         return {{"error", m_lastError}};
     }

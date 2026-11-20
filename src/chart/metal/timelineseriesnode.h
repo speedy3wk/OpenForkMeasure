@@ -23,7 +23,7 @@
 
 namespace Chart {
 
-//! Draws the A and C level traces of a TimelinePlot from its finished intervals.
+//! Draws the shown curves of a TimelinePlot, each in its own color.
 class TimelineSeriesNode : public XYSeriesNode
 {
     Q_OBJECT
@@ -41,9 +41,7 @@ protected:
 private:
     //! MTLRenderPipelineState
     void *m_pipeline = nullptr;
-    QVector<TimelinePoint> m_points;
-    double m_correctionADb = 0;
-    double m_correctionCDb = 0;
+    QVector<TimelineTrace> m_traces;
 };
 
 } // namespace chart

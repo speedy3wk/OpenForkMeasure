@@ -1,10 +1,41 @@
 #include "timelineintervaljson.h"
 #include "math/calibration.h"
 
+#include <array>
 #include <cmath>
 #include <limits>
 
 namespace soundlevel {
+
+namespace {
+
+constexpr std::array<const char *, TimelineCurveValues::PeakC> curveKeys{{
+    "clock30mADb", "clock30mCDb", "clockStartSeconds", "slowMaximumADb", "fastMaximumADb", "lex8hDb", "laeDb",
+    "twaNioshDb", "twaOshaPelDb", "twaOshaHcaDb", "doseNioshPercent", "doseOshaPelPercent", "doseOshaHcaPercent"}};
+
+QJsonValue curveValue(double value)
+{
+    if (value == -std::numeric_limits<double>::infinity())
+        return QStringLiteral("-inf");
+    return std::isfinite(value) ? QJsonValue(value) : QJsonValue(QJsonValue::Null);
+}
+
+double curveValue(const QJsonValue &value)
+{
+    if (value == QJsonValue(QStringLiteral("-inf")))
+        return -std::numeric_limits<double>::infinity();
+    return value.isDouble() ? value.toDouble() : TimelineCurveValues::unavailable;
+}
+
+} // namespace
+
+QJsonObject timelineCurvesToJson(const TimelineCurveValues &values)
+{
+    QJsonObject result{{"seconds", curveValue(values.seconds)}};
+    for (std::size_t i = 0; i < curveKeys.size(); ++i)
+        result.insert(QLatin1StringView(curveKeys[i]), curveValue(values.values[i]));
+    return result;
+}
 
 QJsonObject timelineIntervalToJson(const EnergyInterval &interval, unsigned int sampleRate)
 {
@@ -30,6 +61,15 @@ QJsonObject timelineIntervalToJson(const EnergyInterval &interval, unsigned int 
         {"valid", interval.invalidSampleCount == 0 && (interval.a.available || interval.c.available)},
         {"gapBefore", (interval.quality & EnergyInterval::GapBefore) != 0},
         {"leqADb", level(interval.a)}, {"leqCDb", level(interval.c)}};
+}
+
+QJsonObject timelineIntervalToJson(const EnergyInterval &interval, unsigned int sampleRate,
+                                   const TimelineCurveValues &curves)
+{
+    auto result = timelineIntervalToJson(interval, sampleRate);
+    result.insert("curves", timelineCurvesToJson(curves));
+    result.insert("lcpeakInterpolatedEstimateDb", curveValue(curves.values[TimelineCurveValues::PeakC]));
+    return result;
 }
 
 bool timelineIntervalFromJson(const QJsonObject &object, EnergyInterval &interval, QString &error)
@@ -110,6 +150,20 @@ bool appendTimelineIntervalFromJson(const QJsonObject &object, EnergyTimeline &t
         }
         if (interval.firstSample != previousEnd)
             interval.quality |= EnergyInterval::GapBefore;
+    }
+    const auto curves = object.value("curves");
+    const auto peak = object.value("lcpeakInterpolatedEstimateDb");
+    if (curves.isObject() || !peak.isUndefined()) {
+        timeline.curves.resize(timeline.intervals.size());
+        TimelineCurveValues values;
+        const auto entries = curves.toObject();
+        values.seconds = curveValue(entries.value("seconds"));
+        for (std::size_t i = 0; i < curveKeys.size(); ++i)
+            values.values[i] = curveValue(entries.value(QLatin1StringView(curveKeys[i])));
+        values.values[TimelineCurveValues::PeakC] = curveValue(peak);
+        timeline.curves.push_back(values);
+    } else if (!timeline.curves.empty()) {
+        timeline.curves.emplace_back();
     }
     timeline.intervals.push_back(interval);
     return true;

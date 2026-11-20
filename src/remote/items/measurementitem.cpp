@@ -52,6 +52,7 @@ void MeasurementItem::setTimeline(const QJsonArray &intervals, unsigned int rate
         if (!soundlevel::appendTimelineIntervalFromJson(entry.toObject(), *next, error)) {
             qWarning() << "Invalid remote measurement timeline:" << error;
             next->intervals.clear();
+            next->curves.clear();
             break;
         }
     }

@@ -183,13 +183,16 @@ public:
     // digest matching the verified chain, binding the query to frozen evidence.
     // Its chain includes chunk sequence/count. Integrity is verified per query;
     // callers do not need a separate open()/recovery pass.
+    // Rows carry "curves": running recording values at the end of the last whole
+    // interval ending in the bucket (clock windows need the captured zone).
     static bool timeline(const QString &directory, double fromSeconds, double toSeconds,
                          int maxBuckets, QJsonArray &rows, QString &error,
-                         const QByteArray &expectedDigest = {});
+                         const QByteArray &expectedDigest = {}, const QTimeZone &timeZone = {},
+                         bool timeZoneCaptured = false);
     // Committed-only incremental cache: <=360 five-second buckets, covering
     // at most the latest 30 minutes (the oldest partial bucket may be omitted).
-    // Same row schema as timeline(); never rereads chunks on status queries.
-    QJsonArray liveTimeline() const;
+    // Same row schema as timeline(); rereads chunks only when the zone changes.
+    QJsonArray liveTimeline(const QTimeZone &timeZone = {}, bool timeZoneCaptured = false) const;
 
     // Committed clipping occurrences in recording order. Clipped intervals closer
     // than one second are merged; each row carries its first and last affected time.
@@ -207,13 +210,17 @@ private:
     bool recoverFieldCheck();
     struct ProfileState;
     struct TimelineState;
+    static bool consumeInterval(const EnergyInterval &interval, const TimeSeriesFormat &format,
+                                const QTimeZone &timeZone, TimeSeriesRecovery &state, ProfileState &profile,
+                                TimelineCurveValues &values, QString &error);
+    bool rebuildProfile(const QByteArray &zone, bool captured, QString &error) const;
 
     QString m_directory;
     TimeSeriesFormat m_format;
     std::unique_ptr<QLockFile> m_lock;
     TimeSeriesRecovery m_recovery;
     mutable std::unique_ptr<ProfileState> m_profile;
-    std::unique_ptr<TimelineState> m_timeline;
+    mutable std::unique_ptr<TimelineState> m_timeline;
     QString m_lastError;
     bool m_open = false;
     std::optional<SourceArchiveClosure> m_closure;

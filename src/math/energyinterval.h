@@ -4,6 +4,7 @@
 #include <QtGlobal>
 #include <array>
 #include <deque>
+#include <limits>
 
 namespace soundlevel {
 
@@ -59,10 +60,35 @@ struct EnergyInterval
     std::array<double, 3> dosePercent{};
 };
 
+// Assessment quantities of a recording at the end of the last whole interval
+// in a display bucket: running values over the recording so far, except the
+// bucket's own LCpeak. NaN where a value is unavailable; levels in dB SPL.
+struct TimelineCurveValues
+{
+    enum Value : std::size_t {
+        ClockA, ClockC, ClockStartSeconds, SlowMaximumA, FastMaximumA, Lex8hA, LaeA,
+        TwaNiosh, TwaOshaPel, TwaOshaHca, DoseNiosh, DoseOshaPel, DoseOshaHca, PeakC, Count
+    };
+    static constexpr double unavailable = std::numeric_limits<double>::quiet_NaN();
+
+    //! Elapsed time the running values belong to.
+    double seconds = unavailable;
+    std::array<double, Count> values = filled();
+
+    static std::array<double, Count> filled()
+    {
+        std::array<double, Count> result{};
+        result.fill(unavailable);
+        return result;
+    }
+};
+
 struct EnergyTimeline
 {
     unsigned int sampleRate = 0;
     std::deque<EnergyInterval> intervals;
+    //! Empty, or one entry per interval when the producer supplies curve values.
+    std::deque<TimelineCurveValues> curves;
 };
 
 } // namespace soundlevel

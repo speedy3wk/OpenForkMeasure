@@ -92,7 +92,17 @@ malformed-input rejection and retained immutable snapshots. A gap before a
 valid interval remains drawable, while an interrupted bucket does not.
 The timeline readout reports corrected interval levels and no values in gaps;
 its legend data, reset to the home range or automatic range, and persisted
-exceedance highlighting are covered in the meter plot tests.
+exceedance highlighting are covered in the meter plot tests. Profile rules
+select the default curves and their limits; a changed selection persists per
+profile and resets; running curves break at clock block bounds and the curve
+JSON round trip is bit-identical. The archive test checks that the last
+timeline bucket's running values (including LEX,8h and LAE) equal the
+recording's level metrics, dose
+and clock windows bit for bit. A live Measurement's running values equal its
+LEX, LAE, LAS/LAF maxima, LCpeak and 30-minute clock window statistics, restart
+after a statistics reset without changing earlier entries, carry no dose and
+reach the live observation JSON unchanged; the picker offers only curves a
+source delivers.
 Native snapshots also cover a reset followed by different energy at identical
 sample positions and clearing the timeline when switching to rolling meters.
 Deactivation and input-error notifications expose an already-cleared timeline,

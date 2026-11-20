@@ -495,15 +495,13 @@ Item {
             }
         }
     }
-    // Which line is which: A solid, C lighter, the limit dashed. A and C
-    // toggle their trace.
+    // Which line is which: each shown curve in its color, limits dashed.
+    // Entries toggle their curve.
     Rectangle {
         id: timelineLegend
         objectName: "timelineLegend"
         readonly property TimelinePlot plot: chartview.timelinePlot
         readonly property bool multipleSources: !!plot && plot.legendSources.length > 1
-        readonly property color traceColor: !plot || plot.legendSources.length !== 1
-            ? Design.Theme.foreground : plot.legendSources[0].color
         readonly property string interval: plot ? chartview.intervalText(plot.intervalSeconds) : ""
         x: 58
         y: 14
@@ -588,27 +586,28 @@ Item {
             y: Design.Theme.spacingTiny
             width: timelineLegend.width - 2 * Design.Theme.spacingSmall
             spacing: Design.Theme.spacingMedium
-            LegendEntry {
-                objectName: "timelineLegendA"
-                text: timelineLegend.interval ? qsTr("LAeq,%1").arg(timelineLegend.interval) : qsTr("LAeq")
-                swatchColor: timelineLegend.traceColor
-                enabledTrace: !!timelineLegend.plot && timelineLegend.plot.showA
-                toggles: true
-                onToggled: timelineLegend.plot.showA = !timelineLegend.plot.showA
-            }
-            LegendEntry {
-                objectName: "timelineLegendC"
-                text: timelineLegend.interval ? qsTr("LCeq,%1").arg(timelineLegend.interval) : qsTr("LCeq")
-                swatchColor: timelineLegend.traceColor
-                swatchOpacity: timelineLegend.plot ? timelineLegend.plot.cTraceOpacity : 1
-                enabledTrace: !!timelineLegend.plot && timelineLegend.plot.showC
-                toggles: true
-                onToggled: timelineLegend.plot.showC = !timelineLegend.plot.showC
+            // Shown curves, plus LAeq and LCeq as toggles; the picker in the
+            // properties offers the rest.
+            Repeater {
+                model: timelineLegend.plot ? timelineLegend.plot.curveEntries : []
+                delegate: LegendEntry {
+                    required property timelineCurveEntry modelData
+                    objectName: "timelineLegendCurve" + modelData.curve
+                    visible: modelData.shown || modelData.curve <= 1
+                    text: !modelData.running && modelData.curve <= 1 && timelineLegend.interval
+                        ? modelData.name + "," + timelineLegend.interval : modelData.name
+                    swatchColor: timelineLegend.multipleSources && modelData.curve <= 1
+                        ? Qt.rgba(Design.Theme.foreground.r, Design.Theme.foreground.g, Design.Theme.foreground.b, modelData.color.a)
+                        : modelData.color
+                    enabledTrace: modelData.shown
+                    toggles: true
+                    onToggled: timelineLegend.plot.setCurveShown(modelData.curve, !modelData.shown)
+                }
             }
             LegendEntry {
                 objectName: "timelineLegendLimit"
-                visible: !!timelineLegend.plot && isFinite(timelineLegend.plot.limitDb)
-                text: timelineLegend.plot ? qsTr("Limit %1 dB").arg(timelineLegend.plot.limitDb.toFixed(1)) : ""
+                visible: !!timelineLegend.plot && timelineLegend.plot.hasLimits
+                text: qsTr("Limits")
                 swatchColor: timelineLegend.plot ? timelineLegend.plot.limitColor : "transparent"
                 dashed: true
             }

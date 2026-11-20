@@ -202,6 +202,7 @@ private:
     bool configurationChangeAllowed();
     void applyFilterFrequency();
     std::deque<soundlevel::EnergyInterval> sampleTimelineLocked() const;
+    std::deque<soundlevel::TimelineCurveValues> runningCurvesLocked() const;
     void publishTimelineLocked();
     std::shared_ptr<const soundlevel::EnergyTimeline> m_timelineSnapshot =
         std::make_shared<const soundlevel::EnergyTimeline>();
@@ -240,6 +241,7 @@ private:
         // m_meters is filled once in the constructor; m_leq lanes follow setResponse().
         struct Lane {
             Meter *fast = nullptr;
+            Meter *slow = nullptr;
             Meter *times[std::size(Meter::allTimes)] = {};
             math::Leq *leq = nullptr;
         };

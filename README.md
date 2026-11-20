@@ -82,9 +82,12 @@ monitoring against legal limits, event review and verifiable reports.
   everything stays configurable; practical factory layouts per profile,
   auto-saved like Analysis and resettable; profile values in a compact strip;
   History shows frozen archive readouts. Silence is `-inf`; interrupted
-  timeline buckets are not presented as valid levels; the timeline has a
-  clickable legend, cursor readout, hatched gaps and optional limit
-  exceedance highlighting
+  timeline buckets are not presented as valid levels; the timeline shows the
+  profile's curves (LAeq 30 min with block bounds and remaining budget, LEX,
+  LAE, TWA, maxima, LCpeak, LC−LA; Analysis and Live without recording show the
+  running values since start/reset, dose/TWA need a recording) with their
+  limits, a clickable legend, cursor
+  readout, hatched gaps and optional exceedance highlighting
 - **Event clips** around limit exceedances and timestamped operator notes
 - **PDF reports** (English/German) with JSON evidence and SHA-256 manifest
 - Separate windows per measurement and collapsible sidebars for large readings

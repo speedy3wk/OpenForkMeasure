@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "common/timelineintervaljson.h"
+#include "math/leq.h"
 #include "storage/timeseriesarchive.h"
 
 using namespace soundlevel;
@@ -398,7 +399,70 @@ private slots:
         QVERIFY(uncertain.value("leqADb").isDouble());
         QJsonArray bounded;
         QVERIFY(TimeSeriesArchive::timeline(directory.path(), 0, 30, 3, bounded, error));
-        QCOMPARE(bounded, rows);
+        QCOMPARE(bounded.size(), rows.size());
+        for (qsizetype i = 0; i < rows.size(); ++i) {
+            auto row = bounded.at(i).toObject();
+            QVERIFY(row.value("curves").isObject());
+            row.remove("curves");
+            QCOMPARE(row, rows.at(i).toObject());
+        }
+    }
+
+    void timelineCurvesEndAtRecordingValues()
+    {
+        QTemporaryDir directory;
+        const qint64 epoch = 1735689600000;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        QVector<EnergyInterval> values;
+        for (quint64 second = 0; second < 6; ++second) {
+            auto value = profileInterval(48000, second * 48000, 48000, epoch, 0.01 * (second + 1));
+            value.quality = EnergyInterval::UtcFromHostClock;
+            // Running maxima: non-decreasing and below the interval peak.
+            value.a.fastMaximumSquaredFullScale = 0.009 * (second + 1);
+            value.a.slowMaximumSquaredFullScale = 0.005 * (second + 1);
+            value.doseAvailable = true;
+            value.dosePercent = {0.1 * (second + 1), 0.2, 0.05 * second};
+            values.append(value);
+        }
+        QVERIFY(archive.append(values));
+        SourceArchiveClosure closure;
+        closure.sourceId = QUuid::createUuid();
+        closure.sourceSnapshot = {{"name", "Curve test"}};
+        closure.channelCount = 1;
+        closure.observedFrames = 6 * 48000;
+        QVERIFY(archive.finalize(closure));
+        QString error;
+        QJsonArray rows;
+        QVERIFY2(TimeSeriesArchive::timeline(directory.path(), 0, 6, 3, rows, error, {}, QTimeZone::UTC, true),
+                 qPrintable(error));
+        QCOMPARE(rows.size(), 3);
+        const auto first = rows.first().toObject().value("curves").toObject();
+        const auto curves = rows.last().toObject().value("curves").toObject();
+        QCOMPARE(first.value("seconds").toDouble(), 2.0);
+        QCOMPARE(curves.value("seconds").toDouble(), 6.0);
+
+        // The running values of the last bucket are the recording's own values, bit for bit.
+        const auto metrics = archive.levelMetrics(false);
+        QCOMPARE(curves.value("fastMaximumADb"), metrics.value("fastMaximumADb"));
+        QCOMPARE(curves.value("slowMaximumADb"), metrics.value("slowMaximumADb"));
+        const double seconds = metrics.value("weightedASamples").toString().toDouble() / 48000.0;
+        QCOMPARE(curves.value("lex8hDb"), QJsonValue(math::Leq::normalizedExposureLevel(
+            metrics.value("leqADb").toDouble(), seconds, 28800.0)));
+        QCOMPARE(curves.value("laeDb"), QJsonValue(math::Leq::exposureLevel(
+            metrics.value("leqADb").toDouble(), seconds)));
+        const auto doses = metrics.value("noiseDosePercent").toObject();
+        QCOMPARE(curves.value("doseNioshPercent"), doses.value("niosh"));
+        QCOMPARE(curves.value("doseOshaPelPercent"), doses.value("oshaPel"));
+        QCOMPARE(curves.value("doseOshaHcaPercent"), doses.value("oshaHca"));
+        QVERIFY(curves.value("twaNioshDb").isDouble());
+        QJsonObject profile;
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, profile, error, true));
+        for (const auto key : {"A", "C"})
+            QCOMPARE(curves.value(QStringLiteral("clock30m%1Db").arg(key)),
+                     profile.value(QStringLiteral("clock30m%1").arg(key)).toObject().value("currentDb"));
+        QCOMPARE(curves.value("clockStartSeconds").toDouble(), 0.0);
+        QVERIFY(first.value("lex8hDb").toDouble() < curves.value("lex8hDb").toDouble());
     }
 
     void profileHostClockIsCoherentWithoutNominalSampleNanosecondEquality()

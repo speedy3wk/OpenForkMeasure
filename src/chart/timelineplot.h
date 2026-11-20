@@ -23,7 +23,10 @@
 
 #include <QColor>
 #include <QList>
+#include <QPolygonF>
+#include <QVariantList>
 #include <QVector>
+#include <array>
 #include <limits>
 
 namespace Abstract {
@@ -32,11 +35,20 @@ class Source;
 
 namespace soundlevel {
 struct EnergyInterval;
+struct TimelineCurveValues;
 }
 
 namespace Chart {
 
 class TimelinePlot;
+
+//! Selectable timeline curves. Interval curves show each interval's level;
+//! running curves show the recording's assessment quantity so far and are
+//! available from recording archives only.
+enum TimelineCurve : int {
+    LeqA, LeqC, DifferenceCA, ClockA, ClockC, PeakC, SlowMaximumA, FastMaximumA, Lex8h, Lae,
+    TwaNiosh, TwaOshaPel, TwaOshaHca, TimelineCurveCount
+};
 
 //! A shown source in the timeline legend.
 struct TimelineLegendEntry
@@ -56,18 +68,46 @@ public:
     }
 };
 
-//! The interval levels of one source at the cursor; corrections are applied.
-struct TimelineReading
+//! A selectable curve for the legend and the curve picker.
+struct TimelineCurveEntry
 {
+    Q_GADGET
+    QML_VALUE_TYPE(timelineCurveEntry)
+    QML_UNCREATABLE("Timeline curve entries are created by TimelinePlot")
+    Q_PROPERTY(int curve MEMBER curve FINAL)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QColor color MEMBER color FINAL)
+    Q_PROPERTY(bool shown MEMBER shown FINAL)
+    Q_PROPERTY(bool running MEMBER running FINAL)
+    //! Limits of the profile rules on this curve, e.g. "≤ 99 dB"; empty without rules.
+    Q_PROPERTY(QString limitText MEMBER limitText FINAL)
+
+public:
+    int curve = 0;
     QString name;
     QColor color;
-    bool gap = false;
-    double a = std::numeric_limits<double>::quiet_NaN();
-    double c = std::numeric_limits<double>::quiet_NaN();
+    bool shown = false;
+    bool running = false;
+    QString limitText;
+    bool operator==(const TimelineCurveEntry &other) const
+    {
+        return curve == other.curve && name == other.name && color == other.color &&
+               shown == other.shown && running == other.running && limitText == other.limitText;
+    }
 };
 
-//! Paints the limit, the exceedance above it and the gaps between the grid
-//! and the traces.
+//! A profile limit drawn on a curve; values are corrected like the curve.
+struct TimelineLimit
+{
+    int curve = 0;
+    double limitDb = 0;
+    //! Action values and warning levels are drawn dotted and do not fill.
+    bool secondary = false;
+    QString label;
+};
+
+//! Paints limits, exceedance, gaps, raster blocks and the provision of a
+//! running raster window between the grid and the traces.
 class TimelineDecorations : public PaintedItem
 {
 public:
@@ -78,17 +118,38 @@ private:
     TimelinePlot *m_plot;
 };
 
+//! Uncorrected levels of one display interval; NaN where unavailable.
 struct TimelinePoint
 {
     double startSeconds = 0;
     double endSeconds = 0;
-    double aDb = std::numeric_limits<double>::quiet_NaN();
-    double cDb = std::numeric_limits<double>::quiet_NaN();
-    bool aAvailable = false;
-    bool cAvailable = false;
+    //! Time the running values belong to.
+    double curveSeconds = std::numeric_limits<double>::quiet_NaN();
+    //! Start of the running raster window; it changes at each block boundary.
+    double clockStartSeconds = std::numeric_limits<double>::quiet_NaN();
+    std::array<double, TimelineCurveCount> values = unavailableValues();
+    std::array<double, 3> dosePercent{{std::numeric_limits<double>::quiet_NaN(),
+                                      std::numeric_limits<double>::quiet_NaN(),
+                                      std::numeric_limits<double>::quiet_NaN()}};
     bool gapBefore = false;
     //! The interval holds no usable level, independent of the shown curves.
     bool invalid = false;
+
+    static std::array<double, TimelineCurveCount> unavailableValues()
+    {
+        std::array<double, TimelineCurveCount> result{};
+        result.fill(std::numeric_limits<double>::quiet_NaN());
+        return result;
+    }
+};
+
+//! Line runs of one shown curve, corrected; a run never bridges a gap.
+struct TimelineTrace
+{
+    int curve = 0;
+    QColor color;
+    float opacity = 1.f;
+    QVector<QPolygonF> runs;
 };
 
 //! A level-over-time chart that reads the source's own interval timeline, so
@@ -103,24 +164,26 @@ class TimelinePlot : public XYPlot
 public:
     explicit TimelinePlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
 
-    Q_PROPERTY(double limitDb READ limitDb WRITE setLimitDb NOTIFY limitDbChanged)
+    //! Evaluated profile rules; they supply limits, curve corrections and default curves.
+    Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
     Q_PROPERTY(double correctionADb READ correctionADb WRITE setCorrectionADb NOTIFY correctionChanged)
     Q_PROPERTY(double correctionCDb READ correctionCDb WRITE setCorrectionCDb NOTIFY correctionChanged)
     Q_PROPERTY(QString unavailableReason READ unavailableReason WRITE setUnavailableReason NOTIFY unavailableReasonChanged)
     Q_PROPERTY(bool autoRange READ autoRange WRITE setAutoRange NOTIFY autoRangeChanged)
     Q_PROPERTY(bool autoScale READ autoScale WRITE setAutoScale NOTIFY autoScaleChanged)
-    Q_PROPERTY(bool showA READ showA WRITE setShowA NOTIFY curvesChanged)
-    Q_PROPERTY(bool showC READ showC WRITE setShowC NOTIFY curvesChanged)
+    //! Curves the shown sources provide, in display order.
+    Q_PROPERTY(QList<Chart::TimelineCurveEntry> curveEntries READ curveEntries NOTIFY curvesChanged FINAL)
+    Q_PROPERTY(bool defaultCurves READ defaultCurves NOTIFY curvesChanged FINAL)
     Q_PROPERTY(QColor limitColor READ limitColor WRITE setLimitColor NOTIFY limitColorChanged FINAL)
     Q_PROPERTY(bool showExceedance READ showExceedance WRITE setShowExceedance NOTIFY showExceedanceChanged FINAL)
     Q_PROPERTY(QColor exceedanceColor READ exceedanceColor WRITE setExceedanceColor NOTIFY exceedanceColorChanged FINAL)
     Q_PROPERTY(QColor effectiveExceedanceColor READ effectiveExceedanceColor NOTIFY exceedanceColorChanged FINAL)
     Q_PROPERTY(QList<Chart::TimelineLegendEntry> legendSources READ legendSources NOTIFY legendChanged FINAL)
     Q_PROPERTY(double intervalSeconds READ intervalSeconds NOTIFY legendChanged FINAL)
-    Q_PROPERTY(double cTraceOpacity READ cTraceOpacityValue CONSTANT FINAL)
+    Q_PROPERTY(bool hasLimits READ hasLimits NOTIFY curvesChanged FINAL)
 
-    double limitDb() const noexcept;
-    void setLimitDb(double limit);
+    QVariantList rules() const { return m_rules; }
+    void setRules(const QVariantList &rules);
 
     double correctionADb() const noexcept;
     void setCorrectionADb(double correction);
@@ -134,10 +197,6 @@ public:
     void setAutoRange(bool enabled);
     bool autoScale() const { return m_autoScale; }
     void setAutoScale(bool enabled);
-    bool showA() const { return m_showA; }
-    void setShowA(bool enabled);
-    bool showC() const { return m_showC; }
-    void setShowC(bool enabled);
     QColor limitColor() const { return m_limitColor; }
     void setLimitColor(const QColor &color);
     bool showExceedance() const { return m_showExceedance; }
@@ -148,28 +207,46 @@ public:
     QColor effectiveExceedanceColor() const;
     QList<TimelineLegendEntry> legendSources() const { return m_legendSources; }
     double intervalSeconds() const { return m_intervalSeconds; }
+    QList<TimelineCurveEntry> curveEntries() const { return m_curveEntries; }
+    //! Whether the shown curves follow the profile instead of a stored choice.
+    bool defaultCurves() const { return m_storedCurves.isEmpty(); }
+    bool hasLimits() const { return !m_limits.isEmpty(); }
+
+    bool curveShown(int curve) const;
+    //! Shown and delivered by a shown source; limits and traces follow this.
+    bool curveDrawn(int curve) const;
+    Q_INVOKABLE void setCurveShown(int curve, bool shown);
+    //! Returns to the curves of the profile: LAeq and the curves its rules assess.
+    Q_INVOKABLE void resetCurves();
+    static QString curveName(int curve);
+    //! The curve a rule assesses, or -1.
+    static int ruleCurve(const QVariantMap &rule);
+    static bool runningCurve(int curve);
+    QColor curveColor(int curve, const QColor &sourceColor) const;
+    static float curveOpacity(int curve);
+    double curveCorrection(int curve) const;
+    QVector<TimelineLimit> limits() const { return m_limits; }
+    //! The provisional raster window rule with its remaining time, if any.
+    QVariantMap provisionRule() const;
 
     Q_INVOKABLE void setViewport(double fromSeconds, double toSeconds);
     //! The viewport resetAxis returns to; without one the reset follows the timeline.
     Q_INVOKABLE void setHomeViewport(double fromSeconds, double toSeconds);
     Q_INVOKABLE void resetAxis() override;
-    //! Interval levels of the selected sources at the given elapsed time.
-    QList<TimelineReading> readoutAt(double seconds) const;
-    //! Cursor readout as StyledText: cursor level, time and the interval levels per source.
+    //! Cursor readout as StyledText: cursor level, time and the shown curves per source.
     Q_INVOKABLE QString readoutText(qreal x, qreal y, const QColor &foreground) const;
     Q_INVOKABLE QString timeText(double seconds) const;
 
     QVector<TimelinePoint> timelinePoints(const Abstract::Source *source) const;
+    QVector<TimelineTrace> timelineTraces(const Abstract::Source *source) const;
+    QVector<TimelineTrace> timelineTraces(const QVector<TimelinePoint> &points, const QColor &sourceColor) const;
     QList<Shared::Source> visibleSources() const;
-
-    static constexpr float cTraceOpacity = 0.45f;
-    double cTraceOpacityValue() const { return cTraceOpacity; }
 
     void setSettings(Settings *settings) noexcept override;
     void storeSettings() noexcept override;
 
 signals:
-    void limitDbChanged(double);
+    void rulesChanged();
     void correctionChanged();
     void unavailableReasonChanged();
     void autoRangeChanged(bool);
@@ -187,17 +264,31 @@ private:
     void connectSource(const Shared::Source &source);
     void updateAxes();
     void updateLegend();
+    void updateCurves();
+    void updateCurveEntries();
+    void loadCurves();
+    QString profileKey() const;
+    std::array<bool, TimelineCurveCount> profileCurves() const;
+    std::array<bool, TimelineCurveCount> availableCurves() const;
     TimelinePoint pointFromInterval(const soundlevel::EnergyInterval &interval,
+                                    const soundlevel::TimelineCurveValues *curves,
                                     unsigned int sampleRate, quint64 previousEnd) const;
 
-    double m_limitDb = std::numeric_limits<double>::quiet_NaN();
+    QVariantList m_rules;
+    QVector<TimelineLimit> m_limits;
     double m_correctionADb = 0;
     double m_correctionCDb = 0;
     QString m_unavailableReason;
     bool m_autoRange = true;
     bool m_autoScale = true;
-    bool m_showA = true;
-    bool m_showC = true;
+    std::array<bool, TimelineCurveCount> m_shown{};
+    std::array<bool, TimelineCurveCount> m_available{};
+    //! The stored curve choice for the current profile; empty follows the profile.
+    QString m_storedCurves;
+    QString m_profileKey;
+    QList<TimelineCurveEntry> m_curveEntries;
+    bool m_entriesDefault = true;
+    bool m_entriesHaveLimits = false;
     QColor m_limitColor = QColor(QStringLiteral("#FF9B91"));
     bool m_showExceedance = true;
     QColor m_exceedanceColor;

@@ -122,7 +122,7 @@ public:
     std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const override
     {
         return std::make_shared<const soundlevel::EnergyTimeline>(
-            soundlevel::EnergyTimeline{sampleRate(), timeline});
+            soundlevel::EnergyTimeline{sampleRate(), timeline, curves});
     }
     float level(Weighting::Curve curve, Meter::Time time) const override
     {
@@ -141,6 +141,7 @@ public:
     float crest = 6;
     math::Leq::LiveValue live;
     std::deque<soundlevel::EnergyInterval> timeline;
+    std::deque<soundlevel::TimelineCurveValues> curves;
 signals:
     void responseChanged();
 };
@@ -293,6 +294,80 @@ private slots:
         QVERIFY(!before->intervals.empty());
     }
 
+    void liveTimelineCarriesRunningCurves()
+    {
+        using Value = soundlevel::TimelineCurveValues;
+        Measurement source(nullptr, false);
+        source.m_timerThread.quit();
+        source.m_timerThread.wait();
+        source.Abstract::Source::setActive(true);
+        source.setLevelResponse(Meter::Exponential);
+        source.setSampleRate(8000);
+        source.m_levelMeters.setSampleRate(8000);
+        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+            leq.beginBlock(1700000000000, QTimeZone::UTC);
+        unsigned int sample = 0;
+        const auto feed = [&](unsigned int seconds, float amplitude) {
+            for (const auto end = sample + seconds * 8000; sample < end; ++sample)
+                source.m_levelMeters.add(amplitude * float(std::sin(2.0 * M_PI * 1000.0 * sample / 8000.0)));
+        };
+        const auto spl = [](double db) { return db + math::Calibration::splOffsetDb; };
+        const auto statistic = [&](Abstract::LevelStatistic kind, Weighting::Curve curve, Meter::Time time) {
+            return source.levelStatistic(kind, curve, time, 30).value;
+        };
+        const auto same = [](const std::array<double, Value::Count> &a, const std::array<double, Value::Count> &b) {
+            return std::equal(a.begin(), a.end(), b.begin(), [](double x, double y) {
+                return x == y || (std::isnan(x) && std::isnan(y));
+            });
+        };
+        feed(3, 0.5f);
+
+        auto curves = source.runningCurvesLocked();
+        QCOMPARE(curves.size(), source.sampleTimelineLocked().size());
+        QCOMPARE(curves.size(), std::size_t(3));
+        const auto &last = curves.back().values;
+        QCOMPARE(curves.back().seconds, 3.0);
+        QCOMPARE(last[Value::Lex8hA], math::Leq::normalizedExposureLevel(
+            spl(statistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast)), 3.0, 28800.0));
+        QCOMPARE(last[Value::LaeA], math::Leq::exposureLevel(
+            spl(statistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast)), 3.0));
+        QCOMPARE(last[Value::SlowMaximumA], spl(statistic(Abstract::LevelStatistic::Maximum, Weighting::A, Meter::Slow)));
+        QCOMPARE(last[Value::FastMaximumA], spl(statistic(Abstract::LevelStatistic::Maximum, Weighting::A, Meter::Fast)));
+        QCOMPARE(last[Value::ClockA], spl(source.liveLeqWindow(Weighting::A, 30).windowDb));
+        QCOMPARE(last[Value::ClockC], spl(source.liveLeqWindow(Weighting::C, 30).windowDb));
+        QCOMPARE(last[Value::ClockStartSeconds], 0.0);
+        double peak = -std::numeric_limits<double>::infinity();
+        for (const auto &entry : curves)
+            peak = std::max(peak, entry.values[Value::PeakC]);
+        QCOMPARE(peak, spl(statistic(Abstract::LevelStatistic::InterpolatedPeak, Weighting::C, Meter::Fast)));
+        // Dose needs a recording.
+        QVERIFY(std::isnan(last[Value::TwaNiosh]));
+        QVERIFY(std::isnan(last[Value::DoseNiosh]));
+
+        // A statistics reset restarts the running values like the numerics; earlier values stay.
+        const auto before = curves;
+        QVERIFY(source.resetLevelStatistics());
+        feed(1, 0.05f);
+        curves = source.runningCurvesLocked();
+        QCOMPARE(curves.size(), std::size_t(4));
+        for (std::size_t i = 0; i < before.size(); ++i)
+            QVERIFY(same(curves[i].values, before[i].values));
+        QCOMPARE(curves.back().values[Value::Lex8hA], math::Leq::normalizedExposureLevel(
+            spl(statistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast)), 1.0, 28800.0));
+        QVERIFY(curves.back().values[Value::Lex8hA] < last[Value::Lex8hA]);
+
+        // The live observation carries the same values to the measurement timeline.
+        soundlevel::EnergyTimeline decoded;
+        for (const auto &row : source.liveMeasurement().value("timeline").toList()) {
+            QString error;
+            QVERIFY2(soundlevel::appendTimelineIntervalFromJson(QJsonObject::fromVariantMap(row.toMap()),
+                                                                decoded, error), qPrintable(error));
+        }
+        QCOMPARE(decoded.curves.size(), std::size_t(4));
+        for (std::size_t i = 0; i < curves.size(); ++i)
+            QVERIFY(same(decoded.curves[i].values, curves[i].values));
+    }
+
     void observedTimelineRetainsInvalidSampleCounts()
     {
         Measurement source(nullptr, false);
@@ -343,12 +418,12 @@ private slots:
         QQuickItem parent;
         Chart::TimelinePlot plot(nullptr, &parent);
         const auto points = plot.timelinePoints(&preview);
-        QVERIFY(!points[0].aAvailable);
-        QVERIFY(!points[0].cAvailable);
-        QVERIFY(!points[1].aAvailable);
-        QVERIFY(!points[1].cAvailable);
-        QVERIFY(points[2].aAvailable);
-        QVERIFY(points[2].cAvailable);
+        QVERIFY(!std::isfinite(points[0].values[Chart::LeqA]));
+        QVERIFY(!std::isfinite(points[0].values[Chart::LeqC]));
+        QVERIFY(!std::isfinite(points[1].values[Chart::LeqA]));
+        QVERIFY(!std::isfinite(points[1].values[Chart::LeqC]));
+        QVERIFY(std::isfinite(points[2].values[Chart::LeqA]));
+        QVERIFY(std::isfinite(points[2].values[Chart::LeqC]));
     }
 
     void timelineCodecPreservesIntegerSamplesAndLinearEnergy()
@@ -406,6 +481,42 @@ private slots:
         QVERIFY(source.timelineSnapshot() == retained);
     }
 
+    void timelineCodecCarriesRunningCurves()
+    {
+        soundlevel::EnergyInterval interval;
+        interval.sampleCount = 48000;
+        interval.a = {true, 0.048, 0, 0, 0, 0, 0};
+        interval.c = {true, 0.048, 0, 0, 0, 0, 0};
+        soundlevel::TimelineCurveValues values;
+        values.seconds = 1;
+        values.values[soundlevel::TimelineCurveValues::ClockA] = 0.1 + 0.2;
+        values.values[soundlevel::TimelineCurveValues::SlowMaximumA] = -std::numeric_limits<double>::infinity();
+        values.values[soundlevel::TimelineCurveValues::Lex8hA] = 1.0 / 3.0;
+        values.values[soundlevel::TimelineCurveValues::LaeA] = 2.0 / 3.0;
+        auto row = soundlevel::timelineIntervalToJson(interval, 48000);
+        row["curves"] = soundlevel::timelineCurvesToJson(values);
+        row["lcpeakInterpolatedEstimateDb"] = 120.25;
+        const auto transported = QJsonDocument::fromJson(QJsonDocument(row).toJson()).object();
+
+        soundlevel::EnergyTimeline timeline{48000, {}, {}};
+        QString error;
+        QVERIFY2(soundlevel::appendTimelineIntervalFromJson(transported, timeline, error), qPrintable(error));
+        auto plain = soundlevel::timelineIntervalToJson(interval, 48000);
+        plain["firstSample"] = "48000";
+        QVERIFY2(soundlevel::appendTimelineIntervalFromJson(plain, timeline, error), qPrintable(error));
+        QCOMPARE(timeline.curves.size(), timeline.intervals.size());
+        const auto &decoded = timeline.curves.front().values;
+        using Value = soundlevel::TimelineCurveValues;
+        QCOMPARE(std::memcmp(&decoded[Value::ClockA], &values.values[Value::ClockA], sizeof(double)), 0);
+        QCOMPARE(std::memcmp(&decoded[Value::Lex8hA], &values.values[Value::Lex8hA], sizeof(double)), 0);
+        QCOMPARE(std::memcmp(&decoded[Value::LaeA], &values.values[Value::LaeA], sizeof(double)), 0);
+        QCOMPARE(decoded[Value::SlowMaximumA], -std::numeric_limits<double>::infinity());
+        QCOMPARE(decoded[Value::PeakC], 120.25);
+        QVERIFY(std::isnan(decoded[Value::TwaNiosh]));
+        // A row without curves stays aligned as unavailable.
+        QVERIFY(std::isnan(timeline.curves.back().values[Value::ClockA]));
+    }
+
     void timelineCodecRetainsInvalidCountsAndGapValidity()
     {
         soundlevel::EnergyInterval interval;
@@ -442,13 +553,13 @@ private slots:
         QVERIFY(source.update({{"sampleRate", 48000}}, {encoded.toVariantMap()}));
         const auto invalidPoints = plot.timelinePoints(&source);
         QCOMPARE(invalidPoints.size(), 1);
-        QVERIFY(!invalidPoints.front().aAvailable);
-        QVERIFY(!invalidPoints.front().cAvailable);
+        QVERIFY(!std::isfinite(invalidPoints.front().values[Chart::LeqA]));
+        QVERIFY(!std::isfinite(invalidPoints.front().values[Chart::LeqC]));
         QVERIFY(source.update({{"sampleRate", 48000}}, {gap.toVariantMap()}));
         const auto points = plot.timelinePoints(&source);
         QCOMPARE(points.size(), 1);
-        QVERIFY(!points.front().aAvailable);
-        QVERIFY(!points.front().cAvailable);
+        QVERIFY(!std::isfinite(points.front().values[Chart::LeqA]));
+        QVERIFY(!std::isfinite(points.front().values[Chart::LeqC]));
 
         auto afterGap = interval;
         afterGap.invalidSampleCount = 0;
@@ -458,8 +569,8 @@ private slots:
         QVERIFY(source.update({{"sampleRate", 48000}}, {clean.toVariantMap()}));
         const auto cleanPoints = plot.timelinePoints(&source);
         QVERIFY(cleanPoints.front().gapBefore);
-        QVERIFY(cleanPoints.front().aAvailable);
-        QVERIFY(cleanPoints.front().cAvailable);
+        QVERIFY(std::isfinite(cleanPoints.front().values[Chart::LeqA]));
+        QVERIFY(std::isfinite(cleanPoints.front().values[Chart::LeqC]));
 
         for (const auto *key : {"valid", "gapBefore", "hasGap", "utcStartMs"}) {
             auto malformed = encoded;
@@ -662,7 +773,7 @@ private slots:
         Chart::TimelinePlot plot(nullptr, &parent);
         const auto points = plot.timelinePoints(&source);
         QCOMPARE(points.size(), 1);
-        QVERIFY(std::abs(points.front().aDb -
+        QVERIFY(std::abs(points.front().values[Chart::LeqA] -
             (reference.liveValue(QStringLiteral("  1 min")).db + math::Calibration::splOffsetDb)) < 1e-5);
         // A display bucket is not sufficient evidence for another Leq/raster engine.
         QVERIFY(std::isnan(source.liveLeqWindow(Weighting::A, 30).windowDb));
@@ -754,8 +865,9 @@ private slots:
         QCOMPARE(plot.property("xmax").toFloat(), 1.f);
         QCOMPARE(plot.property("ymin").toFloat(), 40.f);
         QCOMPARE(plot.property("ymax").toFloat(), 100.f);
-        plot.setLimitDb(120);
+        plot.setRules({QVariantMap{{"metric", "leqADb"}, {"limitDb", 120.0}}});
         QVERIFY(plot.property("ymax").toFloat() > 120.f);
+        plot.setRules({});
 
         auto source = std::make_shared<MeterSource>();
         source->setSampleRate(48000);
@@ -771,7 +883,7 @@ private slots:
         QCOMPARE(live.size(), 1);
         QCOMPARE(live.front().startSeconds, 30.0);
         QCOMPARE(live.front().endSeconds, 31.0);
-        QVERIFY(std::abs(live.front().aDb - 80.0) < 1e-10);
+        QVERIFY(std::abs(live.front().values[Chart::LeqA] - 80.0) < 1e-10);
         plot.appendDataSource(Shared::Source(source));
         plot.setSelected({source->uuid()});
         plot.setViewport(30, 31);
@@ -789,8 +901,10 @@ private slots:
         plot.setViewport(600, 1800);
         QCOMPARE(plot.xAxis()->labels(), (std::vector<float>{600, 900, 1200, 1500, 1800}));
         QCOMPARE(plot.yAxis()->labels(), (std::vector<float>{60, 65, 70, 75, 80, 85, 90}));
-        plot.setShowC(false);
-        QVERIFY(!plot.timelinePoints(source.get()).front().cAvailable);
+        plot.setCurveShown(Chart::LeqC, false);
+        const auto traces = plot.timelineTraces(source.get());
+        QCOMPARE(traces.size(), 1);
+        QCOMPARE(traces.front().curve, int(Chart::LeqA));
     }
 
     void timelinePlotReadoutLegendAndReset()
@@ -818,17 +932,17 @@ private slots:
         QCOMPARE(plot.legendSources().front().color, source->color());
         QCOMPARE(plot.intervalSeconds(), 1.0);
 
-        const auto inside = plot.readoutAt(0.5);
-        QCOMPARE(inside.size(), 1);
-        QVERIFY(!inside.front().gap);
-        QVERIFY(std::abs(inside.front().a - 81.5) < 1e-10);
-        QVERIFY(std::abs(inside.front().c - 80.0) < 1e-10);
-        const auto gap = plot.readoutAt(2.0);
-        QCOMPARE(gap.size(), 1);
-        QVERIFY(gap.front().gap);
-        QVERIFY(std::isnan(gap.front().a));
-        plot.setShowC(false);
-        QVERIFY(std::isnan(plot.readoutAt(3.5).front().c));
+        // Corrected traces; the gap splits each curve into separate runs.
+        auto traces = plot.timelineTraces(source.get());
+        QCOMPARE(traces.size(), 2);
+        QCOMPARE(traces.back().curve, int(Chart::LeqA));
+        QCOMPARE(traces.back().runs.size(), 2);
+        QVERIFY(std::abs(traces.back().runs.front().front().y() - 81.5) < 1e-10);
+        QCOMPARE(traces.front().curve, int(Chart::LeqC));
+        QVERIFY(std::abs(traces.front().runs.front().front().y() - 80.0) < 1e-10);
+        QVERIFY(plot.timelinePoints(source.get()).back().gapBefore);
+        plot.setCurveShown(Chart::LeqC, false);
+        QCOMPARE(plot.timelineTraces(source.get()).size(), 1);
 
         // Reset (and double-click) returns to the home range with automatic scaling.
         plot.setHomeViewport(0, 4);
@@ -867,6 +981,107 @@ private slots:
         QVERIFY(!plot.showExceedance());
         QCOMPARE(plot.exceedanceColor(), QColor(10, 20, 30, 40));
         QCOMPARE(plot.effectiveExceedanceColor(), QColor(10, 20, 30, 40));
+    }
+
+    void timelinePlotFollowsProfileCurves()
+    {
+        const auto group = QStringLiteral("qmlTest/timelineCurves/%1")
+                               .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const QVariantList clockProfile{
+            QVariantMap{{"metric", "clock30mA"}, {"label", "LAeq,30min"}, {"limitDb", 99.0},
+                        {"warningDb", 96.0}, {"provisional", true}},
+            QVariantMap{{"metric", "lcpeakInterpolatedEstimateDb"}, {"limitDb", 135.0}}};
+        QQuickItem parent;
+        Settings settings(group);
+        auto plot = std::make_unique<Chart::TimelinePlot>(nullptr, &parent);
+        plot->setSettings(&settings);
+        plot->setRules(clockProfile);
+
+        // Defaults: LAeq plus every curve the profile assesses, with its limits.
+        QVERIFY(plot->defaultCurves());
+        QVERIFY(plot->curveShown(Chart::LeqA));
+        QVERIFY(plot->curveShown(Chart::ClockA));
+        QVERIFY(plot->curveShown(Chart::PeakC));
+        QVERIFY(!plot->curveShown(Chart::LeqC));
+        QVERIFY(plot->hasLimits());
+        const auto limits = plot->limits();
+        QCOMPARE(limits.size(), 3);
+        QCOMPARE(limits.at(0).curve, int(Chart::ClockA));
+        QCOMPARE(limits.at(0).limitDb, 99.0);
+        QVERIFY(!limits.at(0).secondary);
+        QCOMPARE(limits.at(1).limitDb, 96.0);
+        QVERIFY(limits.at(1).secondary);
+        // Without a source delivering the clock curve, no provision box is drawn.
+        QVERIFY(plot->provisionRule().isEmpty());
+        QCOMPARE(Chart::TimelinePlot::ruleCurve({{"metric", "laeDb"}}), int(Chart::Lae));
+        QCOMPARE(Chart::TimelinePlot::ruleCurve({{"metric", "lex8hDb"}}), int(Chart::Lex8h));
+
+        // Sources without running values offer the interval curves; running curves
+        // are offered once a source delivers values for them.
+        auto source = std::make_shared<MeterSource>();
+        source->setSampleRate(48000);
+        for (int second = 0; second < 4; ++second) {
+            soundlevel::EnergyInterval interval;
+            interval.firstSample = quint64(second) * 48000;
+            interval.sampleCount = 48000;
+            interval.a = {true, 0.048, 0, 0, 0, 0, 0};
+            interval.c = {true, 0.048, 0, 0, 0, 0, 0};
+            source->timeline.push_back(interval);
+        }
+        plot->appendDataSource(Shared::Source(source));
+        plot->setSelected({source->uuid()});
+        QCOMPARE(plot->curveEntries().size(), 3);
+        for (int second = 0; second < 4; ++second) {
+            soundlevel::TimelineCurveValues values;
+            values.seconds = second + 1;
+            values.values[soundlevel::TimelineCurveValues::ClockA] = 90 + second;
+            // A new clock block starts with the third interval.
+            values.values[soundlevel::TimelineCurveValues::ClockStartSeconds] = second < 2 ? 0 : 2;
+            source->curves.push_back(values);
+        }
+        emit source->readyRead();
+        QCOMPARE(plot->curveEntries().size(), 4);
+        QCOMPARE(plot->provisionRule().value("label").toString(), "LAeq,30min");
+        const auto entries = plot->curveEntries();
+        QVERIFY(std::none_of(entries.cbegin(), entries.cend(), [](const auto &entry) {
+            return entry.curve == Chart::PeakC;
+        }));
+        const auto clockEntry = std::find_if(entries.cbegin(), entries.cend(), [](const auto &entry) {
+            return entry.curve == Chart::ClockA;
+        });
+        QVERIFY(clockEntry != entries.cend());
+        QVERIFY(clockEntry->running);
+        QVERIFY(clockEntry->limitText.contains("99.0"));
+        const auto traces = plot->timelineTraces(source.get());
+        const auto clock = std::find_if(traces.cbegin(), traces.cend(), [](const auto &trace) {
+            return trace.curve == Chart::ClockA;
+        });
+        QVERIFY(clock != traces.cend());
+        QCOMPARE(clock->runs.size(), 2);
+        QCOMPARE(clock->runs.front().size(), 2);
+        // Running values sit at the end of the data they include.
+        QCOMPARE(clock->runs.front().front(), QPointF(1, 90));
+        QCOMPARE(clock->runs.back().back(), QPointF(4, 93));
+        QCOMPARE(traces.back().curve, int(Chart::LeqA));
+
+        // A user selection is kept per profile and survives a new plot.
+        plot->setCurveShown(Chart::LeqC, true);
+        QVERIFY(!plot->defaultCurves());
+        plot->storeSettings();
+        plot = std::make_unique<Chart::TimelinePlot>(nullptr, &parent);
+        plot->setSettings(&settings);
+        plot->setRules(clockProfile);
+        QVERIFY(plot->curveShown(Chart::LeqC));
+        QVERIFY(!plot->defaultCurves());
+        plot->setRules({QVariantMap{{"metric", "leqADb"}, {"limitDb", 100.0}}});
+        QVERIFY(plot->defaultCurves());
+        QVERIFY(!plot->curveShown(Chart::LeqC));
+        QVERIFY(!plot->curveShown(Chart::ClockA));
+        plot->setRules(clockProfile);
+        QVERIFY(plot->curveShown(Chart::LeqC));
+        plot->resetCurves();
+        QVERIFY(plot->defaultCurves());
+        QVERIFY(!plot->curveShown(Chart::LeqC));
     }
 
     void spectrogramHistoryCoversSelectedDuration_data()
@@ -3555,7 +3770,8 @@ private slots:
             {"initialTypes", QStringList{"Numeric"}},
             {"rangeStart", 120.0}, {"rangeEnd", 180.0},
             {"correctionADb", 4.5}, {"correctionCDb", -2.0},
-            {"limitDb", 99.0}, {"unavailableReason", "No recorded input"}
+            {"rules", QVariantList{QVariantMap{{"metric", "leqADb"}, {"limitDb", 99.0}}}},
+            {"unavailableReason", "No recorded input"}
         }));
         QVERIFY2(layout, qPrintable(layoutComponent.errorString()));
         Chart::VariableChart *chart = nullptr;
@@ -3567,7 +3783,8 @@ private slots:
         QVERIFY(plot);
         QTRY_COMPARE(plot->correctionADb(), 4.5);
         QCOMPARE(plot->correctionCDb(), -2.0);
-        QCOMPARE(plot->limitDb(), 99.0);
+        QCOMPARE(plot->limits().size(), 1);
+        QCOMPARE(plot->limits().front().limitDb, 99.0);
         QCOMPARE(plot->property("xmin").toFloat(), 120.0f);
         QCOMPARE(plot->property("xmax").toFloat(), 180.0f);
         QCOMPARE(plot->unavailableReason(), QString("No recorded input"));

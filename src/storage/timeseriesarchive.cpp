@@ -721,6 +721,8 @@ struct TimelineBucket
     quint32 quality = 0;
     quint64 invalid = 0, clipped = 0;
     qint64 utc = 0;
+    //! Running values at the end of the last whole interval ending in this bucket.
+    std::optional<TimelineCurveValues> curves;
 
     void consume(const EnergyInterval &interval, const TimeSeriesFormat &format,
                  long double start, long double finish, bool gap = false)
@@ -803,46 +805,13 @@ struct TimelineBucket
                 QJsonValue(QJsonValue::Null)}};
         for (auto it = details.begin(); it != details.end(); ++it)
             result.insert(it.key(), it.value());
+        if (curves)
+            result.insert("curves", timelineCurvesToJson(*curves));
         return result;
     }
 };
 
 } // namespace
-
-struct TimeSeriesArchive::TimelineState
-{
-    struct Entry {
-        quint64 index;
-        TimelineBucket bucket;
-    };
-    std::deque<Entry> buckets;
-    quint64 previousEnd = 0;
-
-    void consume(const QVector<EnergyInterval> &intervals, const TimeSeriesFormat &format)
-    {
-        const quint64 width = quint64(format.sampleRate) * 5;
-        for (const auto &interval : intervals) {
-            const auto end = interval.firstSample + interval.sampleCount;
-            const auto lastIndex = (end - 1) / width;
-            const auto oldestIndex = lastIndex > 359 ? lastIndex - 359 : 0;
-            while (!buckets.empty() && buckets.front().index < oldestIndex)
-                buckets.pop_front();
-            quint64 start = std::max(interval.firstSample, oldestIndex * width);
-            bool gap = interval.firstSample != previousEnd;
-            while (start < end) {
-                const auto index = start / width;
-                // Subtraction avoids overflow at the uint64 sample frontier.
-                const auto finish = start + std::min(end - start, width - start % width);
-                if (buckets.empty() || buckets.back().index != index)
-                    buckets.push_back({index, {}});
-                buckets.back().bucket.consume(interval, format, start, finish, gap);
-                gap = false;
-                start = finish;
-            }
-            previousEnd = end;
-        }
-    }
-};
 
 struct TimeSeriesArchive::ProfileState
 {
@@ -946,6 +915,16 @@ struct TimeSeriesArchive::ProfileState
         return clock.complete(format.sampleRate);
     }
 
+    // The current clock block for the timeline curves.
+    void readClockCurves(const TimeSeriesFormat &format, TimelineCurveValues &result) const
+    {
+        using Value = TimelineCurveValues;
+        result.values[Value::ClockA] = clockDb(clocks[0], format);
+        result.values[Value::ClockC] = clockDb(clocks[1], format);
+        if (clocks[0].samples() && !std::isnan(result.values[Value::ClockA]))
+            result.values[Value::ClockStartSeconds] = double(clocks[0].firstFrame()) / format.sampleRate;
+    }
+
     void consume(const QVector<EnergyInterval> &intervals, const TimeSeriesFormat &format,
                  const QTimeZone &timeZone,
                  const std::function<void(const Clock &)> &closedClockA = {},
@@ -1037,6 +1016,98 @@ struct TimeSeriesArchive::ProfileState
     }
 };
 
+namespace {
+
+// Running values of the recording after the last consumed interval, read from
+// the archive's own recovery state with the validity and formulas of
+// levelMetrics() and the occupational assessment.
+void readRecoveryCurves(const TimeSeriesRecovery &recovery, const TimeSeriesFormat &format,
+                        TimelineCurveValues &result)
+{
+    using Value = TimelineCurveValues;
+    auto &values = result.values;
+    result.seconds = double(recovery.nextSample) / format.sampleRate;
+    const auto count = recovery.nextSample - recovery.missingSamples;
+    const auto &a = recovery.a;
+    if (!count || recovery.missingSamples || recovery.invalidSamples || !a.complete || a.sampleCount != count)
+        return;
+    const auto level = [&](double squared) {
+        return EnergyAccumulator::levelFromMeanSquare(squared, format.pascalsPerFullScale);
+    };
+    values[Value::SlowMaximumA] = level(a.slowMaximumSquaredFullScale);
+    values[Value::FastMaximumA] = level(a.fastMaximumSquaredFullScale);
+    const double leqA = level(a.sumSquaredFullScale / double(count));
+    const double seconds = double(count) / format.sampleRate;
+    values[Value::Lex8hA] = math::Leq::normalizedExposureLevel(leqA, seconds, 28800.0);
+    values[Value::LaeA] = math::Leq::exposureLevel(leqA, seconds);
+    if (!recovery.doseComplete)
+        return;
+    for (std::size_t i = 0; i < math::occupationalDosimeters.size(); ++i) {
+        const auto &settings = math::occupationalDosimeters[i];
+        const auto percent = recovery.dosePercent[i];
+        values[Value::DoseNiosh + i] = percent;
+        values[Value::TwaNiosh + i] = percent > 0 ? settings.criterionLevelDb +
+            settings.twaLog10FactorDb * std::log10(percent / 100.0) :
+            -std::numeric_limits<double>::infinity();
+    }
+}
+
+} // namespace
+
+// Archive state, dose and profile windows advance one interval at a time, which
+// gives the same state as whole chunks; the curves read the state after each.
+bool TimeSeriesArchive::consumeInterval(const EnergyInterval &interval, const TimeSeriesFormat &format,
+                                        const QTimeZone &timeZone, TimeSeriesRecovery &state,
+                                        ProfileState &profile, TimelineCurveValues &values, QString &error)
+{
+    const QVector<EnergyInterval> single{interval};
+    if (!advance(single, state, error))
+        return false;
+    accumulateDose(single, state);
+    profile.consume(single, format, timeZone);
+    values = {};
+    readRecoveryCurves(state, format, values);
+    profile.readClockCurves(format, values);
+    return true;
+}
+
+struct TimeSeriesArchive::TimelineState
+{
+    struct Entry {
+        quint64 index;
+        TimelineBucket bucket;
+    };
+    std::deque<Entry> buckets;
+    quint64 previousEnd = 0;
+
+    void consume(const EnergyInterval &interval, const TimelineCurveValues &curves,
+                 const TimeSeriesFormat &format)
+    {
+        const quint64 width = quint64(format.sampleRate) * 5;
+        {
+            const auto end = interval.firstSample + interval.sampleCount;
+            const auto lastIndex = (end - 1) / width;
+            const auto oldestIndex = lastIndex > 359 ? lastIndex - 359 : 0;
+            while (!buckets.empty() && buckets.front().index < oldestIndex)
+                buckets.pop_front();
+            quint64 start = std::max(interval.firstSample, oldestIndex * width);
+            bool gap = interval.firstSample != previousEnd;
+            while (start < end) {
+                const auto index = start / width;
+                // Subtraction avoids overflow at the uint64 sample frontier.
+                const auto finish = start + std::min(end - start, width - start % width);
+                if (buckets.empty() || buckets.back().index != index)
+                    buckets.push_back({index, {}});
+                buckets.back().bucket.consume(interval, format, start, finish, gap);
+                gap = false;
+                start = finish;
+            }
+            buckets.back().bucket.curves = curves;
+            previousEnd = end;
+        }
+    }
+};
+
 TimeSeriesArchive::TimeSeriesArchive(const QString &directory, const TimeSeriesFormat &format)
     : m_directory(directory), m_format(format)
 {
@@ -1119,11 +1190,12 @@ bool TimeSeriesArchive::recover()
         if (chunk.sequence != state.chunkCount || chunk.previousDigest != previous ||
             !sameFormat(chunk.format, m_format))
             return fail(QStringLiteral("Time-series chain, sequence or measurement configuration does not match."));
-        if (!advance(chunk.intervals, state, error))
-            return fail(error);
-        accumulateDose(chunk.intervals, state);
-        m_profile->consume(chunk.intervals, m_format, QTimeZone());
-        m_timeline->consume(chunk.intervals, m_format);
+        for (const auto &interval : chunk.intervals) {
+            TimelineCurveValues curves;
+            if (!consumeInterval(interval, m_format, QTimeZone(), state, *m_profile, curves, error))
+                return fail(error);
+            m_timeline->consume(interval, curves, m_format);
+        }
         state.lastDigest = chunk.digest;
         ++state.chunkCount;
     }
@@ -1202,9 +1274,15 @@ bool TimeSeriesArchive::append(const QVector<EnergyInterval> &intervals,
         return fail(QStringLiteral("A chunk must contain 1-65536 intervals and its sequence must not overflow."));
     auto next = m_recovery;
     QString error;
-    if (!advance(intervals, next, error))
-        return fail(error);
-    accumulateDose(intervals, next);
+    // Validated per interval so the timeline keeps each interval's running values.
+    QVector<TimelineCurveValues> curves(intervals.size());
+    for (qsizetype i = 0; i < intervals.size(); ++i) {
+        const QVector<EnergyInterval> single{intervals[i]};
+        if (!advance(single, next, error))
+            return fail(error);
+        accumulateDose(single, next);
+        readRecoveryCurves(next, m_format, curves[i]);
+    }
     const auto path = QDir(m_directory).filePath(chunkName(m_recovery.chunkCount));
     if (QFileInfo::exists(path))
         return fail(QStringLiteral("Refusing to overwrite an existing time-series chunk."));
@@ -1222,8 +1300,12 @@ bool TimeSeriesArchive::append(const QVector<EnergyInterval> &intervals,
     next.lastDigest = digest;
     ++next.chunkCount;
     m_recovery = next;
-    m_profile->consume(intervals, m_format, QTimeZone(m_profile->zone), {}, completedClockWindows);
-    m_timeline->consume(intervals, m_format);
+    const QTimeZone timeZone(m_profile->zone);
+    for (qsizetype i = 0; i < intervals.size(); ++i) {
+        m_profile->consume({intervals[i]}, m_format, timeZone, {}, completedClockWindows);
+        m_profile->readClockCurves(m_format, curves[i]);
+        m_timeline->consume(intervals[i], curves[i], m_format);
+    }
     return true;
 }
 
@@ -1356,9 +1438,39 @@ bool TimeSeriesArchive::reportTimeline(QJsonObject &result, QString &error) cons
     return true;
 }
 
-QJsonArray TimeSeriesArchive::liveTimeline() const
+// Replays the committed chunks for another time zone; profile windows and
+// timeline curves are rebuilt together from the same archive state.
+bool TimeSeriesArchive::rebuildProfile(const QByteArray &zone, bool captured, QString &error) const
+{
+    auto profile = std::make_unique<ProfileState>();
+    profile->zone = zone;
+    profile->captured = captured;
+    auto timeline = std::make_unique<TimelineState>();
+    const auto timeZone = zone.isEmpty() ? QTimeZone() : QTimeZone(zone);
+    TimeSeriesRecovery state;
+    for (quint64 sequence = 0; sequence < m_recovery.chunkCount; ++sequence) {
+        TimeSeriesChunk chunk;
+        if (!readChunk(QDir(m_directory).filePath(chunkName(sequence)), chunk, error))
+            return false;
+        for (const auto &interval : chunk.intervals) {
+            TimelineCurveValues curves;
+            if (!consumeInterval(interval, m_format, timeZone, state, *profile, curves, error))
+                return false;
+            timeline->consume(interval, curves, m_format);
+        }
+    }
+    m_profile = std::move(profile);
+    m_timeline = std::move(timeline);
+    return true;
+}
+
+QJsonArray TimeSeriesArchive::liveTimeline(const QTimeZone &timeZone, bool timeZoneCaptured) const
 {
     QJsonArray rows;
+    const auto zone = timeZone.isValid() ? timeZone.id() : QByteArray();
+    QString error;
+    if (m_open && m_profile && (m_profile->zone != zone || m_profile->captured != timeZoneCaptured))
+        rebuildProfile(zone, timeZoneCaptured, error);
     if (m_timeline)
         for (const auto &entry : m_timeline->buckets)
             rows.append(entry.bucket.row(m_format));
@@ -1367,7 +1479,8 @@ QJsonArray TimeSeriesArchive::liveTimeline() const
 
 bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, double toSeconds,
                                 int maxBuckets, QJsonArray &rows, QString &error,
-                                const QByteArray &expectedDigest)
+                                const QByteArray &expectedDigest, const QTimeZone &timeZone,
+                                bool timeZoneCaptured)
 {
     rows = {};
     error.clear();
@@ -1390,6 +1503,9 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
         return false;
     TimeSeriesArchive archive(directory, initial.format);
     TimeSeriesRecovery state;
+    ProfileState profile(false);
+    profile.zone = timeZone.isValid() ? timeZone.id() : QByteArray();
+    profile.captured = timeZoneCaptured;
     QVector<TimelineBucket> buckets(maxBuckets);
     const auto frontier = static_cast<long double>(std::numeric_limits<quint64>::max());
     const long double from = std::floor(std::min(frontier,
@@ -1415,14 +1531,16 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
             return false;
         }
         auto previousEnd = state.nextSample;
-        if (!advance(chunk.intervals, state, error))
-            return false;
         for (const auto &interval : chunk.intervals) {
+            TimelineCurveValues curves;
+            if (!consumeInterval(interval, initial.format, timeZone, state, profile, curves, error))
+                return false;
             const long double end = static_cast<long double>(interval.firstSample) + interval.sampleCount;
             const auto start = std::max(from, static_cast<long double>(interval.firstSample));
             const auto finish = std::min(to, end);
             if (start < finish) {
                 const auto firstBucket = std::clamp(int(std::floor((start - from) / width)), 0, maxBuckets - 1);
+                int lastBucket = firstBucket;
                 for (int index = firstBucket; index < maxBuckets; ++index) {
                     const auto left = std::max(start, from + width * index);
                     const auto right = std::min(finish, index == maxBuckets - 1 ? to : from + width * (index + 1));
@@ -1430,7 +1548,10 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
                         break;
                     buckets[index].consume(interval, initial.format, left, right,
                         index == firstBucket && interval.firstSample != previousEnd);
+                    lastBucket = index;
                 }
+                if (end <= to)
+                    buckets[lastBucket].curves = curves;
             }
             previousEnd = interval.firstSample + interval.sampleCount;
         }
@@ -1680,18 +1801,9 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
     }
     // An unknown zone invalidates clock metrics, not sample-based rolling metrics.
     const auto zone = timeZone.isValid() ? timeZone.id() : QByteArray();
-    if (!m_profile || m_profile->zone != zone || m_profile->captured != timeZoneCaptured) {
-        auto rebuilt = std::make_unique<ProfileState>();
-        rebuilt->zone = zone;
-        rebuilt->captured = timeZoneCaptured;
-        for (quint64 sequence = 0; sequence < m_recovery.chunkCount; ++sequence) {
-            TimeSeriesChunk chunk;
-            if (!readChunk(QDir(m_directory).filePath(chunkName(sequence)), chunk, error))
-                return false;
-            rebuilt->consume(chunk.intervals, m_format, timeZone);
-        }
-        m_profile = std::move(rebuilt);
-    }
+    if ((!m_profile || m_profile->zone != zone || m_profile->captured != timeZoneCaptured) &&
+        !rebuildProfile(zone, timeZoneCaptured, error))
+        return false;
     auto &profile = *m_profile;
     const bool terminalValid = !m_closure || inputComplete();
     const auto utc = [](qint64 ms) -> QJsonValue {
