@@ -57,7 +57,6 @@ void TimelineSeriesRenderer::synchronize(QQuickFramebufferObject *item)
     if (auto *plot = dynamic_cast<TimelinePlot *>(m_item ? m_item->parent() : nullptr)) {
         m_correctionADb = plot->correctionADb();
         m_correctionCDb = plot->correctionCDb();
-        m_limitDb = plot->limitDb();
         m_points = plot->timelinePoints(m_source.get());
     }
 }
@@ -73,7 +72,7 @@ void TimelineSeriesRenderer::renderSeries()
     if (m_points.isEmpty())
         return;
 
-    // Two traces plus the limit line, each segment needs six vertices.
+    // Two traces; a strip vertex is two floats, an OpenGL 2 segment twelve.
     const auto maxSegments = static_cast<unsigned int>(m_points.size()) * 2 + 1;
     unsigned int maxBufferSize =
         maxSegments * (m_openGL33CoreFunctions ? 4 : VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE);
@@ -94,6 +93,7 @@ void TimelineSeriesRenderer::renderSeries()
         }
     };
     const auto drawTrace = [&](bool useA) {
+        const float alpha = useA ? 1.f : TimelinePlot::cTraceOpacity;
         bool havePrevious = false;
         float previousX = 0;
         float previousY = 0;
@@ -123,7 +123,7 @@ void TimelineSeriesRenderer::renderSeries()
                 j += 2;
             } else {
                 if (havePrevious)
-                    addLineSegment(j, verticiesCount, previousX, previousY, x, y, 1, 1);
+                    addLineSegment(j, verticiesCount, previousX, previousY, x, y, alpha, alpha);
             }
             previousX = x;
             previousY = y;
@@ -132,25 +132,8 @@ void TimelineSeriesRenderer::renderSeries()
     };
     drawTrace(true);
     appendBreak();
+    const unsigned int cStart = verticiesCount;
     drawTrace(false);
-
-    if (std::isfinite(m_limitDb)) {
-        const auto from = static_cast<float>(m_points.front().startSeconds);
-        const auto to = static_cast<float>(m_points.back().endSeconds);
-        const auto limit = static_cast<float>(m_limitDb);
-        if (m_openGL33CoreFunctions) {
-            if (j + 4 <= m_vertices.size()) {
-                m_vertices[j] = from;
-                m_vertices[j + 1] = limit;
-                m_vertices[j + 2] = to;
-                m_vertices[j + 3] = limit;
-                verticiesCount += 2;
-                j += 4;
-            }
-        } else {
-            addLineSegment(j, verticiesCount, from, limit, to, limit, 1, 1);
-        }
-    }
 
     m_program.setUniformValue(m_matrixUniform, m_matrix);
     if (m_openGL33CoreFunctions) {
@@ -172,9 +155,22 @@ void TimelineSeriesRenderer::renderSeries()
         m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 2 * sizeof(GLfloat) * verticiesCount,
                                                  m_vertices.data());
         m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
+        const auto color = m_source->color();
+        const auto setAlpha = [&](float alpha) {
+            m_program.setUniformValue(m_colorUniform, static_cast<GLfloat>(color.redF()),
+                                      static_cast<GLfloat>(color.greenF()),
+                                      static_cast<GLfloat>(color.blueF()),
+                                      static_cast<GLfloat>(color.alphaF()) * alpha);
+        };
+        setAlpha(1.f);
+        bool cTrace = false;
         unsigned int start = 0;
         for (unsigned int i = 0; i <= verticiesCount; ++i) {
             if (i == verticiesCount || !std::isfinite(m_vertices[2 * i + 1])) {
+                if (!cTrace && start >= cStart) {
+                    setAlpha(TimelinePlot::cTraceOpacity);
+                    cTrace = true;
+                }
                 if (i > start + 1)
                     m_openGL33CoreFunctions->glDrawArrays(GL_LINE_STRIP, start, i - start);
                 start = i + 1;

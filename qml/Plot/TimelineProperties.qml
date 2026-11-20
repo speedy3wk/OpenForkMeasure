@@ -46,6 +46,35 @@ Item {
                     checked: properties.dataObject.showC
                     onToggled: properties.dataObject.showC = checked
                 }
+                Design.CheckBox {
+                    objectName: "timelineShowExceedance"
+                    text: qsTr("Highlight exceedance")
+                    checked: properties.dataObject.showExceedance
+                    onToggled: properties.dataObject.showExceedance = checked
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Fill the A-weighted trace above the limit")
+                }
+                ColorPicker {
+                    objectName: "timelineExceedanceColor"
+                    height: 32
+                    enabled: properties.dataObject.showExceedance
+                    color: properties.dataObject.effectiveExceedanceColor
+                    onColorEdited: function(selectedColor: color): void {
+                        properties.dataObject.exceedanceColor = selectedColor;
+                    }
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Exceedance color")
+                }
+                Design.Button {
+                    objectName: "timelineReset"
+                    text: qsTr("reset")
+                    height: 32
+                    onClicked: properties.dataObject.resetAxis()
+                    ToolTip.visible: hovered
+                    ToolTip.text: properties.fixedSource
+                        ? qsTr("Show the whole measurement range again with the automatic level range.")
+                        : qsTr("Follow the full timeline again with the automatic level range.")
+                }
             }
             Flow {
                 Layout.fillWidth: true

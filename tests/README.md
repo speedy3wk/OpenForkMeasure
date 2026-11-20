@@ -90,6 +90,9 @@ positions above JavaScript's exact integer range, bit-identical linear energy,
 silent C energy, exact invalid counts, gaps, unavailable weightings,
 malformed-input rejection and retained immutable snapshots. A gap before a
 valid interval remains drawable, while an interrupted bucket does not.
+The timeline readout reports corrected interval levels and no values in gaps;
+its legend data, reset to the home range or automatic range, and persisted
+exceedance highlighting are covered in the meter plot tests.
 Native snapshots also cover a reset followed by different energy at identical
 sample positions and clearing the timeline when switching to rolling meters.
 Deactivation and input-error notifications expose an already-cleared timeline,

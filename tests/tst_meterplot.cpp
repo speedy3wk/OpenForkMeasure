@@ -793,6 +793,82 @@ private slots:
         QVERIFY(!plot.timelinePoints(source.get()).front().cAvailable);
     }
 
+    void timelinePlotReadoutLegendAndReset()
+    {
+        QQuickItem parent;
+        Chart::TimelinePlot plot(nullptr, &parent);
+        auto source = std::make_shared<MeterSource>();
+        source->setSampleRate(48000);
+        soundlevel::EnergyInterval first;
+        first.firstSample = 0;
+        first.sampleCount = 48000;
+        first.a.available = true;
+        first.a.sumSquaredFullScale = 0.048;
+        first.c.available = true;
+        first.c.sumSquaredFullScale = 0.048;
+        auto afterGap = first;
+        afterGap.firstSample = 3 * 48000;
+        afterGap.quality = soundlevel::EnergyInterval::GapBefore;
+        source->timeline = {first, afterGap};
+        plot.appendDataSource(Shared::Source(source));
+        plot.setSelected({source->uuid()});
+        plot.setCorrectionADb(1.5);
+
+        QCOMPARE(plot.legendSources().size(), 1);
+        QCOMPARE(plot.legendSources().front().color, source->color());
+        QCOMPARE(plot.intervalSeconds(), 1.0);
+
+        const auto inside = plot.readoutAt(0.5);
+        QCOMPARE(inside.size(), 1);
+        QVERIFY(!inside.front().gap);
+        QVERIFY(std::abs(inside.front().a - 81.5) < 1e-10);
+        QVERIFY(std::abs(inside.front().c - 80.0) < 1e-10);
+        const auto gap = plot.readoutAt(2.0);
+        QCOMPARE(gap.size(), 1);
+        QVERIFY(gap.front().gap);
+        QVERIFY(std::isnan(gap.front().a));
+        plot.setShowC(false);
+        QVERIFY(std::isnan(plot.readoutAt(3.5).front().c));
+
+        // Reset (and double-click) returns to the home range with automatic scaling.
+        plot.setHomeViewport(0, 4);
+        plot.setViewport(1, 2);
+        plot.setAutoScale(false);
+        plot.resetAxis();
+        QCOMPARE(plot.property("xmin").toFloat(), 0.f);
+        QCOMPARE(plot.property("xmax").toFloat(), 4.f);
+        QVERIFY(plot.autoScale());
+
+        QQuickItem other;
+        Chart::TimelinePlot unanchored(nullptr, &other);
+        unanchored.setAutoRange(false);
+        unanchored.resetAxis();
+        QVERIFY(unanchored.autoRange());
+    }
+
+    void timelinePlotPersistsExceedanceSettings()
+    {
+        const auto group = QStringLiteral("qmlTest/timelineExceedance/%1")
+                               .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QQuickItem parent;
+        {
+            Settings settings(group);
+            Chart::TimelinePlot plot(nullptr, &parent);
+            plot.setSettings(&settings);
+            QVERIFY(plot.showExceedance());
+            QCOMPARE(plot.effectiveExceedanceColor(), plot.limitColor());
+            plot.setShowExceedance(false);
+            plot.setExceedanceColor(QColor(10, 20, 30, 40));
+            plot.storeSettings();
+        }
+        Settings settings(group);
+        Chart::TimelinePlot plot(nullptr, &parent);
+        plot.setSettings(&settings);
+        QVERIFY(!plot.showExceedance());
+        QCOMPARE(plot.exceedanceColor(), QColor(10, 20, 30, 40));
+        QCOMPARE(plot.effectiveExceedanceColor(), QColor(10, 20, 30, 40));
+    }
+
     void spectrogramHistoryCoversSelectedDuration_data()
     {
         QTest::addColumn<int>("seconds");

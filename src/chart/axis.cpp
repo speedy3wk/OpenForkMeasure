@@ -65,6 +65,16 @@ Axis::Axis(AxisDirection d, const Palette &palette, QQuickItem *parent)
     connect(this, &QQuickItem::widthChanged, m_gridItem, [this]() { m_gridItem->setWidth(width()); });
     connect(this, &QQuickItem::heightChanged, m_gridItem, [this]() { m_gridItem->setHeight(height()); });
 }
+QString Axis::clockText(qint64 seconds)
+{
+    return seconds >= 3600
+        ? QStringLiteral("%1:%2:%3").arg(seconds / 3600)
+            .arg(seconds / 60 % 60, 2, 10, QLatin1Char('0'))
+            .arg(seconds % 60, 2, 10, QLatin1Char('0'))
+        : QStringLiteral("%1:%2").arg(seconds / 60)
+            .arg(seconds % 60, 2, 10, QLatin1Char('0'));
+}
+
 void Axis::parentWidthChanged()
 {
     setWidth(parentItem()->width());
@@ -285,13 +295,7 @@ void Axis::paintLayer(QPainter *painter, bool grid) noexcept
         if (lastTextRect.isEmpty() || !lastTextRect.intersects(textRect)) {
             QString label;
             if (m_timeLabels) {
-                const auto seconds = static_cast<qint64>(std::llround(l * scale()));
-                label = seconds >= 3600
-                    ? QStringLiteral("%1:%2:%3").arg(seconds / 3600)
-                        .arg(seconds / 60 % 60, 2, 10, QLatin1Char('0'))
-                        .arg(seconds % 60, 2, 10, QLatin1Char('0'))
-                    : QStringLiteral("%1:%2").arg(seconds / 60)
-                        .arg(seconds % 60, 2, 10, QLatin1Char('0'));
+                label = clockText(static_cast<qint64>(std::llround(l * scale())));
             } else {
                 label = format(l * scale());
             }

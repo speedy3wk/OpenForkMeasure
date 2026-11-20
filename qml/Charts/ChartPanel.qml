@@ -102,7 +102,7 @@ Item {
         const plot = panel.variableChart.plot as TimelinePlot;
         panel.variableChart.setSelectedSourceIds([panel.workspace.fixedSourceId]);
         if (plot) {
-            plot.setViewport(panel.workspace.rangeStart, panel.workspace.rangeEnd);
+            plot.setHomeViewport(panel.workspace.rangeStart, panel.workspace.rangeEnd);
             plot.correctionADb = panel.workspace.correctionADb;
             plot.correctionCDb = panel.workspace.correctionCDb;
             plot.limitDb = panel.workspace.limitDb;
@@ -310,17 +310,33 @@ Item {
                         return -1;
                     return plot.v2x(seconds);
                 }
+                readonly property string kindText: {
+                    switch (String(modelData.kind)) {
+                    case "clip": return qsTr("Event clip");
+                    case "clipping": return qsTr("Clipping");
+                    case "annotation": return qsTr("Note");
+                    default: return qsTr("Event");
+                    }
+                }
                 x: position - width / 2
                 y: 40
-                width: 3
+                width: markerArea.containsMouse ? 5 : 3
                 height: parent.height - 60
                 visible: position >= 0
                 color: Design.Theme.warning
-                opacity: 0.7
+                opacity: markerArea.containsMouse ? 1 : 0.7
                 MouseArea {
+                    id: markerArea
                     anchors.fill: parent
                     anchors.margins: -5
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: panel.workspace.eventRequested(markerLine.modelData)
+                    ToolTip.visible: containsMouse
+                    ToolTip.text: {
+                        const plot = panel.variableChart.plot as TimelinePlot;
+                        return markerLine.kindText + (plot ? " · " + plot.timeText(markerLine.seconds) : "");
+                    }
                 }
             }
         }

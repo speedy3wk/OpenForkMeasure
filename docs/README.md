@@ -716,6 +716,16 @@ and durations remain frozen and independent of the visible timeline range.
 Navigation moves the viewport over one verified archive overview without
 clearing/reloading it on every slider movement. Analysis Timeline properties
 control the visible A/C curves, automatic ranges and manual axes.
+The Timeline chart (Analysis and Measurements) has a legend naming the
+interval, LAeq (solid) and LCeq (lighter), the dashed limit and the applied
+correction; clicking LAeq/LCeq toggles the curve. With several sources the
+legend lists their colours. The crosshair readout adds the time and each
+source's corrected interval levels, or "gap". Gaps and interrupted intervals
+are hatched. Intervals whose LAeq exceeds the limit can be filled (on by
+default, colour selectable; it follows the theme's limit colour until changed).
+Event markers widen on hover and show their kind and time. Reset in the
+properties or a double-click returns to the measurement range (or follows the
+timeline in Analysis) with automatic level scaling.
 In Measurements, the dashboard controls the time viewport, so chart properties
 hide the competing follow/start/end controls; weighting and level-range
 properties remain available. Switching a tile back from Numeric to Timeline

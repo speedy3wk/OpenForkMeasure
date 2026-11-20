@@ -20,6 +20,8 @@
 #include "common/settings.h"
 #include "math/calibration.h"
 
+#include <QPainter>
+#include <QPainterPath>
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
@@ -67,7 +69,109 @@ void updateLevelLabels(Axis &axis)
 
 } // namespace
 
-TimelinePlot::TimelinePlot(Settings *settings, QQuickItem *parent) : XYPlot(settings, parent)
+TimelineDecorations::TimelineDecorations(TimelinePlot *plot) : PaintedItem(plot), m_plot(plot)
+{
+    // Above the grid, below the series.
+    setZ(0.5);
+    setWidth(plot->width());
+    setHeight(plot->height());
+    connect(plot, &QQuickItem::widthChanged, this, [this] { setWidth(m_plot->width()); });
+    connect(plot, &QQuickItem::heightChanged, this, [this] { setHeight(m_plot->height()); });
+    connect(plot, &Plot::updated, this, [this] { update(); });
+}
+
+void TimelineDecorations::paint(QPainter *painter)
+{
+    const QRectF area(padding.left, padding.top, pwidth(), pheight());
+    if (area.width() <= 0 || area.height() <= 0)
+        return;
+    const double xMin = m_plot->xAxis()->min();
+    const double xMax = m_plot->xAxis()->max();
+    const double limit = m_plot->limitDb();
+    const bool haveLimit = std::isfinite(limit);
+    const qreal limitY = haveLimit ? m_plot->v2y(limit) : 0;
+
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setClipRect(area);
+
+    QColor hatchColor = m_plot->palette().textColor();
+    hatchColor.setAlphaF(0.22f);
+    QColor gapFill = hatchColor;
+    gapFill.setAlphaF(0.06f);
+    QColor fill = m_plot->effectiveExceedanceColor();
+    fill.setAlphaF(fill.alphaF() * 0.35f);
+    const bool drawExceedance = haveLimit && m_plot->showExceedance() && m_plot->showA();
+
+    const auto bandAt = [&](double from, double to) {
+        if (to <= xMin || from >= xMax)
+            return;
+        const QRectF band(QPointF(m_plot->v2x(std::max(from, xMin)), area.top()),
+                          QPointF(m_plot->v2x(std::min(to, xMax)), area.bottom()));
+        painter->fillRect(band, gapFill);
+        painter->fillRect(band, QBrush(hatchColor, Qt::BDiagPattern));
+    };
+
+    for (const auto &source : m_plot->visibleSources()) {
+        const auto points = m_plot->timelinePoints(source.get());
+        if (points.isEmpty())
+            continue;
+        double previousEnd = points.front().startSeconds;
+        QPainterPath exceedance;
+        QPolygonF run;
+        const auto closeRun = [&]() {
+            if (run.size() > 1) {
+                QPainterPath path;
+                path.moveTo(run.front().x(), limitY);
+                for (const auto &point : std::as_const(run))
+                    path.lineTo(point);
+                path.lineTo(run.back().x(), limitY);
+                path.closeSubpath();
+                exceedance.addPath(path);
+            }
+            run.clear();
+        };
+        for (const auto &point : points) {
+            if (point.gapBefore && point.startSeconds > previousEnd)
+                bandAt(previousEnd, point.startSeconds);
+            if (point.invalid)
+                bandAt(point.startSeconds, point.endSeconds);
+            previousEnd = point.endSeconds;
+            if (!drawExceedance)
+                continue;
+            const double value = point.aDb + m_plot->correctionADb();
+            if (point.gapBefore || !point.aAvailable || !std::isfinite(value))
+                closeRun();
+            if (!point.aAvailable || !std::isfinite(value))
+                continue;
+            const double x = (point.startSeconds + point.endSeconds) / 2;
+            // Keep the runs bounded to the view so long timelines stay cheap.
+            if (x < xMin && !run.isEmpty())
+                run.clear();
+            run.append(QPointF(m_plot->v2x(x), m_plot->v2y(value)));
+            if (x > xMax)
+                closeRun();
+        }
+        closeRun();
+        if (!exceedance.isEmpty()) {
+            painter->save();
+            painter->setClipRect(QRectF(area.left(), area.top(), area.width(),
+                                        std::clamp(limitY - area.top(), 0.0, area.height())),
+                                 Qt::IntersectClip);
+            painter->fillPath(exceedance, fill);
+            painter->restore();
+        }
+    }
+
+    if (haveLimit) {
+        QPen pen(m_plot->limitColor(), 1.5);
+        pen.setStyle(Qt::DashLine);
+        painter->setPen(pen);
+        painter->drawLine(QPointF(area.left(), limitY), QPointF(area.right(), limitY));
+    }
+}
+
+TimelinePlot::TimelinePlot(Settings *settings, QQuickItem *parent) : XYPlot(settings, parent),
+    m_decorations(this)
 {
     m_x.configure(AxisType::Linear, 0.f, 1.e9f, 6);
     m_x.setMax(1.f);
@@ -86,6 +190,163 @@ TimelinePlot::TimelinePlot(Settings *settings, QQuickItem *parent) : XYPlot(sett
     updateTimeLabels(m_x);
     updateLevelLabels(m_y);
     connect(this, &Plot::selectedChanged, this, &TimelinePlot::updateAxes);
+}
+
+void TimelinePlot::setLimitColor(const QColor &color)
+{
+    if (m_limitColor == color)
+        return;
+    m_limitColor = color;
+    emit limitColorChanged();
+    if (!m_exceedanceColor.isValid())
+        emit exceedanceColorChanged();
+    m_decorations.update();
+}
+
+void TimelinePlot::setShowExceedance(bool enabled)
+{
+    if (m_showExceedance == enabled)
+        return;
+    m_showExceedance = enabled;
+    emit showExceedanceChanged(enabled);
+    m_decorations.update();
+}
+
+void TimelinePlot::setExceedanceColor(const QColor &color)
+{
+    if (m_exceedanceColor == color)
+        return;
+    m_exceedanceColor = color;
+    emit exceedanceColorChanged();
+    m_decorations.update();
+}
+
+QColor TimelinePlot::effectiveExceedanceColor() const
+{
+    return m_exceedanceColor.isValid() ? m_exceedanceColor : m_limitColor;
+}
+
+void TimelinePlot::setHomeViewport(double fromSeconds, double toSeconds)
+{
+    m_homeFrom = fromSeconds;
+    m_homeTo = toSeconds;
+    setViewport(fromSeconds, toSeconds);
+}
+
+void TimelinePlot::resetAxis()
+{
+    if (std::isfinite(m_homeFrom) && std::isfinite(m_homeTo))
+        setViewport(m_homeFrom, m_homeTo);
+    else
+        setAutoRange(true);
+    setAutoScale(true);
+    updateAxes();
+    update();
+}
+
+QList<Shared::Source> TimelinePlot::visibleSources() const
+{
+    QList<Shared::Source> result;
+    for (const auto &source : m_seriesesItem.sources())
+        if (source && source->active() && isSelected(source->uuid()))
+            result.append(source);
+    return result;
+}
+
+QString TimelinePlot::timeText(double seconds) const
+{
+    if (!std::isfinite(seconds))
+        return {};
+    return Axis::clockText(static_cast<qint64>(std::llround(std::max(seconds, 0.0))));
+}
+
+QList<TimelineReading> TimelinePlot::readoutAt(double seconds) const
+{
+    QList<TimelineReading> result;
+    if (!std::isfinite(seconds))
+        return result;
+    for (const auto &source : visibleSources()) {
+        const auto snapshot = source->timelineSnapshot();
+        const auto sampleRate = snapshot->sampleRate;
+        const auto &intervals = snapshot->intervals;
+        if (sampleRate == 0 || intervals.empty())
+            continue;
+        const double sample = seconds * sampleRate;
+        if (sample < double(intervals.front().firstSample) ||
+            sample >= double(intervals.back().firstSample + intervals.back().sampleCount))
+            continue;
+        auto next = std::upper_bound(intervals.begin(), intervals.end(), sample,
+                                     [](double value, const soundlevel::EnergyInterval &interval) {
+                                         return value < double(interval.firstSample);
+                                     });
+        TimelineReading entry;
+        entry.name = source->name();
+        entry.color = source->color();
+        const auto &interval = *std::prev(next);
+        const bool inside = sample < double(interval.firstSample + interval.sampleCount);
+        const auto previousEnd = next - 1 == intervals.begin()
+            ? interval.firstSample
+            : std::prev(next, 2)->firstSample + std::prev(next, 2)->sampleCount;
+        const auto point = pointFromInterval(interval, sampleRate, previousEnd);
+        entry.gap = !inside || point.invalid;
+        if (!entry.gap && point.aAvailable)
+            entry.a = point.aDb + m_correctionADb;
+        if (!entry.gap && point.cAvailable)
+            entry.c = point.cDb + m_correctionCDb;
+        result.append(entry);
+    }
+    return result;
+}
+
+QString TimelinePlot::readoutText(qreal x, qreal y, const QColor &foreground) const
+{
+    const double seconds = x2v(x);
+    QStringList lines{QString::number(y2v(y), 'f', 2) + QLatin1Char(' ') + yLabel(), timeText(seconds)};
+    const auto entries = readoutAt(seconds);
+    for (const auto &entry : entries) {
+        QStringList values;
+        if (entry.gap) {
+            values << tr("gap");
+        } else {
+            if (m_showA && std::isfinite(entry.a))
+                values << tr("LAeq %1 dB").arg(entry.a, 0, 'f', 1);
+            if (m_showC && std::isfinite(entry.c))
+                values << tr("LCeq %1 dB").arg(entry.c, 0, 'f', 1);
+        }
+        if (values.isEmpty())
+            continue;
+        const bool several = entries.size() > 1;
+        const QString prefix = several ? entry.name.toHtmlEscaped() + QStringLiteral(": ") : QString();
+        lines << QStringLiteral("<font color=\"%1\">%2%3</font>")
+                     .arg((several ? entry.color : foreground).name(), prefix, values.join(QStringLiteral("  ")));
+    }
+    return lines.join(QStringLiteral("<br>"));
+}
+
+void TimelinePlot::updateLegend()
+{
+    QList<TimelineLegendEntry> sources;
+    double interval = 0;
+    for (const auto &source : visibleSources()) {
+        sources.append({source->name(), source->color()});
+        if (interval == 0) {
+            const auto snapshot = source->timelineSnapshot();
+            if (snapshot->sampleRate == 0)
+                continue;
+            // The last intervals may be partial; the longest recent one is the raster.
+            quint64 longest = 0;
+            const auto &intervals = snapshot->intervals;
+            const auto count = std::min<std::size_t>(intervals.size(), 16);
+            for (auto it = intervals.end() - qsizetype(count); it != intervals.end(); ++it)
+                longest = std::max(longest, it->sampleCount);
+            interval = double(longest) / snapshot->sampleRate;
+        }
+    }
+    if (sources == m_legendSources && interval == m_intervalSeconds)
+        return;
+    m_legendSources = sources;
+    m_intervalSeconds = interval;
+    emit legendChanged();
 }
 
 void TimelinePlot::setAutoRange(bool enabled)
@@ -207,28 +468,35 @@ QVector<TimelinePoint> TimelinePlot::timelinePoints(const Abstract::Source *sour
     points.reserve(qsizetype(intervals.size()));
     quint64 previousEnd = intervals.front().firstSample;
     for (const auto &interval : intervals) {
-        TimelinePoint point;
-        point.startSeconds = double(interval.firstSample) / sampleRate;
-        point.endSeconds =
-            double(interval.firstSample + interval.sampleCount) / sampleRate;
-        point.gapBefore = (interval.quality & soundlevel::EnergyInterval::GapBefore) != 0 ||
-                          interval.firstSample != previousEnd;
-        if (interval.sampleCount != 0) {
-            const auto level = [&](const soundlevel::WeightedInterval &weighted) {
-                if (!weighted.available)
-                    return std::numeric_limits<double>::quiet_NaN();
-                return 10.0 * std::log10(weighted.sumSquaredFullScale / interval.sampleCount) +
-                       math::Calibration::splOffsetDb;
-            };
-            point.aDb = level(interval.a);
-            point.cDb = level(interval.c);
-            point.aAvailable = interval.a.available && m_showA && interval.invalidSampleCount == 0;
-            point.cAvailable = interval.c.available && m_showC && interval.invalidSampleCount == 0;
-        }
-        points.append(point);
+        points.append(pointFromInterval(interval, sampleRate, previousEnd));
         previousEnd = interval.firstSample + interval.sampleCount;
     }
     return points;
+}
+
+TimelinePoint TimelinePlot::pointFromInterval(const soundlevel::EnergyInterval &interval,
+                                              unsigned int sampleRate, quint64 previousEnd) const
+{
+    TimelinePoint point;
+    point.startSeconds = double(interval.firstSample) / sampleRate;
+    point.endSeconds = double(interval.firstSample + interval.sampleCount) / sampleRate;
+    point.gapBefore = (interval.quality & soundlevel::EnergyInterval::GapBefore) != 0 ||
+                      interval.firstSample != previousEnd;
+    point.invalid = interval.sampleCount == 0 || interval.invalidSampleCount != 0 ||
+                    (!interval.a.available && !interval.c.available);
+    if (interval.sampleCount != 0) {
+        const auto level = [&](const soundlevel::WeightedInterval &weighted) {
+            if (!weighted.available)
+                return std::numeric_limits<double>::quiet_NaN();
+            return 10.0 * std::log10(weighted.sumSquaredFullScale / interval.sampleCount) +
+                   math::Calibration::splOffsetDb;
+        };
+        point.aDb = level(interval.a);
+        point.cDb = level(interval.c);
+        point.aAvailable = interval.a.available && m_showA && interval.invalidSampleCount == 0;
+        point.cAvailable = interval.c.available && m_showC && interval.invalidSampleCount == 0;
+    }
+    return point;
 }
 
 void TimelinePlot::setUnavailableReason(const QString &reason)
@@ -254,6 +522,13 @@ void TimelinePlot::setSettings(Settings *settings) noexcept
         m_settings->setValue("showA", showA());
         m_settings->setValue("showC", showC());
     });
+    setShowExceedance(m_settings->reactValue<TimelinePlot, bool>("showExceedance", this,
+                        &TimelinePlot::showExceedanceChanged, true).toBool());
+    setExceedanceColor(QColor(m_settings->value("exceedanceColor", QString()).toString()));
+    connect(this, &TimelinePlot::exceedanceColorChanged, m_settings, [this] {
+        m_settings->setValue("exceedanceColor", m_exceedanceColor.isValid() ?
+                                                    m_exceedanceColor.name(QColor::HexArgb) : QString());
+    });
     setLimitDb(m_settings->reactValue<TimelinePlot, double>("limitDb", this,
                                                             &TimelinePlot::limitDbChanged,
                                                             limitDb()).toDouble());
@@ -269,21 +544,32 @@ void TimelinePlot::storeSettings() noexcept
     m_settings->setValue("autoScale", autoScale());
     m_settings->setValue("showA", showA());
     m_settings->setValue("showC", showC());
+    m_settings->setValue("showExceedance", showExceedance());
+    m_settings->setValue("exceedanceColor", m_exceedanceColor.isValid() ?
+                                                m_exceedanceColor.name(QColor::HexArgb) : QString());
 }
 
 void TimelinePlot::connectSource(const Shared::Source &source)
 {
-    if (source)
-        connect(source.get(), &Abstract::Source::readyRead, this, &TimelinePlot::updateAxes,
-                Qt::UniqueConnection);
+    if (!source)
+        return;
+    connect(source.get(), &Abstract::Source::readyRead, this, &TimelinePlot::updateAxes,
+            Qt::UniqueConnection);
+    connect(source.get(), &Abstract::Source::activeChanged, this, &TimelinePlot::updateAxes,
+            Qt::UniqueConnection);
+    connect(source.get(), &Abstract::Source::nameChanged, this, &TimelinePlot::updateLegend,
+            Qt::UniqueConnection);
+    connect(source.get(), &Abstract::Source::colorChanged, this, &TimelinePlot::updateLegend,
+            Qt::UniqueConnection);
 }
 
 void TimelinePlot::updateAxes()
 {
+    updateLegend();
+    m_decorations.update();
     QVector<TimelinePoint> points;
-    for (const auto &source : m_seriesesItem.sources())
-        if (source->active() && isSelected(source->uuid()))
-            points += timelinePoints(source.get());
+    for (const auto &source : visibleSources())
+        points += timelinePoints(source.get());
     double start = std::numeric_limits<double>::infinity();
     double end = -std::numeric_limits<double>::infinity();
     double low = std::numeric_limits<double>::infinity();

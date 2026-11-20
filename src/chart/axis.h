@@ -67,6 +67,8 @@ public:
     void setLabels(std::vector<float> labels) noexcept;
     const std::vector<float> &labels() const noexcept { return m_labels; }
     void setTimeLabels(bool enabled) { m_timeLabels = enabled; }
+    //! m:ss below an hour, h:mm:ss above.
+    static QString clockText(qint64 seconds);
 
     void setType(AxisType t) noexcept;
     AxisType type() const noexcept;

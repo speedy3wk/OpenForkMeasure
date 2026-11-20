@@ -49,6 +49,7 @@ Item {
     property alias rules: numericGrid.rules
     property alias settings: variablePlot.settings
     property alias variableChart: variablePlot
+    readonly property TimelinePlot timelinePlot: variablePlot.plot as TimelinePlot
     readonly property bool supportsKeyboard: !!variablePlot.plot && variablePlot.plot.xLabel === "Hz"
     readonly property bool showKeyboard: supportsKeyboard && variablePlot.keyboardPosition !== 0
     readonly property real keyboardHeaderHeight: showKeyboard && variablePlot.keyboardPosition === 1 ? 36 : 0
@@ -58,6 +59,18 @@ Item {
 
     function ownsProperties(object: var): bool {
         return object && (object === variablePlot.plot || numericGrid.ownsProperties(object));
+    }
+
+    function intervalText(seconds: real): string {
+        if (!(seconds > 0))
+            return "";
+        const rounded = Number(seconds.toPrecision(6));
+        return rounded >= 60 && rounded % 60 === 0 ? qsTr("%1 min").arg(rounded / 60)
+                                                   : qsTr("%1 s").arg(rounded);
+    }
+
+    function signedDb(value: real): string {
+        return (value > 0 ? "+" : "") + value.toFixed(1);
     }
 
     VariableChart {
@@ -70,6 +83,8 @@ Item {
         sources: chartview.sourceList
         darkMode: ApplicationAppearance.darkMode
         function applyTheme() {
+            if (chartview.timelinePlot)
+                chartview.timelinePlot.limitColor = Design.Theme.danger;
             if (variablePlot.plot) {
                 variablePlot.plot.setPaletteColors(Design.Theme.chartBackground, Design.Theme.chartText,
                                                    Design.Theme.chartGrid, Design.Theme.chartCenterLine,
@@ -428,9 +443,12 @@ Item {
         Label {
             id: readout
             anchors.centerIn: parent
+            textFormat: chartview.timelinePlot ? Text.StyledText : Text.PlainText
             text: {
                 if (!variablePlot.plot)
                     return "";
+                if (chartview.timelinePlot)
+                    return chartview.timelinePlot.readoutText(cursor.cursorX, cursor.cursorY, Design.Theme.foreground);
                 const frequency = variablePlot.plot.x2v(cursor.cursorX);
                 let result = "%1".arg(variablePlot.plot.y2v(cursor.cursorY).toFixed(2)) + variablePlot.plot.yLabel + "\n" +
                              "%1".arg(frequency.toFixed(2)) + variablePlot.plot.xLabel;
@@ -474,6 +492,142 @@ Item {
             }
             function onExited() {
                 if (variablePlot.plot) variablePlot.plot.unsetHelper();
+            }
+        }
+    }
+    // Which line is which: A solid, C lighter, the limit dashed. A and C
+    // toggle their trace.
+    Rectangle {
+        id: timelineLegend
+        objectName: "timelineLegend"
+        readonly property TimelinePlot plot: chartview.timelinePlot
+        readonly property bool multipleSources: !!plot && plot.legendSources.length > 1
+        readonly property color traceColor: !plot || plot.legendSources.length !== 1
+            ? Design.Theme.foreground : plot.legendSources[0].color
+        readonly property string interval: plot ? chartview.intervalText(plot.intervalSeconds) : ""
+        x: 58
+        y: 14
+        z: 3
+        width: Math.min(legendFlow.implicitWidth, Math.max(0, chartview.width - x - 160)) + 2 * Design.Theme.spacingSmall
+        height: legendFlow.implicitHeight + 2 * Design.Theme.spacingTiny
+        visible: !!plot && variablePlot.type === "Timeline" && width > 60 && plot.legendSources.length > 0
+        radius: Design.Theme.radiusSmall
+        color: Design.Theme.raised
+        opacity: 0.92
+        border.color: Design.Theme.border
+        border.width: Design.Theme.borderWidth
+
+        component LegendEntry: Item {
+            id: entry
+            property string text
+            property color swatchColor
+            property real swatchOpacity: 1
+            property bool dashed: false
+            property bool dot: false
+            property bool enabledTrace: true
+            property bool toggles: false
+            signal toggled()
+            implicitWidth: entryRow.implicitWidth
+            implicitHeight: Math.max(entryLabel.implicitHeight, 20)
+            opacity: enabledTrace ? 1 : 0.4
+            Row {
+                id: entryRow
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Design.Theme.spacingTiny
+                Item {
+                    width: entry.dot ? 10 : 18
+                    height: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: entry.dot || entry.swatchColor.a > 0
+                    Rectangle {
+                        visible: entry.dot
+                        anchors.centerIn: parent
+                        width: 8
+                        height: 8
+                        radius: 4
+                        color: entry.swatchColor
+                    }
+                    Row {
+                        visible: !entry.dot
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: entry.dashed ? 3 : 0
+                        Repeater {
+                            model: entry.dashed ? 3 : 1
+                            delegate: Rectangle {
+                                width: entry.dashed ? 4 : 18
+                                height: 2
+                                color: entry.swatchColor
+                                opacity: entry.swatchOpacity
+                            }
+                        }
+                    }
+                }
+                Label {
+                    id: entryLabel
+                    text: entry.text
+                    font.pixelSize: Design.Theme.fontSizeCaption
+                    font.strikeout: !entry.enabledTrace
+                    color: Design.Theme.foreground
+                }
+            }
+            MouseArea {
+                anchors.fill: parent
+                enabled: entry.toggles
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: entry.toggled()
+                ToolTip.visible: entry.toggles && containsMouse
+                ToolTip.delay: 500
+                ToolTip.text: entry.enabledTrace ? qsTr("Hide trace") : qsTr("Show trace")
+            }
+        }
+
+        Flow {
+            id: legendFlow
+            x: Design.Theme.spacingSmall
+            y: Design.Theme.spacingTiny
+            width: timelineLegend.width - 2 * Design.Theme.spacingSmall
+            spacing: Design.Theme.spacingMedium
+            LegendEntry {
+                objectName: "timelineLegendA"
+                text: timelineLegend.interval ? qsTr("LAeq,%1").arg(timelineLegend.interval) : qsTr("LAeq")
+                swatchColor: timelineLegend.traceColor
+                enabledTrace: !!timelineLegend.plot && timelineLegend.plot.showA
+                toggles: true
+                onToggled: timelineLegend.plot.showA = !timelineLegend.plot.showA
+            }
+            LegendEntry {
+                objectName: "timelineLegendC"
+                text: timelineLegend.interval ? qsTr("LCeq,%1").arg(timelineLegend.interval) : qsTr("LCeq")
+                swatchColor: timelineLegend.traceColor
+                swatchOpacity: timelineLegend.plot ? timelineLegend.plot.cTraceOpacity : 1
+                enabledTrace: !!timelineLegend.plot && timelineLegend.plot.showC
+                toggles: true
+                onToggled: timelineLegend.plot.showC = !timelineLegend.plot.showC
+            }
+            LegendEntry {
+                objectName: "timelineLegendLimit"
+                visible: !!timelineLegend.plot && isFinite(timelineLegend.plot.limitDb)
+                text: timelineLegend.plot ? qsTr("Limit %1 dB").arg(timelineLegend.plot.limitDb.toFixed(1)) : ""
+                swatchColor: timelineLegend.plot ? timelineLegend.plot.limitColor : "transparent"
+                dashed: true
+            }
+            LegendEntry {
+                objectName: "timelineLegendCorrection"
+                readonly property real a: timelineLegend.plot ? timelineLegend.plot.correctionADb : 0
+                readonly property real c: timelineLegend.plot ? timelineLegend.plot.correctionCDb : 0
+                visible: a !== 0 || c !== 0
+                text: qsTr("Corr. A %1 / C %2 dB").arg(chartview.signedDb(a)).arg(chartview.signedDb(c))
+                swatchColor: "transparent"
+            }
+            Repeater {
+                model: timelineLegend.multipleSources ? timelineLegend.plot.legendSources : []
+                delegate: LegendEntry {
+                    required property timelineLegendEntry modelData
+                    text: modelData.name
+                    swatchColor: modelData.color
+                    dot: true
+                }
             }
         }
     }

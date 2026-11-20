@@ -44,7 +44,6 @@ private:
     QVector<TimelinePoint> m_points;
     double m_correctionADb = 0;
     double m_correctionCDb = 0;
-    double m_limitDb = std::numeric_limits<double>::quiet_NaN();
 };
 
 } // namespace chart

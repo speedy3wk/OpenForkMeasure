@@ -82,7 +82,9 @@ monitoring against legal limits, event review and verifiable reports.
   everything stays configurable; practical factory layouts per profile,
   auto-saved like Analysis and resettable; profile values in a compact strip;
   History shows frozen archive readouts. Silence is `-inf`; interrupted
-  timeline buckets are not presented as valid levels
+  timeline buckets are not presented as valid levels; the timeline has a
+  clickable legend, cursor readout, hatched gaps and optional limit
+  exceedance highlighting
 - **Event clips** around limit exceedances and timestamped operator notes
 - **PDF reports** (English/German) with JSON evidence and SHA-256 manifest
 - Separate windows per measurement and collapsible sidebars for large readings
