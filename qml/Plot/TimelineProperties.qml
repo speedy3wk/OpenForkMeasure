@@ -66,7 +66,7 @@ Item {
                         : qsTr("Follow the full timeline again with the automatic level range.")
                 }
             }
-            // Curves the source provides; running curves come from recordings.
+            // Curves the shown sources provide.
             Flow {
                 objectName: "timelineCurves"
                 Layout.fillWidth: true
@@ -81,7 +81,7 @@ Item {
                         checked: modelData.shown
                         onToggled: properties.dataObject.setCurveShown(modelData.curve, checked)
                         ToolTip.visible: hovered
-                        ToolTip.text: (modelData.running ? qsTr("Running value of the recording") :
+                        ToolTip.text: (modelData.running ? qsTr("Running value since start or reset") :
                                        qsTr("Level of each interval")) +
                                       (modelData.limitText ? " · " + modelData.limitText : "")
                     }
@@ -153,12 +153,6 @@ Item {
                 dataObject: properties.dataObject
                 tooltip: qsTr("Show selected sources")
                 Layout.preferredWidth: 240
-            }
-            Design.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: qsTr("Interval levels and running recording values on the sample-based elapsed-time axis. Limits come from the profile rules of each curve. Missing or invalid intervals break the trace; UTC does not change its position.")
-                color: Design.Theme.secondary
             }
         }
     }
