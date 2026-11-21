@@ -70,6 +70,9 @@ public:
     //! Replaces the working layout with the first factory layout (or one
     //! empty chart) and selects it as the current layout. Saved layouts stay.
     Q_INVOKABLE bool resetLayout();
+    //! Takes over the working layout and the chart settings of another view,
+    //! e.g. for a new window that starts like the current one. Saved layouts stay separate.
+    Q_INVOKABLE bool copyFrom(Chart::ViewLayout *other);
 
 signals:
     void settingsChanged();

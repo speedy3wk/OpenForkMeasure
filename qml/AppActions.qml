@@ -43,6 +43,7 @@ Item {
 
     signal modeToggleRequested()
     signal measurementWindowRequested(string jobId)
+    signal analysisWindowRequested()
     signal layoutResetRequested()
 
     readonly property bool analysis: !root.measurementMode
@@ -78,6 +79,7 @@ Item {
     property alias calculator: calculatorAction
     property alias recording: recordingAction
     property alias newWindow: newWindowAction
+    property alias newAnalysisWindow: newAnalysisWindowAction
 
     function sequence(id) {
         return (ShortcutRegistry.sequences[id] || [])[0] || "";
@@ -309,6 +311,13 @@ Item {
         shortcut: root.sequence("measurements.recording")
         enabled: root.measurements && root.workspacePane.recordingActionAvailable
         onTriggered: root.workspacePane.triggerRecordingAction()
+    }
+    Action {
+        id: newAnalysisWindowAction
+        text: qsTr("New Analysis &Window")
+        shortcut: root.sequence("analysis.newWindow")
+        enabled: root.analysis
+        onTriggered: root.analysisWindowRequested()
     }
     Action {
         id: newWindowAction

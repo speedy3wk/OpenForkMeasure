@@ -160,6 +160,19 @@ bool Settings::setPersistentValue(const QString &key, const QVariant &value)
     return false;
 }
 
+bool Settings::removeTree(const QString &groupName)
+{
+    if (!validSettingsPath(groupName)) {
+        qWarning() << "Invalid settings group:" << groupName;
+        return false;
+    }
+    {
+        group_guard guard(m_group);
+        m_settings->remove(groupName);
+    }
+    return flush();
+}
+
 bool Settings::flush()
 {
     m_settings->sync();

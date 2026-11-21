@@ -42,6 +42,8 @@ public:
     QVariantMap groupValues(const QString &groupName) const;
     bool replaceGroups(const QMap<QString, QVariantMap> &groups);
     bool setPersistentValue(const QString &key, const QVariant &value);
+    //! Removes every key below the group, e.g. the settings of a closed secondary window.
+    Q_INVOKABLE bool removeTree(const QString &groupName);
 
     template <typename C, typename T>
     QVariant reactValue(

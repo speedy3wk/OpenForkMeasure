@@ -119,6 +119,8 @@ MenuBar {
         ActionMenuItem { action: menuBar.actions.equalHeights }
         MenuSeparator {}
         ActionMenuItem { action: menuBar.actions.calculator }
+        MenuSeparator {}
+        ActionMenuItem { action: menuBar.actions.newAnalysisWindow }
     }
     Menu {
         title: qsTr("&Measurements")

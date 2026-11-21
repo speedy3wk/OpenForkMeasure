@@ -110,6 +110,8 @@ ShortcutRegistry::ShortcutRegistry(Settings *settings, QObject *parent) : QObjec
         {"analysis.refreshTraces", QT_TRANSLATE_NOOP("ShortcutRegistry", "Refresh trace list"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Analysis charts"), Analysis, keys("Ctrl+5"), {}},
         {"analysis.calculator", QT_TRANSLATE_NOOP("ShortcutRegistry", "Wavelength calculator"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Analysis charts"), Analysis, keys("Ctrl+K"), {}},
 
+        {"analysis.newWindow", QT_TRANSLATE_NOOP("ShortcutRegistry", "New analysis window"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Analysis charts"), Analysis, keys("Ctrl+Shift+N"), {}},
+
         {"measurements.recording", QT_TRANSLATE_NOOP("ShortcutRegistry", "Set up or stop recording of the selected measurement"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Measurements"), Measurements, keys("Ctrl+Shift+R"), {}},
         {"measurements.newWindow", QT_TRANSLATE_NOOP("ShortcutRegistry", "New measurement window"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Measurements"), Measurements, keys("Ctrl+Shift+N"), {}},
     };

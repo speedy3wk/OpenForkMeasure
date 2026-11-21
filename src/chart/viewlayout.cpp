@@ -697,6 +697,18 @@ bool ViewLayout::resetLayout()
     return true;
 }
 
+bool ViewLayout::copyFrom(ViewLayout *other)
+{
+    clearError();
+    if (!m_settings || !other || other == this || !other->m_settings)
+        return fail(tr("Layout settings are unavailable."));
+    if (!applySnapshot(other->presetSnapshot({}, {})))
+        return false;
+    m_fresh = false;
+    setCurrentPresetId({});
+    return true;
+}
+
 bool ViewLayout::validateReferences(const QJsonObject &preset)
 {
     const auto layout = preset.value("layout").toObject();

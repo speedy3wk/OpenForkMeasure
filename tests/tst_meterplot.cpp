@@ -3752,6 +3752,77 @@ private slots:
         QCOMPARE(restarted.chartIds(), quickIds);
     }
 
+    void analysisWindowLayoutCopiesTheCurrentViewAndIsRemoved()
+    {
+        Settings settings("analysis-window-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        Chart::ViewLayout current;
+        current.setSettings(&settings);
+        const auto first = current.chartIds().first();
+        QVERIFY(current.splitChart(first, "right"));
+        settings.setValue("analysis/charts/" + first + "/type", "Magnitude");
+
+        const QString scope = "analysisWindows/test";
+        Chart::ViewLayout copy(nullptr, scope);
+        copy.setSettings(&settings);
+        QVERIFY(copy.copyFrom(&current));
+        QCOMPARE(copy.layout(), current.layout());
+        QCOMPARE(settings.value(scope + "/charts/" + first + "/type").toString(), QString("Magnitude"));
+
+        QVERIFY(copy.removeChart(first));
+        QCOMPARE(copy.count(), 1);
+        QCOMPARE(current.count(), 2);
+
+        QVERIFY(settings.removeTree(scope));
+        QVERIFY(!settings.value(scope + "/layout").isValid());
+        QVERIFY(settings.value("analysis/layout").isValid());
+        QVERIFY(!settings.removeTree("../analysis"));
+    }
+
+    void analysisWindowOpensWithTheCurrentLayoutAndCleansUp()
+    {
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        Settings settings("analysis-window-ui-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        Appearance appearance(&settings);
+        SourceList sources(nullptr, false);
+        qmlservices::provide(&settings);
+        qmlservices::provide(&appearance);
+        qmlservices::provide(&sources);
+        Chart::ViewLayout current;
+        current.setSettings(&settings);
+        current.setSources(&sources);
+        QVERIFY(current.splitChart(current.chartIds().first(), "right"));
+        QVERIFY(current.quickLayout(2));
+
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine, "OpenForkMeasure.Analysis", "ChartWindow");
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        const QString scope = "analysisWindows/ui";
+        std::unique_ptr<QObject> window(component.createWithInitialProperties({
+            {"scope", scope}, {"templateLayout", QVariant::fromValue(&current)}}));
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto *quickWindow = qobject_cast<QQuickWindow *>(window.get());
+        QVERIFY(quickWindow);
+        // As created by the application: the window destroys itself when closed.
+        QQmlEngine::setObjectOwnership(window.get(), QQmlEngine::JavaScriptOwnership);
+        QPointer<QObject> guard(window.release());
+        quickWindow->show();
+        auto *layout = quickWindow->findChild<Chart::ViewLayout *>("analysisViewState");
+        QVERIFY(layout);
+        QTRY_COMPARE(layout->layout(), current.layout());
+        QCOMPARE(layout->settingsPrefix(), scope);
+        QVERIFY(settings.value(scope + "/layout").isValid());
+
+        QSignalSpy closing(guard.data(), SIGNAL(windowClosing()));
+        QVERIFY(QMetaObject::invokeMethod(guard.data(), "close"));
+        QTRY_COMPARE(closing.count(), 1);
+        QTRY_VERIFY(!settings.value(scope + "/layout").isValid());
+        QTRY_VERIFY(guard.isNull());
+        QVERIFY(settings.value("analysis/layout").isValid());
+        QVERIFY(warnings.isEmpty());
+    }
+
     void fixedSourceTimelineReconfiguresAfterTypeChange()
     {
         provideTestQmlServices();
@@ -4843,6 +4914,87 @@ private slots:
                     QString::fromUtf8(process.readAllStandardOutput() + process.readAllStandardError());
         }
         QVERIFY2(failures.isEmpty(), qPrintable(failures));
+    }
+
+    void analysisWindowOpensFromTheMainWindow()
+    {
+        // The main window leaves application services behind, so it runs in its own process.
+        if (qEnvironmentVariable("OPENFORKMEASURE_RESTART_TEST_PHASE").isEmpty()) {
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert("OPENFORKMEASURE_RESTART_TEST_NAME",
+                               "AnalysisWindow-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+            environment.insert("OPENFORKMEASURE_RESTART_TEST_PHASE", "window");
+            QProcess process;
+            process.setProcessEnvironment(environment);
+            process.start(QCoreApplication::applicationFilePath(), {"analysisWindowOpensFromTheMainWindow"});
+            QVERIFY2(process.waitForFinished(60000) && process.exitStatus() == QProcess::NormalExit &&
+                         process.exitCode() == 0,
+                     qPrintable(process.errorString() + "\n" +
+                                QString::fromUtf8(process.readAllStandardOutput() + process.readAllStandardError())));
+            return;
+        }
+        const bool quitOnLastWindowClosed = QGuiApplication::quitOnLastWindowClosed();
+        QGuiApplication::setQuitOnLastWindowClosed(false);
+        const auto restoreQuit = qScopeGuard([quitOnLastWindowClosed] {
+            QGuiApplication::setQuitOnLastWindowClosed(quitOnLastWindowClosed);
+        });
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        Settings settings;
+        Appearance appearance(&settings);
+        auto sources = std::make_shared<SourceList>(nullptr, false);
+        auto generator = std::make_shared<Generator>(nullptr);
+        AutoSaver autoSaver(settings.getGroup("autosaver"), sources);
+        remote::Client remoteClient(settings.getGroup("apiClient"));
+        remoteClient.setSourceList(sources);
+        remote::Server remoteServer(generator);
+        remoteServer.setSourceList(sources);
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        provideTestQmlServices();
+        QQmlApplicationEngine engine;
+        qmlservices::provide(&settings);
+        qmlservices::provide(&appearance);
+        qmlservices::provide(sources.get());
+        qmlservices::provide(generator.get());
+        qmlservices::provide(TargetTrace::getInstance());
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        qmlservices::provide(&autoSaver);
+        qmlservices::provide(&remoteServer);
+        qmlservices::provide(&remoteClient);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this,
+                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        engine.loadFromModule("OpenForkMeasure.App", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1100, 760);
+        auto *charts = window->property("charts").value<QObject *>();
+        auto *layout = window->findChild<Chart::ViewLayout *>("analysisViewState");
+        QVERIFY(charts && layout);
+        QTRY_COMPARE(layout->count(), 4);
+
+        const auto chartsReady = [&] {
+            QVariant prepared;
+            return QMetaObject::invokeMethod(charts, "preparePreset", Q_RETURN_ARG(QVariant, prepared)) &&
+                prepared.toBool();
+        };
+        QTRY_VERIFY(chartsReady());
+        QVERIFY(QMetaObject::invokeMethod(window, "openAnalysisWindow", Q_ARG(QVariant, QVariant::fromValue(charts))));
+        QTRY_COMPARE(window->property("analysisWindows").toList().size(), 1);
+        auto *second = window->findChild<QQuickWindow *>("analysisChartWindow");
+        QVERIFY(second);
+        QTRY_VERIFY(second->isVisible());
+        auto *copy = second->findChild<Chart::ViewLayout *>("analysisViewState");
+        QVERIFY(copy);
+        QTRY_COMPARE(copy->layout(), layout->layout());
+        QVERIFY(copy->settingsPrefix().startsWith("analysisWindows/"));
+
+        QVERIFY(QMetaObject::invokeMethod(second, "close"));
+        QTRY_COMPARE(window->property("analysisWindows").toList().size(), 0);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
     void analysisCurrentViewSurvivesWindowCloseAndRestart()

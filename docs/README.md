@@ -22,6 +22,12 @@ only in Analysis and Measurements shortcuts only in Measurements; starting or
 stopping a recording always asks for confirmation. Overrides are saved in the
 application settings.
 
+**Analysis → New Analysis Window** (default **Ctrl+Shift+N** in Analysis, as the
+Measurements entry in Measurements) opens another window with its own charts and
+properties bar on the same sources. It starts as a copy of the current chart
+layout and chart settings, has no source sidebar and is not kept: its settings
+are removed when it is closed, and its traces cannot be changed there.
+
 ## Measurement capability inventory and modernization contracts
 
 This inventory distinguishes active functionality from work in progress.

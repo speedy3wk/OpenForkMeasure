@@ -42,6 +42,7 @@ ApplicationWindow {
     readonly property url homeFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
     property bool layoutPersistenceReady: false
     property var soundLevelWindows: []
+    property var analysisWindows: []
     property bool measurementMode: false
     function openMeasurementPreparation() {
         measurementPane.page = "preparation";
@@ -107,6 +108,8 @@ ApplicationWindow {
     flags: Qt.Window
     title: "OpenForkMeasure"
     Component.onCompleted: {
+        // Windows of a previous run that did not close cleanly leave their charts behind.
+        ApplicationSettings.removeTree("analysisWindows");
         if (ApplicationAppearance.visibility === Appearance.FullScreen) {
             return ;
         }
@@ -216,7 +219,7 @@ ApplicationWindow {
                 return;
             }
             applicationWindow.askBeforeClose = false;
-            const windows = applicationWindow.soundLevelWindows.slice();
+            const windows = applicationWindow.soundLevelWindows.concat(applicationWindow.analysisWindows);
             for (let i = 0; i < windows.length; ++i)
                 windows[i].close();
             applicationWindow.close();
@@ -253,6 +256,7 @@ ApplicationWindow {
         onMeasurementWindowRequested: function(jobId) {
             applicationWindow.openMeasurementWindow(jobId, "");
         }
+        onAnalysisWindowRequested: applicationWindow.openAnalysisWindow(charts)
     }
     MainMenuBar {
         id: topMenu;
@@ -276,6 +280,36 @@ ApplicationWindow {
                     function(window) { return window !== soundLevelView; });
             }
         }
+    }
+
+    Component {
+        id: analysisWindow
+        Analysis.ChartWindow {
+            id: analysisView
+            onNewWindowRequested: applicationWindow.openAnalysisWindow(analysisView.charts)
+            onWindowClosing: {
+                applicationWindow.analysisWindows = applicationWindow.analysisWindows.filter(
+                    function(window) { return window !== analysisView; });
+            }
+        }
+    }
+
+    // The new window starts like the given charts, whose settings are saved first so the copy is complete.
+    function openAnalysisWindow(source) {
+        if (!source.preparePreset())
+            return;
+        const window = analysisWindow.createObject(applicationWindow, {
+            scope: "analysisWindows/w" + Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36),
+            templateLayout: source.viewState
+        });
+        if (!window) {
+            console.error("Could not create the analysis window");
+            return;
+        }
+        analysisWindows = analysisWindows.concat([window]);
+        window.show();
+        window.raise();
+        window.requestActivate();
     }
 
     function openSoundLevelWorkspace(jobId) {
@@ -520,7 +554,7 @@ ApplicationWindow {
                 onClicked: {
                     recordingExitDialog.close();
                     applicationWindow.askBeforeClose = false;
-                    const windows = applicationWindow.soundLevelWindows.slice();
+                    const windows = applicationWindow.soundLevelWindows.concat(applicationWindow.analysisWindows);
                     for (let i = 0; i < windows.length; ++i)
                         windows[i].close();
                     applicationWindow.close();
