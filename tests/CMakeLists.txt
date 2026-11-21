@@ -77,6 +77,24 @@ add_executable(tst_zleveldetector
 target_include_directories(tst_zleveldetector PRIVATE ../src)
 target_link_libraries(tst_zleveldetector PRIVATE Qt6::Core Qt6::Test)
 
+add_executable(tst_iec
+    tst_iec.cpp
+    ../src/audio/capture/blockenergywriter.cpp
+    ../src/math/biquad.cpp
+    ../src/math/dose.cpp
+    ../src/math/energyaccumulator.cpp
+    ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/integration_tree.cpp
+    ../src/math/leq.cpp
+    ../src/math/meter.cpp
+    ../src/math/weighting.cpp
+    ../src/math/zleveldetector.cpp
+    ../src/storage/timeseriesarchive.cpp
+    ../src/common/timelineintervaljson.cpp
+)
+target_include_directories(tst_iec PRIVATE ../src)
+target_link_libraries(tst_iec PRIVATE Qt6::Core Qt6::Test)
+
 add_executable(tst_fieldcheckaccumulator
     tst_fieldcheckaccumulator.cpp
     ../src/math/fieldcheckaccumulator.cpp
@@ -361,7 +379,7 @@ add_test(NAME shortcutregistry COMMAND tst_shortcutregistry)
 set_tests_properties(shortcutregistry PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 set(OPENFORKMEASURE_TEST_TARGETS
-    tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_fieldcheckaccumulator tst_soundlevelworkspace
+    tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_iec tst_fieldcheckaccumulator tst_soundlevelworkspace
     tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_workerinput
     tst_meterplot tst_remote tst_shortcutregistry tst_settings
@@ -397,6 +415,7 @@ add_test(NAME math COMMAND tst_math)
 add_test(NAME fouriertransform COMMAND tst_fouriertransform)
 add_test(NAME energyaccumulator COMMAND tst_energyaccumulator)
 add_test(NAME zleveldetector COMMAND tst_zleveldetector)
+add_test(NAME iec COMMAND tst_iec)
 add_test(NAME fieldcheckaccumulator COMMAND tst_fieldcheckaccumulator)
 add_test(NAME soundlevelworkspace COMMAND tst_soundlevelworkspace)
 add_test(NAME sessionui COMMAND tst_sessionui)

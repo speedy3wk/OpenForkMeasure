@@ -431,6 +431,8 @@ XML files. The catalog currently offers:
 Each built-in includes its source, scope, operator instructions and limits.
 [Norms and regulations](NORMS.md) lists the values and primary sources of every
 norm, including norms researched but not yet in the catalog.
+[IEC conformance tests](IEC_CONFORMANCE.md) describes the software checks of the weighting,
+time response, Leq and dose chain against IEC 61672-1 and independent references.
 It is a usable numerical monitoring procedure, not equipment certification or
 automatic confirmation that all event duties have been fulfilled. The C peak
 is the existing interpolated estimate. Unsuitable or missing input is not a
