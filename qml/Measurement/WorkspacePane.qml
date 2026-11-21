@@ -720,84 +720,108 @@ Design.Pane {
                     }
                 }
             }
-            RowLayout {
+            GridLayout {
+                id: titleBar
+                readonly property bool tabsInline: pageTabs.visible && width >= 700
                 Layout.fillWidth: true
                 Layout.leftMargin: 20
                 Layout.rightMargin: 12
                 Layout.topMargin: 14
-                Layout.bottomMargin: 6
-                spacing: 8
-                Design.ToolButton {
-                    text: qsTr("‹ Overview")
-                    visible: workspace.compactNavigation && workspace.remoteSessionId.length > 0 && workspace.page !== "overview"
-                    onClicked: workspace.page = "overview"
-                }
-                Design.Label {
+                Layout.bottomMargin: 8
+                columns: tabsInline ? 3 : 2
+                columnSpacing: 12
+                rowSpacing: 8
+                RowLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 1
                     Layout.minimumWidth: 0
-                    text: workspace.page === "overview" ? qsTr("Overview") : workspace.page === "setup" ? qsTr("Setup") :
-                          workspace.liveObservation ? qsTr("Live Observation") :
-                          workspace.remoteSelectedSession ?
-                              workspace.remoteSelectedSession.displayName || workspace.remoteSelectedSession.name :
-                          workspace.selectedSession ? workspace.selectedSession.displayName || workspace.selectedSession.name :
-                          workspace.page === "live" ? qsTr("Live") : qsTr("Measurement")
-                    font.pixelSize: Design.Theme.fontSizePageTitle
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
+                    Layout.row: 0
+                    Layout.column: 0
+                    spacing: 8
+                    Design.ToolButton {
+                        text: qsTr("‹ Overview")
+                        visible: workspace.compactNavigation && workspace.remoteSessionId.length > 0 && workspace.page !== "overview"
+                        onClicked: workspace.page = "overview"
+                    }
+                    Design.Label {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: workspace.page === "overview" ? qsTr("Overview") : workspace.page === "setup" ? qsTr("Setup") :
+                              workspace.liveObservation ? qsTr("Live Observation") :
+                              workspace.remoteSelectedSession ?
+                                  workspace.remoteSelectedSession.displayName || workspace.remoteSelectedSession.name :
+                              workspace.selectedSession ? workspace.selectedSession.displayName || workspace.selectedSession.name :
+                              workspace.page === "live" ? qsTr("Live") : qsTr("Measurement")
+                        font.pixelSize: Design.Theme.fontSizePageTitle
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
                 }
-                Design.ToolButton {
-                    objectName: "stopEventAudioGlobal"
-                    text: qsTr("Stop Audio")
-                    visible: eventReview.playerBusy
-                    onClicked: EventAudioPlayer.stop()
+                Design.SegmentedControl {
+                    id: pageTabs
+                    objectName: "measurementPages"
+                    Layout.alignment: titleBar.tabsInline ? Qt.AlignHCenter : Qt.AlignLeft
+                    Layout.fillWidth: !titleBar.tabsInline
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: implicitWidth
+                    Layout.row: titleBar.tabsInline ? 0 : 1
+                    Layout.column: titleBar.tabsInline ? 1 : 0
+                    Layout.columnSpan: titleBar.tabsInline ? 1 : 2
+                    visible: workspace.page !== "overview" && workspace.page !== "setup" && !workspace.liveObservation
+                    objectNamePrefix: "measurementPage_"
+                    model: [{value: "preparation", text: qsTr("Preparation")}, {value: "live", text: qsTr("Live")},
+                            {value: "events", text: qsTr("Events")}, {value: "history", text: qsTr("History")}]
+                    currentValue: workspace.page
+                    onActivated: function(value) { workspace.page = value; }
                 }
-                Design.ToolButton {
-                    id: measurementActionsButton
-                    objectName: "measurementActions"
-                    text: "⋯"
-                    font.pixelSize: Design.Theme.fontSizeTitle
-                    visible: !!workspace.selectedSession && workspace.page !== "overview" && workspace.page !== "setup"
-                    Accessible.name: qsTr("Measurement actions")
-                    onClicked: measurementMenu.open()
-                    Design.Menu {
-                        id: measurementMenu
-                        y: measurementActionsButton.height
-                        Design.MenuItem {
-                            objectName: "renameMeasurement"
-                            text: qsTr("Rename…")
-                            onTriggered: {
-                                nameField.text = workspace.selectedSession.displayName || workspace.selectedSession.name;
-                                rename.open();
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.alignment: Qt.AlignRight
+                    Layout.row: 0
+                    Layout.column: titleBar.tabsInline ? 2 : 1
+                    spacing: 8
+                    Item { Layout.fillWidth: true }
+                    Design.ToolButton {
+                        objectName: "stopEventAudioGlobal"
+                        text: qsTr("Stop Audio")
+                        visible: eventReview.playerBusy
+                        onClicked: EventAudioPlayer.stop()
+                    }
+                    Design.ToolButton {
+                        id: measurementActionsButton
+                        objectName: "measurementActions"
+                        text: "⋯"
+                        font.pixelSize: Design.Theme.fontSizeTitle
+                        visible: !!workspace.selectedSession && workspace.page !== "overview" && workspace.page !== "setup"
+                        Accessible.name: qsTr("Measurement actions")
+                        onClicked: measurementMenu.open()
+                        Design.Menu {
+                            id: measurementMenu
+                            y: measurementActionsButton.height
+                            Design.MenuItem {
+                                objectName: "renameMeasurement"
+                                text: qsTr("Rename…")
+                                onTriggered: {
+                                    nameField.text = workspace.selectedSession.displayName || workspace.selectedSession.name;
+                                    rename.open();
+                                }
                             }
-                        }
-                        Design.MenuItem {
-                            objectName: "measurementWindow"
-                            text: qsTr("Open in New Window")
-                            onTriggered: workspace.newWindowRequested(workspace.selectedJobId, workspace.selectedSessionId)
-                        }
-                        Design.MenuSeparator {}
-                        Design.MenuItem {
-                            objectName: "deleteMeasurement"
-                            text: qsTr("Delete Measurement…")
-                            enabled: workspace.deletable
-                            onTriggered: workspace.confirmDeletion()
+                            Design.MenuItem {
+                                objectName: "measurementWindow"
+                                text: qsTr("Open in New Window")
+                                onTriggered: workspace.newWindowRequested(workspace.selectedJobId, workspace.selectedSessionId)
+                            }
+                            Design.MenuSeparator {}
+                            Design.MenuItem {
+                                objectName: "deleteMeasurement"
+                                text: qsTr("Delete Measurement…")
+                                enabled: workspace.deletable
+                                onTriggered: workspace.confirmDeletion()
+                            }
                         }
                     }
                 }
-            }
-            Design.SegmentedControl {
-                objectName: "measurementPages"
-                Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
-                Layout.leftMargin: 20
-                Layout.rightMargin: 20
-                Layout.bottomMargin: 8
-                visible: workspace.page !== "overview" && workspace.page !== "setup" && !workspace.liveObservation
-                objectNamePrefix: "measurementPage_"
-                model: [{value: "preparation", text: qsTr("Preparation")}, {value: "live", text: qsTr("Live")},
-                        {value: "events", text: qsTr("Events")}, {value: "history", text: qsTr("History")}]
-                currentValue: workspace.page
-                onActivated: function(value) { workspace.page = value; }
             }
             RowLayout {
                 Layout.fillWidth: true

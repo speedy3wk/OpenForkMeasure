@@ -756,6 +756,11 @@ Design.Pane {
                             prepared.postCheckStatus === "missing" ? qsTr("Post-check missing") : qsTr("Post-check documented")].join(" · ");
                     }
                 }
+                // Without a chart the body would spread its spare height between the items.
+                Item {
+                    Layout.fillHeight: true
+                    visible: !timelineChart.visible
+                }
                 Design.ActionBar {
                     Layout.alignment: Qt.AlignRight
                     Layout.topMargin: 4

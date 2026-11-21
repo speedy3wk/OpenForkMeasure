@@ -644,7 +644,9 @@ digital signatures.
 
 The main window switches between **Analysis** and **Measurements** without
 stopping or resetting acquisition. Measurements provides a job overview and
-**Preparation / Live / Events / History** for the selected measurement. The existing
+**Preparation / Live / Events / History** for the selected measurement; on wide
+windows these tabs sit centred in the title row between the measurement name and
+its actions menu, on narrow windows below it. The existing
 analysis charts, source sidebar and properties layout are retained. Both areas
 share the same semantic palette and restrained controls. The chevron tab at the
 top edge of either properties bar collapses it to a thin strip and gives the

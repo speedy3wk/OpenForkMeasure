@@ -235,7 +235,7 @@ Item {
         const triggerSeconds = positionSeconds(selectedClip.triggerSample, selectedClip.sampleRate);
         noteFrame.text = triggerSeconds === null ? "" : clockText(triggerSeconds);
         Qt.callLater(function() {
-            if (selectedDetails.visible) {
+            if (selectedDetails.visible && !eventGrid.sideBySide) {
                 const y = selectedDetails.mapToItem(scroll.contentItem, 0, 0).y;
                 scroll.contentItem.contentY = Math.max(0, Math.min(y,
                     scroll.contentItem.contentHeight - scroll.availableHeight));
@@ -420,16 +420,6 @@ Item {
         ColumnLayout {
             width: scroll.availableWidth
             spacing: 12
-            Design.Label {
-                objectName: "eventReviewBoundary"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: Design.Theme.secondary
-                text: review.remote ? qsTr("Event audio and notes are reviewed locally on the measurement computer.") :
-                    !review.session ? qsTr("Select a measurement to review events.") :
-                    !review.localRecording ? qsTr("Events and notes are available once recording has started.") :
-                    qsTr("Event clips are the audio around a limit decision. They show context, not the cause.")
-            }
             Design.ComboBox {
                 objectName: "eventPointSelector"
                 Layout.preferredWidth: Math.min(260, scroll.availableWidth)
@@ -453,16 +443,45 @@ Item {
             }
 
             GridLayout {
+                id: eventGrid
+                readonly property bool sideBySide: scroll.availableWidth >= 880
                 Layout.fillWidth: true
-                columns: scroll.availableWidth >= 880 ? 2 : 1
+                columns: sideBySide ? 2 : 1
                 columnSpacing: 16
                 rowSpacing: 12
                 uniformCellWidths: true
+                Design.Label {
+                    objectName: "eventReviewBoundary"
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    Layout.row: 0
+                    Layout.column: 0
+                    wrapMode: Text.WordWrap
+                    color: Design.Theme.secondary
+                    text: review.remote ? qsTr("Event audio and notes are reviewed locally on the measurement computer.") :
+                        !review.session ? qsTr("Select a measurement to review events.") :
+                        !review.localRecording ? qsTr("Events and notes are available once recording has started.") :
+                        qsTr("Event clips are the audio around a limit decision. They show context, not the cause.")
+                }
+                Design.Label {
+                    objectName: "eventSelectionHint"
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    Layout.row: eventGrid.sideBySide ? 0 : 1
+                    Layout.column: eventGrid.sideBySide ? 1 : 0
+                    visible: review.localRecording && review.audioEnabled && review.clips.length > 0 && !review.selectedClip
+                    wrapMode: Text.WordWrap
+                    color: Design.Theme.secondary
+                    text: qsTr("Select an event to verify its audio and play it on headphones.")
+                }
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
+                    Layout.row: eventGrid.sideBySide ? 1 : 2
+                    Layout.column: 0
                     spacing: 12
                     Design.SectionHeader {
+                        id: eventsHeader
                         visible: review.localRecording
                         text: qsTr("Events")
                         Design.Label {
@@ -638,22 +657,17 @@ Item {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
+                    Layout.row: eventGrid.sideBySide ? 1 : 3
+                    Layout.column: eventGrid.sideBySide ? 1 : 0
                     spacing: 12
-                    Design.Label {
-                        objectName: "eventSelectionHint"
-                        Layout.fillWidth: true
-                        visible: review.localRecording && review.audioEnabled && review.clips.length > 0 && !review.selectedClip
-                        wrapMode: Text.WordWrap
-                        color: Design.Theme.secondary
-                        text: qsTr("Select an event to verify its audio and play it on headphones.")
-                    }
                     ColumnLayout {
                         id: selectedDetails
                         Layout.fillWidth: true
-                        Layout.topMargin: 4
                         visible: !!review.selectedClip
                         spacing: 8
                         Design.SectionHeader {
+                            // Same height as the list header so both columns start on one line.
+                            Layout.preferredHeight: eventsHeader.implicitHeight
                             text: review.selectedClip ? qsTr("Event at %1").arg(review.positionText(review.selectedClip.triggerSample, review.selectedClip.sampleRate)) : ""
                         }
                         Design.Card {
