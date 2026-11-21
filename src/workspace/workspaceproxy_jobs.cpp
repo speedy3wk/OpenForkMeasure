@@ -2,6 +2,7 @@
 
 #include "workspace.h"
 #include "remote/remoteclient.h"
+#include "worker/workerclient.h"
 
 namespace soundlevel {
 
@@ -199,6 +200,37 @@ bool WorkspaceProxy::updateTimelineSource(const QVariantMap &point, const QVaria
                                           bool historical, double correctionADb, double correctionCDb)
 {
     return m_timelineSource && m_timelineSource->update(point, intervals, historical, correctionADb, correctionCDb);
+}
+
+bool WorkspaceProxy::updateRecordingTimelineSource(const QString &sessionId, const QString &pointId,
+                                                   const QVariantMap &assessment,
+                                                   double correctionADb, double correctionCDb)
+{
+    if (!m_timelineSource || !m_worker || m_remoteHost)
+        return false;
+    const auto points = m_worker->recordings().value(sessionId).toMap().value("points").toList();
+    for (const auto &value : points) {
+        auto point = value.toMap();
+        if (point.value("id").toString() != pointId)
+            continue;
+        const auto intervals = point.take("timeline").toList();
+        point.insert("assessment", assessment);
+        return m_timelineSource->update(point, intervals, false, correctionADb, correctionCDb);
+    }
+    return false;
+}
+
+double WorkspaceProxy::recordingTimelineEnd(const QString &sessionId, const QString &pointId) const
+{
+    const auto points = recordings().value(sessionId).toMap().value("points").toList();
+    for (const auto &value : points) {
+        const auto point = value.toMap();
+        if (point.value("id").toString() != pointId)
+            continue;
+        const auto timeline = point.value("timeline").toList();
+        return timeline.isEmpty() ? 0 : timeline.last().toMap().value("endSeconds").toDouble();
+    }
+    return 0;
 }
 
 void WorkspaceProxy::setObservedTimelineSource(const Shared::Source &source, bool recording)

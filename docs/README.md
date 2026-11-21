@@ -825,7 +825,10 @@ inventory; browse further pages in Events.
 
 Selecting a clip verifies it asynchronously before playback. The operator must
 select the output and channel(s) and confirm their physical headphone routing;
-device names alone cannot prove isolation. Playback has a separate level and
+device names alone cannot prove isolation. The confirmed route stays in place while
+further clips of the same measurement are inspected and is cleared as soon as the
+output or a channel changes. On wide windows the event list and the selected clip
+sit side by side. Playback has a separate level and
 can be stopped after navigating away without stopping the measurement. Notes
 are explicitly human assessments, and clips provide context around a threshold
 decision rather than proof of its cause. For a local completed recording,

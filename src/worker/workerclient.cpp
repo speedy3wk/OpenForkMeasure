@@ -16,6 +16,7 @@
 #include <QUuid>
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace soundlevel {
 
@@ -212,9 +213,19 @@ void WorkerClient::publishRecording(const QString &sessionId, QVariantMap snapsh
     m_recordings.insert(sessionId, snapshot);
     if (sessionId == m_legacySession) {
         m_recording = snapshot;
-        emit recordingChanged();
+        m_legacyRecordingDirty = true;
     }
-    emit recordingsChanged();
+    // One reply publishes several snapshots; every notification re-evaluates the
+    // QML bindings on the whole snapshot, so they are merged per event-loop turn.
+    if (m_recordingsNotifyPending)
+        return;
+    m_recordingsNotifyPending = true;
+    QMetaObject::invokeMethod(this, [this]() {
+        m_recordingsNotifyPending = false;
+        if (std::exchange(m_legacyRecordingDirty, false))
+            emit recordingChanged();
+        emit recordingsChanged();
+    }, Qt::QueuedConnection);
 }
 
 void WorkerClient::updateObservation(const QString &sessionId)

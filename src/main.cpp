@@ -468,7 +468,8 @@ int main(int argc, char *argv[])
                 !snapshot.value("pendingCommand").toString().isEmpty() ||
                 (associatedCheck && measurementWorker.connectionState() != "ready") ||
                 (requested && (snapshot.isEmpty() || !snapshot.value("fresh").toBool() ||
-                    (state != "stopped" && state != "incomplete" && state != "failed"))) ||
+                    (state != "stopped" && state != "incomplete" && state != "failed" &&
+                     state != "interrupted"))) ||
                 (measurementWorker.connectionState() != "ready" && measurementWorker.recordingMayBeActive())) {
                 error = QObject::tr("Active or unconfirmed recordings cannot be deleted. Reconnect and confirm that this capture stopped.");
                 return false;

@@ -2,6 +2,7 @@
 
 #include "workspace.h"
 #include "remote/remoteclient.h"
+#include "worker/workerclient.h"
 
 namespace soundlevel {
 
@@ -67,6 +68,19 @@ QVariantMap WorkspaceProxy::assessRecording(const QString &sessionId, const QVar
                       [this, sessionId, points, live]() {
                           return m_workspace->assessRecording(sessionId, points, live);
                       }, true);
+}
+
+QVariantMap WorkspaceProxy::assessLiveRecording(const QString &sessionId, bool live)
+{
+    if (!m_workspace || !m_worker || m_remoteHost)
+        return {};
+    auto points = m_worker->recordings().value(sessionId).toMap().value("points").toList();
+    for (auto &point : points) {
+        auto values = point.toMap();
+        values.remove("timeline");
+        point = values;
+    }
+    return assessRecording(sessionId, points, live);
 }
 
 QVariantMap WorkspaceProxy::previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current)

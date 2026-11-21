@@ -1772,6 +1772,8 @@ private slots:
         QTRY_VERIFY(!secondButton->property("enabled").toBool());
         worker.update(secondId, {{"state", "recording"}, {"fresh", true}});
         QTRY_VERIFY(!secondButton->property("enabled").toBool());
+        worker.update(secondId, {{"state", "interrupted"}, {"fresh", true}});
+        QTRY_VERIFY(secondButton->property("enabled").toBool());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 

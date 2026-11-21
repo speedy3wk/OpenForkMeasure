@@ -119,6 +119,8 @@ private:
     bool m_exitPrepared = false;
     QVariantMap m_recording;
     QVariantMap m_recordings;
+    bool m_recordingsNotifyPending = false;
+    bool m_legacyRecordingDirty = false;
     QHash<QString, QSet<QString>> m_observers;
     QHash<QString, QElapsedTimer> m_recordingAges;
     QSet<QString> m_startedSessions;

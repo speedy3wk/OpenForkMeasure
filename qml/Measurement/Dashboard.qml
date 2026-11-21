@@ -171,7 +171,7 @@ Design.Pane {
         stop.openFor(session);
     }
     readonly property bool current: session ? !!recording && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
-    readonly property var assessment: session ? session.state === "recorded" ? session.profileAssessment : recording ? backend.remote ? recording.assessment || ({}) : backend.assessRecording(session.id, recording.points || [], current) : ({}) : ({})
+    readonly property var assessment: session ? session.state === "recorded" ? session.profileAssessment : recording ? backend.remote ? recording.assessment || ({}) : backend.assessLiveRecording(session.id, current) : ({}) : ({})
     readonly property var availableProfiles: backend.profiles
     readonly property var profileChoices: [{id: "", name: session ?
         qsTr("Measurement profile: %1").arg(session.profile.name) : jobProfile?.id ?
@@ -195,8 +195,14 @@ Design.Pane {
         Number(location.correctionCDb || 0) : 0
     readonly property real duration: history ? Number(point.durationSeconds || 0) :
                                      Number(point.committedFrames || 0) / Math.max(1, Number(point.sampleRate || 1))
-    readonly property var intervals: history ? archiveTimeline : point.timeline || []
-    readonly property real timelineEnd: history ? duration : intervals.length ? intervals[intervals.length - 1].endSeconds : 1
+    readonly property real timelineEnd: {
+        if (history)
+            return duration;
+        // Live recordings read the end in C++, so their timeline never passes through QML.
+        const end = session ? recording ? backend.recordingTimelineEnd(session.id, String(point.id)) : 0 :
+            (observation.timeline || []).length ? observation.timeline[observation.timeline.length - 1].endSeconds : 0;
+        return end > 0 ? end : 1;
+    }
     readonly property real rangeEnd: history ? Math.max(1, timelineEnd - scrollBack.value) : Math.max(1, timelineEnd)
     // 0 selects the whole recording; the choice model stays static so the selection survives growth.
     readonly property real rangeMinutes: windowChoice.currentValue > 0 ? windowChoice.currentValue :
@@ -262,6 +268,11 @@ Design.Pane {
         const sampleRate = Number(dashboard.point.sampleRate || 0);
         if (sampleRate <= 0 || (!dashboard.session && dashboard.backend.remote)) {
             dashboard.backend.clearTimelineSource();
+            return;
+        }
+        if (!dashboard.history && dashboard.session && !dashboard.backend.remote) {
+            dashboard.backend.updateRecordingTimelineSource(dashboard.session.id, String(dashboard.point.id),
+                dashboard.assessedPoint, dashboard.appliedCorrectionADb, dashboard.appliedCorrectionCDb);
             return;
         }
         const intervals = dashboard.history ? dashboard.archiveTimeline : dashboard.point.timeline || [];
@@ -507,10 +518,13 @@ Design.Pane {
             bottomPadding: dashboard.contentInset
             clip: true
             contentWidth: availableWidth
+            contentHeight: body.height
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ColumnLayout {
                 id: body
                 width: scroll.availableWidth
+                // Short content leaves the spare height to the chart layout.
+                height: Math.max(implicitHeight, scroll.availableHeight)
                 spacing: 12
                 Design.Card {
                     visible: dashboard.history || !dashboard.session || dashboard.archiveAvailable
@@ -694,7 +708,8 @@ Design.Pane {
                     Accessible.name: qsTr("Level history with interval levels")
                     Layout.fillWidth: true
                     visible: dashboard.showMeasurements
-                    Layout.preferredHeight: Math.max(420, scroll.availableHeight - rangeControls.implicitHeight - 110)
+                    Layout.fillHeight: true
+                    Layout.preferredHeight: 420
                     propertiesBar: measurementProperties
                     settingsPrefix: dashboard.layoutScope
                     rulesScope: dashboard.layoutScope

@@ -111,7 +111,8 @@ Design.Pane {
             return true;
         const data = localProxy.recordings[selectedSessionId] || null;
         return localProxy.workerState === "ready" && !!data && data.fresh === true &&
-            (data.state === "stopped" || data.state === "incomplete" || data.state === "failed");
+            (data.state === "stopped" || data.state === "incomplete" || data.state === "failed" ||
+             data.state === "interrupted");
     }
     signal newWindowRequested(string jobId, string sessionId)
     readonly property var recordingSession: currentRemoteSessionId ? remoteSelectedSession : selectedSession
@@ -333,6 +334,7 @@ Design.Pane {
         case "stopped":
         case "incomplete": return qsTr("Verifying");
         case "failed": return qsTr("Failed");
+        case "interrupted": return qsTr("Interrupted");
         default: return qsTr("Starting");
         }
     }
@@ -1318,6 +1320,7 @@ Design.Pane {
         case "stopped": return qsTr("Stopped · verifying archive");
         case "incomplete": return qsTr("Incomplete · verifying archive");
         case "failed": return qsTr("Recording failed");
+        case "interrupted": return qsTr("Recording interrupted · can be deleted");
         default: return recording.state || qsTr("Awaiting capture confirmation");
         }
     }

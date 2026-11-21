@@ -163,6 +163,13 @@ public:
                                        double fromSeconds, double toSeconds, int maxBuckets);
     Q_INVOKABLE bool updateTimelineSource(const QVariantMap &point, const QVariantList &intervals,
                                           bool historical = false, double correctionADb = 0, double correctionCDb = 0);
+    //! The live local recording's point and timeline come straight from the worker
+    //! snapshot; the timeline never passes through QML.
+    Q_INVOKABLE bool updateRecordingTimelineSource(const QString &sessionId, const QString &pointId,
+                                                   const QVariantMap &assessment = {},
+                                                   double correctionADb = 0, double correctionCDb = 0);
+    //! End of the newest live timeline interval, 0 without one.
+    Q_INVOKABLE double recordingTimelineEnd(const QString &sessionId, const QString &pointId) const;
     Q_INVOKABLE void clearTimelineSource();
     //! Live Observation: current levels and live Leq of the timeline source
     //! come from this measurement. History and recordings clear it.
@@ -219,6 +226,8 @@ public:
                                               const QString &category, const QString &text);
     Q_INVOKABLE QVariantMap operatorAnnotations(const QString &sessionId, int offset = 0, int limit = 50);
     Q_INVOKABLE QVariantMap assessRecording(const QString &sessionId, const QVariantList &points, bool live);
+    //! Assesses a local session's worker snapshot without handing its timelines through QML.
+    Q_INVOKABLE QVariantMap assessLiveRecording(const QString &sessionId, bool live);
     Q_INVOKABLE QVariantMap previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current);
     // One report entry point for both backends; the reply arrives through
     // reportExportFinished so the caller does not branch on the backend.

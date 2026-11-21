@@ -230,7 +230,6 @@ Item {
         selectedClipId = id;
         verifiedClip = null;
         noteMessage = "";
-        resetOutputs();
         if (!selectedClip)
             return;
         const triggerSeconds = positionSeconds(selectedClip.triggerSample, selectedClip.sampleRate);
@@ -443,324 +442,352 @@ Item {
                 Accessible.role: Accessible.AlertMessage
             }
 
-            Design.SectionHeader {
-                visible: review.localRecording
-                text: qsTr("Events")
-                Design.Label {
-                    objectName: "eventAudioStatus"
-                    color: Design.Theme.secondary
-                    font.pixelSize: Design.Theme.fontSizeBody
-                    text: review.contextError ? qsTr("Status unavailable") :
-                        !review.audioEnabled ? qsTr("Event audio off") :
-                        review.inspectionId ? qsTr("Checking…") :
-                        !review.clipsLoaded ? qsTr("Not loaded") :
-                        review.clipTotal === 1 ? qsTr("1 event") :
-                        review.clipTotal > review.pageSize ? qsTr("%1–%2 of %3 events").arg(review.clipOffset + 1)
-                            .arg(review.clipOffset + review.clips.length).arg(review.clipTotal) :
-                        qsTr("%1 events").arg(review.clipTotal)
-                }
-                Design.ToolButton {
-                    text: "\u2039"
-                    visible: review.clipTotal > review.pageSize
-                    enabled: !review.inspectionId && review.clipOffset > 0
-                    Accessible.name: qsTr("Previous events")
-                    onClicked: review.loadClips(Math.max(0, review.clipOffset - review.pageSize))
-                }
-                Design.ToolButton {
-                    text: "\u203A"
-                    visible: review.clipTotal > review.pageSize
-                    enabled: !review.inspectionId && review.clipOffset + review.clips.length < review.clipTotal
-                    Accessible.name: qsTr("Next events")
-                    onClicked: review.loadClips(review.clipOffset + review.pageSize)
-                }
-                Design.ToolButton {
-                    objectName: "refreshEventClips"
-                    text: qsTr("Refresh")
-                    visible: review.audioEnabled
-                    enabled: !review.inspectionId
-                    onClicked: review.loadClips(review.clipOffset)
-                }
-            }
-            Design.Card {
-                visible: review.localRecording && review.audioEnabled
-                Design.Label {
+            GridLayout {
+                Layout.fillWidth: true
+                columns: scroll.availableWidth >= 880 ? 2 : 1
+                columnSpacing: 16
+                rowSpacing: 12
+                uniformCellWidths: true
+                ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.topMargin: 10
-                    Layout.bottomMargin: 10
-                    visible: review.clipsLoaded && review.clips.length === 0
-                    text: qsTr("No limit events so far.")
-                    color: Design.Theme.secondary
-                }
-                Repeater {
-                    model: review.clips
-                    delegate: ColumnLayout {
-                        id: eventCard
-                        required property var modelData
-                        required property int index
-                        readonly property bool selected: review.selectedClipId === modelData.id
-                        objectName: "eventClip_" + modelData.id
-                        Layout.fillWidth: true
-                        spacing: 0
-                        Design.Divider { visible: eventCard.index > 0 }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 8
-                            Layout.bottomMargin: 8
-                            spacing: 12
-                            Design.CheckBox {
-                                objectName: "exportEvent_" + eventCard.modelData.id
-                                visible: !!review.session && review.session.state === "recorded"
-                                enabled: eventCard.modelData.audioCreated &&
-                                    ["complete", "partial"].includes(eventCard.modelData.state) &&
-                                    (review.isSelected(review.point.id, eventCard.modelData.id) ||
-                                     review.selectedClips.length < 4096)
-                                checked: !!review.point && review.isSelected(review.point.id, eventCard.modelData.id)
-                                Accessible.name: qsTr("Select event at %1 for export")
-                                    .arg(review.positionText(eventCard.modelData.triggerSample, eventCard.modelData.sampleRate))
-                                onClicked: review.setSelected(review.point.id, eventCard.modelData.id, checked)
-                            }
-                            Design.Label {
-                                Layout.alignment: Qt.AlignTop
-                                Layout.preferredWidth: 56
-                                font.weight: Font.DemiBold
-                                font.features: Design.Theme.tabularFigures
-                                text: review.positionText(eventCard.modelData.triggerSample, eventCard.modelData.sampleRate)
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Design.Label {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: review.triggerText(eventCard.modelData)
-                                }
-                                Design.Label {
-                                    objectName: "eventClipIntegrity_" + eventCard.modelData.id
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    color: Design.Theme.secondary
-                                    font.pixelSize: Design.Theme.fontSizeBody
-                                    text: [review.clipStateText(eventCard.modelData.state),
-                                        review.integrityText(review.verifiedClip && review.verifiedClip.id === eventCard.modelData.id ?
-                                            review.verifiedClip.integrity : eventCard.modelData.integrity),
-                                        eventCard.modelData.linkProblem || ""]
-                                        .filter(function(part) { return part.length > 0; }).join(" · ")
-                                }
-                            }
-                            Design.Button {
-                                objectName: "inspectEvent_" + eventCard.modelData.id
-                                text: eventCard.selected ? qsTr("Selected") : qsTr("Inspect")
-                                highlighted: eventCard.selected
-                                Accessible.name: qsTr("Inspect event at %1")
-                                    .arg(review.positionText(eventCard.modelData.triggerSample, eventCard.modelData.sampleRate))
-                                enabled: !review.inspectionId
-                                onClicked: review.selectClip(eventCard.modelData.id)
-                            }
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 12
+                    Design.SectionHeader {
+                        visible: review.localRecording
+                        text: qsTr("Events")
+                        Design.Label {
+                            objectName: "eventAudioStatus"
+                            color: Design.Theme.secondary
+                            font.pixelSize: Design.Theme.fontSizeBody
+                            text: review.contextError ? qsTr("Status unavailable") :
+                                !review.audioEnabled ? qsTr("Event audio off") :
+                                review.inspectionId ? qsTr("Checking…") :
+                                !review.clipsLoaded ? qsTr("Not loaded") :
+                                review.clipTotal === 1 ? qsTr("1 event") :
+                                review.clipTotal > review.pageSize ? qsTr("%1–%2 of %3 events").arg(review.clipOffset + 1)
+                                    .arg(review.clipOffset + review.clips.length).arg(review.clipTotal) :
+                                qsTr("%1 events").arg(review.clipTotal)
                         }
-                    }
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-                visible: review.localRecording && review.session.state === "recorded" && review.selectedClips.length > 0
-                Design.Label {
-                    Layout.fillWidth: true
-                    text: review.selectedClips.length === 1 ? qsTr("1 clip selected for export") :
-                        qsTr("%1 clips selected for export").arg(review.selectedClips.length)
-                    color: Design.Theme.secondary
-                    wrapMode: Text.WordWrap
-                }
-                Design.Button {
-                    objectName: "exportSelectedEventAudio"
-                    highlighted: true
-                    text: qsTr("Export Report…")
-                    onClicked: review.reportRequested(review.selectedClips)
-                }
-            }
-
-            ColumnLayout {
-                id: selectedDetails
-                Layout.fillWidth: true
-                Layout.topMargin: 4
-                visible: !!review.selectedClip
-                spacing: 8
-                Design.SectionHeader {
-                    text: review.selectedClip ? qsTr("Event at %1").arg(review.positionText(review.selectedClip.triggerSample, review.selectedClip.sampleRate)) : ""
-                }
-                Design.Card {
-                    Design.SettingRow {
-                        label: qsTr("Audio")
-                        value: review.verifiedClip ? qsTr("Verified · ready to play") :
-                            review.inspectionId ? qsTr("Verifying…") :
-                            qsTr("Not verified or still being written")
-                        valueObjectName: "eventAudioIntegrity"
-                        Design.Button {
-                            text: qsTr("Verify Again")
-                            visible: !review.verifiedClip && !!review.selectedClip &&
-                                     review.selectedClip.audioCreated && ["complete", "partial"].includes(review.selectedClip.state)
+                        Design.ToolButton {
+                            text: "\u2039"
+                            visible: review.clipTotal > review.pageSize
+                            enabled: !review.inspectionId && review.clipOffset > 0
+                            Accessible.name: qsTr("Previous events")
+                            onClicked: review.loadClips(Math.max(0, review.clipOffset - review.pageSize))
+                        }
+                        Design.ToolButton {
+                            text: "\u203A"
+                            visible: review.clipTotal > review.pageSize
+                            enabled: !review.inspectionId && review.clipOffset + review.clips.length < review.clipTotal
+                            Accessible.name: qsTr("Next events")
+                            onClicked: review.loadClips(review.clipOffset + review.pageSize)
+                        }
+                        Design.ToolButton {
+                            objectName: "refreshEventClips"
+                            text: qsTr("Refresh")
+                            visible: review.audioEnabled
                             enabled: !review.inspectionId
-                            onClicked: review.inspectSelected()
+                            onClicked: review.loadClips(review.clipOffset)
                         }
                     }
-                    Design.Divider {}
-                    Design.SettingRow {
-                        label: qsTr("Clip")
-                        valueObjectName: "selectedEventDetails"
-                        value: !review.selectedClip ? "" : [
-                            qsTr("%1 s before the event").arg((Number(review.selectedClip.actualPreRollFrames) / Number(review.selectedClip.sampleRate)).toFixed(1)),
-                            Number(review.selectedClip.clippedSamples) > 0 ? qsTr("%1 clipped samples").arg(review.selectedClip.clippedSamples) : qsTr("no clipping"),
-                            Number(review.selectedClip.invalidSamples) > 0 ? qsTr("%1 invalid samples").arg(review.selectedClip.invalidSamples) : "",
-                            review.selectedClip.clockUncertain ? qsTr("timing uncertain") : "",
-                            qsTr("sample %1").arg(review.selectedClip.triggerSample)
-                        ].filter(function(part) { return part.length > 0; }).join(" · ")
-                    }
-                }
-                Design.SectionHeader { text: qsTr("Headphone playback") }
-                Design.Card {
-                    Design.SettingRow {
-                        label: qsTr("Output")
-                        Design.ComboBox {
-                            id: outputChoice
-                            objectName: "eventAudioOutput"
-                            Layout.preferredWidth: Math.min(260, scroll.availableWidth / 2)
-                            model: review.outputDevices
-                            textRole: "name"
-                            currentIndex: -1
-                            displayText: currentIndex < 0 ? qsTr("Choose…") : currentText
-                            Accessible.name: qsTr("Headphone output")
-                            onActivated: {
-                                firstChannel.currentIndex = -1;
-                                secondChannel.currentIndex = 0;
-                                headphones.checked = false;
+                    Design.Card {
+                        visible: review.localRecording && review.audioEnabled
+                        Design.Label {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 10
+                            Layout.bottomMargin: 10
+                            visible: review.clipsLoaded && review.clips.length === 0
+                            text: qsTr("No limit events so far.")
+                            color: Design.Theme.secondary
+                        }
+                        Repeater {
+                            model: review.clips
+                            delegate: ColumnLayout {
+                                id: eventCard
+                                required property var modelData
+                                required property int index
+                                readonly property bool selected: review.selectedClipId === modelData.id
+                                objectName: "eventClip_" + modelData.id
+                                Layout.fillWidth: true
+                                spacing: 0
+                                Design.Divider { visible: eventCard.index > 0 }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 8
+                                    Layout.bottomMargin: 8
+                                    spacing: 12
+                                    Design.CheckBox {
+                                        objectName: "exportEvent_" + eventCard.modelData.id
+                                        visible: !!review.session && review.session.state === "recorded"
+                                        enabled: eventCard.modelData.audioCreated &&
+                                            ["complete", "partial"].includes(eventCard.modelData.state) &&
+                                            (review.isSelected(review.point.id, eventCard.modelData.id) ||
+                                             review.selectedClips.length < 4096)
+                                        checked: !!review.point && review.isSelected(review.point.id, eventCard.modelData.id)
+                                        Accessible.name: qsTr("Select event at %1 for export")
+                                            .arg(review.positionText(eventCard.modelData.triggerSample, eventCard.modelData.sampleRate))
+                                        onClicked: review.setSelected(review.point.id, eventCard.modelData.id, checked)
+                                    }
+                                    Design.Label {
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.preferredWidth: 56
+                                        font.weight: Font.DemiBold
+                                        font.features: Design.Theme.tabularFigures
+                                        text: review.positionText(eventCard.modelData.triggerSample, eventCard.modelData.sampleRate)
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Design.Label {
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.WordWrap
+                                            text: review.triggerText(eventCard.modelData)
+                                        }
+                                        Design.Label {
+                                            objectName: "eventClipIntegrity_" + eventCard.modelData.id
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.WordWrap
+                                            color: Design.Theme.secondary
+                                            font.pixelSize: Design.Theme.fontSizeBody
+                                            text: [review.clipStateText(eventCard.modelData.state),
+                                                review.integrityText(review.verifiedClip && review.verifiedClip.id === eventCard.modelData.id ?
+                                                    review.verifiedClip.integrity : eventCard.modelData.integrity),
+                                                eventCard.modelData.linkProblem || ""]
+                                                .filter(function(part) { return part.length > 0; }).join(" · ")
+                                        }
+                                    }
+                                    Design.Button {
+                                        objectName: "inspectEvent_" + eventCard.modelData.id
+                                        text: eventCard.selected ? qsTr("Selected") : qsTr("Inspect")
+                                        highlighted: eventCard.selected
+                                        Accessible.name: qsTr("Inspect event at %1")
+                                            .arg(review.positionText(eventCard.modelData.triggerSample, eventCard.modelData.sampleRate))
+                                        enabled: !review.inspectionId
+                                        onClicked: review.selectClip(eventCard.modelData.id)
+                                    }
+                                }
                             }
                         }
                     }
-                    Design.Divider {}
-                    Design.SettingRow {
-                        label: qsTr("Channels")
-                        Design.ComboBox {
-                            id: firstChannel
-                            objectName: "eventAudioFirstChannel"
-                            Layout.preferredWidth: Math.min(130, scroll.availableWidth / 4)
-                            model: review.outputChannels
-                            currentIndex: -1
-                            displayText: currentIndex < 0 ? qsTr("Left…") : currentText
-                            Accessible.name: qsTr("First headphone channel")
-                            onActivated: headphones.checked = false
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        visible: review.localRecording && review.session.state === "recorded" && review.selectedClips.length > 0
+                        Design.Label {
+                            Layout.fillWidth: true
+                            text: review.selectedClips.length === 1 ? qsTr("1 clip selected for export") :
+                                qsTr("%1 clips selected for export").arg(review.selectedClips.length)
+                            color: Design.Theme.secondary
+                            wrapMode: Text.WordWrap
                         }
-                        Design.ComboBox {
-                            id: secondChannel
-                            objectName: "eventAudioSecondChannel"
-                            Layout.preferredWidth: Math.min(130, scroll.availableWidth / 4)
-                            model: [qsTr("None")].concat(review.outputChannels)
-                            Accessible.name: qsTr("Second headphone channel")
-                            onActivated: headphones.checked = false
+                        Design.Button {
+                            objectName: "exportSelectedEventAudio"
+                            highlighted: true
+                            text: qsTr("Export Report…")
+                            onClicked: review.reportRequested(review.selectedClips)
                         }
                     }
-                    Design.Divider {}
-                    Design.SettingRow {
-                        label: qsTr("Level")
-                        value: qsTr("dB relative to full scale")
-                        Design.SpinBox {
-                            id: volume
-                            objectName: "eventAudioVolume"
-                            from: -60
-                            to: 0
-                            value: -24
-                            editable: true
-                            Accessible.name: qsTr("Playback level in dB")
+                    Design.SectionHeader {
+                        Layout.topMargin: 4
+                        visible: review.localRecording && review.clippingEvents.length > 0
+                        text: qsTr("Clipping")
+                    }
+                    Design.Card {
+                        objectName: "clippingEvents"
+                        visible: review.localRecording && review.clippingEvents.length > 0
+                        Design.Label {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 10
+                            wrapMode: Text.WordWrap
+                            color: Design.Theme.secondary
+                            font.pixelSize: Design.Theme.fontSizeBody
+                            text: qsTr("The input was overloaded at these times. Levels that include them are lower bounds.")
+                        }
+                        Repeater {
+                            model: review.clippingEvents
+                            delegate: ColumnLayout {
+                                id: clipping
+                                required property var modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                spacing: 0
+                                Design.Divider { visible: clipping.index > 0 }
+                                Design.SettingRow {
+                                    objectName: "clippingEvent_" + clipping.index
+                                    readonly property real duration: clipping.modelData.endSeconds - clipping.modelData.startSeconds
+                                    label: duration < 1.5 ? review.clockText(clipping.modelData.startSeconds) :
+                                        qsTr("%1 – %2").arg(review.clockText(clipping.modelData.startSeconds))
+                                            .arg(review.clockText(clipping.modelData.endSeconds))
+                                    value: Number(clipping.modelData.clippedSamples) === 1 ? qsTr("1 clipped sample") :
+                                        qsTr("%1 clipped samples").arg(clipping.modelData.clippedSamples)
+                                }
+                            }
                         }
                     }
-                    Design.Divider {}
-                    Design.CheckBox {
-                        id: headphones
-                        objectName: "confirmEventHeadphones"
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 12
+                    Design.Label {
+                        objectName: "eventSelectionHint"
+                        Layout.fillWidth: true
+                        visible: review.localRecording && review.audioEnabled && review.clips.length > 0 && !review.selectedClip
+                        wrapMode: Text.WordWrap
+                        color: Design.Theme.secondary
+                        text: qsTr("Select an event to verify its audio and play it on headphones.")
+                    }
+                    ColumnLayout {
+                        id: selectedDetails
                         Layout.fillWidth: true
                         Layout.topMargin: 4
-                        Layout.bottomMargin: 4
-                        text: qsTr("This output feeds headphones, not the PA.")
-                        contentItem: Design.Label {
-                            text: headphones.text
-                            wrapMode: Text.WordWrap
-                            leftPadding: headphones.indicator.width + headphones.spacing
-                            verticalAlignment: Text.AlignVCenter
+                        visible: !!review.selectedClip
+                        spacing: 8
+                        Design.SectionHeader {
+                            text: review.selectedClip ? qsTr("Event at %1").arg(review.positionText(review.selectedClip.triggerSample, review.selectedClip.sampleRate)) : ""
                         }
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    Design.Label {
-                        objectName: "eventPlaybackStatus"
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: !review.player ? "" : review.player.lastError ? review.player.lastError :
-                            review.player.state === "playing" ? qsTr("Playing") :
-                            review.player.state === "preparing" ? qsTr("Preparing…") :
-                            review.player.state === "stopping" ? qsTr("Stopping…") :
-                            qsTr("Output names do not prove physical isolation.")
-                        color: review.player && review.player.lastError ? Design.Theme.danger : Design.Theme.secondary
-                        font.pixelSize: Design.Theme.fontSizeBody
-                    }
-                    Design.Button {
-                        objectName: "stopEventAudio"
-                        text: qsTr("Stop")
-                        visible: review.playerBusy
-                        onClicked: review.player.stop()
-                    }
-                    Design.Button {
-                        objectName: "playEventAudio"
-                        text: qsTr("Play")
-                        highlighted: true
-                        enabled: !!review.player && !review.playerBusy && !!review.verifiedClip &&
-                            outputChoice.currentIndex >= 0 && firstChannel.currentIndex >= 0 &&
-                            (secondChannel.currentIndex === 0 || secondChannel.currentIndex - 1 !== firstChannel.currentIndex) &&
-                            headphones.checked
-                        onClicked: {
-                            const channels = [firstChannel.currentIndex];
-                            if (secondChannel.currentIndex > 0)
-                                channels.push(secondChannel.currentIndex - 1);
-                            review.player.play(review.session.id, review.point.id, review.selectedClip.id,
-                                review.outputDevices[outputChoice.currentIndex].id, channels, volume.value, true);
+                        Design.Card {
+                            Design.SettingRow {
+                                label: qsTr("Audio")
+                                value: review.verifiedClip ? qsTr("Verified · ready to play") :
+                                    review.inspectionId ? qsTr("Verifying…") :
+                                    qsTr("Not verified or still being written")
+                                valueObjectName: "eventAudioIntegrity"
+                                Design.Button {
+                                    text: qsTr("Verify Again")
+                                    visible: !review.verifiedClip && !!review.selectedClip &&
+                                             review.selectedClip.audioCreated && ["complete", "partial"].includes(review.selectedClip.state)
+                                    enabled: !review.inspectionId
+                                    onClicked: review.inspectSelected()
+                                }
+                            }
+                            Design.Divider {}
+                            Design.SettingRow {
+                                label: qsTr("Clip")
+                                valueObjectName: "selectedEventDetails"
+                                value: !review.selectedClip ? "" : [
+                                    qsTr("%1 s before the event").arg((Number(review.selectedClip.actualPreRollFrames) / Number(review.selectedClip.sampleRate)).toFixed(1)),
+                                    Number(review.selectedClip.clippedSamples) > 0 ? qsTr("%1 clipped samples").arg(review.selectedClip.clippedSamples) : qsTr("no clipping"),
+                                    Number(review.selectedClip.invalidSamples) > 0 ? qsTr("%1 invalid samples").arg(review.selectedClip.invalidSamples) : "",
+                                    review.selectedClip.clockUncertain ? qsTr("timing uncertain") : "",
+                                    qsTr("sample %1").arg(review.selectedClip.triggerSample)
+                                ].filter(function(part) { return part.length > 0; }).join(" · ")
+                            }
                         }
-                    }
-                }
-            }
-
-            Design.SectionHeader {
-                Layout.topMargin: 4
-                visible: review.localRecording && review.clippingEvents.length > 0
-                text: qsTr("Clipping")
-            }
-            Design.Card {
-                objectName: "clippingEvents"
-                visible: review.localRecording && review.clippingEvents.length > 0
-                Design.Label {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 10
-                    wrapMode: Text.WordWrap
-                    color: Design.Theme.secondary
-                    font.pixelSize: Design.Theme.fontSizeBody
-                    text: qsTr("The input was overloaded at these times. Levels that include them are lower bounds.")
-                }
-                Repeater {
-                    model: review.clippingEvents
-                    delegate: ColumnLayout {
-                        id: clipping
-                        required property var modelData
-                        required property int index
-                        Layout.fillWidth: true
-                        spacing: 0
-                        Design.Divider { visible: clipping.index > 0 }
-                        Design.SettingRow {
-                            objectName: "clippingEvent_" + clipping.index
-                            readonly property real duration: clipping.modelData.endSeconds - clipping.modelData.startSeconds
-                            label: duration < 1.5 ? review.clockText(clipping.modelData.startSeconds) :
-                                qsTr("%1 – %2").arg(review.clockText(clipping.modelData.startSeconds))
-                                    .arg(review.clockText(clipping.modelData.endSeconds))
-                            value: Number(clipping.modelData.clippedSamples) === 1 ? qsTr("1 clipped sample") :
-                                qsTr("%1 clipped samples").arg(clipping.modelData.clippedSamples)
+                        Design.SectionHeader { text: qsTr("Headphone playback") }
+                        Design.Card {
+                            Design.SettingRow {
+                                label: qsTr("Output")
+                                Design.ComboBox {
+                                    id: outputChoice
+                                    objectName: "eventAudioOutput"
+                                    Layout.preferredWidth: Math.min(260, scroll.availableWidth / 2)
+                                    model: review.outputDevices
+                                    textRole: "name"
+                                    currentIndex: -1
+                                    displayText: currentIndex < 0 ? qsTr("Choose…") : currentText
+                                    Accessible.name: qsTr("Headphone output")
+                                    onActivated: {
+                                        firstChannel.currentIndex = -1;
+                                        secondChannel.currentIndex = 0;
+                                        headphones.checked = false;
+                                    }
+                                }
+                            }
+                            Design.Divider {}
+                            Design.SettingRow {
+                                label: qsTr("Channels")
+                                Design.ComboBox {
+                                    id: firstChannel
+                                    objectName: "eventAudioFirstChannel"
+                                    Layout.preferredWidth: Math.min(130, scroll.availableWidth / 4)
+                                    model: review.outputChannels
+                                    currentIndex: -1
+                                    displayText: currentIndex < 0 ? qsTr("Left…") : currentText
+                                    Accessible.name: qsTr("First headphone channel")
+                                    onActivated: headphones.checked = false
+                                }
+                                Design.ComboBox {
+                                    id: secondChannel
+                                    objectName: "eventAudioSecondChannel"
+                                    Layout.preferredWidth: Math.min(130, scroll.availableWidth / 4)
+                                    model: [qsTr("None")].concat(review.outputChannels)
+                                    Accessible.name: qsTr("Second headphone channel")
+                                    onActivated: headphones.checked = false
+                                }
+                            }
+                            Design.Divider {}
+                            Design.SettingRow {
+                                label: qsTr("Level")
+                                value: qsTr("dB relative to full scale")
+                                Design.SpinBox {
+                                    id: volume
+                                    objectName: "eventAudioVolume"
+                                    from: -60
+                                    to: 0
+                                    value: -24
+                                    editable: true
+                                    Accessible.name: qsTr("Playback level in dB")
+                                }
+                            }
+                            Design.Divider {}
+                            Design.CheckBox {
+                                id: headphones
+                                objectName: "confirmEventHeadphones"
+                                Layout.fillWidth: true
+                                Layout.topMargin: 4
+                                Layout.bottomMargin: 4
+                                text: qsTr("This output feeds headphones, not the PA.")
+                                contentItem: Design.Label {
+                                    text: headphones.text
+                                    wrapMode: Text.WordWrap
+                                    leftPadding: headphones.indicator.width + headphones.spacing
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Design.Label {
+                                objectName: "eventPlaybackStatus"
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: !review.player ? "" : review.player.lastError ? review.player.lastError :
+                                    review.player.state === "playing" ? qsTr("Playing") :
+                                    review.player.state === "preparing" ? qsTr("Preparing…") :
+                                    review.player.state === "stopping" ? qsTr("Stopping…") :
+                                    outputChoice.currentIndex < 0 ? qsTr("Choose the headphone output.") :
+                                    firstChannel.currentIndex < 0 ? qsTr("Choose the output channel.") :
+                                    secondChannel.currentIndex > 0 && secondChannel.currentIndex - 1 === firstChannel.currentIndex ?
+                                        qsTr("Choose two different channels, or None for the second.") :
+                                    !headphones.checked ? qsTr("Confirm that this output feeds headphones, not the PA.") :
+                                    qsTr("Output names do not prove physical isolation.")
+                                color: review.player && review.player.lastError ? Design.Theme.danger : Design.Theme.secondary
+                                font.pixelSize: Design.Theme.fontSizeBody
+                            }
+                            Design.Button {
+                                objectName: "stopEventAudio"
+                                text: qsTr("Stop")
+                                visible: review.playerBusy
+                                onClicked: review.player.stop()
+                            }
+                            Design.Button {
+                                objectName: "playEventAudio"
+                                text: qsTr("Play")
+                                highlighted: true
+                                enabled: !!review.player && !review.playerBusy && !!review.verifiedClip &&
+                                    outputChoice.currentIndex >= 0 && firstChannel.currentIndex >= 0 &&
+                                    (secondChannel.currentIndex === 0 || secondChannel.currentIndex - 1 !== firstChannel.currentIndex) &&
+                                    headphones.checked
+                                onClicked: {
+                                    const channels = [firstChannel.currentIndex];
+                                    if (secondChannel.currentIndex > 0)
+                                        channels.push(secondChannel.currentIndex - 1);
+                                    review.player.play(review.session.id, review.point.id, review.selectedClip.id,
+                                        review.outputDevices[outputChoice.currentIndex].id, channels, volume.value, true);
+                                }
+                            }
                         }
                     }
                 }
@@ -796,12 +823,36 @@ Item {
                         Layout.fillWidth: true
                         spacing: 0
                         Design.Divider { visible: note.index > 0 }
-                        Design.SettingRow {
-                            label: [note.modelData.category, note.modelData.text]
-                                .filter(function(value) { return !!value; }).join(" · ")
-                            value: [review.positionText(note.modelData.sampleFrame, note.modelData.sampleRate),
-                                review.pointName(note.modelData.pointId), note.modelData.author]
-                                .filter(function(value) { return !!value; }).join(" · ")
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 8
+                            Layout.bottomMargin: 8
+                            spacing: 12
+                            Design.Label {
+                                Layout.alignment: Qt.AlignTop
+                                Layout.preferredWidth: 56
+                                font.weight: Font.DemiBold
+                                font.features: Design.Theme.tabularFigures
+                                text: review.positionText(note.modelData.sampleFrame, note.modelData.sampleRate)
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Design.Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: [note.modelData.category, note.modelData.text]
+                                        .filter(function(value) { return !!value; }).join(" · ")
+                                }
+                                Design.Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    color: Design.Theme.secondary
+                                    font.pixelSize: Design.Theme.fontSizeBody
+                                    text: [review.pointName(note.modelData.pointId), note.modelData.author]
+                                        .filter(function(value) { return !!value; }).join(" · ")
+                                }
+                            }
                         }
                     }
                 }
@@ -822,36 +873,33 @@ Item {
                     color: Design.Theme.secondary
                     font.pixelSize: Design.Theme.fontSizeBody
                 }
-                RowLayout {
+                TextArea {
+                    id: noteText
+                    objectName: "eventNoteText"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 64
+                    wrapMode: TextEdit.Wrap
+                    placeholderText: qsTr("What did you observe?")
+                    Accessible.name: qsTr("Note")
+                }
+                Flow {
                     Layout.fillWidth: true
                     spacing: 8
+                    readonly property real fieldWidth: Math.max(120, (width - 3 * spacing) / 3)
                     Design.TextField {
                         id: noteFrame
                         objectName: "eventNoteFrame"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
+                        width: parent.fieldWidth
                         placeholderText: review.session && review.session.state === "recorded" ?
-                            qsTr("End of recording") : qsTr("Now")
+                            qsTr("Position · end of recording") : qsTr("Position · now")
                         Accessible.name: qsTr("Position in the recording")
                         Accessible.description: qsTr("Enter m:ss or h:mm:ss. Leave empty for the current position.")
                         inputMethodHints: Qt.ImhPreferNumbers
                     }
-                    Design.Button {
-                        objectName: "eventNoteNow"
-                        text: qsTr("Now")
-                        enabled: noteFrame.text.length > 0
-                        Accessible.name: qsTr("Use the current position")
-                        onClicked: noteFrame.text = ""
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
                     Design.TextField {
                         id: noteAuthor
                         objectName: "eventNoteAuthor"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
+                        width: parent.fieldWidth
                         maximumLength: 200
                         placeholderText: qsTr("Operator")
                         Accessible.name: placeholderText
@@ -859,21 +907,11 @@ Item {
                     Design.TextField {
                         id: noteCategory
                         objectName: "eventNoteCategory"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
+                        width: parent.fieldWidth
                         maximumLength: 100
                         placeholderText: qsTr("Category (optional)")
                         Accessible.name: placeholderText
                     }
-                }
-                TextArea {
-                    id: noteText
-                    objectName: "eventNoteText"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 80
-                    wrapMode: TextEdit.Wrap
-                    placeholderText: qsTr("Note")
-                    Accessible.name: placeholderText
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -884,6 +922,13 @@ Item {
                         text: review.noteMessage
                         wrapMode: Text.WordWrap
                         color: Design.Theme.secondary
+                    }
+                    Design.Button {
+                        objectName: "eventNoteNow"
+                        text: qsTr("Use Now")
+                        visible: noteFrame.text.length > 0
+                        Accessible.name: qsTr("Use the current position")
+                        onClicked: noteFrame.text = ""
                     }
                     Design.Button {
                         objectName: "saveEventNote"
