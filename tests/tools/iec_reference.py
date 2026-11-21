@@ -95,6 +95,8 @@ def main():
     for i, nominal in enumerate(limits1.frequencies):
         exact = 1000.0 * 10 ** (0.1 * (i - 20))
         assert abs(exact / nominal - 1) < 0.025, (nominal, exact)
+        # Class 1 is the tighter class: meeting it implies meeting class 2.
+        assert limits2.upper[i] >= limits1.upper[i] and limits2.lower[i] <= limits1.lower[i], nominal
         a, c = design["A"][i], design["C"][i]
         da, dc = weighting_db(exact, "A"), weighting_db(exact, "C")
         assert abs(da - a) < 0.06 and abs(dc - c) < 0.06, (nominal, da, a, dc, c)
@@ -110,6 +112,7 @@ def main():
     table4 = [(kind, r) for kind in ("F", "S", "E") for r in slm.IEC61672_TABLE_4[kind]]
     emit(f"inline constexpr std::array<ToneburstLimitRow, {len(table4)}> toneburstTable4{{{{")
     for kind, r in table4:
+        assert r.class_2_limits_db[0] <= r.class_1_limits_db[0] and r.class_2_limits_db[1] >= r.class_1_limits_db[1], r
         emit(f"    {{'{kind}', {fmt(r.duration_ms)}, {fmt(r.reference_response_db)}, {fmt(r.class_1_limits_db[0])}, "
              f"{fmt(r.class_1_limits_db[1])}, {fmt(r.class_2_limits_db[0])}, {fmt(r.class_2_limits_db[1])}}},")
     emit("}};\n")

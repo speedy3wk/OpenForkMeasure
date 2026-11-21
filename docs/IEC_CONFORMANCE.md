@@ -16,10 +16,10 @@ and it guards the numerical accuracy of the software against regressions.
 
 | Requirement | Test | Reference | Limit used |
 |---|---|---|---|
-| A, C and Z frequency weighting at the 34 nominal frequencies 10 Hz-20 kHz, at 44.1, 48, 96 and 192 kHz (frequencies below Nyquist) | `frequencyWeightingMeetsClass1` | Table 3 design goals and class 1 limits, tested at the exact 1/3-octave frequencies | Class 1 limits without subtracting a measurement uncertainty; Z within 0.01 dB; additionally within 0.40 / 0.20 / 0.02 dB of the exact analogue response at 44.1 / 48 / 96 kHz and above |
+| A, C and Z frequency weighting at the 34 nominal frequencies 10 Hz-20 kHz, at 16 to 192 kHz (below 44.1 kHz up to 0.44 of the rate, otherwise below Nyquist) | `frequencyWeightingMeetsClass1` | Table 3 design goals and class 1 limits, tested at the exact 1/3-octave frequencies | Class 1 and class 2 limits without subtracting a measurement uncertainty; Z within 0.01 dB; additionally within 0.05 dB of the exact analogue response up to 64 kHz and 0.02 dB above |
 | 1 kHz calibration and level linearity (-6 to -120 dBFS rms) of Leq, LAF and LAS | `steadyLevelIsLinearAndCalibrated` | 20 uPa reference, 94 dB at 1 Pa | 0.02 dB |
 | F and S time constants and decay rates | `timeWeightingDecaysAtTheTimeConstantRate` | 10 log10(e) / tau | 0.05 dB/s (F), 0.01 dB/s (S) |
-| Toneburst response: LAFmax - LA, LASmax - LA and LAE - LA of 4 kHz bursts of 1000 ms to 0.25 ms (F and E: 12 durations, S: 9), A, C and Z weighting, 44.1, 48 and 96 kHz, 8 sub-sample burst positions | `toneburstResponseMeetsClass1Limits` | Table 4 reference responses and class 1 limits | Class 1 limits; the worst case uses 12 % of its limit |
+| Toneburst response: LAFmax - LA, LASmax - LA and LAE - LA of 4 kHz bursts of 1000 ms to 0.25 ms (F and E: 12 durations, S: 9), A, C and Z weighting, 44.1, 48 and 96 kHz, 8 sub-sample burst positions | `toneburstResponseMeetsClass1Limits` | Table 4 reference responses and class 1 limits | Class 1 and class 2 limits; the worst case uses 12 % of its class 1 limit |
 | Toneburst maxima and Leq of Z-weighted bursts against an independent exponential-averaging reference | `toneBurstResponseMatchesReference` | Computed independently; closed form 10 log10(1 - exp(-T/tau)) for bursts of 200 ms and longer | 0.002 dB (LFmax, LSmax), 0.001 dB (Leq) |
 | C and Z against A, and S and time-averaged level against F, at 1 kHz | `weightingsAndTimeWeightingsAgreeAtOneKilohertz` | Limits 0.2 dB and 0.1 dB of the standard | Same limits |
 | Leq, SEL, LFmax, LSmax and the final F and S levels of a modulated multi-tone signal in the detector (recording), the live Meter and Leq engines, and the archive written by the block energy writer | `complexSignalMatchesReferenceInEveryEngine` | Independent computation on bit-identical float32 samples | 0.0005 dB (Leq, SEL), 0.002 dB (time weighting); recorded A and C levels equal the single detector run to 1e-6 dB |
@@ -40,7 +40,6 @@ Covered by other suites, not repeated here:
 - Impulse (I) time weighting is not provided.
 - The moving-average level response (`Meter::RollingWindow`) is not an IEC time
   weighting and is excluded; the default is the exponential response.
-- Class 2: the limits are in the reference data but not asserted.
 - Repeated tonebursts and the decay-rate limits of the standard: the reference
   package holds no tolerance for them; the decay rate is checked against its
   exact value.
@@ -84,12 +83,12 @@ both together (the burst length is rounded half up in both).
 
 ## Findings
 
-- All 34 frequencies pass the class 1 limits for A, C and Z at 44.1, 48, 96 and
-  192 kHz. The widest deviation from the exact analogue response comes from the
-  digital low-pass fit (the weighting is an analogue-matched design with two
-  identical fitted low-pass sections, not a plain bilinear transform): 0.34 dB
-  at 44.1 kHz (20 kHz), 0.16 dB at 48 kHz (8 kHz), below 0.01 dB from 96 kHz.
-  A fit search with two identical sections finds no better anchors at 48 kHz;
-  two different sections would reduce the error to about 0.05 dB and three to
-  below 0.005 dB at 44.1 and 48 kHz (offline fit, not implemented). At 22.05 and 32 kHz the present error reaches 0.7 and 1.0 dB
-  towards 0.44 of the sample rate.
+- All Table 3 frequencies pass the class 1 limits (and so class 2, whose limits
+  contain class 1) for A, C and Z at 44.1 to 192 kHz; the generator asserts the
+  containment. At 16, 22.05 and 32 kHz the frequencies up to 0.44 of the rate
+  pass as well.
+- The deviation from the exact analogue response is at most 0.034 dB at
+  44.1 kHz, 0.035 dB at 48 kHz and below 0.01 dB from 96 kHz. Before the
+  low-pass refit (two identical sections, matched at three points) it was 0.34 dB
+  at 44.1 kHz and 0.16 dB at 48 kHz; see
+  [BUILD_AND_PERFORMANCE.md](BUILD_AND_PERFORMANCE.md#shared-frequency-weighting).

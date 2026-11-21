@@ -1005,14 +1005,24 @@ the same corrected frequency-weighting core described below.
 
 ### Shared frequency weighting
 
-The shared A/B/C filter uses matched low-frequency poles and two identical
-first-order sections fitted to the analogue high-frequency roll-off. The latter
-match the analogue response at the reference and at 64% and 96% of
-`min(20 kHz, 0.44 * sample rate)`; the final digital response is normalized
+The shared A/B/C filter uses matched low-frequency poles and two first-order
+low-pass sections for the analogue high-frequency roll-off. The closed-form
+starting design uses two identical sections that match the analogue response at
+the reference and at 64% and 96% of `min(20 kHz, 0.44 * sample rate)`. Where
+that design deviates by more than 0.02 dB from the analogue curve within
+10 Hz to `min(20 kHz, 0.46 * sample rate)` (below about 80 kHz), the two sections
+are refitted with different zeros and poles by a Levenberg-Marquardt fit with
+reweighted residuals (approximately minimax) from a few fixed starting points
+and are kept only if the maximum deviation drops by at least 10%. The fit runs
+once per curve and sample rate at construction (about 1 ms, cached); the cost
+per sample is unchanged. The deviation from the analogue response in that band
+falls from up to 0.2 dB to at most 0.035 dB at every tested rate from 16 to 192 kHz (below
+0.01 dB from 96 kHz). The final digital response is normalized
 against the analogue curve at 1 kHz for rates of at least 4 kHz. At lower
 rates, an in-band reference at one quarter of the sample rate retains the
 analogue 1 kHz normalization. Filter state and coefficients use double
-precision.
+precision. [IEC conformance tests](IEC_CONFORMANCE.md) check the weighting at the
+standard's nominal frequencies.
 
 The reference curves use corner frequencies 20.598997, 107.65265, 737.86223
 and 12194.217 Hz (plus 158.489032 Hz for B). See

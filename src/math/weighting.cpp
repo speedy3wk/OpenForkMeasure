@@ -17,8 +17,12 @@
  */
 #include "weighting.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <mutex>
+#include <utility>
 #include <QDebug>
 
 namespace {
@@ -35,6 +39,238 @@ double analogMagnitude(Weighting::Curve curve, double frequency)
     else if (curve == Weighting::B)
         magnitude *= highPass(Weighting::F5);
     return magnitude;
+}
+
+
+struct LowPassPair
+{
+    double zero[2];
+    double pole[2];
+};
+
+// The two low-pass sections (1 + zero z^-1) / (1 - pole z^-1) that complete the weighting. The response error
+// is the dB deviation of the whole digital weighting from the analogue curve over 10 Hz to the band end,
+// relative to its deviation at 1 kHz.
+class LowPassFit
+{
+public:
+    static constexpr std::size_t gridSize = 96;
+    using Parameters = std::array<double, 4>;
+
+    LowPassFit(Weighting::Curve curve, double rate, double bandEnd)
+    {
+        std::array<double, 4> corners{Weighting::F1, Weighting::F1, Weighting::F2, Weighting::F3};
+        std::size_t cornerCount = 2;
+        if (curve == Weighting::A) {
+            cornerCount = 4;
+        } else if (curve == Weighting::B) {
+            corners[2] = Weighting::F5;
+            cornerCount = 3;
+        }
+        const auto fixedDb = [&](double frequency, double &cosine) {
+            cosine = std::cos(2.0 * M_PI * frequency / rate);
+            double db = -20.0 * std::log10(analogMagnitude(curve, frequency));
+            for (std::size_t i = 0; i < cornerCount; ++i) {
+                const double pole = std::exp(-2.0 * M_PI * corners[i] / rate);
+                db += 10.0 * std::log10((2.0 - 2.0 * cosine) / (1.0 + pole * pole - 2.0 * pole * cosine));
+            }
+            return db;
+        };
+        m_referenceFixed = fixedDb(1000.0, m_referenceCosine);
+        const double first = 10.0;
+        for (std::size_t k = 0; k < gridSize; ++k)
+            m_fixed[k] = fixedDb(first * std::pow(bandEnd / first, double(k) / (gridSize - 1)), m_cosine[k]);
+    }
+
+    double lowPassDb(const Parameters &p, double cosine) const
+    {
+        const auto numerator = (1.0 + p[0] * p[0] + 2.0 * p[0] * cosine) * (1.0 + p[2] * p[2] + 2.0 * p[2] * cosine);
+        const auto denominator = (1.0 + p[1] * p[1] - 2.0 * p[1] * cosine) * (1.0 + p[3] * p[3] - 2.0 * p[3] * cosine);
+        return 10.0 * std::log10(numerator / denominator);
+    }
+
+    void residuals(const Parameters &p, std::array<double, gridSize> &out) const
+    {
+        const double reference = m_referenceFixed + lowPassDb(p, m_referenceCosine);
+        for (std::size_t k = 0; k < gridSize; ++k)
+            out[k] = m_fixed[k] + lowPassDb(p, m_cosine[k]) - reference;
+    }
+
+    double maximumError(const Parameters &p) const
+    {
+        std::array<double, gridSize> r;
+        residuals(p, r);
+        double maximum = 0.0;
+        for (const auto value : r)
+            maximum = std::max(maximum, std::abs(value));
+        return std::isfinite(maximum) ? maximum : std::numeric_limits<double>::infinity();
+    }
+
+    // Levenberg-Marquardt on weighted residuals; weights are raised where the error is largest, which turns
+    // the least-squares fit into an approximate minimax fit.
+    Parameters fit(Parameters p) const
+    {
+        std::array<double, gridSize> weight;
+        weight.fill(1.0);
+        for (int outer = 0; outer < 6; ++outer) {
+            p = levenbergMarquardt(p, weight);
+            std::array<double, gridSize> r;
+            residuals(p, r);
+            double maximum = 0.0;
+            for (const auto value : r)
+                maximum = std::max(maximum, std::abs(value));
+            if (!(maximum > 0.0))
+                break;
+            double largest = 0.0;
+            for (std::size_t k = 0; k < gridSize; ++k) {
+                weight[k] *= 0.5 + std::abs(r[k]) / maximum;
+                largest = std::max(largest, weight[k]);
+            }
+            for (auto &value : weight)
+                value /= largest;
+        }
+        return p;
+    }
+
+private:
+    static constexpr double limit = 0.999;
+
+    double cost(const std::array<double, gridSize> &r, const std::array<double, gridSize> &weight) const
+    {
+        double sum = 0.0;
+        for (std::size_t k = 0; k < gridSize; ++k)
+            sum += weight[k] * weight[k] * r[k] * r[k];
+        return sum;
+    }
+
+    Parameters levenbergMarquardt(Parameters p, const std::array<double, gridSize> &weight) const
+    {
+        std::array<double, gridSize> r;
+        residuals(p, r);
+        double current = cost(r, weight);
+        double lambda = 1e-3;
+        for (int iteration = 0; iteration < 12; ++iteration) {
+            std::array<std::array<double, gridSize>, 4> jacobian;
+            for (std::size_t j = 0; j < 4; ++j) {
+                auto shifted = p;
+                constexpr double step = 1e-6;
+                shifted[j] += step;
+                std::array<double, gridSize> shiftedResidual;
+                residuals(shifted, shiftedResidual);
+                for (std::size_t k = 0; k < gridSize; ++k)
+                    jacobian[j][k] = (shiftedResidual[k] - r[k]) / step;
+            }
+            double normal[4][4] = {};
+            double gradient[4] = {};
+            for (std::size_t i = 0; i < 4; ++i) {
+                for (std::size_t j = 0; j < 4; ++j)
+                    for (std::size_t k = 0; k < gridSize; ++k)
+                        normal[i][j] += weight[k] * weight[k] * jacobian[i][k] * jacobian[j][k];
+                for (std::size_t k = 0; k < gridSize; ++k)
+                    gradient[i] += weight[k] * weight[k] * jacobian[i][k] * r[k];
+            }
+            bool improved = false;
+            for (int attempt = 0; attempt < 8 && !improved; ++attempt, lambda *= 4.0) {
+                double a[4][5];
+                for (std::size_t i = 0; i < 4; ++i) {
+                    for (std::size_t j = 0; j < 4; ++j)
+                        a[i][j] = normal[i][j] + (i == j ? lambda * (normal[i][i] + 1e-12) : 0.0);
+                    a[i][4] = -gradient[i];
+                }
+                if (!solve(a))
+                    continue;
+                auto candidate = p;
+                bool valid = true;
+                for (std::size_t i = 0; i < 4; ++i) {
+                    candidate[i] += a[i][4];
+                    valid = valid && std::abs(candidate[i]) < limit;
+                }
+                if (!valid)
+                    continue;
+                std::array<double, gridSize> candidateResidual;
+                residuals(candidate, candidateResidual);
+                const double candidateCost = cost(candidateResidual, weight);
+                if (std::isfinite(candidateCost) && candidateCost < current) {
+                    p = candidate;
+                    r = candidateResidual;
+                    current = candidateCost;
+                    lambda = std::max(lambda / 12.0, 1e-9);
+                    improved = true;
+                }
+            }
+            if (!improved)
+                break;
+        }
+        return p;
+    }
+
+    // Gaussian elimination with partial pivoting on the augmented 4 x 5 matrix; the solution ends up in column 4.
+    static bool solve(double a[4][5])
+    {
+        for (std::size_t column = 0; column < 4; ++column) {
+            std::size_t pivot = column;
+            for (std::size_t row = column + 1; row < 4; ++row)
+                if (std::abs(a[row][column]) > std::abs(a[pivot][column]))
+                    pivot = row;
+            if (!(std::abs(a[pivot][column]) > 1e-300))
+                return false;
+            if (pivot != column)
+                for (std::size_t j = 0; j < 5; ++j)
+                    std::swap(a[pivot][j], a[column][j]);
+            for (std::size_t row = column + 1; row < 4; ++row) {
+                const double factor = a[row][column] / a[column][column];
+                for (std::size_t j = column; j < 5; ++j)
+                    a[row][j] -= factor * a[column][j];
+            }
+        }
+        for (int row = 3; row >= 0; --row) {
+            double sum = a[row][4];
+            for (std::size_t j = row + 1; j < 4; ++j)
+                sum -= a[row][j] * a[j][4];
+            a[row][4] = sum / a[row][row];
+        }
+        return true;
+    }
+
+    std::array<double, gridSize> m_cosine{};
+    std::array<double, gridSize> m_fixed{};
+    double m_referenceCosine = 0.0;
+    double m_referenceFixed = 0.0;
+};
+
+// Two identical low-pass sections matched at three points leave up to 0.2 dB of error towards the band end at
+// 44.1 and 48 kHz. Two different sections, fitted to the whole band, reduce it to about 0.03 dB at no cost per
+// sample. The fit only replaces the matched design where that is clearly worse, and it is cached per rate.
+LowPassPair refinedLowPass(Weighting::Curve curve, double rate, double matchedZero, double matchedPole)
+{
+    static std::mutex mutex;
+    static std::map<std::pair<int, unsigned int>, LowPassPair> cache;
+    const std::pair<int, unsigned int> key{int(curve), static_cast<unsigned int>(rate)};
+    std::lock_guard<std::mutex> lock(mutex);
+    if (const auto it = cache.find(key); it != cache.end())
+        return it->second;
+
+    const LowPassPair matched{{matchedZero, matchedZero}, {matchedPole, matchedPole}};
+    LowPassPair result = matched;
+    const LowPassFit fit(curve, rate, std::min(20000.0, 0.46 * rate));
+    const LowPassFit::Parameters start{matchedZero, matchedPole, matchedZero, matchedPole};
+    const double matchedError = fit.maximumError(start);
+    if (matchedError > 0.02) {
+        double bestError = matchedError;
+        const std::array<LowPassFit::Parameters, 5> starts{{
+            {matchedZero + 0.05, matchedPole + 0.05, matchedZero - 0.05, matchedPole - 0.05},
+            {0.1, -0.1, 0.5, -0.5}, {0.5, -0.5, 0.1, 0.0}, {0.6, 0.14, 0.24, -0.56}, {0.4, 0.3, -0.3, 0.8}}};
+        for (const auto &candidateStart : starts) {
+            const auto candidate = fit.fit(candidateStart);
+            const double error = fit.maximumError(candidate);
+            if (error < bestError * 0.9) {
+                bestError = error;
+                result = {{candidate[0], candidate[2]}, {candidate[1], candidate[3]}};
+            }
+        }
+    }
+    cache.emplace(key, result);
+    return result;
 }
 
 }
@@ -182,8 +418,9 @@ void Weighting::updateCoefficients()
     } else if (m_curve == B) {
         addHighPass(F5);
     }
-    m_sections[m_sectionCount++] = {zero, pole};
-    m_sections[m_sectionCount++] = {zero, pole};
+    const auto lowPass = refinedLowPass(m_curve, rate, zero, pole);
+    for (std::size_t i = 0; i < 2; ++i)
+        m_sections[m_sectionCount++] = {lowPass.zero[i], lowPass.pole[i]};
 
     const double angle = 2.0 * M_PI * reference / rate;
     const double real = std::cos(angle), imaginary = std::sin(angle);

@@ -108,10 +108,11 @@ private slots:
         QTest::addColumn<unsigned int>("rate");
         QTest::addColumn<int>("curve");
         QTest::addColumn<int>("row");
-        for (const unsigned int rate : {44100u, 48000u, 96000u, 192000u})
+        // Below 44.1 kHz only the frequencies up to 0.44 of the rate belong to the fitted band.
+        for (const unsigned int rate : {16000u, 22050u, 32000u, 44100u, 48000u, 64000u, 96000u, 192000u})
             for (const auto curve : {Weighting::A, Weighting::C, Weighting::Z})
                 for (std::size_t row = 0; row < iecreference::weightingTable3.size(); ++row)
-                    if (iecreference::weightingTable3[row].exactHz < 0.5 * rate)
+                    if (iecreference::weightingTable3[row].exactHz < (rate < 44100 ? 0.44 : 0.5) * rate)
                         QTest::newRow(qPrintable(QString("%1 %2 %3 Hz").arg(rate).arg(Weighting::curveName(curve))
                                       .arg(iecreference::weightingTable3[row].nominalHz)))
                             << rate << int(curve) << int(row);
@@ -128,6 +129,7 @@ private slots:
                               weighting == Weighting::C ? reference.designC : 0.0;
         const double measured = weightedToneLevelDb(rate, weighting, reference.exactHz);
         const double deviation = measured - design;
+        QVERIFY(deviation <= reference.class2Upper && deviation >= reference.class2Lower);
         QVERIFY2(deviation <= reference.class1Upper && deviation >= reference.class1Lower,
                  qPrintable(QString("measured %1 dB, design %2 dB, deviation %3 dB").arg(measured).arg(design)
                             .arg(deviation)));
@@ -135,9 +137,8 @@ private slots:
             QVERIFY2(std::abs(measured) < 0.01, qPrintable(QString("Z deviates by %1 dB").arg(measured)));
         else {
             const double analogue = weighting == Weighting::A ? reference.analogueA : reference.analogueC;
-            // The digital low-pass fit deviates towards Nyquist: up to 0.34 dB from the analogue
-            // response at 44.1 kHz, 0.16 dB at 48 kHz and below 0.01 dB from 96 kHz.
-            const double limit = rate <= 44100 ? 0.40 : rate <= 48000 ? 0.20 : 0.02;
+            // The fitted digital low-pass sections stay within 0.05 dB of the analogue response.
+            const double limit = rate <= 64000 ? 0.05 : 0.02;
             QVERIFY2(std::abs(measured - analogue) < limit,
                      qPrintable(QString("measured %1 dB, analogue %2 dB").arg(measured).arg(analogue)));
         }
@@ -273,6 +274,7 @@ private slots:
                 limit.kind == 'S' ? result.slowMaximumDb - steadyDb :
                 db(result.energy.sumSquaredFullScale / rate) - steadyDb;
             const double deviation = measured - limit.reference;
+            QVERIFY(deviation >= limit.class2Lower && deviation <= limit.class2Upper);
             QVERIFY2(deviation >= limit.class1Lower && deviation <= limit.class1Upper,
                      qPrintable(QString("phase %1: response %2 dB, reference %3 dB, deviation %4 dB")
                                 .arg(phase / 8.0).arg(measured).arg(limit.reference).arg(deviation)));
