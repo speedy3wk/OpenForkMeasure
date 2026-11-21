@@ -318,5 +318,119 @@
                 ]
             }
         }
+    },
+    {
+        "id": "chile-ds594-1999",
+        "name": "Chile - occupational / DS 594/1999 (arts. 70-82)",
+        "revision": 3,
+        "kind": "occupational",
+        "scope": "Occupational noise dosimetry at the microphone position: 85 dB(A) Slow 8-hour limit with 3 dB exchange rate (periods from 80 dB(A) counted), and the 140 dB(C) peak ceiling.",
+        "source": "https://www.bcn.cl/leychile/navegar?idNorma=167766",
+        "sources": [
+            "https://www.bcn.cl/leychile/navegar?idNorma=167766"
+        ],
+        "basis": "Decreto Supremo 594/1999 (Ministerio de Salud), arts. 73-77 and 81, consolidated text of 2026-01-16 retrieved 2026-11-21: A-weighted Slow, 85 dB(A) for 8 h, exchange rate 3 dB (art. 75), dose of all periods at or above 80 dB(A) not above 100 % (art. 76), peak ceiling 140 dB(C) (art. 81).",
+        "legalStatus": "Chilean national regulation on workplace conditions; protected exposure (art. 82) is not assessed.",
+        "instructions": [
+            "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
+            "Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.",
+            "The art. 77 ceiling (no unprotected exposure above 115 dB(A) continuous equivalent) and the art. 79-80 peak exposure-time table (95 dB(C) peak for 8 h) are not evaluated automatically; only the 140 dB(C) peak ceiling is."
+        ],
+        "assessmentRules": [
+            {
+                "id": "chile-dose",
+                "doseLimitPercent": 100,
+                "metric": "twaDb",
+                "label": "TWA (DS 594, 85 dB(A) / 8 h)",
+                "unit": "dB(A)",
+                "limitDb": 85,
+                "comparison": "less-or-equal",
+                "dosimeter": {
+                    "criterionLevelDb": 85,
+                    "criterionHours": 8,
+                    "exchangeRateDb": 3,
+                    "thresholdDb": 80,
+                    "twaLog10FactorDb": 10
+                }
+            },
+            {
+                "id": "chile-peak-ceiling",
+                "metric": "lcpeakInterpolatedEstimateDb",
+                "label": "LCpeak (DS 594 art. 81, 140 dB(C) ceiling)",
+                "unit": "dB(C)",
+                "limitDb": 140,
+                "comparison": "less-or-equal"
+            }
+        ],
+        "translations": {
+            "de": {
+                "name": "Chile – Arbeitsplatz / DS 594/1999 (Art. 70–82)",
+                "scope": "Lärmdosimetrie am Mikrofonort: 85 dB(A) Slow über 8 Stunden mit 3-dB-Halbierungsparameter (Zeiträume ab 80 dB(A) zählen) und der Spitzenwert-Höchstwert 140 dB(C).",
+                "basis": "Decreto Supremo 594/1999 (Gesundheitsministerium), Art. 73–77 und 81, konsolidierte Fassung vom 16.01.2026, abgerufen am 21.11.2026: A-bewertet Slow, 85 dB(A) für 8 h, Halbierungsparameter 3 dB (Art. 75), Dosis aller Zeiträume ab 80 dB(A) höchstens 100 % (Art. 76), Spitzenpegel-Höchstwert 140 dB(C) (Art. 81).",
+                "legalStatus": "Chilenische nationale Verordnung zu Arbeitsplatzbedingungen; geschützte Exposition (Art. 82) wird nicht bewertet.",
+                "instructions": [
+                    "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",
+                    "Die ganze Schicht aufzeichnen. Nicht aufgezeichnete Zeit trägt annahmegemäß keine Dosis bei; Ergebnisse unter dem Grenzwert gelten nur für den aufgezeichneten Zeitraum.",
+                    "Die Obergrenze nach Art. 77 (keine ungeschützte Exposition über 115 dB(A) äquivalentem Dauerschallpegel) und die Zeittabelle für Spitzenpegel nach Art. 79–80 (95 dB(C) Spitze für 8 h) werden nicht automatisch bewertet; geprüft wird nur der Höchstwert von 140 dB(C) Spitze."
+                ]
+            }
+        }
+    },
+    {
+        "id": "argentina-res295-2003",
+        "name": "Argentina - occupational / Res. MTEySS 295/2003 (Annex V)",
+        "revision": 3,
+        "kind": "occupational",
+        "scope": "Occupational noise dosimetry at the microphone position: 85 dBA Slow 8-hour limit with 3 dB exchange rate (exposures from 80 dBA counted), and the 140 dB C-peak ceiling.",
+        "source": "https://servicios.infoleg.gob.ar/infolegInternet/anexos/90000-94999/90396/norma.htm",
+        "sources": [
+            "https://servicios.infoleg.gob.ar/infolegInternet/anexos/90000-94999/90396/norma.htm"
+        ],
+        "basis": "Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 replacing Annex V of Decreto 351/79, retrieved 2026-11-21: A-weighted Slow, 85 dBA criterion for 8 h at an exchange rate of 3 dB, dose of exposures at or above 80 dBA not above 100 %, no unprotected exposure above 140 dB C-peak.",
+        "legalStatus": "Argentine national labour regulation (Decreto 351/79 as amended); not an event-permit limit.",
+        "instructions": [
+            "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
+            "Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.",
+            "The result describes the microphone position; the regulation applies to workers' exposure without hearing protection."
+        ],
+        "assessmentRules": [
+            {
+                "id": "arg-dose",
+                "doseLimitPercent": 100,
+                "metric": "twaDb",
+                "label": "TWA (Annex V, 85 dBA / 8 h)",
+                "unit": "dB(A)",
+                "limitDb": 85,
+                "comparison": "less-or-equal",
+                "dosimeter": {
+                    "criterionLevelDb": 85,
+                    "criterionHours": 8,
+                    "exchangeRateDb": 3,
+                    "thresholdDb": 80,
+                    "twaLog10FactorDb": 10
+                }
+            },
+            {
+                "id": "arg-peak-ceiling",
+                "metric": "lcpeakInterpolatedEstimateDb",
+                "label": "LCpeak (Annex V, 140 dB ceiling)",
+                "unit": "dB(C)",
+                "limitDb": 140,
+                "comparison": "less-or-equal"
+            }
+        ],
+        "translations": {
+            "de": {
+                "name": "Argentinien – Arbeitsplatz / Res. MTEySS 295/2003 (Anhang V)",
+                "scope": "Lärmdosimetrie am Mikrofonort: 85 dBA Slow über 8 Stunden mit 3-dB-Halbierungsparameter (Expositionen ab 80 dBA zählen) und der Höchstwert 140 dB C-Spitzenpegel.",
+                "basis": "Resolución 295/2003 (Ministerium für Arbeit, Beschäftigung und soziale Sicherheit), Art. 5 ersetzt Anhang V des Decreto 351/79, abgerufen am 21.11.2026: A-bewertet Slow, Kriterium 85 dBA für 8 h bei Halbierungsparameter 3 dB, Dosis der Expositionen ab 80 dBA höchstens 100 %, keine ungeschützte Exposition über 140 dB C-Spitzenpegel.",
+                "legalStatus": "Argentinische nationale Arbeitsschutzvorschrift (Decreto 351/79 in geänderter Fassung); kein Grenzwert aus einer Veranstaltungsgenehmigung.",
+                "instructions": [
+                    "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",
+                    "Die ganze Schicht aufzeichnen. Nicht aufgezeichnete Zeit trägt annahmegemäß keine Dosis bei; Ergebnisse unter dem Grenzwert gelten nur für den aufgezeichneten Zeitraum.",
+                    "Das Ergebnis beschreibt den Mikrofonort; die Vorschrift bezieht sich auf die Exposition der Beschäftigten ohne Gehörschutz."
+                ]
+            }
+        }
     }
 ]

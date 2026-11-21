@@ -68,7 +68,8 @@ monitoring against legal limits, event review and verifiable reports.
 
 - **Jobs, points and frozen recordings** for traceable measurements
 - **Built-in procedures**: DIN 15905-5 (DE), Vienna event law (AT),
-  NIOSH, OSHA and EU 2003/10/EC — plus custom templates
+  NIOSH, OSHA, EU 2003/10/EC, Chile DS 594 and Argentina Res. 295/2003 —
+  plus custom templates
 - **Live A/C/Z levels**: Fast/Slow, Leq, peak and half-hour budget forecast
 - **Guided calibrator checks** before and after, plus location correction;
   a calibration applies app-wide while the input chain is unchanged, and

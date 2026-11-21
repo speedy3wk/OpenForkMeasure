@@ -92,6 +92,26 @@ private slots:
         QCOMPARE(ruleResult(Assessment::evaluate(niosh, {observed})).value("status"), QJsonValue("not-assessable"));
     }
 
+    void occupationalNationalDosesShareTheNioshIntegrator()
+    {
+        for (const auto *id : {"chile-ds594-1999", "argentina-res295-2003"}) {
+            const auto definition = profile(id);
+            QVERIFY(Assessment::validateProfile(definition).isEmpty());
+            auto observed = point();
+            observed["noiseDosePercent"] = QJsonObject{{"niosh", 100.0}, {"oshaPel", 0.0}, {"oshaHca", 0.0}};
+            observed["lcpeakInterpolatedEstimateDb"] = 140.0;
+            // 100 % of the 85 dB(A) / 8 h dose is exactly at the limit.
+            auto result = Assessment::evaluate(definition, {observed});
+            QCOMPARE(ruleResult(result).value("status"), QJsonValue("under-limit"));
+            QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
+            observed["noiseDosePercent"] = QJsonObject{{"niosh", 100.1}, {"oshaPel", 0.0}, {"oshaHca", 0.0}};
+            observed["lcpeakInterpolatedEstimateDb"] = 140.01;
+            result = Assessment::evaluate(definition, {observed});
+            QCOMPARE(ruleResult(result).value("status"), QJsonValue("over-limit"));
+            QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("over-limit"));
+        }
+    }
+
     void occupationalEuActionAndLimitEquality()
     {
         auto observed = point();

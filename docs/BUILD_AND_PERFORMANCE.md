@@ -364,8 +364,8 @@ synchronous commits; this is not a power-loss certification or a tamper-proof
 evidence archive.
 
 The selectable profile catalog contains the versioned German audience,
-Vienna audience, NIOSH/OSHA/EU occupational references and custom procedures
-described in the README. Obsolete
+Vienna audience, NIOSH/OSHA/EU/Chile/Argentina occupational references and
+custom procedures described in the README. Obsolete
 development profiles are explicitly rejected, not reinterpreted. Site-specific
 immission and personal occupational-exposure procedures remain unsupported.
 Referenced public pages do not prove that a complete normative method is implemented.
@@ -1405,6 +1405,9 @@ values to live displays and reports. NIOSH TWA is `85 + 10 log10(D/100)`;
 OSHA TWA is `90 + 16.61 log10(D/100)`. Decisions compare dose directly:
 NIOSH flags 100%, OSHA PEL allows 100%, HCA flags 50% as an action warning.
 This avoids rounding the HCA boundary through the approximate 16.61 coefficient.
+Chile DS 594 and Argentina Res. 295/2003 use the same 85 dB(A) / 8 h / 3 dB /
+80 dB(A) parameters and therefore read the NIOSH integrator; a norm with other
+dose parameters needs its own integrator in the shared archive.
 Values above the tabulated range continue to add dose, not disappear from it;
 the NIOSH ceiling and OSHA impulsive peak advice are documented, not automatically
 assessed. Sources: [NIOSH 98-126](https://www.cdc.gov/niosh/docs/98-126/pdfs/CriteriaDoc_98-126.pdf)

@@ -402,7 +402,9 @@ XML files. The catalog currently offers:
   100 dB(A) / 118 dB(C) equivalent levels in half-hour intervals. This profile
   uses clock-aligned blocks; the law itself specifies half-hour intervals.
 - Custom: editable operator-defined thresholds, or recording without thresholds.
-- Occupational references: NIOSH REL, OSHA PEL / HCA, and EU 2003/10/EC.
+- Occupational references: NIOSH REL, OSHA PEL / HCA, EU 2003/10/EC, Chile
+  DS 594/1999 and Argentina Res. 295/2003 (both 85 dB(A) / 8 h / 3 dB, periods
+  from 80 dB(A), plus their peak ceiling; they read the NIOSH dose).
   NIOSH/OSHA dose is integrated from calibrated A-weighted SLOW at every sample
   in the existing capture pipeline, not estimated from overall Leq. Live tiles
   and reports show the same persisted dose percentages. OSHA also fails the PEL
@@ -413,6 +415,8 @@ XML files. The catalog currently offers:
   are not assessed without hearing-protector attenuation data.
 
 Each built-in includes its source, scope, operator instructions and limits.
+[Norms and regulations](NORMS.md) lists the values and primary sources of every
+norm, including norms researched but not yet in the catalog.
 It is a usable numerical monitoring procedure, not equipment certification or
 automatic confirmation that all event duties have been fulfilled. The C peak
 is the existing interpolated estimate. Unsuitable or missing input is not a
