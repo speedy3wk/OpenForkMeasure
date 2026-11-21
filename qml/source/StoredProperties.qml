@@ -30,7 +30,7 @@ Item {
     id: storedProperties
     property var dataObject
     readonly property Stored dataObjectData: dataObject.data
-    property string saveas: "osm"
+    property string saveas: "ofm"
     readonly property int controlHeight: 44
 
     Basic.ScrollView {
@@ -138,7 +138,7 @@ Item {
 
                     width: 170
                     height: storedProperties.controlHeight
-                    model: [{text: "OpenForkMeasure", format: "osm"}, {text: "cal", format: "cal"},
+                    model: [{text: "OpenForkMeasure", format: "ofm"}, {text: "cal", format: "cal"},
                             {text: "txt", format: "txt"}, {text: "csv", format: "csv"},
                             {text: "frd", format: "frd"}, {text: "wav", format: "wav"}]
                     textRole: "text"
@@ -196,7 +196,7 @@ Item {
         defaultSuffix: storedProperties.saveas
         onAccepted: {
             switch (storedProperties.saveas) {
-                case "osm":
+                case "ofm":
                     storedProperties.dataObjectData.save(fileDialog.selectedFile);
                     break;
                 case "cal":

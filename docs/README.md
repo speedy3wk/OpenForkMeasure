@@ -1,6 +1,6 @@
 # OpenForkMeasure documentation
 
-This directory contains technical documentation maintained for the fork. It is not a website copy of the original Open Sound Meter project.
+This directory contains technical documentation maintained for the fork.
 
 ## Current documents
 
@@ -633,7 +633,7 @@ expand the bar. The Analysis and Measurements sidebars have the same chevron tab
 on their inner edge; collapsed, the thin strip restores the previous width.
 Both remember their state across restarts.
 Ordinary product labels use OpenForkMeasure; About retains upstream attribution
-and the compatible `.osm` format remains supported.
+and the compatible `.ofm` format remains supported.
 
 A fresh workspace creates a persistent, renameable **General** job with a
 neutral profile and no assumed limits, measurement points or equipment. A job

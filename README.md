@@ -102,7 +102,7 @@ monitoring against legal limits, event review and verifiable reports.
 **Remote control** between computers over TLS with persistent pairing and
 separately granted permissions · **light and dark mode** · **platform-native
 menus** with **configurable keyboard shortcuts** (*Help → Keyboard Shortcuts*) ·
-opens Open Sound Meter `.osm` projects · imports transfer and impulse data
+opens Open Fork Meter `.ofm` projects · imports transfer and impulse data
 (TXT, CSV, WAV)
 
 </td>

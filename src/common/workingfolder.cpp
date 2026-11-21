@@ -31,13 +31,13 @@ QString workingfolder::logFilePath()
 QString workingfolder::autosaveFilePath()
 {
     auto common = commonPath() ;
-    return common.isEmpty() ? "" : common + "/autosave.osm";
+    return common.isEmpty() ? "" : common + "/autosave.ofm";
 }
 
 QString workingfolder::settingsFilePath()
 {
     auto common = commonPath() ;
-    return common.isEmpty() ? "" : common + "/settings.sosm";
+    return common.isEmpty() ? "" : common + "/settings.sofm";
 }
 
 QString workingfolder::commonPath()

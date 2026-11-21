@@ -17,7 +17,7 @@ class SourceList;
 class Measurement;
 
 // Automates the usual PA routines on an existing Measurement: a guided test level, gentle noise
-// ramps, delay finding, captures and the follow-up analysis using the shared OSM sources.
+// ramps, delay finding, captures and the follow-up analysis using the shared OFM sources.
 class AutoShotStateMachine : public QObject
 {
     Q_OBJECT

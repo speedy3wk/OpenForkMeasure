@@ -30,7 +30,7 @@ Item {
     property var dataObject
     readonly property Equalizer dataObjectData: dataObject.data
     readonly property int elementWidth: 200
-    property string saveas: "osm"
+    property string saveas: "ofm"
 
     ScrollView {
         id: propertiesScroll
@@ -111,7 +111,7 @@ Item {
                     ToolTip.text: qsTr("export data")
 
                     onActivated: function() {
-                        equalizerProperties.saveas = "osm";
+                        equalizerProperties.saveas = "ofm";
                         fileDialog.open();
                     }
                 }
@@ -131,7 +131,7 @@ Item {
         defaultSuffix: equalizerProperties.saveas
         onAccepted: {
             switch (equalizerProperties.saveas) {
-                case "osm":
+                case "ofm":
                     equalizerProperties.dataObjectData.save(fileDialog.selectedFile);
                     break;
             }

@@ -758,7 +758,7 @@ bool SourceList::save(const QUrl &fileName) const noexcept
 
     QFileInfo fileInfo(fileName.toLocalFile());
     if (fileInfo.completeSuffix().size() == 0) {
-        addSuffix = ".osm";
+        addSuffix = ".ofm";
     }
 
     QFile saveFile(fileName.toLocalFile() + addSuffix);

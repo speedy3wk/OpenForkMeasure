@@ -4554,7 +4554,7 @@ private slots:
 
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const auto project = QUrl::fromLocalFile(directory.filePath("traces.osm"));
+        const auto project = QUrl::fromLocalFile(directory.filePath("traces.ofm"));
         QVERIFY(sources.save(project));
         SourceList restored(nullptr, false);
         QVERIFY(restored.load(project));
@@ -6507,7 +6507,7 @@ private slots:
         QCOMPARE(entries.property(0).property("action").toQObject(), modeAction);
         auto *recentFiles = window->findChild<RecentFilesModel *>();
         QVERIFY(recentFiles);
-        const auto recentUrl = QUrl::fromLocalFile(directory.filePath("recent.osm"));
+        const auto recentUrl = QUrl::fromLocalFile(directory.filePath("recent.ofm"));
         recentFiles->addUrl(recentUrl);
         QObject *recentItem = nullptr;
         QTRY_VERIFY((recentItem = window->findChild<QObject *>("recentProjectItem")));

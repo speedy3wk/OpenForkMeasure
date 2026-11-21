@@ -540,8 +540,8 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         title: qsTr("Please choose a file's name")
         currentFolder: applicationWindow.homeFolder
-        defaultSuffix: "osm"
-        nameFilters: ["OpenForkMeasure (*.osm)"]
+        defaultSuffix: "ofm"
+        nameFilters: ["OpenForkMeasure (*.ofm)"]
         onAccepted: Sources.save(saveDialog.selectedFile);
     }
 
@@ -550,8 +550,8 @@ ApplicationWindow {
         fileMode: FileDialog.OpenFile
         title: qsTr("Please choose a file's name")
         currentFolder: applicationWindow.homeFolder
-        defaultSuffix: "osm"
-        nameFilters: ["OpenForkMeasure (*.osm)"]
+        defaultSuffix: "ofm"
+        nameFilters: ["OpenForkMeasure (*.ofm)"]
         onAccepted: function() {
             bottomtab.clear();
             if (!Sources.load(openDialog.selectedFile)) {

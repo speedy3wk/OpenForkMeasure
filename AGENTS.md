@@ -40,7 +40,7 @@ full CTest suite.
   implementation.
 - **Shared structure.** Organize code by app-wide responsibility (`math`,
   `source`, `audio`, `storage`, `worker`, `assessment`, `report`, `workspace`),
-  never as separate OSM and measurement engines. See the developer guide.
+  never as separate analyze and measurement engines. See the developer guide.
 - **Calibration** uses `math::Calibration`; the pressure factor is applied to
   raw recorder samples exactly once.
 - **Bit-exact optimization.** Performance changes keep results bit-identical

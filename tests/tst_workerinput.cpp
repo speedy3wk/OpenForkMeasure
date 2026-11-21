@@ -776,7 +776,7 @@ private slots:
         const auto secondId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto point = [](const QString &id, int channel) {
             return QVariantMap{{"id", id}, {"sourceId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
-                {"sourceSnapshot", QVariantMap{{"deviceName", "Existing OSM input"}, {"dataChanel", channel}}},
+                {"sourceSnapshot", QVariantMap{{"deviceName", "Existing OFM input"}, {"dataChanel", channel}}},
                 {"device", "shared"}, {"channel", channel}, {"channels", 2},
                 {"sampleRate", 44100}, {"pascalsPerFullScale", 2.0}};
         };

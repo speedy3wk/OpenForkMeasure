@@ -27,7 +27,7 @@ struct LevelResult
     std::array<double, 3> blockDosePercent{};
 };
 
-// Shared OSM weighting and sampled pressure; no instrument-class claim.
+// Shared OFM weighting and sampled pressure; no instrument-class claim.
 class LevelDetector
 {
 public:

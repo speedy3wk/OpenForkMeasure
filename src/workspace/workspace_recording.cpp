@@ -568,7 +568,7 @@ QVariantMap Workspace::prepareAcousticCheck(const QString &sessionPointId, const
                    {"fieldCheck", QJsonObject{{"measurementSessionId", sessionId}, {"phase", phase},
                        {"referenceDb", referenceDb}, {"nominalFrequencyHz", frequencyHz},
                        {"durationSeconds", durationSeconds},
-                       {"pressureScaleProvenance", phase == "post" ? "frozen-recording-factor" : "existing-osm-spl-gain"}}}};
+                       {"pressureScaleProvenance", phase == "post" ? "frozen-recording-factor" : "existing-ofm-spl-gain"}}}};
         query.finish();
         if (QJsonDocument(request).toJson(QJsonDocument::Compact).size() + 1024 > inputprotocol::MaximumControlBytes)
             return fail(tr("The acoustic source snapshot is too large for a worker request."));

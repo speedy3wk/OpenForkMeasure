@@ -1133,7 +1133,7 @@ QVariantMap Workspace::prepareSourceAcousticCheck(const QString &sourceId, doubl
         {"confirmedUnvalidated", true}, {"points", QJsonArray{binding}},
         {"fieldCheck", QJsonObject{{"measurementSessionId", captureId}, {"phase", "pre"},
             {"referenceDb", referenceDb}, {"nominalFrequencyHz", frequencyHz},
-            {"durationSeconds", durationSeconds}, {"pressureScaleProvenance", "existing-osm-spl-gain"}}}};
+            {"durationSeconds", durationSeconds}, {"pressureScaleProvenance", "existing-ofm-spl-gain"}}}};
     if (QJsonDocument(request).toJson(QJsonDocument::Compact).size() + 1024 > inputprotocol::MaximumControlBytes) {
         fail(tr("The acoustic source snapshot is too large for a worker request."));
         return {};
@@ -1292,7 +1292,7 @@ QVariantMap Workspace::inspectSourceCalibration(const QString &sessionPointId, c
         manifest.value("sessionId") != QJsonValue(captureId) || request.value("sessionId") != QJsonValue(captureId) ||
         points.size() != 1 || spec.value("id") != QJsonValue(sourceId) ||
         check.value("measurementSessionId") != QJsonValue(captureId) || check.value("phase") != "pre" ||
-        check.value("pressureScaleProvenance") != "existing-osm-spl-gain" ||
+        check.value("pressureScaleProvenance") != "existing-ofm-spl-gain" ||
         !started.isValid() || !ended.isValid() || !manifest.value("startedUtc").toString().endsWith('Z') ||
         !manifest.value("updatedUtc").toString().endsWith('Z') || ended < started ||
         ended > QDateTime::currentDateTimeUtc()) {

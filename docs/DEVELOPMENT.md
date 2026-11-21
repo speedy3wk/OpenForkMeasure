@@ -238,7 +238,7 @@ Add new defaults to the collision test in
 ## Source layout
 
 OpenForkMeasure is one application. Organize C++ code by responsibility, not
-by whether a feature originated in Open Sound Meter or in the Measurements UI:
+by whether a feature originated in Analyze or the Measurements UI:
 
 | Directory | Responsibility |
 | --- | --- |

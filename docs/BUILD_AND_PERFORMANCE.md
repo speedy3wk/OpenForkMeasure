@@ -287,7 +287,7 @@ not a backup of its original chunks/audio. The original archive is not modified
 or relocated. Certificate contents and normative acoustic acceptance are not
 validated.
 
-The initial guided pre-check uses the existing OSM gain/SPL convention, not an
+The initial guided pre-check uses the existing OFM gain/SPL convention, not an
 assumption that a legacy gain was physically calibrated. A complete unclipped
 captured pre-check with at least two valid one-second stability windows offers
 an **explicit** gain adjustment. Its confirmation shows the proposed gain.
@@ -405,9 +405,9 @@ archival, clean application shutdown and restart persistence. The minimum-size
 layout was checked in light and dark themes. These checks do not replace the
 planned Windows, acquisition, long-duration or metrological acceptance tests.
 
-### Reuse boundary: existing OSM measurements
+### Reuse boundary: existing OFM measurements
 
-The sound-level module extends existing local OSM Measurement sources; it is
+The sound-level module extends existing local OFM Measurement sources; it is
 not a second standalone measurement application. The point dialog already
 selects an existing Measurement UUID and snapshots its configuration. That
 reference alone does **not** connect samples or create a recorder.
@@ -419,8 +419,7 @@ components. It does not depend on desktop observer delivery or attach a
 second recording queue to the desktop Measurement.
 
 Reuse existing source selection, channel routing, gain/level adjustment,
-weighting and calibration-file facilities where their semantics fit.
-OSM `Meter` now supports both rectangular 125-ms/1-s means and exponential
+weighting and calibration-file facilities where their semantics fit. `Meter` now supports both rectangular 125-ms/1-s means and exponential
 Fast/Slow time weighting in the same class. The existing **Measurement options**
 offer **Level: rolling window (legacy)** and **Level: exponential Fast/Slow**.
 Exponential Fast/Slow is the default, including files without `levelResponse`;
@@ -438,7 +437,7 @@ and the existing sample-energy summary. The desktop recorder requires an
 exponential source selected **before** creating its preparation; a legacy-window
 source is explicitly rejected, not silently reinterpreted.
 For exponential sources, the existing Numeric Leq now reads source-owned
-sample-energy windows, not UI-timer snapshots. Existing OSM weighting is applied
+sample-energy windows, not UI-timer snapshots. Existing OFM weighting is applied
 once per curve and the identical weighted sample feeds Fast, Slow and Leq.
 The existing `math::Leq` and integration tree reuse `EnergyAccumulator` for
 compensated second energies, rather than introducing another integrator.
@@ -458,7 +457,7 @@ remain unavailable. Level packets preserve silence as `"-inf"` and unavailable
 values as `null`, instead of decoding them as zero dB.
 The shared integration tree uses double precision and sufficient capacity for
 all 7,200 seconds of the existing 120-minute choice.
-A/C recording now reuses the same OSM Weighting/Meter implementation in the
+A/C recording now reuses the same Weighting/Meter implementation in the
 shared recorder; this is not IEC instrument-class validation.
 Source gain, reference-channel
 offset, frequency calibration, acoustic pre/post checks and location correction
@@ -581,7 +580,7 @@ First select exponential Fast/Slow in the original Measurement options, then
 prepare that source. Changing an older preparation's source configuration does
 not retroactively alter its snapshot; create a fresh preparation.
 
-The existing source UUID and its exact prepared OSM configuration are resolved
+The existing source UUID and its exact prepared OFM configuration are resolved
 again before starting. Changed, missing, ASIO and generator-loopback sources are
 rejected. The entire preparation, original checks, source/channel/device binding
 and pressure factors are frozen in a SQLite audit event before dispatch.
