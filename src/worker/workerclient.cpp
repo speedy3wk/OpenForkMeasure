@@ -35,7 +35,14 @@ WorkerClient::WorkerClient(const QString &stateDirectory, const QString &workerE
     connect(&m_replyDeadline, &QTimer::timeout, this, [this]() {
         if (m_applicationSuspended)
             return;
+        const bool exiting = m_exitPreparationPending;
         fail(tr("The measurement worker did not answer its request before the deadline."));
+        // The worker records on its own; a missed reply must not leave the state unconfirmed for good.
+        if (!exiting)
+            QTimer::singleShot(1000, this, [this]() {
+                if (!m_wanted && m_state == "error")
+                    connectToWorker(false);
+            });
     });
     connect(&m_socket, &QLocalSocket::connected, this, &WorkerClient::onConnected);
     connect(&m_socket, &QLocalSocket::disconnected, this, &WorkerClient::onDisconnected);

@@ -248,6 +248,16 @@ Item {
                 inspectSelected();
         }
     }
+    function toggleClip(id) {
+        if (selectedClipId !== id) {
+            selectClip(id);
+            return;
+        }
+        selectedClipId = "";
+        verifiedClip = null;
+        pendingVerification = false;
+        noteMessage = "";
+    }
     function inspectSelected() {
         if (!selectedClip || !localRecording || inspectionId)
             return;
@@ -562,8 +572,8 @@ Item {
                                         highlighted: eventCard.selected
                                         Accessible.name: qsTr("Inspect event at %1")
                                             .arg(review.positionText(eventCard.modelData.triggerSample, eventCard.modelData.sampleRate))
-                                        enabled: !review.inspectionId
-                                        onClicked: review.selectClip(eventCard.modelData.id)
+                                        enabled: !review.inspectionId || eventCard.selected
+                                        onClicked: review.toggleClip(eventCard.modelData.id)
                                     }
                                 }
                             }

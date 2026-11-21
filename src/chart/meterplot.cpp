@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "meterplot.h"
+#include <utility>
 #include "sourcelist.h"
 #include "measurement.h"//TODO: meta::measurement
 #include "remote/items/measurementitem.h"
@@ -41,9 +42,17 @@ const std::map<MeterPlot::Type, QString> MeterPlot::m_typesMap = {
 };
 
 MeterPlot::MeterPlot(QObject *parent) : QObject(parent), LevelObject(),
-    m_source(nullptr), m_sourceList(nullptr), m_settings(nullptr), m_timer(this), m_type(RMS), m_threshold(0)
+    m_source(nullptr), m_sourceList(nullptr), m_settings(nullptr), m_timer(this), m_blockTimer(this), m_type(RMS), m_threshold(0)
 {
     m_timer.setInterval(1000);
+    m_blockTimer.setSingleShot(true);
+    m_blockTimer.setInterval(50);
+    connect(&m_blockTimer, &QTimer::timeout, this, [this]() {
+        if (std::exchange(m_blockPending, false)) {
+            emit valueChanged();
+            m_blockTimer.start();
+        }
+    });
     connect(this, &MeterPlot::curveChanged, this, &MeterPlot::updateThreshold);
     connect(&m_timer, &QTimer::timeout, this, &MeterPlot::timeReadyRead);
 
@@ -911,6 +920,14 @@ void MeterPlot::resetSource()
 
 void MeterPlot::sourceReadyRead()
 {
+    const auto changed = [this]() {
+        if (m_blockTimer.isActive()) {
+            m_blockPending = true;
+            return;
+        }
+        emit valueChanged();
+        m_blockTimer.start();
+    };
     switch (m_type) {
     case RMS:
     case Peak:
@@ -918,14 +935,14 @@ void MeterPlot::sourceReadyRead()
     case THDN:
     case Gain:
     case Delay:
-        emit valueChanged();
+        changed();
         break;
     case Leq:
     case LeqRaster:
     case LE:
     case LEX:
         if (m_source && m_source->property("levelResponse").toInt() == Meter::Exponential)
-            emit valueChanged();
+            changed();
         break;
     case Time:
     {/*ignore*/}

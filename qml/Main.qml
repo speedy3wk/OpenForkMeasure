@@ -504,13 +504,26 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 text: applicationWindow.recordingNeedsAttention ?
                     qsTr("Resolve the archive error in Measurements before quitting. Once storage is available, use Stop to retry saving.") :
-                    qsTr("Stop recordings or checks before quitting, or keep the application minimized. A lost connection does not confirm that capture stopped.")
+                    qsTr("Stop recordings or checks before quitting, or keep the application minimized. A lost connection does not confirm that capture stopped. If the worker cannot be reached, you can still quit; an unfinished recording is then not confirmed.")
             }
             Button {
                 text: qsTr("Keep application minimized")
                 onClicked: {
                     recordingExitDialog.close();
                     applicationWindow.showMinimized();
+                }
+            }
+            Design.Button {
+                objectName: "quitWithoutConfirmation"
+                visible: !applicationWindow.recordingNeedsAttention && MeasurementWorker.connectionState !== "ready"
+                text: qsTr("Quit anyway")
+                onClicked: {
+                    recordingExitDialog.close();
+                    applicationWindow.askBeforeClose = false;
+                    const windows = applicationWindow.soundLevelWindows.slice();
+                    for (let i = 0; i < windows.length; ++i)
+                        windows[i].close();
+                    applicationWindow.close();
                 }
             }
             Design.Button {

@@ -216,6 +216,9 @@ private:
     SourceList *m_sourceList;
     Settings   *m_settings;
     QTimer m_timer;
+    // Block-rate source updates are merged to the display rate; values are read on demand.
+    QTimer m_blockTimer;
+    bool m_blockPending = false;
     Type m_type;
     math::Leq m_leq;
     QString m_rasterTime = QStringLiteral(" 30 min");
