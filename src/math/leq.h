@@ -74,6 +74,9 @@ public:
         //! Filled by the owner of the meters, in squared full scale.
         double slowMaximumSquared = std::numeric_limits<double>::quiet_NaN();
         double fastMaximumSquared = std::numeric_limits<double>::quiet_NaN();
+        //! Occupational doses since the start or last statistics reset; filled with
+        //! the total, so valid exactly when totalDb is.
+        math::DosePercents dosePercent{};
     };
 
     //! A level statistic since the last reset, in dB re full scale.
@@ -108,6 +111,9 @@ public:
     Statistic windowMaximum(unsigned int minutes) const;
     //! Restarts totals and maxima, keeping the running windows.
     void resetStatistics();
+    //! Adds the A-weighted Slow level (dB SPL) held for the given time to the
+    //! occupational doses of this Leq's statistics.
+    void addDoseLevel(double levelDb, double seconds) { m_dose.add(levelDb, seconds); }
 
     //! Window level at its end if the recent level continues for the remaining time.
     static double projectedWindowDb(double energySeconds, double recentDb, double remainingSeconds,
@@ -180,6 +186,7 @@ private:
     std::array<soundlevel::ClockWindow, supportedWindowMinutes.size()> m_windows;
     float m_maximumSampleValue = std::numeric_limits<float>::quiet_NaN();
     soundlevel::EnergyAccumulator m_totalEnergy;
+    math::DoseBank m_dose;
     PeakInterpolator m_peakInterpolator;
     double m_interpolatedPeak = 0.0;
     double m_intervalInterpolatedPeak = 0.0;

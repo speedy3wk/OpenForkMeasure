@@ -25,10 +25,17 @@ QJsonObject custom(const QString &metric = "leqADb", double limit = 80.0)
     result.insert("source", "Operator test threshold, not a standard.");
     QJsonObject rule{{"id", "operator-rule-1"}, {"metric", metric}, {"limitDb", limit},
                      {"comparison", "less-or-equal"}};
-    if (metric == "shortLeqADb")
+    if (metric == "rollingLeqADb" || metric == "rollingLeqCDb")
         rule.insert("windowMinutes", 1);
     result.insert("assessmentRules", QJsonArray{rule});
     return result;
+}
+
+// A rolling window of the archive's profile levels with a full, valid maximum.
+QJsonObject rollingWindow(double maximumDb, double currentDb)
+{
+    return {{"valid", true}, {"fullWindow", true}, {"maximumFullDb", maximumDb}, {"currentDb", currentDb},
+            {"maximumFullWindowExact", true}};
 }
 
 QJsonObject point()
@@ -293,7 +300,7 @@ void TestAssessment::eventTriggerRulesFollowProfileAndLocation()
     auto saved = definition.value("assessmentRules").toArray();
     saved.append(QJsonObject{{"id", "interpolated"}, {"metric", "lcpeakInterpolatedEstimateDb"},
                              {"limitDb", 135}, {"comparison", "less-than"}});
-    saved.append(QJsonObject{{"id", "sliding"}, {"metric", "shortLeqADb"}, {"windowMinutes", 1},
+    saved.append(QJsonObject{{"id", "sliding"}, {"metric", "rollingLeqADb"}, {"windowMinutes", 15},
                              {"limitDb", 95}, {"comparison", "less-or-equal"}});
     saved.append(QJsonObject{{"id", "clock-a"}, {"metric", "clock30mA"},
                              {"limitDb", 99}, {"comparison", "less-or-equal"}});
@@ -318,6 +325,8 @@ void TestAssessment::eventTriggerRulesFollowProfileAndLocation()
     QCOMPARE(rules.at(1).comparison, "less-than");
     QCOMPARE(rules.at(2).trigger, Assessment::EventTriggerMetric::SlidingLeqA);
     QCOMPARE(rules.at(2).correctionDb, 3.5);
+    QCOMPARE(rules.at(2).windowMinutes, 15);
+    QCOMPARE(rules.at(0).windowMinutes, 0);
     QCOMPARE(rules.at(3).trigger, Assessment::EventTriggerMetric::ClockLeqA);
     QCOMPARE(rules.at(4).trigger, Assessment::EventTriggerMetric::ClockLeqC);
 
@@ -346,12 +355,11 @@ void TestAssessment::metricCatalogMatchesProfileValidationAndAvailability()
 {
     auto evidence = point();
     evidence["slowMaximumADb"] = 87.0;
-    evidence["shortLeqMaximumADb"] = 85.0;
-    evidence["shortLeqWindowMinutes"] = 1;
     evidence["lcpeakInterpolatedEstimateDb"] = 131.0;
     evidence["profileLevels"] = QJsonObject{
         {"clock30mA", QJsonObject{{"valid", true}, {"complete", true}, {"maximumCompleteDb", 82.0}}},
-        {"clock30mC", QJsonObject{{"valid", true}, {"complete", true}, {"maximumCompleteDb", 84.0}}}};
+        {"clock30mC", QJsonObject{{"valid", true}, {"complete", true}, {"maximumCompleteDb", 84.0}}},
+        {"rolling1mA", rollingWindow(85.0, 84.0)}, {"rolling1mC", rollingWindow(87.0, 86.0)}};
     QSet<QString> seen;
     bool foundUnsupportedImpulse = false;
     for (const auto &value : Assessment::metricCatalog()) {
@@ -374,11 +382,12 @@ void TestAssessment::metricCatalogMatchesProfileValidationAndAvailability()
             foundUnsupportedImpulse = true;
             QVERIFY(!descriptor.value("recordingAvailable").toBool());
         }
-        if (id == "leqADb" || id == "shortLeqADb") {
+        if (id == "leqADb") {
             QVERIFY(descriptor.value("observationAvailable").toBool());
             QCOMPARE(descriptor.value("observationBasis").toString(), "sliding-1-minute");
         }
-        if (id == "shortLeqADb") {
+        if (id == "rollingLeqADb" || id == "rollingLeqCDb") {
+            QVERIFY(descriptor.value("audienceRule").toBool());
             QCOMPARE(descriptor.value("windowConfiguration").toString(), "windowMinutes");
             QCOMPARE(descriptor.value("windowOptionsMinutes").toArray(), QJsonArray({1, 5, 10, 15, 30, 60, 120}));
         }
@@ -591,47 +600,74 @@ void TestAssessment::audiencePartialWindowsDoNotBecomeLimitResults()
 void TestAssessment::customSlidingAndInterpolatedPeakRules()
 {
     auto p = point();
-    p["shortLeqWindowMinutes"] = 1;
-    p["shortLeqADb"] = 78.0;
-    p["shortLeqMaximumADb"] = 82.0;
-    auto result = Assessment::evaluate(custom("shortLeqADb", 80.0), {p});
+    p["profileLevels"] = QJsonObject{{"rolling1mA", rollingWindow(82.0, 78.0)}};
+    auto result = Assessment::evaluate(custom("rollingLeqADb", 80.0), {p});
     QCOMPARE(result.value("status"), QJsonValue("over-limit"));
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(82.0));
     QCOMPARE(ruleResult(result).value("currentDb"), QJsonValue(78.0));
     QCOMPARE(ruleResult(result).value("windowMinutes"), QJsonValue(1));
     QCOMPARE(ruleResult(result).value("label"), QJsonValue("Max LAeq,1 min (sliding)"));
-    p.remove("shortLeqMaximumADb");
-    QCOMPARE(Assessment::evaluate(custom("shortLeqADb", 80.0), {p}).value("status"),
+    QCOMPARE(ruleResult(result).value("assessmentBasis"), QJsonValue("maximum-full-window"));
+    // Without a full valid window of the rule's length the rule is not assessable.
+    auto windows = p.value("profileLevels").toObject();
+    auto minute = windows.value("rolling1mA").toObject();
+    minute["maximumFullDb"] = QJsonValue::Null;
+    windows["rolling1mA"] = minute;
+    p["profileLevels"] = windows;
+    QCOMPARE(Assessment::evaluate(custom("rollingLeqADb", 80.0), {p}).value("status"),
              QJsonValue("not-assessable"));
-    p["shortLeqMaximumADb"] = "-inf";
-    QCOMPARE(Assessment::evaluate(custom("shortLeqADb", 80.0), {p}).value("status"),
+    minute["maximumFullDb"] = "-inf";
+    windows["rolling1mA"] = minute;
+    p["profileLevels"] = windows;
+    QCOMPARE(Assessment::evaluate(custom("rollingLeqADb", 80.0), {p}).value("status"),
              QJsonValue("under-limit"));
-    p.remove("shortLeqWindowMinutes");
-    QCOMPARE(Assessment::evaluate(custom("shortLeqADb", 80.0), {p}).value("status"),
+    // A window the archive does not hold is not assessable.
+    windows.remove("rolling1mA");
+    p["profileLevels"] = windows;
+    QCOMPARE(Assessment::evaluate(custom("rollingLeqADb", 80.0), {p}).value("status"),
              QJsonValue("not-assessable"));
-    p["shortLeqWindowMinutes"] = 2;
-    QCOMPARE(Assessment::evaluate(custom("shortLeqADb", 80.0), {p}).value("status"),
-             QJsonValue("not-assessable"));
-    // The profile rule, not the recording, defines the window; a different recorded window is not assessed.
-    p["shortLeqWindowMinutes"] = 5;
-    QCOMPARE(Assessment::evaluate(custom("shortLeqADb", 80.0), {p}).value("status"),
-             QJsonValue("not-assessable"));
-    auto windowed = custom("shortLeqADb", 80.0);
-    auto windowRule = windowed.value("assessmentRules").toArray().first().toObject();
-    windowRule["windowMinutes"] = 5;
-    windowed["assessmentRules"] = QJsonArray{windowRule};
-    QCOMPARE(Assessment::shortLeqWindowMinutes(windowed), 5);
-    QCOMPARE(Assessment::evaluate(windowed, {p}).value("status"), QJsonValue("under-limit"));
-    QCOMPARE(Assessment::shortLeqWindowMinutes(custom("leqADb", 80.0)), 0);
-    auto secondRule = windowRule;
-    secondRule["id"] = "operator-rule-2";
-    secondRule["windowMinutes"] = 10;
-    windowed["assessmentRules"] = QJsonArray{windowRule, secondRule};
+    // The rule defines its own window; several windows and both weightings can be combined.
+    auto windowed = custom("rollingLeqADb", 80.0);
+    auto fiveMinutes = windowed.value("assessmentRules").toArray().first().toObject();
+    fiveMinutes["windowMinutes"] = 5;
+    auto tenMinutesC = fiveMinutes;
+    tenMinutesC["id"] = "operator-rule-2";
+    tenMinutesC["metric"] = "rollingLeqCDb";
+    tenMinutesC["windowMinutes"] = 10;
+    tenMinutesC["limitDb"] = 100.0;
+    windowed["assessmentRules"] = QJsonArray{fiveMinutes, tenMinutesC};
+    QVERIFY(Assessment::validateProfile(windowed).isEmpty());
+    p["profileLevels"] = QJsonObject{{"rolling5mA", rollingWindow(79.0, 70.0)},
+                                     {"rolling10mC", rollingWindow(101.0, 90.0)}};
+    result = Assessment::evaluate(windowed, {p});
+    QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("under-limit"));
+    QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("over-limit"));
+    QCOMPARE(ruleResult(result, 1).value("label"), QJsonValue("Max LCeq,10 min (sliding)"));
+    // An enclosing window is labelled as such.
+    auto enclosing = rollingWindow(79.0, 70.0);
+    enclosing["maximumFullWindowExact"] = false;
+    p["profileLevels"] = QJsonObject{{"rolling5mA", enclosing}, {"rolling10mC", rollingWindow(90.0, 90.0)}};
+    QCOMPARE(ruleResult(Assessment::evaluate(windowed, {p}), 0).value("assessmentBasis"),
+             QJsonValue("maximum-enclosing-full-window"));
+    auto invalid = fiveMinutes;
+    invalid["windowMinutes"] = 7;
+    windowed["assessmentRules"] = QJsonArray{invalid};
     QVERIFY(!Assessment::validateProfile(windowed).isEmpty());
-    windowRule.remove("windowMinutes");
-    windowed["assessmentRules"] = QJsonArray{windowRule};
+    invalid.remove("windowMinutes");
+    windowed["assessmentRules"] = QJsonArray{invalid};
     QVERIFY(!Assessment::validateProfile(windowed).isEmpty());
-    p["shortLeqWindowMinutes"] = 1;
+    // The location correction applies to the compared and the current value.
+    auto corrected = custom("rollingLeqCDb", 100.0);
+    p["profileLevels"] = QJsonObject{{"rolling1mC", rollingWindow(99.0, 98.0)}};
+    p["audienceLocation"] = QJsonObject{{"enabled", true}, {"measurementLocation", "FOH"},
+        {"referenceLocationA", "Audience"}, {"referenceLocationC", "Audience"}, {"method", "transfer"},
+        {"correctionADb", 0.0}, {"correctionCDb", 2.0}, {"evidence", "comparison"}};
+    result = Assessment::evaluate(corrected, {p});
+    QCOMPARE(ruleResult(result).value("status"), QJsonValue("over-limit"));
+    QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(101.0));
+    QCOMPARE(ruleResult(result).value("currentDb"), QJsonValue(100.0));
+    p.remove("audienceLocation");
+    p.remove("profileLevels");
 
     p["lcpeakInterpolatedEstimateDb"] = 135.0;
     auto definition = custom("lcpeakInterpolatedEstimateDb", 135.0);

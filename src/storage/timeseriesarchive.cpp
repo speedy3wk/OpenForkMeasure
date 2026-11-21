@@ -3,6 +3,7 @@
 #include "math/calibration.h"
 #include "math/leq.h"
 #include "math/dose.h"
+#include "math/rollingleq.h"
 #include "math/energyaccumulator.h"
 
 #include <QCryptographicHash>
@@ -26,9 +27,9 @@
 namespace soundlevel {
 namespace {
 
-constexpr quint16 SchemaVersion = 10;
+constexpr quint16 SchemaVersion = 11;
 constexpr qsizetype HeaderSize = 98;
-constexpr qsizetype IntervalSize = 276;
+constexpr qsizetype IntervalSize = 260;
 constexpr qsizetype DigestSize = 32;
 constexpr char Magic[] = "OFMSLTS";
 constexpr qsizetype MaximumClosureBytes = 1024 * 1024;
@@ -126,22 +127,6 @@ bool validTimeResponse(const EnergyInterval &interval)
             !(interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)) &&
             interval.zFastSquaredFullScale <= interval.zFastMaximumSquaredFullScale &&
             interval.zSlowSquaredFullScale <= interval.zSlowMaximumSquaredFullScale);
-}
-
-bool validShortLeq(const EnergyInterval &interval)
-{
-    const auto seconds = interval.shortLeqWindowSeconds;
-    const bool supported = seconds == 0 ||
-        (seconds % 60 == 0 && math::Leq::supportsWindowMinutes(seconds / 60));
-    const auto validLevel = [](double value) {
-        return std::isfinite(value) || (std::isinf(value) && value < 0);
-    };
-    return supported && (seconds != 0 || (!interval.shortLeqAvailable && !interval.shortLeqMaximumAvailable)) &&
-           (interval.shortLeqAvailable ? validLevel(interval.shortLeqADb) : interval.shortLeqADb == 0) &&
-           (interval.shortLeqMaximumAvailable ? validLevel(interval.shortLeqMaximumADb) :
-                                               interval.shortLeqMaximumADb == 0) &&
-           (!interval.shortLeqAvailable ||
-            (interval.shortLeqMaximumAvailable && interval.shortLeqADb <= interval.shortLeqMaximumADb));
 }
 
 bool advanceWeighted(const WeightedInterval &interval, const EnergyInterval &raw,
@@ -250,30 +235,12 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
             error = QStringLiteral("Invalid, unavailable or discontinuous Z time-response values.");
             return false;
         }
-        if (!validShortLeq(interval)) {
-            error = QStringLiteral("Invalid short-term A-weighted Leq values.");
-            return false;
-        }
         for (const auto dose : interval.dosePercent) {
             if (!std::isfinite(dose) || dose < 0 || (!interval.doseAvailable && dose != 0) ||
                 (interval.doseAvailable && !interval.a.available)) {
                 error = QStringLiteral("Invalid or unavailable integrated noise dose.");
                 return false;
             }
-        }
-        if (!state.shortLeqConfigured) {
-            state.shortLeqConfigured = true;
-            state.shortLeqWindowSeconds = interval.shortLeqWindowSeconds;
-        } else if (state.shortLeqWindowSeconds != interval.shortLeqWindowSeconds) {
-            error = QStringLiteral("Short-term Leq window changed within one archive.");
-            return false;
-        }
-        state.shortLeqAvailable = interval.shortLeqAvailable;
-        state.shortLeqADb = interval.shortLeqADb;
-        if (interval.shortLeqMaximumAvailable &&
-            (!state.shortLeqMaximumAvailable || interval.shortLeqMaximumADb > state.shortLeqMaximumADb)) {
-            state.shortLeqMaximumAvailable = true;
-            state.shortLeqMaximumADb = interval.shortLeqMaximumADb;
         }
         const auto missing = interval.firstSample - state.nextSample;
         if (!(first && isolatedChunk) &&
@@ -366,9 +333,6 @@ QByteArray encode(const TimeSeriesFormat &format, const TimeSeriesRecovery &stat
                 << weighted.fastSquaredFullScale << weighted.slowSquaredFullScale
                 << weighted.fastMaximumSquaredFullScale << weighted.slowMaximumSquaredFullScale
                 << weighted.interpolatedPeakFullScale;
-        out << interval.shortLeqWindowSeconds
-            << quint32((interval.shortLeqAvailable ? 1 : 0) | (interval.shortLeqMaximumAvailable ? 2 : 0))
-            << interval.shortLeqADb << interval.shortLeqMaximumADb;
         out << quint32(interval.doseAvailable ? 1 : 0);
         for (const auto dose : interval.dosePercent)
             out << dose;
@@ -815,34 +779,6 @@ struct TimelineBucket
 
 struct TimeSeriesArchive::ProfileState
 {
-    struct Rolling {
-        struct Entry {
-            quint64 first;
-            quint64 count;
-            double energy;
-            bool bad;
-        };
-        quint32 seconds;
-        bool c;
-        std::deque<Entry> history{};
-        long double energy = 0;
-        long double compensation = 0;
-        quint64 samples = 0;
-        quint64 bad = 0;
-        double maximumObserved = std::numeric_limits<double>::quiet_NaN();
-        double maximumFull = std::numeric_limits<double>::quiet_NaN();
-        bool maximumFullExact = false;
-        bool full = false;
-        bool exact = true;
-
-        void addEnergy(long double value)
-        {
-            const auto sum = energy + value;
-            compensation += std::abs(energy) >= std::abs(value) ?
-                (energy - sum) + value : (value - sum) + energy;
-            energy = sum;
-        }
-    };
     using Clock = ClockWindow;
     struct CompleteClock {
         qint64 start = 0;
@@ -852,8 +788,8 @@ struct TimeSeriesArchive::ProfileState
     QByteArray zone;
     bool captured = false;
     std::optional<EnergyInterval> previousInterval;
-    std::array<Rolling, 7> rolling{{{60, false}, {60, true}, {900, false}, {900, true}, {1800, false},
-                                   {1800, true}, {3600, false}}};
+    // Every supported rolling window for A and C, created with the first interval.
+    std::optional<RollingLeqSet> rolling;
     std::array<Clock, 2> clocks;
     std::array<double, 2> maximumClock{{std::numeric_limits<double>::quiet_NaN(),
                                        std::numeric_limits<double>::quiet_NaN()}};
@@ -944,35 +880,15 @@ struct TimeSeriesArchive::ProfileState
             };
             const quint64 end = interval.firstSample + interval.sampleCount;
             if (includeRolling) {
-                for (auto &window : rolling) {
-                    const auto energy = window.c ? interval.c.sumSquaredFullScale : interval.a.sumSquaredFullScale;
-                    window.history.push_back({interval.firstSample, interval.sampleCount, energy, bad(window.c)});
-                    window.addEnergy(energy);
-                    window.samples += interval.sampleCount;
-                    window.bad += bad(window.c);
-                    const quint64 length = quint64(format.sampleRate) * window.seconds;
-                    const quint64 boundary = end > length ? end - length : 0;
-                    while (!window.history.empty()) {
-                        const auto &front = window.history.front();
-                        if (front.first + front.count > boundary)
-                            break;
-                        window.addEnergy(-front.energy);
-                        window.samples -= front.count;
-                        window.bad -= front.bad;
-                        window.history.pop_front();
-                    }
-                    const auto first = window.history.front().first;
-                    window.full = end - first >= length && window.samples == end - first;
-                    window.exact = end - first <= length;
-                    if (!window.bad) {
-                        const auto value = db(window.energy + window.compensation, window.samples, format);
-                        maximize(window.maximumObserved, value);
-                        if (window.full && (std::isnan(window.maximumFull) || value > window.maximumFull)) {
-                            window.maximumFull = value;
-                            window.maximumFullExact = window.exact;
-                        }
-                    }
+                if (!rolling) {
+                    std::vector<RollingLeqSet::Request> requests;
+                    for (const auto minutes : math::Leq::supportedWindowMinutes)
+                        for (const bool c : {false, true})
+                            requests.push_back({minutes * 60, c});
+                    rolling.emplace(format.sampleRate, requests);
                 }
+                rolling->add(interval.firstSample, interval.sampleCount, interval.a.sumSquaredFullScale,
+                             interval.c.sumSquaredFullScale, bad(false), bad(true));
             }
 
             const qint64 start = timeZone.isValid() && interval.utcStartMs > 0 ?
@@ -1042,14 +958,8 @@ void readRecoveryCurves(const TimeSeriesRecovery &recovery, const TimeSeriesForm
     values[Value::LaeA] = math::Leq::exposureLevel(leqA, seconds);
     if (!recovery.doseComplete)
         return;
-    for (std::size_t i = 0; i < math::occupationalDosimeters.size(); ++i) {
-        const auto &settings = math::occupationalDosimeters[i];
-        const auto percent = recovery.dosePercent[i];
-        values[Value::DoseNiosh + i] = percent;
-        values[Value::TwaNiosh + i] = percent > 0 ? settings.criterionLevelDb +
-            settings.twaLog10FactorDb * std::log10(percent / 100.0) :
-            -std::numeric_limits<double>::infinity();
-    }
+    for (std::size_t i = 0; i < math::occupationalDoseCount; ++i)
+        result.setDose(i, recovery.dosePercent[i]);
 }
 
 } // namespace
@@ -1729,13 +1639,6 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
             weighted->available = (flags & 1U) != 0;
             weighted->interpolatedPeakAvailable = (flags & 2U) != 0;
         }
-        in >> interval.shortLeqWindowSeconds >> flags >> interval.shortLeqADb >> interval.shortLeqMaximumADb;
-        if (flags > 3) {
-            error = QStringLiteral("Unsupported short-term Leq flags.");
-            return false;
-        }
-        interval.shortLeqAvailable = (flags & 1U) != 0;
-        interval.shortLeqMaximumAvailable = (flags & 2U) != 0;
         in >> flags;
         if (flags > 1) {
             error = QStringLiteral("Unsupported dosimeter flags.");
@@ -1775,16 +1678,6 @@ QJsonObject TimeSeriesArchive::levelMetrics(bool requireClosure) const
     QJsonObject result{
         {"leqZDb", level(count ? m_recovery.sumSquaredFullScale / double(count) : 0, complete)},
         {"sampledPeakZDb", level(m_recovery.peakFullScale * m_recovery.peakFullScale, complete)}};
-    result["shortLeqWindowMinutes"] = m_recovery.shortLeqConfigured && m_recovery.shortLeqWindowSeconds ?
-        QJsonValue(static_cast<int>(m_recovery.shortLeqWindowSeconds / 60)) :
-        QJsonValue(QJsonValue::Null);
-    result["shortLeqADb"] = m_recovery.shortLeqConfigured && m_recovery.shortLeqAvailable && complete ?
-        (std::isfinite(m_recovery.shortLeqADb) ? QJsonValue(m_recovery.shortLeqADb) :
-         QJsonValue("-inf")) : QJsonValue(QJsonValue::Null);
-    result["shortLeqMaximumADb"] = m_recovery.shortLeqConfigured &&
-        m_recovery.shortLeqMaximumAvailable && complete ?
-        (std::isfinite(m_recovery.shortLeqMaximumADb) ? QJsonValue(m_recovery.shortLeqMaximumADb) :
-         QJsonValue("-inf")) : QJsonValue(QJsonValue::Null);
     for (const auto &entry : {std::pair<QString, const WeightedRecovery &>{"A", m_recovery.a},
                               {"C", m_recovery.c}}) {
         const auto &weighted = entry.second;
@@ -1809,8 +1702,8 @@ QJsonObject TimeSeriesArchive::levelMetrics(bool requireClosure) const
         result["slowMaximum" + entry.first + "Db"] = level(weighted.slowMaximumSquaredFullScale, valid);
     }
     QJsonObject doses;
-    for (std::size_t i = 0; i < math::occupationalDoseIds.size(); ++i)
-        doses[QLatin1StringView(math::occupationalDoseIds[i])] =
+    for (std::size_t i = 0; i < math::occupationalDoseCount; ++i)
+        doses[QLatin1StringView(math::occupationalDoses[i].id)] =
             complete && m_recovery.a.complete && m_recovery.doseComplete ?
             QJsonValue(m_recovery.dosePercent[i]) : QJsonValue(QJsonValue::Null);
     result["noiseDosePercent"] = doses;
@@ -1887,25 +1780,33 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
             {"maximumBasis", std::isnan(maximumClock) ? "unavailable" :
                  maximumClockComplete ? "full-clock-block" : "observed-only"}};
     }
-    for (const auto &window : profile.rolling) {
-        const bool valid = terminalValid && window.samples && !window.bad;
-        const auto current = valid ? ProfileState::db(window.energy + window.compensation, window.samples, m_format) :
-            std::numeric_limits<double>::quiet_NaN();
-        const bool startup = m_recovery.nextSample < quint64(m_format.sampleRate) * window.seconds;
-        const auto maximum = startup ? window.maximumObserved : window.maximumFull;
-        result[QStringLiteral("rolling%1m%2").arg(window.seconds / 60).arg(window.c ? "C" : "A")] =
-            QJsonObject{{"currentDb", levelValue(current)}, {"maximumDb", levelValue(maximum)},
-                {"maximumObservedDb", levelValue(window.maximumObserved)},
-                {"maximumFullDb", levelValue(window.maximumFull)},
-                {"observedSeconds", double(window.samples) / m_format.sampleRate},
-                {"fullWindow", window.full}, {"valid", valid},
-                {"exactWindow", window.exact},
-                {"currentBasis", !valid ? "unavailable" : !window.full ? "observed-only" :
-                     window.exact ? "full-window" : "enclosing-window"},
-                {"maximumBasis", std::isnan(maximum) ? "unavailable" : startup ? "observed-only" :
-                     window.maximumFullExact ? "full-window" : "enclosing-full-window"},
-                {"maximumFullWindowExact", std::isnan(window.maximumFull) ?
-                     QJsonValue(QJsonValue::Null) : QJsonValue(window.maximumFullExact)}};
+    if (profile.rolling) {
+        const auto meanSquareDb = [&](double meanSquare) {
+            return std::isnan(meanSquare) ? meanSquare :
+                EnergyAccumulator::levelFromMeanSquare(meanSquare, m_format.pascalsPerFullScale);
+        };
+        for (const auto &window : profile.rolling->windows()) {
+            const bool valid = terminalValid && window.valid();
+            const auto current = valid ? meanSquareDb(window.meanSquare()) :
+                std::numeric_limits<double>::quiet_NaN();
+            const bool startup = m_recovery.nextSample < quint64(m_format.sampleRate) * window.seconds;
+            const auto maximumObserved = meanSquareDb(window.maximumObserved);
+            const auto maximumFull = meanSquareDb(window.maximumFull);
+            const auto maximum = startup ? maximumObserved : maximumFull;
+            result[QStringLiteral("rolling%1m%2").arg(window.seconds / 60).arg(window.c ? "C" : "A")] =
+                QJsonObject{{"currentDb", levelValue(current)}, {"maximumDb", levelValue(maximum)},
+                    {"maximumObservedDb", levelValue(maximumObserved)},
+                    {"maximumFullDb", levelValue(maximumFull)},
+                    {"observedSeconds", double(window.samples) / m_format.sampleRate},
+                    {"fullWindow", window.full}, {"valid", valid},
+                    {"exactWindow", window.exact},
+                    {"currentBasis", !valid ? "unavailable" : !window.full ? "observed-only" :
+                         window.exact ? "full-window" : "enclosing-window"},
+                    {"maximumBasis", std::isnan(maximum) ? "unavailable" : startup ? "observed-only" :
+                         window.maximumFullExact ? "full-window" : "enclosing-full-window"},
+                    {"maximumFullWindowExact", std::isnan(window.maximumFull) ?
+                         QJsonValue(QJsonValue::Null) : QJsonValue(window.maximumFullExact)}};
+        }
     }
     // The running clock windows forecast their end level with the recent minute,
     // like the live Leq raster.

@@ -6,6 +6,8 @@
 #include <deque>
 #include <limits>
 
+#include "math/dose.h"
+
 namespace soundlevel {
 
 // Weighted energy of one interval for a single weighting curve.
@@ -49,15 +51,10 @@ struct EnergyInterval
     double zSlowSquaredFullScale = 0;
     double zFastMaximumSquaredFullScale = 0;
     double zSlowMaximumSquaredFullScale = 0;
-    quint32 shortLeqWindowSeconds = 0;
-    bool shortLeqAvailable = false;
-    double shortLeqADb = 0;
-    bool shortLeqMaximumAvailable = false;
-    double shortLeqMaximumADb = 0;
     WeightedInterval a;
     WeightedInterval c;
     bool doseAvailable = false;
-    std::array<double, 3> dosePercent{};
+    math::DosePercents dosePercent{};
 };
 
 // Assessment quantities of a recording at the end of the last whole interval
@@ -67,13 +64,22 @@ struct TimelineCurveValues
 {
     enum Value : std::size_t {
         ClockA, ClockC, ClockStartSeconds, SlowMaximumA, FastMaximumA, Lex8hA, LaeA,
-        TwaNiosh, TwaOshaPel, TwaOshaHca, DoseNiosh, DoseOshaPel, DoseOshaHca, PeakC, Count
+        // One TWA and one dose per entry of math::occupationalDoses, in table order.
+        TwaFirst, DoseFirst = TwaFirst + math::occupationalDoseCount,
+        PeakC = DoseFirst + math::occupationalDoseCount, Count
     };
     static constexpr double unavailable = std::numeric_limits<double>::quiet_NaN();
 
     //! Elapsed time the running values belong to.
     double seconds = unavailable;
     std::array<double, Count> values = filled();
+
+    //! Dose and TWA of one entry of math::occupationalDoses.
+    void setDose(std::size_t index, double dosePercent)
+    {
+        values[DoseFirst + index] = dosePercent;
+        values[TwaFirst + index] = math::occupationalDoses[index].settings.twaDb(dosePercent);
+    }
 
     static std::array<double, Count> filled()
     {

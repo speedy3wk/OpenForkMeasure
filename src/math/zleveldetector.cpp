@@ -13,11 +13,10 @@ LevelDetector::LevelDetector(unsigned int sampleRate, double pascalsPerFullScale
       m_slow(curve, Meter::Slow, Meter::Exponential),
       m_calibrationDb(20.0 * (std::log10(pascalsPerFullScale) -
                                 std::log10(EnergyAccumulator::referencePressurePa))),
-      m_pascalsPerFullScale(pascalsPerFullScale), m_curve(curve), m_sampleSeconds(1.0 / sampleRate)
+      m_curve(curve), m_sampleSeconds(1.0 / sampleRate)
 {
     m_fast.setSampleRate(sampleRate);
     m_slow.setSampleRate(sampleRate);
-    m_shortLeq.setSampleRate(sampleRate);
 }
 
 void LevelDetector::addSamples(const float *samples, std::size_t count, EnergyAccumulator *intervalEnergy)
@@ -25,12 +24,7 @@ void LevelDetector::addSamples(const float *samples, std::size_t count, EnergyAc
     if (count && !samples)
         throw std::invalid_argument("samples must not be null when count is greater than zero");
     m_blockInterpolatedPeakFullScale = 0.0;
-    std::array<math::NoiseDose, 3> doses{{
-        math::NoiseDose(math::occupationalDosimeters[0]),
-        math::NoiseDose(math::occupationalDosimeters[1]),
-        math::NoiseDose(math::occupationalDosimeters[2])
-    }};
-    const auto *input = samples;
+    math::DoseBank doses;
     if (m_curve != Weighting::Z) {
         m_weightedSamples.resize(count);
         for (std::size_t index = 0; index < count; ++index)
@@ -46,20 +40,11 @@ void LevelDetector::addSamples(const float *samples, std::size_t count, EnergyAc
         m_slow.addWeighted(samples[index]);
         if (m_curve == Weighting::A && m_slow.valid()) {
             const auto las = level(m_slow.value());
-            for (auto &dose : doses)
-                dose.add(las, m_sampleSeconds);
-        }
-        if (m_shortLeqWindowMinutes) {
-            const auto value = std::isfinite(input[index]) && std::abs(input[index]) < 1.0f ?
-                static_cast<float>(samples[index] * m_pascalsPerFullScale /
-                                   EnergyAccumulator::referencePressurePa) :
-                std::numeric_limits<float>::quiet_NaN();
-            m_shortLeq.addSample(value);
+            doses.add(las, m_sampleSeconds);
         }
     }
     m_interpolatedPeakFullScale = std::max(m_interpolatedPeakFullScale, m_blockInterpolatedPeakFullScale);
-    for (std::size_t i = 0; i < doses.size(); ++i)
-        m_blockDosePercent[i] = doses[i].percent();
+    m_blockDosePercent = doses.percents();
 }
 
 double LevelDetector::level(double squaredFullScale) const
@@ -72,43 +57,7 @@ void LevelDetector::markDiscontinuity()
 {
     m_fast.invalidate();
     m_slow.invalidate();
-    m_shortLeq.reset();
     m_peakInterpolator.reset();
-}
-
-bool LevelDetector::setShortLeqWindowMinutes(unsigned int minutes)
-{
-    if (minutes != 0 && !math::Leq::supportsWindowMinutes(minutes))
-        return false;
-    m_shortLeqWindowMinutes = minutes;
-    m_shortLeq.reset();
-    if (minutes) {
-        const auto label = QStringLiteral("%1 min").arg(int(minutes), 3);
-        m_shortLeq.setTime(label);
-        if (m_shortLeq.timeName() != label) {
-            m_shortLeqWindowMinutes = 0;
-            return false;
-        }
-    }
-    return true;
-}
-
-double LevelDetector::shortLeqDb() const
-{
-    if (!m_shortLeqWindowMinutes)
-        return std::numeric_limits<double>::quiet_NaN();
-    return m_shortLeq.sampleValue(m_shortLeq.timeName());
-}
-
-double LevelDetector::shortLeqMaximumDb() const
-{
-    return m_shortLeqWindowMinutes ? m_shortLeq.maximumSampleValue() :
-        std::numeric_limits<double>::quiet_NaN();
-}
-
-unsigned int LevelDetector::shortLeqWindowMinutes() const
-{
-    return m_shortLeqWindowMinutes;
 }
 
 LevelResult LevelDetector::result() const
@@ -139,7 +88,6 @@ void LevelDetector::reset()
     m_energy.reset();
     m_fast.reset();
     m_slow.reset();
-    m_shortLeq.reset();
     m_interpolatedPeakFullScale = 0.0;
     m_blockInterpolatedPeakFullScale = 0.0;
     m_peakInterpolator.reset();

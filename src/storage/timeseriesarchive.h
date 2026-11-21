@@ -77,17 +77,11 @@ struct TimeSeriesRecovery
     double sumSquaredFullScale = 0;
     double peakFullScale = 0;
     double energyCompensation = 0;
-    bool shortLeqConfigured = false;
-    quint32 shortLeqWindowSeconds = 0;
-    bool shortLeqAvailable = false;
-    double shortLeqADb = 0;
-    bool shortLeqMaximumAvailable = false;
-    double shortLeqMaximumADb = 0;
     WeightedRecovery a;
     WeightedRecovery c;
     bool doseComplete = true;
-    std::array<double, 3> dosePercent{};
-    std::array<double, 3> doseCompensation{};
+    math::DosePercents dosePercent{};
+    math::DosePercents doseCompensation{};
 };
 
 struct SourceArchiveStart

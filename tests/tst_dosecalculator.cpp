@@ -39,6 +39,37 @@ private slots:
         QVERIFY(std::abs(dose.twaDb() - 90.0) < 1e-9);
     }
 
+    void brazilNr15FollowsFiveDecibelRuleFromEightyFive()
+    {
+        // NR-15 Anexo 1: 85 dB(A) for 8 h and 90 dB(A) for 4 h are each a full dose.
+        const auto &nr15 = math::occupationalDoses[3];
+        QCOMPARE(std::string(nr15.id), std::string("nr15"));
+        math::NoiseDose dose(nr15.settings);
+        dose.add(85, 4 * 3600);
+        dose.add(90, 2 * 3600);
+        QVERIFY(std::abs(dose.percent() - 100.0) < 1e-9);
+        QVERIFY(std::abs(dose.twaDb() - 85.0) < 1e-9);
+        // Below the 85 dB(A) threshold nothing counts.
+        math::NoiseDose quiet(nr15.settings);
+        quiet.add(84.9, 24 * 3600);
+        QCOMPARE(quiet.percent(), 0.0);
+    }
+
+    void doseBankIntegratesEveryTableEntry()
+    {
+        math::DoseBank bank;
+        bank.add(100, 3600);
+        const auto percents = bank.percents();
+        for (std::size_t i = 0; i < math::occupationalDoseCount; ++i) {
+            math::NoiseDose single(math::occupationalDoses[i].settings);
+            single.add(100, 3600);
+            QCOMPARE(percents[i], single.percent());
+        }
+        bank.reset();
+        for (const auto percent : bank.percents())
+            QCOMPARE(percent, 0.0);
+    }
+
     void twaConversion()
     {
         math::NoiseDose nioshDose(niosh);

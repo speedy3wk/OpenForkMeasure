@@ -227,8 +227,15 @@ bool EventAudioRecorder::prepare()
     m_ring.resize(static_cast<std::size_t>(frames));
     m_tags.resize(static_cast<std::size_t>(frames));
     m_rules.reserve(rules.size());
-    for (const auto &rule : rules)
+    std::vector<RollingLeqSet::Request> windows;
+    for (const auto &rule : rules) {
         m_rules.push_back({rule, false});
+        const bool a = rule.trigger == Assessment::EventTriggerMetric::SlidingLeqA;
+        if ((a || rule.trigger == Assessment::EventTriggerMetric::SlidingLeqC) && rule.windowMinutes > 0)
+            windows.push_back({quint32(rule.windowMinutes) * 60, !a});
+    }
+    if (!windows.empty())
+        m_rolling.emplace(m_configuration.format.sampleRate, windows);
     m_profileDigest = EventAudioArchive::profileDigest(m_configuration.profile);
     m_state = QStringLiteral("armed");
     return true;
@@ -684,16 +691,25 @@ bool EventAudioRecorder::consume(const EnergyInterval &interval, const float *sa
         return stopWithError(QStringLiteral("incomplete"),
                              QStringLiteral("Event audio stopped after invalid input samples."));
 
+    if (m_rolling) {
+        const auto bad = [&](const WeightedInterval &weighted) { return clockUncertain || !weighted.available; };
+        m_rolling->add(interval.firstSample, interval.sampleCount, interval.a.sumSquaredFullScale,
+                       interval.c.sumSquaredFullScale, bad(interval.a), bad(interval.c));
+    }
+
     QVector<Trigger> triggers;
     const bool previouslyActive = anyActive();
     for (std::size_t i = 0; i < m_rules.size(); ++i) {
         auto &state = m_rules[i];
         const auto kind = state.rule.trigger;
         double value = std::numeric_limits<double>::quiet_NaN();
-        if (kind == Assessment::EventTriggerMetric::SlidingLeqA) {
-            if (m_nextFrame % m_configuration.format.sampleRate == 0 &&
-                interval.shortLeqAvailable && !interval.clippedSampleCount)
-                value = interval.shortLeqADb;
+        if (kind == Assessment::EventTriggerMetric::SlidingLeqA || kind == Assessment::EventTriggerMetric::SlidingLeqC) {
+            // A full valid window of whole intervals; clipped intervals are not a reliable level.
+            const auto *window = m_rolling ? m_rolling->find(quint32(state.rule.windowMinutes) * 60,
+                kind == Assessment::EventTriggerMetric::SlidingLeqC) : nullptr;
+            if (window && window->currentFull() && !interval.clippedSampleCount)
+                value = EnergyAccumulator::levelFromMeanSquare(
+                    window->meanSquare(), m_configuration.format.pascalsPerFullScale);
         } else if (kind == Assessment::EventTriggerMetric::SampledPeakC ||
                    kind == Assessment::EventTriggerMetric::InterpolatedPeakC) {
             if (interval.c.available && !interval.clippedSampleCount &&

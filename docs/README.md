@@ -64,7 +64,7 @@ remove the background recording worker.
 | --- | --- | --- |
 | Recording energy | A/C/Z whole-recording Leq, LAE and eight-hour-normalized contribution | Sample-energy integration with declared pressure scale; no gap filling, shift extrapolation, point summation or personal-exposure claim. |
 | Time response and peak | A/C/Z Fast/Slow and maxima; sampled peak and LCpeak | Reuse Weighting/Meter/LevelDetector. LCpeak refines the largest C-weighted sample by parabolic interpolation and is tested against the IEC 61672-1 tone-burst reference differences at 44.1, 48 and 96 kHz; lifetime maxima are not current trigger signals. |
-| Short Leq | Sliding A-Leq; selectable 1/5/10/15/30/60/120 minutes | Complete one-second endpoints supply separate current and recorded-maximum values. Do not silently reinterpret whole-recording, short-window or maximum values as one another. |
+| Rolling Leq | Sliding A- and C-Leq over 1/5/10/15/30/60/120 minutes | One shared window over whole closed intervals (`RollingLeqSet`): the archive keeps all 14 windows and the event recorder the windows of its rules. A window is exact when the intervals cover its length and enclosing when the oldest interval sticks out; the maximum is taken over full valid windows only. Do not silently reinterpret whole-recording, rolling-window or maximum values as one another. |
 | Audience windows | Clock-aligned 30-minute A/C profile levels, including explicit observed/complete coverage | Existing timezone/UTC provenance and energy grouping; plot bins are not profile windows. An incomplete window is not a completed interval. |
 | Custom rules | A/C/Z Leq, sampled C-Peak, A Fast/Slow/Impulse maxima, LAE, LEX8h are accepted rule keys | Accepted key does not guarantee available input. In particular, Impulse is not supplied by the current recording detector; remain unavailable until correctly implemented. |
 | Observation / analysis | Existing exponential Fast/Slow and sample-energy Leq; other analysis averaging modes also exist | Label signal, time response and window honestly. Source-only observation lacks recording peak/profile-window evidence and is not a report assessment. |
@@ -117,7 +117,7 @@ API is shared infrastructure, not permission to hijack generator settings.
   continuous ambient recordings or pre/post calibrator/location-check capture.
   Freeze event rules/settings with the existing preparation/recording snapshot.
 - First trigger families: current sampled/parabolic C-Peak, the existing
-  sliding A-Leq windows, and completed clock-aligned 30-minute A/C Leq.
+  sliding A/C-Leq windows, and completed clock-aligned 30-minute A/C Leq.
   Preserve weighting, source channel, correction reference and comparison
   operator. `less-than` crosses at `>= limit`; `less-or-equal` at `> limit`.
   Peak and sliding rules re-arm only after a valid non-exceeding value; invalid
@@ -136,8 +136,8 @@ API is shared infrastructure, not permission to hijack generator settings.
   `resolutionFrames` and the interpolation look-ahead declared; Leq crossings
   use declared block/window resolution and exact frame bounds. Extend current/per-block outputs,
   never derive crossings from cumulative maxima or five-second display buckets.
-  Sliding triggers require full valid window coverage; fixed triggers evaluate
-  at completed interval boundaries. Short clips around long-Leq triggers are
+  Sliding triggers require full valid window coverage and are evaluated at
+  every closed interval, like fixed triggers. Short clips around long-Leq triggers are
   context at the decision time, not necessarily the entire cause.
 - Preserve sample/device/monotonic time and mapped UTC provenance. Gaps,
   clipping, invalid samples, clock discontinuities, missing pre-roll and stop
@@ -433,12 +433,14 @@ and report show the observed minutes, the certain lower bound and the remaining
 budget. The Leq Raster tile and the archive share this lower-bound computation.
 The profile-level data distinguishes the latest valid complete half-hour from
 the historical maximum, so a new window is not confused with an earlier peak.
-Custom rule definitions may also use these clock windows, the configured
-short-term LAeq and LCpeak. The available short-term
-windows come from the same Leq catalog used by capture and validation.
-A short-term LAeq rule assesses the maximum of the sliding window over the
-recording, labelled "Max LAeq,T (sliding)"; the profile strip shows its current
-value. Report rule tables label the compared value "Assessed value".
+Rules may also use these clock windows, rolling A or C Leq windows and LCpeak.
+The available rolling windows (1, 5, 10, 15, 30, 60 and 120 minutes) come from
+the same Leq catalog used by capture and validation; every rule has its own
+window and a profile may combine several. A rolling rule assesses the maximum
+of the full valid windows over the recording, labelled "Max LAeq,T (sliding)" or
+"Max LCeq,T (sliding)"; the profile strip shows its current value. A window that
+the whole intervals cover exactly is assessed as "full window", otherwise as
+"enclosing window". Report rule tables label the compared value "Assessed value".
 The most recent valid, complete 30-minute A/C windows retain their UTC and
 sample-frame boundaries separately from each metric's historical maximum.
 Live meters, capture and the archive share one clock-window implementation.
@@ -671,7 +673,8 @@ profile button in the properties shows the profile's name and switches a tile
 to the nearest rule value. Changing a tile never changes the recording or its
 assessment. A compact strip next to the title lists the profile's rule values
 with their current state; it remains the authoritative display.
-The short-term LAeq window is part of the profile rule, not a recording option.
+The rolling Leq window is part of the profile rule, not a recording option; the
+archive holds every supported window.
 Numerics read recording and assessment summaries, never recalculating profile
 windows from display buckets. Assessment correction provenance prevents applying
 the measurement-location correction twice.
@@ -734,7 +737,8 @@ LAS/LAF max, LEX,8h, LAE and the NIOSH/OSHA TWA (readout adds the dose). Live
 Measurement sources (Analysis, unrecorded Measurements and remote sources)
 carry the same running values from their live statistics since the start or
 the last statistics reset, the values the numerics show: LAeq/LCeq 30 min,
-LCpeak, LAS/LAF max, LEX,8h and LAE; dose and TWA need a recording. The Leq
+LCpeak, LAS/LAF max, LEX,8h, LAE and the occupational doses and TWA, integrated
+from the A-weighted Slow level at every sample like the recorder. The Leq
 maxima of the numerics are the block values of the 30-minute curve. The picker only
 offers curves a shown source delivers, and limits follow the drawn curves. By default
 a timeline shows LAeq and every curve its profile assesses (LAeq and LCeq

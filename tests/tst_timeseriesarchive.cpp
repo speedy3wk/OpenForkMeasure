@@ -106,7 +106,7 @@ private slots:
     void unsupportedChunkSchemaIsRejected_data()
     {
         QTest::addColumn<int>("version");
-        for (const int version : {1, 2, 3, 4, 5, 6, 7, 8, 9, 11})
+        for (const int version : {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12})
             QTest::newRow(qPrintable(QString::number(version))) << version;
     }
 
@@ -135,7 +135,7 @@ private slots:
         QCOMPARE(decoded.sequence, quint64(321));
         TimeSeriesFormat identity;
         const auto verified = TimeSeriesArchive::readChunkIdentity(chunk.fileName(), identity, error);
-        QCOMPARE(verified, version < 10);
+        QCOMPARE(verified, version < 11);
         if (verified) {
             QCOMPARE(identity.sessionId, format().sessionId);
             QCOMPARE(identity.sessionPointId, format().sessionPointId);
@@ -1108,7 +1108,7 @@ private slots:
             TimeSeriesChunk read;
             QString error;
             QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
-            QCOMPARE(read.schemaVersion, quint16(10));
+            QCOMPARE(read.schemaVersion, quint16(11));
             QCOMPARE(read.intervals.first().a.sumSquaredFullScale, first.a.sumSquaredFullScale);
             QCOMPARE(read.intervals.first().c.fastMaximumSquaredFullScale, first.c.fastMaximumSquaredFullScale);
             QCOMPARE(read.intervals.first().c.interpolatedPeakFullScale, 0.55);
@@ -1903,14 +1903,14 @@ private slots:
         TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QVERIFY(archive.append({interval()}));
-        QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), 98 + 276 + 32);
+        QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), 98 + 260 + 32);
         QFile bytes(chunkPath(directory.path()));
         QVERIFY(bytes.open(QIODevice::ReadOnly));
-        QCOMPARE(bytes.read(10).toHex(), QByteArray("4f464d534c5453000a00"));
+        QCOMPARE(bytes.read(10).toHex(), QByteArray("4f464d534c5453000b00"));
         TimeSeriesChunk read;
         QString error;
         QVERIFY2(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error), qPrintable(error));
-        QCOMPARE(read.schemaVersion, quint16(10));
+        QCOMPARE(read.schemaVersion, quint16(11));
         QCOMPARE(read.sequence, 0);
         QCOMPARE(read.previousDigest, QByteArray(32, '\0'));
         QCOMPARE(read.format.sessionId, format().sessionId);
@@ -1935,37 +1935,21 @@ private slots:
         QCOMPARE(archive.recovery().nextSample, 48000);
     }
 
-    void shortLeqIsPersistedAndRecovered()
+    void everySupportedRollingWindowIsOfferedForAAndC()
     {
         QTemporaryDir directory;
-        const auto definition = format();
-        QJsonObject expected;
-        {
-            TimeSeriesArchive archive(directory.path(), definition);
-            QVERIFY(archive.open());
-            auto value = interval();
-            value.shortLeqWindowSeconds = 60;
-            value.shortLeqAvailable = true;
-            value.shortLeqADb = 91.25;
-            value.shortLeqMaximumAvailable = true;
-            value.shortLeqMaximumADb = 95.0;
-            QVERIFY(archive.append({value}));
-            QCOMPARE(archive.levelMetrics().value("shortLeqWindowMinutes").toInt(), 1);
-            QCOMPARE(archive.levelMetrics().value("shortLeqADb").toDouble(), 91.25);
-            QCOMPARE(archive.levelMetrics().value("shortLeqMaximumADb").toDouble(), 95.0);
-            TimeSeriesChunk read;
-            QString error;
-            QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
-            QCOMPARE(read.intervals.first().shortLeqWindowSeconds, quint32(60));
-            QVERIFY(read.intervals.first().shortLeqAvailable);
-            QCOMPARE(read.intervals.first().shortLeqADb, 91.25);
-            QVERIFY(read.intervals.first().shortLeqMaximumAvailable);
-            QCOMPARE(read.intervals.first().shortLeqMaximumADb, 95.0);
-            expected = archive.levelMetrics();
-        }
-        TimeSeriesArchive recovered(directory.path(), definition);
-        QVERIFY2(recovered.open(), qPrintable(recovered.lastError()));
-        QCOMPARE(recovered.levelMetrics(), expected);
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        QVERIFY(archive.append({interval()}));
+        QJsonObject levels;
+        QString error;
+        QVERIFY2(archive.profileLevels(QTimeZone::UTC, levels, error, true), qPrintable(error));
+        for (const auto minutes : math::Leq::supportedWindowMinutes)
+            for (const auto *weighting : {"A", "C"}) {
+                const auto key = QString("rolling%1m%2").arg(minutes).arg(weighting);
+                QVERIFY2(levels.value(key).isObject(), qPrintable(key));
+                QVERIFY(!levels.value(key).toObject().value("fullWindow").toBool());
+            }
     }
 
     void synchronizedHalfHourLeqUsesFullCoverageAndTheCapturedTimeZone()
@@ -2349,7 +2333,7 @@ private slots:
         const auto path = directory.filePath("oversized.ofmts");
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        QVERIFY(file.resize(98 + 276LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 33));
+        QVERIFY(file.resize(98 + 260LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 33));
         file.close();
         TimeSeriesChunk chunk;
         chunk.sequence = 123;
@@ -2369,7 +2353,7 @@ private slots:
         for (quint32 index = 0; index < TimeSeriesArchive::MaximumIntervalsPerChunk; ++index)
             values.append(interval(quint64(index) * 48000));
         QVERIFY(archive.append(values));
-        const auto size = 98 + 276LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 32;
+        const auto size = 98 + 260LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 32;
         QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), size);
         TimeSeriesChunk read;
         QString error;

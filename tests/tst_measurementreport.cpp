@@ -169,7 +169,7 @@ private slots:
                 QJsonObject{{"metric", "clock30mC"}, {"observedDb", 118.4}, {"limitDb", 118}, {"unit", "dB(C)"},
                 {"status", "over-limit"}, {"assessedWindow", "observed-energy"}, {"provisional", true},
                 {"window", QJsonObject{{"currentObservedSeconds", 720.0}}}},
-                QJsonObject{{"metric", "shortLeqADb"}, {"windowMinutes", 10}, {"label", "Max LAeq,10 min (sliding)"},
+                QJsonObject{{"metric", "rollingLeqADb"}, {"windowMinutes", 10}, {"label", "Max LAeq,10 min (sliding)"},
                 {"observedDb", 97.0}, {"limitDb", 100}, {"unit", "dB(A)"}, {"status", "under-limit"}}}}}}}};
         const QJsonObject snapshot{{"language", language}, {"reportId", "report-test"},
             {"createdUtc", "2026-11-03T12:00:00.000Z"}, {"measurementDataAvailable", true},

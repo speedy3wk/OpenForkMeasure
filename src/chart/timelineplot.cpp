@@ -91,21 +91,48 @@ constexpr CurveInfo curveInfo[TimelineCurveCount] = {
     {"FastMaximumA", "fastMaximumADb", nullptr, 0xFF9CCC65, 'A', true},
     {"Lex8h", "lex8hDb", nullptr, 0xFF5C6BC0, 0, true},
     {"Lae", "laeDb", nullptr, 0xFF7E57C2, 0, true},
+    // The stored curve ids of the dose curves, in the order of math::occupationalDoses.
     {"TwaNiosh", "twaDb", "niosh", 0xFF42A5F5, 0, true},
     {"TwaOshaPel", "twaDb", "oshaPel", 0xFF1E88E5, 0, true},
     {"TwaOshaHca", "twaDb", "oshaHca", 0xFF90CAF9, 0, true},
+    {"TwaNr15", "twaDb", "nr15", 0xFF4DD0E1, 0, true},
 };
+
+constexpr bool sameText(const char *a, const char *b)
+{
+    while (*a && *a == *b) {
+        ++a;
+        ++b;
+    }
+    return *a == *b;
+}
+
+constexpr bool doseCurvesFollowTable()
+{
+    for (std::size_t i = 0; i < math::occupationalDoseCount; ++i)
+        if (!sameText(curveInfo[TwaFirst + int(i)].doseId, math::occupationalDoses[i].id))
+            return false;
+    return true;
+}
+static_assert(doseCurvesFollowTable(), "Timeline dose curves must follow math::occupationalDoses.");
 
 constexpr float cTraceOpacity = 0.45f;
 
 // Value of each running curve in soundlevel::TimelineCurveValues.
-constexpr std::array<std::size_t, TimelineCurveCount> curveValues{{
-    0, 0, 0, soundlevel::TimelineCurveValues::ClockA, soundlevel::TimelineCurveValues::ClockC,
-    soundlevel::TimelineCurveValues::PeakC, soundlevel::TimelineCurveValues::SlowMaximumA,
-    soundlevel::TimelineCurveValues::FastMaximumA, soundlevel::TimelineCurveValues::Lex8hA,
-    soundlevel::TimelineCurveValues::LaeA,
-    soundlevel::TimelineCurveValues::TwaNiosh, soundlevel::TimelineCurveValues::TwaOshaPel,
-    soundlevel::TimelineCurveValues::TwaOshaHca}};
+constexpr std::size_t curveValue(int curve)
+{
+    using Value = soundlevel::TimelineCurveValues;
+    switch (curve) {
+    case ClockA: return Value::ClockA;
+    case ClockC: return Value::ClockC;
+    case PeakC: return Value::PeakC;
+    case SlowMaximumA: return Value::SlowMaximumA;
+    case FastMaximumA: return Value::FastMaximumA;
+    case Lex8h: return Value::Lex8hA;
+    case Lae: return Value::LaeA;
+    default: return curve >= TwaFirst ? Value::TwaFirst + std::size_t(curve - TwaFirst) : 0;
+    }
+}
 
 bool clockCurve(int curve)
 {
@@ -406,18 +433,20 @@ QString TimelinePlot::curveName(int curve)
     case FastMaximumA: return tr("LAF max");
     case Lex8h: return tr("LEX,8h");
     case Lae: return tr("LAE");
-    case TwaNiosh: return tr("TWA NIOSH");
-    case TwaOshaPel: return tr("TWA OSHA PEL");
-    case TwaOshaHca: return tr("TWA OSHA HCA");
-    default: return {};
+    default:
+        return curve >= TwaFirst && curve < TimelineCurveCount ?
+            tr("TWA %1").arg(QString::fromLatin1(math::occupationalDoses[std::size_t(curve - TwaFirst)].label)) :
+            QString();
     }
 }
 
 int TimelinePlot::ruleCurve(const QVariantMap &rule)
 {
     const auto metric = rule.value(QStringLiteral("metric")).toString();
-    if (metric == QLatin1StringView("shortLeqADb"))
+    if (metric == QLatin1StringView("rollingLeqADb"))
         return LeqA;
+    if (metric == QLatin1StringView("rollingLeqCDb"))
+        return LeqC;
     const auto dose = rule.value(QStringLiteral("doseId")).toString();
     for (int curve = 0; curve < TimelineCurveCount; ++curve) {
         const auto &info = curveInfo[curve];
@@ -587,7 +616,7 @@ std::array<bool, TimelineCurveCount> TimelinePlot::availableCurves() const
         if (snapshot->curves.size() != snapshot->intervals.size())
             continue;
         for (int curve = ClockA; curve < TimelineCurveCount; ++curve) {
-            const auto value = curveValues[std::size_t(curve)];
+            const auto value = curveValue(curve);
             result[std::size_t(curve)] = result[std::size_t(curve)] ||
                 std::any_of(snapshot->curves.crbegin(), snapshot->curves.crend(),
                             [value](const soundlevel::TimelineCurveValues &entry) {
@@ -678,8 +707,8 @@ QString TimelinePlot::readoutText(qreal x, qreal y, const QColor &foreground) co
                 if (!curveDrawn(curve) || !std::isfinite(value))
                     continue;
                 QString text = tr("%1 %2 dB").arg(curveName(curve), dbText(value));
-                if (curve >= TwaNiosh) {
-                    const double dose = point.dosePercent[std::size_t(curve - TwaNiosh)];
+                if (curve >= TwaFirst) {
+                    const double dose = point.dosePercent[std::size_t(curve - TwaFirst)];
                     if (std::isfinite(dose))
                         text += tr(" (%1 %)").arg(dose, 0, 'f', 1);
                 } else if (clockCurve(curve) && std::isfinite(point.clockStartSeconds) &&
@@ -851,8 +880,9 @@ TimelinePoint TimelinePlot::pointFromInterval(const soundlevel::EnergyInterval &
         point.curveSeconds = curves->seconds;
         point.clockStartSeconds = values[Value::ClockStartSeconds];
         for (int curve = ClockA; curve < TimelineCurveCount; ++curve)
-            point.values[std::size_t(curve)] = values[curveValues[std::size_t(curve)]];
-        point.dosePercent = {{values[Value::DoseNiosh], values[Value::DoseOshaPel], values[Value::DoseOshaHca]}};
+            point.values[std::size_t(curve)] = values[curveValue(curve)];
+        for (std::size_t i = 0; i < math::occupationalDoseCount; ++i)
+            point.dosePercent[i] = values[Value::DoseFirst + i];
     }
     return point;
 }

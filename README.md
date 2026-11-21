@@ -86,7 +86,7 @@ monitoring against legal limits, event review and verifiable reports.
   timeline buckets are not presented as valid levels; the timeline shows the
   profile's curves (LAeq 30 min with block bounds and remaining budget, LEX,
   LAE, TWA, maxima, LCpeak, LC−LA; Analysis and Live without recording show the
-  running values since start/reset, dose/TWA need a recording) with their
+  running values since start/reset, including dose/TWA) with their
   limits, a clickable legend, cursor
   readout, hatched gaps and optional exceedance highlighting
 - **Event clips** around limit exceedances and timestamped operator notes

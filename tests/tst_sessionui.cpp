@@ -111,7 +111,7 @@ public:
     {
         item->setLiveMeasurement({{"available", true}, {"observation", true}, {"sourceName", item->name()},
             {"updatedUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-            {"leqADb", 80.0}, {"shortLeqADb", 80.0}, {"fastADb", 81.0}, {"slowADb", 79.0}});
+            {"leqADb", 80.0}, {"fastADb", 81.0}, {"slowADb", 79.0}});
     }
     SourceList list;
     std::shared_ptr<remote::MeasurementItem> item;
@@ -1821,7 +1821,7 @@ private slots:
             worker.update(id, {{"sessionId", id}, {"state", "recording"}, {"fresh", true},
                 {"lastUpdateUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
                 {"points", QVariantList{QVariantMap{{"id", pointId}, {"sampleRate", 48000},
-                    {"committedFrames", 48000 * 90}, {"leqADb", 93.0 + i}, {"shortLeqADb", 94.0 + i},
+                    {"committedFrames", 48000 * 90}, {"leqADb", 93.0 + i},
                     {"lcpeakInterpolatedEstimateDb", 121.0 + i}, {"timeline", timeline},
                     {"droppedFrames", "0"}, {"clippedSamples", "0"}, {"invalidSamples", "0"}}}}});
         }
@@ -2397,7 +2397,7 @@ private slots:
             const auto metric = value.toMap();
             if (!metric.value("customRule").toBool() || !metric.value("recordingAvailable").toBool())
                 continue;
-            if (metric.value("id") == "shortLeqADb")
+            if (metric.value("id") == "rollingLeqADb")
                 shortIndex = availableIndex;
             ++availableIndex;
         }
@@ -2406,7 +2406,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(profileControl("addMeasurementThreshold"), "clicked"));
         QObject *shortLimit = nullptr;
         QTRY_VERIFY((shortLimit = findVisual(window->contentItem(),
-            "jobProfile/customExtraThreshold_custom-shortLeqADb", true)));
+            "jobProfile/customExtraThreshold_custom-rollingLeqADb", true)));
         QVERIFY(!profileControl("applyMeasurementProfile")->property("enabled").toBool());
         QVERIFY(shortLimit->setProperty("text", "92"));
         QTRY_VERIFY(profileControl("applyMeasurementProfile")->property("enabled").toBool());
@@ -2417,7 +2417,7 @@ private slots:
         QCOMPARE(updatedRules.size(), 3);
         QCOMPARE(updatedRules.at(0).toMap().value("limitDb").toDouble(), 112.0);
         QCOMPARE(updatedRules.at(0).toMap().value("comparison").toString(), QString("less-than"));
-        QCOMPARE(updatedRules.at(1).toMap().value("metric").toString(), QString("shortLeqADb"));
+        QCOMPARE(updatedRules.at(1).toMap().value("metric").toString(), QString("rollingLeqADb"));
         QCOMPARE(updatedRules.at(1).toMap().value("limitDb").toDouble(), 92.0);
         QCOMPARE(updatedRules.at(2).toMap().value("comparison").toString(), QString("less-than"));
         QVERIFY(QMetaObject::invokeMethod(edit, "clicked"));
@@ -3862,7 +3862,6 @@ private slots:
         QVERIFY(inputDescription->property("text").toString().contains("Measurement Mic 2"));
         QVERIFY(inputDescription->property("text").toString().contains("USB Audio"));
         QVERIFY(!find("startSessionRecording")->property("enabled").toBool());
-        QVERIFY(!find("shortLeqWindow"));
         QVERIFY(find("confirmRecording")->setProperty("checked", true));
         QTRY_VERIFY(find("startSessionRecording")->property("enabled").toBool());
         QTRY_COMPARE(find("recordingDialog")->property("opacity").toDouble(), 1.0);
@@ -3903,8 +3902,8 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("sessionRecording"), "clicked"));
         QTRY_COMPARE(root->property("page").toString(), QString("live"));
         QTRY_COMPARE(find("sessionRecordingStatus")->property("text").toString(), QString("Recording"));
-        QCOMPARE(workspace.recordingRequest(workspace.sessions().first().toMap().value("id").toString())
-                     .value("shortLeqWindowMinutes"), QVariant(0));
+        QVERIFY(!workspace.recordingRequest(workspace.sessions().first().toMap().value("id").toString())
+                     .contains("shortLeqWindowMinutes"));
         QVERIFY(!workspace.importRecordedSession(
             workspace.sessions().first().toMap().value("id").toString(), worker.recording().value("directory").toString()));
         QVERIFY(worker.recordingMayBeActive());
@@ -3997,7 +3996,7 @@ private slots:
         const auto sealed = workspace.sessions().first().toMap().value("recordingEvidence").toMap();
         const auto sealedPoint = sealed.value("points").toList().first().toMap();
         QVERIFY(sealedPoint.value("inputComplete").toBool());
-        QVERIFY(sealedPoint.value("shortLeqWindowMinutes").isNull());
+        QVERIFY(!sealedPoint.contains("shortLeqWindowMinutes"));
         QVERIFY(sealedPoint.value("halfHourLeqA").toList().size() > 0);
         QCOMPARE(sealedPoint.value("lcpeakSampledEstimateDb").typeId(), QMetaType::Double);
         QCOMPARE(sealedPoint.value("lcpeakInterpolatedEstimateDb").typeId(), QMetaType::Double);

@@ -606,7 +606,7 @@ std::deque<soundlevel::EnergyInterval> Measurement::sampleTimelineLocked() const
 }
 
 // Running values since the start or last statistics reset, one per A interval,
-// in the units of the recording's timeline curves. Dose needs a recording.
+// in the units of the recording's timeline curves.
 std::deque<soundlevel::TimelineCurveValues> Measurement::runningCurvesLocked() const
 {
     using Value = soundlevel::TimelineCurveValues;
@@ -635,6 +635,8 @@ std::deque<soundlevel::TimelineCurveValues> Measurement::runningCurvesLocked() c
             values[Value::Lex8hA] = math::Leq::normalizedExposureLevel(spl(running.totalDb),
                                                                        running.totalSeconds, 28800.0);
             values[Value::LaeA] = math::Leq::exposureLevel(spl(running.totalDb), running.totalSeconds);
+            for (std::size_t i = 0; i < math::occupationalDoseCount; ++i)
+                curves.setDose(i, running.dosePercent[i]);
         }
         while (cValue != cRunning.cend() && cValue->endSample < running.endSample)
             ++cValue;
@@ -716,10 +718,9 @@ QVariantMap Measurement::liveMeasurement() const
         {"audienceLocation", locationCorrection()},
         {"sourceName", name()}, {"updatedUtc", live.sampleUtcMs > 0 ?
             QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs) : QString()},
-        {"leqADb", db(a->second.sampleValue("  1 min"))}, {"shortLeqADb", db(a->second.sampleValue("  1 min"))},
+        {"leqADb", db(a->second.sampleValue("  1 min"))},
         {"fastADb", db(level(Weighting::A, Meter::Fast))}, {"slowADb", db(level(Weighting::A, Meter::Slow))},
         {"fastCDb", db(level(Weighting::C, Meter::Fast))}, {"slowCDb", db(level(Weighting::C, Meter::Slow))},
-        {"shortLeqWindowMinutes", 1},
         {"sampleRate", sampleRate()}, {"timeline", timeline}};
 }
 float Measurement::measurementPeak() const
@@ -1524,6 +1525,7 @@ Measurement::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow),
         const auto curve = Weighting::allCurves[i];
         m_lanes[i].fast = &m_meters.at({curve, Meter::Fast});
         m_lanes[i].slow = &m_meters.at({curve, Meter::Slow});
+        m_lanes[i].doses = curve == Weighting::A;
         for (std::size_t t = 0; t < std::size(Meter::allTimes); ++t)
             m_lanes[i].times[t] = &m_meters.at({curve, Meter::allTimes[t]});
     }
@@ -1609,6 +1611,10 @@ void Measurement::Meters::add(float value)
         const auto weighted = lane.fast->filterSample(value);
         for (auto *meter : lane.times)
             meter->addWeighted(weighted);
+        // Occupational doses integrate the A-weighted Slow level at every sample, as the recorder does.
+        if (lane.doses && lane.leq && m_sampleRate > 0 && lane.slow->response() == Meter::Exponential && lane.slow->valid())
+            lane.leq->addDoseLevel(10.0 * std::log10(double(lane.slow->value())) + math::Calibration::splOffsetDb,
+                                   1.0 / m_sampleRate);
         if (lane.fast->response() == Meter::Exponential && lane.leq->addSample(weighted))
             lane.leq->setRunningMaxima(lane.slow->maximumSquared(), lane.fast->maximumSquared());
     }

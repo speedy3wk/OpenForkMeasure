@@ -11,7 +11,6 @@ namespace soundlevel {
 SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture,
                                            TimeSeriesArchive &archive, quint32 maximumBufferedIntervals,
                                            const std::optional<FieldCheckConfiguration> &fieldCheck,
-                                           unsigned int shortLeqWindowMinutes,
                                            bool alignIntervalsToHalfHour,
                                            const QTimeZone &timeZone,
                                            const std::optional<SourceEventAudioRequest> &eventAudio,
@@ -48,7 +47,7 @@ SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capt
         } : BlockEnergyWriter::ClockObserver{};
     m_writer = std::make_unique<BlockEnergyWriter>(
         archive, m_capture->channel(), m_capture->format().channelCount, maximumBufferedIntervals, fieldCheck,
-        shortLeqWindowMinutes, alignIntervalsToHalfHour, timeZone, intervalObserver, clockObserver);
+        alignIntervalsToHalfHour, timeZone, intervalObserver, clockObserver);
     if (!m_capture->claimConsumer())
         throw std::invalid_argument("The existing source attachment already has an archive consumer.");
     auto releaseOnFailure = qScopeGuard([this] { m_capture->releaseConsumer(); });

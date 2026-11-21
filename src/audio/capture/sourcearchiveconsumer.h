@@ -46,7 +46,6 @@ public:
     SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture, TimeSeriesArchive &archive,
                           quint32 maximumBufferedIntervals = 128,
                           const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt,
-                          unsigned int shortLeqWindowMinutes = 0,
                           bool alignIntervalsToHalfHour = false,
                           const QTimeZone &timeZone = QTimeZone::systemTimeZone(),
                           const std::optional<SourceEventAudioRequest> &eventAudio = std::nullopt,

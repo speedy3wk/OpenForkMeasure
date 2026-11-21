@@ -1589,8 +1589,7 @@ private slots:
         const auto request = workspace.prepareRecording(sessionId, true);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
         QCOMPARE(request.value("sessionId").toString(), sessionId);
-        // The profile has no short LAeq rule, so the recording computes none.
-        QCOMPARE(request.value("shortLeqWindowMinutes"), QVariant(0));
+        QVERIFY(!request.contains("shortLeqWindowMinutes"));
         QVERIFY(!request.value("measurementTimeZone").toString().isEmpty());
         // The frozen factor is the prepared source gain's, not a separately entered value.
         QCOMPARE(request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(),

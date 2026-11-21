@@ -2,7 +2,9 @@
 #define MATH_DOSE_H
 
 #include <array>
+#include <cmath>
 #include <limits>
+#include <optional>
 
 namespace math {
 
@@ -18,14 +20,46 @@ struct DosimeterSettings
     double twaLog10FactorDb = 0;
 
     bool valid() const;
+    // TWA of a dose percentage; -inf without dose.
+    double twaDb(double dosePercent) const
+    {
+        return dosePercent > 0 ? criterionLevelDb + twaLog10FactorDb * std::log10(dosePercent / 100.0) :
+            -std::numeric_limits<double>::infinity();
+    }
 };
 
-inline constexpr std::array<DosimeterSettings, 3> occupationalDosimeters{{
-    {85, 8, 3, 80, 10},
-    {90, 8, 5, 90, 16.61},
-    {90, 8, 5, 80, 16.61}
+// The single table of integrated occupational doses. Every dose consumer (level
+// detector, archive, live meters, timeline curves, assessment) is sized by it,
+// so a further norm needs a row here and nothing else for the integration.
+struct OccupationalDose
+{
+    const char *id;
+    const char *label;
+    DosimeterSettings settings;
+};
+
+inline constexpr std::array<OccupationalDose, 4> occupationalDoses{{
+    {"niosh", "NIOSH", {85, 8, 3, 80, 10}},
+    {"oshaPel", "OSHA PEL", {90, 8, 5, 90, 16.61}},
+    {"oshaHca", "OSHA HCA", {90, 8, 5, 80, 16.61}},
+    {"nr15", "NR-15", {85, 8, 5, 85, 16.61}}
 }};
-inline constexpr std::array<const char *, 3> occupationalDoseIds{{"niosh", "oshaPel", "oshaHca"}};
+inline constexpr std::size_t occupationalDoseCount = occupationalDoses.size();
+using DosePercents = std::array<double, occupationalDoseCount>;
+
+// Index of the table entry that integrates exactly these settings.
+inline std::optional<std::size_t> occupationalDoseIndex(const DosimeterSettings &settings)
+{
+    for (std::size_t i = 0; i < occupationalDoseCount; ++i) {
+        const auto &supported = occupationalDoses[i].settings;
+        if (settings.criterionLevelDb == supported.criterionLevelDb &&
+            settings.criterionHours == supported.criterionHours &&
+            settings.exchangeRateDb == supported.exchangeRateDb && settings.thresholdDb == supported.thresholdDb &&
+            settings.twaLog10FactorDb == supported.twaLog10FactorDb)
+            return i;
+    }
+    return std::nullopt;
+}
 
 class NoiseDose
 {
@@ -40,6 +74,20 @@ private:
     DosimeterSettings m_settings;
     double m_dose = 0;
     double m_compensation = 0;
+};
+
+// All occupational doses of the table, integrated from the same A-weighted Slow levels.
+class DoseBank
+{
+public:
+    DoseBank();
+
+    void add(double levelDb, double seconds);
+    DosePercents percents() const;
+    void reset();
+
+private:
+    std::array<NoiseDose, occupationalDoseCount> m_doses;
 };
 
 } // namespace math

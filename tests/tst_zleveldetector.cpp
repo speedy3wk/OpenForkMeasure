@@ -6,9 +6,11 @@
 #include <stdexcept>
 #include <vector>
 
+#include "math/rollingleq.h"
 #include "math/zleveldetector.h"
 
 using soundlevel::EnergyAccumulator;
+using soundlevel::RollingLeqSet;
 using soundlevel::ZLevelDetector;
 
 class ZLevelDetectorTest : public QObject
@@ -23,11 +25,9 @@ private slots:
         Weighting filter(Weighting::A, rate);
         Meter slow(Weighting::Z, Meter::Slow, Meter::Exponential);
         slow.setSampleRate(rate);
-        std::array<math::NoiseDose, 3> reference{{
-            math::NoiseDose(math::occupationalDosimeters[0]),
-            math::NoiseDose(math::occupationalDosimeters[1]),
-            math::NoiseDose(math::occupationalDosimeters[2])
-        }};
+        std::vector<math::NoiseDose> reference;
+        for (const auto &dose : math::occupationalDoses)
+            reference.emplace_back(dose.settings);
         std::vector<float> samples(rate * 4);
         for (std::size_t i = 0; i < samples.size(); ++i) {
             samples[i] = float((i < rate ? 0.04 : 0.8) * std::sin(i * 2 * std::acos(-1.0) * 1000 / rate));
@@ -37,7 +37,7 @@ private slots:
                 dose.add(las, 1.0 / rate);
         }
         whole.addSamples(samples.data(), samples.size());
-        std::array<double, 3> totals{};
+        math::DosePercents totals{};
         for (std::size_t i = 0; i < samples.size();) {
             const auto count = std::min<std::size_t>(997, samples.size() - i);
             split.addSamples(samples.data() + i, count);
@@ -214,41 +214,54 @@ private slots:
         QCOMPARE(result.slowDb, slow.dB());
     }
 
-    void shortLeqUsesTheExistingRollingWindowAndResetsOnGaps()
+    void rollingWindowAveragesTheLastWholeIntervals()
     {
-        ZLevelDetector detector(8000, 2.0, Weighting::A);
-        QVERIFY(detector.setShortLeqWindowMinutes(1));
-        QVERIFY(!detector.setShortLeqWindowMinutes(2));
-        const std::vector<float> samples(8000 * 60, 0.1f);
-        detector.addSamples(samples.data(), samples.size() - 1);
-        QVERIFY(std::isnan(detector.shortLeqDb()));
-        detector.addSamples(samples.data() + samples.size() - 1, 1);
-        QVERIFY(std::isfinite(detector.shortLeqDb()));
-        detector.markDiscontinuity();
-        QVERIFY(std::isnan(detector.shortLeqDb()));
+        constexpr quint32 rate = 1000;
+        RollingLeqSet set(rate, {{3, false}, {3, true}});
+        // Mean squares 1, 2, 3, 4 per second; C carries twice the energy.
+        for (quint64 second = 0; second < 4; ++second)
+            set.add(second * rate, rate, double(second + 1) * rate, 2.0 * double(second + 1) * rate, false, false);
+        const auto *a = set.find(3, false);
+        const auto *c = set.find(3, true);
+        QVERIFY(a && c);
+        QVERIFY(a->full && a->exact && a->currentFull());
+        QCOMPARE(a->meanSquare(), 3.0);
+        QCOMPARE(c->meanSquare(), 6.0);
+        QCOMPARE(a->maximumFull, 3.0);
+        QVERIFY(a->maximumFullExact);
+        QCOMPARE(a->maximumObserved, 3.0);
+        QVERIFY(!set.find(5, false));
     }
 
-    void shortLeqRequiresACompleteUnclippedWindow()
+    void rollingWindowMarksEnclosingBadAndGappedWindows()
     {
-        constexpr unsigned int rate = 8000;
-        ZLevelDetector detector(rate, 2.0, Weighting::A);
-        QVERIFY(detector.setShortLeqWindowMinutes(1));
-        std::vector<float> minute(rate * 60);
-        for (std::size_t i = 0; i < minute.size(); ++i)
-            minute[i] = float(0.1 * std::sin(2.0 * M_PI * 1000.0 * i / rate));
-        detector.addSamples(minute.data(), minute.size());
-        QVERIFY(std::isfinite(detector.shortLeqDb()));
-        const auto maximum = detector.shortLeqMaximumDb();
+        constexpr quint32 rate = 1000;
+        // 1.5 s intervals cannot tile a 2 s window: the window encloses 3 s.
+        RollingLeqSet enclosing(rate, {{2, false}});
+        enclosing.add(0, 1500, 1500.0, 1500.0, false, false);
+        enclosing.add(1500, 1500, 3000.0, 3000.0, false, false);
+        const auto *window = enclosing.find(2, false);
+        QVERIFY(window->full && !window->exact);
+        QCOMPARE(window->meanSquare(), 1.5);
+        QVERIFY(!window->maximumFullExact);
 
-        std::vector<float> clippedSecond(minute.begin(), minute.begin() + rate);
-        clippedSecond.front() = 1.0f;
-        detector.addSamples(clippedSecond.data(), clippedSecond.size());
-        QVERIFY(std::isnan(detector.shortLeqDb()));
-        QCOMPARE(detector.shortLeqMaximumDb(), maximum);
-        detector.addSamples(minute.data(), minute.size() - rate);
-        QVERIFY(std::isnan(detector.shortLeqDb()));
-        detector.addSamples(minute.data(), rate);
-        QVERIFY(std::isfinite(detector.shortLeqDb()));
+        // An invalid interval keeps the window out of the assessment until it leaves.
+        RollingLeqSet bad(rate, {{2, false}});
+        bad.add(0, rate, 1.0 * rate, 0.0, false, false);
+        bad.add(rate, rate, 4.0 * rate, 0.0, true, false);
+        QVERIFY(bad.find(2, false)->full && !bad.find(2, false)->valid());
+        QVERIFY(std::isnan(bad.find(2, false)->maximumFull));
+        bad.add(2 * rate, rate, 1.0 * rate, 0.0, false, false);
+        bad.add(3 * rate, rate, 1.0 * rate, 0.0, false, false);
+        QVERIFY(bad.find(2, false)->currentFull());
+        QCOMPARE(bad.find(2, false)->maximumFull, 1.0);
+
+        // Missing samples keep the window from being full.
+        RollingLeqSet gap(rate, {{2, false}});
+        gap.add(0, rate, 1.0 * rate, 0.0, false, false);
+        gap.add(2 * rate, rate, 1.0 * rate, 0.0, false, false);
+        QVERIFY(!gap.find(2, false)->full);
+        QVERIFY(std::isnan(gap.find(2, false)->maximumFull));
     }
 
     void emptyAndSilenceRemainDistinct()

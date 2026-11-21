@@ -20,6 +20,7 @@
 
 #include "xyplot.h"
 #include "painteditem.h"
+#include "math/dose.h"
 
 #include <QColor>
 #include <QList>
@@ -47,7 +48,8 @@ class TimelinePlot;
 //! available from recording archives only.
 enum TimelineCurve : int {
     LeqA, LeqC, DifferenceCA, ClockA, ClockC, PeakC, SlowMaximumA, FastMaximumA, Lex8h, Lae,
-    TwaNiosh, TwaOshaPel, TwaOshaHca, TimelineCurveCount
+    //! One TWA curve per entry of math::occupationalDoses, in table order.
+    TwaFirst, TimelineCurveCount = TwaFirst + int(math::occupationalDoseCount)
 };
 
 //! A shown source in the timeline legend.
@@ -128,9 +130,7 @@ struct TimelinePoint
     //! Start of the running raster window; it changes at each block boundary.
     double clockStartSeconds = std::numeric_limits<double>::quiet_NaN();
     std::array<double, TimelineCurveCount> values = unavailableValues();
-    std::array<double, 3> dosePercent{{std::numeric_limits<double>::quiet_NaN(),
-                                      std::numeric_limits<double>::quiet_NaN(),
-                                      std::numeric_limits<double>::quiet_NaN()}};
+    math::DosePercents dosePercent = unavailableDoses();
     bool gapBefore = false;
     //! The interval holds no usable level, independent of the shown curves.
     bool invalid = false;
@@ -138,6 +138,12 @@ struct TimelinePoint
     static std::array<double, TimelineCurveCount> unavailableValues()
     {
         std::array<double, TimelineCurveCount> result{};
+        result.fill(std::numeric_limits<double>::quiet_NaN());
+        return result;
+    }
+    static math::DosePercents unavailableDoses()
+    {
+        math::DosePercents result{};
         result.fill(std::numeric_limits<double>::quiet_NaN());
         return result;
     }

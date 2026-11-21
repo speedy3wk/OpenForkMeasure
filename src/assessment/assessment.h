@@ -14,6 +14,7 @@ enum class EventTriggerMetric {
     SampledPeakC,
     InterpolatedPeakC,
     SlidingLeqA,
+    SlidingLeqC,
     ClockLeqA,
     ClockLeqC
 };
@@ -26,6 +27,8 @@ struct EventTriggerRule
     double limitDb;
     QString comparison;
     double correctionDb;
+    // Length of a rolling window; 0 for triggers without one.
+    int windowMinutes = 0;
 };
 
 QJsonArray profileCatalog();
@@ -38,8 +41,6 @@ QStringList availableChartTypes(const QJsonObject &profile);
 
 // Empty means the supported profile schema and saved rules are valid.
 QString validateProfile(const QJsonObject &profile);
-// Window of the profile's short LAeq rule; 0 when the profile has none.
-int shortLeqWindowMinutes(const QJsonObject &profile);
 QString validateAudienceLocation(const QJsonObject &location);
 QString correctionCurve(const QString &metric);
 // Level meter configuration showing a catalog metric: type, curve, time,

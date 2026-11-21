@@ -2,7 +2,6 @@
 
 #include "energyaccumulator.h"
 #include "math/meter.h"
-#include "math/leq.h"
 #include "math/dose.h"
 #include "math/peakinterpolator.h"
 
@@ -24,7 +23,7 @@ struct LevelResult
     double interpolatedPeakFullScale;
     // Attributed to the look-ahead sample; its estimated peak may be 1.5 samples earlier.
     double blockInterpolatedPeakFullScale;
-    std::array<double, 3> blockDosePercent{};
+    math::DosePercents blockDosePercent{};
 };
 
 // Shared OFM weighting and sampled pressure; no instrument-class claim.
@@ -38,10 +37,6 @@ public:
     void addSamples(const float *samples, std::size_t count, EnergyAccumulator *intervalEnergy = nullptr);
     LevelResult result() const;
     void markDiscontinuity();
-    bool setShortLeqWindowMinutes(unsigned int minutes);
-    double shortLeqDb() const;
-    double shortLeqMaximumDb() const;
-    unsigned int shortLeqWindowMinutes() const;
 
     // Starts a new, zero-initialized analysis segment, not a recovery over a gap.
     void reset();
@@ -53,16 +48,13 @@ private:
     Meter m_fast{Weighting::Z, Meter::Fast, Meter::Exponential};
     Meter m_slow{Weighting::Z, Meter::Slow, Meter::Exponential};
     double m_calibrationDb;
-    double m_pascalsPerFullScale;
     Weighting::Curve m_curve;
     std::vector<float> m_weightedSamples;
-    math::Leq m_shortLeq;
-    unsigned int m_shortLeqWindowMinutes = 0;
     double m_interpolatedPeakFullScale = 0.0;
     double m_blockInterpolatedPeakFullScale = 0.0;
     math::PeakInterpolator m_peakInterpolator;
     double m_sampleSeconds;
-    std::array<double, 3> m_blockDosePercent{};
+    math::DosePercents m_blockDosePercent{};
 };
 
 using ZLevelResult = LevelResult;

@@ -294,14 +294,16 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             {"sampledPeakCDb", text("C sample peak", "C-Sample-Peak")},
             {"lcpeakInterpolatedEstimateDb", "LCpeak"},
             {"fastMaximumADb", "LAFmax"}, {"slowMaximumADb", "LASmax"},
-            {"shortLeqADb", text("Max LAeq,T (sliding)", "Max LAeq,T (gleitend)")},
+            {"rollingLeqADb", text("Max LAeq,T (sliding)", "Max LAeq,T (gleitend)")},
+            {"rollingLeqCDb", text("Max LCeq,T (sliding)", "Max LCeq,T (gleitend)")},
             {"laeDb", "LAE"}, {"lex8hDb", "LEX,8h"}, {"twaDb", "TWA"}};
         return names.value(metric, metric);
     };
     const auto ruleName = [&](const QJsonObject &rule) {
-        if (rule.value("metric") == "shortLeqADb" && rule.value("windowMinutes").toInt() > 0)
-            return text("Max LAeq,%1 min (sliding)", "Max LAeq,%1 min (gleitend)")
-                .arg(rule.value("windowMinutes").toInt());
+        const auto metric = rule.value("metric").toString();
+        if ((metric == "rollingLeqADb" || metric == "rollingLeqCDb") && rule.value("windowMinutes").toInt() > 0)
+            return text("Max L%1eq,%2 min (sliding)", "Max L%1eq,%2 min (gleitend)")
+                .arg(metric == "rollingLeqCDb" ? "C" : "A").arg(rule.value("windowMinutes").toInt());
         return rule.value("label").toString(metricName(rule.value("metric").toString()));
     };
     const auto session = snapshot.value("session").toObject();

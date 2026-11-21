@@ -9,9 +9,27 @@ namespace soundlevel {
 
 namespace {
 
-constexpr std::array<const char *, TimelineCurveValues::PeakC> curveKeys{{
-    "clock30mADb", "clock30mCDb", "clockStartSeconds", "slowMaximumADb", "fastMaximumADb", "lex8hDb", "laeDb",
-    "twaNioshDb", "twaOshaPelDb", "twaOshaHcaDb", "doseNioshPercent", "doseOshaPelPercent", "doseOshaHcaPercent"}};
+// JSON keys of the running values in the order of TimelineCurveValues::Value; the
+// dose keys follow math::occupationalDoses ("twaNioshDb", "doseNioshPercent", ...).
+const QStringList &curveKeys()
+{
+    static const QStringList keys = [] {
+        QStringList result{"clock30mADb", "clock30mCDb", "clockStartSeconds", "slowMaximumADb", "fastMaximumADb",
+                           "lex8hDb", "laeDb"};
+        const auto name = [](std::size_t i) {
+            auto id = QString::fromLatin1(math::occupationalDoses[i].id);
+            id[0] = id[0].toUpper();
+            return id;
+        };
+        for (std::size_t i = 0; i < math::occupationalDoseCount; ++i)
+            result << QStringLiteral("twa%1Db").arg(name(i));
+        for (std::size_t i = 0; i < math::occupationalDoseCount; ++i)
+            result << QStringLiteral("dose%1Percent").arg(name(i));
+        Q_ASSERT(result.size() == int(TimelineCurveValues::PeakC));
+        return result;
+    }();
+    return keys;
+}
 
 QJsonValue curveValue(double value)
 {
@@ -32,8 +50,8 @@ double curveValue(const QJsonValue &value)
 QJsonObject timelineCurvesToJson(const TimelineCurveValues &values)
 {
     QJsonObject result{{"seconds", curveValue(values.seconds)}};
-    for (std::size_t i = 0; i < curveKeys.size(); ++i)
-        result.insert(QLatin1StringView(curveKeys[i]), curveValue(values.values[i]));
+    for (int i = 0; i < curveKeys().size(); ++i)
+        result.insert(curveKeys().at(i), curveValue(values.values[std::size_t(i)]));
     return result;
 }
 
@@ -158,8 +176,8 @@ bool appendTimelineIntervalFromJson(const QJsonObject &object, EnergyTimeline &t
         TimelineCurveValues values;
         const auto entries = curves.toObject();
         values.seconds = curveValue(entries.value("seconds"));
-        for (std::size_t i = 0; i < curveKeys.size(); ++i)
-            values.values[i] = curveValue(entries.value(QLatin1StringView(curveKeys[i])));
+        for (int i = 0; i < curveKeys().size(); ++i)
+            values.values[std::size_t(i)] = curveValue(entries.value(curveKeys().at(i)));
         values.values[TimelineCurveValues::PeakC] = curveValue(peak);
         timeline.curves.push_back(values);
     } else if (!timeline.curves.empty()) {

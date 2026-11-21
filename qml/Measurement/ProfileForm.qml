@@ -87,25 +87,12 @@ ColumnLayout {
         const definition = {id: uniqueId("custom-" + metric.id, rules), metric: metric.id,
                             comparison: "less-or-equal"};
         if (metric.windowConfiguration === "windowMinutes")
-            definition.windowMinutes = sharedWindowMinutes(metric.id) || 1;
+            definition.windowMinutes = 1;
         additionalRules.append({definition: definition, thresholdText: "", comparison: definition.comparison});
     }
-    function sharedWindowMinutes(metricId: string): int {
-        for (let i = 0; i < additionalRules.count; ++i) {
-            const definition = additionalRules.get(i).definition;
-            if (definition.metric === metricId && definition.windowMinutes > 0)
-                return definition.windowMinutes;
-        }
-        return 0;
-    }
-    // One recording computes one short-term window, so all rules of a metric share it.
-    function setWindowMinutes(metricId: string, minutes: int): void {
-        for (let i = 0; i < additionalRules.count; ++i) {
-            const definition = additionalRules.get(i).definition;
-            if (definition.metric === metricId)
-                additionalRules.setProperty(i, "definition",
-                    Object.assign({}, definition, {windowMinutes: minutes}));
-        }
+    function setWindowMinutes(index: int, minutes: int): void {
+        additionalRules.setProperty(index, "definition",
+            Object.assign({}, additionalRules.get(index).definition, {windowMinutes: minutes}));
     }
     function loadRules(profile) {
         leqRow.threshold.text = "";
@@ -299,7 +286,7 @@ ColumnLayout {
                         currentIndex: windowRow.options.indexOf(extra.definition.windowMinutes || 0)
                         Accessible.name: qsTr("%1 window").arg(extra.descriptor ? extra.descriptor.label : "")
                         onActivated: function(index: int) {
-                            form.setWindowMinutes(extra.definition.metric, windowRow.options[index]);
+                            form.setWindowMinutes(extra.index, windowRow.options[index]);
                         }
                     }
                 }

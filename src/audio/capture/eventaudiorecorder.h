@@ -1,6 +1,7 @@
 #pragma once
 
 #include "assessment/assessment.h"
+#include "math/rollingleq.h"
 #include "storage/timeseriesarchive.h"
 
 #include <QHash>
@@ -98,6 +99,8 @@ private:
     std::vector<quint8> m_tags;
     std::unique_ptr<Clip> m_clip;
     std::optional<EnergyInterval> m_previousInterval;
+    // Rolling levels of the sliding-window rules, advanced with every consumed interval.
+    std::optional<RollingLeqSet> m_rolling;
     quint64 m_bufferBytes = 0;
     quint64 m_nextFrame = 0;
     quint64 m_ringCount = 0;

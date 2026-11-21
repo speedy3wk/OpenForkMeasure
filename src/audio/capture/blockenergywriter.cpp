@@ -20,7 +20,6 @@ constexpr quint32 KnownTiming = SampleTiming::DevicePositionValid | SampleTiming
 BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int channel, unsigned int channelCount,
                                    quint32 maximumBufferedIntervals,
                                    const std::optional<FieldCheckConfiguration> &fieldCheck,
-                                   unsigned int shortLeqWindowMinutes,
                                    bool alignIntervalsToHalfHour,
                                    const QTimeZone &timeZone,
                                    IntervalObserver intervalObserver, ClockObserver clockObserver)
@@ -32,13 +31,12 @@ BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int ch
       m_timeZone(timeZone), m_alignIntervalsToHalfHour(alignIntervalsToHalfHour),
       m_intervalObserver(std::move(intervalObserver)), m_clockObserver(std::move(clockObserver)),
       m_nextFrame(archive.recovery().nextSample),
-      m_committedLevels{m_nextFrame, m_levels.result(), m_a.result(), m_c.result(), m_a.shortLeqDb()},
+      m_committedLevels{m_nextFrame, m_levels.result(), m_a.result(), m_c.result()},
       m_recovered(archive.recovery().chunkCount != 0)
 {
     if (!archive.isOpen() || m_channels == 0 || m_channel >= m_channels ||
         m_capacity == 0 || m_capacity > TimeSeriesArchive::MaximumIntervalsPerChunk ||
-        (m_alignIntervalsToHalfHour && !m_timeZone.isValid()) ||
-        !m_a.setShortLeqWindowMinutes(shortLeqWindowMinutes))
+        (m_alignIntervalsToHalfHour && !m_timeZone.isValid()))
         throw std::invalid_argument("Open the archive, select a valid input channel and 1-65536 buffered intervals before creating an energy writer.");
     if (fieldCheck)
         m_fieldCheck = std::make_unique<FieldCheckAccumulator>(
@@ -181,17 +179,6 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
         interval.doseAvailable = interval.a.available;
         if (interval.doseAvailable)
             interval.dosePercent = m_a.result().blockDosePercent;
-        interval.shortLeqWindowSeconds = m_a.shortLeqWindowMinutes() * 60;
-        interval.shortLeqADb = m_a.shortLeqDb();
-        interval.shortLeqAvailable = std::isfinite(interval.shortLeqADb) ||
-            (std::isinf(interval.shortLeqADb) && interval.shortLeqADb < 0);
-        if (!interval.shortLeqAvailable)
-            interval.shortLeqADb = 0;
-        interval.shortLeqMaximumADb = m_a.shortLeqMaximumDb();
-        interval.shortLeqMaximumAvailable = std::isfinite(interval.shortLeqMaximumADb) ||
-            (std::isinf(interval.shortLeqMaximumADb) && interval.shortLeqMaximumADb < 0);
-        if (!interval.shortLeqMaximumAvailable)
-            interval.shortLeqMaximumADb = 0;
         m_pending.append(interval);
         m_clockBoundaryBuffered |= segment.endsAtHalfHour;
         m_nextFrame = block.firstFrame + offset + segmentFrames;
@@ -233,7 +220,7 @@ bool BlockEnergyWriter::clockBoundaryBuffered() const { return m_clockBoundaryBu
 QString BlockEnergyWriter::lastError() const { return m_lastError; }
 InputLevelSnapshot BlockEnergyWriter::bufferedInputLevels() const
 {
-    return {m_nextFrame, m_levels.result(), m_a.result(), m_c.result(), m_a.shortLeqDb()};
+    return {m_nextFrame, m_levels.result(), m_a.result(), m_c.result()};
 }
 InputLevelSnapshot BlockEnergyWriter::committedInputLevels() const { return m_committedLevels; }
 std::optional<FieldCheckResult> BlockEnergyWriter::fieldCheckResult() const

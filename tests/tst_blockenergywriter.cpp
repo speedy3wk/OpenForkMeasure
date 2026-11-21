@@ -50,42 +50,56 @@ class BlockEnergyWriterTest : public QObject
     Q_OBJECT
 
 private slots:
-    void shortLeqMaximumSurvivesLargeBlocksAndRecovery()
+    void rollingMaximumSurvivesRecovery()
     {
         QTemporaryDir directory;
         auto configuration = format();
         configuration.sampleRate = 1000;
         QJsonObject expected;
+        QJsonObject expectedLevels;
+        QString error;
         {
             TimeSeriesArchive archive(directory.path(), configuration);
             QVERIFY(archive.open());
-            BlockEnergyWriter writer(archive, 0, 1, 128, std::nullopt, 1);
-            SampleBlock samples;
-            samples.channelCount = 1;
-            samples.frameCount = configuration.sampleRate * 120;
-            samples.interleaved.resize(samples.frameCount);
-            for (std::size_t i = 0; i < samples.frameCount; ++i) {
-                const double amplitude = i < configuration.sampleRate * 60 ? 0.7 : 0.05;
-                samples.interleaved[i] = float(amplitude * std::sin(2.0 * M_PI * 100.0 * i / configuration.sampleRate));
+            BlockEnergyWriter writer(archive, 0, 1);
+            // One second per block: a loud minute followed by a quiet minute.
+            for (quint64 second = 0; second < 120; ++second) {
+                SampleBlock samples;
+                samples.firstFrame = second * configuration.sampleRate;
+                samples.channelCount = 1;
+                samples.frameCount = configuration.sampleRate;
+                samples.interleaved.resize(samples.frameCount);
+                samples.timing.devicePosition = samples.firstFrame;
+                samples.timing.utcStartMs = 1700000000000 + qint64(second) * 1000;
+                samples.timing.monotonicStartNs = 1000000000 + qint64(second) * 1000000000;
+                samples.timing.flags = SampleTiming::DevicePositionValid | SampleTiming::UtcTimeValid |
+                                       SampleTiming::MonotonicTimeValid;
+                const double amplitude = second < 60 ? 0.7 : 0.05;
+                for (std::size_t i = 0; i < samples.frameCount; ++i)
+                    samples.interleaved[i] = float(amplitude * std::sin(
+                        2.0 * M_PI * 100.0 * (samples.firstFrame + i) / configuration.sampleRate));
+                QVERIFY(writer.bufferBlock(samples));
             }
-            QVERIFY(writer.bufferBlock(samples));
             QVERIFY2(writer.flush(), qPrintable(writer.lastError()));
             expected = archive.levelMetrics();
-            QVERIFY(expected.value("shortLeqADb").isDouble());
-            QVERIFY(expected.value("shortLeqMaximumADb").isDouble());
-            QVERIFY(expected.value("shortLeqMaximumADb").toDouble() >
-                    expected.value("shortLeqADb").toDouble() + 15.0);
+            QVERIFY2(archive.profileLevels(QTimeZone::UTC, expectedLevels, error, true), qPrintable(error));
+            const auto minuteA = expectedLevels.value("rolling1mA").toObject();
+            QVERIFY(minuteA.value("fullWindow").toBool());
+            QVERIFY(minuteA.value("maximumFullDb").toDouble() > minuteA.value("currentDb").toDouble() + 15.0);
+            QVERIFY(minuteA.value("maximumFullWindowExact").toBool());
+            QVERIFY(expectedLevels.value("rolling1mC").toObject().value("maximumFullDb").isDouble());
             const auto saved = readChunk(directory.path()).intervals.first();
             QVERIFY(saved.doseAvailable);
             QCOMPARE(saved.dosePercent[0], 0.0);
             QCOMPARE(expected.value("noiseDosePercent").toObject().value("niosh").toDouble(),
                      saved.dosePercent[0]);
-            QVERIFY(saved.shortLeqMaximumAvailable);
-            QCOMPARE(saved.shortLeqMaximumADb, expected.value("shortLeqMaximumADb").toDouble());
         }
         TimeSeriesArchive recovered(directory.path(), configuration);
         QVERIFY2(recovered.open(), qPrintable(recovered.lastError()));
         QCOMPARE(recovered.levelMetrics(), expected);
+        QJsonObject recoveredLevels;
+        QVERIFY2(recovered.profileLevels(QTimeZone::UTC, recoveredLevels, error, true), qPrintable(error));
+        QCOMPARE(recoveredLevels, expectedLevels);
     }
 
     void timelineUsesIntervalPeaksWithoutRepeatingEarlierMaxima()
@@ -183,7 +197,7 @@ private slots:
         const auto configuration = format();
         TimeSeriesArchive archive(directory.path(), configuration);
         QVERIFY(archive.open());
-        BlockEnergyWriter writer(archive, 0, 2, 128, std::nullopt, 0, true, QTimeZone::UTC);
+        BlockEnergyWriter writer(archive, 0, 2, 128, std::nullopt, true, QTimeZone::UTC);
         auto value = block(0);
         value.frameCount = 64;
         value.interleaved.resize(128, 0.25f);
@@ -212,7 +226,7 @@ private slots:
         const auto blockedChunk = QDir(path).filePath("00000000000000000000.ofmts");
         TimeSeriesArchive archive(path, format());
         QVERIFY(archive.open());
-        BlockEnergyWriter writer(archive, 0, 2, 2, std::nullopt, 0, true, QTimeZone::UTC);
+        BlockEnergyWriter writer(archive, 0, 2, 2, std::nullopt, true, QTimeZone::UTC);
         auto first = block(0);
         first.timing.utcStartMs = QDateTime(QDate(2025, 1, 1), QTime(11, 59, 59, 998),
                                             QTimeZone::UTC).toMSecsSinceEpoch();
@@ -241,7 +255,7 @@ private slots:
         QTemporaryDir directory;
         TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
-        BlockEnergyWriter writer(archive, 0, 2, 1, std::nullopt, 0, true, QTimeZone::UTC);
+        BlockEnergyWriter writer(archive, 0, 2, 1, std::nullopt, true, QTimeZone::UTC);
         auto split = block(0);
         split.frameCount = 64;
         split.interleaved.resize(128, 0.25f);

@@ -124,7 +124,6 @@ QVariantMap eventRecordingSpec(int count, qint64 budget)
                 {"chain", QVariantMap{{"sourceSnapshot", point.value("sourceSnapshot")}}}}}});
     }
     request["points"] = points;
-    request["shortLeqWindowMinutes"] = 1;
     request["measurementTimeZone"] = "UTC";
     request["eventAudio"] = QVariantMap{{"enabled", true}, {"budgetBytes", QString::number(budget)}};
     const QVariantMap profile{{"id", "custom"}, {"revision", 2}, {"source", "test threshold"},

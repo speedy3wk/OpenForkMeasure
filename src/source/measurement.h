@@ -244,6 +244,8 @@ private:
             Meter *slow = nullptr;
             Meter *times[std::size(Meter::allTimes)] = {};
             math::Leq *leq = nullptr;
+            //! The A-weighted lane feeds the occupational doses.
+            bool doses = false;
         };
         Lane m_lanes[std::size(Weighting::allCurves)];
 

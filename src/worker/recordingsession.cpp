@@ -119,9 +119,6 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
         return fail(tr("A fresh session and a native input owner are required."));
     const auto id = request.value("sessionId").toString();
     const auto points = request.value("points").toArray();
-    const auto windowValue = request.value("shortLeqWindowMinutes");
-    const auto shortLeqWindowMinutes = windowValue.isDouble() ? windowValue.toInt(-1) :
-                                       request.contains("shortLeqWindowMinutes") ? -1 : 0;
     const auto timeZoneValue = request.value("measurementTimeZone");
     const auto timeZoneId = timeZoneValue.isString() ? timeZoneValue.toString() :
         request.contains("measurementTimeZone") ? QString() :
@@ -130,11 +127,8 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
     if (!canonicalId(id) || points.isEmpty() || points.size() > 8 ||
         request.value("confirmedUnvalidated") != QJsonValue(true) ||
         request.value("operatorName").toString().trimmed().isEmpty() ||
-        shortLeqWindowMinutes < 0 ||
-        (shortLeqWindowMinutes > 0 && !math::Leq::supportsWindowMinutes(unsigned(shortLeqWindowMinutes))) ||
-        (windowValue.isDouble() && windowValue.toDouble() != shortLeqWindowMinutes) ||
         !measurementTimeZone.isValid())
-        return fail(tr("Confirm an unvalidated session with an operator, one to eight points, a short Leq window (0 when unused) and a valid time zone."));
+        return fail(tr("Confirm an unvalidated session with an operator, one to eight points and a valid time zone."));
     QSet<QString> ids;
     std::optional<FieldCheckConfiguration> fieldCheck;
     auto archiveSessionId = id;
@@ -304,7 +298,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
                 std::optional<SourceEventAudioRequest>{{eventProfile, eventLocations.value(raw->id), eventBudget}} :
                 std::nullopt;
             raw->consumer = std::make_unique<SourceArchiveConsumer>(capture, *raw->archive, 128, fieldCheck,
-                fieldCheck ? 0 : unsigned(shortLeqWindowMinutes), !fieldCheck, measurementTimeZone, event,
+                !fieldCheck, measurementTimeZone, event,
                 request.contains("measurementTimeZone"));
             std::lock_guard<std::mutex> guard(raw->mutex);
             raw->capture = std::move(capture);

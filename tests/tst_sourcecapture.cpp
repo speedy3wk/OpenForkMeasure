@@ -21,6 +21,8 @@
 #include "audio/capture/sourcecapture.h"
 #include "audio/capture/blockenergywriter.h"
 #include "audio/capture/sourcearchiveconsumer.h"
+#include "math/rollingleq.h"
+#include "math/rollingleq.h"
 #include "audio/plugins/wasapiinputtiming.h"
 #include "audio/plugins/alsainputtiming.h"
 #include "audio/plugins/androidinputtiming.h"
@@ -49,7 +51,7 @@ QJsonObject snapshot()
 QJsonObject eventProfile(const QString &metric, double limit)
 {
     QJsonObject rule{{"id", "event-rule"}, {"metric", metric}, {"limitDb", limit}, {"comparison", "less-or-equal"}};
-    if (metric == QLatin1String("shortLeqADb"))
+    if (metric == QLatin1String("rollingLeqADb") || metric == QLatin1String("rollingLeqCDb"))
         rule.insert("windowMinutes", 1);
     return {{"id", "custom"}, {"revision", 2}, {"source", "test threshold"},
             {"assessmentRules", QJsonArray{rule}}};
@@ -98,7 +100,7 @@ private slots:
         QVERIFY(archive.open());
         const SourceEventAudioRequest event{eventProfile("sampledPeakCDb", 90), {},
                                             std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, 1, true, QTimeZone::UTC, event);
+        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         std::vector<float> selected;
         quint64 frame = 0;
         for (int block = 0; block < 52; ++block) {
@@ -135,12 +137,13 @@ private slots:
             QCOMPARE(reader.nextSample(false), selected[i]);
     }
 
-    void eventSlidingLeqSeesEverySecondInsideOneInputBlock()
+    void eventSlidingLeqSeesEveryInputBlockEnd()
     {
         QTemporaryDir directory;
         auto format = inputFormat();
         format.sampleRate = 8000;
-        const auto count = quint64(format.sampleRate) * 61;
+        const auto seconds = quint64(61);
+        const auto count = quint64(format.sampleRate) * seconds;
         std::vector<float> mono(count);
         std::vector<float> interleaved(count * 2);
         for (quint64 i = 0; i < count; ++i) {
@@ -148,22 +151,38 @@ private slots:
                 float(0.8 * std::sin(2 * std::acos(-1.0) * i / 8)) : 0.0f;
             interleaved[i * 2 + 1] = mono[i];
         }
+        // The same A-weighted energy per second, rolled over one minute, gives the levels at 60 s and 61 s.
         LevelDetector reference(format.sampleRate, 2.0, Weighting::A);
-        QVERIFY(reference.setShortLeqWindowMinutes(1));
-        reference.addSamples(mono.data(), format.sampleRate * 60);
-        const auto atSixty = reference.shortLeqDb();
-        reference.addSamples(mono.data() + format.sampleRate * 60, format.sampleRate);
-        const auto atSixtyOne = reference.shortLeqDb();
+        RollingLeqSet rolling(format.sampleRate, {{60, false}});
+        double atSixty = 0, atSixtyOne = 0;
+        for (quint64 second = 0; second < seconds; ++second) {
+            EnergyAccumulator energy(format.sampleRate, 2.0);
+            reference.addSamples(mono.data() + second * format.sampleRate, format.sampleRate, &energy);
+            const auto result = energy.result();
+            rolling.add(second * format.sampleRate, format.sampleRate, result.sumSquaredFullScale,
+                        result.sumSquaredFullScale, false, false);
+            const auto level = EnergyAccumulator::levelFromMeanSquare(rolling.find(60, false)->meanSquare(), 2.0);
+            if (second == 59)
+                atSixty = level;
+            if (second == 60)
+                atSixtyOne = level;
+        }
         QVERIFY(atSixty > atSixtyOne);
         const auto threshold = (atSixty + atSixtyOne) / 2;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, count, 2);
+        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1,
+                                                       format.sampleRate, 4);
         TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8000, 2.0});
         QVERIFY(archive.open());
-        const SourceEventAudioRequest event{eventProfile("shortLeqADb", threshold), {},
+        const SourceEventAudioRequest event{eventProfile("rollingLeqADb", threshold), {},
                                             std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, 1, true, QTimeZone::UTC, event);
-        capture->accept(reinterpret_cast<const char *>(interleaved.data()),
-                        qint64(interleaved.size() * sizeof(float)), eventTiming(0, format.sampleRate));
+        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
+        // Windows are evaluated at the end of every closed interval, here one second.
+        for (quint64 second = 0; second < seconds; ++second) {
+            capture->accept(reinterpret_cast<const char *>(interleaved.data() + second * format.sampleRate * 2),
+                            qint64(format.sampleRate * 2 * sizeof(float)),
+                            eventTiming(second * format.sampleRate, format.sampleRate));
+            QVERIFY2(consumer.drain(), qPrintable(consumer.lastError()));
+        }
         capture->finish(SourceCapture::State::Stopped);
         QVERIFY2(consumer.drain(), qPrintable(consumer.lastError()));
         QVERIFY(consumer.status().inputComplete);
@@ -187,7 +206,7 @@ private slots:
         QVERIFY(archive.open());
         const SourceEventAudioRequest event{eventProfile("clock30mA", -200), {},
                                             std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, 1, true, QTimeZone::UTC, event);
+        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         capture->accept(reinterpret_cast<const char *>(samples.data()),
                         qint64(samples.size() * sizeof(float)), eventTiming(0, format.sampleRate));
         capture->finish(SourceCapture::State::Stopped);
@@ -239,7 +258,7 @@ private slots:
         TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
         QVERIFY(archive.open());
         const SourceEventAudioRequest event{profile, {}, std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, 1, true, QTimeZone::UTC, event);
+        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         auto timing = eventTiming(0, format.sampleRate);
         timing.utcStartMs += 125;
         capture->accept(reinterpret_cast<const char *>(interleaved.data()),
@@ -281,7 +300,7 @@ private slots:
         QVERIFY(archive.open());
         const SourceEventAudioRequest event{eventProfile("sampledPeakCDb", -100), {},
                                             std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, 1, true, QTimeZone::UTC, event);
+        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         std::vector<float> samples(16000);
         for (std::size_t i = 0; i < 8000; ++i)
             samples[2 * i + 1] = float(0.5 * std::sin(2 * std::acos(-1.0) * i / 8));
@@ -308,7 +327,7 @@ private slots:
         QVERIFY(archive.open());
         const SourceEventAudioRequest event{eventProfile("sampledPeakCDb", -100), {},
                                             std::make_shared<EventAudioBudget>(44 + 100 * sizeof(float))};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, 1, true, QTimeZone::UTC, event);
+        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         std::vector<float> samples(16000);
         for (std::size_t i = 0; i < 8000; ++i)
             samples[2 * i + 1] = float(0.5 * std::sin(2 * std::acos(-1.0) * i / 8));
@@ -335,7 +354,7 @@ private slots:
         QVERIFY(archive.open());
         const SourceEventAudioRequest event{eventProfile("sampledPeakCDb", -100), {},
                                             std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 1, std::nullopt, 1, true, QTimeZone::UTC, event);
+        SourceArchiveConsumer consumer(capture, archive, 1, std::nullopt, true, QTimeZone::UTC, event);
         std::vector<float> samples(2000);
         for (std::size_t i = 0; i < 1000; ++i)
             samples[2 * i + 1] = float(0.5 * std::sin(2 * std::acos(-1.0) * i / 8));
@@ -389,7 +408,7 @@ private slots:
                 TimeSeriesFormat{sessionId, QUuid::createUuid(), format.sampleRate, 2.0});
             QVERIFY(pipeline->archive->open());
             pipeline->consumer = std::make_unique<SourceArchiveConsumer>(pipeline->capture, *pipeline->archive,
-                128, std::nullopt, 1, true, QTimeZone::UTC,
+                128, std::nullopt, true, QTimeZone::UTC,
                 eventEnabled ? std::optional<SourceEventAudioRequest>(event) : std::nullopt);
             pipelines.push_back(std::move(pipeline));
         }
@@ -434,7 +453,7 @@ private slots:
         QVERIFY(archive.open());
         const SourceEventAudioRequest event{eventProfile("clock30mA", 90), {},
                                             std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, 1, true, QTimeZone::UTC, event);
+        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         std::vector<float> samples(800);
         for (int i = 0; i < 400; ++i)
             samples[2 * i + 1] = float(0.5 * std::sin(2 * std::acos(-1.0) * i / 4));
@@ -1408,7 +1427,7 @@ private slots:
         const TimeSeriesFormat configuration{QUuid::createUuid(), QUuid::createUuid(), 48000, 1};
         TimeSeriesArchive archive(directory.path(), configuration);
         QVERIFY(archive.open());
-        BlockEnergyWriter writer(archive, 0, 2, 128, std::nullopt, 0, true, QTimeZone::UTC);
+        BlockEnergyWriter writer(archive, 0, 2, 128, std::nullopt, true, QTimeZone::UTC);
         audio::CoreAudioUtcClock clock;
         const qint64 utc = 1735689605000000000;
         for (quint64 packet = 0; packet < 3; ++packet) {
@@ -1440,7 +1459,7 @@ private slots:
         QCOMPARE(profiles.value("utcProvenance").toString(), "host-clock-mapped-system-utc");
         TimeSeriesChunk chunk;
         QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), chunk, error));
-        QCOMPARE(chunk.schemaVersion, quint16(10));
+        QCOMPARE(chunk.schemaVersion, quint16(11));
         for (const auto &interval : chunk.intervals)
             QCOMPARE(interval.quality, quint32(EnergyInterval::UtcFromHostClock));
         AudioTimeStamp native{};

@@ -17,7 +17,6 @@ struct InputLevelSnapshot
     LevelResult levels;
     LevelResult a;
     LevelResult c;
-    double shortLeqADb;
 };
 
 class BlockEnergyWriter
@@ -29,7 +28,6 @@ public:
     BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int channel, unsigned int channelCount,
                       quint32 maximumBufferedIntervals = 128,
                       const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt,
-                      unsigned int shortLeqWindowMinutes = 0,
                       bool alignIntervalsToHalfHour = false,
                       const QTimeZone &timeZone = QTimeZone::systemTimeZone(),
                       IntervalObserver intervalObserver = {}, ClockObserver clockObserver = {});

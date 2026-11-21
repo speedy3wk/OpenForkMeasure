@@ -87,8 +87,9 @@ Design.Pane {
             const shown = value === undefined || value === null || !isFinite(Number(value)) ? "—" : Number(value).toFixed(1);
             const limit = Number(rule.limitDb);
             // The strip shows the current sliding value; the rule label names the assessed maximum.
-            const label = rule.metric === "shortLeqADb" && Number(rule.windowMinutes) > 0 ?
-                qsTr("LAeq,%1 min").arg(rule.windowMinutes) : (rule.label || rule.metric);
+            const rolling = (rule.metric === "rollingLeqADb" || rule.metric === "rollingLeqCDb") && Number(rule.windowMinutes) > 0;
+            const label = rolling ? qsTr("L%1eq,%2 min").arg(rule.metric === "rollingLeqCDb" ? "C" : "A").arg(rule.windowMinutes) :
+                (rule.label || rule.metric);
             let text = qsTr("%1 %2 / %3 %4").arg(label).arg(shown)
                 .arg(isFinite(limit) ? limit.toFixed(limit % 1 === 0 ? 0 : 1) : "—").arg(rule.unit || "dB");
             const details = rule.reason ? [rule.reason] : [];

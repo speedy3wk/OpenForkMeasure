@@ -16,6 +16,7 @@ add_executable(tst_math
     ../src/math/averaging.cpp
     ../src/math/biquad.cpp
     ../src/math/calibration.cpp
+    ../src/math/dose.cpp
     ../src/math/integration_tree.cpp
     ../src/math/leq.cpp
     ../src/math/energyaccumulator.cpp

@@ -40,7 +40,8 @@ constexpr MetricDescriptor metricDescriptors[] = {
     {"clock30mA", "LAeq 30 min", "dB(A)", "A", "clock-30-minute", true, true, true, false, EventTriggerMetric::ClockLeqA},
     {"clock30mC", "LCeq 30 min", "dB(C)", "C", "clock-30-minute", true, true, true, false, EventTriggerMetric::ClockLeqC},
     {"lcpeakInterpolatedEstimateDb", "LCpeak", "dB(C)", "C", "recording-maximum", true, true, true, false, EventTriggerMetric::InterpolatedPeakC},
-    {"shortLeqADb", "Short LAeq", "dB(A)", "A", "sliding", true, false, true, true, EventTriggerMetric::SlidingLeqA},
+    {"rollingLeqADb", "Max LAeq,T (sliding)", "dB(A)", "A", "sliding", true, true, true, false, EventTriggerMetric::SlidingLeqA},
+    {"rollingLeqCDb", "Max LCeq,T (sliding)", "dB(C)", "C", "sliding", true, true, true, false, EventTriggerMetric::SlidingLeqC},
     {"twaDb", "TWA (dosimeter)", "dB(A)", "A", "recording-dose", false, false, true, false}
 };
 
@@ -77,15 +78,8 @@ bool dosimeterSettings(const QJsonValue &value, math::DosimeterSettings &setting
 
 QString doseId(const math::DosimeterSettings &settings)
 {
-    for (std::size_t i = 0; i < math::occupationalDosimeters.size(); ++i) {
-        const auto &supported = math::occupationalDosimeters[i];
-        if (settings.criterionLevelDb == supported.criterionLevelDb &&
-            settings.criterionHours == supported.criterionHours &&
-            settings.exchangeRateDb == supported.exchangeRateDb && settings.thresholdDb == supported.thresholdDb &&
-            settings.twaLog10FactorDb == supported.twaLog10FactorDb)
-            return QString::fromLatin1(math::occupationalDoseIds[i]);
-    }
-    return {};
+    const auto index = math::occupationalDoseIndex(settings);
+    return index ? QString::fromLatin1(math::occupationalDoses[*index].id) : QString();
 }
 
 QJsonValue lex8hContribution(const QJsonObject &point)
@@ -172,6 +166,50 @@ QString evidenceProblem(const QJsonObject &point)
     return {};
 }
 
+// Rolling-window rules compare the highest full window of the recording; the window
+// comes from the archive's profile levels, like the clock windows.
+bool rollingMetric(const MetricDescriptor *descriptor)
+{
+    return descriptor && QLatin1StringView(descriptor->basis) == QLatin1StringView("sliding");
+}
+
+struct RollingReading
+{
+    QJsonValue maximum = QJsonValue::Null;
+    QJsonValue current = QJsonValue::Null;
+    bool exact = true;
+    QString reason;
+};
+
+RollingReading rollingReading(const QJsonObject &point, const QJsonObject &rule)
+{
+    RollingReading reading;
+    const auto *descriptor = metricDescriptor(rule.value("metric").toString());
+    const auto minutes = rule.value("windowMinutes").toInt();
+    const auto window = descriptor ? point.value("profileLevels").toObject()
+        .value(QStringLiteral("rolling%1m%2").arg(minutes).arg(QLatin1StringView(descriptor->correction))).toObject() :
+        QJsonObject();
+    double value;
+    if (window.isEmpty()) {
+        reading.reason = QStringLiteral("The rolling window is unavailable for this recording.");
+    } else if (level(window.value("maximumFullDb"), value)) {
+        reading.maximum = jsonLevel(value);
+        reading.exact = window.value("maximumFullWindowExact").toBool(true);
+    } else {
+        reading.reason = QStringLiteral("The recording has no complete valid %1-minute window.").arg(minutes);
+    }
+    if (window.value("valid").toBool() && window.value("fullWindow").toBool() &&
+        level(window.value("currentDb"), value))
+        reading.current = jsonLevel(value);
+    return reading;
+}
+
+QString rollingLabel(const QJsonObject &rule, const MetricDescriptor &descriptor)
+{
+    return QStringLiteral("Max L%1eq,%2 min (sliding)").arg(QLatin1StringView(descriptor.correction))
+        .arg(rule.value("windowMinutes").toInt());
+}
+
 bool clipped(const QJsonObject &point)
 {
     return point.value("clippedSamples") != QJsonValue("0");
@@ -184,12 +222,12 @@ QJsonObject measuredMetrics(const QJsonObject &point, bool usable)
         if (!descriptor.customRule)
             continue;
         const auto metric = QString::fromLatin1(descriptor.id);
-        if (metric == "laeDb" || metric == "lex8hDb")
+        if (metric == "laeDb" || metric == "lex8hDb" || rollingMetric(&descriptor))
             continue;
         double value;
         const auto source = QLatin1StringView(descriptor.basis) == "clock-30-minute" ?
             point.value("profileLevels").toObject().value(metric).toObject().value("maximumCompleteDb") :
-            point.value(metric == "shortLeqADb" ? QStringLiteral("shortLeqMaximumADb") : metric);
+            point.value(metric);
         result.insert(metric, usable && level(source, value)
                       ? jsonLevel(value) : QJsonValue(QJsonValue::Null));
     }
@@ -229,7 +267,6 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
     if (!profile.value("source").isString() || profile.value("source").toString().trimmed().isEmpty())
         return "Custom thresholds require a saved source or user rationale.";
     QSet<QString> ids;
-    int shortLeqWindow = 0;
     for (const auto &entry : rules) {
         if (!entry.isObject())
             return "Invalid custom rule.";
@@ -241,15 +278,12 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
             !rule.value("limitDb").isDouble() || !std::isfinite(rule.value("limitDb").toDouble()) ||
             (rule.value("comparison") != "less-or-equal" && rule.value("comparison") != "less-than"))
             return "Custom rules require unique IDs, a supported metric, finite limitDb and a supported comparison.";
-        if (QLatin1StringView(metric->id) == QLatin1StringView("shortLeqADb")) {
+        if (rollingMetric(metric)) {
             const auto minutes = rule.value("windowMinutes");
             const auto whole = minutes.toInt(-1);
             if (!minutes.isDouble() || minutes.toDouble() != whole || whole <= 0 ||
                 !math::Leq::supportsWindowMinutes(unsigned(whole)))
-                return "Short LAeq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).";
-            if (shortLeqWindow > 0 && shortLeqWindow != whole)
-                return "All short LAeq rules of a profile must use the same window length.";
-            shortLeqWindow = whole;
+                return "Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).";
         }
         ids.insert(id);
     }
@@ -413,18 +447,22 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
                 comparisons.append(rule);
                 continue;
             }
-            const auto observed = point.value(metric);
+            const bool rolling = rollingMetric(descriptor);
+            const auto reading = rolling ? rollingReading(point, rule) : RollingReading{};
+            const auto observed = rolling ? reading.maximum : point.value(metric);
             QString reason = problem;
             double value = 0;
             if (reason.isEmpty())
                 reason = locationProblem;
             if (reason.isEmpty() && !level(observed, value))
-                reason = "Waiting for valid measured levels.";
+                reason = rolling ? reading.reason : QStringLiteral("Waiting for valid measured levels.");
+            if (rolling)
+                rule["assessmentBasis"] = reading.exact ? "maximum-full-window" : "maximum-enclosing-full-window";
             rule["observedDb"] = QJsonValue::Null;
             rule["currentDb"] = QJsonValue::Null;
             rule["status"] = "not-assessable";
             double currentDb;
-            if (problem.isEmpty() && locationProblem.isEmpty() && level(observed, currentDb))
+            if (problem.isEmpty() && locationProblem.isEmpty() && level(rolling ? reading.current : observed, currentDb))
                 rule["currentDb"] = jsonLevel(currentDb + correctionValue.toDouble());
             if (reason.isEmpty()) {
                 value += correctionValue.toDouble();
@@ -667,6 +705,9 @@ QJsonArray embeddedProfiles()
                     !rule.value("limitDb").isDouble() || !std::isfinite(rule.value("limitDb").toDouble()) ||
                     rule.value("comparison") != "less-or-equal" || (curve != "A" && curve != "C") ||
                     curve != QLatin1StringView(metric->correction) ||
+                    (rollingMetric(metric) && (!rule.value("windowMinutes").isDouble() ||
+                        !math::Leq::supportsWindowMinutes(unsigned(rule.value("windowMinutes").toInt())) ||
+                        rule.value("windowMinutes").toDouble() != rule.value("windowMinutes").toInt())) ||
                     (rule.contains("warningDb") && (!rule.value("warningDb").isDouble() ||
                         !std::isfinite(rule.value("warningDb").toDouble()) ||
                         rule.value("warningDb").toDouble() > rule.value("limitDb").toDouble())) ||
@@ -700,6 +741,7 @@ QJsonArray metricCatalog()
             descriptor["eventTriggerBasis"] = "current-block";
             break;
         case EventTriggerMetric::SlidingLeqA:
+        case EventTriggerMetric::SlidingLeqC:
             descriptor["eventTriggerBasis"] = "complete-sliding-window";
             break;
         case EventTriggerMetric::ClockLeqA:
@@ -711,10 +753,9 @@ QJsonArray metricCatalog()
         }
         if (metric.observationAvailable)
             descriptor["observationBasis"] = "sliding-1-minute";
-        if (QLatin1StringView(metric.id) == QLatin1StringView("shortLeqADb")) {
+        if (rollingMetric(&metric)) {
             descriptor["windowConfiguration"] = "windowMinutes";
-            descriptor["decisionResolutionSeconds"] = 1;
-            descriptor["assessmentBasis"] = "maximum-complete-one-second-endpoints";
+            descriptor["assessmentBasis"] = "maximum-full-window-over-whole-intervals";
             QJsonArray options;
             for (const auto minutes : math::Leq::supportedWindowMinutes)
                 options.append(int(minutes));
@@ -769,7 +810,7 @@ QJsonObject meterConfiguration(const QString &metric, int windowMinutes)
         return meter("LEX,8h", {});
     if (metric == "clock30mA" || metric == "clock30mC")
         return meter("Leq Raster", math::Leq::windowTimeName(30));
-    if (metric == "shortLeqADb" && windowMinutes > 0 && math::Leq::supportsWindowMinutes(unsigned(windowMinutes)))
+    if (rollingMetric(descriptor) && windowMinutes > 0 && math::Leq::supportsWindowMinutes(unsigned(windowMinutes)))
         return meter("Leq", math::Leq::windowTimeName(unsigned(windowMinutes)), true);
     return {};
 }
@@ -810,7 +851,7 @@ bool eventTriggerRules(const QJsonObject &profile, const QJsonObject &location,
             locationCorrectionDb(location, QString::fromLatin1(descriptor->correction)).toDouble() : 0.0;
         rules.append({rule.value("id").toString(), metric, descriptor->eventTrigger,
                       occupationalProfile(profile) ? occupationalLimitDb(rule) : rule.value("limitDb").toDouble(),
-                      rule.value("comparison").toString(), correction});
+                      rule.value("comparison").toString(), correction, rule.value("windowMinutes").toInt()});
     }
     return true;
 }
@@ -840,16 +881,6 @@ QString validateProfile(const QJsonObject &profile)
     bool custom = false;
     QJsonArray rules;
     return profileProblem(profile, custom, rules);
-}
-
-int shortLeqWindowMinutes(const QJsonObject &profile)
-{
-    for (const auto &entry : profile.value("assessmentRules").toArray()) {
-        const auto rule = entry.toObject();
-        if (rule.value("metric") == QJsonValue("shortLeqADb"))
-            return rule.value("windowMinutes").toInt();
-    }
-    return 0;
 }
 
 QString validateAudienceLocation(const QJsonObject &location)
@@ -906,7 +937,9 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
         const auto metric = rule.value("metric").toString();
         const auto *descriptor = metricDescriptor(metric);
         const bool windowMetric = descriptor && QLatin1StringView(descriptor->basis) == "clock-30-minute";
+        const bool rolling = rollingMetric(descriptor);
         const auto window = point.value("profileLevels").toObject().value(metric).toObject();
+        const auto rollingCurrent = rolling ? rollingReading(point, rule) : RollingReading{};
         if (point.value("audienceLocation").toObject().value("enabled") == QJsonValue(true) &&
             !rule.contains("correction"))
             rule["correction"] = correctionCurve(rule.value("metric").toString());
@@ -918,7 +951,7 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
         if (!current)
             reason = "Waiting for current input.";
         else if (!descriptor || (observation && !descriptor->observationAvailable && !windowMetric) ||
-                 (windowMetric && window.isEmpty()))
+                 (windowMetric && window.isEmpty()) || (rolling && rollingCurrent.current.isNull()))
             reason = "This metric is unavailable in the current live view.";
         else if (!observation &&
                  (point.value("levelsValid") == QJsonValue(false) ||
@@ -927,6 +960,8 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
             reason = "The input dropped or delivered invalid samples.";
         else if (!curve.isEmpty() && (!correction.isDouble() || !std::isfinite(correction.toDouble())))
             reason = "The documented location correction is unavailable.";
+        else if (rolling)
+            level(rollingCurrent.current, value);
         else if (!windowMetric && !level(point.value(metric), value))
             reason = "This metric is unavailable in the current live view.";
         rule["currentDb"] = QJsonValue::Null;
@@ -939,8 +974,8 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
         if (lowerBound)
             rule["lowerBound"] = true;
         if (!rule.contains("label"))
-            rule["label"] = observation && (metric == "leqADb" || metric == "shortLeqADb") ?
-                QStringLiteral("LAeq 1 min") :
+            rule["label"] = observation && metric == "leqADb" ? QStringLiteral("LAeq 1 min") :
+                rolling ? rollingLabel(rule, *descriptor) :
                 descriptor ? QString::fromLatin1(descriptor->label) : metric;
         if (!rule.contains("unit"))
             rule["unit"] = descriptor ? QString::fromLatin1(descriptor->unit) : QString();
@@ -1053,9 +1088,8 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
             const auto metric = comparison.value("metric").toString();
             const auto *descriptor = metricDescriptor(metric);
             if (descriptor && !comparison.contains("label"))
-                comparison["label"] = metric == "shortLeqADb" && comparison.value("windowMinutes").toInt() > 0 ?
-                    QStringLiteral("Max LAeq,%1 min (sliding)").arg(comparison.value("windowMinutes").toInt()) :
-                    QString::fromLatin1(descriptor->label);
+                comparison["label"] = rollingMetric(descriptor) && comparison.value("windowMinutes").toInt() > 0 ?
+                    rollingLabel(comparison, *descriptor) : QString::fromLatin1(descriptor->label);
             if (descriptor && !comparison.contains("unit"))
                 comparison["unit"] = QString::fromLatin1(descriptor->unit);
             const bool windowMetric = descriptor && QLatin1StringView(descriptor->basis) == "clock-30-minute";
@@ -1065,11 +1099,14 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
                     value += location.value("correction" + QString::fromLatin1(descriptor->correction) + "Db").toDouble();
                 return value;
             };
-            const auto observed = values.value(metric);
+            const bool rolling = rollingMetric(descriptor);
+            const auto reading = rolling ? rollingReading(point, comparison) : RollingReading{};
+            double rollingValue;
+            const auto observed = !rolling ? values.value(metric) :
+                level(reading.maximum, rollingValue) ? jsonLevel(corrected(rollingValue)) : QJsonValue(QJsonValue::Null);
             comparison.insert("observedDb", observed);
-            if (metric == "shortLeqADb") {
-                comparison["assessmentBasis"] = "maximum-complete-one-second-endpoints";
-            }
+            if (rolling)
+                comparison["assessmentBasis"] = reading.exact ? "maximum-full-window" : "maximum-enclosing-full-window";
             comparison.insert("status", "not-assessable");
             if (lowerBound)
                 comparison["lowerBound"] = true;
@@ -1092,20 +1129,13 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
                 comparisons.append(comparison);
                 continue;
             }
-            if (reason.isEmpty() && metric == "shortLeqADb") {
-                const auto minutes = point.value("shortLeqWindowMinutes");
-                const auto wholeMinutes = minutes.toInt(-1);
-                if (!minutes.isDouble() || minutes.toDouble() != wholeMinutes || wholeMinutes <= 0 ||
-                    !math::Leq::supportsWindowMinutes(unsigned(wholeMinutes)))
-                    reason = "The recorded short Leq window is unavailable or invalid.";
-                else if (comparison.value("windowMinutes") != QJsonValue(wholeMinutes))
-                    reason = "The recorded short Leq window does not match the profile rule.";
-            }
-            if (metric == "shortLeqADb") {
+            if (rolling) {
                 comparison["currentDb"] = QJsonValue::Null;
                 double currentDb;
-                if (reason.isEmpty() && level(point.value(metric), currentDb))
+                if (reason.isEmpty() && level(reading.current, currentDb))
                     comparison["currentDb"] = jsonLevel(corrected(currentDb));
+                if (reason.isEmpty() && observed.isNull())
+                    reason = reading.reason;
             }
             double value;
             if (reason.isEmpty() && !level(observed, value))

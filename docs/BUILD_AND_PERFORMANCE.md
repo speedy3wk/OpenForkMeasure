@@ -1065,22 +1065,21 @@ using `QSaveFile` without direct-write fallback; existing chunks are never
 overwritten by the archive API. Encoding, hashing, locking and storage belong on
 the worker/consumer side, never in the realtime audio callback.
 
-New chunks use schema 10 with little-endian fixed-width integers and IEEE-754 binary64 values
+New chunks use schema 11 with little-endian fixed-width integers and IEEE-754 binary64 values
 (Qt data stream version 6.8, double precision):
 
 | Section | Fields | Bytes |
 | --- | --- | --- |
-| Header | `OFMSLTS` plus NUL; uint16 schema 10; uint32 sample rate; float64 Pa/full-scale; session UUID and session-point UUID as 16 RFC-4122 bytes each; uint64 chunk sequence; previous SHA-256 (32 zero bytes for the first chunk); uint32 interval count | 98 |
+| Header | `OFMSLTS` plus NUL; uint16 schema 11; uint32 sample rate; float64 Pa/full-scale; session UUID and session-point UUID as 16 RFC-4122 bytes each; uint64 chunk sequence; previous SHA-256 (32 zero bytes for the first chunk); uint32 interval count | 98 |
 | Interval base | uint64 first sample, sample count, invalid count, clipped count; float64 sum of squared raw full-scale samples and absolute sampled peak; int64 UTC start (ms since Unix epoch), monotonic start (ns); uint32 quality flags | 68 each |
 | Interval Z extension | uint32 availability flags (bit 0 only); float64 Fast mean square, Slow mean square, Fast maximum mean square, Slow maximum mean square, all in squared full-scale units | 36 each |
 | Interval A extension, then C extension | uint32 availability flags (bit 0: weighted values, bit 1: interpolated peak); float64 energy sum, sampled absolute peak, Fast mean square, Slow mean square, Fast maximum mean square, Slow maximum mean square, interpolated peak | 60 each per curve |
-| Short Leq extension | uint32 window seconds, uint32 availability flags (current and maximum), float64 current and historical maximum A-weighted levels | 24 each |
-| Dose extension | uint32 availability (bit 0); three float64 interval dose percentages: NIOSH REL, OSHA PEL, OSHA HCA | 28 each |
+| Dose extension | uint32 availability (bit 0); one float64 interval dose percentage per entry of `math::occupationalDoses`: NIOSH REL, OSHA PEL, OSHA HCA, NR-15 | 36 each |
 | Trailer | SHA-256 of header and all interval bytes | 32 |
 
-Each schema-10 interval is 276 bytes. The detector stores time-response
+Each schema-11 interval is 260 bytes. The detector stores time-response
 state at the interval's exclusive sample end, with Fast/Slow maxima over the
-entire uninterrupted detector segment. Interpolated peaks in schema 10 are
+entire uninterrupted detector segment. Interpolated peaks in schema 11 are
 attributed to the subsequent sample that resolves the peak; the interpolated
 vertex can be up to 1.5 samples earlier and may fall in the preceding interval. Values
 are calibration-independent; pressure levels follow
@@ -1162,7 +1161,7 @@ a successful retry processes a new block exactly once. Automatic chunk flushes
 do not reset detector history. These are **in-memory summaries of inputs**, not
 a claim that schema-1 chunks store Fast/Slow values or allow reconstructing them
 from aggregate energy. The consumer now also stores the corresponding
-per-interval detector states/maxima and A/C energy in new schema-10 chunks. Runtime cumulative
+per-interval detector states/maxima and A/C energy in new schema-11 chunks. Runtime cumulative
 energy summaries are not reconstructed automatically when reopening an archive.
 
 Queue gaps, native discontinuities, rejected input and recovered-archive
@@ -1406,8 +1405,15 @@ OSHA TWA is `90 + 16.61 log10(D/100)`. Decisions compare dose directly:
 NIOSH flags 100%, OSHA PEL allows 100%, HCA flags 50% as an action warning.
 This avoids rounding the HCA boundary through the approximate 16.61 coefficient.
 Chile DS 594 and Argentina Res. 295/2003 use the same 85 dB(A) / 8 h / 3 dB /
-80 dB(A) parameters and therefore read the NIOSH integrator; a norm with other
-dose parameters needs its own integrator in the shared archive.
+80 dB(A) parameters and therefore read the NIOSH integrator. Brazil NR-15 has
+its own integrator (85 dB(A), 8 h, 5 dB exchange, 85 dB(A) threshold; TWA =
+`85 + 16.61 log10(D/100)`). All integrators are the rows of one table,
+`math::occupationalDoses`; the level detector, the live Measurement (per sample,
+from the A-weighted Slow lane), the archive intervals, the timeline curves and
+the assessment are sized by it, so a further norm with other dose parameters
+adds one row there, one stored timeline curve id and one catalog rule. The live
+and the recorded dose come from the same `math::DoseBank`, and `TWA` from
+`DosimeterSettings::twaDb`.
 Values above the tabulated range continue to add dose, not disappear from it;
 the NIOSH ceiling and OSHA impulsive peak advice are documented, not automatically
 assessed. Sources: [NIOSH 98-126](https://www.cdc.gov/niosh/docs/98-126/pdfs/CriteriaDoc_98-126.pdf)

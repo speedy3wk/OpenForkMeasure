@@ -136,11 +136,6 @@ Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::L
         break;
     case LevelStatistic::LeqMaximum: {
         result.observedSeconds = std::min(result.observedSeconds, minutes * 60.0);
-        if (curve == Weighting::A &&
-            point.value(QStringLiteral("shortLeqWindowMinutes")).toUInt() == minutes) {
-            result.complete = readLevel(point.value(QStringLiteral("shortLeqMaximumADb")), value);
-            break;
-        }
         const auto rolling = point.value(QStringLiteral("profileLevels")).toMap()
             .value(QStringLiteral("rolling%1m%2").arg(minutes).arg(weighting)).toMap();
         result.complete = readLevel(rolling.value(QStringLiteral("maximumFullDb")), value);

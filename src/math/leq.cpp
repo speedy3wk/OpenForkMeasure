@@ -166,6 +166,7 @@ Leq::Running Leq::running(const soundlevel::EnergyInterval &interval) const
     if (statistic.valid) {
         result.totalDb = statistic.db;
         result.totalSeconds = statistic.seconds;
+        result.dosePercent = m_dose.percents();
     }
     if (interval.invalidSampleCount < interval.sampleCount)
         result.peakDb = 20.0 * std::log10(m_intervalInterpolatedPeak);
@@ -215,6 +216,7 @@ void Leq::resetStatistics()
 {
     m_maximumSampleValue = std::numeric_limits<float>::quiet_NaN();
     m_totalEnergy.reset();
+    m_dose.reset();
     m_peakInterpolator.reset();
     m_interpolatedPeak = 0.0;
     m_intervalInterpolatedPeak = 0.0;

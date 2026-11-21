@@ -321,6 +321,18 @@ private slots:
                 return x == y || (std::isnan(x) && std::isnan(y));
             });
         };
+        // Reference chain of the recorder: A-weighted Slow at every sample into each dose.
+        Weighting doseFilter(Weighting::A, 8000);
+        Meter doseSlow(Weighting::Z, Meter::Slow, Meter::Exponential);
+        doseSlow.setSampleRate(8000);
+        std::vector<math::NoiseDose> referenceDoses;
+        for (const auto &dose : math::occupationalDoses)
+            referenceDoses.emplace_back(dose.settings);
+        for (unsigned int i = 0; i < 3 * 8000; ++i) {
+            doseSlow.addWeighted(doseFilter(0.5f * float(std::sin(2.0 * M_PI * 1000.0 * i / 8000.0))));
+            for (auto &dose : referenceDoses)
+                dose.add(10.0 * std::log10(double(doseSlow.value())) + math::Calibration::splOffsetDb, 1.0 / 8000);
+        }
         feed(3, 0.5f);
 
         auto curves = source.runningCurvesLocked();
@@ -341,9 +353,13 @@ private slots:
         for (const auto &entry : curves)
             peak = std::max(peak, entry.values[Value::PeakC]);
         QCOMPARE(peak, spl(statistic(Abstract::LevelStatistic::InterpolatedPeak, Weighting::C, Meter::Fast)));
-        // Dose needs a recording.
-        QVERIFY(std::isnan(last[Value::TwaNiosh]));
-        QVERIFY(std::isnan(last[Value::DoseNiosh]));
+        // Doses integrate every sample like the recorder and carry their TWA.
+        for (std::size_t i = 0; i < math::occupationalDoseCount; ++i) {
+            QVERIFY(referenceDoses[i].percent() > 0);
+            QVERIFY(std::abs(last[Value::DoseFirst + i] - referenceDoses[i].percent()) <
+                    1e-9 * referenceDoses[i].percent());
+            QVERIFY(std::abs(last[Value::TwaFirst + i] - referenceDoses[i].twaDb()) < 1e-9);
+        }
 
         // A statistics reset restarts the running values like the numerics; earlier values stay.
         const auto before = curves;
@@ -513,7 +529,7 @@ private slots:
         QCOMPARE(std::memcmp(&decoded[Value::LaeA], &values.values[Value::LaeA], sizeof(double)), 0);
         QCOMPARE(decoded[Value::SlowMaximumA], -std::numeric_limits<double>::infinity());
         QCOMPARE(decoded[Value::PeakC], 120.25);
-        QVERIFY(std::isnan(decoded[Value::TwaNiosh]));
+        QVERIFY(std::isnan(decoded[Value::TwaFirst]));
         // A row without curves stays aligned as unavailable.
         QVERIFY(std::isnan(timeline.curves.back().values[Value::ClockA]));
     }
@@ -747,7 +763,8 @@ private slots:
         soundlevel::MeasurementTimelineSource source;
         const QVariantMap point{
             {"sampleRate", 48000}, {"fastADb", 81.0},
-            {"shortLeqWindowMinutes", 5}, {"shortLeqADb", 76.0}, {"shortLeqMaximumADb", 77.0}
+            {"profileLevels", QVariantMap{{"rolling5mA", QVariantMap{
+                {"maximumFullDb", 77.0}, {"valid", true}, {"fullWindow", true}}}}}
         };
         const QVariantList intervals{QVariantMap{
             {"firstSample", QStringLiteral("48000")}, {"sampleCount", QStringLiteral("48000")},

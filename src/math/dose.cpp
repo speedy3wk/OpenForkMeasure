@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 namespace math {
 
@@ -34,6 +35,37 @@ void NoiseDose::add(double levelDb, double seconds)
     m_dose = sum;
 }
 
+namespace {
+
+template <std::size_t... I>
+std::array<NoiseDose, occupationalDoseCount> makeDoses(std::index_sequence<I...>)
+{
+    return {{NoiseDose(occupationalDoses[I].settings)...}};
+}
+
+} // namespace
+
+DoseBank::DoseBank() : m_doses(makeDoses(std::make_index_sequence<occupationalDoseCount>{})) {}
+
+void DoseBank::add(double levelDb, double seconds)
+{
+    for (auto &dose : m_doses)
+        dose.add(levelDb, seconds);
+}
+
+DosePercents DoseBank::percents() const
+{
+    DosePercents result;
+    for (std::size_t i = 0; i < m_doses.size(); ++i)
+        result[i] = m_doses[i].percent();
+    return result;
+}
+
+void DoseBank::reset()
+{
+    *this = DoseBank();
+}
+
 double NoiseDose::percent() const
 {
     return m_dose;
@@ -41,8 +73,7 @@ double NoiseDose::percent() const
 
 double NoiseDose::twaDb() const
 {
-    return m_dose > 0 ? m_settings.criterionLevelDb + m_settings.twaLog10FactorDb * std::log10(m_dose / 100.0) :
-        -std::numeric_limits<double>::infinity();
+    return m_settings.twaDb(m_dose);
 }
 
 } // namespace math
