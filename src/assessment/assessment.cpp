@@ -91,7 +91,7 @@ QJsonValue lex8hContribution(const QJsonObject &point)
         return leq;
     if (!leq.isDouble() || !std::isfinite(leq.toDouble()) || !(seconds > 0) || !std::isfinite(seconds))
         return QJsonValue::Null;
-    return math::Leq::normalizedExposureLevel(leq.toDouble(), seconds, 28800.0);
+    return math::Leq::lex8h(leq.toDouble(), seconds);
 }
 
 const MetricDescriptor *metricDescriptor(const QString &id)
@@ -235,7 +235,7 @@ QJsonObject measuredMetrics(const QJsonObject &point, bool usable)
     if (usable && level(point.value("leqADb"), aDb)) {
         const double seconds = point.value("durationSeconds").toDouble();
         result.insert("laeDb", jsonLevel(math::Leq::exposureLevel(aDb, seconds)));
-        result.insert("lex8hDb", jsonLevel(math::Leq::normalizedExposureLevel(aDb, seconds, 28800.0)));
+        result.insert("lex8hDb", jsonLevel(math::Leq::lex8h(aDb, seconds)));
     } else {
         result.insert("laeDb", QJsonValue::Null);
         result.insert("lex8hDb", QJsonValue::Null);

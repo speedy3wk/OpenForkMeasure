@@ -91,6 +91,14 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
                 endsAtHalfHour = true;
             }
         }
+        // Whole-second sample boundaries make rolling windows of whole seconds exact for any block size.
+        const auto sampleRate = m_archive.format().sampleRate;
+        const auto toSecond = sampleRate - (block.firstFrame + offset) % sampleRate;
+        if (toSecond < segmentFrames) {
+            segmentFrames = static_cast<std::size_t>(toSecond);
+            splitAtBoundary = false;
+            endsAtHalfHour = false;
+        }
         if (m_segments.size() == m_capacity)
             return fail(QStringLiteral("The buffered interval limit is too small for this split input block."));
         m_segments.push_back({offset, segmentFrames, segmentUtcStartMs, endsAtHalfHour});

@@ -245,6 +245,20 @@ private slots:
         QCOMPARE(window->meanSquare(), 1.5);
         QVERIFY(!window->maximumFullExact);
 
+        // Exact windows define the maximum, even where an enclosing window is louder.
+        RollingLeqSet preferred(rate, {{2, false}});
+        preferred.add(0, 1500, 9.0 * 1500, 0.0, false, false);
+        preferred.add(1500, 1500, 9.0 * 1500, 0.0, false, false);
+        QVERIFY(!preferred.find(2, false)->maximumFullExact);
+        preferred.add(3000, 1000, 1.0 * 1000, 0.0, false, false);
+        preferred.add(4000, 1000, 1.0 * 1000, 0.0, false, false);
+        QVERIFY(preferred.find(2, false)->exact);
+        QVERIFY(preferred.find(2, false)->maximumFullExact);
+        QCOMPARE(preferred.find(2, false)->maximumFull, 1.0);
+        preferred.add(5000, 1500, 9.0 * 1500, 0.0, false, false);
+        QVERIFY(!preferred.find(2, false)->exact);
+        QCOMPARE(preferred.find(2, false)->maximumFull, 1.0);
+
         // An invalid interval keeps the window out of the assessment until it leaves.
         RollingLeqSet bad(rate, {{2, false}});
         bad.add(0, rate, 1.0 * rate, 0.0, false, false);

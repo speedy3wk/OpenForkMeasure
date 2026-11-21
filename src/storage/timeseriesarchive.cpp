@@ -954,7 +954,7 @@ void readRecoveryCurves(const TimeSeriesRecovery &recovery, const TimeSeriesForm
     values[Value::FastMaximumA] = level(a.fastMaximumSquaredFullScale);
     const double leqA = level(a.sumSquaredFullScale / double(count));
     const double seconds = double(count) / format.sampleRate;
-    values[Value::Lex8hA] = math::Leq::normalizedExposureLevel(leqA, seconds, 28800.0);
+    values[Value::Lex8hA] = math::Leq::lex8h(leqA, seconds);
     values[Value::LaeA] = math::Leq::exposureLevel(leqA, seconds);
     if (!recovery.doseComplete)
         return;

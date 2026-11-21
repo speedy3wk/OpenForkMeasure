@@ -443,7 +443,7 @@ QString MeterPlot::dBValue() const
             if (value.observedSeconds <= 0)
                 return tr("unavailable");
             level = m_type == LE ? math::Leq::exposureLevel(level, value.observedSeconds) :
-                                   math::Leq::normalizedExposureLevel(level, value.observedSeconds, 28800.0);
+                                   math::Leq::lex8h(level, value.observedSeconds);
         }
     } else {
         switch (m_type) {

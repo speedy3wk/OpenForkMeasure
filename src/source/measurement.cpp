@@ -632,8 +632,7 @@ std::deque<soundlevel::TimelineCurveValues> Measurement::runningCurvesLocked() c
         values[Value::SlowMaximumA] = squaredSpl(running.slowMaximumSquared);
         values[Value::FastMaximumA] = squaredSpl(running.fastMaximumSquared);
         if (running.totalSeconds > 0) {
-            values[Value::Lex8hA] = math::Leq::normalizedExposureLevel(spl(running.totalDb),
-                                                                       running.totalSeconds, 28800.0);
+            values[Value::Lex8hA] = math::Leq::lex8h(spl(running.totalDb), running.totalSeconds);
             values[Value::LaeA] = math::Leq::exposureLevel(spl(running.totalDb), running.totalSeconds);
             for (std::size_t i = 0; i < math::occupationalDoseCount; ++i)
                 curves.setDose(i, running.dosePercent[i]);

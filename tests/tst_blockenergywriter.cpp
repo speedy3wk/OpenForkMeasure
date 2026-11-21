@@ -102,6 +102,31 @@ private slots:
         QCOMPARE(recoveredLevels, expectedLevels);
     }
 
+    void intervalsEndOnWholeSecondSampleBoundaries()
+    {
+        QTemporaryDir directory;
+        const auto configuration = format();
+        TimeSeriesArchive archive(directory.path(), configuration);
+        QVERIFY(archive.open());
+        BlockEnergyWriter writer(archive, 0, 2);
+        // One block of 2.5 s starting half a second into the stream.
+        auto large = block(configuration.sampleRate / 2);
+        large.frameCount = configuration.sampleRate * 5 / 2;
+        large.interleaved.assign(large.frameCount * 2, 0.25f);
+        QVERIFY(writer.bufferBlock(large));
+        QVERIFY2(writer.flush(), qPrintable(writer.lastError()));
+        const auto intervals = readChunk(directory.path()).intervals;
+        QCOMPARE(intervals.size(), 3);
+        quint64 end = 0;
+        for (const auto &interval : intervals) {
+            end = interval.firstSample + interval.sampleCount;
+            QVERIFY(end % configuration.sampleRate == 0 || &interval == &intervals.last());
+        }
+        QCOMPARE(intervals[0].sampleCount, quint64(configuration.sampleRate / 2));
+        QCOMPARE(intervals[1].sampleCount, quint64(configuration.sampleRate));
+        QCOMPARE(end, quint64(configuration.sampleRate * 3));
+    }
+
     void timelineUsesIntervalPeaksWithoutRepeatingEarlierMaxima()
     {
         QTemporaryDir directory;

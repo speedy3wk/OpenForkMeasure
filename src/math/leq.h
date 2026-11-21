@@ -130,6 +130,11 @@ public:
     {
         return leqDb + 10.0 * (std::log10(seconds) - std::log10(referenceSeconds));
     }
+    //! Exposure level normalised to the 8-hour working day (28800 s).
+    static double lex8h(double leqDb, double seconds)
+    {
+        return normalizedExposureLevel(leqDb, seconds, 28800.0);
+    }
     LiveValue liveValue(const QString &time) const;
     void beginBlock(qint64 utcStartMs, const QTimeZone &zone);
     LiveValue livePreview(const QString &time) const;

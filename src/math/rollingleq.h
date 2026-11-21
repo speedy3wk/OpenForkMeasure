@@ -15,7 +15,8 @@ namespace soundlevel {
 // archive (profile levels) and the event recorder (sliding triggers). One history
 // of intervals serves every window; each window keeps the whole intervals that
 // cover its length. A window is "exact" when those intervals cover no more than
-// its length and "enclosing" when the oldest interval sticks out of it.
+// its length and "enclosing" when the oldest interval sticks out of it. The
+// full-window maximum comes from exact windows when there are any.
 class RollingLeqSet
 {
 public:
@@ -99,7 +100,10 @@ public:
                 if (!std::isnan(value)) {
                     if (std::isnan(window.maximumObserved) || value > window.maximumObserved)
                         window.maximumObserved = value;
-                    if (window.full && (std::isnan(window.maximumFull) || value > window.maximumFull)) {
+                    // An exact window is the defined window and always replaces an enclosing maximum.
+                    if (window.full && (std::isnan(window.maximumFull) ||
+                                        (window.exact && !window.maximumFullExact) ||
+                                        (window.exact == window.maximumFullExact && value > window.maximumFull))) {
                         window.maximumFull = value;
                         window.maximumFullExact = window.exact;
                     }
