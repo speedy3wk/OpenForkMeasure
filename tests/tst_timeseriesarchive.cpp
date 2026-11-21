@@ -408,6 +408,53 @@ private slots:
         }
     }
 
+    void clippingScanIsIncrementalAndMatchesFullScan()
+    {
+        QTemporaryDir directory;
+        TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        QString error;
+        TimeSeriesArchive::ClippingScan scan;
+        const auto appendSecond = [&](quint64 second, quint32 clipped) {
+            auto value = profileInterval(48000, second * 48000, 48000, 1735689600000);
+            value.clippedSampleCount = clipped;
+            if (clipped)
+                value.peakFullScale = 1;
+            QVERIFY(archive.append({value}));
+        };
+        const auto matchesFullScan = [&]() {
+            QVERIFY2(TimeSeriesArchive::scanClippingEvents(directory.path(), scan, error), qPrintable(error));
+            QJsonArray full;
+            QVERIFY2(TimeSeriesArchive::clippingEvents(directory.path(), full, error), qPrintable(error));
+            QCOMPARE(scan.occurrences(), full);
+        };
+        appendSecond(0, 0);
+        matchesFullScan();
+        QCOMPARE(scan.nextSequence, qsizetype(1));
+        QCOMPARE(scan.occurrences().size(), 0);
+        appendSecond(1, 3);
+        matchesFullScan();
+        QCOMPARE(scan.occurrences().size(), 1);
+        // The occurrence left open by the previous pass merges with the
+        // adjacent clipped chunk consumed by this pass.
+        appendSecond(2, 2);
+        matchesFullScan();
+        QCOMPARE(scan.occurrences().size(), 1);
+        QCOMPARE(scan.occurrences().first().toObject().value("clippedSamples").toString(),
+                 QStringLiteral("5"));
+        appendSecond(3, 0);
+        appendSecond(4, 0);
+        appendSecond(5, 1);
+        matchesFullScan();
+        QCOMPARE(scan.nextSequence, qsizetype(6));
+        const auto occurrences = scan.occurrences();
+        QCOMPARE(occurrences.size(), 2);
+        QCOMPARE(occurrences.first().toObject().value("startSeconds").toDouble(), 1.0);
+        QCOMPARE(occurrences.first().toObject().value("endSeconds").toDouble(), 3.0);
+        QCOMPARE(occurrences.last().toObject().value("startSeconds").toDouble(), 5.0);
+        QCOMPARE(occurrences.last().toObject().value("endSeconds").toDouble(), 6.0);
+    }
+
     void timelineCurvesEndAtRecordingValues()
     {
         QTemporaryDir directory;

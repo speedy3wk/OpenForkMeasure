@@ -288,6 +288,11 @@ public:
     Q_INVOKABLE QVariantMap clippingEvents(const QString &, const QString &) const {
         return {{"events", QVariantList{}}};
     }
+    QList<QStringList> clippingRequests;
+    Q_INVOKABLE QString clippingEventsAsync(const QString &session, const QString &point) {
+        clippingRequests.append({session, point});
+        return QString::number(clippingRequests.size());
+    }
     Q_INVOKABLE QString inspectEventAudioAsync(const QString &session, const QString &point,
                                                const QString &clip, int, int) {
         const auto id = QString::number(inspections.size() + 1);
@@ -297,6 +302,7 @@ public:
     void finish(const QString &id, const QVariantMap &result) { emit eventAudioInspectionFinished(id, result); }
 signals:
     void eventAudioInspectionFinished(const QString &id, const QVariantMap &result);
+    void clippingEventsFinished(const QString &id, const QVariantMap &result);
     void operatorAnnotationsChanged(const QString &sessionId);
 };
 
@@ -2784,6 +2790,9 @@ private slots:
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(finished.first().at(2).toString(), QString("failed"));
         QCOMPARE(finished.first().at(3).toString(), clipping.value("error").toString());
+
+        QVERIFY(proxy.clippingEventsAsync("missing", "missing").isEmpty());
+        QVERIFY(!proxy.lastError().isEmpty());
 
         soundlevel::WorkspaceProxy unavailable;
         QSignalSpy unavailableFinished(&unavailable, &soundlevel::WorkspaceProxy::commandFinished);

@@ -14,6 +14,17 @@ QVariantMap WorkspaceProxy::clippingEvents(const QString &sessionId, const QStri
                       }, true);
 }
 
+QString WorkspaceProxy::clippingEventsAsync(const QString &sessionId, const QString &pointId)
+{
+    // Local only, and the workspace's own request id is what its reply carries,
+    // so it is returned unchanged rather than remapped.
+    if (m_remoteHost) {
+        runCommand(QStringLiteral("clippingEvents"), {}, {}, true);
+        return {};
+    }
+    return m_workspace ? m_workspace->clippingEventsAsync(sessionId, pointId) : QString();
+}
+
 QString WorkspaceProxy::inspectEventAudioAsync(const QString &sessionId, const QString &pointId,
                                                const QString &clipId, int offset, int limit)
 {

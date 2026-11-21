@@ -12,6 +12,8 @@
 #include <functional>
 #include <optional>
 
+#include "storage/timeseriesarchive.h"
+
 namespace soundlevel {
 
 struct EventAudioInventory;
@@ -158,6 +160,10 @@ public:
                                                double fromSeconds, double toSeconds, int maxBuckets);
     Q_INVOKABLE void clearError();
     Q_INVOKABLE QVariantMap clippingEvents(const QString &sessionId, const QString &pointId);
+    // Off-thread clipping scan for live polling; replies through
+    // clippingEventsFinished. Live sessions reuse an incremental cursor, so a
+    // repeated poll reads only chunks committed since the previous reply.
+    Q_INVOKABLE QString clippingEventsAsync(const QString &sessionId, const QString &pointId);
     Q_INVOKABLE QString inspectEventAudioAsync(const QString &sessionId, const QString &pointId,
                                                const QString &clipId = {}, int offset = 0, int limit = 50);
     Q_INVOKABLE bool recordOperatorAnnotation(const QString &sessionId, const QString &pointId,
@@ -174,6 +180,7 @@ signals:
     void sessionsChanged();
     void profilesChanged();
     void eventAudioInspectionFinished(const QString &requestId, const QVariantMap &result);
+    void clippingEventsFinished(const QString &requestId, const QVariantMap &result);
     void eventAudioExportFinished(const QString &requestId, const QVariantMap &result);
     void operatorAnnotationsChanged(const QString &sessionId);
 
@@ -222,6 +229,8 @@ private:
     bool recordCapturedCheck(const QString &sessionPointId, const QString &capture,
                              const QString &expectedDigest, const QVariantMap &documentation, bool post,
                              CheckOrigin origin = CheckOrigin::Declared);
+    bool resolveClippingDirectory(const QString &sessionId, const QString &pointId,
+                                  QString &state, QString &directory);
     bool readRecordingRequest(const QString &sessionId, QJsonObject &request);
     bool readSessionEvent(const QString &sessionId, const QString &kind, QJsonObject &payload);
     bool requireUnrecordedPreparation(const QString &sessionId);
@@ -251,6 +260,8 @@ private:
     SessionDeletionGuard m_sessionDeletionGuard;
     int m_eventAudioInspections = 0;
     int m_eventAudioExports = 0;
+    int m_clippingScansRunning = 0;
+    QHash<QString, TimeSeriesArchive::ClippingScan> m_clippingScans;
 };
 
 } // namespace soundlevel

@@ -25,6 +25,8 @@
 #endif
 #ifdef Q_OS_WIN
 #include <objbase.h>
+#else
+#include <csignal>
 #endif
 
 namespace soundlevel {
@@ -525,6 +527,12 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
 int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOpener,
                          const WorkerInputGainReader &inputGainReader)
 {
+#ifndef Q_OS_WIN
+    // A client killed mid-recording must surface as EPIPE on the worker's next
+    // socket write, never as an uncatchable SIGPIPE that silently takes the
+    // recording worker down with it.
+    signal(SIGPIPE, SIG_IGN);
+#endif
 #ifdef Q_OS_WIN
     const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(com)) {

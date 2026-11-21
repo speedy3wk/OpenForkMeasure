@@ -27,6 +27,8 @@ Item {
     property string inspectionKind: ""
     property string inspectionClipId: ""
     property string inspectionContext: ""
+    property string clippingRequestId: ""
+    property string clippingContext: ""
     property bool pendingVerification: false
     property string selectedClipId: ""
     property var verifiedClip: null
@@ -155,6 +157,8 @@ Item {
         noteMessage = "";
         audioEnabled = false;
         clippingEvents = [];
+        clippingRequestId = "";
+        clippingContext = "";
         noteSampleRate = 0;
         noteFrame.text = "";
         noteAuthor.text = session ? session.operatorName || "" : "";
@@ -187,11 +191,13 @@ Item {
             clipError = workspaceBackend.lastError || qsTr("Event inspection could not be started.");
     }
     function loadClipping() {
-        if (!localRecording || !point || !workspaceBackend)
+        if (!localRecording || !point || !workspaceBackend || clippingRequestId)
             return;
-        const result = workspaceBackend.clippingEvents(session.id, point.id);
-        if (!result.error)
-            clippingEvents = result.events || [];
+        const id = workspaceBackend.clippingEventsAsync(session.id, point.id);
+        if (id) {
+            clippingRequestId = id;
+            clippingContext = currentContextKey();
+        }
     }
     // Parses m:ss or h:mm:ss into a source frame; empty means "now".
     function noteFrameText() {
@@ -365,6 +371,15 @@ Item {
         function onOperatorAnnotationsChanged(sessionId) {
             if (review.session && sessionId === review.session.id)
                 review.loadAnnotations(review.annotationOffset);
+        }
+        function onClippingEventsFinished(id: string, result: var) {
+            if (id !== review.clippingRequestId)
+                return;
+            review.clippingRequestId = "";
+            if (review.clippingContext !== review.currentContextKey())
+                return;
+            if (!result.error)
+                review.clippingEvents = result.events || [];
         }
     }
     Connections {

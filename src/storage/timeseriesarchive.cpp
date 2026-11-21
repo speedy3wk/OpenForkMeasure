@@ -1577,56 +1577,83 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
     return true;
 }
 
+QJsonArray TimeSeriesArchive::ClippingScan::occurrences() const
+{
+    auto result = events;
+    if (openValid)
+        result.append(QJsonObject{
+            {"startSeconds", double(openFirst) / sampleRate}, {"endSeconds", double(openEnd) / sampleRate},
+            {"startFrame", QString::number(openFirst)}, {"clippedSamples", QString::number(openClipped)},
+            {"startUtc", openUtcStartMs > 0 ? QJsonValue(QDateTime::fromMSecsSinceEpoch(
+                openUtcStartMs, QTimeZone::UTC).toString(Qt::ISODateWithMs)) : QJsonValue(QJsonValue::Null)}});
+    return result;
+}
+
 bool TimeSeriesArchive::clippingEvents(const QString &directory, QJsonArray &events, QString &error)
 {
     events = {};
+    ClippingScan scan;
+    if (!scanClippingEvents(directory, scan, error))
+        return false;
+    events = scan.occurrences();
+    return true;
+}
+
+bool TimeSeriesArchive::scanClippingEvents(const QString &directory, ClippingScan &scan, QString &error)
+{
     error.clear();
     const QDir dir(directory);
     if (directory.isEmpty() || !dir.exists()) {
         error = QStringLiteral("The time-series directory does not exist.");
         return false;
     }
-    struct Occurrence {
-        quint64 first = 0, end = 0, clipped = 0;
-        qint64 utcStartMs = 0;
-    };
-    std::optional<Occurrence> open;
-    quint32 sampleRate = 0;
-    const auto close = [&]() {
-        if (!open)
+    const auto close = [&scan]() {
+        if (!scan.openValid)
             return;
-        events.append(QJsonObject{
-            {"startSeconds", double(open->first) / sampleRate}, {"endSeconds", double(open->end) / sampleRate},
-            {"startFrame", QString::number(open->first)}, {"clippedSamples", QString::number(open->clipped)},
-            {"startUtc", open->utcStartMs > 0 ? QJsonValue(QDateTime::fromMSecsSinceEpoch(
-                open->utcStartMs, QTimeZone::UTC).toString(Qt::ISODateWithMs)) : QJsonValue(QJsonValue::Null)}});
-        open.reset();
+        scan.events.append(QJsonObject{
+            {"startSeconds", double(scan.openFirst) / scan.sampleRate},
+            {"endSeconds", double(scan.openEnd) / scan.sampleRate},
+            {"startFrame", QString::number(scan.openFirst)},
+            {"clippedSamples", QString::number(scan.openClipped)},
+            {"startUtc", scan.openUtcStartMs > 0 ? QJsonValue(QDateTime::fromMSecsSinceEpoch(
+                scan.openUtcStartMs, QTimeZone::UTC).toString(Qt::ISODateWithMs)) : QJsonValue(QJsonValue::Null)}});
+        scan.openValid = false;
     };
     const auto files = dir.entryInfoList({"*.ofmts"}, QDir::Files | QDir::Hidden, QDir::Name);
+    if (files.size() < scan.nextSequence) {
+        error = QStringLiteral("Committed time-series chunks disappeared behind the clipping scan.");
+        return false;
+    }
     for (qsizetype sequence = 0; sequence < files.size(); ++sequence) {
         const auto &file = files.at(sequence);
-        TimeSeriesChunk chunk;
-        if (file.isSymLink() || file.fileName() != chunkName(quint64(sequence)) ||
-            !readChunk(file.absoluteFilePath(), chunk, error)) {
-            if (error.isEmpty())
-                error = QStringLiteral("Unexpected, missing or linked time-series chunk: %1").arg(file.fileName());
+        if (file.isSymLink() || file.fileName() != chunkName(quint64(sequence))) {
+            error = QStringLiteral("Unexpected, missing or linked time-series chunk: %1").arg(file.fileName());
             return false;
         }
-        sampleRate = chunk.format.sampleRate;
+        if (sequence < scan.nextSequence)
+            continue;
+        TimeSeriesChunk chunk;
+        if (!readChunk(file.absoluteFilePath(), chunk, error))
+            return false;
+        scan.sampleRate = chunk.format.sampleRate;
         for (const auto &interval : chunk.intervals) {
             if (!interval.clippedSampleCount)
                 continue;
             const auto end = interval.firstSample + interval.sampleCount;
-            if (open && interval.firstSample <= open->end + sampleRate) {
-                open->end = end;
-                open->clipped += interval.clippedSampleCount;
+            if (scan.openValid && interval.firstSample <= scan.openEnd + scan.sampleRate) {
+                scan.openEnd = end;
+                scan.openClipped += interval.clippedSampleCount;
                 continue;
             }
             close();
-            open = Occurrence{interval.firstSample, end, interval.clippedSampleCount, interval.utcStartMs};
+            scan.openValid = true;
+            scan.openFirst = interval.firstSample;
+            scan.openEnd = end;
+            scan.openClipped = interval.clippedSampleCount;
+            scan.openUtcStartMs = interval.utcStartMs;
         }
+        scan.nextSequence = sequence + 1;
     }
-    close();
     return true;
 }
 

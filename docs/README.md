@@ -149,6 +149,9 @@ API is shared infrastructure, not permission to hijack generator settings.
   separate shared **64 MiB per measurement** limit and a 1 MiB per-clip cap;
   space for finalization is reserved before each clip is created. Atomic
   metadata replacement also needs temporary filesystem headroom.
+  Live review polling never rescans committed evidence on the UI thread: the
+  clipping list is read through an incremental, checksum-verified cursor on a
+  pool thread, so a growing recording cannot stall the application.
   Keep clips until explicit local deletion; never delete earlier evidence to
   make space. Reserve/check space including metadata and finalize explicitly
   on budget/disk/write failure. Audio failure must be visible separately from
@@ -765,7 +768,11 @@ or an outdated worker status is not displayed as idle or as a current count.
 
 On confirmed application exit, the worker verifies that no capture is active
 or has an uncommitted state, then exits once all input and control connections
-are gone. Other clients can keep it running. If the worker cannot confirm this
+are gone. Other clients can keep it running. A client that disappears without
+any protocol goodbye (crash or forced quit) must never take the recording
+worker down with it: the worker ignores SIGPIPE so a write to a vanished peer
+surfaces as an ordinary socket error, and an active recording continues until
+it is stopped locally. If the worker cannot confirm this
 request, the application stays open and shows the error. After an archive-state
 write fails, restore storage availability and use Stop again to retry saving.
 Drag the Measurements sidebar divider to resize it, or collapse it with its

@@ -821,6 +821,58 @@ private slots:
         observer.stream->close();
     }
 
+    // Field incident 2026-11-20: the GUI was force-killed during an event-audio
+    // recording and the worker process died within five seconds, leaving the
+    // session uncommitted. A client that vanishes without any protocol goodbye
+    // must never take the recording worker down with it.
+    void abruptClientLossDoesNotStopTheRecordingWorker()
+    {
+        Fixture fixture;
+        fixture.start();
+        QVERIFY(fixture.process.waitForStarted());
+        QTRY_VERIFY(fixture.ready());
+        const auto request = eventRecordingSpec(1, 1024 * 1024);
+        const auto sessionId = request.value("sessionId").toString();
+        const auto pointId = request.value("points").toList().first().toMap().value("id").toString();
+        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker.connectToWorker(false);
+        QTRY_COMPARE(worker.connectionState(), QString("ready"));
+        QVERIFY2(worker.startRecording(request), qPrintable(worker.lastError()));
+        QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+        const auto directory = worker.recording().value("directory").toString();
+        const auto chunkCount = [&]() {
+            return QDir(QDir(directory).filePath(pointId)).entryList({"*.ofmts"}, QDir::Files).size();
+        };
+        QTRY_VERIFY(chunkCount() > 0);
+        const auto committedBeforeLoss = chunkCount();
+        Observer observer;
+        audio::Format matching;
+        matching.sampleRate = 8000;
+        matching.channelCount = 2;
+        QString openError;
+        observer.stream = RemoteInput::open(fixture.directory.path(), {}, {}, "shared",
+                                            &observer.endpoint, matching, openError);
+        QVERIFY2(observer.stream, qPrintable(openError));
+        QTRY_VERIFY(observer.packets > 40);
+        // Both the control connection and the streaming subscription close at
+        // once, without a shutdown handshake, exactly as when the client
+        // process is killed.
+        observer.stream->close();
+        worker.disconnectFromWorker();
+        // The incident lost the worker about five seconds after the kill; wait
+        // past the recording health-check interval with margin.
+        QTest::qWait(7000);
+        QCOMPARE(fixture.process.state(), QProcess::Running);
+        worker.connectToWorker(false);
+        QTRY_COMPARE(worker.connectionState(), QString("ready"));
+        QCOMPARE(worker.status().value("activeSessions").toInt(), 1);
+        QVERIFY(worker.watchRecording(sessionId));
+        QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+        QVERIFY(chunkCount() > committedBeforeLoss);
+        QVERIFY(worker.stopRecording(sessionId));
+        QTRY_COMPARE(worker.recording().value("state").toString(), QString("stopped"));
+    }
+
     void crashedSessionIsInterruptedNotResumed()
     {
         Fixture fixture;

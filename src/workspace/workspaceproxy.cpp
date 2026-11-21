@@ -86,6 +86,8 @@ void WorkspaceProxy::connectWorkspace()
             &WorkspaceProxy::operatorAnnotationsChanged);
     connect(m_workspace, &Workspace::eventAudioInspectionFinished, this,
             &WorkspaceProxy::eventAudioInspectionFinished);
+    connect(m_workspace, &Workspace::clippingEventsFinished, this,
+            &WorkspaceProxy::clippingEventsFinished);
     connect(m_workspace, &Workspace::eventAudioExportFinished, this,
             &WorkspaceProxy::eventAudioExportFinished);
 }

@@ -210,6 +210,8 @@ public:
 
     // Events and reports.
     Q_INVOKABLE QVariantMap clippingEvents(const QString &sessionId, const QString &pointId);
+    // Local only; replies through clippingEventsFinished without blocking the UI.
+    Q_INVOKABLE QString clippingEventsAsync(const QString &sessionId, const QString &pointId);
     Q_INVOKABLE QString inspectEventAudioAsync(const QString &sessionId, const QString &pointId,
                                             const QString &clipId = {}, int offset = 0, int limit = 50);
     Q_INVOKABLE bool recordOperatorAnnotation(const QString &sessionId, const QString &pointId,
@@ -286,6 +288,9 @@ signals:
 
     // Emitted once per event-audio inspection (local only).
     void eventAudioInspectionFinished(const QString &requestId, const QVariantMap &result);
+
+    // Emitted once per asynchronous clipping scan (local only).
+    void clippingEventsFinished(const QString &requestId, const QVariantMap &result);
 
     // Emitted once per event-audio report export (local only).
     void eventAudioExportFinished(const QString &requestId, const QVariantMap &result);

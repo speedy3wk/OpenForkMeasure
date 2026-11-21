@@ -65,22 +65,31 @@ QVariantMap Workspace::recordingTimeline(const QString &sessionId, const QString
     return {{"intervals", intervals.toVariantList()}, {"error", QString()}};
 }
 
-QVariantMap Workspace::clippingEvents(const QString &sessionId, const QString &pointId)
+bool Workspace::resolveClippingDirectory(const QString &sessionId, const QString &pointId,
+                                         QString &state, QString &directory)
 {
-    clearError();
     const auto session = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
         return entry.toMap().value("id").toString() == sessionId;
     });
-    const auto state = session == m_sessions.cend() ? QString() : session->toMap().value("state").toString();
+    state = session == m_sessions.cend() ? QString() : session->toMap().value("state").toString();
     if (!m_ready || (state != "recording-requested" && state != "recorded") ||
         QUuid(pointId).isNull() || QUuid(pointId).toString(QUuid::WithoutBraces) != pointId) {
         fail(tr("Select a recorded measurement point."));
-        return {{"error", m_lastError}};
+        return false;
     }
     const auto root = state == "recorded" ?
         session->toMap().value("recordingEvidence").toMap().value("directory").toString() :
         QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + sessionId);
-    const auto directory = QDir(root).filePath(pointId);
+    directory = QDir(root).filePath(pointId);
+    return true;
+}
+
+QVariantMap Workspace::clippingEvents(const QString &sessionId, const QString &pointId)
+{
+    clearError();
+    QString state, directory;
+    if (!resolveClippingDirectory(sessionId, pointId, state, directory))
+        return {{"error", m_lastError}};
     QJsonArray events;
     QString error;
     if (state == "recording-requested" && !QFileInfo::exists(directory))
@@ -90,6 +99,68 @@ QVariantMap Workspace::clippingEvents(const QString &sessionId, const QString &p
         return {{"error", m_lastError}};
     }
     return {{"events", events.toVariantList()}, {"error", QString()}};
+}
+
+QString Workspace::clippingEventsAsync(const QString &sessionId, const QString &pointId)
+{
+    clearError();
+    QString state, directory;
+    if (!resolveClippingDirectory(sessionId, pointId, state, directory))
+        return {};
+    if (m_clippingScansRunning >= 1) {
+        fail(tr("Clipping events are already being read. Wait for the current scan."));
+        return {};
+    }
+    const bool live = state == "recording-requested";
+    const auto requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (live && !QFileInfo::exists(directory)) {
+        QMetaObject::invokeMethod(this, [this, requestId]() {
+            emit clippingEventsFinished(requestId, {{"events", QVariantList()}, {"error", QString()}});
+        }, Qt::QueuedConnection);
+        return requestId;
+    }
+    // The cursor travels with the scan and returns through the watcher, so the
+    // cached copy is never touched from the pool thread.
+    auto scan = std::make_shared<TimeSeriesArchive::ClippingScan>(
+        live ? m_clippingScans.value(directory) : TimeSeriesArchive::ClippingScan{});
+    auto promise = std::make_shared<QPromise<QVariantMap>>();
+    promise->start();
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    ++m_clippingScansRunning;
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this,
+            [this, watcher, requestId, sessionId, state, directory, live, scan]() {
+        const auto result = watcher->result();
+        --m_clippingScansRunning;
+        watcher->deleteLater();
+        const auto current = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
+            return entry.toMap().value("id").toString() == sessionId;
+        });
+        const bool unchanged = m_ready && current != m_sessions.cend() &&
+                               current->toMap().value("state").toString() == state;
+        if (live) {
+            if (unchanged && result.value("error").toString().isEmpty())
+                m_clippingScans.insert(directory, *scan);
+            else
+                m_clippingScans.remove(directory);
+            while (m_clippingScans.size() > 8)
+                m_clippingScans.erase(m_clippingScans.cbegin());
+        }
+        emit clippingEventsFinished(requestId, unchanged ? result :
+            QVariantMap{{"error", tr("The measurement changed during the clipping scan. Retry.")}});
+    });
+    watcher->setFuture(promise->future());
+    QThreadPool::globalInstance()->start([promise, scan, directory]() {
+        QString error;
+        if (!TimeSeriesArchive::scanClippingEvents(directory, *scan, error)) {
+            promise->addResult(QVariantMap{{"error",
+                tr("Cannot read the clipping events: %1").arg(error)}});
+        } else {
+            promise->addResult(QVariantMap{{"events", scan->occurrences().toVariantList()},
+                                           {"error", QString()}});
+        }
+        promise->finish();
+    });
+    return requestId;
 }
 
 bool Workspace::measurementReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,

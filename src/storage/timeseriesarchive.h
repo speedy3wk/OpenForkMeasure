@@ -197,6 +197,24 @@ public:
     // Committed clipping occurrences in recording order. Clipped intervals closer
     // than one second are merged; each row carries its first and last affected time.
     static bool clippingEvents(const QString &directory, QJsonArray &events, QString &error);
+    // Incremental cursor for repeated scans of the same append-only directory.
+    // Chunks consumed by an earlier pass were verified then and are trusted
+    // afterwards; each pass reads and checksum-verifies only new chunks, so a
+    // fresh cursor reproduces clippingEvents() exactly. A failed pass leaves
+    // the cursor at the last fully consumed chunk and may be retried.
+    struct ClippingScan {
+        QJsonArray occurrences() const;
+
+        QJsonArray events;
+        qsizetype nextSequence = 0;
+        quint32 sampleRate = 0;
+        bool openValid = false;
+        quint64 openFirst = 0;
+        quint64 openEnd = 0;
+        quint64 openClipped = 0;
+        qint64 openUtcStartMs = 0;
+    };
+    static bool scanClippingEvents(const QString &directory, ClippingScan &scan, QString &error);
 
     static bool readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error);
     // Checks the fixed ownership envelope, not the schema-dependent measurement data.
