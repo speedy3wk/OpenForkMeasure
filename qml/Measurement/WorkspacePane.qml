@@ -1244,7 +1244,13 @@ Design.Pane {
                         property: "selectedJobId"
                         value: workspace.remoteContext ? workspace.selectedRemoteJobId : workspace.selectedJobId
                     }
-                    selectedSessionId: workspace.remoteContext ? workspace.currentRemoteSessionId : workspace.selectedSessionId
+                    // A Binding: the pane assigns this itself when a measurement is picked inside it,
+                    // which would otherwise detach it from the sidebar selection.
+                    Binding {
+                        target: preparation
+                        property: "selectedSessionId"
+                        value: workspace.remoteContext ? workspace.currentRemoteSessionId : workspace.selectedSessionId
+                    }
                     onContextWarning: function(warning: string): void { workspace.contextWarning = warning; }
                     onSelectedJobIdChanged: {
                         if (workspace.remoteContext)

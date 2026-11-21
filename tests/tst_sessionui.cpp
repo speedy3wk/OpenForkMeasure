@@ -1733,6 +1733,13 @@ private slots:
         QVERIFY(first->setProperty("selectedSessionId", firstId));
         QVERIFY(first->setProperty("page", "preparation"));
         QTRY_VERIFY(findVisual(window->contentItem(), "measurementActions", true));
+        // Picking a measurement inside the pane must not detach it from the sidebar selection.
+        auto *preparedSessions = first->findChild<QObject *>("measurementSessions");
+        QVERIFY(preparedSessions);
+        QVERIFY(QMetaObject::invokeMethod(preparedSessions, "measurementSelected", Q_ARG(QString, secondId)));
+        QTRY_COMPARE(first->property("selectedSessionId").toString(), secondId);
+        QVERIFY(first->setProperty("selectedSessionId", firstId));
+        QTRY_COMPARE(preparedSessions->property("selectedSessionId").toString(), firstId);
         auto *button = first->findChild<QObject *>("deleteMeasurement");
         QVERIFY(button && button->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(button, "triggered"));
