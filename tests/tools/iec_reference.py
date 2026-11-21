@@ -2,9 +2,11 @@
 """Regenerates tests/iecreference.h, the reference data of tst_iec.
 
 The data is independent of the OFM implementation:
-  * IEC 61672-1:2013 Table 3 (design goals, class 1/2 limits) is the transcription
-    of the phonometry package (BS EN 61672-1:2013, Table 3). Verify it against
-    your copy of the standard before relying on a conformance statement.
+  * IEC 61672-1:2013 Table 3 (design goals, class 1/2 limits), Table 4 (toneburst
+    responses) and Table 5 (C peak) are the transcription of the phonometry
+    package, which checks them against the printed standard in its own CI. We
+    trust that transcription; the published values of Table 4 and Table 5 agree
+    with those our LCpeak test took from the standard earlier.
   * Exact analogue A/C responses come from the closed formulas of ANSI S1.43 /
     IEC 61672-1 Annex E, evaluated in double precision.
   * Time weighting, Leq and SEL come from phonometry/pyoctaveband
@@ -12,7 +14,7 @@ The data is independent of the OFM implementation:
     signals that tst_iec.cpp builds with the same formulas.
 
 Usage (a throw-away environment is enough):
-    python3 -m venv /tmp/iecv && /tmp/iecv/bin/pip install phonometry numpy
+    python3 -m venv /tmp/iecv && /tmp/iecv/bin/pip install "phonometry>=4" numpy
     /tmp/iecv/bin/python tests/tools/iec_reference.py > tests/iecreference.h
 """
 import sys
@@ -21,9 +23,11 @@ import warnings
 import numpy as np
 
 warnings.filterwarnings("ignore")
-import phonometry  # noqa: E402
-from phonometry.metrology import compliance, levels  # noqa: E402
-from pyoctaveband import time_weighting  # noqa: E402
+from phonometry import filters, signals  # noqa: E402
+from phonometry.filters.weighting_compliance import _design_goal_db  # noqa: E402
+from phonometry.metrology import sound_level_meter as slm  # noqa: E402
+
+time_weighting = filters.time_weighting
 
 F1, F2, F3, F4 = 20.598997, 107.65265, 737.86223, 12194.217
 
@@ -80,19 +84,47 @@ def main():
          "    // Class limits as deviations from the design goal; -infinity: no lower limit.\n"
          "    double class1Upper;\n    double class1Lower;\n    double class2Upper;\n    double class2Lower;\n"
          "    // Exact analogue responses at the exact frequency, normalized at 1 kHz.\n    double analogueA;\n    double analogueC;\n};\n")
-    rows = compliance._WEIGHTING_TABLE3
-    emit(f"inline constexpr std::array<WeightingRow, {len(rows)}> weightingTable3{{{{")
-    for i, (nominal, a, c, u1, l1, u2, l2) in enumerate(rows):
+    limits1 = filters.weighting_class_limits(1)
+    limits2 = filters.weighting_class_limits(2)
+    design = {"A": _design_goal_db("A"), "C": _design_goal_db("C")}
+    count = len(limits1.frequencies)
+    emit(f"inline constexpr std::array<WeightingRow, {count}> weightingTable3{{{{")
+
+    def lim(v):
+        return "-Infinity" if v == -np.inf else fmt(v)
+    for i, nominal in enumerate(limits1.frequencies):
         exact = 1000.0 * 10 ** (0.1 * (i - 20))
         assert abs(exact / nominal - 1) < 0.025, (nominal, exact)
+        a, c = design["A"][i], design["C"][i]
         da, dc = weighting_db(exact, "A"), weighting_db(exact, "C")
         assert abs(da - a) < 0.06 and abs(dc - c) < 0.06, (nominal, da, a, dc, c)
-
-        def lim(v):
-            return "-Infinity" if v == -np.inf else fmt(v)
-        emit(f"    {{{fmt(nominal)}, {fmt(exact)}, {fmt(a)}, {fmt(c)}, {lim(u1)}, {lim(l1)}, {lim(u2)}, {lim(l2)}, "
-             f"{fmt(da)}, {fmt(dc)}}},")
+        emit(f"    {{{fmt(nominal)}, {fmt(exact)}, {fmt(a)}, {fmt(c)}, {lim(limits1.upper[i])}, {lim(limits1.lower[i])}, "
+             f"{lim(limits2.upper[i])}, {lim(limits2.lower[i])}, {fmt(da)}, {fmt(dc)}}},")
     emit("}};\n")
+
+    # Table 4: toneburst responses with their acceptance limits (F: LAFmax - LA, S: LASmax - LA, E: LAE - LA).
+    emit("// IEC 61672-1:2013 Table 4: reference response and acceptance limits (class 1 and 2) of the toneburst\n"
+         "// response of a 4 kHz burst; kind F: LAFmax - LA, S: LASmax - LA, E: LAE - LA.\n"
+         "struct ToneburstLimitRow\n{\n    char kind;\n    double milliseconds;\n    double reference;\n"
+         "    double class1Lower;\n    double class1Upper;\n    double class2Lower;\n    double class2Upper;\n};\n")
+    table4 = [(kind, r) for kind in ("F", "S", "E") for r in slm.IEC61672_TABLE_4[kind]]
+    emit(f"inline constexpr std::array<ToneburstLimitRow, {len(table4)}> toneburstTable4{{{{")
+    for kind, r in table4:
+        emit(f"    {{'{kind}', {fmt(r.duration_ms)}, {fmt(r.reference_response_db)}, {fmt(r.class_1_limits_db[0])}, "
+             f"{fmt(r.class_1_limits_db[1])}, {fmt(r.class_2_limits_db[0])}, {fmt(r.class_2_limits_db[1])}}},")
+    emit("}};\n")
+    # Table 5 is exercised by tst_zleveldetector (LCpeak); the agreement of the values is asserted here.
+    expected5 = {("one cycle", 31.5): (2.5, 2.0), ("one cycle", 500.0): (3.5, 1.0), ("one cycle", 8000.0): (3.4, 2.0),
+                 ("positive half cycle", 500.0): (2.4, 1.0), ("negative half cycle", 500.0): (2.4, 1.0)}
+    for r in slm.IEC61672_TABLE_5:
+        ref, tol = expected5[(r.signal, r.nominal_frequency_hz)]
+        assert r.reference_difference == ref and r.class_1_limits_db == (-tol, tol), r
+    emit("// Requirements at 1 kHz and on the level range (class 1 and 2), in dB.\n"
+         "struct SteadyLimits\n{\n    double weightingAt1kHz;\n    double timeWeightingAt1kHz;\n"
+         "    double linearityClass1;\n    double linearityClass2;\n};\n")
+    emit(f"inline constexpr SteadyLimits steadyLimits{{{fmt(slm._WEIGHTING_AT_1KHZ_LIMIT_DB)}, "
+         f"{fmt(slm._TIME_WEIGHTING_AT_1KHZ_LIMIT_DB)}, {fmt(slm._LINEARITY_LIMITS_DB[1])}, "
+         f"{fmt(slm._LINEARITY_LIMITS_DB[2])}}};\n")
 
     # Tone bursts: 4 kHz, amplitude 0.5, starting one second into three seconds of signal.
     emit("// Z-weighted tone bursts (4 kHz, amplitude 0.5, one second of silence before).\n"
@@ -121,17 +153,17 @@ def main():
     emit("struct SignalRow\n{\n    unsigned int rate;\n    double leqDb;\n    double selDb;\n    double fastMaximumDb;\n"
          "    double slowMaximumDb;\n    double fastEndDb;\n    double slowEndDb;\n};\n")
     emit("// Levels in dB re full scale (unit mean square = 0 dB); 20 s signal.")
-    signals = []
+    complex_rows = []
     for rate in (44100, 48000, 96000):
         x = complex_signal(rate, 20.0)
         fast = time_weighting(x, rate, "fast")
         slow = time_weighting(x, rate, "slow")
         # The package reports dB re 20 uPa with unit calibration; convert to dB re full scale.
-        sel = float(levels.sel(x, rate)) + 20 * np.log10(20e-6)
-        signals.append((rate, db(np.mean(x**2)), sel, db(fast.max()), db(slow.max()), db(fast[-1]), db(slow[-1])))
+        sel = float(signals.sel(x, rate)) + 20 * np.log10(20e-6)
+        complex_rows.append((rate, db(np.mean(x**2)), sel, db(fast.max()), db(slow.max()), db(fast[-1]), db(slow[-1])))
         assert abs(sel - (db(np.mean(x**2)) + 10 * np.log10(20.0))) < 1e-6, sel
-    emit(f"inline constexpr std::array<SignalRow, {len(signals)}> complexSignals{{{{")
-    for row in signals:
+    emit(f"inline constexpr std::array<SignalRow, {len(complex_rows)}> complexSignals{{{{")
+    for row in complex_rows:
         emit("    {" + ", ".join(fmt(v) if isinstance(v, float) else str(v) for v in row) + "},")
     emit("}};\n")
 

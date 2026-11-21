@@ -63,6 +63,66 @@ inline constexpr std::array<WeightingRow, 34> weightingTable3{{
     {20000.0, 19952.623149688796, -9.3, -11.2, 3.0, -Infinity, 5.0, -Infinity, -9.316925612922125, -11.248617629530383},
 }};
 
+// IEC 61672-1:2013 Table 4: reference response and acceptance limits (class 1 and 2) of the toneburst
+// response of a 4 kHz burst; kind F: LAFmax - LA, S: LASmax - LA, E: LAE - LA.
+struct ToneburstLimitRow
+{
+    char kind;
+    double milliseconds;
+    double reference;
+    double class1Lower;
+    double class1Upper;
+    double class2Lower;
+    double class2Upper;
+};
+
+inline constexpr std::array<ToneburstLimitRow, 33> toneburstTable4{{
+    {'F', 1000.0, 0.0, -0.5, 0.5, -1.0, 1.0},
+    {'F', 500.0, -0.1, -0.5, 0.5, -1.0, 1.0},
+    {'F', 200.0, -1.0, -0.5, 0.5, -1.0, 1.0},
+    {'F', 100.0, -2.6, -1.0, 1.0, -1.0, 1.0},
+    {'F', 50.0, -4.8, -1.0, 1.0, -1.5, 1.0},
+    {'F', 20.0, -8.3, -1.0, 1.0, -2.0, 1.0},
+    {'F', 10.0, -11.1, -1.0, 1.0, -2.0, 1.0},
+    {'F', 5.0, -14.1, -1.0, 1.0, -2.5, 1.0},
+    {'F', 2.0, -18.0, -1.5, 1.0, -2.5, 1.0},
+    {'F', 1.0, -21.0, -2.0, 1.0, -3.0, 1.0},
+    {'F', 0.5, -24.0, -2.5, 1.0, -4.0, 1.0},
+    {'F', 0.25, -27.0, -3.0, 1.0, -5.0, 1.5},
+    {'S', 1000.0, -2.0, -0.5, 0.5, -1.0, 1.0},
+    {'S', 500.0, -4.1, -0.5, 0.5, -1.0, 1.0},
+    {'S', 200.0, -7.4, -0.5, 0.5, -1.0, 1.0},
+    {'S', 100.0, -10.2, -1.0, 1.0, -1.0, 1.0},
+    {'S', 50.0, -13.1, -1.0, 1.0, -1.5, 1.0},
+    {'S', 20.0, -17.0, -1.5, 1.0, -2.0, 1.0},
+    {'S', 10.0, -20.0, -2.0, 1.0, -3.0, 1.0},
+    {'S', 5.0, -23.0, -2.5, 1.0, -4.0, 1.0},
+    {'S', 2.0, -27.0, -3.0, 1.0, -5.0, 1.0},
+    {'E', 1000.0, 0.0, -0.5, 0.5, -1.0, 1.0},
+    {'E', 500.0, -3.0, -0.5, 0.5, -1.0, 1.0},
+    {'E', 200.0, -7.0, -0.5, 0.5, -1.0, 1.0},
+    {'E', 100.0, -10.0, -1.0, 1.0, -1.0, 1.0},
+    {'E', 50.0, -13.0, -1.0, 1.0, -1.5, 1.0},
+    {'E', 20.0, -17.0, -1.0, 1.0, -2.0, 1.0},
+    {'E', 10.0, -20.0, -1.0, 1.0, -2.0, 1.0},
+    {'E', 5.0, -23.0, -1.0, 1.0, -2.5, 1.0},
+    {'E', 2.0, -27.0, -1.5, 1.0, -2.5, 1.0},
+    {'E', 1.0, -30.0, -2.0, 1.0, -3.0, 1.0},
+    {'E', 0.5, -33.0, -2.5, 1.0, -4.0, 1.0},
+    {'E', 0.25, -36.0, -3.0, 1.0, -5.0, 1.5},
+}};
+
+// Requirements at 1 kHz and on the level range (class 1 and 2), in dB.
+struct SteadyLimits
+{
+    double weightingAt1kHz;
+    double timeWeightingAt1kHz;
+    double linearityClass1;
+    double linearityClass2;
+};
+
+inline constexpr SteadyLimits steadyLimits{0.2, 0.1, 0.8, 1.1};
+
 // Z-weighted tone bursts (4 kHz, amplitude 0.5, one second of silence before).
 // maximumFastDb/maximumSlowDb: maximum of the time-weighted mean square minus the steady-state
 // value 0.5 * amplitude^2; leqDb: burst energy over a three-second window minus the same value.

@@ -19,15 +19,18 @@ and it guards the numerical accuracy of the software against regressions.
 | A, C and Z frequency weighting at the 34 nominal frequencies 10 Hz-20 kHz, at 44.1, 48, 96 and 192 kHz (frequencies below Nyquist) | `frequencyWeightingMeetsClass1` | Table 3 design goals and class 1 limits, tested at the exact 1/3-octave frequencies | Class 1 limits without subtracting a measurement uncertainty; Z within 0.01 dB; additionally within 0.40 / 0.20 / 0.02 dB of the exact analogue response at 44.1 / 48 / 96 kHz and above |
 | 1 kHz calibration and level linearity (-6 to -120 dBFS rms) of Leq, LAF and LAS | `steadyLevelIsLinearAndCalibrated` | 20 uPa reference, 94 dB at 1 Pa | 0.02 dB |
 | F and S time constants and decay rates | `timeWeightingDecaysAtTheTimeConstantRate` | 10 log10(e) / tau | 0.05 dB/s (F), 0.01 dB/s (S) |
-| Tone-burst response of LFmax, LSmax and Leq for 4 kHz bursts of 1000 ms to 0.25 ms | `toneBurstResponseMatchesReference` | Exponential averaging computed independently; closed form 10 log10(1 - exp(-T/tau)) for bursts of 200 ms and longer | 0.002 dB (LFmax, LSmax), 0.001 dB (Leq) |
+| Toneburst response: LAFmax - LA, LASmax - LA and LAE - LA of 4 kHz bursts of 1000 ms to 0.25 ms (F and E: 12 durations, S: 9), A, C and Z weighting, 44.1, 48 and 96 kHz, 8 sub-sample burst positions | `toneburstResponseMeetsClass1Limits` | Table 4 reference responses and class 1 limits | Class 1 limits; the worst case uses 12 % of its limit |
+| Toneburst maxima and Leq of Z-weighted bursts against an independent exponential-averaging reference | `toneBurstResponseMatchesReference` | Computed independently; closed form 10 log10(1 - exp(-T/tau)) for bursts of 200 ms and longer | 0.002 dB (LFmax, LSmax), 0.001 dB (Leq) |
+| C and Z against A, and S and time-averaged level against F, at 1 kHz | `weightingsAndTimeWeightingsAgreeAtOneKilohertz` | Limits 0.2 dB and 0.1 dB of the standard | Same limits |
 | Leq, SEL, LFmax, LSmax and the final F and S levels of a modulated multi-tone signal in the detector (recording), the live Meter and Leq engines, and the archive written by the block energy writer | `complexSignalMatchesReferenceInEveryEngine` | Independent computation on bit-identical float32 samples | 0.0005 dB (Leq, SEL), 0.002 dB (time weighting); recorded A and C levels equal the single detector run to 1e-6 dB |
 | 1-minute and 5-minute rolling A-Leq: current value and full-window maximum | `rollingLeqMatchesDirectWindowSums` | Brute-force window sums over the A-weighted samples; windows end at whole seconds | 1e-6 dB, maximum from exact windows |
 | NIOSH, OSHA PEL, OSHA HCA and NR-15 dose of a steady 1 kHz tone through A weighting and the Slow response | `occupationalDosesMatchReference` | The definitions of [NORMS.md](NORMS.md) integrated over an independent Slow-weighted level | 0.6 % (the A filter is within 0.02 dB at 1 kHz) |
 
 Covered by other suites, not repeated here:
 
-- LCpeak for one-cycle and half-cycle tone bursts against the IEC 61672-1
-  reference differences at 44.1, 48 and 96 kHz (`tst_zleveldetector`).
+- LCpeak for one-cycle and half-cycle tone bursts against the Table 5 reference
+  differences and class 1 limits at 44.1, 48 and 96 kHz (`tst_zleveldetector`);
+  the values there agree with Table 5 of the reference package.
 - Dose, TWA and Lex,8h formulas and the OSHA table (`tst_dosecalculator`),
   partitioning, resets, gaps and recovery (`tst_zleveldetector`,
   `tst_blockenergywriter`, `tst_timeseriesarchive`).
@@ -37,10 +40,12 @@ Covered by other suites, not repeated here:
 - Impulse (I) time weighting is not provided.
 - The moving-average level response (`Meter::RollingWindow`) is not an IEC time
   weighting and is excluded; the default is the exponential response.
-- The class 1 and class 2 acceptance limits of the tone-burst, repeated-burst
-  and level-range tables are not applied: the test compares with the exact
-  response, which is stricter than any acceptance interval. Add the limits when
-  the standard text is at hand.
+- Class 2: the limits are in the reference data but not asserted.
+- Repeated tonebursts and the decay-rate limits of the standard: the reference
+  package holds no tolerance for them; the decay rate is checked against its
+  exact value.
+- The level-linearity limit of the standard (0.8 dB, class 1) is far wider than
+  the 0.02 dB used here.
 - Level range, self-noise, overload indication at instrument level, stability,
   environmental and electromagnetic requirements depend on the hardware.
 - Octave and third-octave band filters (IEC 61260-1): the spectrum is an FFT,
@@ -52,12 +57,14 @@ Covered by other suites, not repeated here:
 [`tests/tools/iec_reference.py`](../tests/tools/iec_reference.py) and checked in;
 the build needs neither Python nor the packages.
 
-- The Table 3 values and class limits are the transcription of the Python
-  package `phonometry` (BS EN 61672-1:2013, Table 3). **They have not been
-  compared with the standard text.** The generator checks the design goals
-  against the closed formulas of IEC 61672-1 Annex E (within 0.06 dB), which
-  catches a wrong design goal but not a wrong tolerance. Compare the class limit
-  columns with your copy of the standard before quoting a conformance result.
+- Tables 3, 4 and 5 and the 1 kHz limits come from the Python package
+  `phonometry` (version 4), whose conformance report checks them against the
+  printed standard (BS EN 61672-1:2013) in its own CI. We rely on that
+  transcription and did not compare it with the standard text ourselves. Two
+  independent confirmations exist: the Table 5 values equal those our LCpeak
+  test took from the standard earlier, and the Table 3 design goals agree with
+  the closed formulas of IEC 61672-1 Annex E within 0.06 dB (asserted by the
+  generator).
 - Time weighting, Leq and SEL references come from `phonometry` / `PyOctaveBand`
   (exponential averaging of the squared signal, 10 log10 of the mean square).
   Neither package is certified; they serve as an independent implementation.
@@ -68,7 +75,7 @@ the build needs neither Python nor the packages.
 Regenerate after changing the signals or the data:
 
 ```sh
-python3 -m venv /tmp/iecv && /tmp/iecv/bin/pip install phonometry numpy
+python3 -m venv /tmp/iecv && /tmp/iecv/bin/pip install "phonometry>=4" numpy
 /tmp/iecv/bin/python tests/tools/iec_reference.py > tests/iecreference.h
 ```
 
@@ -79,5 +86,10 @@ both together (the burst length is rounded half up in both).
 
 - All 34 frequencies pass the class 1 limits for A, C and Z at 44.1, 48, 96 and
   192 kHz. The widest deviation from the exact analogue response comes from the
-  bilinear transform: 0.34 dB at 44.1 kHz (20 kHz), 0.16 dB at 48 kHz (8 kHz),
-  below 0.01 dB from 96 kHz.
+  digital low-pass fit (the weighting is an analogue-matched design with two
+  identical fitted low-pass sections, not a plain bilinear transform): 0.34 dB
+  at 44.1 kHz (20 kHz), 0.16 dB at 48 kHz (8 kHz), below 0.01 dB from 96 kHz.
+  A fit search with two identical sections finds no better anchors at 48 kHz;
+  two different sections would reduce the error to about 0.05 dB and three to
+  below 0.005 dB at 44.1 and 48 kHz (offline fit, not implemented). At 22.05 and 32 kHz the present error reaches 0.7 and 1.0 dB
+  towards 0.44 of the sample rate.
