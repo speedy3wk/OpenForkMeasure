@@ -28,12 +28,12 @@ struct MetricDescriptor
 };
 
 constexpr MetricDescriptor metricDescriptors[] = {
-    {"leqADb", "LAeq", "dB(A)", "A", "recording", true, false, true, true},
+    {"leqADb", "LAeq", "dB(A)", "A", "recording", true, true, true, true},
     {"leqCDb", "LCeq", "dB(C)", "C", "recording", true, false, true, false},
     {"leqZDb", "LZeq", "dB(Z)", "", "recording", true, false, true, false},
     {"sampledPeakCDb", "LC sampled peak", "dB(C)", "C", "recording-maximum", true, false, true, false, EventTriggerMetric::SampledPeakC},
-    {"fastMaximumADb", "LA Fast maximum", "dB(A)", "A", "recording-maximum", true, false, true, false},
-    {"slowMaximumADb", "LA Slow maximum", "dB(A)", "A", "recording-maximum", true, false, true, false},
+    {"fastMaximumADb", "LA Fast maximum", "dB(A)", "A", "recording-maximum", true, true, true, false},
+    {"slowMaximumADb", "LA Slow maximum", "dB(A)", "A", "recording-maximum", true, true, true, false},
     {"impulseMaximumADb", "LA Impulse maximum", "dB(A)", "A", "recording-maximum", true, false, false, false},
     {"laeDb", "LAE", "dB(A)", "A", "recording-exposure", true, false, true, false},
     {"lex8hDb", "LEX,8h contribution", "dB(A)", "A", "recording-contribution", true, false, true, false},

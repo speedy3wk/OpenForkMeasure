@@ -21,10 +21,19 @@ before adding a catalog entry, so a norm never has to be researched twice.
 |---|---|---|
 | [Germany - DIN 15905-5:2022-07](#germany---din-15905-52022-07) | audience | In catalog |
 | [Austria, Vienna - Veranstaltungsgesetz](#austria-vienna---wiener-veranstaltungsgesetz-2020) | audience | In catalog |
+| [WHO - Safe Listening Venues and Events (2022)](#who---global-standard-for-safe-listening-venues-and-events-2022) | audience | In catalog (2 profiles) |
+| [Switzerland - V-NISSG](#switzerland---v-nissg-sr-814711) | audience | In catalog (2 profiles) |
+| [France - Code de la santé publique R.1336-1](#france---code-de-la-santé-publique-r13361) | audience | In catalog (2 profiles) |
+| [Belgium (Flanders) - VLAREM II](#belgium-flanders---vlarem-ii) | audience | In catalog (2 profiles) |
+| [Netherlands - Convenant](#netherlands---convenant-preventie-gehoorschade) | audience | In catalog, quoted second-hand |
+| [United Kingdom - HSE Event Safety Guide](#united-kingdom---hse-event-safety-guide-noise) | audience | In catalog |
+| [Italy - DPCM 215/1999](#italy---dpcm-16-april-1999-n-215) | audience | In catalog |
+| [Sweden - FoHMFS 2014:15](#sweden---fohmfs-201415) | audience | In catalog (2 profiles) |
+| [Argentina - Ley 1540 / Decreto 740/2007](#argentina---ley-1540-and-decreto-7402007-not-an-audience-limit) | audience | Not usable |
 | [USA - NIOSH REL](#usa---niosh-rel-98-126) | occupational | In catalog |
 | [USA - OSHA 29 CFR 1910.95](#usa---osha-29-cfr-191095) | occupational | In catalog |
 | [EU - Directive 2003/10/EC](#eu---directive-200310ec) | occupational | In catalog |
-| [Brazil - NR-15 Anexos 1 and 2](#brazil---nr-15-anexos-1-and-2) | occupational | Verified, needs a new dose |
+| [Brazil - NR-15 Anexos 1 and 2](#brazil---nr-15-anexos-1-and-2) | occupational | In catalog (Anexo 1) |
 | [Chile - DS 594/1999 arts. 70-82](#chile---ds-5941999-arts-70-82) | occupational | In catalog |
 | [Argentina - Res. MTEySS 295/2003, Annex V](#argentina---resolucion-mteyss-2952003-annex-v) | occupational | In catalog |
 | [Unverified leads](#unverified-leads) | mixed | Not usable yet |
@@ -58,6 +67,178 @@ Vienna state law only, not an Austria-wide limit.
 
 Source: [RIS, section 23](https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=LrW&Gesetzesnummer=20000607),
 consolidated text retrieved 2026-11-03.
+
+## WHO - Global Standard for Safe Listening Venues and Events (2022)
+
+Verified in the PDF on 2026-11-21 (ISBN 978-92-4-004311-4, 120 pages). A
+recommendation of the World Health Organization, not a law.
+
+- **100 dB LAeq,15min**, A-weighted, as a 15-minute moving average that should at
+  no time be exceeded while the audience is present (F1.1.2, F1.1.5, F1.2.2).
+- Reference position (Annex 5): the loudest audience position or the centre of
+  the core audience area; front-of-house measurement needs no correction in the
+  central third of the audience area within 70 m of the front row.
+- Peak: **140 dB LCpeak** through a fast limiter (F1.3.2, F1.3.3); a design
+  measure that is not monitored.
+- Children (F1.5.3): reduce to at least **94 dB LAeq,15min**, 90 or lower for
+  young children; peaks below **120 dB LCpeak**.
+- The standard sets **no LCeq limit and no LAFmax limit**. Annex 3 mentions
+  110 dB LAFmax only as a measurement of one example event, and 135 dB(C) does
+  not occur: an earlier unverified summary was wrong on both.
+- Catalog: `who-safe-listening-2022` (`rollingLeqADb` 15 min 100, LCpeak 140) and
+  `who-safe-listening-2022-children` (94 and LCpeak 120).
+
+Source: [WHO IRIS](https://iris.who.int/handle/10665/352277).
+
+## Switzerland - V-NISSG (SR 814.711)
+
+Verified in the Fedlex text of the version of 2022-08-31 (Verordnung vom
+27. Februar 2019 zum NISSG, Art. 18-20 and Anhang 4). Binding federal law.
+
+- **LAeq,1h** over 60 minutes, A-weighted: at most **100 dB(A)**; events for
+  children and young people **under 16** at most **93 dB(A)** (Art. 19).
+- **LAFmax 125 dB(A)** at no time (Fast weighting, Anhang 4 Ziff. 5.4).
+- Position (Anhang 4 Ziff. 5.1.1): ear height where the audience is most exposed;
+  convert with pink noise when the measuring point differs.
+- Duties by mean level: above 93 dB(A) notify the cantonal authority 14 days
+  ahead (Art. 20); 93-96 warn the audience and provide free ear plugs; 96-100 and
+  up to 3 h the same; 96-100 and over 3 h also record LAeq,5min (data kept 6
+  months) and offer a quiet zone of at most 85 dB(A) covering at least 10 % of the
+  audience area.
+- There are **no categories A-D** in the ordinance; they came from the unverified
+  summary. The 60-minute periods start with the event; the profile assesses every
+  sliding 60-minute window, which is never lower than a fixed period.
+- Catalog: `ch-vnissg-2019` (`rollingLeqADb` 60 min 100, warning 96, LAFmax 125)
+  and `ch-vnissg-2019-youth` (93).
+
+Source: [Fedlex SR 814.711](https://www.fedlex.admin.ch/eli/cc/2019/183/de).
+
+## France - Code de la santé publique R.1336-1
+
+Verified on 2026-11-21 in the DILA open-data dump of Légifrance (Légifrance
+itself blocks bots). Decree n° 2017-1244 of 2017-08-07 put the limits into the
+**Code de la santé publique R.1336-1** (not the Code de l'environnement); the
+implementing arrêté of 2023-04-17 is in force.
+
+- R.1336-1 II 1°: at no time and no place accessible to the public more than
+  **102 dB(A)** and **118 dB(C)** as equivalent levels over **15 minutes**;
+  activities for **children up to six** years: **94 dB(A)** and **104 dB(C)**.
+- Sliding 15-minute window (arrêté art. 3); no Fast/Slow weighting, no peak limit.
+- Control measurements: at maximum output of the sound system, anywhere the public
+  can go, not within 50 cm of the loudspeakers, at least 15 minutes (arrêté
+  art. 1).
+- Duties (not evaluated): recording of LAeq and LCeq with one-second sampling and
+  continuous display (above 300 capacity, except discos), information, free ear
+  plugs, rest zones at or below 80 dB(A), noise impact study for neighbours
+  (R.571-27). The recorder is verified every 2 years.
+- Catalog: `fr-csp-r1336-1` and `fr-csp-r1336-1-children` (`rollingLeqADb` and
+  `rollingLeqCDb`, 15 min).
+
+Sources: [Légifrance R.1336-1](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000035388474/),
+[décret 2017-1244](https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000035388481).
+
+## Belgium (Flanders) - VLAREM II
+
+Verified through the Codex Vlaanderen open API on 2026-11-21 (Besluit van de
+Vlaamse Regering van 1 juni 1995). Binding.
+
+- **Classified venues, art. 5.32.2.2bis** (version 2019-10-01): up to
+  **95 dB(A) LAeq,15min** free; above that up to **100 dB(A) LAeq,60min** allowed
+  with obligations (free ear plugs, sound plan, records kept at least one month);
+  above 100 dB(A) LAeq,60min prohibited. The values 102 dB(A) LAeq,15min and
+  102 dB(A) LAmax,slow in the article are shortcuts that count as compliance and
+  are not evaluated.
+- **Events that are not classified venues, art. 6.7.3** (version 2014-10-04):
+  **85 dB(A) LAeq,15min**; more needs a permit of the municipal college (shortcut
+  92 dB(A) LAmax,slow).
+- Position (annex): 1.5-3 m above the floor, at least 0.5 m from ceiling and walls,
+  at the mixing desk when it stands among the audience, otherwise between audience
+  and centred between the main loudspeakers; class 2 instruments (NBN EN 60651).
+- No age-specific limit was found in these articles.
+- Catalog: `be-flanders-vlarem-5-32-2-2bis` (60 min 100, warning 95) and
+  `be-flanders-vlarem-6-7-3` (15 min 85).
+
+Source: [Codex Vlaanderen](https://codex.vlaanderen.be/Zoeken/Document.aspx?DID=1003794&param=inhoud).
+
+## Netherlands - Convenant Preventie Gehoorschade
+
+Quoted second-hand: the convenant PDF and the 2019 measurement protocol were not
+opened. The sentence is quoted verbatim in RIVM report 2025-0107, section 4.1
+(annex to Kamerstuk 32793-871). Voluntary agreement of the sector with the
+government (fourth convenant, signed 2023-12-06).
+
+- **103 dB(A) Leq over 15 minutes**; age groups: 91 dB(A) up to 13 years, 96 dB(A)
+  for 14 and 15, 100 dB(A) for 16 and 17 (each over 15 minutes). The profile checks
+  103; the age limits are in its instructions.
+- Measurement position and peak limits are not stated in the available sources.
+- Catalog: `nl-convenant-2023`. Replace the basis with the convenant text when it
+  is read.
+
+Source: [RIVM report 2025-0107](https://zoek.officielebekendmakingen.nl/blg-1222861.pdf).
+
+## United Kingdom - HSE Event Safety Guide (noise)
+
+Verified on the HSE web page "Noise at events" (updated 2026-01-09). The text of
+HSG195 itself was not available.
+
+- HSE strongly recommends that the A-weighted equivalent continuous level **over
+  the duration of the event** (Event LAeq) in any part of the audience area does
+  not exceed **107 dB** and the C-weighted peak does not exceed **140 dB**.
+- Advise the audience in advance when the event LAeq is likely to exceed 96 dB;
+  keep the audience at least 3 m (never closer than 1 m) from loudspeakers; the
+  140 dB(C) peak also applies to pyrotechnics at head height.
+- The page gives no 15-minute average and no limit for children; there is no
+  specific legislation for audience noise limits.
+- Catalog: `uk-hse-event-safety` (`leqADb` over the whole recording 107, warning
+  96, LCpeak 140). The recording must cover the whole event.
+
+Source: [HSE](https://www.hse.gov.uk/event-safety/noise.htm).
+
+## Italy - DPCM 16 April 1999 n. 215
+
+Verified on Normattiva (in force since 1999-07-17). Binding for **fixed venues**
+(dance halls and public entertainment); art. 1 para. 2 excludes temporary and
+mobile events.
+
+- **95 dB(A) LAeq** over the operating time of the sound system while the venue is
+  open to the public, and **102 dB(A) LASmax** (Slow), art. 2.
+- Annex A: LASmax over at least 3 minutes at the loudest position of the public
+  area, 1.6 m above the floor; LAeq at several evenly distributed positions, at
+  least 1 minute each; class 1 instruments. The combination formula in annex A
+  could not be read.
+- Catalog: `it-dpcm-215-1999` (`leqADb` over the whole recording 95, `slowMaximumADb`
+  102).
+
+Source: [Normattiva](https://www.normattiva.it/uri-res/N2Ls?urn:nir:presidente.consiglio.ministri:decreto:1999-04-16;215).
+
+## Sweden - FoHMFS 2014:15
+
+Verified in the PDF of Folkhälsomyndigheten. The correct designation is
+**FoHMFS 2014:15**, "allmänna råd om höga ljudnivåer": general **advice**, not
+binding rules (the unverified summary called it HSLF-FS and a legal limit).
+
+- Table 1 (no access for children under 13): **100 dB LAeq,T**, **115 dB LAFmax**.
+- Table 2 (children and adults): **97 dB LAeq,T**, **110 dB LAFmax**; for events
+  aimed at children below 90 dB LAeq should be aimed at. Both tables should be
+  taken into account.
+- T is not fixed by the advice; the measurement guide uses LAeq,1h for seated
+  events and LAeq,15min with LAFmax for discos, and corrects for measurement
+  uncertainty (1.2 dB fixed microphone). The profiles use sliding 15 minutes, the
+  stricter variant, without the correction.
+- Catalog: `se-fohmfs-2014-15` and `se-fohmfs-2014-15-children`.
+
+Source: [FoHMFS 2014:15](https://www.folkhalsomyndigheten.se/contentassets/af078ffb8b8c41e5ad7c35de0e20420d/fohmfs-2014-15.pdf).
+
+## Argentina - Ley 1540 and Decreto 740/2007 (not an audience limit)
+
+Checked in the texts of the City of Buenos Aires. Ley 1540 sets **no audience
+limits** for venues; art. 32 only requires a warning sign above 80 dBA. The
+95/100/110 dBA values of Decreto 740/2007, annex IX, are **source levels for
+noise-impact maps** (for example dance venues 110 dBA, events centres 95 dBA), not
+limits for the people inside. They are not in the catalog.
+
+Sources: [Ley 1540](https://www.argentina.gob.ar/normativa/provincial/ley-1540-123456789-0abc-defg-045-1000xvorpyel/actualizacion),
+[Decreto 740/2007](https://boletinoficial.buenosaires.gob.ar/normativaba/norma/99330).
 
 ## USA - NIOSH REL (98-126)
 
@@ -124,11 +305,12 @@ ministry (Portaria MTb 3.214/1978); the values derive from the ACGIH TLV of
 - Peak, Fast-C or impact-response maxima are not quantities the application
   measures, so these limits are not evaluated.
 
-Not in the catalog yet: the dose needs criterion 85 dB, 8 h, exchange rate
-5 dB, threshold 85 dB, factor 16.61, which none of the three integrators of the
-shared archive (NIOSH, OSHA PEL, OSHA HCA) provides. A fourth integrator changes
-the archive interval format. Then `twaDb` plus a `slowMaximumADb` ceiling of
-115 dB(A).
+Catalog `brazil-nr15`: `twaDb` with criterion 85 dB, 8 h, exchange rate 5 dB,
+threshold 85 dB, factor 16.61 (the NR-15 row of `math::occupationalDoses`) and a
+`slowMaximumADb` ceiling of 115 dB(A). The dose integrates the continuous
+equation at every sample; the annex table lists rounded values of it (for
+example 86 dB(A) 7 h, 115 dB(A) 7 min) and uses the next higher level for
+intermediate levels.
 
 Sources: [Anexo 1](https://www.gov.br/trabalho-e-emprego/pt-br/acesso-a-informacao/participacao-social/conselhos-e-orgaos-colegiados/comissao-tripartite-partitaria-permanente/arquivos/normas-regulamentadoras/nr-15-anexo-01.pdf),
 [Anexo 2](https://www.gov.br/trabalho-e-emprego/pt-br/acesso-a-informacao/participacao-social/conselhos-e-orgaos-colegiados/comissao-tripartite-partitaria-permanente/arquivos/normas-regulamentadoras/nr-15-anexo-02.pdf),
@@ -198,38 +380,31 @@ Source: [Infoleg, Res. 295/2003](https://servicios.infoleg.gob.ar/infolegInterne
 
 ## Unverified leads
 
-These came from an AI research answer. They are **not** evidence: no primary
-text has been read, and several statements are internally inconsistent. Do not
-enter them in the catalog before verifying them as described.
+Norms that are not in the catalog, and why. The first block was started from an
+AI research answer; everything above was re-read in the sources, and the errors of
+that answer are noted in the sections.
 
 **Occupational**
 
-- **Colombia**, Resolución 1792/1990: claim "85 dB(A) 8 h with 3 dB" but lists
-  90 dB for 4 h and 95 dB for 2 h, which is a 5 dB rule. Resolve from the text;
-  no primary source could be opened yet (Minsalud and mintrabajo URLs failed).
-
-**Audience and venues** (need new engine features or different window types)
-
-| Norm | Claim to verify | Representable today |
-|---|---|---|
-| WHO Global Standard for Safe Listening Venues and Events (2022) | LAeq 15 min 100 dB(A), peak lead values unclear | Needs sliding window in built-ins |
-| Switzerland, NISSG ordinance | LAeq 1 h 100 dB(A), LAFmax 125, children 93, categories A-D | Needs sliding window and LAFmax |
-| France, Décret 2017-1244 | LAeq 15 min 102 dB(A), LCeq 15 min 118 dB(C), children under 6 94/104 | Needs 15 min A and C windows |
-| Belgium (Flanders), VLAREM II | LAeq 15 min 85/95, 100 dB LAeq 1 h or 102 dB 15 min | Needs sliding window; two window lengths |
-| Netherlands, Convenant | 103 dB LAeq 15 min, children 91 / 96 | Window length unverified |
-| UK, HSE Event Safety Guide (HSG195) | Event LAeq 107 dB(A), peak 140 dB(C) | Averaging time unverified |
-| Italy, DPCM 16/04/1999 n. 215 | LAeq 95, LASmax 102 | Needs whole-recording audience metrics |
-| Sweden, HSLF-FS 2014:15 | LAeq 100, LAFmax 115, children 90 | Averaging time unverified |
-| Argentina, Ley 1540 (Buenos Aires) | Venue limits 95 / 100 / 110 dB(A) | Metric basis unclear |
-
-Austria outside Vienna: the lead (93 / 100 / 130 dB) conflicts with the verified
-Vienna law above and stays unused.
+- **Colombia**, Resolución 1792/1990: not found in a primary text (Minsalud URLs
+  returned 404; alcaldiabogota.gov.co and icbf.gov.co timed out; suin-juriscol is
+  a script-only page). An unverified summary claimed "85 dB(A) 8 h with 3 dB" but
+  listed 90 dB for 4 h and 95 dB for 2 h, which is a 5 dB rule. Resolve from the
+  text before adding it.
 
 **Immission and neighbourhood norms** (NYC Noise Code, Chile DS 38/2011, Colombia
-Resolución 627/2006, Brazil ABNT NBR 10151/10152) depend on zones, day and
-night periods, rating corrections and the receiver position. The application has
-no immission profile kind; they are out of scope.
+Resolución 627/2006, Brazil ABNT NBR 10151/10152) depend on zones, day and night
+periods, rating corrections and the receiver position. The application has no
+immission profile kind; they are out of scope.
 
-**No numeric limits:** ANSI standards (rigging and crowd management) and the
-Event Safety Alliance guide set no audience level; US city permits set limits
-case by case.
+**Not a numeric audience limit:** ANSI standards (rigging and crowd management),
+the Event Safety Alliance guide, US city permits (limits case by case), Austria
+outside Vienna (an unverified summary named 93/100/130 dB, which conflicts with the
+Vienna law above).
+
+**Open points for the catalog entries above**
+
+- Netherlands: read the convenant text and the 2019 measurement protocol.
+- United Kingdom: read HSG195 itself for the averaging time and position.
+- Italy: the combination formula of annex A for LAeq at several positions.
+- Switzerland: check whether the ordinance changed after 2022-08-31.

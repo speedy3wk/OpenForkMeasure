@@ -67,9 +67,10 @@ monitoring against legal limits, event review and verifiable reports.
 ### 📋 Measurements — document sound levels
 
 - **Jobs, points and frozen recordings** for traceable measurements
-- **Built-in procedures**: DIN 15905-5 (DE), Vienna event law (AT),
-  NIOSH, OSHA, EU 2003/10/EC, Chile DS 594 and Argentina Res. 295/2003 —
-  plus custom templates
+- **Built-in procedures**: audience limits of Germany (DIN 15905-5), Vienna,
+  WHO, Switzerland, France, Flanders, the Netherlands, the UK, Italy and Sweden
+  (with children's variants) and occupational limits of NIOSH, OSHA, EU
+  2003/10/EC, Brazil, Chile and Argentina — plus custom templates
 - **Live A/C/Z levels**: Fast/Slow, Leq, peak and half-hour budget forecast
 - **Guided calibrator checks** before and after, plus location correction;
   a calibration applies app-wide while the input chain is unchanged, and

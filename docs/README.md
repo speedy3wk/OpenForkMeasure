@@ -401,8 +401,22 @@ XML files. The catalog currently offers:
 - Austria, **Vienna only**: Wiener Veranstaltungsgesetz section 23,
   100 dB(A) / 118 dB(C) equivalent levels in half-hour intervals. This profile
   uses clock-aligned blocks; the law itself specifies half-hour intervals.
+- International and European audience limits, each verified in its primary text
+  (values, positions and sources in [Norms and regulations](NORMS.md)): WHO
+  Safe Listening (15-minute LAeq, LCpeak; children), Switzerland V-NISSG
+  (LAeq,1h and LAFmax; under 16), France R.1336-1 (15-minute LAeq and LCeq;
+  children up to six), Flanders VLAREM II (LAeq,60min; non-classified events),
+  the Netherlands convenant (15-minute LAeq; quoted from a government report),
+  UK HSE guidance (whole-event LAeq and LCpeak), Italy DPCM 215/1999 (LAeq over the
+  operating time and LASmax; fixed venues) and Sweden FoHMFS 2014:15 (two
+  tables). Binding law, voluntary agreements and guidance are named in each
+  profile's legal status. Audience rules may use the rolling A/C windows, the
+  whole-recording LAeq, LAFmax and LASmax, in addition to the clock windows and
+  LCpeak. The profile selector lists audience profiles first and occupational
+  profiles second, each group by country.
 - Custom: editable operator-defined thresholds, or recording without thresholds.
-- Occupational references: NIOSH REL, OSHA PEL / HCA, EU 2003/10/EC, Chile
+- Occupational references: NIOSH REL, OSHA PEL / HCA, EU 2003/10/EC, Brazil
+  NR-15 Anexo 1 (85 dB(A) / 8 h / 5 dB, with the 115 dB(A) ceiling), Chile
   DS 594/1999 and Argentina Res. 295/2003 (both 85 dB(A) / 8 h / 3 dB, periods
   from 80 dB(A), plus their peak ceiling; they read the NIOSH dose).
   NIOSH/OSHA dose is integrated from calibrated A-weighted SLOW at every sample

@@ -119,6 +119,94 @@ private slots:
         }
     }
 
+    void nationalAudienceProfilesEvaluateTheirRules()
+    {
+        auto observed = point();
+        observed["audienceLocation"] = QJsonObject{{"measurementLocation", "Audience"},
+            {"referenceLocationA", "Audience"}, {"referenceLocationC", "Audience"}, {"correctionADb", 0},
+            {"correctionCDb", 0}, {"method", "direct"}};
+        observed["leqADb"] = 94.0;
+        observed["fastMaximumADb"] = 120.0;
+        observed["slowMaximumADb"] = 101.0;
+        observed["lcpeakInterpolatedEstimateDb"] = 130.0;
+        observed["profileLevels"] = QJsonObject{
+            {"rolling15mA", rollingWindow(101.0, 99.0)}, {"rolling15mC", rollingWindow(117.0, 110.0)},
+            {"rolling60mA", rollingWindow(99.0, 97.0)}};
+        for (const auto *id : {"who-safe-listening-2022", "who-safe-listening-2022-children", "ch-vnissg-2019",
+                               "ch-vnissg-2019-youth", "fr-csp-r1336-1", "fr-csp-r1336-1-children",
+                               "be-flanders-vlarem-5-32-2-2bis", "be-flanders-vlarem-6-7-3", "nl-convenant-2023",
+                               "uk-hse-event-safety", "it-dpcm-215-1999", "se-fohmfs-2014-15",
+                               "se-fohmfs-2014-15-children"}) {
+            const auto definition = profile(id);
+            QVERIFY2(Assessment::validateProfile(definition).isEmpty(), id);
+            QCOMPARE(definition.value("kind"), QJsonValue("audience"));
+            QVERIFY2(!definition.value("translations").toObject().value("de").toObject().isEmpty(), id);
+            const auto result = Assessment::evaluate(definition, {observed});
+            for (const auto &entry : pointResult(result).value("rules").toArray())
+                QVERIFY2(entry.toObject().value("status").toString() != "not-assessable" ||
+                         entry.toObject().value("metric").toString().isEmpty(), id);
+        }
+        // France: 102 dB(A) and 118 dB(C) over 15 minutes, 94 / 104 for children up to six.
+        auto result = Assessment::evaluate(profile("fr-csp-r1336-1"), {observed});
+        QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("under-limit"));
+        QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
+        QCOMPARE(ruleResult(result, 1).value("observedDb"), QJsonValue(117.0));
+        result = Assessment::evaluate(profile("fr-csp-r1336-1-children"), {observed});
+        QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("over-limit"));
+        QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("over-limit"));
+        // Switzerland: LAeq,1h (warning from 96 dB(A), where the recording duties start) with the LAFmax of 125 dB(A);
+        // under 16 the mean level is limited to 93 dB(A).
+        result = Assessment::evaluate(profile("ch-vnissg-2019"), {observed});
+        QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("warning"));
+        QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
+        QCOMPARE(Assessment::evaluate(profile("ch-vnissg-2019-youth"), {observed}).value("status"),
+                 QJsonValue("over-limit"));
+        // United Kingdom: the whole-recording LAeq has a 107 dB limit and a 96 dB advance warning.
+        result = Assessment::evaluate(profile("uk-hse-event-safety"), {observed});
+        QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("under-limit"));
+        QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
+        observed["leqADb"] = 96.0;
+        QCOMPARE(ruleResult(Assessment::evaluate(profile("uk-hse-event-safety"), {observed}), 0).value("status"),
+                 QJsonValue("warning"));
+        observed["leqADb"] = 107.0;
+        QCOMPARE(ruleResult(Assessment::evaluate(profile("uk-hse-event-safety"), {observed}), 0).value("status"),
+                 QJsonValue("warning"));
+        observed["leqADb"] = 107.1;
+        QCOMPARE(ruleResult(Assessment::evaluate(profile("uk-hse-event-safety"), {observed}), 0).value("status"),
+                 QJsonValue("over-limit"));
+        // Italy: LAeq 95 dB(A) and LASmax 102 dB(A).
+        observed["leqADb"] = 95.0;
+        result = Assessment::evaluate(profile("it-dpcm-215-1999"), {observed});
+        QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("under-limit"));
+        QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
+        observed["slowMaximumADb"] = 102.1;
+        QCOMPARE(ruleResult(Assessment::evaluate(profile("it-dpcm-215-1999"), {observed}), 1).value("status"),
+                 QJsonValue("over-limit"));
+        // Sweden: the table for events with children is stricter.
+        QCOMPARE(ruleResult(Assessment::evaluate(profile("se-fohmfs-2014-15"), {observed}), 0).value("status"),
+                 QJsonValue("over-limit"));
+        QCOMPARE(ruleResult(Assessment::evaluate(profile("se-fohmfs-2014-15-children"), {observed}), 1).value("limitDb"),
+                 QJsonValue(110));
+    }
+
+    void brazilNr15UsesItsOwnDoseAndCeiling()
+    {
+        const auto definition = profile("brazil-nr15");
+        QVERIFY(Assessment::validateProfile(definition).isEmpty());
+        auto observed = point();
+        observed["noiseDosePercent"] = QJsonObject{{"niosh", 0.0}, {"oshaPel", 0.0}, {"oshaHca", 0.0}, {"nr15", 100.0}};
+        observed["slowMaximumADb"] = 115.0;
+        auto result = Assessment::evaluate(definition, {observed});
+        QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("under-limit"));
+        QCOMPARE(ruleResult(result, 0).value("doseId"), QJsonValue("nr15"));
+        QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
+        observed["noiseDosePercent"] = QJsonObject{{"niosh", 500.0}, {"oshaPel", 500.0}, {"oshaHca", 500.0}, {"nr15", 100.1}};
+        observed["slowMaximumADb"] = 115.1;
+        result = Assessment::evaluate(definition, {observed});
+        QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("over-limit"));
+        QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("over-limit"));
+    }
+
     void occupationalEuActionAndLimitEquality()
     {
         auto observed = point();
