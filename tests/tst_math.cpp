@@ -12,6 +12,7 @@
 #include "common/wavfile.h"
 #include "math/averaging.h"
 #include "math/leq.h"
+#include "math/timelinebuckets.h"
 #include "math/calibration.h"
 #include "math/meter.h"
 #include "math/weighting.h"
@@ -80,6 +81,8 @@ private slots:
     void leqUsesEnergeticMean();
     void liveLeqStartsWithPartialSampleEnergy();
     void displayTimelineRetainsSampleEnergyAndGaps();
+    void timelineBucketsStayAnchoredWhenTheLiveRangeGrows();
+    void timelineBucketsOfARangeCoverItWithoutOverlap();
     void liveLeqBudgetUsesEnergyAndRecentLevel();
     void liveLeqHalfHourRolloverExcludesEarlierEnergy();
     void rollingAndRasterLeqRemainIndependent();
@@ -261,6 +264,50 @@ void MathTest::displayTimelineRetainsSampleEnergyAndGaps()
     QCOMPARE(leq.sampleTimeline().size(), std::size_t(1800));
     leq.reset();
     QVERIFY(leq.sampleTimeline().empty());
+}
+
+void MathTest::timelineBucketsStayAnchoredWhenTheLiveRangeGrows()
+{
+    // The live observation keeps growing; a bucket that was drawn must keep its
+    // start, so a longer range only merges neighbours instead of moving them.
+    const auto layout = soundlevel::TimelineBuckets::forLive(4, 300, 360);
+    QCOMPARE(layout.width, 4.0L);
+    QCOMPARE(layout.index(0.0L), 0);
+    QCOMPARE(layout.index(3.0L), 0);
+    QCOMPARE(layout.index(4.0L), 1);
+
+    const auto grown = soundlevel::TimelineBuckets::forLive(4, 400, 360);
+    QCOMPARE(grown.width, 8.0L);
+    // Every sample that was drawn before still lands in a bucket starting at or
+    // before its old start, and the first bucket keeps its origin.
+    QCOMPARE(grown.startOf(0), 0.0L);
+    for (long double sample = 0; sample < 1200; sample += 4) {
+        const auto before = layout.startOf(layout.index(sample));
+        const auto after = grown.startOf(grown.index(sample));
+        QVERIFY2(after <= before, qPrintable(QString::number(double(sample))));
+        QCOMPARE(std::fmod(double(after), double(grown.width)), 0.0);
+    }
+    // The last bucket is open ended, so the newest samples never fall outside.
+    QCOMPARE(grown.index(1e9L), grown.count - 1);
+    QCOMPARE(soundlevel::TimelineBuckets::forLive(0, 0, 360).width, 1.0L);
+}
+
+void MathTest::timelineBucketsOfARangeCoverItWithoutOverlap()
+{
+    // The archive shows a fixed range; its buckets tile that range exactly.
+    const auto layout = soundlevel::TimelineBuckets::forRange(100, 1100, 10);
+    QCOMPARE(layout.origin, 100.0L);
+    QCOMPARE(layout.width, 100.0L);
+    QCOMPARE(layout.count, 10);
+    QCOMPARE(layout.index(100.0L), 0);
+    QCOMPARE(layout.index(199.0L), 0);
+    QCOMPARE(layout.index(200.0L), 1);
+    QCOMPARE(layout.index(1099.0L), 9);
+    for (int bucket = 0; bucket < layout.count - 1; ++bucket)
+        QCOMPARE(layout.endOf(bucket), layout.startOf(bucket + 1));
+    QVERIFY(std::isinf(double(layout.endOf(layout.count - 1))));
+    // A range narrower than the bucket count still gets whole-sample buckets.
+    QCOMPARE(soundlevel::TimelineBuckets::forRange(0, 3, 10).width, 1.0L);
 }
 
 void MathTest::liveLeqBudgetUsesEnergyAndRecentLevel()

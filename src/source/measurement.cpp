@@ -32,6 +32,7 @@
 #include "math/notch.h"
 #include "math/bandpass.h"
 #include "math/lowpassfilter.h"
+#include "math/timelinebuckets.h"
 #include "assessment/assessment.h"
 
 Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(parent), Meta::Measurement(),
@@ -667,14 +668,19 @@ QVariantMap Measurement::liveMeasurement() const
     Q_ASSERT(running.size() == history.size());
     QVariantList timeline;
     const auto count = history.size();
-    const auto stride = std::max<std::size_t>(1, (count + 359) / 360);
+    const auto samplesPerSecond = std::max(1u, sampleRate());
+    const auto layout = soundlevel::TimelineBuckets::forLive(samplesPerSecond, count, 360);
+    const auto bucketOf = [&layout](const soundlevel::EnergyInterval &interval) {
+        return layout.index(static_cast<long double>(interval.firstSample));
+    };
     for (std::size_t begin = 0; begin < count;) {
+        const auto bucketIndex = bucketOf(history[begin]);
         auto end = begin;
         double sumA = 0, sumC = 0;
         double peakC = std::numeric_limits<double>::quiet_NaN();
         quint64 invalidSamples = 0;
         bool valid = true;
-        while (end < count && end - begin < stride) {
+        while (end < count && bucketOf(history[end]) == bucketIndex) {
             const auto &interval = history[end];
             if (end > begin &&
                 (interval.firstSample != history[end - 1].firstSample + history[end - 1].sampleCount ||
@@ -691,7 +697,6 @@ QVariantMap Measurement::liveMeasurement() const
         }
         const auto &first = history[begin];
         const auto &last = history[end - 1];
-        const auto samplesPerSecond = std::max(1u, sampleRate());
         const auto gapBefore = begin > 0 &&
             (first.firstSample != history[begin - 1].firstSample + history[begin - 1].sampleCount ||
              (first.quality & soundlevel::EnergyInterval::GapBefore) != 0);

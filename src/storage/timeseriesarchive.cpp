@@ -5,6 +5,7 @@
 #include "math/dose.h"
 #include "math/rollingleq.h"
 #include "math/energyaccumulator.h"
+#include "math/timelinebuckets.h"
 
 #include <QCryptographicHash>
 #include <QDataStream>
@@ -1422,7 +1423,7 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
         static_cast<long double>(fromSeconds) * initial.format.sampleRate));
     const long double to = std::ceil(std::min(frontier,
         static_cast<long double>(toSeconds) * initial.format.sampleRate));
-    const long double width = std::max(1.0L, std::ceil((to - from) / maxBuckets));
+    const auto bucketLayout = soundlevel::TimelineBuckets::forRange(from, to, maxBuckets);
     const auto files = dir.entryInfoList({"*.ofmts"}, QDir::Files | QDir::Hidden, QDir::Name);
     for (const auto &file : files) {
         if (file.isSymLink() || file.fileName() != chunkName(state.chunkCount)) {
@@ -1449,11 +1450,11 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
             const auto start = std::max(from, static_cast<long double>(interval.firstSample));
             const auto finish = std::min(to, end);
             if (start < finish) {
-                const auto firstBucket = std::clamp(int(std::floor((start - from) / width)), 0, maxBuckets - 1);
+                const auto firstBucket = bucketLayout.index(start);
                 int lastBucket = firstBucket;
                 for (int index = firstBucket; index < maxBuckets; ++index) {
-                    const auto left = std::max(start, from + width * index);
-                    const auto right = std::min(finish, index == maxBuckets - 1 ? to : from + width * (index + 1));
+                    const auto left = std::max(start, bucketLayout.startOf(index));
+                    const auto right = std::min(finish, index == maxBuckets - 1 ? to : bucketLayout.endOf(index));
                     if (left >= right)
                         break;
                     buckets[index].consume(interval, initial.format, left, right,

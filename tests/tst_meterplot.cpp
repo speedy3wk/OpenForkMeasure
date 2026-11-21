@@ -443,6 +443,56 @@ private slots:
         QVERIFY(std::isfinite(points[2].values[Chart::LeqC]));
     }
 
+    void observedTimelineKeepsDrawnBucketsWhenItGrows()
+    {
+        Measurement source(nullptr, false);
+        source.m_timerThread.quit();
+        source.m_timerThread.wait();
+        source.Abstract::Source::setActive(true);
+        source.setLevelResponse(Meter::Exponential);
+        source.setSampleRate(4);
+        source.m_levelMeters.setSampleRate(4);
+        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+            leq.beginBlock(1700000000000, QTimeZone::UTC);
+        const auto feed = [&source](int seconds) {
+            for (int second = 0; second < seconds; ++second)
+                for (int sample = 0; sample < 4; ++sample)
+                    for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+                        leq.addSample(0.1f);
+        };
+        const auto rows = [&source] {
+            return source.liveMeasurement().value("timeline").toList();
+        };
+        const auto starts = [](const QVariantList &list) {
+            QList<QString> result;
+            for (const auto &row : list)
+                result.append(row.toMap().value("firstSample").toString());
+            return result;
+        };
+
+        feed(300);
+        const auto before = rows();
+        QCOMPARE(before.size(), 300);
+        feed(100);
+        const auto after = rows();
+        // The observation outgrew the bucket count: the drawn buckets merge in
+        // place instead of shifting, so every bucket start inside the range that
+        // was already drawn is kept.
+        QCOMPARE(after.size(), 200);
+        const auto beforeStarts = starts(before);
+        const auto afterStarts = starts(after);
+        const auto lastDrawn = beforeStarts.last().toULongLong();
+        for (const auto &start : afterStarts) {
+            if (start.toULongLong() <= lastDrawn)
+                QVERIFY2(beforeStarts.contains(start), qPrintable(start));
+        }
+        QCOMPARE(afterStarts.first(), beforeStarts.first());
+        // Merged buckets keep the energy of the intervals they cover.
+        const auto merged = after.first().toMap();
+        QCOMPARE(merged.value("sampleCount").toString(), QStringLiteral("8"));
+        QCOMPARE(merged.value("firstSample").toString(), QStringLiteral("0"));
+    }
+
     void timelineCodecPreservesIntegerSamplesAndLinearEnergy()
     {
         soundlevel::EnergyInterval interval;
