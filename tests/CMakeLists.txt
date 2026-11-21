@@ -206,7 +206,7 @@ add_executable(tst_settings
     ../src/common/workingfolder.cpp
 )
 target_include_directories(tst_settings PRIVATE ../src)
-target_link_libraries(tst_settings PRIVATE Qt6::Widgets Qt6::Test)
+target_link_libraries(tst_settings PRIVATE Qt6::Widgets Qt6::Qml Qt6::Test)
 
 add_executable(tst_sampleblockqueue
     tst_sampleblockqueue.cpp
