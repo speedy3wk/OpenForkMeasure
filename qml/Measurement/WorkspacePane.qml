@@ -15,6 +15,16 @@ Design.Pane {
     property string selectedSessionId: ""
     property string selectedPointId: ""
     property string page: "overview"
+    // The measurement tab last shown; empty until a measurement page is opened,
+    // so a session first opens on the tab its state starts on. Leaving the
+    // measurement pages returns to Summary.
+    property string measurementPage: ""
+    onPageChanged: {
+        if (page === "preparation" || page === "live" || page === "events" || page === "history")
+            measurementPage = page;
+        else if (page === "overview" || page === "setup")
+            measurementPage = "preparation";
+    }
     property int sidebarWidth: 230
     property bool sidebarCollapsed: false
     readonly property int collapsedSidebarWidth: 16
@@ -184,9 +194,24 @@ Design.Pane {
         selectSession("");
         page = "live";
     }
-    function sessionPage(session) {
-        return session && session.state === "preparing" ? "preparation" :
-            session && session.state === "recorded" ? "history" : "live";
+    // Opens a measurement tab and remembers it as the user's choice.
+    function showPage(value) {
+        measurementPage = value;
+        page = value;
+    }
+    // The tab a session opens on: the one the user last chose, as long as that
+    // tab has content for this session; otherwise the tab its state starts on.
+    function pageForSession(session) {
+        if (!session || session.state === "preparing")
+            return "preparation";
+        const recorded = session.state === "recorded";
+        if (!measurementPage)
+            return recorded ? "history" : "live";
+        if (recorded && measurementPage === "live")
+            return "history";
+        if (!recorded && measurementPage === "history")
+            return "live";
+        return measurementPage;
     }
     function selectSession(id) {
         selectedRemoteSessionId = "";
@@ -196,7 +221,7 @@ Design.Pane {
         const session = MeasurementWorkspace.sessions.find(function(s) { return s.id === id; });
         if (session) {
             selectedJobId = session.jobId;
-            page = sessionPage(session);
+            page = pageForSession(session);
         }
     }
     function selectRemoteSession(host, id) {
@@ -212,11 +237,11 @@ Design.Pane {
             activeRemotePreparationHost = host;
             activeRemotePreparationId = id;
         }
-        page = sessionPage(session);
+        page = pageForSession(session);
     }
     function initializeRemotePage() {
         if (remoteSessionId && remoteInitialPagePending && remoteSelectedSession) {
-            page = sessionPage(remoteSelectedSession);
+            page = pageForSession(remoteSelectedSession);
             remoteInitialPagePending = false;
         }
     }
@@ -251,7 +276,7 @@ Design.Pane {
             if (imported) {
                 delete errors[session.id];
                 if (workspace.selectedSessionId === session.id && workspace.page === "live")
-                    workspace.page = "history";
+                    workspace.showPage("history");
             } else {
                 errors[session.id] = MeasurementWorkspace.lastError;
             }
@@ -396,7 +421,7 @@ Design.Pane {
             }
             Qt.callLater(workspace.updateSubscriptions);
             if (workspace.page === "live" && workspace.selectedSession && workspace.selectedSession.state === "recorded")
-                workspace.page = "history";
+                workspace.showPage("history");
             Qt.callLater(workspace.verifyCompleted);
         }
     }
@@ -772,7 +797,7 @@ Design.Pane {
                     model: [{value: "preparation", text: qsTr("Summary")}, {value: "live", text: qsTr("Live")},
                             {value: "events", text: qsTr("Events")}, {value: "history", text: qsTr("History")}]
                     currentValue: workspace.page
-                    onActivated: function(value) { workspace.page = value; }
+                    onActivated: function(value) { workspace.showPage(value); }
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -1261,7 +1286,7 @@ Design.Pane {
                     onMeasurementSelected: function(id) {
                         if (workspace.remoteContext) {
                             workspace.selectRemoteSession(workspace.remoteBackend, id);
-                            workspace.page = "preparation";
+                            workspace.showPage("preparation");
                         } else {
                             workspace.selectSession(id);
                         }
@@ -1271,14 +1296,14 @@ Design.Pane {
                             workspace.selectRemoteSession(workspace.remoteBackend, id);
                         else
                             workspace.selectSession(id);
-                        workspace.page = "live";
+                        workspace.showPage("live");
                     }
                     onHistoryRequested: function(id) {
                         if (workspace.remoteContext)
                             workspace.selectRemoteSession(workspace.remoteBackend, id);
                         else
                             workspace.selectSession(id);
-                        workspace.page = "history";
+                        workspace.showPage("history");
                     }
                 }
                 Dashboard {
@@ -1293,10 +1318,10 @@ Design.Pane {
                     eventMarkers: eventReview.point && point.id === eventReview.point.id ? eventReview.markers : []
                     markerCoverage: eventReview.markerCoverage
                     onVerificationRequested: workspace.retryVerification(workspace.selectedSessionId)
-                    onHistoryRequested: workspace.page = "history"
+                    onHistoryRequested: workspace.showPage("history")
                     onPointSelected: function(pointId) { workspace.selectedPointId = pointId; }
                     onEventRequested: function(marker) {
-                        workspace.page = "events";
+                        workspace.showPage("events");
                         if (marker.kind === "clip")
                             eventReview.selectClip(marker.id);
                     }

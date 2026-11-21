@@ -1653,6 +1653,61 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void switchingMeasurementsKeepsTheChosenTab()
+    {
+        QTemporaryDir directory;
+        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        TestWorkerServer worker;
+        QVERIFY(worker.start());
+        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("Job", "custom"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(),
+            {{"microphone", "Microphone"}, {"interface", "Interface"}, {"calibrator", "Calibrator"},
+             {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+        QVERIFY(workspace.prepareSession(jobId, "First measurement", "Operator"));
+        const auto firstId = workspace.sessions().first().toMap().value("id").toString();
+        QVERIFY(workspace.prepareSession(jobId, "Second measurement", "Operator"));
+        const auto secondId = workspace.sessions().last().toMap().value("id").toString();
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
+            return true;
+        });
+        QVERIFY(!workspace.prepareRecording(firstId, true).isEmpty());
+        QVERIFY(!workspace.prepareRecording(secondId, true).isEmpty());
+        provideTestQmlServices();
+        QQmlEngine engine;
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker.client);
+        provideTestAppearance(false);
+        qmlservices::provide(&m_noSources);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
+        std::unique_ptr<QObject> root(component.createWithInitialProperties({{"selectedSessionId", firstId}}));
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        window->resize(1100, 760);
+        window->show();
+        // A running measurement opens on Live.
+        QTRY_COMPARE(root->property("page").toString(), QString("live"));
+        QVERIFY(root->setProperty("page", "events"));
+        QTRY_COMPARE(root->property("page").toString(), QString("events"));
+        // Switching to another measurement keeps the tab the user chose.
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "selectSession", Q_ARG(QString, secondId)));
+        QTRY_COMPARE(root->property("page").toString(), QString("events"));
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "selectSession", Q_ARG(QString, firstId)));
+        QTRY_COMPARE(root->property("page").toString(), QString("events"));
+        // Leaving the measurement pages returns to Summary.
+        QVERIFY(root->setProperty("page", "overview"));
+        QTRY_COMPARE(root->property("page").toString(), QString("overview"));
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "selectSession", Q_ARG(QString, secondId)));
+        QTRY_COMPARE(root->property("page").toString(), QString("preparation"));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void resizingSidebarAndDeletingMeasurement()
     {
         QTemporaryDir directory;
