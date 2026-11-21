@@ -42,9 +42,12 @@ QString workingfolder::settingsFilePath()
 
 QString workingfolder::commonPath()
 {
-    auto static path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    // Resolved on every call: the first call can happen before the application
+    // and organization names are set, and caching that would freeze a path that
+    // differs from the one the rest of the app uses.
+    auto path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 
-    if ( path.indexOf(QApplication::applicationName()) == -1) {
+    if (path.indexOf(QApplication::applicationName()) == -1) {
         path += "/" + QApplication::applicationName();
     }
     if (!QDir(path).exists()) {

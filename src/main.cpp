@@ -123,7 +123,8 @@ int main(int argc, char *argv[])
     QFontDatabase::addApplicationFont(":/fonts/osm.ttf");
     QCoreApplication::setApplicationName("OpenForkMeasure");
     QCoreApplication::setApplicationVersion(APP_GIT_VERSION);
-    QCoreApplication::setOrganizationName("speedy3wk");
+    // No organization name: Qt would nest the data under it, and the app keeps
+    // everything in one Application Support/OpenForkMeasure directory.
     QCoreApplication::setOrganizationDomain("github.io");
 
     Settings settings;

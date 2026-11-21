@@ -24,7 +24,17 @@ void logger::messageHandler(QtMsgType type, const QMessageLogContext &context, c
 {
     QString formatedMessage = qFormatLogMessage(type, context, message);
     static QString lastMessage = "";
-    static QFile outFile(workingfolder::logFilePath());
+    static QFile outFile;
+    static QString outPath;
+    // The first message can arrive before the application and organization names
+    // are set, so the file follows the path the rest of the app resolves.
+    const auto path = workingfolder::logFilePath();
+    if (path != outPath) {
+        if (outFile.isOpen())
+            outFile.close();
+        outFile.setFileName(path);
+        outPath = path;
+    }
     if (!outFile.isOpen()) {
         (void) outFile.open(QIODevice::WriteOnly | QIODevice::Append);
     }

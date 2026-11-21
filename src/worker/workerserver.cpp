@@ -548,7 +548,8 @@ int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOp
     QCoreApplication app(argc, argv);
 #endif
     QCoreApplication::setApplicationName("OpenForkMeasure");
-    QCoreApplication::setOrganizationName("speedy3wk");
+    // No organization name: Qt would nest the data under it, and the app keeps
+    // everything in one Application Support/OpenForkMeasure directory.
     QCoreApplication::setOrganizationDomain("github.io");
     if (app.arguments().size() != 2) {
         qCritical() << "The measurement worker accepts no additional command-line arguments.";
