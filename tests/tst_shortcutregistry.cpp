@@ -3,6 +3,7 @@
 
 #include "common/settings.h"
 #include "common/shortcutregistry.h"
+#include "testisolation.h"
 
 class ShortcutRegistryTest : public QObject
 {
@@ -17,7 +18,7 @@ private:
 private slots:
     void initTestCase()
     {
-        QStandardPaths::setTestModeEnabled(true);
+        testisolation::isolateAppData(testisolation::uniqueName("ShortcutRegistryTests"));
     }
 
     void defaultsDoNotCollideWithinOverlappingScopes()

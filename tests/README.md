@@ -1,8 +1,13 @@
 # Tests
 
 The suite covers DSP, measurement, recording, remote and UI behavior with
-synthetic data. `ctest` runs 24 suites; on Unix with Bash and Python 3 it also
+synthetic data. `ctest` runs 26 suites; on Unix with Bash and Python 3 it also
 tests the QML report. Build `OpenForkMeasureTests` first.
+
+Suites that use settings, autosave or remote state call
+`testisolation::isolateAppData()` (`testisolation.h`). It redirects the
+application data folder to Qt's test location (`~/.qttest`) under a unique name
+and removes it on exit, so tests never touch the real user folders.
 
 Covered behavior:
 

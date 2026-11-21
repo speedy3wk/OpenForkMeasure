@@ -78,6 +78,7 @@
 #include "source/filtersource.h"
 #include "source/stored.h"
 #include "source/sourcewindowing.h"
+#include "testisolation.h"
 #include "testqmlservices.h"
 
 static void provideTestAppearance(bool darkMode)
@@ -2774,7 +2775,6 @@ private slots:
 
     void initTestCase()
     {
-        QCoreApplication::setOrganizationName("OpenForkMeasureTests");
         if (qEnvironmentVariableIsSet("OPENFORKMEASURE_TEST_ANALYSIS_GPU")) {
             for (const auto *font : {":/fonts/osm.ttf", ":/fonts/Roboto/Regular.ttf",
                                      ":/fonts/Roboto/Bold.ttf", ":/fonts/Roboto/BoldItalic.ttf",
@@ -2782,9 +2782,9 @@ private slots:
                 QVERIFY(QFontDatabase::addApplicationFont(QString::fromLatin1(font)) >= 0);
         }
         const auto restartName = qEnvironmentVariable("OPENFORKMEASURE_RESTART_TEST_NAME");
-        QCoreApplication::setApplicationName(restartName.isEmpty()
-            ? "ChartTests-" + QUuid::createUuid().toString(QUuid::WithoutBraces) : restartName);
-        QStandardPaths::setTestModeEnabled(true);
+        // The restart test's write phase must leave its data for the read phase.
+        testisolation::isolateAppData(restartName.isEmpty() ? testisolation::uniqueName("ChartTests") : restartName,
+                                      qEnvironmentVariable("OPENFORKMEASURE_RESTART_TEST_PHASE") != "write");
         m_generator = std::make_unique<GeneratorThread>(nullptr);
         m_generator->quit();
         QVERIFY(m_generator->wait(3000));

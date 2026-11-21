@@ -2,10 +2,10 @@
 
 #include <QFile>
 #include <QFileInfo>
-#include <QTemporaryDir>
 
 #include "common/settings.h"
 #include "common/workingfolder.h"
+#include "testisolation.h"
 
 namespace {
 
@@ -16,23 +16,7 @@ class SettingsTest : public QObject
 private slots:
     void initTestCase()
     {
-        // The Settings singleton persists to the real settings.sosm. Back it
-        // up and restore it afterwards so the test never touches the user's
-        // configuration.
-        const auto path = workingfolder::settingsFilePath();
-        if (QFileInfo::exists(path))
-            m_backup = QFile::copy(path, path + ".settings-test-backup");
-    }
-
-    void cleanupTestCase()
-    {
-        const auto path = workingfolder::settingsFilePath();
-        if (m_backup) {
-            QFile::remove(path);
-            QFile::rename(path + ".settings-test-backup", path);
-        } else {
-            QFile::remove(path);
-        }
+        testisolation::isolateAppData(testisolation::uniqueName("SettingsTests"));
     }
 
     void unchangedValueDoesNotRewriteSettingsFile()
@@ -88,9 +72,6 @@ private slots:
         QCOMPARE(QFileInfo(path).size(), baseSize);
         QCOMPARE(settings.value("key").toInt(), 42);
     }
-
-private:
-    bool m_backup = false;
 };
 
 } // namespace

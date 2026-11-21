@@ -54,12 +54,14 @@
 #include "common/notifier.h"
 #include "common/qmlservices.h"
 #include "common/settings.h"
+#include "common/workingfolder.h"
 #include "common/shortcutregistry.h"
 #include "remote/items/measurementitem.h"
 #include "remote/remoteclient.h"
 #include "source/group.h"
 #include "source/measurement.h"
 #include "sourcelist.h"
+#include "testisolation.h"
 #include "testqmlservices.h"
 
 namespace {
@@ -2065,6 +2067,16 @@ private slots:
     {
         static ShortcutRegistry shortcutRegistry(nullptr);
         ShortcutRegistry::setInstance(&shortcutRegistry);
+    }
+
+    // Settings are shared by the whole process; a chart layout saved by one
+    // test must not decide the factory defaults of the next.
+    void init()
+    {
+        QSettings settings(workingfolder::settingsFilePath(), QSettings::IniFormat);
+        settings.remove("qmlTest/services/measurement");
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
     }
 
     void numericLeqFitsTile_data()
@@ -4327,6 +4339,8 @@ private slots:
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
+    // Each run starts with fresh, isolated settings instead of reusing earlier layouts.
+    testisolation::isolateAppData(testisolation::uniqueName("SessionUiTests"));
     QQuickStyle::setStyle("Material");
     SessionUiTest test;
     return QTest::qExec(&test, argc, argv);

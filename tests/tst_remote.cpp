@@ -54,6 +54,7 @@
 #include "source/equalizer.h"
 #include "targettrace.h"
 #include "common/shortcutregistry.h"
+#include "testisolation.h"
 #include "testqmlservices.h"
 
 static void provideTestAppearance(bool darkMode)
@@ -490,9 +491,7 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
 
 void RemoteIdentityTest::initTestCase()
 {
-    QCoreApplication::setOrganizationName("OpenForkMeasureTests");
-    QCoreApplication::setApplicationName("RemoteTests-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
-    QStandardPaths::setTestModeEnabled(true);
+    testisolation::isolateAppData(testisolation::uniqueName("RemoteTests"));
     static ShortcutRegistry shortcutRegistry(nullptr);
     ShortcutRegistry::setInstance(&shortcutRegistry);
 }
