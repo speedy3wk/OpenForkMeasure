@@ -644,7 +644,8 @@ digital signatures.
 
 The main window switches between **Analysis** and **Measurements** without
 stopping or resetting acquisition. Measurements provides a job overview and
-**Preparation / Live / Events / History** for the selected measurement; on wide
+**Summary / Live / Events / History** for the selected measurement (the Summary tab
+is the preparation view: status, checks, points and report export); on wide
 windows these tabs sit centred in the title row between the measurement name and
 its actions menu, on narrow windows below it. The existing
 analysis charts, source sidebar and properties layout are retained. Both areas
@@ -1010,7 +1011,7 @@ Deleting measurements or archives is never available remotely, including for
 controllers.
 
 Select a connected host as the Measurements context, then a session in its
-sidebar or, in compact layouts, the overview. Shared Live, Preparation and
+sidebar or, in compact layouts, the overview. Shared Live, Summary and
 History views operate on that host's
 Workspace, including preparation and guided/manual check flows.
 Event-audio review and operator notes remain local to the measurement host.

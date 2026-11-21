@@ -769,7 +769,7 @@ Design.Pane {
                     Layout.columnSpan: titleBar.tabsInline ? 1 : 2
                     visible: workspace.page !== "overview" && workspace.page !== "setup" && !workspace.liveObservation
                     objectNamePrefix: "measurementPage_"
-                    model: [{value: "preparation", text: qsTr("Preparation")}, {value: "live", text: qsTr("Live")},
+                    model: [{value: "preparation", text: qsTr("Summary")}, {value: "live", text: qsTr("Live")},
                             {value: "events", text: qsTr("Events")}, {value: "history", text: qsTr("History")}]
                     currentValue: workspace.page
                     onActivated: function(value) { workspace.page = value; }
