@@ -138,6 +138,12 @@ bool Settings::setPersistentValue(const QString &key, const QVariant &value)
         return false;
     }
     group_guard guard(m_group);
+    // Never rewrite the whole settings file when the persisted value is
+    // unchanged. QSettings::sync() rewrites the entire INI, so repeated
+    // identical writes (e.g. from UI polling) would otherwise accumulate
+    // gigabytes of disk traffic for no change.
+    if (m_settings->contains(key) && m_settings->value(key) == value)
+        return true;
     const bool existed = m_settings->contains(key);
     const auto previous = m_settings->value(key);
     m_settings->setValue(key, value);

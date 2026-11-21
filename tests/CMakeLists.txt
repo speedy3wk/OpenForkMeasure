@@ -181,6 +181,14 @@ target_sources(tst_timeseriesarchive PRIVATE ../src/common/timelineintervaljson.
 target_include_directories(tst_timeseriesarchive PRIVATE ../src)
 target_link_libraries(tst_timeseriesarchive PRIVATE Qt6::Core Qt6::Test)
 
+add_executable(tst_settings
+    tst_settings.cpp
+    ../src/common/settings.cpp
+    ../src/common/workingfolder.cpp
+)
+target_include_directories(tst_settings PRIVATE ../src)
+target_link_libraries(tst_settings PRIVATE Qt6::Widgets Qt6::Test)
+
 add_executable(tst_sampleblockqueue
     tst_sampleblockqueue.cpp
     ../src/audio/capture/sampleblockqueue.cpp
@@ -402,6 +410,7 @@ add_test(NAME measurementworker COMMAND tst_measurementworker)
 add_test(NAME workerclient COMMAND tst_workerclient)
 add_test(NAME measurementreport COMMAND tst_measurementreport)
 add_test(NAME workerinput COMMAND tst_workerinput)
+add_test(NAME settings COMMAND tst_settings)
 if(UNIX)
     find_program(OPENFORKMEASURE_REPORT_BASH bash)
     find_program(OPENFORKMEASURE_REPORT_PYTHON python3)
