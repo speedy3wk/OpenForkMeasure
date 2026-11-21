@@ -21,24 +21,9 @@ Design.Sheet {
         action = operation;
         pendingRequestId = backend.call(operation, args);
     }
-    function ruleSummary(profile) {
-        const metrics = workspaceBackend ? workspaceBackend.metricCatalog || [] : [];
-        const rules = profile.assessmentRules || [];
-        if (!rules.length)
-            return qsTr("No limits");
-        return rules.map(function(rule) {
-            const metric = metrics.find(function(entry) { return entry.id === rule.metric; });
-            return qsTr("%1 %2 %3 %4").arg(rule.label || (metric ? metric.label : rule.metric))
-                .arg(rule.comparison === "less-than" ? "<" : "\u2264").arg(rule.limitDb)
-                .arg(rule.unit || (metric ? metric.unit : "dB"));
-        }).join(" · ");
-    }
-    function caption(profile) {
-        if (profile.saved)
-            return ruleSummary(profile);
-        if (profile.id === "custom")
-            return qsTr("Your own limits, or record without limits");
-        return profile.scope || "";
+    ProfileCaption {
+        id: captions
+        metrics: library.workspaceBackend ? library.workspaceBackend.metricCatalog || [] : []
     }
     title: qsTr("Profiles")
     subtitle: qsTr("Built-in procedures are fixed. Custom profiles are reusable templates; changing them never alters existing jobs or measurements.")
@@ -69,7 +54,7 @@ Design.Sheet {
                 Design.Label {
                     Layout.fillWidth: true
                     visible: text.length > 0
-                    text: library.caption(row.modelData)
+                    text: captions.caption(row.modelData)
                     color: Design.Theme.secondary
                     font.pixelSize: Design.Theme.fontSizeBody
                     wrapMode: Text.WordWrap

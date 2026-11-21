@@ -814,6 +814,9 @@ Overview and the sidebar. Job setup is collapsed while reviewing a measurement
 and can be disclosed explicitly for future preparations. Recording/live access
 is the primary action above the compact per-point checks; equipment and detailed
 check evidence are disclosed on demand.
+The procedure is chosen from a list in the New job and Procedure & Limits dialogs,
+the same style as the profile library: each entry shows its scope or, for saved
+profiles, its limits.
 When no measurements are listed, navigation stays grouped at the top while
 input status and methods remain at the bottom.
 

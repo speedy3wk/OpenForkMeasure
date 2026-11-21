@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 
@@ -55,8 +56,8 @@ ColumnLayout {
         onDataChanged: form.extraRevision++
         onCountChanged: form.extraRevision++
     }
-    TextMetrics { id: atOrBelowMetrics; font: selector.font; text: qsTr("At or below") }
-    TextMetrics { id: belowMetrics; font: selector.font; text: qsTr("Below") }
+    TextMetrics { id: atOrBelowMetrics; font: additionalMetric.font; text: qsTr("At or below") }
+    TextMetrics { id: belowMetrics; font: additionalMetric.font; text: qsTr("Below") }
     function uniqueId(base: string, existing: var): string {
         let id = base;
         let suffix = 2;
@@ -188,23 +189,96 @@ ColumnLayout {
         visible: !form.customOnly
         text: qsTr("Procedure")
     }
-    Design.ComboBox {
+    ProfileCaption {
+        id: captions
+        metrics: form.metrics
+    }
+    // A list of procedures instead of a drop-down; each row carries its scope or limits.
+    Design.Card {
         id: selector
         objectName: form.objectNamePrefix + "measurementJobProfile"
-        Layout.fillWidth: true
+        property int currentIndex: -1
+        readonly property string currentText: currentIndex >= 0 && currentIndex < form.choices.length ?
+            form.choices[currentIndex].name : ""
+        signal activated(int index)
         visible: !form.customOnly
-        model: form.choices
-        textRole: "name"
-        Accessible.name: qsTr("Measurement profile")
-        onActivated: form.loadRules(form.custom ? form.selectedProfile : null)
-    }
-    Design.Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        visible: !form.customOnly && text.length > 0
-        text: form.selectedProfile ? form.selectedProfile.scope : ""
-        color: Design.Theme.secondary
-        font.pixelSize: Design.Theme.fontSizeBody
+        onActivated: function(index: int): void { form.loadRules(form.custom ? form.selectedProfile : null); }
+        Repeater {
+            model: form.choices
+            delegate: ColumnLayout {
+                id: choice
+                required property var modelData
+                required property int index
+                readonly property bool selected: selector.currentIndex === choice.index
+                Layout.fillWidth: true
+                spacing: 0
+                Design.Divider { visible: choice.index > 0 }
+                ItemDelegate {
+                    id: choiceRow
+                    objectName: form.objectNamePrefix + "profileChoice_" + choice.modelData.id
+                    Layout.fillWidth: true
+                    Layout.topMargin: 2
+                    Layout.bottomMargin: 2
+                    hoverEnabled: true
+                    topPadding: 8
+                    bottomPadding: 8
+                    leftPadding: 8
+                    rightPadding: 8
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: choice.modelData.name
+                    Accessible.description: captions.caption(choice.modelData)
+                    Accessible.checked: choice.selected
+                    onClicked: {
+                        selector.currentIndex = choice.index;
+                        selector.activated(choice.index);
+                    }
+                    contentItem: RowLayout {
+                        spacing: 10
+                        Rectangle {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 2
+                            implicitWidth: 16
+                            implicitHeight: 16
+                            radius: 8
+                            color: "transparent"
+                            border.width: 1
+                            border.color: choice.selected ? Design.Theme.accent : Design.Theme.border
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 8
+                                height: 8
+                                radius: 4
+                                visible: choice.selected
+                                color: Design.Theme.accent
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Design.Label {
+                                Layout.fillWidth: true
+                                text: choice.modelData.name
+                                font.weight: choice.selected ? Font.DemiBold : Font.Normal
+                                wrapMode: Text.WordWrap
+                            }
+                            Design.Label {
+                                Layout.fillWidth: true
+                                visible: text.length > 0
+                                text: captions.caption(choice.modelData)
+                                color: Design.Theme.secondary
+                                font.pixelSize: Design.Theme.fontSizeBody
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+                    background: Rectangle {
+                        radius: Design.Theme.radiusMedium
+                        color: choice.selected ? Design.Theme.selection : choiceRow.hovered ? Design.Theme.hover : "transparent"
+                        border.color: choiceRow.activeFocus ? Design.Theme.accent : "transparent"
+                    }
+                }
+            }
+        }
     }
     Design.SectionHeader {
         Layout.topMargin: form.customOnly ? 0 : 6
