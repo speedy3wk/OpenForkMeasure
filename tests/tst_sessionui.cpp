@@ -2787,6 +2787,16 @@ private slots:
         provideTestAppearance(false);
         WorkspaceProxy proxy;
         proxy.setLocalWorkspace(&workspace);
+        // The fixture transfer is a flat 3.5 dB, so every curve previews the same correction.
+        const auto preview = proxy.locationTransferPreview(baselineResult, targetResult);
+        QVERIFY(preview.available);
+        QVERIFY(std::abs(preview.correctionA - 3.5) < 1e-9);
+        QVERIFY(std::abs(preview.correctionC - 3.5) < 1e-9);
+        QVERIFY(std::abs(preview.correctionZ - 3.5) < 1e-9);
+        QCOMPARE(preview.bandCount, int(LocationCorrection::BandFrequencies.size()));
+        // Two captures of 40 independent estimates: 4.343 / sqrt(40) per capture, combined in quadrature.
+        QVERIFY(std::abs(preview.randomErrorDb - std::hypot(4.3429448, 4.3429448) / std::sqrt(40.0)) < 1e-6);
+        QVERIFY(!proxy.locationTransferPreview({}, targetResult).available);
         QSignalSpy finished(&proxy, &WorkspaceProxy::commandFinished);
         QVERIFY(!proxy.inspectLocationCheck(pointId, baseline.value("sessionId").toString()).isEmpty());
         QTRY_COMPARE(finished.size(), 1);

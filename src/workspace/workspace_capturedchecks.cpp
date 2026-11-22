@@ -621,23 +621,13 @@ QVariantMap Workspace::applyCapturedLocation(const QString &sessionPointId, cons
     }
     // The transfer is measured per third-octave band, so every weighting curve
     // is corrected from the same measurement instead of only A and C.
-    const auto baselineBands = baseline.value("spectrum").toList();
-    const auto targetBands = target.value("spectrum").toList();
-    QHash<double, double> targetByFrequency;
-    for (const auto &value : targetBands) {
-        const auto band = value.toMap();
-        targetByFrequency.insert(band.value("frequencyHz").toDouble(), band.value("monitorDb").toDouble());
-    }
+    const auto transfer = LocationCorrection::transfer(
+        LocationCorrection::bandsFromJson(QJsonArray::fromVariantList(baseline.value("spectrum").toList())),
+        LocationCorrection::bandsFromJson(QJsonArray::fromVariantList(target.value("spectrum").toList())));
     QJsonArray bands;
-    for (const auto &value : baselineBands) {
-        const auto band = value.toMap();
-        const auto frequency = band.value("frequencyHz").toDouble();
-        if (!targetByFrequency.contains(frequency))
-            continue;
-        bands.append(QJsonObject{{"frequencyHz", frequency},
-                                 {"transferDb", targetByFrequency.value(frequency) - band.value("monitorDb").toDouble()},
-                                 {"monitorDb", band.value("monitorDb").toDouble()}});
-    }
+    for (const auto &band : transfer)
+        bands.append(QJsonObject{{"frequencyHz", band.frequencyHz}, {"transferDb", band.transferDb},
+                                 {"monitorDb", band.monitorDb}});
     if (bands.isEmpty()) {
         fail(tr("Both captures need a third-octave spectrum. Repeat both positions."));
         return {};

@@ -1,6 +1,7 @@
 #include "workspaceproxy.h"
 
 #include "workspace.h"
+#include "math/locationcorrection.h"
 #include "worker/workerclient.h"
 
 namespace soundlevel {
@@ -186,6 +187,31 @@ bool WorkspaceProxy::applyCapturedLocation(const QString &sessionPointId, const 
                           return !m_workspace->applyCapturedLocation(sessionPointId, baselineId, targetId,
                                                                      confirmed).isEmpty();
                       });
+}
+
+LocationTransferPreview WorkspaceProxy::locationTransferPreview(const QVariantMap &baseline,
+                                                                 const QVariantMap &target) const
+{
+    const auto bandsOf = [](const QVariantMap &capture) {
+        return LocationCorrection::bandsFromJson(
+            QJsonArray::fromVariantList(capture.value("spectrum").toList()));
+    };
+    const auto monitoring = bandsOf(baseline), measured = bandsOf(target);
+    LocationCorrection correction;
+    correction.enabled = true;
+    correction.method = QStringLiteral("transfer");
+    correction.bands = LocationCorrection::transfer(monitoring, measured);
+    LocationTransferPreview preview;
+    if (!correction.valid())
+        return preview;
+    preview.available = true;
+    preview.correctionA = correction.correctionDb(Weighting::A);
+    preview.correctionB = correction.correctionDb(Weighting::B);
+    preview.correctionC = correction.correctionDb(Weighting::C);
+    preview.correctionZ = correction.correctionDb(Weighting::Z);
+    preview.randomErrorDb = LocationCorrection::transferErrorDb(monitoring, measured);
+    preview.bandCount = int(correction.bands.size());
+    return preview;
 }
 
 bool WorkspaceProxy::setLocationEnabled(const QString &sessionPointId, bool enabled)

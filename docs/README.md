@@ -533,7 +533,9 @@ are tested, with a Bonferroni correction so that steady noise is rejected in at
 most 5 % of captures. A drifting or too short capture is rejected and has to be
 repeated. The archive keeps, per band, the independent estimates behind the
 level (random error 4.34 / sqrt(n) dB), the segment count and the reverse
-arrangements as evidence. The 1 s windows of the A/C level spread check
+arrangements as evidence. Before applying, the guided dialog shows the correction each of A, C and Z
+receives from the measured transfer, the largest random error of a band
+transfer and the number of bands. The 1 s windows of the A/C level spread check
 (limit 1.5 dB) remain as a separate precision check. The segments of one-frame
 length overlap by half a frame, which makes neighbouring segments slightly
 correlated; the test is therefore marginally conservative.

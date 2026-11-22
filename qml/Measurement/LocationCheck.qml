@@ -246,6 +246,12 @@ Design.InlineEditor {
     function signedDb(value: real): string {
         return (value >= 0 ? "+" : "\u2212") + Math.abs(value).toFixed(2);
     }
+    // The corrections the measured transfer gives each weighting curve; the captures were already
+    // checked for a steady noise level, so a target here is usable.
+    readonly property locationTransferPreview transfer: backend.locationTransferPreview(measurementCapture || ({}), target || ({}))
+    function correctionText(value: real): string {
+        return transfer.available ? signedDb(value) : "\u2014";
+    }
     function levels(capture: var): string {
         return qsTr("A %1 dB · C %2 dB").arg(Number(capture.leqADb).toFixed(1)).arg(Number(capture.leqCDb).toFixed(1));
     }
@@ -490,25 +496,39 @@ Design.InlineEditor {
             Design.Readout {
                 Layout.fillWidth: true
                 label: qsTr("A-weighted correction")
-                value: editor.target ? editor.signedDb(editor.target.leqADb - editor.measurementCapture.leqADb) : "\u2014"
+                value: editor.correctionText(editor.transfer.correctionA)
                 unit: qsTr("dB")
             }
             Design.Readout {
                 Layout.fillWidth: true
                 label: qsTr("C-weighted correction")
-                value: editor.target ? editor.signedDb(editor.target.leqCDb - editor.measurementCapture.leqCDb) : "\u2014"
+                value: editor.correctionText(editor.transfer.correctionC)
+                unit: qsTr("dB")
+            }
+            Design.Readout {
+                Layout.fillWidth: true
+                label: qsTr("Z-weighted correction")
+                value: editor.correctionText(editor.transfer.correctionZ)
+                unit: qsTr("dB")
+            }
+            Design.Readout {
+                Layout.fillWidth: true
+                label: qsTr("Random error per band")
+                value: editor.transfer.available && editor.transfer.randomErrorDb > 0 ?
+                    "\u00b1" + editor.transfer.randomErrorDb.toFixed(2) : "\u2014"
                 unit: qsTr("dB")
             }
             Design.Readout {
                 Layout.fillWidth: true
                 label: qsTr("Bands measured")
-                value: editor.target && editor.target.spectrum ? String(editor.target.spectrum.length) : "\u2014"
+                value: editor.transfer.available ? String(editor.transfer.bandCount) : "\u2014"
                 unit: qsTr("1/3 oct")
             }
         }
         Design.Label {
             Layout.fillWidth: true
-            text: editor.target ? qsTr("Monitoring location → %1").arg(editor.target.locationName) : ""
+            text: editor.target ? qsTr("Monitoring location → %1. The test noise stayed steady in both captures.")
+                .arg(editor.target.locationName) : ""
             color: Design.Theme.secondary
             wrapMode: Text.WordWrap
         }

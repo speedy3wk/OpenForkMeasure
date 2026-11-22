@@ -32,6 +32,9 @@ Covered behavior:
   while irrelevant bands are ignored, steady noise passes, fading noise and
   captures too short for ten segments are flagged, and long captures merge
   segments instead of growing
+- Location correction preview shown by the guided dialog: a flat fixture
+  transfer previews the same correction for A, C and Z, with the combined
+  random error and band count
 - RMS, peak, and rolling-window metering
 - LCpeak − LC for the IEC 61672-1 one-cycle and half-cycle tone bursts at
   44.1, 48 and 96 kHz with sub-sample burst offsets

@@ -26,6 +26,31 @@ namespace soundlevel {
 class Workspace;
 class WorkerClient;
 
+//! What a measured location transfer would correct, shown before it is applied. Corrections are
+//! in dB; the random error is the largest per-band error of the transfer.
+struct LocationTransferPreview
+{
+    Q_GADGET
+    QML_VALUE_TYPE(locationTransferPreview)
+    QML_UNCREATABLE("Location transfer previews are created by WorkspaceProxy")
+    Q_PROPERTY(bool available MEMBER available FINAL)
+    Q_PROPERTY(double correctionA MEMBER correctionA FINAL)
+    Q_PROPERTY(double correctionB MEMBER correctionB FINAL)
+    Q_PROPERTY(double correctionC MEMBER correctionC FINAL)
+    Q_PROPERTY(double correctionZ MEMBER correctionZ FINAL)
+    Q_PROPERTY(double randomErrorDb MEMBER randomErrorDb FINAL)
+    Q_PROPERTY(int bandCount MEMBER bandCount FINAL)
+
+public:
+    bool available = false;
+    double correctionA = 0;
+    double correctionB = 0;
+    double correctionC = 0;
+    double correctionZ = 0;
+    double randomErrorDb = 0;
+    int bandCount = 0;
+};
+
 // Single entry point for the measurement workspace in QML.
 //
 // The workspace exists twice: a local Workspace backed by SQLite, and a remote
@@ -213,6 +238,8 @@ public:
     Q_INVOKABLE QVariantMap inspectLocationCheck(const QString &sessionPointId, const QString &captureId);
     Q_INVOKABLE bool applyCapturedLocation(const QString &sessionPointId, const QString &baselineId,
                                            const QString &targetId, bool confirmed);
+    //! Correction each weighting curve would receive from two inspected captures, without applying it.
+    Q_INVOKABLE soundlevel::LocationTransferPreview locationTransferPreview(const QVariantMap &baseline, const QVariantMap &target) const;
     Q_INVOKABLE bool setLocationEnabled(const QString &sessionPointId, bool enabled);
 
     // Events and reports.

@@ -163,6 +163,54 @@ struct LocationCorrection
         return verdict;
     }
 
+    //! Transfer from the monitoring to the target capture: the band difference target - monitoring,
+    //! carrying the monitoring level that weights it. Bands present in only one capture are dropped.
+    static QVector<LocationBand> transfer(const QVector<LocationBand> &monitoring,
+                                          const QVector<LocationBand> &target)
+    {
+        QVector<LocationBand> bands;
+        for (const auto &reference : monitoring) {
+            for (const auto &candidate : target) {
+                if (candidate.frequencyHz != reference.frequencyHz)
+                    continue;
+                bands.append({reference.frequencyHz, candidate.monitorDb - reference.monitorDb,
+                              reference.monitorDb});
+                break;
+            }
+        }
+        return bands;
+    }
+
+    //! Largest random error in dB of the transfer over the bands that matter, from the independent
+    //! estimates of both captures. Zero when the captures carry none.
+    static double transferErrorDb(const QVector<LocationBand> &monitoring,
+                                  const QVector<LocationBand> &target)
+    {
+        double loudest = -std::numeric_limits<double>::infinity();
+        for (const auto &band : monitoring)
+            loudest = std::max(loudest, band.monitorDb);
+        double worst = 0;
+        for (const auto &reference : monitoring) {
+            if (reference.monitorDb < loudest - RelevantRangeDb)
+                continue;
+            for (const auto &candidate : target) {
+                if (candidate.frequencyHz != reference.frequencyHz)
+                    continue;
+                worst = std::max(worst, std::hypot(reference.randomErrorDb(), candidate.randomErrorDb()));
+                break;
+            }
+        }
+        return worst;
+    }
+
+    static QVector<LocationBand> bandsFromJson(const QJsonArray &array)
+    {
+        QVector<LocationBand> bands;
+        for (const auto &value : array)
+            bands.append(LocationBand::fromJson(value.toObject()));
+        return bands;
+    }
+
     bool isEmpty() const { return method.isEmpty() && bands.isEmpty() && curveDb.isEmpty(); }
 
     //! True when the bands describe a usable transfer; a direct measurement
