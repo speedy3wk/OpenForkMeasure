@@ -9,15 +9,15 @@ import OpenForkMeasure
 ApplicationWindow {
     id: window
     property alias selectedJobId: workspace.selectedJobId
-    property alias selectedSessionId: workspace.selectedSessionId
+    property alias selectedMeasurementId: workspace.selectedMeasurementId
     property alias selectedJob: workspace.selectedJob
     property alias page: workspace.page
     property alias sidebarWidth: workspace.sidebarWidth
     property alias sidebarCollapsed: workspace.sidebarCollapsed
     property alias remoteHostContext: workspace.remoteHostContext
-    property alias remoteSessionId: workspace.remoteSessionId
-    signal newWindowRequested(string jobId, string sessionId)
-    signal newRemoteWindowRequested(var host, string sessionId)
+    property alias remoteMeasurementId: workspace.remoteMeasurementId
+    signal newWindowRequested(string jobId, string measurementId)
+    signal newRemoteWindowRequested(var host, string measurementId)
     signal windowClosing
     width: 1100
     height: 760
@@ -29,10 +29,10 @@ ApplicationWindow {
     Material.background: Design.Theme.background
     Material.foreground: Design.Theme.foreground
     Material.accent: Design.Theme.accent
-    title: workspace.remoteSessionId && workspace.remoteHostContext ? workspace.remoteHostContext.peerHost + ":" + workspace.remoteHostContext.peerPort + " · " + qsTr("Measurements") :
-           workspace.selectedSession ? (workspace.selectedSession.displayName || workspace.selectedSession.name) + " · " + qsTr("Measurements") : qsTr("Measurements")
+    title: workspace.remoteMeasurementId && workspace.remoteHostContext ? workspace.remoteHostContext.peerHost + ":" + workspace.remoteHostContext.peerPort + " · " + qsTr("Measurements") :
+           workspace.selectedMeasurement ? (workspace.selectedMeasurement.displayName || workspace.selectedMeasurement.name) + " · " + qsTr("Measurements") : qsTr("Measurements")
     function selectFirstJob() { workspace.selectFirstJob(); }
-    function selectSession(id: string): void { workspace.selectSession(id); }
+    function selectMeasurement(id: string): void { workspace.selectMeasurement(id); }
     onClosing: {
         windowClosing();
         Qt.callLater(function() { window.destroy(); });
@@ -40,8 +40,8 @@ ApplicationWindow {
     WorkspacePane {
         id: workspace
         anchors.fill: parent
-        onNewWindowRequested: function(jobId, sessionId) { window.newWindowRequested(jobId, sessionId); }
-        onNewRemoteWindowRequested: function(host, sessionId) { window.newRemoteWindowRequested(host, sessionId); }
+        onNewWindowRequested: function(jobId, measurementId) { window.newWindowRequested(jobId, measurementId); }
+        onNewRemoteWindowRequested: function(host, measurementId) { window.newRemoteWindowRequested(host, measurementId); }
     }
     // Secondary windows have no menu bar, so the commands that act on this window are bound here.
     Menu.ActionShortcut {

@@ -43,16 +43,16 @@ ApplicationWindow {
     property bool layoutPersistenceReady: false
     property var soundLevelWindows: []
     property var analysisWindows: []
-    property bool measurementMode: false
+    property bool measurementsMode: false
     function openMeasurementPreparation() {
         measurementPane.page = "preparation";
     }
-    readonly property bool unconfirmedRecording: MeasurementWorkspace.sessions.some(function(session: var): bool {
-        const recording = MeasurementWorker.recordings[session.id];
-        return session.state === "recording-requested" && (!recording || recording.fresh !== true);
+    readonly property bool unconfirmedRecording: MeasurementWorkspace.measurements.some(function(measurement: var): bool {
+        const recording = MeasurementWorker.recordings[measurement.id];
+        return measurement.state === "recording-requested" && (!recording || recording.fresh !== true);
     })
-    readonly property bool recordingNeedsAttention: MeasurementWorkspace.sessions.some(function(session: var): bool {
-        const recording = MeasurementWorker.recordings[session.id];
+    readonly property bool recordingNeedsAttention: MeasurementWorkspace.measurements.some(function(measurement: var): bool {
+        const recording = MeasurementWorker.recordings[measurement.id];
         return recording && recording.state === "persistence-error";
     })
     readonly property string workerState: MeasurementWorker.connectionState
@@ -71,7 +71,7 @@ ApplicationWindow {
         case "ready":
             if (!MeasurementWorker.statusFresh)
                 return qsTr("Worker status updating…");
-            if (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeSessions === 0)
+            if (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeMeasurements === 0)
                 return qsTr("Capture pending…");
             if (applicationWindow.activeRecordingCount === 1)
                 return qsTr("1 recording active");
@@ -99,7 +99,7 @@ ApplicationWindow {
         applicationWindow.recordingStateUnknown ? "busy" :
         applicationWindow.workerState === "ready" ?
             (!MeasurementWorker.statusFresh ||
-             (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeSessions === 0) ? "busy" :
+             (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeMeasurements === 0) ? "busy" :
              MeasurementWorker.status.state === "idle" ? "idle" : "ready") :
         applicationWindow.workerState === "error" ? "error" :
         applicationWindow.workerState === "disconnected" ? "idle" : "busy"
@@ -236,7 +236,7 @@ ApplicationWindow {
     AppActions {
         id: appActions
         mainWindow: applicationWindow
-        measurementMode: applicationWindow.measurementMode
+        measurementsMode: applicationWindow.measurementsMode
         propertiesBar: bottomtab
         confirmDialog: dialog
         analysisCharts: charts
@@ -246,9 +246,9 @@ ApplicationWindow {
         importFileDialog: importDialog
         shortcutEditor: shortcutsPopup
         aboutPopup: aboutpopup
-        onModeToggleRequested: applicationWindow.measurementMode = !applicationWindow.measurementMode
+        onModeToggleRequested: applicationWindow.measurementsMode = !applicationWindow.measurementsMode
         onLayoutResetRequested: {
-            if (applicationWindow.measurementMode)
+            if (applicationWindow.measurementsMode)
                 measurementPane.requestLayoutReset();
             else
                 righttab.requestLayoutReset();
@@ -269,11 +269,11 @@ ApplicationWindow {
         id: soundLevelWindow
         SoundLevel.Workspace {
             id: soundLevelView
-            onNewWindowRequested: function(jobId, sessionId) {
-                applicationWindow.openMeasurementWindow(jobId, sessionId);
+            onNewWindowRequested: function(jobId, measurementId) {
+                applicationWindow.openMeasurementWindow(jobId, measurementId);
             }
-            onNewRemoteWindowRequested: function(host, sessionId) {
-                applicationWindow.openRemoteMeasurementWindow(host, sessionId);
+            onNewRemoteWindowRequested: function(host, measurementId) {
+                applicationWindow.openRemoteMeasurementWindow(host, measurementId);
             }
             onWindowClosing: {
                 applicationWindow.soundLevelWindows = applicationWindow.soundLevelWindows.filter(
@@ -313,15 +313,15 @@ ApplicationWindow {
     }
 
     function openSoundLevelWorkspace(jobId) {
-        measurementMode = true;
+        measurementsMode = true;
         if (jobId)
             measurementPane.selectedJobId = jobId;
     }
 
-    function openMeasurementWindow(jobId, sessionId) {
+    function openMeasurementWindow(jobId, measurementId) {
         const window = soundLevelWindow.createObject(applicationWindow, {
             selectedJobId: jobId || "",
-            selectedSessionId: sessionId || "",
+            selectedMeasurementId: measurementId || "",
             sidebarWidth: measurementPane.sidebarWidth,
             sidebarCollapsed: measurementPane.sidebarCollapsed
         });
@@ -335,10 +335,10 @@ ApplicationWindow {
         window.requestActivate();
     }
 
-    function openRemoteMeasurementWindow(host, sessionId) {
+    function openRemoteMeasurementWindow(host, measurementId) {
         const window = soundLevelWindow.createObject(applicationWindow, {
             remoteHostContext: host,
-            remoteSessionId: sessionId,
+            remoteMeasurementId: measurementId,
             sidebarWidth: measurementPane.sidebarWidth,
             sidebarCollapsed: measurementPane.sidebarCollapsed
         });
@@ -365,15 +365,15 @@ ApplicationWindow {
                 objectName: "analysisMode"
                 text: qsTr("Analysis")
                 checkable: true
-                checked: !applicationWindow.measurementMode
-                onClicked: applicationWindow.measurementMode = false
+                checked: !applicationWindow.measurementsMode
+                onClicked: applicationWindow.measurementsMode = false
             }
             Design.ToolButton {
                 objectName: "measurementsMode"
                 text: qsTr("Measurements")
                 checkable: true
-                checked: applicationWindow.measurementMode
-                onClicked: applicationWindow.measurementMode = true
+                checked: applicationWindow.measurementsMode
+                onClicked: applicationWindow.measurementsMode = true
             }
             Item { Layout.fillWidth: true }
             Design.ToolButton {
@@ -388,7 +388,7 @@ ApplicationWindow {
                     detail: MeasurementWorker.lastError
                 }
                 onClicked: {
-                    applicationWindow.measurementMode = true;
+                    applicationWindow.measurementsMode = true;
                     measurementPane.page = "overview";
                 }
             }
@@ -396,7 +396,7 @@ ApplicationWindow {
     }
 
     SplitView {
-        visible: !applicationWindow.measurementMode
+        visible: !applicationWindow.measurementsMode
         anchors.fill: parent
         orientation: Qt.Horizontal
         handle: Elements.ResizeHandle {
@@ -435,7 +435,7 @@ ApplicationWindow {
             navigationMenu: sideMenu
             aboutPopup: aboutpopup
             confirmDialog: dialog
-            analysisActive: !applicationWindow.measurementMode
+            analysisActive: !applicationWindow.measurementsMode
             SplitView.minimumWidth: collapsed ? collapsedWidth : 200
             SplitView.preferredWidth: defaultWidth
             SplitView.maximumWidth: collapsed ? collapsedWidth : Math.min(440, applicationWindow.width * 0.45)
@@ -451,12 +451,12 @@ ApplicationWindow {
         sidebarCollapsed: String(ApplicationSettings.value("layout/measurements/sidebarCollapsed", false)) === "true"
         onSidebarCollapsedChanged: ApplicationSettings.setValue("layout/measurements/sidebarCollapsed", sidebarCollapsed)
         anchors.fill: parent
-        visible: applicationWindow.measurementMode
-        onNewWindowRequested: function(jobId, sessionId) {
-            applicationWindow.openMeasurementWindow(jobId, sessionId);
+        visible: applicationWindow.measurementsMode
+        onNewWindowRequested: function(jobId, measurementId) {
+            applicationWindow.openMeasurementWindow(jobId, measurementId);
         }
-        onNewRemoteWindowRequested: function(host, sessionId) {
-            applicationWindow.openRemoteMeasurementWindow(host, sessionId);
+        onNewRemoteWindowRequested: function(host, measurementId) {
+            applicationWindow.openRemoteMeasurementWindow(host, measurementId);
         }
     }
 
@@ -568,7 +568,7 @@ ApplicationWindow {
                 text: returnFromCaptureExitButton.goToMeasurements ? qsTr("Return to measurements") : qsTr("Return")
                 onClicked: {
                     if (returnFromCaptureExitButton.goToMeasurements) {
-                        applicationWindow.measurementMode = true;
+                        applicationWindow.measurementsMode = true;
                         measurementPane.page = "overview";
                     }
                     recordingExitDialog.close();

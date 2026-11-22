@@ -58,7 +58,7 @@ bool installRecordingResponder(QTemporaryDir &directory, QLocalServer &server,
             respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
         else if (method == "status")
             respond(socket, request, {{"instanceId", instance}, {"state", "recording"},
-                {"captureAvailable", false}, {"activeSessions", 1}, {"activeDevices", 1}});
+                {"captureAvailable", false}, {"activeMeasurements", 1}, {"activeDevices", 1}});
         else
             handler(socket, request);
     });
@@ -100,7 +100,7 @@ private slots:
             } else if (request.value("method") == "status" && answer) {
                 ++statuses;
                 respond(socket, request, {{"instanceId", instance}, {"state", "idle"},
-                    {"captureAvailable", false}, {"activeSessions", 0}, {"activeDevices", 0}});
+                    {"captureAvailable", false}, {"activeMeasurements", 0}, {"activeDevices", 0}});
                 answer = statuses < 2;
             }
         });
@@ -144,20 +144,20 @@ private slots:
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             } else if (method == "status") {
                 respond(socket, request, {{"instanceId", instance}, {"state", active ? "recording" : "idle"},
-                    {"captureAvailable", false}, {"activeSessions", active ? 1 : 0},
-                    {"activeDevices", active ? 1 : 0}, {"sessionIds", active ? QJsonArray{checkId} : QJsonArray{}},
+                    {"captureAvailable", false}, {"activeMeasurements", active ? 1 : 0},
+                    {"activeDevices", active ? 1 : 0}, {"measurementIds", active ? QJsonArray{checkId} : QJsonArray{}},
                     {"activeSourceIds", active ? QJsonArray{sourceId} : QJsonArray{}},
                     {"activeCheckIds", active ? QJsonArray{checkId} : QJsonArray{}}});
-            } else if (method == "session-start") {
+            } else if (method == "measurement-start") {
                 active = true;
-                respond(socket, request, {{"sessionId", checkId}, {"state", "recording"},
+                respond(socket, request, {{"measurementId", checkId}, {"state", "recording"},
                                            {"captureKind", "field-check"}});
-            } else if (method == "session-stop") {
+            } else if (method == "measurement-stop") {
                 active = false;
-                respond(socket, request, {{"sessionId", checkId}, {"state", "stopped"},
+                respond(socket, request, {{"measurementId", checkId}, {"state", "stopped"},
                                            {"captureKind", "field-check"}});
-            } else if (method == "session-status") {
-                respond(socket, request, {{"sessionId", checkId}, {"state", active ? "recording" : "stopped"},
+            } else if (method == "measurement-status") {
+                respond(socket, request, {{"measurementId", checkId}, {"state", active ? "recording" : "stopped"},
                                            {"captureKind", "field-check"}});
             }
         });
@@ -167,7 +167,7 @@ private slots:
         QTRY_COMPARE(client.connectionState(), "ready");
         QVERIFY(!client.guidedCheckMayBeActive());
         client.setGuidedCheckStartGuard([&](QString &) { ++guarded; return true; });
-        QVERIFY(client.startRecording({{"sessionId", checkId},
+        QVERIFY(client.startRecording({{"measurementId", checkId},
                                        {"fieldCheck", QVariantMap{{"phase", "pre"}}}}));
         QCOMPARE(guarded, 1);
         QVERIFY(client.guidedCheckMayBeActive());
@@ -201,18 +201,18 @@ private slots:
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             else if (request.value("method") == "status")
                 respond(socket, request, {{"instanceId", instance}, {"state", "recording"},
-                    {"captureAvailable", false}, {"activeSessions", 1}, {"activeDevices", 1},
+                    {"captureAvailable", false}, {"activeMeasurements", 1}, {"activeDevices", 1},
                     {"activeSourceIds", QJsonArray{activeSource}}});
         });
         WorkerClient client(directory.path(), "", {});
         QVERIFY(client.sourceMayBeRecording(idleSource));
         client.connectToWorker(false);
-        QTRY_COMPARE(client.status().value("activeSessions").toInt(), 1);
+        QTRY_COMPARE(client.status().value("activeMeasurements").toInt(), 1);
         QVERIFY(client.sourceMayBeRecording(activeSource));
         QVERIFY(!client.sourceMayBeRecording(preparingSource));
         QVERIFY(!client.sourceMayBeRecording(idleSource));
-        const auto sessionId = QUuid::createUuid().toString();
-        QVERIFY(client.startRecording({{"sessionId", sessionId}, {"points", QVariantList{
+        const auto measurementId = QUuid::createUuid().toString();
+        QVERIFY(client.startRecording({{"measurementId", measurementId}, {"points", QVariantList{
             QVariantMap{{"sourceId", preparingSource}}}}}));
         QVERIFY(client.sourceMayBeRecording(preparingSource));
         QVERIFY(!client.sourceMayBeRecording(idleSource));
@@ -229,9 +229,9 @@ private slots:
         QLocalServer fake;
         QHash<QString, int> polls;
         QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
-            const auto id = request.value("sessionId").toString();
+            const auto id = request.value("measurementId").toString();
             ++polls[id];
-            respond(socket, request, {{"sessionId", id}, {"state", "recording"}});
+            respond(socket, request, {{"measurementId", id}, {"state", "recording"}});
         }));
         const auto first = QUuid::createUuid().toString();
         const auto second = QUuid::createUuid().toString();
@@ -246,11 +246,11 @@ private slots:
         QTRY_COMPARE(client.connectionState(), "ready");
         QVERIFY(client.watchRecording(legacy));
         QTRY_VERIFY(polls.value(first) >= 2 && polls.value(second) >= 2 && polls.value(legacy) >= 2);
-        QCOMPARE(client.recording().value("sessionId").toString(), legacy);
+        QCOMPARE(client.recording().value("measurementId").toString(), legacy);
         QCOMPARE(client.property("recordings").toMap().size(), 3);
         QVERIFY(client.recordingFor(first).value("fresh").toBool());
         QVERIFY(!client.recordingFor(first).value("lastUpdateUtc").toString().isEmpty());
-        QVERIFY(!client.startRecording({{"sessionId", first}}));
+        QVERIFY(!client.startRecording({{"measurementId", first}}));
         QVERIFY(client.lastError().contains("pending or active"));
         client.releaseRecording(first, "detail");
         QCOMPARE(client.recordingFor(first).value("observerCount").toInt(), 1);
@@ -270,7 +270,7 @@ private slots:
         QVERIFY(client.recordingMayBeActive());
     }
 
-    void queuedCommandsAndSessionErrorsDoNotDisplaceOtherSnapshots()
+    void queuedCommandsAndMeasurementErrorsDoNotDisplaceOtherSnapshots()
     {
         QTemporaryDir directory;
         QLocalServer fake;
@@ -283,10 +283,10 @@ private slots:
         bool stopped = false;
         QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
             const auto method = request.value("method").toString();
-            const auto id = method == "session-start"
-                ? request.value("session").toObject().value("sessionId").toString()
-                : request.value("sessionId").toString();
-            if (method == "session-start") {
+            const auto id = method == "measurement-start"
+                ? request.value("measurement").toObject().value("measurementId").toString()
+                : request.value("measurementId").toString();
+            if (method == "measurement-start") {
                 ++starts;
                 heldStart = request;
                 peer = socket;
@@ -299,42 +299,42 @@ private slots:
                 }).toJson(QJsonDocument::Compact) + '\n');
                 return;
             }
-            if (method == "session-stop")
+            if (method == "measurement-stop")
                 stopped = true;
-            respond(socket, request, {{"sessionId", id}, {"state", stopped && id == active ? "stopped" : "recording"}});
+            respond(socket, request, {{"measurementId", id}, {"state", stopped && id == active ? "stopped" : "recording"}});
         }));
         WorkerClient client(directory.path(), "", {});
         QVERIFY(client.observeRecording(other, "independent"));
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
-        QVERIFY(client.startRecording({{"sessionId", active}}));
-        QVERIFY(!client.startRecording({{"sessionId", active}}));
+        QVERIFY(client.startRecording({{"measurementId", active}}));
+        QVERIFY(!client.startRecording({{"measurementId", active}}));
         QVERIFY(client.lastError().contains("pending or active"));
         QTRY_COMPARE(starts, 1);
         QVERIFY(client.recordingMayBeActive());
         QVERIFY(client.watchRecording(missing));
         QVERIFY(client.stopRecording(active));
         QVERIFY(client.watchRecording(other));
-        respond(peer, heldStart, {{"sessionId", active}, {"state", "recording"}});
+        respond(peer, heldStart, {{"measurementId", active}, {"state", "recording"}});
         QTRY_VERIFY(stopped);
         QTRY_VERIFY(client.recordingFor(other).value("fresh").toBool());
         QVERIFY(client.recordingFor(missing).value("lastError").toString().contains("not-found"));
         QVERIFY(!client.recordingFor(missing).value("fresh").toBool());
         QCOMPARE(client.recordingFor(active).value("state").toString(), "stopped");
-        QCOMPARE(client.recording().value("sessionId").toString(), other);
+        QCOMPARE(client.recording().value("measurementId").toString(), other);
         QVERIFY(client.recordingFor(other).value("observing").toBool());
         QCOMPARE(client.connectionState(), "ready");
         QCOMPARE(starts, 1);
     }
 
-    void aSessionReplyCannotPublishAnotherSessionsPayload()
+    void aMeasurementReplyCannotPublishAnotherMeasurementsPayload()
     {
         QTemporaryDir directory;
         QLocalServer fake;
         const auto requested = QUuid::createUuid().toString();
         const auto wrong = QUuid::createUuid().toString();
         QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
-            respond(socket, request, {{"sessionId", wrong}, {"state", "recording"}});
+            respond(socket, request, {{"measurementId", wrong}, {"state", "recording"}});
         }));
         WorkerClient client(directory.path(), "", {});
         client.connectToWorker(false);
@@ -359,35 +359,35 @@ private slots:
         QFETCH(bool, queued);
         QTemporaryDir directory;
         QLocalServer fake;
-        const auto sessionId = QUuid::createUuid().toString();
+        const auto measurementId = QUuid::createUuid().toString();
         const auto blocking = QUuid::createUuid().toString();
         const auto unknown = QUuid::createUuid().toString();
         QJsonObject heldRequest;
         QLocalSocket *peer = nullptr;
         bool registered = false;
-        QStringList sessionMethods;
+        QStringList measurementMethods;
         QStringList errors;
         QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
             const auto method = request.value("method").toString();
-            const auto id = method == "session-start"
-                ? request.value("session").toObject().value("sessionId").toString()
-                : request.value("sessionId").toString();
+            const auto id = method == "measurement-start"
+                ? request.value("measurement").toObject().value("measurementId").toString()
+                : request.value("measurementId").toString();
             if (id == blocking) {
                 peer = socket;
                 heldRequest = request;
                 return;
             }
-            if (id == sessionId)
-                sessionMethods.append(method);
-            if (method == "session-start")
+            if (id == measurementId)
+                measurementMethods.append(method);
+            if (method == "measurement-start")
                 registered = true;
             if (id == unknown || !registered) {
                 socket->write(QJsonDocument(QJsonObject{
                     {"protocol", WorkerServer::ProtocolVersion}, {"id", request.value("id")},
-                    {"error", QJsonObject{{"code", "session-not-found"}, {"message", "Unknown session"}}}
+                    {"error", QJsonObject{{"code", "measurement-not-found"}, {"message", "Unknown measurement"}}}
                 }).toJson(QJsonDocument::Compact) + '\n');
             } else
-                respond(socket, request, {{"sessionId", id}, {"state", "recording"}});
+                respond(socket, request, {{"measurementId", id}, {"state", "recording"}});
         }));
         WorkerClient client(directory.path(), "", {});
         connect(&client, &WorkerClient::lastErrorChanged, this, [&]() {
@@ -401,15 +401,15 @@ private slots:
             QTRY_VERIFY(!heldRequest.isEmpty());
         }
         QTest::qWait(350);
-        QVERIFY(client.startRecording({{"sessionId", sessionId}}));
+        QVERIFY(client.startRecording({{"measurementId", measurementId}}));
         if (queued)
-            respond(peer, heldRequest, {{"sessionId", blocking}, {"state", "stopped"}});
-        QTRY_VERIFY(sessionMethods.contains("session-status"));
-        QCOMPARE(sessionMethods.first(), "session-start");
+            respond(peer, heldRequest, {{"measurementId", blocking}, {"state", "stopped"}});
+        QTRY_VERIFY(measurementMethods.contains("measurement-status"));
+        QCOMPARE(measurementMethods.first(), "measurement-start");
         QVERIFY(errors.isEmpty());
-        QVERIFY(client.recordingFor(sessionId).value("fresh").toBool());
+        QVERIFY(client.recordingFor(measurementId).value("fresh").toBool());
         QVERIFY(client.watchRecording(unknown));
-        QTRY_VERIFY(client.recordingFor(unknown).value("lastError").toString().contains("session-not-found"));
+        QTRY_VERIFY(client.recordingFor(unknown).value("lastError").toString().contains("measurement-not-found"));
         QVERIFY(!errors.isEmpty());
     }
 
@@ -426,16 +426,16 @@ private slots:
         QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
             ++outstanding;
             maximumOutstanding = qMax(maximumOutstanding, outstanding);
-            if (request.value("method") == QJsonValue("session-status")) {
+            if (request.value("method") == QJsonValue("measurement-status")) {
                 ++polls;
                 QTimer::singleShot(350, socket, [&, socket, request]() {
                     --outstanding;
-                    respond(socket, request, {{"sessionId", watched}, {"state", "recording"}});
+                    respond(socket, request, {{"measurementId", watched}, {"state", "recording"}});
                 });
             } else {
                 --outstanding;
                 stopConfirmed = true;
-                respond(socket, request, {{"sessionId", stopped}, {"state", "stopped"}});
+                respond(socket, request, {{"measurementId", stopped}, {"state", "stopped"}});
             }
         }));
         WorkerClient client(directory.path(), "", {});
@@ -454,7 +454,7 @@ private slots:
     {
         QTemporaryDir directory;
         QLocalServer fake;
-        const auto sessionId = QUuid::createUuid().toString();
+        const auto measurementId = QUuid::createUuid().toString();
         QJsonArray timeline;
         for (int i = 0; i < 360; ++i) {
             timeline.append(QJsonObject{{"startSeconds", i * 5}, {"endSeconds", (i + 1) * 5},
@@ -462,9 +462,9 @@ private slots:
                 {"leqADb", 64}, {"leqCDb", 65}, {"lcpeakInterpolatedEstimateDb", 75},
                 {"inputClean", true}, {"clockKnown", true}});
         }
-        const QJsonObject snapshot{{"sessionId", sessionId}, {"state", "recording"},
-            {"points", QJsonArray{QJsonObject{{"pointId", "one"}, {"timeline", timeline}},
-                                  QJsonObject{{"pointId", "two"}, {"timeline", timeline}}}}};
+        const QJsonObject snapshot{{"measurementId", measurementId}, {"state", "recording"},
+            {"points", QJsonArray{QJsonObject{{"measurementPointId", "one"}, {"timeline", timeline}},
+                                  QJsonObject{{"measurementPointId", "two"}, {"timeline", timeline}}}}};
         const auto size = QJsonDocument(snapshot).toJson(QJsonDocument::Compact).size();
         QVERIFY(size > WorkerServer::MaximumRequestBytes);
         QVERIFY(size < WorkerServer::MaximumReplyBytes);
@@ -472,11 +472,11 @@ private slots:
             respond(socket, request, snapshot);
         }));
         WorkerClient client(directory.path(), "", {});
-        QVERIFY(client.observeRecording(sessionId, "overview"));
+        QVERIFY(client.observeRecording(measurementId, "overview"));
         client.connectToWorker(false);
-        QTRY_VERIFY(client.recordingFor(sessionId).value("fresh").toBool());
+        QTRY_VERIFY(client.recordingFor(measurementId).value("fresh").toBool());
         QCOMPARE(client.connectionState(), "ready");
-        const auto points = client.recordingFor(sessionId).value("points").toList();
+        const auto points = client.recordingFor(measurementId).value("points").toList();
         QCOMPARE(points.size(), 2);
         QCOMPARE(points.first().toMap().value("timeline").toList().size(), 360);
         QCOMPARE(points.last().toMap().value("timeline").toList().last().toMap()
@@ -509,7 +509,7 @@ private slots:
         QCOMPARE(launches.count(), 0);
         QCOMPARE(client.status().value("captureAvailable").toBool(), false);
         QCOMPARE(client.status().value("state").toString(), "idle");
-        QCOMPARE(client.status().value("activeSessions").toInt(), 0);
+        QCOMPARE(client.status().value("activeMeasurements").toInt(), 0);
         QVERIFY(!client.lastUpdateUtc().isEmpty());
         const auto firstUpdate = client.lastUpdateUtc();
         QTRY_VERIFY(client.lastUpdateUtc() != firstUpdate);
@@ -553,7 +553,7 @@ private slots:
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             else if (method == "status")
                 respond(socket, request, {{"instanceId", instance}, {"state", active ? "recording" : "idle"},
-                    {"captureAvailable", false}, {"activeSessions", active ? 1 : 0},
+                    {"captureAvailable", false}, {"activeMeasurements", active ? 1 : 0},
                     {"activeDevices", active ? 1 : 0}});
             else if (method == "shutdown-when-unused")
                 ++shutdownRequests;
@@ -588,7 +588,7 @@ private slots:
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             else if (method == "status")
                 respond(socket, request, {{"instanceId", instance}, {"state", "idle"},
-                    {"captureAvailable", false}, {"activeSessions", 0}, {"activeDevices", 0}});
+                    {"captureAvailable", false}, {"activeMeasurements", 0}, {"activeDevices", 0}});
             else if (method == "shutdown-when-unused")
                 socket->abort();
         });
@@ -720,7 +720,7 @@ private slots:
         QTest::newRow("changed-owner") << QString("instanceId") << QJsonValue(QUuid::createUuid().toString());
         QTest::newRow("recording") << QString("state") << QJsonValue("recording");
         QTest::newRow("capture") << QString("captureAvailable") << QJsonValue(true);
-        QTest::newRow("sessions") << QString("activeSessions") << QJsonValue(1);
+        QTest::newRow("measurements") << QString("activeMeasurements") << QJsonValue(1);
         QTest::newRow("devices") << QString("activeDevices") << QJsonValue(1);
         QTest::newRow("invalid-count-type") << QString("activeDevices") << QJsonValue(false);
     }
@@ -742,7 +742,7 @@ private slots:
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             } else {
                 QJsonObject status{{"instanceId", instance}, {"state", "idle"}, {"captureAvailable", false},
-                                   {"activeSessions", 0}, {"activeDevices", 0}};
+                                   {"activeMeasurements", 0}, {"activeDevices", 0}};
                 status[field] = value;
                 respond(socket, request, status);
             }
@@ -772,7 +772,7 @@ private slots:
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             } else if (request.value("method") == QJsonValue("status")) {
                 respond(socket, request, {{"instanceId", instance}, {"state", "idle"},
-                                         {"captureAvailable", false}, {"activeSessions", 0}, {"activeDevices", 0}});
+                                         {"captureAvailable", false}, {"activeMeasurements", 0}, {"activeDevices", 0}});
             } else {
                 socket->abort();
             }

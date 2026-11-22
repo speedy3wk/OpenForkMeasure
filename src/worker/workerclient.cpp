@@ -91,13 +91,13 @@ bool WorkerClient::launchSupported() const
 }
 QVariantMap WorkerClient::recording() const { return m_recording; }
 QVariantMap WorkerClient::recordings() const { return m_recordings; }
-QVariantMap WorkerClient::recordingFor(QString sessionId) const
+QVariantMap WorkerClient::recordingFor(QString measurementId) const
 {
-    return m_recordings.value(sessionId).toMap();
+    return m_recordings.value(measurementId).toMap();
 }
-qint64 WorkerClient::recordingAgeMs(const QString &sessionId) const
+qint64 WorkerClient::recordingAgeMs(const QString &measurementId) const
 {
-    const auto age = m_recordingAges.constFind(sessionId);
+    const auto age = m_recordingAges.constFind(measurementId);
     return age == m_recordingAges.cend() || !age->isValid() ? -1 : age->elapsed();
 }
 bool WorkerClient::recordingMayBeActive() const { return m_recordingMayBeActive; }
@@ -112,14 +112,14 @@ int WorkerClient::activeCheckCount() const
 int WorkerClient::activeRecordingCount() const
 {
     const auto checks = activeCheckCount();
-    if (checks < 0 || !m_status.contains("activeSessions"))
+    if (checks < 0 || !m_status.contains("activeMeasurements"))
         return -1;
-    return m_status.value("activeSessions").toInt() - checks;
+    return m_status.value("activeMeasurements").toInt() - checks;
 }
 
 bool WorkerClient::guidedCheckMayBeActive() const
 {
-    for (const auto &id : m_startingSessions) {
+    for (const auto &id : m_startingMeasurements) {
         const auto request = recordingFor(id).value("request").toMap();
         if (request.isEmpty() || request.contains("fieldCheck") || request.contains("locationCheck"))
             return true;
@@ -129,7 +129,7 @@ bool WorkerClient::guidedCheckMayBeActive() const
     if (!m_statusAge.isValid() || m_statusAge.elapsed() >= 5000)
         return true;
     if (!m_status.contains("activeCheckIds"))
-        return m_status.value("activeSessions").toInt() > 0;
+        return m_status.value("activeMeasurements").toInt() > 0;
     return !m_status.value("activeCheckIds").toList().isEmpty();
 }
 
@@ -155,7 +155,7 @@ void WorkerClient::setApplicationSuspended(bool suspended)
             connectToWorker(m_launchIfNeeded);
         return;
     }
-    // Replies read after the pause may describe an outdated worker state, so start a fresh session.
+    // Replies read after the pause may describe an outdated worker state, so start a fresh measurement.
     m_connectDeadline.restart();
     m_socket.abort();
     if (m_wanted && !m_retry.isActive())
@@ -165,8 +165,8 @@ void WorkerClient::setApplicationSuspended(bool suspended)
 bool WorkerClient::sourceMayBeRecording(const QString &sourceId) const
 {
     if (m_state != "ready")
-        return m_recordingMayBeActive || !m_startingSessions.isEmpty() || QFileInfo::exists(WorkerServer::keyPath(m_directory));
-    if (!m_recordingMayBeActive && m_startingSessions.isEmpty())
+        return m_recordingMayBeActive || !m_startingMeasurements.isEmpty() || QFileInfo::exists(WorkerServer::keyPath(m_directory));
+    if (!m_recordingMayBeActive && m_startingMeasurements.isEmpty())
         return false;
     if (m_state != "ready" || !m_statusAge.isValid() || m_statusAge.elapsed() >= 5000 ||
         !m_status.contains("activeSourceIds"))
@@ -186,7 +186,7 @@ bool WorkerClient::sourceMayBeRecording(const QString &sourceId) const
                 return true;
         }
     }
-    for (const auto &id : m_startingSessions) {
+    for (const auto &id : m_startingMeasurements) {
         const auto snapshot = m_recordings.value(id).toMap();
         const auto points = snapshot.value("request").toMap().value("points").toList();
         if (points.isEmpty())
@@ -198,27 +198,27 @@ bool WorkerClient::sourceMayBeRecording(const QString &sourceId) const
     return false;
 }
 
-QString WorkerClient::requestSession(const QString &method, const QJsonObject &arguments) const
+QString WorkerClient::requestMeasurement(const QString &method, const QJsonObject &arguments) const
 {
-    return method == "session-start" ? arguments.value("session").toObject().value("sessionId").toString()
-                                     : arguments.value("sessionId").toString();
+    return method == "measurement-start" ? arguments.value("measurement").toObject().value("measurementId").toString()
+                                     : arguments.value("measurementId").toString();
 }
 
-QString WorkerClient::pendingCommandFor(const QString &sessionId) const
+QString WorkerClient::pendingCommandFor(const QString &measurementId) const
 {
-    if (m_pendingSession == sessionId)
+    if (m_pendingMeasurement == measurementId)
         return m_pendingMethod;
     for (const auto &command : m_commands) {
-        if (requestSession(command.method, command.arguments) == sessionId)
+        if (requestMeasurement(command.method, command.arguments) == measurementId)
             return command.method;
     }
     return {};
 }
 
-void WorkerClient::publishRecording(const QString &sessionId, QVariantMap snapshot)
+void WorkerClient::publishRecording(const QString &measurementId, QVariantMap snapshot)
 {
-    m_recordings.insert(sessionId, snapshot);
-    if (sessionId == m_legacySession) {
+    m_recordings.insert(measurementId, snapshot);
+    if (measurementId == m_legacyMeasurement) {
         m_recording = snapshot;
         m_legacyRecordingDirty = true;
     }
@@ -235,12 +235,12 @@ void WorkerClient::publishRecording(const QString &sessionId, QVariantMap snapsh
     }, Qt::QueuedConnection);
 }
 
-void WorkerClient::updateObservation(const QString &sessionId)
+void WorkerClient::updateObservation(const QString &measurementId)
 {
-    if (sessionId.isEmpty())
+    if (measurementId.isEmpty())
         return;
-    auto snapshot = recordingFor(sessionId);
-    snapshot.insert("sessionId", sessionId);
+    auto snapshot = recordingFor(measurementId);
+    snapshot.insert("measurementId", measurementId);
     if (!snapshot.contains("fresh"))
         snapshot.insert("fresh", false);
     if (!snapshot.contains("lastUpdateUtc"))
@@ -249,103 +249,103 @@ void WorkerClient::updateObservation(const QString &sessionId)
         snapshot.insert("lastError", QString());
     if (!snapshot.contains("pendingCommand"))
         snapshot.insert("pendingCommand", QString());
-    const int owners = static_cast<int>(m_observers.value(sessionId).size()) + int(m_legacySession == sessionId)
-                       + int(m_startedSessions.contains(sessionId));
+    const int owners = static_cast<int>(m_observers.value(measurementId).size()) + int(m_legacyMeasurement == measurementId)
+                       + int(m_startedMeasurements.contains(measurementId));
     snapshot.insert("observerCount", owners);
     snapshot.insert("observing", owners > 0);
-    publishRecording(sessionId, snapshot);
+    publishRecording(measurementId, snapshot);
 }
 
-bool WorkerClient::rejectRecording(const QString &sessionId, const QString &message)
+bool WorkerClient::rejectRecording(const QString &measurementId, const QString &message)
 {
     m_lastError = message;
     emit lastErrorChanged();
-    if (!sessionId.isEmpty()) {
-        updateObservation(sessionId);
-        auto snapshot = recordingFor(sessionId);
+    if (!measurementId.isEmpty()) {
+        updateObservation(measurementId);
+        auto snapshot = recordingFor(measurementId);
         snapshot.insert("lastError", message);
-        publishRecording(sessionId, snapshot);
+        publishRecording(measurementId, snapshot);
     }
     return false;
 }
 
-bool WorkerClient::observeRecording(QString sessionId, QString observerId)
+bool WorkerClient::observeRecording(QString measurementId, QString observerId)
 {
-    if (QUuid(sessionId).isNull() || observerId.trimmed().isEmpty())
-        return rejectRecording(sessionId, tr("A valid session ID and observer ID are required."));
-    m_observers[sessionId].insert(observerId);
-    updateObservation(sessionId);
+    if (QUuid(measurementId).isNull() || observerId.trimmed().isEmpty())
+        return rejectRecording(measurementId, tr("A valid measurement ID and observer ID are required."));
+    m_observers[measurementId].insert(observerId);
+    updateObservation(measurementId);
     dispatch();
     return true;
 }
 
-void WorkerClient::releaseRecording(QString sessionId, QString observerId)
+void WorkerClient::releaseRecording(QString measurementId, QString observerId)
 {
-    if (!m_observers.contains(sessionId) || !m_observers[sessionId].remove(observerId))
+    if (!m_observers.contains(measurementId) || !m_observers[measurementId].remove(observerId))
         return;
-    if (m_observers[sessionId].isEmpty())
-        m_observers.remove(sessionId);
-    updateObservation(sessionId);
+    if (m_observers[measurementId].isEmpty())
+        m_observers.remove(measurementId);
+    updateObservation(measurementId);
 }
 
-void WorkerClient::focusRecording(const QString &sessionId)
+void WorkerClient::focusRecording(const QString &measurementId)
 {
-    const auto previous = m_legacySession;
-    m_legacySession = sessionId;
+    const auto previous = m_legacyMeasurement;
+    m_legacyMeasurement = measurementId;
     updateObservation(previous);
-    updateObservation(sessionId);
+    updateObservation(measurementId);
 }
 
 bool WorkerClient::recordingCommand(const QString &method, const QJsonObject &arguments)
 {
-    const auto sessionId = requestSession(method, arguments);
-    if (QUuid(sessionId).isNull())
-        return rejectRecording(sessionId, tr("A valid recording session ID is required."));
+    const auto measurementId = requestMeasurement(method, arguments);
+    if (QUuid(measurementId).isNull())
+        return rejectRecording(measurementId, tr("A valid recording ID is required."));
     if (m_state != "ready" || m_shutdownRequested || m_exitPreparationPending || m_exitPrepared ||
         m_commands.size() >= 32)
-        return rejectRecording(sessionId, tr("Connect to the worker and wait for the pending session commands."));
-    if (method == "session-start") {
-        const auto state = recordingFor(sessionId).value("state").toString();
-        if (m_startingSessions.contains(sessionId) ||
-            m_status.value("sessionIds").toList().contains(sessionId) ||
+        return rejectRecording(measurementId, tr("Connect to the worker and wait for the pending measurement commands."));
+    if (method == "measurement-start") {
+        const auto state = recordingFor(measurementId).value("state").toString();
+        if (m_startingMeasurements.contains(measurementId) ||
+            m_status.value("measurementIds").toList().contains(measurementId) ||
             QStringList{"starting", "recording", "persistence-error"}.contains(state))
-            return rejectRecording(sessionId, tr("This recording session already has a pending or active start."));
-        const auto request = arguments.value("session").toObject();
+            return rejectRecording(measurementId, tr("This recording already has a pending or active start."));
+        const auto request = arguments.value("measurement").toObject();
         if ((request.contains("fieldCheck") || request.contains("locationCheck")) && m_guidedCheckStartGuard) {
             QString error;
             if (!m_guidedCheckStartGuard(error))
-                return rejectRecording(sessionId, error.isEmpty() ?
+                return rejectRecording(measurementId, error.isEmpty() ?
                     tr("Cannot stop event-audio playback before starting the guided check.") : error);
         }
-        m_startingSessions.insert(sessionId);
+        m_startingMeasurements.insert(measurementId);
         m_recordingMayBeActive = true;
         emit statusChanged();
     }
     m_commands.enqueue({method, arguments});
-    focusRecording(sessionId);
-    auto snapshot = recordingFor(sessionId);
-    if (method == "session-start")
-        snapshot.insert("request", arguments.value("session").toObject().toVariantMap());
-    snapshot.insert("pendingCommand", pendingCommandFor(sessionId));
+    focusRecording(measurementId);
+    auto snapshot = recordingFor(measurementId);
+    if (method == "measurement-start")
+        snapshot.insert("request", arguments.value("measurement").toObject().toVariantMap());
+    snapshot.insert("pendingCommand", pendingCommandFor(measurementId));
     snapshot.insert("lastError", QString());
-    publishRecording(sessionId, snapshot);
+    publishRecording(measurementId, snapshot);
     dispatch();
     return true;
 }
 
-bool WorkerClient::startRecording(const QVariantMap &session)
+bool WorkerClient::startRecording(const QVariantMap &measurement)
 {
-    return recordingCommand("session-start", {{"session", QJsonObject::fromVariantMap(session)}});
+    return recordingCommand("measurement-start", {{"measurement", QJsonObject::fromVariantMap(measurement)}});
 }
 
-bool WorkerClient::stopRecording(const QString &sessionId)
+bool WorkerClient::stopRecording(const QString &measurementId)
 {
-    return recordingCommand("session-stop", {{"sessionId", sessionId}});
+    return recordingCommand("measurement-stop", {{"measurementId", measurementId}});
 }
 
-bool WorkerClient::watchRecording(const QString &sessionId)
+bool WorkerClient::watchRecording(const QString &measurementId)
 {
-    return recordingCommand("session-status", {{"sessionId", sessionId}});
+    return recordingCommand("measurement-status", {{"measurementId", measurementId}});
 }
 
 void WorkerClient::dispatch()
@@ -369,20 +369,20 @@ void WorkerClient::dispatch()
     }
     if ((!m_pollAge.isValid() || m_pollAge.elapsed() >= 250) &&
         (m_commands.isEmpty() ||
-         (!m_lastRequestWasPoll && m_commands.head().method != "session-start"))) {
-        QStringList sessions;
+         (!m_lastRequestWasPoll && m_commands.head().method != "measurement-start"))) {
+        QStringList measurements;
         for (auto it = m_recordings.cbegin(); it != m_recordings.cend(); ++it) {
             if (it.value().toMap().value("observing").toBool() &&
-                !m_startingSessions.contains(it.key()))
-                sessions.append(it.key());
+                !m_startingMeasurements.contains(it.key()))
+                measurements.append(it.key());
         }
-        if (!sessions.isEmpty()) {
-            sessions.sort();
-            auto next = std::upper_bound(sessions.cbegin(), sessions.cend(), m_lastPolledSession);
-            m_lastPolledSession = next == sessions.cend() ? sessions.first() : *next;
+        if (!measurements.isEmpty()) {
+            measurements.sort();
+            auto next = std::upper_bound(measurements.cbegin(), measurements.cend(), m_lastPolledMeasurement);
+            m_lastPolledMeasurement = next == measurements.cend() ? measurements.first() : *next;
             m_pollAge.start();
             m_lastRequestWasPoll = true;
-            send("session-status", {{"sessionId", m_lastPolledSession}});
+            send("measurement-status", {{"measurementId", m_lastPolledMeasurement}});
             return;
         }
     }
@@ -397,9 +397,9 @@ void WorkerClient::clearRequests()
 {
     m_pendingId.clear();
     m_pendingMethod.clear();
-    m_pendingSession.clear();
+    m_pendingMeasurement.clear();
     m_commands.clear();
-    m_startingSessions.clear();
+    m_startingMeasurements.clear();
 }
 
 void WorkerClient::setState(const QString &state)
@@ -417,13 +417,13 @@ void WorkerClient::clearStatus()
     m_lastUpdateUtc.clear();
     m_statusAge.invalidate();
     m_statusWasFresh = false;
-    const auto sessionIds = m_recordings.keys();
-    for (const auto &sessionId : sessionIds) {
-        auto snapshot = recordingFor(sessionId);
+    const auto measurementIds = m_recordings.keys();
+    for (const auto &measurementId : measurementIds) {
+        auto snapshot = recordingFor(measurementId);
         snapshot.insert("fresh", false);
         snapshot.insert("pendingCommand", QString());
         snapshot.insert("lastError", tr("The measurement worker is disconnected."));
-        publishRecording(sessionId, snapshot);
+        publishRecording(measurementId, snapshot);
     }
     emit statusChanged();
 }
@@ -440,11 +440,11 @@ void WorkerClient::fail(const QString &message)
     m_socket.abort();
     m_buffer.clear();
     clearStatus();
-    const auto sessionIds = m_recordings.keys();
-    for (const auto &sessionId : sessionIds) {
-        auto snapshot = recordingFor(sessionId);
+    const auto measurementIds = m_recordings.keys();
+    for (const auto &measurementId : measurementIds) {
+        auto snapshot = recordingFor(measurementId);
         snapshot.insert("lastError", message);
-        publishRecording(sessionId, snapshot);
+        publishRecording(measurementId, snapshot);
     }
     m_lastError = message;
     qWarning().noquote() << "Sound-level worker client:" << message;
@@ -602,16 +602,16 @@ bool WorkerClient::send(const QString &method, const QJsonObject &arguments)
     auto request = arguments;
     m_pendingId = QString::number(++m_nextRequest);
     m_pendingMethod = method;
-    m_pendingSession = requestSession(method, arguments);
+    m_pendingMeasurement = requestMeasurement(method, arguments);
     request["protocol"] = WorkerServer::ProtocolVersion;
     request["id"] = m_pendingId;
     request["method"] = method;
     const auto bytes = QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n';
     if (bytes.size() > WorkerServer::MaximumRequestBytes) {
-        fail(tr("The session configuration exceeds the worker request size limit."));
+        fail(tr("The measurement configuration exceeds the worker request size limit."));
         return false;
     }
-    if (method == "session-start") {
+    if (method == "measurement-start") {
         m_recordingMayBeActive = true;
         emit statusChanged();
     }
@@ -619,10 +619,10 @@ bool WorkerClient::send(const QString &method, const QJsonObject &arguments)
         fail(tr("Cannot send the measurement worker request: %1").arg(m_socket.errorString()));
         return false;
     }
-    if (!m_pendingSession.isEmpty()) {
-        auto snapshot = recordingFor(m_pendingSession);
+    if (!m_pendingMeasurement.isEmpty()) {
+        auto snapshot = recordingFor(m_pendingMeasurement);
         snapshot.insert("pendingCommand", method);
-        publishRecording(m_pendingSession, snapshot);
+        publishRecording(m_pendingMeasurement, snapshot);
     }
     if (method == "authenticate")
         setState("authenticating");
@@ -665,14 +665,14 @@ void WorkerClient::handleReply(const QJsonObject &reply)
     }
     m_replyDeadline.stop();
     const auto method = m_pendingMethod;
-    const auto requestedSession = m_pendingSession;
+    const auto requestedMeasurement = m_pendingMeasurement;
     if (reply.contains("error")) {
         const auto error = reply.value("error").toObject();
         if (method == "shutdown-when-unused") {
             m_pendingId.clear();
             m_pendingMethod.clear();
-            m_pendingSession.clear();
-            if (error.value("code") == QJsonValue("session-busy")) {
+            m_pendingMeasurement.clear();
+            if (error.value("code") == QJsonValue("measurement-busy")) {
                 m_recordingMayBeActive = true;
                 emit statusChanged();
             }
@@ -684,17 +684,17 @@ void WorkerClient::handleReply(const QJsonObject &reply)
             dispatch();
             return;
         }
-        if (method.startsWith("session-")) {
+        if (method.startsWith("measurement-")) {
             m_pendingId.clear();
             m_pendingMethod.clear();
-            m_pendingSession.clear();
-            if (method == "session-start")
-                m_startingSessions.remove(requestedSession);
-            auto snapshot = recordingFor(requestedSession);
+            m_pendingMeasurement.clear();
+            if (method == "measurement-start")
+                m_startingMeasurements.remove(requestedMeasurement);
+            auto snapshot = recordingFor(requestedMeasurement);
             snapshot.insert("fresh", false);
-            snapshot.insert("pendingCommand", pendingCommandFor(requestedSession));
-            publishRecording(requestedSession, snapshot);
-            rejectRecording(requestedSession, tr("Session command rejected (%1): %2")
+            snapshot.insert("pendingCommand", pendingCommandFor(requestedMeasurement));
+            publishRecording(requestedMeasurement, snapshot);
+            rejectRecording(requestedMeasurement, tr("Measurement command rejected (%1): %2")
                 .arg(error.value("code").toString(), error.value("message").toString()));
             dispatch();
             return;
@@ -710,7 +710,7 @@ void WorkerClient::handleReply(const QJsonObject &reply)
     const auto result = reply.value("result").toObject();
     m_pendingId.clear();
     m_pendingMethod.clear();
-    m_pendingSession.clear();
+    m_pendingMeasurement.clear();
     if (method == "authenticate") {
         if (result.value("authenticated") != QJsonValue(true) ||
             QUuid(result.value("instanceId").toString()).isNull()) {
@@ -722,14 +722,14 @@ void WorkerClient::handleReply(const QJsonObject &reply)
     } else if (method == "status") {
         const auto devices = result.value("activeDevices").toInt(-1);
         const auto state = result.value("state").toString();
-        const auto sessions = result.value("activeSessions").toInt(-1);
+        const auto measurements = result.value("activeMeasurements").toInt(-1);
         if (result.value("instanceId").toString() != m_instanceId ||
             (state != "idle" && state != "observing" && state != "recording") || devices < 0 ||
             result.value("activeDevices") != QJsonValue(devices) ||
             (state == "idle") != (devices == 0) ||
             result.value("captureAvailable") != QJsonValue(false) ||
-            sessions < 0 || sessions > 4 || result.value("activeSessions") != QJsonValue(sessions) ||
-            (state == "recording") != (sessions > 0)) {
+            measurements < 0 || measurements > 4 || result.value("activeMeasurements") != QJsonValue(measurements) ||
+            (state == "recording") != (measurements > 0)) {
             fail(tr("The worker returned unsupported or invalid acquisition status."));
             return;
         }
@@ -737,7 +737,7 @@ void WorkerClient::handleReply(const QJsonObject &reply)
             const auto sources = result.value("activeSourceIds").toArray();
             QSet<QString> known;
             bool invalid = !result.value("activeSourceIds").isArray() || sources.size() > 8 ||
-                (sessions > 0 && sources.isEmpty());
+                (measurements > 0 && sources.isEmpty());
             for (const auto &source : sources) {
                 const auto id = source.toString();
                 invalid |= QUuid(id).isNull() || QUuid(id).toString(QUuid::WithoutBraces) != id || known.contains(id);
@@ -750,10 +750,10 @@ void WorkerClient::handleReply(const QJsonObject &reply)
         }
         if (result.contains("activeCheckIds")) {
             const auto checks = result.value("activeCheckIds").toArray();
-            const auto activeIds = result.value("sessionIds").toArray();
+            const auto activeIds = result.value("measurementIds").toArray();
             QSet<QString> known;
             bool invalid = !result.value("activeCheckIds").isArray() ||
-                           !result.value("sessionIds").isArray() || checks.size() > sessions;
+                           !result.value("measurementIds").isArray() || checks.size() > measurements;
             for (const auto &value : checks) {
                 const auto id = value.toString();
                 invalid |= QUuid(id).isNull() || QUuid(id).toString(QUuid::WithoutBraces) != id ||
@@ -766,7 +766,7 @@ void WorkerClient::handleReply(const QJsonObject &reply)
             }
         }
         m_status = result.toVariantMap();
-        m_recordingMayBeActive = sessions > 0 || !m_startingSessions.isEmpty();
+        m_recordingMayBeActive = measurements > 0 || !m_startingMeasurements.isEmpty();
         m_lastUpdateUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
         m_statusAge.start();
         setState("ready");
@@ -776,7 +776,7 @@ void WorkerClient::handleReply(const QJsonObject &reply)
             return;
         m_heartbeat.start();
         if (m_exitPreparationPending) {
-            if (sessions > 0 || !m_startingSessions.isEmpty()) {
+            if (measurements > 0 || !m_startingMeasurements.isEmpty()) {
                 finishExitPreparation(tr("A recording or check is active. Stop it before closing."));
                 dispatch();
             } else {
@@ -792,35 +792,35 @@ void WorkerClient::handleReply(const QJsonObject &reply)
             }
         } else
             dispatch();
-    } else if (method.startsWith("session-")) {
-        const auto sessionId = result.value("sessionId").toString();
+    } else if (method.startsWith("measurement-")) {
+        const auto measurementId = result.value("measurementId").toString();
         const auto state = result.value("state").toString();
-        if (QUuid(sessionId).isNull() || sessionId != requestedSession ||
+        if (QUuid(measurementId).isNull() || measurementId != requestedMeasurement ||
             !QStringList{"starting", "recording", "stopped", "incomplete", "failed", "interrupted", "persistence-error"}.contains(state)) {
             fail(tr("The worker returned invalid recording state."));
             return;
         }
-        if (method == "session-start") {
-            m_startingSessions.remove(sessionId);
-            m_startedSessions.insert(sessionId);
+        if (method == "measurement-start") {
+            m_startingMeasurements.remove(measurementId);
+            m_startedMeasurements.insert(measurementId);
             m_statusAge.invalidate();
         }
         if (state == "starting" || state == "recording" || state == "persistence-error") {
             m_recordingMayBeActive = true;
             emit statusChanged();
         } else
-            m_startedSessions.remove(sessionId);
+            m_startedMeasurements.remove(measurementId);
         auto snapshot = result.toVariantMap();
-        m_recordingAges[sessionId].start();
+        m_recordingAges[measurementId].start();
         snapshot.insert("fresh", true);
         snapshot.insert("lastUpdateUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
         snapshot.insert("lastError", QString());
-        snapshot.insert("pendingCommand", pendingCommandFor(sessionId));
-        publishRecording(sessionId, snapshot);
-        updateObservation(sessionId);
+        snapshot.insert("pendingCommand", pendingCommandFor(measurementId));
+        publishRecording(measurementId, snapshot);
+        updateObservation(measurementId);
         m_lastError.clear();
         emit lastErrorChanged();
-        if (method == "session-stop")
+        if (method == "measurement-stop")
             m_statusAge.invalidate();
         dispatch();
     } else if (method == "shutdown-when-unused") {
@@ -869,7 +869,7 @@ void WorkerClient::prepareForAppExit()
         finishExitPreparation(tr("The worker is not available to confirm application exit."));
         return;
     }
-    if (m_recordingMayBeActive || !m_startingSessions.isEmpty()) {
+    if (m_recordingMayBeActive || !m_startingMeasurements.isEmpty()) {
         finishExitPreparation(tr("A recording or check is active or unconfirmed. Stop it before closing."));
         return;
     }

@@ -8,7 +8,7 @@
 #include <QTimer>
 #include <memory>
 #include "workerinput.h"
-#include "recordingsession.h"
+#include "recording.h"
 #include <map>
 #include <QJsonArray>
 
@@ -83,7 +83,7 @@ private:
     QTimer m_androidIdleTimer;
 #endif
     int m_startingChecks = 0;
-    std::map<QString, std::unique_ptr<RecordingSession>> m_recordings;
+    std::map<QString, std::unique_ptr<Recording>> m_recordings;
     QJsonArray m_recoveredRecordings;
 };
 

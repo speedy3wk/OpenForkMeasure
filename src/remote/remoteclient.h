@@ -72,11 +72,11 @@ public:
     Q_INVOKABLE void disconnectHost(QObject *host);
     Q_INVOKABLE void reconnectHost(QObject *host);
     Q_INVOKABLE QString workspaceCommand(const QString &operation, const QVariantMap &arguments);
-    Q_INVOKABLE bool acknowledgeUnknownRecordingCommand(const QString &sessionId);
-    Q_INVOKABLE qint64 recordingStatusAgeMs(const QString &sessionId) const;
-    Q_INVOKABLE QString recordingTimeline(const QString &sessionId, const QString &pointId,
+    Q_INVOKABLE bool acknowledgeUnknownRecordingCommand(const QString &measurementId);
+    Q_INVOKABLE qint64 recordingStatusAgeMs(const QString &measurementId) const;
+    Q_INVOKABLE QString recordingTimeline(const QString &measurementId, const QString &measurementPointId,
                                           double fromSeconds, double toSeconds);
-    Q_INVOKABLE QString exportReport(const QString &sessionId, const QUrl &directory,
+    Q_INVOKABLE QString exportReport(const QString &measurementId, const QUrl &directory,
                                      const QString &language, bool recorded);
     QString connectionState() const { return m_connectionState; }
     QString lastError() const { return m_lastError; }
@@ -173,7 +173,7 @@ private:
     bool m_workspaceRequest = false;
     void requestWorkspace();
     void markRecordingCommandsUnknown();
-    void finishRecordingCommand(const QString &sessionId, const QString &id, const QVariantMap &response);
+    void finishRecordingCommand(const QString &measurementId, const QString &id, const QVariantMap &response);
     void reconcileRecordingCommands();
     struct ReportDownload;
     void requestReportChunk(const std::shared_ptr<ReportDownload> &download);

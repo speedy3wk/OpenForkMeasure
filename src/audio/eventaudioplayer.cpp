@@ -237,15 +237,15 @@ EventAudioPlayer::EventAudioPlayer(Workspace *workspace, const QString &workerDi
     m_monitor.setInterval(50);
     connect(&m_monitor, &QTimer::timeout, this, &EventAudioPlayer::monitorOutput);
     if (m_workspace) {
-        connect(m_workspace, &Workspace::sessionsChanged, this, [this]() {
+        connect(m_workspace, &Workspace::measurementsChanged, this, [this]() {
             if (!busy())
                 return;
-            const auto sessions = m_workspace->sessions();
-            const auto current = std::find_if(sessions.cbegin(), sessions.cend(), [this](const QVariant &entry) {
-                return entry.toMap().value("id").toString() == m_sessionId;
+            const auto measurements = m_workspace->measurements();
+            const auto current = std::find_if(measurements.cbegin(), measurements.cend(), [this](const QVariant &entry) {
+                return entry.toMap().value("id").toString() == m_measurementId;
             });
-            if (current == sessions.cend() || current->toMap().value("state").toString() != m_sessionState ||
-                (m_sessionState == "recorded" &&
+            if (current == measurements.cend() || current->toMap().value("state").toString() != m_measurementState ||
+                (m_measurementState == "recorded" &&
                  current->toMap().value("recordingEvidence").toMap() != m_recordingEvidence))
                 stop();
         });
@@ -261,10 +261,10 @@ EventAudioPlayer::~EventAudioPlayer()
 
 QString EventAudioPlayer::state() const { return m_state; }
 QString EventAudioPlayer::lastError() const { return m_lastError; }
-QString EventAudioPlayer::sessionId() const { return m_sessionId; }
+QString EventAudioPlayer::measurementId() const { return m_measurementId; }
 QString EventAudioPlayer::clipId() const { return m_clipId; }
 bool EventAudioPlayer::busy() const { return m_state == "preparing" || m_state == "stopping" || m_state == "playing"; }
-bool EventAudioPlayer::usesSession(const QStringList &ids) const { return busy() && ids.contains(m_sessionId); }
+bool EventAudioPlayer::usesMeasurement(const QStringList &ids) const { return busy() && ids.contains(m_measurementId); }
 
 void EventAudioPlayer::setState(const QString &state)
 {
@@ -315,7 +315,7 @@ bool EventAudioPlayer::selectedDeviceAvailable() const
     return matches == 1 && !m_deviceKey.isEmpty() && m_services.deviceKey(m_device.id()) == m_deviceKey;
 }
 
-bool EventAudioPlayer::play(const QString &sessionId, const QString &pointId, const QString &clipId,
+bool EventAudioPlayer::play(const QString &measurementId, const QString &measurementPointId, const QString &clipId,
                             const QString &deviceId, const QVariantList &channels,
                             double volumeDb, bool headphonesConfirmed)
 {
@@ -330,7 +330,7 @@ bool EventAudioPlayer::play(const QString &sessionId, const QString &pointId, co
     if (!m_workspace || !m_services.devices || !m_services.deviceKey || !m_services.format ||
         !m_services.open || !m_services.playbackGuard || m_workerDirectory.isEmpty())
         return fail(tr("Local event-audio playback is unavailable."));
-    if (!canonicalId(sessionId) || !canonicalId(pointId) || !canonicalId(clipId) ||
+    if (!canonicalId(measurementId) || !canonicalId(measurementPointId) || !canonicalId(clipId) ||
         deviceId.isEmpty() || !headphonesConfirmed || !std::isfinite(volumeDb) ||
         volumeDb < -60.0 || volumeDb > 0.0 || channels.isEmpty() || channels.size() > 2)
         return fail(tr("Choose an event, explicitly confirm headphones, select one or two output channels and a playback level from -60 to 0 dB."));
@@ -362,17 +362,17 @@ bool EventAudioPlayer::play(const QString &sessionId, const QString &pointId, co
     }
 
     EventAudioInventory inventory;
-    QString sessionState;
-    if (!m_workspace->eventAudioInventory(sessionId, pointId, inventory, sessionState))
+    QString measurementState;
+    if (!m_workspace->eventAudioInventory(measurementId, measurementPointId, inventory, measurementState))
         return fail(m_workspace->lastError());
     if (inventory.frozen && !inventory.frozenDigests.contains(clipId))
         return fail(tr("The selected clip is not part of the frozen recording evidence."));
-    m_sessionId = sessionId;
+    m_measurementId = measurementId;
     m_clipId = clipId;
-    m_sessionState = sessionState;
+    m_measurementState = measurementState;
     m_recordingEvidence.clear();
-    for (const auto &entry : m_workspace->sessions())
-        if (entry.toMap().value("id").toString() == sessionId)
+    for (const auto &entry : m_workspace->measurements())
+        if (entry.toMap().value("id").toString() == measurementId)
             m_recordingEvidence = entry.toMap().value("recordingEvidence").toMap();
     m_gain = float(std::pow(10.0, volumeDb / 20.0));
     m_cancel = std::make_shared<std::atomic<bool>>(false);
@@ -465,7 +465,7 @@ void EventAudioPlayer::finishPreparation(const Prepared &prepared, quint64 gener
         return;
     if (m_cancel && m_cancel->load(std::memory_order_acquire)) {
         m_cancel.reset();
-        m_sessionId.clear();
+        m_measurementId.clear();
         m_clipId.clear();
         setState("idle");
         return;
@@ -617,7 +617,7 @@ void EventAudioPlayer::stop()
     }
     ++m_generation;
     closeOutput();
-    m_sessionId.clear();
+    m_measurementId.clear();
     m_clipId.clear();
     setState("idle");
 }

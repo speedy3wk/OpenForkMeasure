@@ -308,10 +308,10 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                 .arg(metric == "rollingLeqCDb" ? "C" : "A").arg(rule.value("windowMinutes").toInt());
         return rule.value("label").toString(metricName(rule.value("metric").toString()));
     };
-    const auto session = snapshot.value("session").toObject();
-    const auto profile = session.value("profile").toObject();
-    const auto assessment = session.value("profileAssessment").toObject();
-    const auto evidence = session.value("recordingEvidence").toObject();
+    const auto measurement = snapshot.value("measurement").toObject();
+    const auto profile = measurement.value("profile").toObject();
+    const auto assessment = measurement.value("profileAssessment").toObject();
+    const auto evidence = measurement.value("recordingEvidence").toObject();
     const auto translation = german ? profile.value("translations").toObject().value("de").toObject() : QJsonObject{};
     const auto profileText = [&](const char *key) {
         return translation.contains(QLatin1StringView(key)) ? translation.value(QLatin1StringView(key)) :
@@ -338,17 +338,17 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     };
     QString metadata;
     metadata += field(text("Event / job", "Veranstaltung / Auftrag"), snapshot.value("job").toObject().value("name").toString());
-    metadata += field(text("Measurement", "Messung"), session.value("name").toString());
-    metadata += field(text("Operator", "Bediener"), session.value("operatorName").toString());
+    metadata += field(text("Measurement", "Messung"), measurement.value("name").toString());
+    metadata += field(text("Operator", "Bediener"), measurement.value("operatorName").toString());
     metadata += field(text("Measurement procedure", "Messverfahren"), profileText("name").toString() +
         text(" / revision ", " / Revision ") + number(profile.value("revision"), 0));
     if (recorded) {
         metadata += field(text("Start", "Beginn"), stamp(evidence.value("startedUtc")));
         metadata += field(text("End", "Ende"), stamp(evidence.value("endedUtc")));
     } else {
-        metadata += field(text("Prepared", "Vorbereitet"), stamp(session.value("createdUtc")));
+        metadata += field(text("Prepared", "Vorbereitet"), stamp(measurement.value("createdUtc")));
         for (const auto &event : snapshot.value("journal").toArray())
-            if (event.toObject().value("kind") == "session-preparation-cancelled")
+            if (event.toObject().value("kind") == "measurement-preparation-cancelled")
                 metadata += field(text("Cancellation reason", "Abbruchgrund"),
                     event.toObject().value("payload").toObject().value("reason").toString());
     }
@@ -361,7 +361,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         return channel ? dB("channel") : device ? dB("device") : text("not readable", "nicht lesbar");
     };
     QString summaryRows, pointSections, overviewChart;
-    for (const auto &pointValue : session.value("points").toArray()) {
+    for (const auto &pointValue : measurement.value("points").toArray()) {
         const auto point = pointValue.toObject();
         const auto id = point.value("id");
         const auto setup = point.value("snapshot").toObject();
@@ -684,7 +684,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         pointSections += detail;
     }
     const auto outcome = recorded ? status(assessment.value("status").toString()) :
-        session.value("state") == "cancelled" ? text("Cancelled / no recording", "Abgebrochen / keine Aufzeichnung") :
+        measurement.value("state") == "cancelled" ? text("Cancelled / no recording", "Abgebrochen / keine Aufzeichnung") :
         text("Preparation / no recording", "Vorbereitung / keine Aufzeichnung");
     QString summary = "<h2>" + escaped(text("Measurement overview", "Messübersicht")) + "</h2>" +
         table({text("Point", "Messpunkt"), text("Sample duration", "Sampledauer"),

@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_RECORDINGSESSION_H
-#define SOUNDLEVEL_RECORDINGSESSION_H
+#ifndef SOUNDLEVEL_RECORDING_H
+#define SOUNDLEVEL_RECORDING_H
 
 #include "workerinput.h"
 #include <QJsonObject>
@@ -9,11 +9,11 @@
 
 namespace soundlevel {
 
-class RecordingSession : public QObject
+class Recording : public QObject
 {
 public:
-    explicit RecordingSession(const QString &root, QObject *parent = nullptr);
-    ~RecordingSession() override;
+    explicit Recording(const QString &root, QObject *parent = nullptr);
+    ~Recording() override;
     bool start(const QJsonObject &request, const WorkerInputOpener &opener,
                const WorkerInputGainReader &inputGainReader = {});
     // Input volume changes kept per point; later changes are only counted.
@@ -25,7 +25,7 @@ public:
     QJsonObject status() const;
     QString lastError() const;
     QSet<QString> devices() const;
-    static bool recover(const QString &root, QJsonArray &sessions, QString &error);
+    static bool recover(const QString &root, QJsonArray &measurements, QString &error);
 
 private:
     struct Point;

@@ -45,7 +45,7 @@ Item {
                               "Numeric", "Crest Factor", "Nyquist"]
     property alias type: variablePlot.type
     property alias sourceId: numericGrid.sourceId
-    property alias measurement: numericGrid.measurement
+    property alias measurementsMode: numericGrid.measurementsMode
     property alias rules: numericGrid.rules
     property alias settings: variablePlot.settings
     property alias variableChart: variablePlot

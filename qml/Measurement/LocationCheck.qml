@@ -72,20 +72,20 @@ Design.InlineEditor {
     function start(): void {
         error = "";
         inspected = false;
-        const args = {pointId: point.id, position: measurementCapture ? "target" : "measurement",
+        const args = {measurementPointId: point.id, position: measurementCapture ? "target" : "measurement",
             locationName: measurementCapture ? targetName.text : point.snapshot.name,
             durationSeconds: 20, signalSettings: {kind: internalNoise ? "internal-pink-noise" : "external-pink-noise", unchangedConfirmed: true},
             baselineId: measurementCapture ? measurementCapture.captureId : ""};
         if (backend.remote) {
             action = "captureLocation";
-            pendingRequestId = backend.captureLocation(args.pointId, args.position, args.locationName,
+            pendingRequestId = backend.captureLocation(args.measurementPointId, args.position, args.locationName,
                 args.durationSeconds, args.signalSettings, args.baselineId);
             return;
         }
-        const request = backend.prepareLocationCheck(args.pointId, args.position, args.locationName,
+        const request = backend.prepareLocationCheck(args.measurementPointId, args.position, args.locationName,
             args.durationSeconds, args.signalSettings, args.baselineId);
-        if (request.sessionId && backend.startRecordingRequest(request))
-            operationId = request.sessionId;
+        if (request.measurementId && backend.startRecordingRequest(request))
+            operationId = request.measurementId;
         else
             takeError(backend.lastError);
     }
@@ -156,7 +156,7 @@ Design.InlineEditor {
     }
     function inspect() {
         if (backend.remote) {
-            runCommand("inspectLocation", {pointId: point.id, captureId: operationId});
+            runCommand("inspectLocation", {measurementPointId: point.id, captureId: operationId});
             return;
         }
         acceptResult(workspaceBackend.inspectLocationCheck(point.id, operationId));
@@ -599,7 +599,7 @@ Design.InlineEditor {
             text: qsTr("Stop")
             visible: editor.activeCapture
             enabled: editor.fresh && !editor.pendingRequestId && editor.remoteRecordingCommand.busy !== true
-            onClicked: editor.runCommand("stopRecording", {sessionId: editor.operationId, confirmed: true})
+            onClicked: editor.runCommand("stopRecording", {measurementId: editor.operationId, confirmed: true})
         },
         Design.Button {
             objectName: "applyMeasuredLocation"
@@ -609,7 +609,7 @@ Design.InlineEditor {
             enabled: !editor.busy && !!editor.target && returned.checked
             onClicked: {
                 if (editor.backend.remote) {
-                    editor.runCommand("applyLocation", {pointId: editor.point.id,
+                    editor.runCommand("applyLocation", {measurementPointId: editor.point.id,
                         baselineId: editor.measurementCapture.captureId,
                         targetId: editor.target.captureId, confirmed: true});
                     return;

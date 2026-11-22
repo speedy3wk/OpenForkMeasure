@@ -13,13 +13,13 @@ Page {
     width: 1100
     height: 760
     visible: true
-    signal measurementSelected(string sessionId)
-    signal liveRequested(string sessionId)
-    signal historyRequested(string sessionId)
+    signal measurementSelected(string measurementId)
+    signal liveRequested(string measurementId)
+    signal historyRequested(string measurementId)
     signal contextWarning(string warning)
     // "setup": procedure and points of the job; "measurement": the selected measurement only.
     property string mode: "setup"
-    property string selectedSessionId: ""
+    property string selectedMeasurementId: ""
     // The proxy hides whether this pane talks to the local workspace or a remote
     // host; the pane only ever sees one backend.
     required property WorkspaceProxy backend
@@ -31,8 +31,8 @@ Page {
     readonly property bool jobEditable: measurementWorkspace.ready && !!selectedJob && selectedJob.state === "draft"
     function createJob(continueToMeasurement: bool): void { newJob.openFor(!!continueToMeasurement); }
     function addPoint(continueToMeasurement: bool): void { pointDialog.openFor(!!continueToMeasurement); }
-    function prepareNew(): void { sessionPreparation.prepareNew(); }
-    function setUpRecording(session: var): void { sessionPreparation.setUpRecording(session); }
+    function prepareNew(): void { measurementPreparation.prepareNew(); }
+    function setUpRecording(measurement: var): void { measurementPreparation.setUpRecording(measurement); }
     function renameCurrentJob(): void { if (selectedJob) renameJob.openFor(selectedJob); }
     function archiveCurrentJob(): void { if (selectedJob) archiveDialog.open(); }
     function deleteCurrentJob(): void { if (selectedJob) jobDeletion.openFor(selectedJob); }
@@ -137,7 +137,7 @@ Page {
                 Qt.callLater(function() { pointDialog.openFor(proceed); });
             } else if (workspace.awaitRemotePoint && workspace.selectedJob) {
                 workspace.awaitRemotePoint = false;
-                Qt.callLater(function() { sessionPreparation.prepareNew(); });
+                Qt.callLater(function() { measurementPreparation.prepareNew(); });
             }
         }
     }
@@ -302,15 +302,15 @@ Page {
                 }
             }
 
-            Sessions {
-                id: sessionPreparation
+            MeasurementList {
+                id: measurementPreparation
                 backend: workspace.backend
                 Layout.fillWidth: true
                 visible: workspace.mode === "measurement" && !!workspace.selectedJob
                 job: workspace.selectedJob
-                selectedSessionId: workspace.selectedSessionId
+                selectedMeasurementId: workspace.selectedMeasurementId
                 onMeasurementSelected: function(id) {
-                    workspace.selectedSessionId = id;
+                    workspace.selectedMeasurementId = id;
                     workspace.measurementSelected(id);
                 }
                 onLiveRequested: function(id) { workspace.liveRequested(id); }
@@ -340,7 +340,7 @@ Page {
         function openFor(job: var): void {
             jobDeletion.jobId = job.id;
             jobDeletion.jobName = job.name;
-            jobDeletion.measurementCount = workspace.measurementWorkspace.sessions.filter(function(s: var): bool { return s.jobId === job.id; }).length;
+            jobDeletion.measurementCount = workspace.measurementWorkspace.measurements.filter(function(s: var): bool { return s.jobId === job.id; }).length;
             open();
         }
         title: qsTr("Delete “%1”?").arg(jobDeletion.jobName)
@@ -385,7 +385,7 @@ Page {
                     if (!workspace.backend.deleteJob(jobDeletion.jobId))
                         return;
                     jobDeletion.close();
-                    if (workspace.selectedSessionId)
+                    if (workspace.selectedMeasurementId)
                         workspace.measurementSelected("");
                     workspace.selectFirstJob();
                 }
@@ -676,7 +676,7 @@ Page {
                         const proceed = pointDialog.continueToMeasurement;
                         pointDialog.close();
                         if (proceed)
-                            Qt.callLater(function() { sessionPreparation.prepareNew(); });
+                            Qt.callLater(function() { measurementPreparation.prepareNew(); });
                     } else {
                         pointError.text = workspace.measurementWorkspace.lastError;
                     }

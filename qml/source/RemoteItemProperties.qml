@@ -89,7 +89,7 @@ Item {
         {key: "cornerFrequency", label: qsTr("Band frequency (Hz)"), type: "number", band: true},
         {key: "gain", label: qsTr("Band gain (dB)"), type: "number", band: true},
         {key: "q", label: qsTr("Band Q"), type: "number", band: true}
-    ] : source.kind === "measurement" ? [
+    ] : source.kind === "input" ? [
         {key: "polarity", label: qsTr("Invert polarity"), type: "bool"},
         {key: "gain", label: qsTr("Gain (dB, -90…90)"), type: "number"},
         {key: "offset", label: qsTr("Reference offset (dB, -90…90)"), type: "number"},
@@ -127,7 +127,7 @@ Item {
             return source.kind === "stored" ? {min: -30, max: 30, step: 0.1, decimals: 1} :
                 {min: -90, max: 90, step: 0.1, decimals: 1};
         if (key === "delay")
-            return source.kind === "measurement" ? {min: -96000, max: 96000, step: 1, decimals: 0} :
+            return source.kind === "input" ? {min: -96000, max: 96000, step: 1, decimals: 0} :
                 {min: -100, max: 100, step: 0.1, decimals: 2};
         if (key === "offset")
             return source.kind === "windowing" ? {min: -2000, max: 2000, step: 0.1, decimals: 2} :
@@ -329,7 +329,7 @@ Item {
             Design.Label {
                 Layout.fillWidth: true
                 text: !pane.source ? qsTr("This host source is unavailable.") :
-                    pane.source.kind === "measurement" ?
+                    pane.source.kind === "input" ?
                     qsTr("Calibration files and archives are managed locally on the host. A loaded host calibration can be enabled here.") :
                     qsTr("File import and export are managed locally on the host.")
                 wrapMode: Text.Wrap

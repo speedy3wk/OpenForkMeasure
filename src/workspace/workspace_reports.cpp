@@ -25,21 +25,21 @@
 
 namespace soundlevel {
 
-QVariantMap Workspace::recordingTimeline(const QString &sessionId, const QString &pointId,
+QVariantMap Workspace::recordingTimeline(const QString &measurementId, const QString &measurementPointId,
                                         double fromSeconds, double toSeconds, int maxBuckets)
 {
     clearError();
-    const auto session = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
-        return entry.toMap().value("id").toString() == sessionId;
+    const auto measurement = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant &entry) {
+        return entry.toMap().value("id").toString() == measurementId;
     });
-    if (!m_ready || session == m_sessions.cend() || session->toMap().value("state") != "recorded") {
+    if (!m_ready || measurement == m_measurements.cend() || measurement->toMap().value("state") != "recorded") {
         fail(tr("Select a verified recording to view its archive."));
         return {{"error", m_lastError}};
     }
-    const auto evidence = session->toMap().value("recordingEvidence").toMap();
+    const auto evidence = measurement->toMap().value("recordingEvidence").toMap();
     const auto points = evidence.value("points").toList();
     const auto point = std::find_if(points.cbegin(), points.cend(), [&](const QVariant &entry) {
-        return entry.toMap().value("id").toString() == pointId;
+        return entry.toMap().value("id").toString() == measurementPointId;
     });
     if (point == points.cend()) {
         fail(tr("Select a point from this verified recording."));
@@ -56,7 +56,7 @@ QVariantMap Workspace::recordingTimeline(const QString &sessionId, const QString
     const QTimeZone zone = zoneCaptured ? QTimeZone(zoneValue.toString().toUtf8()) : QTimeZone();
     QJsonArray intervals;
     QString error;
-    if (!TimeSeriesArchive::timeline(QDir(evidence.value("directory").toString()).filePath(pointId),
+    if (!TimeSeriesArchive::timeline(QDir(evidence.value("directory").toString()).filePath(measurementPointId),
                                     fromSeconds, toSeconds, maxBuckets, intervals, error, digest,
                                     zone, zoneCaptured)) {
         fail(tr("Cannot read the verified timeline: %1").arg(error));
@@ -65,30 +65,30 @@ QVariantMap Workspace::recordingTimeline(const QString &sessionId, const QString
     return {{"intervals", intervals.toVariantList()}, {"error", QString()}};
 }
 
-bool Workspace::resolveClippingDirectory(const QString &sessionId, const QString &pointId,
+bool Workspace::resolveClippingDirectory(const QString &measurementId, const QString &measurementPointId,
                                          QString &state, QString &directory)
 {
-    const auto session = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
-        return entry.toMap().value("id").toString() == sessionId;
+    const auto measurement = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant &entry) {
+        return entry.toMap().value("id").toString() == measurementId;
     });
-    state = session == m_sessions.cend() ? QString() : session->toMap().value("state").toString();
+    state = measurement == m_measurements.cend() ? QString() : measurement->toMap().value("state").toString();
     if (!m_ready || (state != "recording-requested" && state != "recorded") ||
-        QUuid(pointId).isNull() || QUuid(pointId).toString(QUuid::WithoutBraces) != pointId) {
+        QUuid(measurementPointId).isNull() || QUuid(measurementPointId).toString(QUuid::WithoutBraces) != measurementPointId) {
         fail(tr("Select a recorded measurement point."));
         return false;
     }
     const auto root = state == "recorded" ?
-        session->toMap().value("recordingEvidence").toMap().value("directory").toString() :
-        QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + sessionId);
-    directory = QDir(root).filePath(pointId);
+        measurement->toMap().value("recordingEvidence").toMap().value("directory").toString() :
+        QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + measurementId);
+    directory = QDir(root).filePath(measurementPointId);
     return true;
 }
 
-QVariantMap Workspace::clippingEvents(const QString &sessionId, const QString &pointId)
+QVariantMap Workspace::clippingEvents(const QString &measurementId, const QString &measurementPointId)
 {
     clearError();
     QString state, directory;
-    if (!resolveClippingDirectory(sessionId, pointId, state, directory))
+    if (!resolveClippingDirectory(measurementId, measurementPointId, state, directory))
         return {{"error", m_lastError}};
     QJsonArray events;
     QString error;
@@ -101,11 +101,11 @@ QVariantMap Workspace::clippingEvents(const QString &sessionId, const QString &p
     return {{"events", events.toVariantList()}, {"error", QString()}};
 }
 
-QString Workspace::clippingEventsAsync(const QString &sessionId, const QString &pointId)
+QString Workspace::clippingEventsAsync(const QString &measurementId, const QString &measurementPointId)
 {
     clearError();
     QString state, directory;
-    if (!resolveClippingDirectory(sessionId, pointId, state, directory))
+    if (!resolveClippingDirectory(measurementId, measurementPointId, state, directory))
         return {};
     if (m_clippingScansRunning >= 1) {
         fail(tr("Clipping events are already being read. Wait for the current scan."));
@@ -128,14 +128,14 @@ QString Workspace::clippingEventsAsync(const QString &sessionId, const QString &
     auto *watcher = new QFutureWatcher<QVariantMap>(this);
     ++m_clippingScansRunning;
     connect(watcher, &QFutureWatcher<QVariantMap>::finished, this,
-            [this, watcher, requestId, sessionId, state, directory, live, scan]() {
+            [this, watcher, requestId, measurementId, state, directory, live, scan]() {
         const auto result = watcher->result();
         --m_clippingScansRunning;
         watcher->deleteLater();
-        const auto current = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
-            return entry.toMap().value("id").toString() == sessionId;
+        const auto current = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant &entry) {
+            return entry.toMap().value("id").toString() == measurementId;
         });
-        const bool unchanged = m_ready && current != m_sessions.cend() &&
+        const bool unchanged = m_ready && current != m_measurements.cend() &&
                                current->toMap().value("state").toString() == state;
         if (live) {
             if (unchanged && result.value("error").toString().isEmpty())
@@ -163,21 +163,21 @@ QString Workspace::clippingEventsAsync(const QString &sessionId, const QString &
     return requestId;
 }
 
-bool Workspace::measurementReportSnapshot(const QString &sessionId, const QString &language, QJsonObject &snapshot,
+bool Workspace::measurementReportSnapshot(const QString &measurementId, const QString &language, QJsonObject &snapshot,
                                           bool recorded)
 {
     return transact([&]() {
-        QVariantList sessions;
-        if (!loadSessions(sessions, sessionId))
+        QVariantList measurements;
+        if (!loadMeasurements(measurements, measurementId))
             return false;
-        if (sessions.size() != 1)
+        if (measurements.size() != 1)
             return fail(tr("Select an existing individual measurement preparation."));
-        const auto session = QJsonObject::fromVariantMap(sessions.first().toMap());
-        const auto state = session.value("state").toString();
-        if (recorded ? state != "recorded" || session.value("recordingEvidence").toObject().isEmpty() :
-            (state != "preparing" && state != "cancelled") || session.value("recording").toBool())
-            return fail(tr("The selected report does not match this session's verified evidence state."));
-        for (const auto &point : session.value("points").toArray()) {
+        const auto measurement = QJsonObject::fromVariantMap(measurements.first().toMap());
+        const auto state = measurement.value("state").toString();
+        if (recorded ? state != "recorded" || measurement.value("recordingEvidence").toObject().isEmpty() :
+            (state != "preparing" && state != "cancelled") || measurement.value("recording").toBool())
+            return fail(tr("The selected report does not match this measurement's verified evidence state."));
+        for (const auto &point : measurement.value("points").toArray()) {
             for (const auto &check : point.toObject().value("checks").toArray()) {
                 const auto observation = check.toObject().value("observation").toObject();
                 const auto kind = observation.value("kind").toString();
@@ -190,14 +190,14 @@ bool Workspace::measurementReportSnapshot(const QString &sessionId, const QStrin
         }
         QSqlQuery job(m_database);
         job.prepare("SELECT name FROM jobs WHERE id=?");
-        job.addBindValue(session.value("jobId").toString());
+        job.addBindValue(measurement.value("jobId").toString());
         if (!job.exec() || !job.next())
             return fail(tr("Cannot read the report's measurement job: %1").arg(job.lastError().text()));
         const auto jobName = job.value(0).toString();
         job.finish();
         QSqlQuery events(m_database);
         events.prepare("SELECT sequence,kind,utc,payload FROM events WHERE job_id=? ORDER BY sequence");
-        events.addBindValue(session.value("jobId").toString());
+        events.addBindValue(measurement.value("jobId").toString());
         if (!events.exec())
             return fail(tr("Cannot read the report journal: %1").arg(events.lastError().text()));
         QJsonArray journal;
@@ -206,7 +206,7 @@ bool Workspace::measurementReportSnapshot(const QString &sessionId, const QStrin
             const auto payload = QJsonDocument::fromJson(events.value(3).toString().toUtf8(), &error);
             if (error.error != QJsonParseError::NoError || !payload.isObject())
                 return fail(tr("The report journal contains a damaged event."));
-            if (payload.object().value("sessionId").toString() == sessionId)
+            if (payload.object().value("measurementId").toString() == measurementId)
                 journal.append(QJsonObject{{"sequence", events.value(0).toString()},
                                            {"kind", events.value(1).toString()}, {"utc", events.value(2).toString()},
                                            {"payload", payload.object()}});
@@ -222,11 +222,11 @@ bool Workspace::measurementReportSnapshot(const QString &sessionId, const QStrin
                     {"software", QJsonObject{{"name", "OpenForkMeasure"},
                                              {"version", version.isEmpty() ? QJsonValue() : QJsonValue(version)},
                                              {"qtVersion", qVersion()}}},
-                    {"job", QJsonObject{{"id", session.value("jobId")}, {"name", jobName}}},
-                    {"session", session}, {"journal", journal}};
+                    {"job", QJsonObject{{"id", measurement.value("jobId")}, {"name", jobName}}},
+                    {"measurement", measurement}, {"journal", journal}};
         if (recorded) {
             QJsonArray timelines;
-            const auto evidence = session.value("recordingEvidence").toObject();
+            const auto evidence = measurement.value("recordingEvidence").toObject();
             for (const auto &value : evidence.value("points").toArray()) {
                 const auto point = value.toObject();
                 const auto id = point.value("id").toString();
@@ -236,7 +236,7 @@ bool Workspace::measurementReportSnapshot(const QString &sessionId, const QStrin
                         {"reason", "Original archive unavailable; frozen summary results are retained."}});
                     continue;
                 }
-                TimeSeriesArchive archive(path, {QUuid(sessionId), QUuid(id),
+                TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(id),
                     quint32(point.value("sampleRate").toInt()), point.value("pascalsPerFullScale").toDouble()});
                 if (!archive.open())
                     return fail(tr("Cannot verify the report timeline archive: %1").arg(archive.lastError()));
@@ -262,18 +262,18 @@ bool Workspace::measurementReportSnapshot(const QString &sessionId, const QStrin
     });
 }
 
-QVariantMap Workspace::exportMeasurementReport(const QString &sessionId, const QUrl &directory,
+QVariantMap Workspace::exportMeasurementReport(const QString &measurementId, const QUrl &directory,
                                                const QString &language)
 {
-    return exportEvidenceReport(sessionId, directory, language, false);
+    return exportEvidenceReport(measurementId, directory, language, false);
 }
 
-QVariantMap Workspace::exportRecordedReport(const QString &sessionId, const QUrl &directory, const QString &language)
+QVariantMap Workspace::exportRecordedReport(const QString &measurementId, const QUrl &directory, const QString &language)
 {
-    return exportEvidenceReport(sessionId, directory, language, true);
+    return exportEvidenceReport(measurementId, directory, language, true);
 }
 
-QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &sessionId, const QUrl &directory,
+QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &measurementId, const QUrl &directory,
                                                           const QString &language, const QVariantList &clips)
 {
     clearError();
@@ -288,33 +288,33 @@ QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &sessio
         fail(tr("Select an existing export directory, language and 1-4096 event clips."));
         return {};
     }
-    const auto session = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
-        return entry.toMap().value("id").toString() == sessionId;
+    const auto measurement = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant &entry) {
+        return entry.toMap().value("id").toString() == measurementId;
     });
-    if (session == m_sessions.cend() || session->toMap().value("state").toString() != "recorded") {
+    if (measurement == m_measurements.cend() || measurement->toMap().value("state").toString() != "recorded") {
         fail(tr("Select a verified stopped recording for event-audio export."));
         return {};
     }
-    const auto frozenEvidence = session->toMap().value("recordingEvidence").toMap();
+    const auto frozenEvidence = measurement->toMap().value("recordingEvidence").toMap();
     const auto canonicalId = [](const QString &id) {
         return !QUuid(id).isNull() && QUuid(id).toString(QUuid::WithoutBraces) == id;
     };
     QMap<QString, QSet<QString>> selected;
     for (const auto &entry : clips) {
         const auto clip = entry.toMap();
-        const auto pointId = clip.value("pointId").toString();
+        const auto measurementPointId = clip.value("measurementPointId").toString();
         const auto clipId = clip.value("clipId").toString();
-        if (!canonicalId(pointId) || !canonicalId(clipId) || selected[pointId].contains(clipId)) {
+        if (!canonicalId(measurementPointId) || !canonicalId(clipId) || selected[measurementPointId].contains(clipId)) {
             fail(tr("Each selected event clip must have a unique point and clip ID."));
             return {};
         }
-        selected[pointId].insert(clipId);
+        selected[measurementPointId].insert(clipId);
     }
     QMap<QString, EventAudioInventory> inventories;
     for (auto it = selected.cbegin(); it != selected.cend(); ++it) {
         EventAudioInventory inventory;
         QString state;
-        if (!eventAudioInventory(sessionId, it.key(), inventory, state))
+        if (!eventAudioInventory(measurementId, it.key(), inventory, state))
             return {};
         if (!inventory.frozen || state != "recorded") {
             fail(tr("Event-audio export requires an imported stopped recording."));
@@ -339,18 +339,18 @@ QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &sessio
     auto *watcher = new QFutureWatcher<QVariantMap>(this);
     ++m_eventAudioExports;
     connect(watcher, &QFutureWatcher<QVariantMap>::finished, this,
-            [this, watcher, staging, requestId, sessionId, frozenEvidence, directory, language]() {
+            [this, watcher, staging, requestId, measurementId, frozenEvidence, directory, language]() {
         auto result = watcher->result();
         if (result.value("error").toString().isEmpty()) {
-            const auto current = std::find_if(m_sessions.cbegin(), m_sessions.cend(), [&](const QVariant &entry) {
-                return entry.toMap().value("id").toString() == sessionId;
+            const auto current = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant &entry) {
+                return entry.toMap().value("id").toString() == measurementId;
             });
-            if (!m_ready || current == m_sessions.cend() ||
+            if (!m_ready || current == m_measurements.cend() ||
                 current->toMap().value("state").toString() != "recorded" ||
                 current->toMap().value("recordingEvidence").toMap() != frozenEvidence) {
                 result = {{"error", tr("The measurement changed during event-audio export. Retry.")}};
             } else {
-                result = exportEvidenceReport(sessionId, directory, language, true, staging->path(),
+                result = exportEvidenceReport(measurementId, directory, language, true, staging->path(),
                     QJsonArray::fromVariantList(result.value("files").toList()),
                     QJsonArray::fromVariantList(result.value("clips").toList()));
                 if (result.isEmpty())
@@ -404,7 +404,7 @@ QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &sessio
                     file["path"] = "event-audio/" + it.key() + "/" + file.value("path").toString();
                     files.append(file);
                 }
-                exportedClips.append(QJsonObject{{"pointId", it.key()}, {"clipId", id},
+                exportedClips.append(QJsonObject{{"measurementPointId", it.key()}, {"clipId", id},
                     {"state", event->metadata.value("state")}, {"integrity", "verified-copy"},
                     {"samplesSha256", event->metadata.value("samplesSha256")},
                     {"metadataSha256", QString::fromLatin1(event->metadataDigest.toHex())},
@@ -416,7 +416,7 @@ QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &sessio
     return requestId;
 }
 
-QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl &directory,
+QVariantMap Workspace::exportEvidenceReport(const QString &measurementId, const QUrl &directory,
                                            const QString &language, bool recorded, const QString &audioStaging,
                                            const QJsonArray &audioFiles, const QJsonArray &audioClips)
 {
@@ -436,8 +436,8 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
         return {};
     }
     QJsonObject snapshot;
-    if (sessionId.isEmpty() || !measurementReportSnapshot(sessionId, language, snapshot, recorded)) {
-        if (sessionId.isEmpty())
+    if (measurementId.isEmpty() || !measurementReportSnapshot(measurementId, language, snapshot, recorded)) {
+        if (measurementId.isEmpty())
             fail(tr("Select an existing individual measurement preparation."));
         return {};
     }
@@ -515,9 +515,9 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
     }
     staging.setAutoRemove(false);
     if (!transact([&]() {
-        return appendEvent(snapshot.value("session").toObject().value("jobId").toString(),
+        return appendEvent(snapshot.value("measurement").toObject().value("jobId").toString(),
                            "measurement-report-exported",
-                           {{"sessionId", sessionId}, {"reportId", reportId}, {"language", language},
+                           {{"measurementId", measurementId}, {"reportId", reportId}, {"language", language},
                             {"snapshotSha256", QString::fromLatin1(snapshotDigest)}, {"manifest", manifest}});
     })) {
         const auto journalError = m_lastError;
@@ -527,9 +527,9 @@ QVariantMap Workspace::exportEvidenceReport(const QString &sessionId, const QUrl
         removed = QFile::remove(QDir(published).filePath("manifest.json")) && removed;
         QSet<QString> pointIds;
         for (const auto &clip : audioClips)
-            pointIds.insert(clip.toObject().value("pointId").toString());
-        for (const auto &pointId : std::as_const(pointIds))
-            removed = QDir().rmdir(QDir(published).filePath("event-audio/" + pointId)) && removed;
+            pointIds.insert(clip.toObject().value("measurementPointId").toString());
+        for (const auto &measurementPointId : std::as_const(pointIds))
+            removed = QDir().rmdir(QDir(published).filePath("event-audio/" + measurementPointId)) && removed;
         if (includeAudio)
             removed = QDir().rmdir(QDir(published).filePath("event-audio")) && removed;
         removed = QDir().rmdir(published) && removed;

@@ -145,7 +145,7 @@ private:
         bool operator==(const Config &other) const;
     };
 
-    InputSource *measurement() const;
+    InputSource *inputSource() const;
     static Config capture(const InputSource &source);
     void applyConfig(const Config &config);
     QList<Step> plan() const;

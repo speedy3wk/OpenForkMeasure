@@ -185,7 +185,7 @@ WorkerServer::StartResult WorkerServer::start()
         }
         return fail(tr("Cannot acquire the worker ownership lock."));
     }
-    if (!RecordingSession::recover(QDir(m_directory).filePath("recordings"), m_recoveredRecordings, m_lastError))
+    if (!Recording::recover(QDir(m_directory).filePath("recordings"), m_recoveredRecordings, m_lastError))
         return fail(m_lastError);
     m_token = randomToken();
     if (QFileInfo(keyPath(m_directory)).isSymLink())
@@ -361,10 +361,10 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
             if (entry.second->active()) {
                 devices.unite(entry.second->devices());
                 active.append(entry.first);
-                const auto session = entry.second->status();
-                if (session.value("captureKind") != "measurement")
+                const auto measurement = entry.second->status();
+                if (measurement.value("captureKind") != "measurement")
                     activeChecks.append(entry.first);
-                for (const auto &value : session.value("points").toArray()) {
+                for (const auto &value : measurement.value("points").toArray()) {
                     const auto sourceId = value.toObject().value("sourceId");
                     if (!activeSources.contains(sourceId))
                         activeSources.append(sourceId);
@@ -376,13 +376,13 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
                 devices.insert(entry.input->device());
         reply(socket, id, {{"instanceId", m_instanceId}, {"startedUtc", m_startedUtc},
                           {"state", active.isEmpty() ? (devices.isEmpty() ? "idle" : "observing") : "recording"},
-                          {"captureAvailable", false}, {"sessionRecordingAvailable", bool(m_inputOpener)},
-                          {"activeSessions", int(active.size())}, {"sessionIds", active}, {"activeSourceIds", activeSources},
+                          {"captureAvailable", false}, {"measurementRecordingAvailable", bool(m_inputOpener)},
+                          {"activeMeasurements", int(active.size())}, {"measurementIds", active}, {"activeSourceIds", activeSources},
                           {"activeCheckIds", activeChecks},
                           {"exclusiveCheckPlayback", true},
                           {"activeDevices", int(devices.size())},
                           {"inputBridgeAvailable", bool(m_inputOpener)}});
-    } else if (method == "session-start") {
+    } else if (method == "measurement-start") {
         for (const auto &entry : std::as_const(m_connections)) {
             if (entry.exitRequested) {
                 reject(socket, id, "client-closing", tr("Wait for the closing application to disconnect before starting a capture."), false);
@@ -397,10 +397,10 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
                 activePoints += entry.second->status().value("points").toArray().size();
             }
         }
-        const auto spec = request.value("session").toObject();
-        const auto sessionId = spec.value("sessionId").toString();
-        if (active >= 4 || activePoints + spec.value("points").toArray().size() > 8 || m_recordings.count(sessionId)) {
-            reject(socket, id, "session-busy", tr("At most four sessions and eight points may record; existing sessions cannot be restarted."), false);
+        const auto spec = request.value("measurement").toObject();
+        const auto measurementId = spec.value("measurementId").toString();
+        if (active >= 4 || activePoints + spec.value("points").toArray().size() > 8 || m_recordings.count(measurementId)) {
+            reject(socket, id, "measurement-busy", tr("At most four measurements and eight points may record; existing measurements cannot be restarted."), false);
             return;
         }
         const bool guidedCheck = spec.contains("fieldCheck") || spec.contains("locationCheck");
@@ -416,45 +416,45 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
             }
             m_checkPlaybackLock = std::move(lock);
         }
-        auto session = std::make_unique<RecordingSession>(QDir(m_directory).filePath("recordings"));
+        auto measurement = std::make_unique<Recording>(QDir(m_directory).filePath("recordings"));
         if (guidedCheck)
             ++m_startingChecks;
-        const auto started = session->start(spec, m_inputOpener, m_inputGainReader);
+        const auto started = measurement->start(spec, m_inputOpener, m_inputGainReader);
         if (guidedCheck)
             --m_startingChecks;
         if (!started) {
-            reject(socket, id, "session-start-failed", session->lastError(), false);
-            if (session->status().value("sessionId") == QJsonValue(sessionId))
-                m_recordings.emplace(sessionId, std::move(session));
+            reject(socket, id, "measurement-start-failed", measurement->lastError(), false);
+            if (measurement->status().value("measurementId") == QJsonValue(measurementId))
+                m_recordings.emplace(measurementId, std::move(measurement));
             if (guidedCheck)
                 releaseCheckLockIfIdle();
             return;
         }
-        const auto status = session->status();
-        m_recordings.emplace(sessionId, std::move(session));
+        const auto status = measurement->status();
+        m_recordings.emplace(measurementId, std::move(measurement));
         if (guidedCheck)
             m_checkLockTimer.start();
         reply(socket, id, status);
-    } else if (method == "session-status" || method == "session-stop") {
-        const auto sessionId = request.value("sessionId").toString();
-        const auto entry = m_recordings.find(sessionId);
+    } else if (method == "measurement-status" || method == "measurement-stop") {
+        const auto measurementId = request.value("measurementId").toString();
+        const auto entry = m_recordings.find(measurementId);
         if (entry == m_recordings.end()) {
-            if (method == "session-status") {
+            if (method == "measurement-status") {
                 for (const auto &value : m_recoveredRecordings) {
-                    if (value.toObject().value("sessionId") == QJsonValue(sessionId)) {
+                    if (value.toObject().value("measurementId") == QJsonValue(measurementId)) {
                         reply(socket, id, value.toObject());
                         return;
                     }
                 }
             }
-            reject(socket, id, "session-not-found", tr("This worker has no matching session."), false);
+            reject(socket, id, "measurement-not-found", tr("This worker has no matching measurement."), false);
             return;
         }
-        if (method == "session-stop") {
+        if (method == "measurement-stop") {
             const auto stopped = entry->second->stop();
             releaseCheckLockIfIdle();
             if (!stopped) {
-                reject(socket, id, "session-stop-failed", entry->second->lastError(), false);
+                reject(socket, id, "measurement-stop-failed", entry->second->lastError(), false);
                 return;
             }
         }
@@ -485,7 +485,7 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
             input->start();
     } else if (method == "shutdown-when-unused") {
         if (hasUnfinishedRecording()) {
-            reject(socket, id, "session-busy",
+            reject(socket, id, "measurement-busy",
                    tr("Recording is active or has an uncommitted state. Resolve it before closing."), false);
             return;
         }
@@ -501,8 +501,8 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
             m_exitTimer.start();
     } else if (method == "shutdown") {
         if (hasUnfinishedRecording()) {
-            reject(socket, id, "session-busy",
-                   tr("Stop recording sessions and resolve uncommitted state before shutting down the worker."));
+            reject(socket, id, "measurement-busy",
+                   tr("Stop recordings and resolve uncommitted state before shutting down the worker."));
             return;
         }
         for (const auto &entry : std::as_const(m_connections)) {

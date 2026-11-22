@@ -42,10 +42,10 @@ public:
     bool launchSupported() const;
     QVariantMap recording() const;
     QVariantMap recordings() const;
-    Q_INVOKABLE QVariantMap recordingFor(QString sessionId) const;
-    qint64 recordingAgeMs(const QString &sessionId) const;
-    Q_INVOKABLE bool observeRecording(QString sessionId, QString observerId);
-    Q_INVOKABLE void releaseRecording(QString sessionId, QString observerId);
+    Q_INVOKABLE QVariantMap recordingFor(QString measurementId) const;
+    qint64 recordingAgeMs(const QString &measurementId) const;
+    Q_INVOKABLE bool observeRecording(QString measurementId, QString observerId);
+    Q_INVOKABLE void releaseRecording(QString measurementId, QString observerId);
     bool recordingMayBeActive() const;
     int activeCheckCount() const;
     int activeRecordingCount() const;
@@ -54,9 +54,9 @@ public:
     using GuidedCheckStartGuard = std::function<bool(QString &)>;
     void setGuidedCheckStartGuard(const GuidedCheckStartGuard &guard);
     void setApplicationSuspended(bool suspended);
-    Q_INVOKABLE bool startRecording(const QVariantMap &session);
-    Q_INVOKABLE bool stopRecording(const QString &sessionId);
-    Q_INVOKABLE bool watchRecording(const QString &sessionId);
+    Q_INVOKABLE bool startRecording(const QVariantMap &measurement);
+    Q_INVOKABLE bool stopRecording(const QString &measurementId);
+    Q_INVOKABLE bool watchRecording(const QString &measurementId);
 
     Q_INVOKABLE void connectToWorker(bool launchIfNeeded = true);
     Q_INVOKABLE void disconnectFromWorker();
@@ -84,14 +84,14 @@ private:
     void fail(const QString &message);
     bool recordingCommand(const QString &method, const QJsonObject &arguments);
     void dispatch();
-    void publishRecording(const QString &sessionId, QVariantMap snapshot);
-    void updateObservation(const QString &sessionId);
-    void focusRecording(const QString &sessionId);
+    void publishRecording(const QString &measurementId, QVariantMap snapshot);
+    void updateObservation(const QString &measurementId);
+    void focusRecording(const QString &measurementId);
     void clearRequests();
     void finishExitPreparation(const QString &error = {});
-    QString requestSession(const QString &method, const QJsonObject &arguments) const;
-    QString pendingCommandFor(const QString &sessionId) const;
-    bool rejectRecording(const QString &sessionId, const QString &message);
+    QString requestMeasurement(const QString &method, const QJsonObject &arguments) const;
+    QString pendingCommandFor(const QString &measurementId) const;
+    bool rejectRecording(const QString &measurementId, const QString &message);
 
     QString m_directory;
     QString m_executable;
@@ -109,7 +109,7 @@ private:
     QString m_instanceId;
     QString m_pendingId;
     QString m_pendingMethod;
-    QString m_pendingSession;
+    QString m_pendingMeasurement;
     quint64 m_nextRequest = 0;
     bool m_wanted = false;
     bool m_launchIfNeeded = false;
@@ -123,10 +123,10 @@ private:
     bool m_legacyRecordingDirty = false;
     QHash<QString, QSet<QString>> m_observers;
     QHash<QString, QElapsedTimer> m_recordingAges;
-    QSet<QString> m_startedSessions;
-    QSet<QString> m_startingSessions;
-    QString m_legacySession;
-    QString m_lastPolledSession;
+    QSet<QString> m_startedMeasurements;
+    QSet<QString> m_startingMeasurements;
+    QString m_legacyMeasurement;
+    QString m_lastPolledMeasurement;
     struct Command { QString method; QJsonObject arguments; };
     QQueue<Command> m_commands;
     QElapsedTimer m_statusAge;

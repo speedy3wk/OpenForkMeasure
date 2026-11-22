@@ -74,7 +74,7 @@ Workspace::~Workspace()
 bool Workspace::ready() const { return m_ready; }
 QString Workspace::lastError() const { return m_lastError; }
 QVariantList Workspace::jobs() const { return m_jobs; }
-QVariantList Workspace::sessions() const { return m_sessions; }
+QVariantList Workspace::measurements() const { return m_measurements; }
 
 QVariantList Workspace::profiles() const
 {
@@ -187,18 +187,18 @@ bool Workspace::initialize()
                 "CREATE TABLE events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "job_id TEXT NOT NULL REFERENCES jobs(id), kind TEXT NOT NULL, "
                 "utc TEXT NOT NULL, payload TEXT NOT NULL)",
-                "CREATE TABLE sessions (id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), "
+                "CREATE TABLE measurements (id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), "
                 "name TEXT NOT NULL, operator TEXT NOT NULL, created_utc TEXT NOT NULL, "
                 "profile TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('preparing','cancelled')))",
-                "CREATE TABLE session_points (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id), "
-                "point_id TEXT NOT NULL REFERENCES points(id), snapshot TEXT NOT NULL, UNIQUE(session_id,point_id))",
+                "CREATE TABLE measurement_points (id TEXT PRIMARY KEY, measurement_id TEXT NOT NULL REFERENCES measurements(id), "
+                "job_point_id TEXT NOT NULL REFERENCES points(id), snapshot TEXT NOT NULL, UNIQUE(measurement_id,job_point_id))",
                 "CREATE TABLE field_checks (id TEXT PRIMARY KEY, "
-                "session_point_id TEXT NOT NULL REFERENCES session_points(id), "
+                "measurement_point_id TEXT NOT NULL REFERENCES measurement_points(id), "
                 "recorded_utc TEXT NOT NULL, observation TEXT NOT NULL, "
                 "supersedes_id TEXT UNIQUE REFERENCES field_checks(id), reason TEXT NOT NULL)",
-                "CREATE INDEX sessions_job ON sessions(job_id)",
-                "CREATE INDEX session_points_session ON session_points(session_id)",
-                "CREATE INDEX field_checks_point ON field_checks(session_point_id)",
+                "CREATE INDEX measurements_job ON measurements(job_id)",
+                "CREATE INDEX measurement_points_measurement ON measurement_points(measurement_id)",
+                "CREATE INDEX field_checks_point ON field_checks(measurement_point_id)",
                 "CREATE TABLE saved_profiles (id TEXT PRIMARY KEY, definition TEXT NOT NULL)",
                 QStringLiteral("PRAGMA user_version=%1").arg(WorkspaceSchemaVersion)
             };
@@ -264,8 +264,8 @@ bool Workspace::reload()
     }
     if (jobsQuery.lastError().isValid())
         return fail(tr("Cannot finish reading measurement jobs: %1").arg(jobsQuery.lastError().text()));
-    QVariantList sessions;
-    if (!loadSessions(sessions))
+    QVariantList measurements;
+    if (!loadMeasurements(measurements))
         return false;
     QVariantList savedProfiles;
     QSqlQuery profilesQuery(m_database);
@@ -286,15 +286,15 @@ bool Workspace::reload()
     if (profilesQuery.lastError().isValid())
         return fail(tr("Cannot finish reading saved profiles: %1").arg(profilesQuery.lastError().text()));
     m_jobs = loaded;
-    describeCalibrationStates(sessions);
-    m_sessions = sessions;
+    describeCalibrationStates(measurements);
+    m_measurements = measurements;
     m_savedProfiles = savedProfiles;
     if (!m_ready) {
         m_ready = true;
         emit readyChanged();
     }
     emit jobsChanged();
-    emit sessionsChanged();
+    emit measurementsChanged();
     emit profilesChanged();
     return true;
 }
@@ -575,7 +575,7 @@ bool Workspace::addPoint(const QString &jobId, const QString &name,
         query.addBindValue(utcNow());
         if (!query.exec())
             return fail(tr("Cannot add measurement point: %1").arg(query.lastError().text()));
-        return appendEvent(jobId, "point-added", {{"pointId", id}});
+        return appendEvent(jobId, "point-added", {{"jobPointId", id}});
     }))
         return false;
     return reload();
@@ -590,12 +590,12 @@ bool Workspace::archiveDraft(const QString &jobId)
         if (!requireDraft(jobId))
             return false;
         QSqlQuery query(m_database);
-        query.prepare("SELECT id FROM sessions WHERE job_id=? AND state='preparing' LIMIT 1");
+        query.prepare("SELECT id FROM measurements WHERE job_id=? AND state='preparing' LIMIT 1");
         query.addBindValue(jobId);
         if (!query.exec())
-            return fail(tr("Cannot read session preparations: %1").arg(query.lastError().text()));
+            return fail(tr("Cannot read measurement preparations: %1").arg(query.lastError().text()));
         if (query.next())
-            return fail(tr("Cancel all session preparations before archiving this draft."));
+            return fail(tr("Cancel all measurement preparations before archiving this draft."));
         query.finish();
         query.prepare("UPDATE jobs SET state='archived' WHERE id=? AND state='draft'");
         query.addBindValue(jobId);
@@ -607,7 +607,7 @@ bool Workspace::archiveDraft(const QString &jobId)
     return reload();
 }
 
-bool Workspace::updatePoint(const QString &jobId, const QString &pointId, const QString &name,
+bool Workspace::updatePoint(const QString &jobId, const QString &jobPointId, const QString &name,
                             const QString &sourceId, const QVariantMap &chain)
 {
     clearError();
@@ -633,17 +633,17 @@ bool Workspace::updatePoint(const QString &jobId, const QString &pointId, const 
         query.addBindValue(name.trimmed());
         query.addBindValue(QUuid(sourceId).toString(QUuid::WithoutBraces));
         query.addBindValue(json(QJsonObject::fromVariantMap(chain)));
-        query.addBindValue(pointId);
+        query.addBindValue(jobPointId);
         query.addBindValue(jobId);
         if (!query.exec() || query.numRowsAffected() != 1)
             return fail(tr("Select an existing measurement point."));
-        return appendEvent(jobId, "point-updated", {{"pointId", pointId}});
+        return appendEvent(jobId, "point-updated", {{"jobPointId", jobPointId}});
     }))
         return false;
     return reload();
 }
 
-bool Workspace::deletePoint(const QString &jobId, const QString &pointId)
+bool Workspace::deletePoint(const QString &jobId, const QString &jobPointId)
 {
     clearError();
     if (!requireDraft(jobId))
@@ -652,27 +652,27 @@ bool Workspace::deletePoint(const QString &jobId, const QString &pointId)
         if (!requireDraft(jobId))
             return false;
         QSqlQuery query(m_database);
-        // A point that a prepared session already references cannot be removed,
-        // because the session snapshot would lose its measurement position.
-        query.prepare("SELECT COUNT(*) FROM session_points WHERE point_id=?");
-        query.addBindValue(pointId);
+        // A point that a prepared measurement already references cannot be removed,
+        // because the measurement snapshot would lose its measurement position.
+        query.prepare("SELECT COUNT(*) FROM measurement_points WHERE job_point_id=?");
+        query.addBindValue(jobPointId);
         if (!query.exec() || !query.next())
-            return fail(tr("Cannot read the point's session references: %1").arg(query.lastError().text()));
+            return fail(tr("Cannot read the point's measurement references: %1").arg(query.lastError().text()));
         if (query.value(0).toInt() > 0)
             return fail(tr("This point is used by a prepared measurement. Cancel that preparation first."));
         query.finish();
         query.prepare("DELETE FROM points WHERE id=? AND job_id=?");
-        query.addBindValue(pointId);
+        query.addBindValue(jobPointId);
         query.addBindValue(jobId);
         if (!query.exec() || query.numRowsAffected() != 1)
             return fail(tr("Select an existing measurement point."));
-        return appendEvent(jobId, "point-deleted", {{"pointId", pointId}});
+        return appendEvent(jobId, "point-deleted", {{"jobPointId", jobPointId}});
     }))
         return false;
     return reload();
 }
 
-bool Workspace::updateAudienceLocation(const QString &jobId, const QString &pointId, const QVariantMap &location)
+bool Workspace::updateAudienceLocation(const QString &jobId, const QString &jobPointId, const QVariantMap &location)
 {
     clearError();
     const auto jsonLocation = QJsonObject::fromVariantMap(location);
@@ -686,7 +686,7 @@ bool Workspace::updateAudienceLocation(const QString &jobId, const QString &poin
             return false;
         QSqlQuery query(m_database);
         query.prepare("SELECT chain FROM points WHERE id=? AND job_id=?");
-        query.addBindValue(pointId);
+        query.addBindValue(jobPointId);
         query.addBindValue(jobId);
         if (!query.exec() || !query.next())
             return fail(tr("Select an existing measurement point."));
@@ -699,11 +699,11 @@ bool Workspace::updateAudienceLocation(const QString &jobId, const QString &poin
         query.finish();
         query.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
         query.addBindValue(json(chain));
-        query.addBindValue(pointId);
+        query.addBindValue(jobPointId);
         query.addBindValue(jobId);
         if (!query.exec() || query.numRowsAffected() != 1)
             return fail(tr("Cannot update the audience measurement locations: %1").arg(query.lastError().text()));
-        return appendEvent(jobId, "point-location-updated", {{"pointId", pointId}, {"audienceLocation", jsonLocation}});
+        return appendEvent(jobId, "point-location-updated", {{"jobPointId", jobPointId}, {"audienceLocation", jsonLocation}});
     }))
         return false;
     return reload();

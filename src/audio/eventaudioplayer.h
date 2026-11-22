@@ -30,7 +30,7 @@ class EventAudioPlayer : public QObject
     Q_OBJECT
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
-    Q_PROPERTY(QString sessionId READ sessionId NOTIFY stateChanged)
+    Q_PROPERTY(QString measurementId READ measurementId NOTIFY stateChanged)
     Q_PROPERTY(QString clipId READ clipId NOTIFY stateChanged)
 
 public:
@@ -49,13 +49,13 @@ public:
 
     QString state() const;
     QString lastError() const;
-    QString sessionId() const;
+    QString measurementId() const;
     QString clipId() const;
     bool busy() const;
-    bool usesSession(const QStringList &sessionIds) const;
+    bool usesMeasurement(const QStringList &measurementIds) const;
 
     Q_INVOKABLE QVariantList outputDevices() const;
-    Q_INVOKABLE bool play(const QString &sessionId, const QString &pointId, const QString &clipId,
+    Q_INVOKABLE bool play(const QString &measurementId, const QString &measurementPointId, const QString &clipId,
                           const QString &deviceId, const QVariantList &channels,
                           double volumeDb, bool headphonesConfirmed);
     Q_INVOKABLE void stop();
@@ -80,9 +80,9 @@ private:
     OutputServices m_services;
     QString m_state = "idle";
     QString m_lastError;
-    QString m_sessionId;
+    QString m_measurementId;
     QString m_clipId;
-    QString m_sessionState;
+    QString m_measurementState;
     QVariantMap m_recordingEvidence;
     audio::DeviceInfo m_device;
     QString m_deviceKey;

@@ -260,7 +260,7 @@ class MeterPlotTest : public QObject
         shot.m_timer.stop();
         if (shot.state() != AutoShotStateMachine::Listening)
             return false;
-        if (auto *source = shot.measurement())
+        if (auto *source = shot.inputSource())
             feedAutoShot(*source, 1, 0.01f);
         shot.tick();
         return finishRamp(shot, generator);
@@ -704,7 +704,7 @@ private slots:
                  {"currentDb", 80.0}, {"currentObservedSeconds", 47.0}, {"complete", false}}}}}};
         QVERIFY(source->update(point, {}, true));
         Chart::MeterPlot meter;
-        meter.setMeasurement(true);
+        meter.setMeasurementsMode(true);
         meter.setSourceList(&sources);
         const QVariantList rules{
             QVariantMap{{"metric", "clock30mA"}, {"label", "LAeq,30min"}, {"limitDb", 99.0}, {"profileName", "DIN"}},
@@ -1637,7 +1637,7 @@ private slots:
         }
         QVERIFY(QMetaObject::invokeMethod(assistant, "close"));
         QTRY_VERIFY(!sheet->property("visible").toBool());
-        QVERIFY(workspace.sessions().isEmpty());
+        QVERIFY(workspace.measurements().isEmpty());
         QVERIFY(workspace.jobs().isEmpty());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() :
             qvariant_cast<QList<QQmlError>>(warnings.first().first()).first().toString()));
@@ -2757,30 +2757,30 @@ private slots:
 
     void sharedSourceCorrectionsLeaveRawAndTransferSettingsUnchanged()
     {
-        InputSource measurement(nullptr, false);
-        measurement.setGain(6);
-        measurement.setOffset(-3);
+        InputSource inputSource(nullptr, false);
+        inputSource.setGain(6);
+        inputSource.setOffset(-3);
         const auto location = locationMap(3.5, -2.0);
-        QVERIFY(measurement.applyLocationCorrection(location));
-        QCOMPARE(measurement.gain(), 6.0f);
-        QCOMPARE(measurement.offset(), -3.0f);
+        QVERIFY(inputSource.applyLocationCorrection(location));
+        QCOMPARE(inputSource.gain(), 6.0f);
+        QCOMPARE(inputSource.offset(), -3.0f);
         InputSource restored(nullptr, false);
-        restored.fromJSON(measurement.toJSON());
+        restored.fromJSON(inputSource.toJSON());
         QCOMPARE(restored.locationCorrection(), location);
         QCOMPARE(restored.splCorrection(Weighting::A), 3.5f);
         bool recording = true;
-        measurement.setConfigurationGuard([&]() { return recording ? QString("source recording") : QString(); });
-        QVERIFY(measurement.setProperty("gain", 9));
-        QCOMPARE(measurement.gain(), 6.0f);
-        QVERIFY(!measurement.configurationError().isEmpty());
+        inputSource.setConfigurationGuard([&]() { return recording ? QString("source recording") : QString(); });
+        QVERIFY(inputSource.setProperty("gain", 9));
+        QCOMPARE(inputSource.gain(), 6.0f);
+        QVERIFY(!inputSource.configurationError().isEmpty());
         auto disabled = location;
         disabled["enabled"] = false;
-        QVERIFY(!measurement.applyLocationCorrection(disabled));
-        QCOMPARE(measurement.splCorrection(Weighting::A), 3.5f);
+        QVERIFY(!inputSource.applyLocationCorrection(disabled));
+        QCOMPARE(inputSource.splCorrection(Weighting::A), 3.5f);
         recording = false;
-        QVERIFY(measurement.applyLocationCorrection(disabled));
-        QCOMPARE(measurement.splCorrection(Weighting::A), 0.0f);
-        QVERIFY(measurement.configurationError().isEmpty());
+        QVERIFY(inputSource.applyLocationCorrection(disabled));
+        QCOMPARE(inputSource.splCorrection(Weighting::A), 0.0f);
+        QVERIFY(inputSource.configurationError().isEmpty());
 
         SourceList list(nullptr, false);
         auto source = std::make_shared<MeterSource>();
@@ -4734,9 +4734,9 @@ private slots:
     void analysisTraceMetadataPersistsOutsideMeasurementSnapshots()
     {
         SourceList sources(nullptr, false);
-        auto measurement = std::make_shared<InputSource>(nullptr, false);
-        sources.appendItem(Shared::Source(measurement));
-        const auto snapshot = measurement->toJSON();
+        auto inputSource = std::make_shared<InputSource>(nullptr, false);
+        sources.appendItem(Shared::Source(inputSource));
+        const auto snapshot = inputSource->toJSON();
         const auto groupSource = sources.addGroup();
         auto group = std::dynamic_pointer_cast<Source::Group>(groupSource);
         QVERIFY(group);
@@ -4749,7 +4749,7 @@ private slots:
         QVERIFY(group->sourceList()->traceProtected(trace.uuid()));
         QVERIFY(group->sourceList()->traceFavorite(trace.uuid()));
         QVERIFY(!sources.canRemoveTrace(groupSource.uuid()));
-        QCOMPARE(measurement->toJSON(), snapshot);
+        QCOMPARE(inputSource->toJSON(), snapshot);
 
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -4771,9 +4771,9 @@ private slots:
         QVERIFY(restored.getByUUid(trace.uuid()));
         QVERIFY(restored.setTraceProtected({trace.uuid().toString()}, false));
         QVERIFY(!restored.removeAnalysisTraces(
-            {trace.uuid().toString(), measurement->uuid().toString()}));
+            {trace.uuid().toString(), inputSource->uuid().toString()}));
         QVERIFY(restored.getByUUid(trace.uuid()));
-        QVERIFY(restored.getByUUid(measurement->uuid()));
+        QVERIFY(restored.getByUUid(inputSource->uuid()));
         QVERIFY(restored.removeAnalysisTraces({trace.uuid().toString()}));
         QVERIFY(!restored.getByUUid(trace.uuid()));
     }
@@ -5158,7 +5158,7 @@ private slots:
             QCOMPARE(settings.groupValues("analysis/charts/" + ids.last())
                          .value("1/2/source").toUuid(), sources->get(1).uuid());
             if (QGuiApplication::platformName() == "offscreen")
-                engine.setInitialProperties({{"measurementMode", true}});
+                engine.setInitialProperties({{"measurementsMode", true}});
         }
 
         qmlservices::provide(&settings);
@@ -5264,7 +5264,7 @@ private slots:
             settings.setValue("restartTest/width", firstItem->width());
             settings.setValue("restartTest/height", nestedFirst->height());
             if (QGuiApplication::platformName() == "offscreen")
-                QVERIFY(window->setProperty("measurementMode", true));
+                QVERIFY(window->setProperty("measurementsMode", true));
             sources->appendItem(Shared::Source(firstSource));
             sources->appendItem(Shared::Source(secondSource));
             firstChart->setTypeByString("Magnitude");
@@ -5347,7 +5347,7 @@ private slots:
                     sources->removeItem(sources->get(0), false);
                 QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
                 QCoreApplication::processEvents();
-                QVERIFY(window->setProperty("measurementMode", false));
+                QVERIFY(window->setProperty("measurementsMode", false));
             }
             auto *split = window->findChild<QQuickItem *>(
                 "analysisSplit-" + layout->layout().value("id").toString());
@@ -6308,8 +6308,8 @@ private slots:
         QQmlComponent component(&engine, "OpenForkMeasure.Source", "InputProperties");
         QTRY_VERIFY(!component.isLoading());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        const auto sourceData = [](InputSource *measurement) {
-            return QVariantMap{{"data", QVariant::fromValue(measurement)}};
+        const auto sourceData = [](InputSource *inputSource) {
+            return QVariantMap{{"data", QVariant::fromValue(inputSource)}};
         };
         std::unique_ptr<QObject> panel(component.createWithInitialProperties({{"dataObject", sourceData(source.get())}}));
         QVERIFY2(panel, qPrintable(component.errorString()));
@@ -6536,20 +6536,20 @@ private slots:
                                 pendingStatusRequest = request;
                                 continue;
                             }
-                            QJsonArray sessions;
+                            QJsonArray measurements;
                             QJsonArray checks;
                             if (recording)
-                                sessions.append(recordingId);
+                                measurements.append(recordingId);
                             if (check) {
-                                sessions.append(checkId);
+                                measurements.append(checkId);
                                 checks.append(checkId);
                             }
-                            const auto state = !sessions.isEmpty() ? "recording" : input ? "observing" : "idle";
+                            const auto state = !measurements.isEmpty() ? "recording" : input ? "observing" : "idle";
                             respond(socket, request, {{"instanceId", instanceId}, {"state", state},
-                                {"captureAvailable", false}, {"activeSessions", int(sessions.size())},
-                                {"activeDevices", !sessions.isEmpty() || input ? 1 : 0},
-                                {"sessionIds", sessions}, {"activeCheckIds", checks},
-                                {"activeSourceIds", sessions.isEmpty() ? QJsonArray{} : QJsonArray{sourceId}}});
+                                {"captureAvailable", false}, {"activeMeasurements", int(measurements.size())},
+                                {"activeDevices", !measurements.isEmpty() || input ? 1 : 0},
+                                {"measurementIds", measurements}, {"activeCheckIds", checks},
+                                {"activeSourceIds", measurements.isEmpty() ? QJsonArray{} : QJsonArray{sourceId}}});
                         } else if (method == "shutdown-when-unused") {
                             pendingExit = socket;
                             pendingId = request.value("id");
@@ -6604,7 +6604,7 @@ private slots:
         QVERIFY(!window->findChild<QObject *>("activeRecordings"));
         QCOMPARE(button->property("text").toString(), QString("Worker disconnected"));
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
-        QTRY_VERIFY(window->property("measurementMode").toBool());
+        QTRY_VERIFY(window->property("measurementsMode").toBool());
         QCOMPARE(pane->property("page").toString(), QString("overview"));
 
         worker.connectToWorker(false);
@@ -6621,14 +6621,14 @@ private slots:
         auto *captureExit = window->findChild<QObject *>("recordingExitDialog");
         auto *returnFromCaptureExit = window->findChild<QObject *>("returnFromCaptureExit");
         QVERIFY(captureExit && returnFromCaptureExit);
-        QVERIFY(window->setProperty("measurementMode", false));
+        QVERIFY(window->setProperty("measurementsMode", false));
         window->close();
         QTRY_VERIFY(captureExit->property("visible").toBool());
         QCOMPARE(captureExit->property("title").toString(), QString("Capture is active or unconfirmed"));
         QCOMPARE(returnFromCaptureExit->property("text").toString(), QString("Return"));
         QVERIFY(QMetaObject::invokeMethod(returnFromCaptureExit, "clicked"));
         QTRY_VERIFY(!captureExit->property("visible").toBool());
-        QVERIFY(!window->property("measurementMode").toBool());
+        QVERIFY(!window->property("measurementsMode").toBool());
         recording = true;
         check = false;
         QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(), QString("1 recording active"), 5000);
@@ -6636,7 +6636,7 @@ private slots:
         QTRY_VERIFY(captureExit->property("visible").toBool());
         QCOMPARE(returnFromCaptureExit->property("text").toString(), QString("Return to measurements"));
         QVERIFY(QMetaObject::invokeMethod(returnFromCaptureExit, "clicked"));
-        QTRY_VERIFY(window->property("measurementMode").toBool());
+        QTRY_VERIFY(window->property("measurementsMode").toBool());
         QTRY_VERIFY(!captureExit->property("visible").toBool());
         answerStatus = false;
         QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(), QString("Capture state unknown"), 6500);
@@ -6646,8 +6646,8 @@ private slots:
         answerStatus = true;
         respond(pendingStatus, pendingStatusRequest,
                 {{"instanceId", instanceId}, {"state", "recording"}, {"captureAvailable", false},
-                 {"activeSessions", 1}, {"activeDevices", 1},
-                 {"sessionIds", QJsonArray{recordingId}}, {"activeCheckIds", QJsonArray{}},
+                 {"activeMeasurements", 1}, {"activeDevices", 1},
+                 {"measurementIds", QJsonArray{recordingId}}, {"activeCheckIds", QJsonArray{}},
                  {"activeSourceIds", QJsonArray{sourceId}}});
         QTRY_COMPARE(button->property("text").toString(), QString("1 recording active"));
         fake.close();
@@ -6669,8 +6669,8 @@ private slots:
         answerStatus = true;
         respond(pendingStatus, pendingStatusRequest,
                 {{"instanceId", instanceId}, {"state", "idle"}, {"captureAvailable", false},
-                 {"activeSessions", 0}, {"activeDevices", 0},
-                 {"sessionIds", QJsonArray{}}, {"activeCheckIds", QJsonArray{}},
+                 {"activeMeasurements", 0}, {"activeDevices", 0},
+                 {"measurementIds", QJsonArray{}}, {"activeCheckIds", QJsonArray{}},
                  {"activeSourceIds", QJsonArray{}}});
         QTRY_COMPARE(button->property("text").toString(), QString("Worker idle"));
 

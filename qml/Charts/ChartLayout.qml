@@ -42,7 +42,7 @@ Item {
     // Built-in layouts for this scope; the first is the first-start and reset layout.
     property var factoryPresets: []
     // Measurement views: numeric tiles offer sound level types only.
-    property bool measurement: false
+    property bool measurementsMode: false
     property var rules: []
     // Settings scope the rules belong to. Charts receive them only while it
     // matches, so a scope switch never marks the other scope's tiles.

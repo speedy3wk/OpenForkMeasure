@@ -72,9 +72,9 @@ QString prepare(soundlevel::Workspace &workspace)
         return {};
     const auto job = workspace.jobs().last().toMap().value("id").toString();
     if (!workspace.addPoint(job, "FOH", QUuid::createUuid().toString(), chain()) ||
-        !workspace.prepareSession(job, "Individual measurement", "Operator"))
+        !workspace.prepareMeasurement(job, "Individual measurement", "Operator"))
         return {};
-    return workspace.sessions().last().toMap().value("id").toString();
+    return workspace.measurements().last().toMap().value("id").toString();
 }
 
 } // namespace
@@ -108,10 +108,10 @@ private slots:
             {"noiseDosePercent", QJsonObject{{"niosh", 100.0}, {"oshaPel", 0.0}, {"oshaHca", 50.0}}}};
         const auto assessment = soundlevel::Assessment::evaluate(profile, {point});
         const QJsonObject preparedPoint{{"id", "point"}, {"snapshot", QJsonObject{{"name", "Microphone"}}}};
-        const QJsonObject session{{"profile", profile}, {"profileAssessment", assessment},
+        const QJsonObject measurement{{"profile", profile}, {"profileAssessment", assessment},
             {"points", QJsonArray{preparedPoint}},
             {"recordingEvidence", QJsonObject{{"points", QJsonArray{point}}}}};
-        const QJsonObject snapshot{{"language", language}, {"measurementDataAvailable", true}, {"session", session}};
+        const QJsonObject snapshot{{"language", language}, {"measurementDataAvailable", true}, {"measurement", measurement}};
         QString html, error;
         QVERIFY2(soundlevel::measurementReportHtml(snapshot, {}, html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "Rechtsstatus" : "Legal status"));
@@ -178,7 +178,7 @@ private slots:
         const QJsonObject snapshot{{"language", language}, {"reportId", "report-test"},
             {"createdUtc", "2026-11-03T12:00:00.000Z"}, {"measurementDataAvailable", true},
             {"job", QJsonObject{{"name", "Event summary"}}},
-            {"session", QJsonObject{{"id", "session-test"}, {"name", "Evening show"}, {"operatorName", "Operator"},
+            {"measurement", QJsonObject{{"id", "measurement-test"}, {"name", "Evening show"}, {"operatorName", "Operator"},
                 {"profile", profile}, {"points", QJsonArray{point, secondPoint}}, {"profileAssessment", assessment},
                 {"recordingEvidence", QJsonObject{{"startedUtc", "2026-11-03T10:00:00.000Z"},
                     {"endedUtc", "2026-11-03T10:02:00.000Z"}, {"points", QJsonArray{data}}}}}},
@@ -237,14 +237,14 @@ private slots:
         QVERIFY(html.contains(language == "de" ? "Keine endlichen Pegel" : "No finite levels to plot"));
         QVERIFY(html.contains("<td>-inf</td>"));
         auto steady = snapshot;
-        auto session = steady.value("session").toObject();
-        auto recording = session.value("recordingEvidence").toObject();
+        auto measurement = steady.value("measurement").toObject();
+        auto recording = measurement.value("recordingEvidence").toObject();
         auto steadyData = data;
         steadyData.insert("inputGain", QJsonObject{{"start", QJsonObject{{"device", 2.0}}},
             {"end", QJsonObject{{"device", 2.0}}}, {"changes", QJsonArray{}}, {"omittedChanges", 0}});
         recording.insert("points", QJsonArray{steadyData});
-        session.insert("recordingEvidence", recording);
-        steady.insert("session", session);
+        measurement.insert("recordingEvidence", recording);
+        steady.insert("measurement", measurement);
         QVERIFY2(soundlevel::measurementReportHtml(steady, {}, html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "während der Aufzeichnung unverändert" : "unchanged during the recording"));
         QVERIFY(!html.contains(language == "de" ? "Die Eingangslautstärke wurde" : "The input volume changed"));
@@ -274,18 +274,18 @@ private slots:
         QTemporaryDir directory;
         const auto databasePath = directory.filePath("workspace.sqlite");
         soundlevel::Workspace workspace(databasePath);
-        const auto sessionId = prepare(workspace);
-        QVERIFY(!sessionId.isEmpty());
-        const auto point = workspace.sessions().last().toMap().value("points").toList().first().toMap();
-        const auto pointId = point.value("id").toString();
-        QVERIFY2(testsupport::recordCapturedPreCheck(workspace, pointId, directory.path(), observation()),
+        const auto measurementId = prepare(workspace);
+        QVERIFY(!measurementId.isEmpty());
+        const auto point = workspace.measurements().last().toMap().value("points").toList().first().toMap();
+        const auto measurementPointId = point.value("id").toString();
+        QVERIFY2(testsupport::recordCapturedPreCheck(workspace, measurementPointId, directory.path(), observation()),
                  qPrintable(workspace.lastError()));
-        const auto originalId = workspace.sessions().last().toMap().value("points").toList().first().toMap()
+        const auto originalId = workspace.measurements().last().toMap().value("points").toList().first().toMap()
                                     .value("checks").toList().first().toMap().value("id").toString();
-        // A separate session's journal and operator declarations must not leak into this export.
+        // A separate measurement's journal and operator declarations must not leak into this export.
         const auto jobId = workspace.jobs().last().toMap().value("id").toString();
-        QVERIFY(workspace.prepareSession(jobId, "Other session / private", "Other operator"));
-        const auto report = workspace.exportMeasurementReport(sessionId, QUrl::fromLocalFile(directory.path()), language);
+        QVERIFY(workspace.prepareMeasurement(jobId, "Other measurement / private", "Other operator"));
+        const auto report = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), language);
         QVERIFY2(!report.isEmpty(), qPrintable(workspace.lastError()));
         QVERIFY(report.value("pages").toInt() > 1);
         const auto exportedPath = report.value("directory").toUrl().toLocalFile();
@@ -299,13 +299,13 @@ private slots:
         QCOMPARE(snapshot.value("release").toString(), "draft");
         QCOMPARE(snapshot.value("measurementDataAvailable").toBool(), false);
         QCOMPARE(snapshot.value("originalArchivesIncluded").toBool(), false);
-        QCOMPARE(snapshot.value("session").toObject().value("id").toString(), sessionId);
-        const auto checks = snapshot.value("session").toObject().value("points").toArray().first().toObject().value("checks").toArray();
+        QCOMPARE(snapshot.value("measurement").toObject().value("id").toString(), measurementId);
+        const auto checks = snapshot.value("measurement").toObject().value("points").toArray().first().toObject().value("checks").toArray();
         QCOMPARE(checks.size(), 1);
         QCOMPARE(checks.first().toObject().value("id").toString(), originalId);
         for (const auto &event : snapshot.value("journal").toArray())
-            QCOMPARE(event.toObject().value("payload").toObject().value("sessionId").toString(), sessionId);
-        QVERIFY(!snapshotBytes.contains("Other session / private"));
+            QCOMPARE(event.toObject().value("payload").toObject().value("measurementId").toString(), measurementId);
+        QVERIFY(!snapshotBytes.contains("Other measurement / private"));
         const auto manifest = QJsonDocument::fromJson(readFile(QDir(exportedPath).filePath("manifest.json"))).object();
         QCOMPARE(manifest.value("reportId"), snapshot.value("reportId"));
         QCOMPARE(manifest.value("snapshotSha256").toString().toLatin1(), digest);
@@ -338,9 +338,9 @@ private slots:
         QVERIFY(document.toPlainText().contains("Operator {{title}} <b>literal</b>"));
         QVERIFY(document.toPlainText().contains(QString::fromLatin1(digest)));
         // Later changes create another report, never rewrite the published snapshot.
-        QVERIFY2(testsupport::recordCapturedPreCheck(workspace, pointId, directory.path(), observation(), 0.003f),
+        QVERIFY2(testsupport::recordCapturedPreCheck(workspace, measurementPointId, directory.path(), observation(), 0.003f),
                  qPrintable(workspace.lastError()));
-        const auto second = workspace.exportMeasurementReport(sessionId, QUrl::fromLocalFile(directory.path()), language);
+        const auto second = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), language);
         QVERIFY(!second.isEmpty());
         QVERIFY(second.value("reportId") != report.value("reportId"));
         QCOMPARE(readFile(QDir(exportedPath).filePath("snapshot.json")), snapshotBytes);
@@ -348,8 +348,8 @@ private slots:
         QVERIFY(soundlevel::measurementReportHtml(snapshot, digest, renderedAgain, error));
         QCOMPARE(renderedAgain, html);
         auto adjustedSnapshot = snapshot;
-        auto adjustedSession = adjustedSnapshot.value("session").toObject();
-        auto adjustedPoints = adjustedSession.value("points").toArray();
+        auto adjustedMeasurement = adjustedSnapshot.value("measurement").toObject();
+        auto adjustedPoints = adjustedMeasurement.value("points").toArray();
         auto adjustedPoint = adjustedPoints.first().toObject();
         auto adjustedPointSnapshot = adjustedPoint.value("snapshot").toObject();
         auto adjustedChain = adjustedPointSnapshot.value("chain").toObject();
@@ -359,8 +359,8 @@ private slots:
         adjustedPointSnapshot["chain"] = adjustedChain;
         adjustedPoint["snapshot"] = adjustedPointSnapshot;
         adjustedPoints[0] = adjustedPoint;
-        adjustedSession["points"] = adjustedPoints;
-        adjustedSnapshot["session"] = adjustedSession;
+        adjustedMeasurement["points"] = adjustedPoints;
+        adjustedSnapshot["measurement"] = adjustedMeasurement;
         QString adjustedHtml;
         QVERIFY(soundlevel::measurementReportHtml(adjustedSnapshot, {}, adjustedHtml, error));
         QVERIFY(adjustedHtml.contains(language == "de" ? "Expliziter akustischer Gain-Abgleich" :
@@ -382,14 +382,14 @@ private slots:
         using namespace soundlevel;
         QTemporaryDir directory;
         Workspace workspace(directory.filePath("workspace.sqlite"));
-        const auto sessionId = prepare(workspace);
-        QVERIFY(!sessionId.isEmpty());
-        const auto point = workspace.sessions().last().toMap().value("points").toList().first().toMap();
-        const auto pointId = point.value("id").toString();
+        const auto measurementId = prepare(workspace);
+        QVERIFY(!measurementId.isEmpty());
+        const auto point = workspace.measurements().last().toMap().value("points").toList().first().toMap();
+        const auto measurementPointId = point.value("id").toString();
         const auto archivePath = directory.filePath("capture");
         const auto observed = QDateTime::currentDateTimeUtc();
         {
-            TimeSeriesArchive archive(archivePath, {QUuid(sessionId), QUuid(pointId), 48000, 2.0});
+            TimeSeriesArchive archive(archivePath, {QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0});
             QVERIFY(archive.open());
             const SourceArchiveStart start{QUuid(point.value("snapshot").toMap().value("sourceId").toString()),
                 QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap()), 2, 1, FieldCheckConfiguration{}};
@@ -415,14 +415,14 @@ private slots:
         auto documentation = observation();
         documentation.insert("observedUtc", observed.toString(Qt::ISODateWithMs));
         documentation.insert("confirmedForThisMeasurement", true);
-        const auto preview = workspace.inspectCapturedPreCheck(pointId, archivePath);
+        const auto preview = workspace.inspectCapturedPreCheck(measurementPointId, archivePath);
         QVERIFY(!preview.isEmpty());
-        QVERIFY(workspace.recordCapturedPreCheck(pointId, archivePath, preview.value("digest").toString(), documentation));
-        const auto exported = workspace.exportMeasurementReport(sessionId, QUrl::fromLocalFile(directory.path()), "en");
+        QVERIFY(workspace.recordCapturedPreCheck(measurementPointId, archivePath, preview.value("digest").toString(), documentation));
+        const auto exported = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
         QVERIFY2(!exported.isEmpty(), qPrintable(workspace.lastError()));
         const auto snapshot = QJsonDocument::fromJson(readFile(QDir(exported.value("directory").toUrl().toLocalFile())
                                                                .filePath("snapshot.json"))).object();
-        const auto retained = snapshot.value("session").toObject().value("points").toArray().first().toObject()
+        const auto retained = snapshot.value("measurement").toObject().value("points").toArray().first().toObject()
                                   .value("checks").toArray().first().toObject().value("observation").toObject();
         QCOMPARE(retained.value("evidence").toObject().toVariantMap(), preview.value("evidence").toMap());
         QString html, error;
@@ -448,17 +448,17 @@ private slots:
         const auto sourceId = QUuid::createUuid().toString();
         QVERIFY2(workspace.addPoint(job, "FOH", sourceId, chain()), qPrintable(workspace.lastError()));
         const auto point = workspace.jobs().last().toMap().value("points").toList().first().toMap();
-        const auto pointId = point.value("id").toString();
-        QVERIFY(!pointId.isEmpty());
+        const auto jobPointId = point.value("id").toString();
+        QVERIFY(!jobPointId.isEmpty());
 
         // Editing keeps the point identity and replaces name, source and chain.
         const auto newSourceId = QUuid::createUuid().toString();
         auto edited = chain();
         edited["microphone"] = "Other mic";
-        QVERIFY2(workspace.updatePoint(job, pointId, "Front row", newSourceId, edited),
+        QVERIFY2(workspace.updatePoint(job, jobPointId, "Front row", newSourceId, edited),
                  qPrintable(workspace.lastError()));
         const auto updated = workspace.jobs().last().toMap().value("points").toList().first().toMap();
-        QCOMPARE(updated.value("id").toString(), pointId);
+        QCOMPARE(updated.value("id").toString(), jobPointId);
         QCOMPARE(updated.value("name").toString(), QString("Front row"));
         QCOMPARE(updated.value("sourceId").toString(),
                  QUuid(newSourceId).toString(QUuid::WithoutBraces));
@@ -467,27 +467,27 @@ private slots:
         // An incomplete chain is rejected and leaves the point untouched.
         auto incomplete = chain();
         incomplete["calibrator"] = "  ";
-        QVERIFY(!workspace.updatePoint(job, pointId, "Front row", newSourceId, incomplete));
+        QVERIFY(!workspace.updatePoint(job, jobPointId, "Front row", newSourceId, incomplete));
         QVERIFY(!workspace.lastError().isEmpty());
         QCOMPARE(workspace.jobs().last().toMap().value("points").toList().size(), 1);
 
         // Deleting removes the point from the job.
-        QVERIFY2(workspace.deletePoint(job, pointId), qPrintable(workspace.lastError()));
+        QVERIFY2(workspace.deletePoint(job, jobPointId), qPrintable(workspace.lastError()));
         QVERIFY(workspace.jobs().last().toMap().value("points").toList().isEmpty());
         // Deleting again reports a missing point instead of succeeding silently.
-        QVERIFY(!workspace.deletePoint(job, pointId));
+        QVERIFY(!workspace.deletePoint(job, jobPointId));
     }
 
     void pointUsedByPreparationCannotBeDeleted()
     {
         QTemporaryDir directory;
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        const auto sessionId = prepare(workspace);
-        QVERIFY(!sessionId.isEmpty());
+        const auto measurementId = prepare(workspace);
+        QVERIFY(!measurementId.isEmpty());
         const auto job = workspace.jobs().last().toMap().value("id").toString();
-        const auto pointId = workspace.jobs().last().toMap().value("points").toList().first().toMap()
+        const auto jobPointId = workspace.jobs().last().toMap().value("points").toList().first().toMap()
                                  .value("id").toString();
-        QVERIFY(!workspace.deletePoint(job, pointId));
+        QVERIFY(!workspace.deletePoint(job, jobPointId));
         QVERIFY(workspace.lastError().contains("prepared measurement"));
         QCOMPARE(workspace.jobs().last().toMap().value("points").toList().size(), 1);
     }
@@ -530,7 +530,7 @@ private slots:
                 return true;
             });
 
-        QVERIFY2(workspace.prepareSession(job, "Measurement", "Operator"), qPrintable(workspace.lastError()));
+        QVERIFY2(workspace.prepareMeasurement(job, "Measurement", "Operator"), qPrintable(workspace.lastError()));
         const auto rebound = workspace.jobs().last().toMap().value("points").toList().first().toMap();
         QCOMPARE(rebound.value("sourceId").toString(),
                  QUuid(newSourceId).toString(QUuid::WithoutBraces));
@@ -557,7 +557,7 @@ private slots:
                 error = "No input source uses the documented device.";
                 return false;
             });
-        QVERIFY(!workspace.prepareSession(job, "Measurement", "Operator"));
+        QVERIFY(!workspace.prepareMeasurement(job, "Measurement", "Operator"));
         QVERIFY(workspace.lastError().contains("Choose a source for the point"));
     }
 
@@ -565,10 +565,10 @@ private slots:
     {
         QTemporaryDir directory;
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        const auto sessionId = prepare(workspace);
-        QVERIFY(!sessionId.isEmpty());
-        QVERIFY(workspace.cancelPreparation(sessionId, "Cancelled <test>"));
-        const auto exported = workspace.exportMeasurementReport(sessionId, QUrl::fromLocalFile(directory.path()), "en");
+        const auto measurementId = prepare(workspace);
+        QVERIFY(!measurementId.isEmpty());
+        QVERIFY(workspace.cancelPreparation(measurementId, "Cancelled <test>"));
+        const auto exported = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
         QVERIFY2(!exported.isEmpty(), qPrintable(workspace.lastError()));
         const auto snapshot = QJsonDocument::fromJson(readFile(QDir(exported.value("directory").toUrl().toLocalFile())
                                                                .filePath("snapshot.json"))).object();
@@ -584,7 +584,7 @@ private slots:
     void invalidExports_data()
     {
         QTest::addColumn<QString>("scenario");
-        for (const auto *name : {"not-ready", "missing-session", "empty-session", "language", "remote",
+        for (const auto *name : {"not-ready", "missing-measurement", "empty-measurement", "language", "remote",
                                  "relative", "missing-directory", "file", "journal-failure", "damaged-event", "unknown-check"})
             QTest::newRow(name) << QString::fromLatin1(name);
     }
@@ -596,10 +596,10 @@ private slots:
         QTemporaryDir destination;
         const auto databasePath = directory.filePath("workspace.sqlite");
         soundlevel::Workspace workspace(databasePath);
-        auto sessionId = scenario == "not-ready" ? QString("not-ready") : prepare(workspace);
+        auto measurementId = scenario == "not-ready" ? QString("not-ready") : prepare(workspace);
         auto target = QUrl::fromLocalFile(destination.path());
-        if (scenario == "missing-session") sessionId = QUuid::createUuid().toString();
-        if (scenario == "empty-session") sessionId.clear();
+        if (scenario == "missing-measurement") measurementId = QUuid::createUuid().toString();
+        if (scenario == "empty-measurement") measurementId.clear();
         if (scenario == "remote") target = QUrl("https://example.invalid/export");
         if (scenario == "relative") target = QUrl("relative");
         if (scenario == "missing-directory") target = QUrl::fromLocalFile(directory.filePath("does-not-exist"));
@@ -612,16 +612,16 @@ private slots:
                                        "WHEN NEW.kind='measurement-report-exported' "
                                        "BEGIN SELECT RAISE(FAIL,'Injected journal failure'); END"));
                 if (scenario == "damaged-event")
-                    QVERIFY(query.exec("UPDATE events SET payload='broken' WHERE kind='session-prepared'"));
+                    QVERIFY(query.exec("UPDATE events SET payload='broken' WHERE kind='measurement-prepared'"));
                 if (scenario == "unknown-check") {
                     query.prepare("INSERT INTO field_checks VALUES('unknown',?,?,'{\"kind\":\"future-kind\"}',NULL,'')");
-                    query.addBindValue(workspace.sessions().last().toMap().value("points").toList().first().toMap().value("id"));
+                    query.addBindValue(workspace.measurements().last().toMap().value("points").toList().first().toMap().value("id"));
                     query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
                     QVERIFY(query.exec());
                 }
             });
         }
-        QVERIFY(workspace.exportMeasurementReport(sessionId, target, scenario == "language" ? "fr" : "en").isEmpty());
+        QVERIFY(workspace.exportMeasurementReport(measurementId, target, scenario == "language" ? "fr" : "en").isEmpty());
         QVERIFY(!workspace.lastError().isEmpty());
         QCOMPARE(QDir(destination.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 0);
     }

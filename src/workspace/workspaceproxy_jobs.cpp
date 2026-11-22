@@ -67,33 +67,33 @@ bool WorkspaceProxy::addPoint(const QString &jobId, const QString &name,
                       });
 }
 
-bool WorkspaceProxy::updatePoint(const QString &jobId, const QString &pointId, const QString &name,
+bool WorkspaceProxy::updatePoint(const QString &jobId, const QString &jobPointId, const QString &name,
                                  const QString &sourceId, const QVariantMap &chain)
 {
     return runCommand(QStringLiteral("updatePoint"),
-                      {{"jobId", jobId}, {"pointId", pointId}, {"name", name},
+                      {{"jobId", jobId}, {"jobPointId", jobPointId}, {"name", name},
                        {"sourceId", sourceId}, {"chain", chain}},
-                      [this, jobId, pointId, name, sourceId, chain]() {
-                          return m_workspace->updatePoint(jobId, pointId, name, sourceId, chain);
+                      [this, jobId, jobPointId, name, sourceId, chain]() {
+                          return m_workspace->updatePoint(jobId, jobPointId, name, sourceId, chain);
                       }, true);
 }
 
-bool WorkspaceProxy::deletePoint(const QString &jobId, const QString &pointId)
+bool WorkspaceProxy::deletePoint(const QString &jobId, const QString &jobPointId)
 {
     return runCommand(QStringLiteral("deletePoint"),
-                      {{"jobId", jobId}, {"pointId", pointId}},
-                      [this, jobId, pointId]() {
-                          return m_workspace->deletePoint(jobId, pointId);
+                      {{"jobId", jobId}, {"jobPointId", jobPointId}},
+                      [this, jobId, jobPointId]() {
+                          return m_workspace->deletePoint(jobId, jobPointId);
                       }, true);
 }
 
-bool WorkspaceProxy::updateAudienceLocation(const QString &jobId, const QString &pointId,
+bool WorkspaceProxy::updateAudienceLocation(const QString &jobId, const QString &jobPointId,
                                                const QVariantMap &location)
 {
     return runCommand(QStringLiteral("updateAudienceLocation"),
-                      {{"jobId", jobId}, {"pointId", pointId}, {"location", location}},
-                      [this, jobId, pointId, location]() {
-                          return m_workspace->updateAudienceLocation(jobId, pointId, location);
+                      {{"jobId", jobId}, {"jobPointId", jobPointId}, {"location", location}},
+                      [this, jobId, jobPointId, location]() {
+                          return m_workspace->updateAudienceLocation(jobId, jobPointId, location);
                       });
 }
 
@@ -103,96 +103,96 @@ bool WorkspaceProxy::archiveDraft(const QString &jobId)
                       [this, jobId]() { return m_workspace->archiveDraft(jobId); });
 }
 
-bool WorkspaceProxy::prepareSession(const QString &jobId, const QString &name, const QString &operatorName)
+bool WorkspaceProxy::prepareMeasurement(const QString &jobId, const QString &name, const QString &operatorName)
 {
-    return runCommand(QStringLiteral("prepareSession"),
+    return runCommand(QStringLiteral("prepareMeasurement"),
                       {{"jobId", jobId}, {"name", name}, {"operatorName", operatorName}},
                       [this, jobId, name, operatorName]() {
-                          return m_workspace->prepareSession(jobId, name, operatorName);
+                          return m_workspace->prepareMeasurement(jobId, name, operatorName);
                       });
 }
 
-bool WorkspaceProxy::renameSession(const QString &sessionId, const QString &displayName)
+bool WorkspaceProxy::renameMeasurement(const QString &measurementId, const QString &displayName)
 {
-    return runCommand(QStringLiteral("renameSession"),
-                      {{"sessionId", sessionId}, {"displayName", displayName}},
-                      [this, sessionId, displayName]() {
-                          return m_workspace->renameSession(sessionId, displayName);
+    return runCommand(QStringLiteral("renameMeasurement"),
+                      {{"measurementId", measurementId}, {"displayName", displayName}},
+                      [this, measurementId, displayName]() {
+                          return m_workspace->renameMeasurement(measurementId, displayName);
                       });
 }
 
-bool WorkspaceProxy::cancelPreparation(const QString &sessionId, const QString &reason)
+bool WorkspaceProxy::cancelPreparation(const QString &measurementId, const QString &reason)
 {
     return runCommand(QStringLiteral("cancelPreparation"),
-                      {{"sessionId", sessionId}, {"reason", reason}},
-                      [this, sessionId, reason]() {
-                          return m_workspace->cancelPreparation(sessionId, reason);
+                      {{"measurementId", measurementId}, {"reason", reason}},
+                      [this, measurementId, reason]() {
+                          return m_workspace->cancelPreparation(measurementId, reason);
                       });
 }
 
-QVariantMap WorkspaceProxy::prepareRecording(const QString &sessionId, bool confirmedUnvalidated,
+QVariantMap WorkspaceProxy::prepareRecording(const QString &measurementId, bool confirmedUnvalidated,
                                              bool eventAudioEnabled, qint64 eventAudioBudgetBytes)
 {
     return runPayload(QStringLiteral("prepareRecording"),
-                      {{"sessionId", sessionId},
+                      {{"measurementId", measurementId},
                        {"confirmedUnvalidated", confirmedUnvalidated},
                        {"eventAudioEnabled", eventAudioEnabled},
                        {"eventAudioBudgetBytes", eventAudioBudgetBytes}},
-                      [this, sessionId, confirmedUnvalidated,
+                      [this, measurementId, confirmedUnvalidated,
                        eventAudioEnabled, eventAudioBudgetBytes]() {
-                          return m_workspace->prepareRecording(sessionId, confirmedUnvalidated,
+                          return m_workspace->prepareRecording(measurementId, confirmedUnvalidated,
                                                                eventAudioEnabled,
                                                                eventAudioBudgetBytes);
                       });
 }
 
-bool WorkspaceProxy::importRecordedSession(const QString &sessionId, const QString &directory)
+bool WorkspaceProxy::importRecordedMeasurement(const QString &measurementId, const QString &directory)
 {
-    return runCommand(QStringLiteral("importRecordedSession"),
-                      {{"sessionId", sessionId}, {"directory", directory}},
-                      [this, sessionId, directory]() {
-                          return m_workspace->importRecordedSession(sessionId, directory);
+    return runCommand(QStringLiteral("importRecordedMeasurement"),
+                      {{"measurementId", measurementId}, {"directory", directory}},
+                      [this, measurementId, directory]() {
+                          return m_workspace->importRecordedMeasurement(measurementId, directory);
                       });
 }
 
-QVariantMap WorkspaceProxy::recordingScaleSuggestion(const QString &sessionPointId)
+QVariantMap WorkspaceProxy::recordingScaleSuggestion(const QString &measurementPointId)
 {
-    return runPayload(QStringLiteral("recordingScaleSuggestion"), {{"pointId", sessionPointId}},
-                      [this, sessionPointId]() {
-                          return m_workspace->recordingScaleSuggestion(sessionPointId);
+    return runPayload(QStringLiteral("recordingScaleSuggestion"), {{"measurementPointId", measurementPointId}},
+                      [this, measurementPointId]() {
+                          return m_workspace->recordingScaleSuggestion(measurementPointId);
                       }, true);
 }
 
-QVariantMap WorkspaceProxy::recordingRequest(const QString &sessionId)
+QVariantMap WorkspaceProxy::recordingRequest(const QString &measurementId)
 {
-    return runPayload(QStringLiteral("recordingRequest"), {{"sessionId", sessionId}},
-                      [this, sessionId]() { return m_workspace->recordingRequest(sessionId); }, true);
+    return runPayload(QStringLiteral("recordingRequest"), {{"measurementId", measurementId}},
+                      [this, measurementId]() { return m_workspace->recordingRequest(measurementId); }, true);
 }
 
-QString WorkspaceProxy::recordingTimeline(const QString &sessionId, const QString &pointId,
+QString WorkspaceProxy::recordingTimeline(const QString &measurementId, const QString &measurementPointId,
                                           double fromSeconds, double toSeconds, int maxBuckets)
 {
     const auto requestId = nextRequestId();
     m_lastRequestId = requestId;
     emit lastRequestIdChanged();
     if (!m_remoteHost) {
-        const auto result = m_workspace ? m_workspace->recordingTimeline(sessionId, pointId, fromSeconds,
+        const auto result = m_workspace ? m_workspace->recordingTimeline(measurementId, measurementPointId, fromSeconds,
                                                                         toSeconds, maxBuckets)
                                         : QVariantMap{{"error", tr("The measurement workspace is unavailable.")}};
-        QMetaObject::invokeMethod(this, [this, requestId, sessionId, pointId, result]() {
-            emit recordingTimelineFinished(requestId, sessionId, pointId, result);
+        QMetaObject::invokeMethod(this, [this, requestId, measurementId, measurementPointId, result]() {
+            emit recordingTimelineFinished(requestId, measurementId, measurementPointId, result);
         }, Qt::QueuedConnection);
         return requestId;
     }
-    const auto remoteRequestId = m_remoteHost->recordingTimeline(sessionId, pointId, fromSeconds, toSeconds);
+    const auto remoteRequestId = m_remoteHost->recordingTimeline(measurementId, measurementPointId, fromSeconds, toSeconds);
     if (remoteRequestId.isEmpty()) {
         const auto error = tr("Remote timeline is unavailable.");
-        QMetaObject::invokeMethod(this, [this, requestId, sessionId, pointId, error]() {
-            emit recordingTimelineFinished(requestId, sessionId, pointId, {{"error", error}});
+        QMetaObject::invokeMethod(this, [this, requestId, measurementId, measurementPointId, error]() {
+            emit recordingTimelineFinished(requestId, measurementId, measurementPointId, {{"error", error}});
         }, Qt::QueuedConnection);
         return requestId;
     }
-    m_pendingTimelines.insert(remoteRequestId, {requestId, sessionId, pointId});
+    m_pendingTimelines.insert(remoteRequestId, {requestId, measurementId, measurementPointId});
     return requestId;
 }
 
@@ -202,16 +202,16 @@ bool WorkspaceProxy::updateTimelineSource(const QVariantMap &point, const QVaria
     return m_timelineSource && m_timelineSource->update(point, intervals, historical, location);
 }
 
-bool WorkspaceProxy::updateRecordingTimelineSource(const QString &sessionId, const QString &pointId,
+bool WorkspaceProxy::updateRecordingTimelineSource(const QString &measurementId, const QString &measurementPointId,
                                                    const QVariantMap &assessment,
                                                    const QVariantMap &location)
 {
     if (!m_timelineSource || !m_worker || m_remoteHost)
         return false;
-    const auto points = m_worker->recordings().value(sessionId).toMap().value("points").toList();
+    const auto points = m_worker->recordings().value(measurementId).toMap().value("points").toList();
     for (const auto &value : points) {
         auto point = value.toMap();
-        if (point.value("id").toString() != pointId)
+        if (point.value("id").toString() != measurementPointId)
             continue;
         const auto intervals = point.take("timeline").toList();
         point.insert("assessment", assessment);
@@ -220,12 +220,12 @@ bool WorkspaceProxy::updateRecordingTimelineSource(const QString &sessionId, con
     return false;
 }
 
-double WorkspaceProxy::recordingTimelineEnd(const QString &sessionId, const QString &pointId) const
+double WorkspaceProxy::recordingTimelineEnd(const QString &measurementId, const QString &measurementPointId) const
 {
-    const auto points = recordings().value(sessionId).toMap().value("points").toList();
+    const auto points = recordings().value(measurementId).toMap().value("points").toList();
     for (const auto &value : points) {
         const auto point = value.toMap();
-        if (point.value("id").toString() != pointId)
+        if (point.value("id").toString() != measurementPointId)
             continue;
         const auto timeline = point.value("timeline").toList();
         return timeline.isEmpty() ? 0 : timeline.last().toMap().value("endSeconds").toDouble();

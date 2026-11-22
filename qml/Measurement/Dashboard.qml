@@ -10,7 +10,7 @@ import OpenForkMeasure.Elements as Elements
 Design.Pane {
     id: dashboard
     objectName: "measurementDashboard"
-    property var session: null
+    property var measurement: null
     required property WorkspaceProxy backend
     property bool history: false
     property int pointIndex: 0
@@ -26,11 +26,11 @@ Design.Pane {
         const shared = sourceModel.getShared(sourceChoice.currentIndex);
         return shared ? shared.data : null;
     }
-    readonly property bool observing: !history && !session && !backend.remote &&
+    readonly property bool observing: !history && !measurement && !backend.remote &&
         !!observedSource && typeof observedSource.liveObservation === "function"
     // The recording live tab reads peaks and live Leq meters from the recorded
     // local source, which receives the same samples as the recording.
-    readonly property string recordingSourceId: dashboard.session && !dashboard.history && !dashboard.backend.remote ?
+    readonly property string recordingSourceId: dashboard.measurement && !dashboard.history && !dashboard.backend.remote ?
         String(dashboard.point.sourceId || (dashboard.preparedPoint ? dashboard.preparedPoint.snapshot.sourceId : "") || "") : ""
     readonly property int recordingSourceIndex: {
         const wanted = dashboard.recordingSourceId.replace(/[{}]/g, "");
@@ -48,9 +48,9 @@ Design.Pane {
         return data && data.active ? data : null;
     }
     property string displayProfileId: ""
-    // Observation has no session; the job's profile is the default reference there.
+    // Observation has no measurement; the job's profile is the default reference there.
     property var jobProfile: null
-    readonly property bool usesReference: !history && (displayProfileId.length > 0 || (!session && !!jobProfile?.id))
+    readonly property bool usesReference: !history && (displayProfileId.length > 0 || (!measurement && !!jobProfile?.id))
     readonly property var referenceProfile: !usesReference ? null : displayProfileId ? displayProfile : jobProfile
     // Set when the surrounding page shows the layout selector in its header.
     property bool layoutInHeader: false
@@ -63,7 +63,7 @@ Design.Pane {
     property int nowSeconds: 0
     property var archiveTimeline: []
     // The timeline chart keeps its own settings, separate from the analysis charts.
-    readonly property var activeProfile: (usesReference && referenceProfile) || session?.profile || ({})
+    readonly property var activeProfile: (usesReference && referenceProfile) || measurement?.profile || ({})
     // Live Observation and Recording Live share one layout per profile.
     readonly property string layoutScope: "measurement/" + (history ? "history/" : "live/") +
         String(activeProfile.id || "none").replace(/[^A-Za-z0-9_-]/g, "_")
@@ -132,49 +132,49 @@ Design.Pane {
     property string archivePointId: ""
     property string pendingRequestId: ""
     property string remoteCommandMessage: ""
-    readonly property var remoteRecordingCommand: backend.remote && session ?
-        (backend.recordingCommands || {})[session.id] || ({}) : ({})
+    readonly property var remoteRecordingCommand: backend.remote && measurement ?
+        (backend.recordingCommands || {})[measurement.id] || ({}) : ({})
     readonly property bool workerReady: backend.workerState === "ready"
-    readonly property var recording: session ? backend.recordings[session.id] || null : null
+    readonly property var recording: measurement ? backend.recordings[measurement.id] || null : null
 
-    readonly property bool archiveAvailable: !!session && session.state === "recorded"
-    readonly property bool showMeasurements: history ? archiveAvailable : session ?
-        session.state !== "recorded" && session.state !== "cancelled" : observing
-    readonly property var points: history ? archiveAvailable ? session.recordingEvidence.points || [] : [] :
+    readonly property bool archiveAvailable: !!measurement && measurement.state === "recorded"
+    readonly property bool showMeasurements: history ? archiveAvailable : measurement ?
+        measurement.state !== "recorded" && measurement.state !== "cancelled" : observing
+    readonly property var points: history ? archiveAvailable ? measurement.recordingEvidence.points || [] : [] :
         recording ? recording.points || [] : []
-    readonly property var point: session ? points[pointIndex] || {} : observation
-    readonly property var preparedPoint: session && points[pointIndex] ? session.points.find(function(p: var): bool { return p.id === points[pointIndex].id; }) || null : null
+    readonly property var point: measurement ? points[pointIndex] || {} : observation
+    readonly property var preparedPoint: measurement && points[pointIndex] ? measurement.points.find(function(p: var): bool { return p.id === points[pointIndex].id; }) || null : null
     readonly property var location: preparedPoint ? preparedPoint.snapshot.chain.audienceLocation || {} :
         observation.audienceLocation || ({})
     readonly property int ageSeconds: {
-        if (session && backend.remote) {
+        if (measurement && backend.remote) {
             if (!recording || nowSeconds <= 0)
                 return 999;
-            const age = backend.recordingAgeMs(session.id);
+            const age = backend.recordingAgeMs(measurement.id);
             return age < 0 ? 999 : Math.floor(age / 1000);
         }
-        const stamp = session ? recording ? recording.lastUpdateUtc : "" : observation.updatedUtc;
+        const stamp = measurement ? recording ? recording.lastUpdateUtc : "" : observation.updatedUtc;
         return stamp ? Math.max(0, nowSeconds - Math.floor(new Date(stamp).getTime() / 1000)) : 999;
     }
-    readonly property bool stopVisible: !!session && session.state === "recording-requested" &&
+    readonly property bool stopVisible: !!measurement && measurement.state === "recording-requested" &&
                                         (!recording || !["stopped", "incomplete", "failed", "interrupted"].includes(recording.state))
     readonly property bool stopEnabled: workerReady && !!recording && recording.fresh === true &&
                                         (backend.remote ? backend.controlEnabled && current &&
                                          remoteRecordingCommand.busy !== true && !pendingRequestId &&
-                                         !["session-start", "session-stop"].includes(recording.pendingCommand) :
+                                         !["measurement-start", "measurement-stop"].includes(recording.pendingCommand) :
                                          (recording.state === "recording" || recording.state === "starting" || recording.state === "persistence-error"))
     readonly property bool stopAvailable: stopVisible && stopEnabled
     function requestStop(): void {
         if (!stopAvailable)
             return;
         remoteCommandMessage = "";
-        stop.openFor(session);
+        stop.openFor(measurement);
     }
-    readonly property bool current: session ? !!recording && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
-    readonly property var assessment: session ? session.state === "recorded" ? session.profileAssessment : recording ? backend.remote ? recording.assessment || ({}) : backend.assessLiveRecording(session.id, current) : ({}) : ({})
+    readonly property bool current: measurement ? !!recording && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
+    readonly property var assessment: measurement ? measurement.state === "recorded" ? measurement.profileAssessment : recording ? backend.remote ? recording.assessment || ({}) : backend.assessLiveRecording(measurement.id, current) : ({}) : ({})
     readonly property var availableProfiles: backend.profiles
-    readonly property var profileChoices: [{id: "", name: session ?
-        qsTr("Measurement profile: %1").arg(session.profile.name) : jobProfile?.id ?
+    readonly property var profileChoices: [{id: "", name: measurement ?
+        qsTr("Measurement profile: %1").arg(measurement.profile.name) : jobProfile?.id ?
         qsTr("Job profile: %1").arg(jobProfile.name) : qsTr("No display limits")}].concat(availableProfiles)
     readonly property var displayProfile: availableProfiles.find(function(profile: var): bool { return profile.id === displayProfileId; }) || null
     readonly property var displayPreview: usesReference ? referenceProfile ?
@@ -188,7 +188,7 @@ Design.Pane {
             return displayPreview.rules || [];
         return assessedPoint.rules || [];
     }
-    readonly property bool occupational: (usesReference ? referenceProfile : session ? session.profile : null)?.kind === "occupational"
+    readonly property bool occupational: (usesReference ? referenceProfile : measurement ? measurement.profile : null)?.kind === "occupational"
     // The measured transfer corrects every weighting curve; occupational
     // profiles assess microphone-position contributions and stay uncorrected.
     readonly property var appliedLocationCorrection: occupational ? ({}) : location
@@ -198,7 +198,7 @@ Design.Pane {
         if (history)
             return duration;
         // Live recordings read the end in C++, so their timeline never passes through QML.
-        const end = session ? recording ? backend.recordingTimelineEnd(session.id, String(point.id)) : 0 :
+        const end = measurement ? recording ? backend.recordingTimelineEnd(measurement.id, String(point.id)) : 0 :
             (observation.timeline || []).length ? observation.timeline[observation.timeline.length - 1].endSeconds : 0;
         return end > 0 ? end : 1;
     }
@@ -209,7 +209,7 @@ Design.Pane {
     readonly property real rangeStart: Math.max(0, rangeEnd - rangeMinutes * 60)
     signal verificationRequested
     signal historyRequested
-    signal pointSelected(string pointId)
+    signal pointSelected(string measurementPointId)
     signal eventRequested(var marker)
 
     function selectPoint(id: string): void {
@@ -235,7 +235,7 @@ Design.Pane {
 
     function refreshObservation(): void {
         nowSeconds = Math.floor(Date.now() / 1000);
-        if (history || session || backend.remote)
+        if (history || measurement || backend.remote)
             return;
         if (!observedSource) {
             observation = {};
@@ -265,12 +265,12 @@ Design.Pane {
         else
             dashboard.backend.clearObservedTimelineSource();
         const sampleRate = Number(dashboard.point.sampleRate || 0);
-        if (sampleRate <= 0 || (!dashboard.session && dashboard.backend.remote)) {
+        if (sampleRate <= 0 || (!dashboard.measurement && dashboard.backend.remote)) {
             dashboard.backend.clearTimelineSource();
             return;
         }
-        if (!dashboard.history && dashboard.session && !dashboard.backend.remote) {
-            dashboard.backend.updateRecordingTimelineSource(dashboard.session.id, String(dashboard.point.id),
+        if (!dashboard.history && dashboard.measurement && !dashboard.backend.remote) {
+            dashboard.backend.updateRecordingTimelineSource(dashboard.measurement.id, String(dashboard.point.id),
                 dashboard.assessedPoint, dashboard.appliedLocationCorrection);
             return;
         }
@@ -286,7 +286,7 @@ Design.Pane {
             return;
         }
         archivePointId = point.id;
-        timelineRequestId = backend.recordingTimeline(session.id, point.id, 0, duration, 720);
+        timelineRequestId = backend.recordingTimeline(measurement.id, point.id, 0, duration, 720);
     }
     onHistoryChanged: {
         refreshTimelineSource();
@@ -307,7 +307,7 @@ Design.Pane {
     onAppliedLocationCorrectionChanged: refreshTimelineSource()
     onAssessedPointChanged: refreshTimelineSource()
     onRecordingSourceChanged: refreshTimelineSource()
-    onSessionChanged: {
+    onMeasurementChanged: {
         displayProfileId = "";
         archiveTimeline = [];
         timelineRequestId = "";
@@ -328,10 +328,10 @@ Design.Pane {
             reviewRemoteCommand.close();
             timelineQuery.restart();
         }
-        function onRecordingTimelineFinished(requestId: string, sessionId: string, pointId: string,
+        function onRecordingTimelineFinished(requestId: string, measurementId: string, measurementPointId: string,
                                              result: var): void {
-            if (requestId !== dashboard.timelineRequestId || !dashboard.session ||
-                sessionId !== dashboard.session.id || pointId !== dashboard.point.id)
+            if (requestId !== dashboard.timelineRequestId || !dashboard.measurement ||
+                measurementId !== dashboard.measurement.id || measurementPointId !== dashboard.point.id)
                 return;
             dashboard.timelineRequestId = "";
             dashboard.archiveTimeline = result.intervals || [];
@@ -381,19 +381,19 @@ Design.Pane {
             radius: Design.Theme.radiusSmall
             color: dashboard.history ? Design.Theme.positive :
                    !dashboard.current ? Design.Theme.secondary :
-                   dashboard.session ? Design.Theme.danger : Design.Theme.positive
+                   dashboard.measurement ? Design.Theme.danger : Design.Theme.positive
         }
         Design.Label {
-            objectName: "sessionRecordingStatus"
+            objectName: "measurementRecordingStatus"
             Layout.alignment: Qt.AlignVCenter
             Layout.maximumWidth: Math.max(120, statusRow.width * 0.45)
             elide: Text.ElideRight
             font.weight: Font.DemiBold
             text: dashboard.history ? dashboard.archiveAvailable ? qsTr("Recorded measurement") : qsTr("No completed recording") :
-                !dashboard.session ? dashboard.backend.remote ? qsTr("Remote measurement unavailable · reconnect") :
+                !dashboard.measurement ? dashboard.backend.remote ? qsTr("Remote measurement unavailable · reconnect") :
                 !dashboard.observedSource ? qsTr("No measurement source") :
                 dashboard.current ? qsTr("Live · not recorded") : qsTr("Live · waiting for input") :
-                dashboard.session.state === "recorded" ? qsTr("Recording finished") : dashboard.session.state === "preparing" ? qsTr("Prepared · not recording") : dashboard.recordingStateText()
+                dashboard.measurement.state === "recorded" ? qsTr("Recording finished") : dashboard.measurement.state === "preparing" ? qsTr("Prepared · not recording") : dashboard.recordingStateText()
             color: dashboard.current || dashboard.history ? Design.Theme.foreground : Design.Theme.secondary
             Accessible.role: Accessible.StaticText
         }
@@ -425,7 +425,7 @@ Design.Pane {
         }
         Design.Label {
             objectName: "recordingElapsed"
-            visible: dashboard.showMeasurements && !!dashboard.session
+            visible: dashboard.showMeasurements && !!dashboard.measurement
             font.pixelSize: Design.Theme.fontSizeLarge
             font.weight: Font.DemiBold
             font.features: Design.Theme.tabularFigures
@@ -435,7 +435,7 @@ Design.Pane {
             }
         }
         Design.Button {
-            objectName: "stopSessionRecording"
+            objectName: "stopMeasurementRecording"
             text: qsTr("Stop Recording")
             destructive: true
             font.pixelSize: Math.min(dashboard.font.pixelSize > 0 ? dashboard.font.pixelSize : 14, 18)
@@ -447,7 +447,7 @@ Design.Pane {
             id: sourceChoice
             objectName: "liveObservationSource"
             property bool initialSelectionPending: true
-            visible: !dashboard.history && !dashboard.session && !dashboard.backend.remote
+            visible: !dashboard.history && !dashboard.measurement && !dashboard.backend.remote
             Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
             Layout.preferredWidth: Math.max(200, Math.min(320, statusRow.width * 0.3))
             model: SourceModel {
@@ -524,7 +524,7 @@ Design.Pane {
                 height: Math.max(implicitHeight, scroll.availableHeight)
                 spacing: 12
                 Design.Card {
-                    visible: dashboard.history || !dashboard.session || dashboard.archiveAvailable
+                    visible: dashboard.history || !dashboard.measurement || dashboard.archiveAvailable
                     verticalPadding: 12
                     RowLayout {
                         Layout.fillWidth: true
@@ -539,7 +539,7 @@ Design.Pane {
                                 text: dashboard.history ? dashboard.archiveAvailable ?
                                     qsTr("Whole-recording levels and recorded maxima. Browse the timeline below.") :
                                     qsTr("Select a completed measurement. History becomes available after its recording has been stopped and verified.") :
-                                    dashboard.session && dashboard.session.state === "recorded" ?
+                                    dashboard.measurement && dashboard.measurement.state === "recorded" ?
                                     qsTr("This measurement has finished. Its archived levels are in History.") :
                                     qsTr("Shows the current input and recent level changes. Observing does not record.")
                                 color: Design.Theme.secondary
@@ -547,7 +547,7 @@ Design.Pane {
                             Design.Label {
                                 Layout.fillWidth: true
                                 visible: dashboard.history && dashboard.archiveAvailable
-                                text: dashboard.session && dashboard.session.points.some(function(p: var): bool { return p.postCheckStatus === "missing"; }) ?
+                                text: dashboard.measurement && dashboard.measurement.points.some(function(p: var): bool { return p.postCheckStatus === "missing"; }) ?
                                     qsTr("No post-check yet. Run it in Preparation before exporting the report.") :
                                     qsTr("Post-check documented. The report is ready to export.")
                                 wrapMode: Text.WordWrap
@@ -573,7 +573,7 @@ Design.Pane {
                         width: Math.min(220, viewOptions.width)
                         visible: dashboard.points.length > 1
                         model: dashboard.points.map(function(point) {
-                            const prepared = dashboard.session ? dashboard.session.points.find(function(p) { return p.id === point.id; }) : null;
+                            const prepared = dashboard.measurement ? dashboard.measurement.points.find(function(p) { return p.id === point.id; }) : null;
                             return prepared ? prepared.snapshot.name : qsTr("Measurement point");
                         })
                         currentIndex: dashboard.pointIndex
@@ -646,7 +646,7 @@ Design.Pane {
                         objectName: "reviewUnconfirmedRemoteCommand"
                         text: qsTr("Review…")
                         enabled: dashboard.workerReady && dashboard.remoteRecordingCommand.reviewable === true
-                        onClicked: { dashboard.remoteCommandMessage = ""; reviewRemoteCommand.openFor(dashboard.session); }
+                        onClicked: { dashboard.remoteCommandMessage = ""; reviewRemoteCommand.openFor(dashboard.measurement); }
                     }
                 }
                 Design.Label {
@@ -716,7 +716,7 @@ Design.Pane {
                     sourceList: dashboard.backend.timelineSourceList
                     fixedSourceId: String(dashboard.backend.timelineSourceId).replace(/[{}]/g, "")
                     liveSourceId: dashboard.liveSourceId
-                    measurement: true
+                    measurementsMode: true
                     rules: dashboard.tileRules
                     rangeStart: dashboard.rangeStart
                     rangeEnd: dashboard.rangeEnd
@@ -738,7 +738,7 @@ Design.Pane {
                     visible: dashboard.showMeasurements
                     wrapMode: Text.WordWrap
                     text: {
-                        if (!dashboard.session)
+                        if (!dashboard.measurement)
                             return qsTr("Display only · nothing is archived in this view.");
                         const prepared = dashboard.preparedPoint;
                         if (!prepared)
@@ -766,21 +766,21 @@ Design.Pane {
                     Design.Button {
                         id: reconnectInput
                         text: qsTr("Reconnect Input")
-                        visible: !dashboard.backend.remote && !!dashboard.session && dashboard.backend.workerState !== "ready"
+                        visible: !dashboard.backend.remote && !!dashboard.measurement && dashboard.backend.workerState !== "ready"
                         onClicked: dashboard.backend.connectWorker()
                     }
                     Design.Button {
                         id: retryVerification
-                        objectName: "importRecordedSession"
+                        objectName: "importRecordedMeasurement"
                         text: qsTr("Retry Verification")
                         highlighted: true
-                        visible: !!dashboard.session && dashboard.session.state === "recording-requested" && !!dashboard.recording && (dashboard.recording.state === "stopped" || dashboard.recording.state === "incomplete")
+                        visible: !!dashboard.measurement && dashboard.measurement.state === "recording-requested" && !!dashboard.recording && (dashboard.recording.state === "stopped" || dashboard.recording.state === "incomplete")
                         enabled: !dashboard.backend.remote || (dashboard.backend.controlEnabled && !dashboard.pendingRequestId)
                         onClicked: {
                             if (!dashboard.backend.remote) {
                                 dashboard.verificationRequested();
                             } else {
-                                dashboard.backend.importRecordedSession(dashboard.session.id, "");
+                                dashboard.backend.importRecordedMeasurement(dashboard.measurement.id, "");
                                 dashboard.pendingRequestId = dashboard.backend.lastRequestId;
                                 dashboard.remoteCommandMessage = qsTr("Sending request…");
                             }
@@ -791,8 +791,8 @@ Design.Pane {
                         objectName: "liveRecordingReport"
                         text: qsTr("Export Report…")
                         highlighted: true
-                        visible: !!dashboard.session && dashboard.session.state === "recorded"
-                        onClicked: report.openFor(dashboard.session.id, true)
+                        visible: !!dashboard.measurement && dashboard.measurement.state === "recorded"
+                        onClicked: report.openFor(dashboard.measurement.id, true)
                     }
                 }
             }
@@ -811,15 +811,15 @@ Design.Pane {
     Design.ConfirmationDialog {
         id: stop
         objectName: "dashboardStopConfirmation"
-        property string targetSessionId: ""
+        property string targetMeasurementId: ""
         property string targetName: ""
         property bool targetRemote: false
         property QtObject targetHost: null
         readonly property var targetCommand: targetRemote ?
-            (dashboard.backend.recordingCommands || {})[targetSessionId] || ({}) : ({})
-        function openFor(session: var): void {
-            stop.targetSessionId = session.id;
-            stop.targetName = session.displayName || session.name || "";
+            (dashboard.backend.recordingCommands || {})[targetMeasurementId] || ({}) : ({})
+        function openFor(measurement: var): void {
+            stop.targetMeasurementId = measurement.id;
+            stop.targetName = measurement.displayName || measurement.name || "";
             stop.targetRemote = dashboard.backend.remote;
             stop.targetHost = dashboard.backend.remoteHost;
             stop.open();
@@ -831,21 +831,21 @@ Design.Pane {
             (targetCommand.state === "acknowledged" ?
                 "\n\n" + qsTr("The previous request was not confirmed. Check the current recording status before retrying.") : "")
         onAccepted: {
-            if (!dashboard.session || dashboard.session.id !== targetSessionId ||
+            if (!dashboard.measurement || dashboard.measurement.id !== targetMeasurementId ||
                 dashboard.backend.remote !== targetRemote || dashboard.backend.remoteHost !== targetHost) {
                 dashboard.remoteCommandMessage = qsTr("The selected measurement changed; no request was sent.");
                 return;
             }
             dashboard.nowSeconds = Math.floor(Date.now() / 1000);
-            const remoteAge = targetRemote ? dashboard.backend.recordingAgeMs(targetSessionId) : -1;
+            const remoteAge = targetRemote ? dashboard.backend.recordingAgeMs(targetMeasurementId) : -1;
             if (targetRemote && (!dashboard.current || remoteAge < 0 || remoteAge >= 5000 ||
                                  !dashboard.backend.controlEnabled ||
                                  targetCommand.busy === true ||
-                                 ["session-start", "session-stop"].includes(dashboard.recording.pendingCommand))) {
+                                 ["measurement-start", "measurement-stop"].includes(dashboard.recording.pendingCommand))) {
                 dashboard.remoteCommandMessage = qsTr("The remote recording status changed; review it before retrying.");
                 return;
             }
-            dashboard.backend.stopRecording(targetSessionId);
+            dashboard.backend.stopRecording(targetMeasurementId);
             dashboard.pendingRequestId = dashboard.backend.lastRequestId;
             dashboard.remoteCommandMessage = "";
         }
@@ -853,18 +853,18 @@ Design.Pane {
     Design.ConfirmationDialog {
         id: reviewRemoteCommand
         objectName: "remoteRetryConfirmation"
-        property string targetSessionId: ""
-        function openFor(session) {
-            targetSessionId = session.id;
+        property string targetMeasurementId: ""
+        function openFor(measurement) {
+            targetMeasurementId = measurement.id;
             open();
         }
         title: qsTr("Review remote recording status")
         confirmText: qsTr("Allow retry")
         message: qsTr("The previous request may have reached the host. Check the recording status, including on the host if needed, before allowing another request. This does not start or stop recording.")
         onAccepted: {
-            if (!dashboard.backend.remote || !dashboard.session ||
-                dashboard.session.id !== targetSessionId ||
-                !dashboard.backend.acknowledgeUnknownRecordingCommand(targetSessionId))
+            if (!dashboard.backend.remote || !dashboard.measurement ||
+                dashboard.measurement.id !== targetMeasurementId ||
+                !dashboard.backend.acknowledgeUnknownRecordingCommand(targetMeasurementId))
                 dashboard.remoteCommandMessage = qsTr("An updated remote worker status is required before retrying.");
             else
                 dashboard.remoteCommandMessage = "";

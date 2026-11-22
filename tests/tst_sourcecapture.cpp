@@ -397,7 +397,7 @@ private slots:
             std::unique_ptr<SourceArchiveConsumer> consumer;
         };
         std::vector<std::unique_ptr<Pipeline>> pipelines;
-        const auto sessionId = QUuid::createUuid();
+        const auto measurementId = QUuid::createUuid();
         const auto budget = std::make_shared<EventAudioBudget>(1024ULL * 1024 * 1024);
         auto format = inputFormat();
         const SourceEventAudioRequest event{eventProfile("sampledPeakCDb", 90), {}, budget};
@@ -405,7 +405,7 @@ private slots:
             auto pipeline = std::make_unique<Pipeline>();
             pipeline->capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 480, 2);
             pipeline->archive = std::make_unique<TimeSeriesArchive>(directory.filePath(QString::number(i)),
-                TimeSeriesFormat{sessionId, QUuid::createUuid(), format.sampleRate, 2.0});
+                TimeSeriesFormat{measurementId, QUuid::createUuid(), format.sampleRate, 2.0});
             QVERIFY(pipeline->archive->open());
             pipeline->consumer = std::make_unique<SourceArchiveConsumer>(pipeline->capture, *pipeline->archive,
                 128, std::nullopt, true, QTimeZone::UTC,
@@ -574,7 +574,7 @@ private slots:
         QCOMPARE(opens, 1);
     }
 
-    void fieldCheckUsesTheSameSelectedRawChannelAndSession()
+    void fieldCheckUsesTheSameSelectedRawChannelAndMeasurement()
     {
         QTemporaryDir directory;
         auto format = inputFormat();
@@ -606,8 +606,8 @@ private slots:
         QCOMPARE(check->source.sourceId, capture->sourceId());
         QCOMPARE(check->source.sourceSnapshot, snapshot());
         QCOMPARE(check->source.channel, quint32(1));
-        QCOMPARE(check->format.sessionId, archive.format().sessionId);
-        QCOMPARE(check->format.sessionPointId, archive.format().sessionPointId);
+        QCOMPARE(check->format.measurementId, archive.format().measurementId);
+        QCOMPARE(check->format.measurementPointId, archive.format().measurementPointId);
         QCOMPARE(check->format.pascalsPerFullScale, 2.0);
         QCOMPARE(check->result.energy.sampleCount, std::size_t(18));
         QCOMPARE(check->result.energy.clippedSampleCount, std::size_t(0));
@@ -850,7 +850,7 @@ private slots:
     void damagedCapturedFieldCheckIsRejected_data()
     {
         QTest::addColumn<QString>("damage");
-        for (const auto *name : {"checksum", "session", "startDigest", "closureDigest", "sampleCount",
+        for (const auto *name : {"checksum", "measurement", "startDigest", "closureDigest", "sampleCount",
                                  "nominalFrequencyHz", "phase", "stabilityRangeDb", "levelsAvailable",
                                  "energy", "extra", "missing", "oversized", "missing-start", "missing-closure",
                                  "different-phase", "different-reference", "different-frequency"})

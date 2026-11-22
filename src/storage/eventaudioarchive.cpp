@@ -120,7 +120,7 @@ bool EventAudioArchive::inspect(const QString &directory, const EventAudioIdenti
         return false;
     };
     const QFileInfo root(directory);
-    if (identity.sessionId.isNull() || identity.pointId.isNull() || !root.isAbsolute() ||
+    if (identity.measurementId.isNull() || identity.measurementPointId.isNull() || !root.isAbsolute() ||
         root.isSymLink() || !root.isDir() || root.canonicalFilePath() != root.absoluteFilePath())
         return reject(QStringLiteral("Event audio requires an identified, unlinked local archive directory."));
     const QDir point(root.absoluteFilePath());
@@ -160,8 +160,8 @@ bool EventAudioArchive::inspect(const QString &directory, const EventAudioIdenti
             !document.isObject() || metadata.value("schema") != QJsonValue(1) ||
             metadata.value("kind") != "raw-event-audio" || !canonicalId(id) ||
             entry.fileName() != QStringLiteral("event-%1.ofmea").arg(id) ||
-            metadata.value("sessionId") != identity.sessionId.toString(QUuid::WithoutBraces) ||
-            metadata.value("sessionPointId") != identity.pointId.toString(QUuid::WithoutBraces) ||
+            metadata.value("measurementId") != identity.measurementId.toString(QUuid::WithoutBraces) ||
+            metadata.value("measurementPointId") != identity.measurementPointId.toString(QUuid::WithoutBraces) ||
             !canonicalId(sourceId) || (identity.sourceId && QUuid(sourceId) != *identity.sourceId) ||
             !integerField(metadata.value("channel"), 0, std::numeric_limits<int>::max(), channel) ||
             (identity.channel && quint32(channel) != *identity.channel) ||

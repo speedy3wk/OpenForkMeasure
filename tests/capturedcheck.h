@@ -16,17 +16,17 @@
 namespace testsupport {
 
 // Writes a short synthetic calibrator capture for the prepared point and documents it as its pre-check.
-inline bool recordCapturedPreCheck(soundlevel::Workspace &workspace, const QString &sessionPointId,
+inline bool recordCapturedPreCheck(soundlevel::Workspace &workspace, const QString &measurementPointId,
                                    const QString &directory, QVariantMap documentation, float level = 0.0025f)
 {
     using namespace soundlevel;
     QVariantMap point;
-    QString sessionId;
-    for (const auto &session : workspace.sessions()) {
-        for (const auto &entry : session.toMap().value("points").toList()) {
-            if (entry.toMap().value("id").toString() == sessionPointId) {
+    QString measurementId;
+    for (const auto &measurement : workspace.measurements()) {
+        for (const auto &entry : measurement.toMap().value("points").toList()) {
+            if (entry.toMap().value("id").toString() == measurementPointId) {
                 point = entry.toMap();
-                sessionId = session.toMap().value("id").toString();
+                measurementId = measurement.toMap().value("id").toString();
             }
         }
     }
@@ -37,7 +37,7 @@ inline bool recordCapturedPreCheck(soundlevel::Workspace &workspace, const QStri
     constexpr int rate = 8000;
     constexpr double scale = 200;
     {
-        TimeSeriesArchive archive(path, {QUuid(sessionId), QUuid(sessionPointId), rate, scale});
+        TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(measurementPointId), rate, scale});
         if (!archive.open())
             return false;
         SourceArchiveStart start{QUuid(snapshot.value("sourceId").toString()),
@@ -64,7 +64,7 @@ inline bool recordCapturedPreCheck(soundlevel::Workspace &workspace, const QStri
             !archive.recordFieldCheck(accumulator.result()))
             return false;
     }
-    const auto inspected = workspace.inspectCapturedPreCheck(sessionPointId, path);
+    const auto inspected = workspace.inspectCapturedPreCheck(measurementPointId, path);
     if (inspected.isEmpty())
         return false;
     // The observation must lie after the preparation and be complete before now.
@@ -74,7 +74,7 @@ inline bool recordCapturedPreCheck(soundlevel::Workspace &workspace, const QStri
                                             .addMSecs(-static_cast<qint64>(duration * 1000) - 2)
                                             .toString(Qt::ISODateWithMs));
     documentation.insert("confirmedForThisMeasurement", true);
-    return workspace.recordCapturedPreCheck(sessionPointId, path, inspected.value("digest").toString(), documentation);
+    return workspace.recordCapturedPreCheck(measurementPointId, path, inspected.value("digest").toString(), documentation);
 }
 
 } // namespace testsupport

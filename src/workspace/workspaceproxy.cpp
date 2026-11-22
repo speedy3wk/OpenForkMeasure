@@ -80,7 +80,7 @@ void WorkspaceProxy::connectWorkspace()
         emit lastErrorChanged();
     });
     connect(m_workspace, &Workspace::jobsChanged, this, &WorkspaceProxy::jobsChanged);
-    connect(m_workspace, &Workspace::sessionsChanged, this, &WorkspaceProxy::sessionsChanged);
+    connect(m_workspace, &Workspace::measurementsChanged, this, &WorkspaceProxy::measurementsChanged);
     connect(m_workspace, &Workspace::profilesChanged, this, &WorkspaceProxy::profilesChanged);
     connect(m_workspace, &Workspace::operatorAnnotationsChanged, this,
             &WorkspaceProxy::operatorAnnotationsChanged);
@@ -140,7 +140,7 @@ void WorkspaceProxy::connectRemoteHost()
                 const auto pending = m_pendingTimelines.take(remoteRequestId);
                 if (pending.requestId.isEmpty())
                     return;
-                emit recordingTimelineFinished(pending.requestId, pending.sessionId, pending.pointId, result);
+                emit recordingTimelineFinished(pending.requestId, pending.measurementId, pending.measurementPointId, result);
             });
     connect(m_remoteHost, &remote::Client::workspaceCommandFinished, this,
             [this](const QString &commandId, const QVariantMap &response) {
@@ -163,7 +163,7 @@ void WorkspaceProxy::emitAllChanged()
     emit readyChanged();
     emit lastErrorChanged();
     emit jobsChanged();
-    emit sessionsChanged();
+    emit measurementsChanged();
     emit profilesChanged();
     emit metricCatalogChanged();
     emit measurementSourcesChanged();
@@ -206,7 +206,7 @@ void WorkspaceProxy::setRemoteHost(remote::Client *host)
         emitFinished(parts.value(0), parts.value(1), QStringLiteral("unknown"), message, {});
     }
     for (const auto &pending : pendingTimelines)
-        emit recordingTimelineFinished(pending.requestId, pending.sessionId, pending.pointId, {{"error", message}});
+        emit recordingTimelineFinished(pending.requestId, pending.measurementId, pending.measurementPointId, {{"error", message}});
     for (const auto &requestId : pendingReports)
         emit reportExportFinished(requestId, {}, message);
 }
@@ -246,11 +246,11 @@ QVariantList WorkspaceProxy::jobs() const
     return m_workspace ? m_workspace->jobs() : QVariantList();
 }
 
-QVariantList WorkspaceProxy::sessions() const
+QVariantList WorkspaceProxy::measurements() const
 {
     if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "sessions");
-    return m_workspace ? m_workspace->sessions() : QVariantList();
+        return listFrom(m_remoteHost->workspaceSnapshot(), "measurements");
+    return m_workspace ? m_workspace->measurements() : QVariantList();
 }
 
 QVariantList WorkspaceProxy::profiles() const
@@ -331,7 +331,7 @@ bool WorkspaceProxy::recordingMayBeActive() const
 {
     if (m_remoteHost)
         return m_remoteHost->workspaceSnapshot().value("workerStatus").toMap()
-            .value("activeSessions").toInt() > 0;
+            .value("activeMeasurements").toInt() > 0;
     return m_worker && m_worker->recordingMayBeActive();
 }
 
@@ -508,90 +508,90 @@ QString WorkspaceProxy::call(const QString &operation, const QVariantMap &argume
         return m_lastRequestId;
     }
     if (operation == QLatin1String("updatePoint")) {
-        updatePoint(str("jobId"), str("pointId"), str("name"), str("sourceId"), map("chain"));
+        updatePoint(str("jobId"), str("jobPointId"), str("name"), str("sourceId"), map("chain"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("deletePoint")) {
-        deletePoint(str("jobId"), str("pointId"));
+        deletePoint(str("jobId"), str("jobPointId"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("updateAudienceLocation")) {
-        updateAudienceLocation(str("jobId"), str("pointId"), map("location"));
+        updateAudienceLocation(str("jobId"), str("jobPointId"), map("location"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("archiveDraft")) {
         archiveDraft(str("jobId"));
         return m_lastRequestId;
     }
-    if (operation == QLatin1String("prepareSession")) {
-        prepareSession(str("jobId"), str("name"), str("operatorName"));
+    if (operation == QLatin1String("prepareMeasurement")) {
+        prepareMeasurement(str("jobId"), str("name"), str("operatorName"));
         return m_lastRequestId;
     }
-    if (operation == QLatin1String("renameSession")) {
-        renameSession(str("sessionId"), str("displayName"));
+    if (operation == QLatin1String("renameMeasurement")) {
+        renameMeasurement(str("measurementId"), str("displayName"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("cancelPreparation")) {
-        cancelPreparation(str("sessionId"), str("reason"));
+        cancelPreparation(str("measurementId"), str("reason"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("prepareRecording")) {
-        prepareRecording(str("sessionId"), flag("confirmedUnvalidated"),
+        prepareRecording(str("measurementId"), flag("confirmedUnvalidated"),
                          flag("eventAudioEnabled"),
                          qint64(num("eventAudioBudgetBytes")));
         return m_lastRequestId;
     }
-    if (operation == QLatin1String("importRecordedSession")) {
-        importRecordedSession(str("sessionId"), str("directory"));
+    if (operation == QLatin1String("importRecordedMeasurement")) {
+        importRecordedMeasurement(str("measurementId"), str("directory"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("startRecording")) {
-        startRecording(str("sessionId"));
+        startRecording(str("measurementId"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("stopRecording")) {
-        stopRecording(str("sessionId"));
+        stopRecording(str("measurementId"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("inspectCapturedCheck")) {
-        inspectCapturedCheck(str("pointId"), str("checkSessionId"), str("directory"), flag("post"));
+        inspectCapturedCheck(str("measurementPointId"), str("captureId"), str("directory"), flag("post"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("recordCapturedCheck")) {
-        recordCapturedCheck(str("pointId"), str("checkSessionId"), str("directory"),
+        recordCapturedCheck(str("measurementPointId"), str("captureId"), str("directory"),
                             str("expectedDigest"), flag("post"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("captureCheck")) {
-        return captureCheck(str("pointId"), str("phase"), num("referenceDb"),
+        return captureCheck(str("measurementPointId"), str("phase"), num("referenceDb"),
                             num("frequencyHz"), integer("durationSeconds"));
     }
     if (operation == QLatin1String("captureLocation")) {
-        return captureLocation(str("pointId"), str("position"), str("locationName"),
+        return captureLocation(str("measurementPointId"), str("position"), str("locationName"),
                                integer("durationSeconds"), map("signalSettings"), str("baselineId"));
     }
     if (operation == QLatin1String("inspectLocation")) {
-        inspectLocationCheck(str("pointId"), str("captureId"));
+        inspectLocationCheck(str("measurementPointId"), str("captureId"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("applyLocation")) {
-        applyCapturedLocation(str("pointId"), str("baselineId"), str("targetId"), flag("confirmed"));
+        applyCapturedLocation(str("measurementPointId"), str("baselineId"), str("targetId"), flag("confirmed"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("applyCapturedGain")) {
-        applyCapturedGain(str("pointId"), str("checkId"), flag("confirmed"));
+        applyCapturedGain(str("measurementPointId"), str("checkId"), flag("confirmed"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("setLocationEnabled")) {
-        setLocationEnabled(str("pointId"), flag("enabled"));
+        setLocationEnabled(str("measurementPointId"), flag("enabled"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("deleteJob")) {
         deleteJob(str("jobId"));
         return m_lastRequestId;
     }
-    if (operation == QLatin1String("deleteSession")) {
-        deleteSession(str("sessionId"));
+    if (operation == QLatin1String("deleteMeasurement")) {
+        deleteMeasurement(str("measurementId"));
         return m_lastRequestId;
     }
 

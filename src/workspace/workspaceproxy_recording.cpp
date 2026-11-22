@@ -6,18 +6,18 @@
 
 namespace soundlevel {
 
-bool WorkspaceProxy::startRecording(const QString &sessionId)
+bool WorkspaceProxy::startRecording(const QString &measurementId)
 {
     // The local request is built from the workspace; the remote host builds its
-    // own from the same session id, so only the id crosses the wire.
-    return runCommand(QStringLiteral("startRecording"), {{"sessionId", sessionId}, {"confirmed", true}},
-                      [this, sessionId]() {
+    // own from the same measurement id, so only the id crosses the wire.
+    return runCommand(QStringLiteral("startRecording"), {{"measurementId", measurementId}, {"confirmed", true}},
+                      [this, measurementId]() {
                           QVariantMap request;
                           if (!m_workspace) {
                               setError(tr("The measurement workspace is unavailable."));
                               return false;
                           }
-                          if (!m_workspace->validateRecordingRequest(sessionId, request))
+                          if (!m_workspace->validateRecordingRequest(measurementId, request))
                               return false;
                           return m_worker && m_worker->startRecording(request);
                       }, false, LocalBackend::Worker);
@@ -25,36 +25,36 @@ bool WorkspaceProxy::startRecording(const QString &sessionId)
 
 bool WorkspaceProxy::startRecordingRequest(const QVariantMap &request)
 {
-    const auto sessionId = request.value("sessionId").toString();
+    const auto measurementId = request.value("measurementId").toString();
     return runCommand(QStringLiteral("startRecording"),
-                      {{"sessionId", sessionId}, {"confirmed", true}},
+                      {{"measurementId", measurementId}, {"confirmed", true}},
                       [this, request]() { return m_worker && m_worker->startRecording(request); },
                       false, LocalBackend::Worker);
 }
 
-bool WorkspaceProxy::stopRecording(const QString &sessionId)
+bool WorkspaceProxy::stopRecording(const QString &measurementId)
 {
-    return runCommand(QStringLiteral("stopRecording"), {{"sessionId", sessionId}, {"confirmed", true}},
-                      [this, sessionId]() {
-                          return m_worker && m_worker->stopRecording(sessionId);
+    return runCommand(QStringLiteral("stopRecording"), {{"measurementId", measurementId}, {"confirmed", true}},
+                      [this, measurementId]() {
+                          return m_worker && m_worker->stopRecording(measurementId);
                       }, false, LocalBackend::Worker);
 }
 
-void WorkspaceProxy::observeRecording(const QString &sessionId, const QString &observerId)
+void WorkspaceProxy::observeRecording(const QString &measurementId, const QString &observerId)
 {
-    if (!m_remoteHost && m_worker && m_worker->observeRecording(sessionId, observerId))
-        m_localObservations[sessionId].insert(observerId);
+    if (!m_remoteHost && m_worker && m_worker->observeRecording(measurementId, observerId))
+        m_localObservations[measurementId].insert(observerId);
 }
 
-void WorkspaceProxy::releaseRecording(const QString &sessionId, const QString &observerId)
+void WorkspaceProxy::releaseRecording(const QString &measurementId, const QString &observerId)
 {
-    auto observations = m_localObservations.find(sessionId);
+    auto observations = m_localObservations.find(measurementId);
     if (observations == m_localObservations.end() || !observations->remove(observerId))
         return;
     if (observations->isEmpty())
         m_localObservations.erase(observations);
     if (m_worker)
-        m_worker->releaseRecording(sessionId, observerId);
+        m_worker->releaseRecording(measurementId, observerId);
 }
 
 void WorkspaceProxy::clearLocalObservations()
@@ -81,23 +81,23 @@ void WorkspaceProxy::connectWorker()
     m_worker->connectToWorker(true);
 }
 
-QVariantMap WorkspaceProxy::recordingFor(const QString &sessionId) const
+QVariantMap WorkspaceProxy::recordingFor(const QString &measurementId) const
 {
     if (m_remoteHost)
-        return recordings().value(sessionId).toMap();
-    return m_worker ? m_worker->recordingFor(sessionId) : QVariantMap();
+        return recordings().value(measurementId).toMap();
+    return m_worker ? m_worker->recordingFor(measurementId) : QVariantMap();
 }
 
-qint64 WorkspaceProxy::recordingAgeMs(const QString &sessionId) const
+qint64 WorkspaceProxy::recordingAgeMs(const QString &measurementId) const
 {
     if (m_remoteHost)
-        return m_remoteHost->recordingStatusAgeMs(sessionId);
-    return m_worker ? m_worker->recordingAgeMs(sessionId) : -1;
+        return m_remoteHost->recordingStatusAgeMs(measurementId);
+    return m_worker ? m_worker->recordingAgeMs(measurementId) : -1;
 }
 
-bool WorkspaceProxy::acknowledgeUnknownRecordingCommand(const QString &sessionId)
+bool WorkspaceProxy::acknowledgeUnknownRecordingCommand(const QString &measurementId)
 {
-    return m_remoteHost && m_remoteHost->acknowledgeUnknownRecordingCommand(sessionId);
+    return m_remoteHost && m_remoteHost->acknowledgeUnknownRecordingCommand(measurementId);
 }
 
 bool WorkspaceProxy::sourceMayBeRecording(const QString &sourceId) const
@@ -107,7 +107,7 @@ bool WorkspaceProxy::sourceMayBeRecording(const QString &sourceId) const
         const auto status = snapshot.value("workerStatus").toMap();
         if (snapshot.value("workerState").toString() != QLatin1String("ready"))
             return true;
-        if (status.value("activeSessions").toInt() <= 0)
+        if (status.value("activeMeasurements").toInt() <= 0)
             return false;
         const auto active = status.value("activeSourceIds").toList();
         return active.isEmpty() || active.contains(sourceId);
@@ -121,10 +121,10 @@ bool WorkspaceProxy::deleteJob(const QString &jobId)
                       [this, jobId]() { return m_workspace->deleteJob(jobId); }, true);
 }
 
-bool WorkspaceProxy::deleteSession(const QString &sessionId)
+bool WorkspaceProxy::deleteMeasurement(const QString &measurementId)
 {
-    return runCommand(QStringLiteral("deleteSession"), {{"sessionId", sessionId}},
-                      [this, sessionId]() { return m_workspace->deleteSession(sessionId); }, true);
+    return runCommand(QStringLiteral("deleteMeasurement"), {{"measurementId", measurementId}},
+                      [this, measurementId]() { return m_workspace->deleteMeasurement(measurementId); }, true);
 }
 
 } // namespace soundlevel

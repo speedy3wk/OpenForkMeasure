@@ -84,7 +84,7 @@ MeterPlot::MeterPlot(QObject *parent) : QObject(parent), LevelObject(),
         if (m_settings)
             m_settings->setValue(QStringLiteral("threshold"), m_threshold);
     });
-    connect(this, &MeterPlot::measurementChanged, this, &MeterPlot::choicesChanged);
+    connect(this, &MeterPlot::measurementsModeChanged, this, &MeterPlot::choicesChanged);
 
     updateThreshold();
 }
@@ -509,16 +509,16 @@ QString MeterPlot::thdnValue() const
 
 QString MeterPlot::delayValue() const
 {
-    if (auto measurement = std::dynamic_pointer_cast<InputSource>(m_source)) {
-        auto delay = measurement->estimatedDelta();
-        if (!measurement->sampleRate())
+    if (auto inputSource = std::dynamic_pointer_cast<InputSource>(m_source)) {
+        auto delay = inputSource->estimatedDelta();
+        if (!inputSource->sampleRate())
             return QString("N/A");
-        return QString("%1" ).arg(delay * 1000.f / measurement->sampleRate(), 0, 'f', 1);
+        return QString("%1" ).arg(delay * 1000.f / inputSource->sampleRate(), 0, 'f', 1);
     }
-    if (auto measurement = std::dynamic_pointer_cast<remote::InputItem>(m_source)) {
-        if (!measurement->hasEstimatedDelay() || !measurement->sampleRate())
+    if (auto inputSource = std::dynamic_pointer_cast<remote::InputItem>(m_source)) {
+        if (!inputSource->hasEstimatedDelay() || !inputSource->sampleRate())
             return QString("N/A");
-        return QString("%1").arg(measurement->estimatedDelta() * 1000.0 / measurement->sampleRate(), 0, 'f', 1);
+        return QString("%1").arg(inputSource->estimatedDelta() * 1000.0 / inputSource->sampleRate(), 0, 'f', 1);
     }
     return QString("N/A");
 }
@@ -565,22 +565,22 @@ void MeterPlot::reset()
         emit valueChanged();
 }
 
-bool MeterPlot::measurement() const
+bool MeterPlot::measurementsMode() const
 {
-    return m_measurement;
+    return m_measurementsMode;
 }
 
-void MeterPlot::setMeasurement(bool measurement)
+void MeterPlot::setMeasurementsMode(bool measurementsMode)
 {
-    if (m_measurement == measurement)
+    if (m_measurementsMode == measurementsMode)
         return;
-    m_measurement = measurement;
-    if (m_measurement) {
+    m_measurementsMode = measurementsMode;
+    if (m_measurementsMode) {
         setMode(SPL);
         if (!getAvailableTypes().toStringList().contains(typeName()))
             setType(RMS);
     }
-    emit measurementChanged();
+    emit measurementsModeChanged();
 }
 
 QVariantList MeterPlot::rules() const
@@ -759,7 +759,7 @@ void MeterPlot::setSettings(Settings *newSettings)
         m_settings->reactValue<MeterPlot, bool>("interpolated", this, &MeterPlot::interpolatedChanged,
                                                 interpolated()).toBool()
     );
-    if (m_measurement)
+    if (m_measurementsMode)
         setMode(SPL);
 }
 
@@ -804,7 +804,7 @@ QVariant MeterPlot::getAvailableTypes() const
     static const Type order[] = {RMS, Peak, Leq, LeqRaster, LE, LEX, Crest, Time, THDN, Gain, Delay};
     QStringList typeList;
     for (const auto type : order) {
-        if (m_measurement && (type == THDN || type == Gain || type == Delay))
+        if (m_measurementsMode && (type == THDN || type == Gain || type == Delay))
             continue;
         typeList << m_typesMap.at(type);
     }

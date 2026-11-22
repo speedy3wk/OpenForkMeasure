@@ -33,9 +33,9 @@ Item {
     readonly property int controlHeight: Design.Theme.controlHeightLarge
     readonly property string meterType: meter?.type ?? ""
     // Measurement views offer sound level types only; source and scale are fixed there.
-    readonly property bool measurementContext: meter?.measurement ?? false
-    readonly property bool usesSource: !measurementContext && meterType !== "Time"
-    readonly property bool usesScale: !measurementContext && (meterType === "RMS" || meterType === "Peak")
+    readonly property bool measurementsContext: meter?.measurementsMode ?? false
+    readonly property bool usesSource: !measurementsContext && meterType !== "Time"
+    readonly property bool usesScale: !measurementsContext && (meterType === "RMS" || meterType === "Peak")
     readonly property bool usesWeighting: ["RMS", "Peak", "Crest", "Leq", "Leq Raster", "LE", "LEX,8h"].includes(meterType)
     readonly property bool usesTime: meterType !== "" && !["LE", "LEX,8h", "Time", "THD+N", "Gain", "Delay"].includes(meterType)
     readonly property bool usesThreshold: usesWeighting

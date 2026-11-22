@@ -22,8 +22,8 @@ namespace soundlevel {
 
 struct TimeSeriesFormat
 {
-    QUuid sessionId;
-    QUuid sessionPointId;
+    QUuid measurementId;
+    QUuid measurementPointId;
     quint32 sampleRate = 0;
     double pascalsPerFullScale = 0;
 };

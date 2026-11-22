@@ -137,8 +137,8 @@ private slots:
         const auto verified = TimeSeriesArchive::readChunkIdentity(chunk.fileName(), identity, error);
         QCOMPARE(verified, version < 11);
         if (verified) {
-            QCOMPARE(identity.sessionId, format().sessionId);
-            QCOMPARE(identity.sessionPointId, format().sessionPointId);
+            QCOMPARE(identity.measurementId, format().measurementId);
+            QCOMPARE(identity.measurementPointId, format().measurementPointId);
         } else {
             QVERIFY(error.contains("Unsupported time-series ownership schema"));
         }
@@ -1913,8 +1913,8 @@ private slots:
         QCOMPARE(read.schemaVersion, quint16(11));
         QCOMPARE(read.sequence, 0);
         QCOMPARE(read.previousDigest, QByteArray(32, '\0'));
-        QCOMPARE(read.format.sessionId, format().sessionId);
-        QCOMPARE(read.format.sessionPointId, format().sessionPointId);
+        QCOMPARE(read.format.measurementId, format().measurementId);
+        QCOMPARE(read.format.measurementPointId, format().measurementPointId);
         QCOMPARE(read.format.sampleRate, 48000);
         QCOMPARE(read.format.pascalsPerFullScale, 2.0);
         QCOMPARE(read.intervals.size(), 1);
@@ -2296,7 +2296,7 @@ private slots:
         TimeSeriesArchive unopened(directory.path(), format());
         QVERIFY(!unopened.append({interval()}));
         auto bad = format();
-        bad.sessionId = QUuid();
+        bad.measurementId = QUuid();
         TimeSeriesArchive invalid(directory.path(), bad);
         QVERIFY(!invalid.open());
         bad = format();

@@ -424,12 +424,12 @@ void Client::requestWorkspace()
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
 }
 
-qint64 Client::recordingStatusAgeMs(const QString &sessionId) const
+qint64 Client::recordingStatusAgeMs(const QString &measurementId) const
 {
     if (m_connectionState != "connected" || !m_workspaceAge.isValid() ||
         m_workspaceSnapshot.value("workerState").toString() != "ready")
         return -1;
-    const auto recording = m_workspaceSnapshot.value("recordings").toMap().value(sessionId).toMap();
+    const auto recording = m_workspaceSnapshot.value("recordings").toMap().value(measurementId).toMap();
     if (!recording.value("fresh").toBool())
         return -1;
     bool valid = false;
@@ -446,18 +446,18 @@ QString Client::workspaceCommand(const QString &operation, const QVariantMap &ar
 {
     if (m_connectionState != "connected" || !m_workspaceSnapshot.value("controlEnabled").toBool())
         return {};
-    const auto sessionId = operation == "startRecording" || operation == "stopRecording"
-        ? arguments.value("sessionId").toString() : QString();
-    if (!sessionId.isEmpty() && m_recordingCommands.value(sessionId).toMap().value("busy").toBool())
+    const auto measurementId = operation == "startRecording" || operation == "stopRecording"
+        ? arguments.value("measurementId").toString() : QString();
+    if (!measurementId.isEmpty() && m_recordingCommands.value(measurementId).toMap().value("busy").toBool())
         return {};
     if (operation == "stopRecording") {
-        const auto age = recordingStatusAgeMs(sessionId);
+        const auto age = recordingStatusAgeMs(measurementId);
         if (age < 0 || age >= 5000)
             return {};
     }
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    if (!sessionId.isEmpty()) {
-        m_recordingCommands.insert(sessionId, QVariantMap{{"id", id}, {"operation", operation},
+    if (!measurementId.isEmpty()) {
+        m_recordingCommands.insert(measurementId, QVariantMap{{"id", id}, {"operation", operation},
             {"state", "sending"}, {"busy", true}, {"reviewable", false},
             {"message", tr("Sending request...")}});
         emit recordingCommandsChanged();
@@ -465,10 +465,10 @@ QString Client::workspaceCommand(const QString &operation, const QVariantMap &ar
     const auto generation = m_connectionGeneration;
     const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
     Network::responseErrorCallbacks callbacks {context,
-        [this, generation, id, operation, sessionId](const QByteArray &data) {
+        [this, generation, id, operation, measurementId](const QByteArray &data) {
             if (generation != m_connectionGeneration) {
                 const QVariantMap result{{"state", "unknown"}, {"error", tr("Host changed before confirmation.")}};
-                finishRecordingCommand(sessionId, id, result);
+                finishRecordingCommand(measurementId, id, result);
                 emit workspaceCommandFinished(id, result);
                 return;
             }
@@ -478,20 +478,20 @@ QString Client::workspaceCommand(const QString &operation, const QVariantMap &ar
                 response.value("commandId").toString() != id || response.value("operation").toString() != operation ||
                 !QStringList{"pending", "completed", "denied", "rejected"}.contains(response.value("state").toString())) {
                 const QVariantMap result{{"state", "unknown"}, {"error", tr("Invalid command response.")}};
-                finishRecordingCommand(sessionId, id, result);
+                finishRecordingCommand(measurementId, id, result);
                 emit workspaceCommandFinished(id, result);
                 requestWorkspace();
                 return;
             }
             const auto result = response.toVariantMap();
-            finishRecordingCommand(sessionId, id, result);
+            finishRecordingCommand(measurementId, id, result);
             emit workspaceCommandFinished(id, result);
             requestWorkspace();
         },
-        [this, id, sessionId]() {
+        [this, id, measurementId]() {
             const QVariantMap result{{"state", "unknown"},
-                {"error", tr("Connection lost before confirmation; check the session status before retrying.")}};
-            finishRecordingCommand(sessionId, id, result);
+                {"error", tr("Connection lost before confirmation; check the recording status before retrying.")}};
+            finishRecordingCommand(measurementId, id, result);
             emit workspaceCommandFinished(id, result);
         }};
     const auto request = QJsonDocument(QJsonObject{{"message", "workspaceCommand"},
@@ -510,7 +510,7 @@ void Client::markRecordingCommandsUnknown()
             continue;
         command["state"] = "unknown";
         command["reviewable"] = false;
-        command["message"] = tr("Connection lost before confirmation; check the session status before retrying.");
+        command["message"] = tr("Connection lost before confirmation; check the recording status before retrying.");
         it.value() = command;
         changed = true;
     }
@@ -518,9 +518,9 @@ void Client::markRecordingCommandsUnknown()
         emit recordingCommandsChanged();
 }
 
-void Client::finishRecordingCommand(const QString &sessionId, const QString &id, const QVariantMap &response)
+void Client::finishRecordingCommand(const QString &measurementId, const QString &id, const QVariantMap &response)
 {
-    auto command = m_recordingCommands.value(sessionId).toMap();
+    auto command = m_recordingCommands.value(measurementId).toMap();
     const auto previousState = command.value("state").toString();
     if (command.value("id").toString() != id ||
         (previousState != "sending" && previousState != "unknown" && previousState != "acknowledged"))
@@ -531,23 +531,23 @@ void Client::finishRecordingCommand(const QString &sessionId, const QString &id,
     command["busy"] = state == "pending" || state == "unknown";
     command["reviewable"] = false;
     command["message"] = state == "pending" ? tr("Request queued; awaiting worker confirmation.") :
-        state == "unknown" ? (error.isEmpty() ? tr("Remote result unknown; check the session status before retrying.") : error) :
+        state == "unknown" ? (error.isEmpty() ? tr("Remote result unknown; check the recording status before retrying.") : error) :
         error.isEmpty() ? state : error;
-    m_recordingCommands.insert(sessionId, command);
+    m_recordingCommands.insert(measurementId, command);
     emit recordingCommandsChanged();
 }
 
 void Client::reconcileRecordingCommands()
 {
     const auto recordings = m_workspaceSnapshot.value("recordings").toMap();
-    QSet<QString> sessions;
-    for (const auto &session : m_workspaceSnapshot.value("sessions").toList())
-        sessions.insert(session.toMap().value("id").toString());
+    QSet<QString> measurements;
+    for (const auto &measurement : m_workspaceSnapshot.value("measurements").toList())
+        measurements.insert(measurement.toMap().value("id").toString());
     const bool workerReady = m_workspaceSnapshot.value("workerState").toString() == "ready";
     bool changed = false;
     for (auto it = m_recordingCommands.begin(); it != m_recordingCommands.end();) {
         auto command = it.value().toMap();
-        if (!command.value("busy").toBool() && !sessions.contains(it.key())) {
+        if (!command.value("busy").toBool() && !measurements.contains(it.key())) {
             it = m_recordingCommands.erase(it);
             changed = true;
             continue;
@@ -565,7 +565,7 @@ void Client::reconcileRecordingCommands()
         if (state == "pending" && !workerReady) {
             command["state"] = "unknown";
             command["reviewable"] = false;
-            command["message"] = tr("Worker connection lost before confirmation; check the session status before retrying.");
+            command["message"] = tr("Worker connection lost before confirmation; check the recording status before retrying.");
         } else if (workerReady && recordingAge >= 0 && recordingAge < 5000 && !workerState.isEmpty() && workerState != "starting" &&
             (command.value("operation").toString() != "stopRecording" || workerState != "recording")) {
             command["state"] = "confirmed";
@@ -577,7 +577,7 @@ void Client::reconcileRecordingCommands()
             command["busy"] = false;
             command["message"] = recording.value("lastError").toString();
         } else if (state == "unknown") {
-            command["reviewable"] = workerReady && pending != "session-start" && pending != "session-stop";
+            command["reviewable"] = workerReady && pending != "measurement-start" && pending != "measurement-stop";
         }
         if (command != previous) {
             it.value() = command;
@@ -589,9 +589,9 @@ void Client::reconcileRecordingCommands()
         emit recordingCommandsChanged();
 }
 
-bool Client::acknowledgeUnknownRecordingCommand(const QString &sessionId)
+bool Client::acknowledgeUnknownRecordingCommand(const QString &measurementId)
 {
-    auto command = m_recordingCommands.value(sessionId).toMap();
+    auto command = m_recordingCommands.value(measurementId).toMap();
     if (command.value("state").toString() != "unknown" || !command.value("reviewable").toBool() ||
         m_connectionState != "connected" || !m_workspaceAge.isValid() || m_workspaceAge.elapsed() >= 5000 ||
         m_workspaceSnapshot.value("workerState").toString() != "ready")
@@ -600,15 +600,15 @@ bool Client::acknowledgeUnknownRecordingCommand(const QString &sessionId)
     command["busy"] = false;
     command["reviewable"] = false;
     command["message"] = tr("Previous request unconfirmed. Verify the recording status before retrying.");
-    m_recordingCommands.insert(sessionId, command);
+    m_recordingCommands.insert(measurementId, command);
     emit recordingCommandsChanged();
     return true;
 }
 
-QString Client::recordingTimeline(const QString &sessionId, const QString &pointId,
+QString Client::recordingTimeline(const QString &measurementId, const QString &measurementPointId,
                                   double fromSeconds, double toSeconds)
 {
-    if (m_connectionState != "connected" || QUuid(sessionId).isNull() || QUuid(pointId).isNull() ||
+    if (m_connectionState != "connected" || QUuid(measurementId).isNull() || QUuid(measurementPointId).isNull() ||
         !std::isfinite(fromSeconds) || !std::isfinite(toSeconds) ||
         fromSeconds < 0 || toSeconds <= fromSeconds)
         return {};
@@ -616,12 +616,12 @@ QString Client::recordingTimeline(const QString &sessionId, const QString &point
     const auto generation = m_connectionGeneration;
     const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
     Network::responseErrorCallbacks callbacks {context,
-        [this, generation, id, sessionId, pointId](const QByteArray &data) {
+        [this, generation, id, measurementId, measurementPointId](const QByteArray &data) {
             const auto response = QJsonDocument::fromJson(data).object();
             if (generation != m_connectionGeneration || response.value("message") != QJsonValue("timelineResult") ||
                 response.value("protocolVersion").toInt() != PROTOCOL_VERSION ||
                 response.value("requestId").toString() != id ||
-                response.value("sessionId").toString() != sessionId || response.value("pointId").toString() != pointId ||
+                response.value("measurementId").toString() != measurementId || response.value("measurementPointId").toString() != measurementPointId ||
                 !response.value("result").isObject()) {
                 emit recordingTimelineFinished(id, {{"error", tr("Invalid timeline response.")}});
                 return;
@@ -630,18 +630,18 @@ QString Client::recordingTimeline(const QString &sessionId, const QString &point
         },
         [this, id]() { emit recordingTimelineFinished(id, {{"error", tr("Timeline request failed.")}}); }};
     const auto request = QJsonDocument(QJsonObject{{"message", "recordingTimeline"},
-        {"protocolVersion", PROTOCOL_VERSION}, {"requestId", id}, {"sessionId", sessionId},
-        {"pointId", pointId}, {"fromSeconds", fromSeconds}, {"toSeconds", toSeconds}})
+        {"protocolVersion", PROTOCOL_VERSION}, {"requestId", id}, {"measurementId", measurementId},
+        {"measurementPointId", measurementPointId}, {"fromSeconds", fromSeconds}, {"toSeconds", toSeconds}})
         .toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
     return id;
 }
 
-QString Client::exportReport(const QString &sessionId, const QUrl &directory,
+QString Client::exportReport(const QString &measurementId, const QUrl &directory,
                              const QString &language, bool recorded)
 {
     const QFileInfo target(directory.toLocalFile());
-    if (m_connectionState != "connected" || QUuid(sessionId).isNull() ||
+    if (m_connectionState != "connected" || QUuid(measurementId).isNull() ||
         !directory.isLocalFile() || directory.hasQuery() || directory.hasFragment() ||
         !target.isAbsolute() || !target.isDir() || (language != "en" && language != "de"))
         return {};
@@ -683,7 +683,7 @@ QString Client::exportReport(const QString &sessionId, const QUrl &directory,
         },
         [this, download]() { finishReport(download, tr("Report request failed or connection was lost.")); }};
     const auto request = QJsonDocument(QJsonObject{{"message", "reportBegin"}, {"protocolVersion", PROTOCOL_VERSION},
-        {"sessionId", sessionId}, {"language", language}, {"recorded", recorded}}).toJson(QJsonDocument::Compact);
+        {"measurementId", measurementId}, {"language", language}, {"recorded", recorded}}).toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
     return download->id;
 }
@@ -1196,18 +1196,18 @@ void Client::requestData(const std::shared_ptr<Item> &item)
             auto frequencyData = document["ftdata"].toArray();
             auto timeData = document["timeData"].toArray();
             item->setLevels(document["levels"].toObject());
-            if (const auto measurement = std::dynamic_pointer_cast<InputItem>(item)) {
-                measurement->setLiveObservation(document["liveObservation"].toObject().toVariantMap());
-                measurement->setLiveLeq(document["liveLeq"].toObject());
-                measurement->setLiveLeqWindows(document["liveLeqWindows"].toObject());
+            if (const auto inputSource = std::dynamic_pointer_cast<InputItem>(item)) {
+                inputSource->setLiveObservation(document["liveObservation"].toObject().toVariantMap());
+                inputSource->setLiveLeq(document["liveLeq"].toObject());
+                inputSource->setLiveLeqWindows(document["liveLeqWindows"].toObject());
                 const auto rate = document["sampleRate"].toDouble(-1);
                 const auto delta = document["estimatedDelta"].toDouble(std::numeric_limits<double>::quiet_NaN());
                 if (rate >= 0 && rate <= 10000000 && rate == std::floor(rate) &&
                     std::isfinite(delta) && delta >= std::numeric_limits<int>::min() &&
                     delta <= std::numeric_limits<int>::max() && delta == std::floor(delta)) {
-                    measurement->setSampleRate(static_cast<unsigned>(rate));
-                    measurement->setTimeline(document["timeline"].toArray(), static_cast<unsigned>(rate));
-                    measurement->setEstimatedDelta(static_cast<long>(delta));
+                    inputSource->setSampleRate(static_cast<unsigned>(rate));
+                    inputSource->setTimeline(document["timeline"].toArray(), static_cast<unsigned>(rate));
+                    inputSource->setEstimatedDelta(static_cast<long>(delta));
                 }
             }
             emit dataReceived(key.first, key.second, frequencyData, timeData);

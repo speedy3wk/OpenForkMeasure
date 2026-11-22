@@ -118,7 +118,7 @@ add_executable(tst_soundlevelworkspace
     tst_soundlevelworkspace.cpp
     ../src/report/templates.qrc
     ../src/workspace/workspace.cpp
-    ../src/workspace/workspace_sessions.cpp
+    ../src/workspace/workspace_measurements.cpp
     ../src/workspace/workspace_capturedchecks.cpp
     ../src/workspace/workspace_reports.cpp
     ../src/workspace/workspace_recording.cpp
@@ -134,7 +134,7 @@ target_link_libraries(tst_soundlevelworkspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Tes
 
 set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
     ../src/common/wavfile.cpp
-    ../src/worker/recordingsession.cpp
+    ../src/worker/recording.cpp
     ../src/audio/capture/sourcecapture.cpp
     ../src/audio/capture/sourcearchiveconsumer.cpp
     ../src/audio/capture/blockenergywriter.cpp
@@ -181,7 +181,7 @@ function(openforkmeasure_add_app_test target)
     endif()
 endfunction()
 
-openforkmeasure_add_app_test(tst_sessionui)
+openforkmeasure_add_app_test(tst_measurementui)
 
 add_executable(tst_measurementreport
     ../src/assessment/assessment.cpp
@@ -190,7 +190,7 @@ add_executable(tst_measurementreport
     ../src/assessment/profiles/catalog.qrc
     tst_measurementreport.cpp
     ../src/workspace/workspace.cpp
-    ../src/workspace/workspace_sessions.cpp
+    ../src/workspace/workspace_measurements.cpp
     ../src/workspace/workspace_capturedchecks.cpp
     ../src/workspace/workspace_reports.cpp
     ../src/workspace/workspace_recording.cpp
@@ -419,7 +419,7 @@ add_test(NAME commandline COMMAND tst_commandline)
 
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_iec tst_fieldcheckaccumulator tst_soundlevelworkspace
-    tst_sessionui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
+    tst_measurementui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_workerinput
     tst_meterplot tst_remote tst_shortcutregistry tst_settings
 )
@@ -457,7 +457,7 @@ add_test(NAME zleveldetector COMMAND tst_zleveldetector)
 add_test(NAME iec COMMAND tst_iec)
 add_test(NAME fieldcheckaccumulator COMMAND tst_fieldcheckaccumulator)
 add_test(NAME soundlevelworkspace COMMAND tst_soundlevelworkspace)
-add_test(NAME sessionui COMMAND tst_sessionui)
+add_test(NAME measurementui COMMAND tst_measurementui)
 add_test(NAME timeseriesarchive COMMAND tst_timeseriesarchive)
 add_test(NAME sampleblockqueue COMMAND tst_sampleblockqueue)
 add_test(NAME blockenergywriter COMMAND tst_blockenergywriter)
@@ -480,7 +480,7 @@ if(UNIX)
             ENVIRONMENT "QML_REPORT_BASH=${OPENFORKMEASURE_REPORT_BASH}")
     endif()
 endif()
-set_tests_properties(sessionui PROPERTIES
+set_tests_properties(measurementui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
 set_tests_properties(measurementreport PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

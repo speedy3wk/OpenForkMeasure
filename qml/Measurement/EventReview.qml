@@ -8,16 +8,16 @@ import OpenForkMeasure.Design as Design
 Item {
     id: review
     objectName: "eventReview"
-    property var session: null
+    property var measurement: null
     // The backend interface: WorkspaceProxy in the app, a double in tests.
     property var backend: null
     readonly property var workspaceBackend: backend
     readonly property bool remote: !!backend && backend.remote === true
     property var player: null
-    property string pointId: ""
+    property string measurementPointId: ""
     property bool active: false
     property string contextKey: ""
-    property string selectionSessionId: ""
+    property string selectionMeasurementId: ""
     property bool audioEnabled: false
     property bool clipsLoaded: false
     property var clips: []
@@ -46,12 +46,12 @@ Item {
     readonly property int pageSize: 50
     readonly property string error: [contextError, clipError, annotationError]
         .filter(function(message) { return message.length > 0; }).join("\n")
-    readonly property var point: session ? (session.points || []).find(function(p) {
-        return p.id === review.pointId;
-    }) || (session.points || [])[0] || null : null
+    readonly property var point: measurement ? (measurement.points || []).find(function(p) {
+        return p.id === review.measurementPointId;
+    }) || (measurement.points || [])[0] || null : null
     readonly property var selectedClip: clips.find(function(clip) { return clip.id === review.selectedClipId; }) || null
-    readonly property bool localRecording: !!session && !remote &&
-        (session.state === "recording-requested" || session.state === "recorded")
+    readonly property bool localRecording: !!measurement && !remote &&
+        (measurement.state === "recording-requested" || measurement.state === "recorded")
     readonly property bool playerBusy: !!player && ["preparing", "playing", "stopping"].includes(player.state)
     readonly property var outputChannels: {
         if (outputChoice.currentIndex < 0 || outputChoice.currentIndex >= outputDevices.length)
@@ -76,13 +76,13 @@ Item {
             result.push({id: "clipping-" + clipping.startFrame, kind: "clipping", seconds: clipping.startSeconds});
         for (const note of annotations) {
             const seconds = positionSeconds(note.sampleFrame, note.sampleRate);
-            if (point && note.pointId === point.id && seconds !== null)
+            if (point && note.measurementPointId === point.id && seconds !== null)
                 result.push({id: note.id, kind: "annotation", seconds: seconds});
         }
         return result;
     }
 
-    signal pointChosen(string pointId)
+    signal pointChosen(string measurementPointId)
     signal reportRequested(var clips)
 
     function positionSeconds(frameText, rate) {
@@ -124,13 +124,13 @@ Item {
         }
     }
     function currentContextKey() {
-        return (session ? session.id : "") + "|" + (session ? session.state : "") + "|" +
+        return (measurement ? measurement.id : "") + "|" + (measurement ? measurement.state : "") + "|" +
             (point ? point.id : "") + "|" + remote;
     }
     function syncContext() {
-        const id = session ? session.id : "";
-        if (id !== selectionSessionId) {
-            selectionSessionId = id;
+        const id = measurement ? measurement.id : "";
+        if (id !== selectionMeasurementId) {
+            selectionMeasurementId = id;
             selectedClips = [];
         }
         const key = currentContextKey();
@@ -161,14 +161,14 @@ Item {
         clippingContext = "";
         noteSampleRate = 0;
         noteFrame.text = "";
-        noteAuthor.text = session ? session.operatorName || "" : "";
+        noteAuthor.text = measurement ? measurement.operatorName || "" : "";
         noteCategory.text = "";
         noteText.text = "";
         resetOutputs();
         if (!localRecording || !point || !workspaceBackend)
             return;
         const request = workspaceBackend.recordingRequest(id);
-        if (!request.sessionId) {
+        if (!request.measurementId) {
             contextError = workspaceBackend.lastError || qsTr("The recording request is unavailable.");
             return;
         }
@@ -186,14 +186,14 @@ Item {
         clipError = "";
         inspectionKind = "list";
         inspectionContext = currentContextKey();
-        inspectionId = workspaceBackend.inspectEventAudioAsync(session.id, point.id, "", offset, pageSize);
+        inspectionId = workspaceBackend.inspectEventAudioAsync(measurement.id, point.id, "", offset, pageSize);
         if (!inspectionId)
             clipError = workspaceBackend.lastError || qsTr("Event inspection could not be started.");
     }
     function loadClipping() {
         if (!localRecording || !point || !workspaceBackend || clippingRequestId)
             return;
-        const id = workspaceBackend.clippingEventsAsync(session.id, point.id);
+        const id = workspaceBackend.clippingEventsAsync(measurement.id, point.id);
         if (id) {
             clippingRequestId = id;
             clippingContext = currentContextKey();
@@ -214,7 +214,7 @@ Item {
     function loadAnnotations(offset) {
         if (!localRecording || !workspaceBackend)
             return;
-        const result = workspaceBackend.operatorAnnotations(session.id, offset, pageSize);
+        const result = workspaceBackend.operatorAnnotations(measurement.id, offset, pageSize);
         if (result.error) {
             annotationError = result.error;
             annotations = [];
@@ -266,21 +266,21 @@ Item {
         inspectionKind = "clip";
         inspectionClipId = selectedClip.id;
         inspectionContext = currentContextKey();
-        inspectionId = workspaceBackend.inspectEventAudioAsync(session.id, point.id, selectedClip.id, 0, pageSize);
+        inspectionId = workspaceBackend.inspectEventAudioAsync(measurement.id, point.id, selectedClip.id, 0, pageSize);
         if (!inspectionId)
             clipError = workspaceBackend.lastError || qsTr("The selected clip could not be verified.");
     }
-    function isSelected(pointId, clipId) {
-        return selectedClips.some(function(item) { return item.pointId === pointId && item.clipId === clipId; });
+    function isSelected(measurementPointId, clipId) {
+        return selectedClips.some(function(item) { return item.measurementPointId === measurementPointId && item.clipId === clipId; });
     }
-    function setSelected(pointId, clipId, selected) {
-        const next = selectedClips.filter(function(item) { return item.pointId !== pointId || item.clipId !== clipId; });
+    function setSelected(measurementPointId, clipId, selected) {
+        const next = selectedClips.filter(function(item) { return item.measurementPointId !== measurementPointId || item.clipId !== clipId; });
         if (selected && next.length >= 4096) {
             clipError = qsTr("At most 4096 clips can be selected for one export.");
             return;
         }
         if (selected)
-            next.push({pointId: pointId, clipId: clipId});
+            next.push({measurementPointId: measurementPointId, clipId: clipId});
         selectedClips = next;
     }
     function resetOutputs() {
@@ -297,7 +297,7 @@ Item {
             noteMessage = qsTr("Enter the position as m:ss or h:mm:ss, or leave it empty for now.");
             return;
         }
-        if (workspaceBackend.recordOperatorAnnotation(session.id, point.id, frame,
+        if (workspaceBackend.recordOperatorAnnotation(measurement.id, point.id, frame,
                 noteAuthor.text, noteCategory.text, noteText.text)) {
             noteMessage = qsTr("Operator note saved.");
             noteFrame.text = "";
@@ -308,7 +308,7 @@ Item {
         }
     }
     function pointName(id) {
-        const match = session ? (session.points || []).find(function(p) { return p.id === id; }) : null;
+        const match = measurement ? (measurement.points || []).find(function(p) { return p.id === id; }) : null;
         return match ? match.snapshot.name : id;
     }
     function triggerText(clip) {
@@ -325,8 +325,8 @@ Item {
         }).join("\n");
     }
 
-    onSessionChanged: Qt.callLater(syncContext)
-    onPointIdChanged: Qt.callLater(syncContext)
+    onMeasurementChanged: Qt.callLater(syncContext)
+    onMeasurementPointIdChanged: Qt.callLater(syncContext)
     onBackendChanged: Qt.callLater(syncContext)
     onActiveChanged: if (active) Qt.callLater(syncContext)
     onPlayerChanged: Qt.callLater(resetOutputs)
@@ -377,8 +377,8 @@ Item {
             if (review.pendingVerification)
                 review.inspectSelected();
         }
-        function onOperatorAnnotationsChanged(sessionId) {
-            if (review.session && sessionId === review.session.id)
+        function onOperatorAnnotationsChanged(measurementId) {
+            if (review.measurement && measurementId === review.measurement.id)
                 review.loadAnnotations(review.annotationOffset);
         }
         function onClippingEventsFinished(id: string, result: var) {
@@ -400,13 +400,13 @@ Item {
         interval: 10000
         repeat: true
         running: review.active && review.localRecording && review.audioEnabled &&
-                 review.session.state === "recording-requested"
+                 review.measurement.state === "recording-requested"
         onTriggered: if (!review.inspectionId && review.clipOffset === 0) review.loadClips(0)
     }
     Timer {
         interval: 5000
         repeat: true
-        running: review.active && review.localRecording && review.session.state === "recording-requested"
+        running: review.active && review.localRecording && review.measurement.state === "recording-requested"
         onTriggered: review.loadClipping()
     }
 
@@ -423,8 +423,8 @@ Item {
             Design.ComboBox {
                 objectName: "eventPointSelector"
                 Layout.preferredWidth: Math.min(260, scroll.availableWidth)
-                visible: !!review.session && (review.session.points || []).length > 1
-                model: review.session ? (review.session.points || []).map(function(p) {
+                visible: !!review.measurement && (review.measurement.points || []).length > 1
+                model: review.measurement ? (review.measurement.points || []).map(function(p) {
                     return {id: p.id, name: p.snapshot.name};
                 }) : []
                 textRole: "name"
@@ -459,7 +459,7 @@ Item {
                     wrapMode: Text.WordWrap
                     color: Design.Theme.secondary
                     text: review.remote ? qsTr("Event audio and notes are reviewed locally on the measurement computer.") :
-                        !review.session ? qsTr("Select a measurement to review events.") :
+                        !review.measurement ? qsTr("Select a measurement to review events.") :
                         !review.localRecording ? qsTr("Events and notes are available once recording has started.") :
                         qsTr("Event clips are the audio around a limit decision. They show context, not the cause.")
                 }
@@ -547,7 +547,7 @@ Item {
                                     spacing: 12
                                     Design.CheckBox {
                                         objectName: "exportEvent_" + eventCard.modelData.id
-                                        visible: !!review.session && review.session.state === "recorded"
+                                        visible: !!review.measurement && review.measurement.state === "recorded"
                                         enabled: eventCard.modelData.audioCreated &&
                                             ["complete", "partial"].includes(eventCard.modelData.state) &&
                                             (review.isSelected(review.point.id, eventCard.modelData.id) ||
@@ -601,7 +601,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 12
-                        visible: review.localRecording && review.session.state === "recorded" && review.selectedClips.length > 0
+                        visible: review.localRecording && review.measurement.state === "recorded" && review.selectedClips.length > 0
                         Design.Label {
                             Layout.fillWidth: true
                             text: review.selectedClips.length === 1 ? qsTr("1 clip selected for export") :
@@ -808,7 +808,7 @@ Item {
                                     const channels = [firstChannel.currentIndex];
                                     if (secondChannel.currentIndex > 0)
                                         channels.push(secondChannel.currentIndex - 1);
-                                    review.player.play(review.session.id, review.point.id, review.selectedClip.id,
+                                    review.player.play(review.measurement.id, review.point.id, review.selectedClip.id,
                                         review.outputDevices[outputChoice.currentIndex].id, channels, volume.value, true);
                                 }
                             }
@@ -873,7 +873,7 @@ Item {
                                     wrapMode: Text.WordWrap
                                     color: Design.Theme.secondary
                                     font.pixelSize: Design.Theme.fontSizeBody
-                                    text: [review.pointName(note.modelData.pointId), note.modelData.author]
+                                    text: [review.pointName(note.modelData.measurementPointId), note.modelData.author]
                                         .filter(function(value) { return !!value; }).join(" · ")
                                 }
                             }
@@ -914,7 +914,7 @@ Item {
                         id: noteFrame
                         objectName: "eventNoteFrame"
                         width: parent.fieldWidth
-                        placeholderText: review.session && review.session.state === "recorded" ?
+                        placeholderText: review.measurement && review.measurement.state === "recorded" ?
                             qsTr("Position · end of recording") : qsTr("Position · now")
                         Accessible.name: qsTr("Position in the recording")
                         Accessible.description: qsTr("Enter m:ss or h:mm:ss. Leave empty for the current position.")

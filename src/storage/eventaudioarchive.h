@@ -13,8 +13,8 @@ namespace soundlevel {
 
 struct EventAudioIdentity
 {
-    QUuid sessionId;
-    QUuid pointId;
+    QUuid measurementId;
+    QUuid measurementPointId;
     std::optional<QUuid> sourceId;
     std::optional<quint32> channel;
     std::optional<quint32> sampleRate;

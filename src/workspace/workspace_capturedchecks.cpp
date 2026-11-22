@@ -39,10 +39,10 @@ QJsonObject acousticChain(QJsonObject source)
 }
 
 // Input volume documented by the worker for one captured point; empty when it could not be read.
-QJsonObject capturedInputGain(const QJsonObject &manifest, const QString &pointId)
+QJsonObject capturedInputGain(const QJsonObject &manifest, const QString &measurementPointId)
 {
     for (const auto &value : manifest.value("points").toArray())
-        if (value.toObject().value("id") == QJsonValue(pointId))
+        if (value.toObject().value("id") == QJsonValue(measurementPointId))
             return value.toObject().value("inputGain").toObject();
     return {};
 }
@@ -107,23 +107,23 @@ void Workspace::refreshCalibrationStates()
         return;
     if (!syncPreparedSources())
         qWarning().noquote() << "Cannot follow source changes in a preparation:" << m_lastError;
-    if (describeCalibrationStates(m_sessions))
-        emit sessionsChanged();
+    if (describeCalibrationStates(m_measurements))
+        emit measurementsChanged();
 }
 
 // A prepared point is calibrated while a current pre-check or the source's last calibration capture
 // matches its live chain. Display state only: the stored checks stay untouched.
-bool Workspace::describeCalibrationStates(QVariantList &sessions) const
+bool Workspace::describeCalibrationStates(QVariantList &measurements) const
 {
     if (!m_calibrationStateReader)
         return false;
     bool changed = false;
-    for (auto &sessionValue : sessions) {
-        auto session = sessionValue.toMap();
-        if (session.value("state").toString() != "preparing")
+    for (auto &measurementValue : measurements) {
+        auto measurement = measurementValue.toMap();
+        if (measurement.value("state").toString() != "preparing")
             continue;
-        auto points = session.value("points").toList();
-        bool sessionChanged = false;
+        auto points = measurement.value("points").toList();
+        bool measurementChanged = false;
         for (auto &pointValue : points) {
             auto point = pointValue.toMap();
             const auto state = m_calibrationStateReader(point.value("snapshot").toMap().value("sourceId").toString());
@@ -142,11 +142,11 @@ bool Workspace::describeCalibrationStates(QVariantList &sessions) const
                 continue;
             point["preCheckStatus"] = status;
             pointValue = point;
-            sessionChanged = true;
+            measurementChanged = true;
         }
-        if (sessionChanged) {
-            session["points"] = points;
-            sessionValue = session;
+        if (measurementChanged) {
+            measurement["points"] = points;
+            measurementValue = measurement;
             changed = true;
         }
     }
@@ -155,36 +155,36 @@ bool Workspace::describeCalibrationStates(QVariantList &sessions) const
 
 // Until recording is requested a preparation follows its sources; each change is journaled. Before recording,
 // pre-checks whose chain no longer matches the source are outdated.
-bool Workspace::syncPreparedSources(const QString &sessionId, bool outdateChangedChecks)
+bool Workspace::syncPreparedSources(const QString &measurementId, bool outdateChangedChecks)
 {
     if (!m_sourceSnapshotReader)
         return true;
     bool changed = false;
     if (!transact([&]() {
         QSqlQuery query(m_database);
-        query.prepare("SELECT p.id,p.snapshot,s.id,s.job_id FROM session_points p JOIN sessions s ON s.id=p.session_id "
+        query.prepare("SELECT p.id,p.snapshot,s.id,s.job_id FROM measurement_points p JOIN measurements s ON s.id=p.measurement_id "
                       "WHERE s.state='preparing' AND (COALESCE(?,'')='' OR s.id=?) ORDER BY p.id");
-        query.addBindValue(sessionId);
-        query.addBindValue(sessionId);
+        query.addBindValue(measurementId);
+        query.addBindValue(measurementId);
         if (!query.exec())
             return fail(tr("Cannot read measurement preparations: %1").arg(query.lastError().text()));
-        struct Update { QString id, sessionId, jobId; QJsonObject snapshot, previous; QJsonArray outdated; };
+        struct Update { QString id, measurementId, jobId; QJsonObject snapshot, previous; QJsonArray outdated; };
         QList<Update> updates;
         QHash<QString, bool> requested;
         while (query.next()) {
-            const auto session = query.value(2).toString();
-            if (!requested.contains(session)) {
+            const auto measurement = query.value(2).toString();
+            if (!requested.contains(measurement)) {
                 QJsonObject request;
-                if (!readRecordingRequest(session, request))
+                if (!readRecordingRequest(measurement, request))
                     return false;
-                requested.insert(session, !request.isEmpty());
+                requested.insert(measurement, !request.isEmpty());
             }
-            if (requested.value(session))
+            if (requested.value(measurement))
                 continue;
             QJsonParseError error;
             auto snapshot = QJsonDocument::fromJson(query.value(1).toString().toUtf8(), &error).object();
             if (error.error != QJsonParseError::NoError)
-                return fail(tr("A session measurement-chain snapshot is damaged."));
+                return fail(tr("A measurement's chain snapshot is damaged."));
             const auto sourceId = snapshot.value("sourceId").toString();
             QJsonObject current;
             QString readError;
@@ -200,7 +200,7 @@ bool Workspace::syncPreparedSources(const QString &sessionId, bool outdateChange
                 const auto live = m_calibrationStateReader(sourceId).value("chain").toObject();
                 auto outdated = snapshot.value("outdatedCheckIds").toArray();
                 QSqlQuery checks(m_database);
-                checks.prepare("SELECT id,observation FROM field_checks WHERE session_point_id=?");
+                checks.prepare("SELECT id,observation FROM field_checks WHERE measurement_point_id=?");
                 checks.addBindValue(update.id);
                 if (!checks.exec())
                     return fail(tr("Cannot read earlier field checks: %1").arg(checks.lastError().text()));
@@ -223,12 +223,12 @@ bool Workspace::syncPreparedSources(const QString &sessionId, bool outdateChange
         }
         query.finish();
         for (const auto &update : updates) {
-            query.prepare("UPDATE session_points SET snapshot=? WHERE id=?");
+            query.prepare("UPDATE measurement_points SET snapshot=? WHERE id=?");
             query.addBindValue(QString::fromUtf8(QJsonDocument(update.snapshot).toJson(QJsonDocument::Compact)));
             query.addBindValue(update.id);
             if (!query.exec() || query.numRowsAffected() != 1)
                 return fail(tr("Cannot follow the source change: %1").arg(query.lastError().text()));
-            QJsonObject payload{{"sessionId", update.sessionId}, {"sessionPointId", update.id}};
+            QJsonObject payload{{"measurementId", update.measurementId}, {"measurementPointId", update.id}};
             const auto current = update.snapshot.value("chain").toObject().value("sourceSnapshot").toObject();
             if (current != update.previous) {
                 payload["oldSourceSnapshot"] = update.previous;
@@ -247,14 +247,14 @@ bool Workspace::syncPreparedSources(const QString &sessionId, bool outdateChange
 }
 
 // Documents the source's last calibration capture for prepared points without a current pre-check.
-bool Workspace::adoptSourceCalibrations(const QString &sessionId)
+bool Workspace::adoptSourceCalibrations(const QString &measurementId)
 {
     if (!m_calibrationStateReader)
         return true;
-    QVariantList sessions;
-    if (!loadSessions(sessions, sessionId) || sessions.size() != 1)
+    QVariantList measurements;
+    if (!loadMeasurements(measurements, measurementId) || measurements.size() != 1)
         return false;
-    for (const auto &pointValue : sessions.first().toMap().value("points").toList()) {
+    for (const auto &pointValue : measurements.first().toMap().value("points").toList()) {
         const auto point = pointValue.toMap();
         const auto checks = point.value("checks").toList();
         if (std::any_of(checks.cbegin(), checks.cend(), [&](const QVariant &check) {
@@ -320,7 +320,7 @@ void Workspace::setLocationAdjuster(const LocationAdjuster &adjuster)
     m_locationAdjuster = adjuster;
 }
 
-QVariantMap Workspace::prepareLocationCheck(const QString &sessionPointId, const QString &position,
+QVariantMap Workspace::prepareLocationCheck(const QString &measurementPointId, const QString &position,
                                            const QString &locationName, int durationSeconds,
                                            const QVariantMap &signalSettings, const QString &baselineId)
 {
@@ -339,13 +339,13 @@ QVariantMap Workspace::prepareLocationCheck(const QString &sessionPointId, const
     QJsonObject request;
     if (!transact([&]() {
         QSqlQuery query(m_database);
-        query.prepare("SELECT s.id,s.job_id,s.operator,s.state,p.snapshot FROM session_points p "
-                      "JOIN sessions s ON s.id=p.session_id WHERE p.id=?");
-        query.addBindValue(sessionPointId);
+        query.prepare("SELECT s.id,s.job_id,s.operator,s.state,p.snapshot FROM measurement_points p "
+                      "JOIN measurements s ON s.id=p.measurement_id WHERE p.id=?");
+        query.addBindValue(measurementPointId);
         if (!query.exec() || !query.next())
             return fail(tr("Select an existing measurement preparation."));
-        const auto sessionId = query.value(0).toString();
-        if (query.value(3).toString() != "preparing" || !requireUnrecordedPreparation(sessionId))
+        const auto measurementId = query.value(0).toString();
+        if (query.value(3).toString() != "preparing" || !requireUnrecordedPreparation(measurementId))
             return fail(tr("Location correction must be determined before recording."));
         const auto snapshot = QJsonDocument::fromJson(query.value(4).toString().toUtf8()).object();
         QString activityError;
@@ -361,7 +361,7 @@ QVariantMap Workspace::prepareLocationCheck(const QString &sessionPointId, const
         if (!validateMeasurementInputRate(binding.value("sampleRate")))
             return false;
         if (position == "target") {
-            const auto baseline = inspectLocationCheck(sessionPointId, baselineId);
+            const auto baseline = inspectLocationCheck(measurementPointId, baselineId);
             if (baseline.isEmpty())
                 return false;
             if (baseline.value("position").toString() != "measurement" ||
@@ -372,26 +372,26 @@ QVariantMap Workspace::prepareLocationCheck(const QString &sessionPointId, const
         } else if (!baselineId.isEmpty()) {
             return fail(tr("A measurement-location capture cannot reference another capture."));
         }
-        binding["id"] = sessionPointId;
+        binding["id"] = measurementPointId;
         binding["sourceId"] = snapshot.value("sourceId");
         binding["sourceSnapshot"] = source;
         binding["pascalsPerFullScale"] = math::Calibration::pressureScaleFromGainDb(source.value("gain").toDouble());
-        request = {{"sessionId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+        request = {{"measurementId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
                    {"operatorName", query.value(2).toString()}, {"confirmedUnvalidated", true},
                    {"points", QJsonArray{binding}},
-                   {"locationCheck", QJsonObject{{"measurementSessionId", sessionId}, {"position", position},
+                   {"locationCheck", QJsonObject{{"captureId", measurementId}, {"position", position},
                        {"locationName", locationName.trimmed()}, {"durationSeconds", durationSeconds},
                        {"signalSettings", QJsonObject::fromVariantMap(signal)}, {"baselineId", baselineId}}}};
         if (QJsonDocument(request).toJson(QJsonDocument::Compact).size() + 1024 > inputprotocol::MaximumControlBytes)
             return fail(tr("The location source snapshot is too large."));
         return appendEvent(query.value(1).toString(), "location-check-requested",
-                           {{"sessionId", sessionId}, {"sessionPointId", sessionPointId}, {"request", request}});
+                           {{"measurementId", measurementId}, {"measurementPointId", measurementPointId}, {"request", request}});
     }))
         return {};
     return request.toVariantMap();
 }
 
-QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const QString &captureId)
+QVariantMap Workspace::inspectLocationCheck(const QString &measurementPointId, const QString &captureId)
 {
     clearError();
     if (!m_ready || QUuid(captureId).isNull() || QUuid(captureId).toString(QUuid::WithoutBraces) != captureId) {
@@ -399,9 +399,9 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
         return {};
     }
     QSqlQuery query(m_database);
-    query.prepare("SELECT e.payload,s.created_utc FROM events e JOIN sessions s ON s.job_id=e.job_id "
-                  "JOIN session_points p ON p.session_id=s.id WHERE p.id=? AND e.kind='location-check-requested'");
-    query.addBindValue(sessionPointId);
+    query.prepare("SELECT e.payload,s.created_utc FROM events e JOIN measurements s ON s.job_id=e.job_id "
+                  "JOIN measurement_points p ON p.measurement_id=s.id WHERE p.id=? AND e.kind='location-check-requested'");
+    query.addBindValue(measurementPointId);
     if (!query.exec()) {
         fail(tr("Cannot read location capture requests: %1").arg(query.lastError().text()));
         return {};
@@ -411,8 +411,8 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
     while (query.next()) {
         const auto payload = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
         const auto candidate = payload.value("request").toObject();
-        if (payload.value("sessionPointId") == QJsonValue(sessionPointId) &&
-            candidate.value("sessionId") == QJsonValue(captureId))
+        if (payload.value("measurementPointId") == QJsonValue(measurementPointId) &&
+            candidate.value("measurementId") == QJsonValue(captureId))
         {
             request = candidate;
             preparedUtc = QDateTime::fromString(query.value(1).toString(), Qt::ISODateWithMs);
@@ -425,12 +425,12 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
     const auto root = QDir(QFileInfo(m_databasePath).absolutePath()).filePath("worker/recordings/" + captureId);
     const auto managed = QFileInfo(QFileInfo(root).absolutePath()).canonicalFilePath();
     if (QFileInfo(root).isSymLink() || QFileInfo(root).canonicalFilePath() != QDir(managed).filePath(captureId) ||
-        QFileInfo(QDir(root).filePath(sessionPointId)).isSymLink() ||
-        QFileInfo(QDir(root).filePath("session.json")).isSymLink()) {
+        QFileInfo(QDir(root).filePath(measurementPointId)).isSymLink() ||
+        QFileInfo(QDir(root).filePath("measurement.json")).isSymLink()) {
         fail(tr("The location capture must remain in its managed recording directory."));
         return {};
     }
-    QFile manifestFile(QDir(root).filePath("session.json"));
+    QFile manifestFile(QDir(root).filePath("measurement.json"));
     if (!manifestFile.open(QIODevice::ReadOnly) || manifestFile.size() > 1024 * 1024) {
         fail(tr("Cannot read the location capture manifest."));
         return {};
@@ -441,7 +441,7 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
     const auto ended = QDateTime::fromString(manifest.value("updatedUtc").toString(), Qt::ISODateWithMs);
     if (manifestFile.error() != QFileDevice::NoError || manifest.value("request").toObject() != request ||
         manifest.value("state") != "stopped" || manifest.value("schema") != 1 ||
-        manifest.value("kind") != "unvalidated-recording" || manifest.value("sessionId") != QJsonValue(captureId) ||
+        manifest.value("kind") != "unvalidated-recording" || manifest.value("measurementId") != QJsonValue(captureId) ||
         !started.isValid() || !ended.isValid() || !manifest.value("startedUtc").toString().endsWith('Z') ||
         !manifest.value("updatedUtc").toString().endsWith('Z') ||
         !preparedUtc.isValid() || started < preparedUtc || ended < started || ended > QDateTime::currentDateTimeUtc()) {
@@ -455,8 +455,8 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
         fail(tr("The generator changed during the comparison. Repeat both positions with unchanged settings."));
         return {};
     }
-    TimeSeriesArchive archive(QDir(root).filePath(sessionPointId),
-        {QUuid(check.value("measurementSessionId").toString()), QUuid(sessionPointId),
+    TimeSeriesArchive archive(QDir(root).filePath(measurementPointId),
+        {QUuid(check.value("captureId").toString()), QUuid(measurementPointId),
          quint32(spec.value("sampleRate").toInt()), spec.value("pascalsPerFullScale").toDouble()});
     if (!archive.open()) {
         fail(archive.lastError());
@@ -470,7 +470,7 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
         fail(tr("The input clipped during this capture. Lower the test noise level, then repeat this position."));
         return {};
     }
-    const auto inputGain = capturedInputGain(manifest, sessionPointId);
+    const auto inputGain = capturedInputGain(manifest, measurementPointId);
     if (inputGainChanged(inputGain)) {
         fail(tr("The input volume changed during this capture. Repeat this position."));
         return {};
@@ -541,7 +541,7 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
     for (quint64 sequence = 0; sequence < recovery.chunkCount; ++sequence) {
         TimeSeriesChunk chunk;
         QString error;
-        if (!TimeSeriesArchive::readChunk(QDir(root).filePath(sessionPointId + "/" +
+        if (!TimeSeriesArchive::readChunk(QDir(root).filePath(measurementPointId + "/" +
                 QString("%1.ofmts").arg(sequence, 20, 10, QChar('0'))), chunk, error)) {
             fail(error);
             return {};
@@ -588,7 +588,7 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
             {"endedUtc", manifest.value("updatedUtc").toString()}, {"inputGain", inputGain.toVariantMap()}};
 }
 
-QVariantMap Workspace::applyCapturedLocation(const QString &sessionPointId, const QString &baselineId,
+QVariantMap Workspace::applyCapturedLocation(const QString &measurementPointId, const QString &baselineId,
                                            const QString &targetId, bool confirmed)
 {
     clearError();
@@ -596,10 +596,10 @@ QVariantMap Workspace::applyCapturedLocation(const QString &sessionPointId, cons
         fail(tr("Confirm the measured location correction with an available source."));
         return {};
     }
-    const auto baseline = inspectLocationCheck(sessionPointId, baselineId);
+    const auto baseline = inspectLocationCheck(measurementPointId, baselineId);
     if (baseline.isEmpty())
         return {};
-    const auto target = inspectLocationCheck(sessionPointId, targetId);
+    const auto target = inspectLocationCheck(measurementPointId, targetId);
     if (target.isEmpty())
         return {};
     if (baseline.value("position") != "measurement" || target.value("position") != "target" ||
@@ -638,16 +638,16 @@ QVariantMap Workspace::applyCapturedLocation(const QString &sessionPointId, cons
         {"bands", bands},
         {"evidence", baselineId + " / " + targetId},
         {"captures", QJsonArray{QJsonObject::fromVariantMap(baseline), QJsonObject::fromVariantMap(target)}}};
-    return updateLocationCorrection(sessionPointId, location,
+    return updateLocationCorrection(measurementPointId, location,
                                       QJsonObject::fromVariantMap(baseline.value("sourceSnapshot").toMap()));
 }
 
-QVariantMap Workspace::setLocationEnabled(const QString &sessionPointId, bool enabled)
+QVariantMap Workspace::setLocationEnabled(const QString &measurementPointId, bool enabled)
 {
     clearError();
     QSqlQuery query(m_database);
-    query.prepare("SELECT snapshot FROM session_points WHERE id=?");
-    query.addBindValue(sessionPointId);
+    query.prepare("SELECT snapshot FROM measurement_points WHERE id=?");
+    query.addBindValue(measurementPointId);
     if (!m_ready || !query.exec() || !query.next()) {
         fail(tr("Select a prepared location with measured correction evidence."));
         return {};
@@ -660,10 +660,10 @@ QVariantMap Workspace::setLocationEnabled(const QString &sessionPointId, bool en
         return {};
     }
     location["enabled"] = enabled;
-    return updateLocationCorrection(sessionPointId, location, source);
+    return updateLocationCorrection(measurementPointId, location, source);
 }
 
-QVariantMap Workspace::updateLocationCorrection(const QString &sessionPointId, const QJsonObject &location,
+QVariantMap Workspace::updateLocationCorrection(const QString &measurementPointId, const QJsonObject &location,
                                                 const QJsonObject &expectedSource)
 {
     const auto problem = Assessment::validateAudienceLocation(location);
@@ -672,17 +672,17 @@ QVariantMap Workspace::updateLocationCorrection(const QString &sessionPointId, c
         return {};
     }
     QJsonObject originalSource, adjustedSource;
-    QString sourceId, sessionId;
+    QString sourceId, measurementId;
     bool adjusted = false;
     const bool saved = transact([&]() {
         QSqlQuery query(m_database);
-        query.prepare("SELECT s.id,s.job_id,s.state,p.point_id,p.snapshot "
-                      "FROM session_points p JOIN sessions s ON s.id=p.session_id WHERE p.id=?");
-        query.addBindValue(sessionPointId);
+        query.prepare("SELECT s.id,s.job_id,s.state,p.job_point_id,p.snapshot "
+                      "FROM measurement_points p JOIN measurements s ON s.id=p.measurement_id WHERE p.id=?");
+        query.addBindValue(measurementPointId);
         if (!query.exec() || !query.next())
             return fail(tr("Cannot read the location preparation."));
-        sessionId = query.value(0).toString();
-        if (query.value(2).toString() != "preparing" || !requireUnrecordedPreparation(sessionId))
+        measurementId = query.value(0).toString();
+        if (query.value(2).toString() != "preparing" || !requireUnrecordedPreparation(measurementId))
             return fail(tr("Only an unused preparation can receive a location correction."));
         auto snapshot = QJsonDocument::fromJson(query.value(4).toString().toUtf8()).object();
         auto chain = snapshot.value("chain").toObject();
@@ -691,10 +691,10 @@ QVariantMap Workspace::updateLocationCorrection(const QString &sessionPointId, c
             return fail(tr("The captured source no longer matches this preparation."));
         sourceId = snapshot.value("sourceId").toString();
         const auto jobId = query.value(1).toString();
-        const auto pointId = query.value(3).toString();
+        const auto jobPointId = query.value(3).toString();
         query.finish();
         query.prepare("SELECT chain FROM points WHERE id=? AND job_id=?");
-        query.addBindValue(pointId);
+        query.addBindValue(jobPointId);
         query.addBindValue(jobId);
         if (!query.exec() || !query.next() ||
             QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object() != chain)
@@ -714,17 +714,17 @@ QVariantMap Workspace::updateLocationCorrection(const QString &sessionPointId, c
         const auto chainText = QString::fromUtf8(QJsonDocument(chain).toJson(QJsonDocument::Compact));
         query.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
         query.addBindValue(chainText);
-        query.addBindValue(pointId);
+        query.addBindValue(jobPointId);
         query.addBindValue(jobId);
         if (!query.exec() || query.numRowsAffected() != 1)
             return fail(tr("Cannot save the measured location correction."));
-        query.prepare("UPDATE session_points SET snapshot=? WHERE id=?");
+        query.prepare("UPDATE measurement_points SET snapshot=? WHERE id=?");
         query.addBindValue(QString::fromUtf8(QJsonDocument(snapshot).toJson(QJsonDocument::Compact)));
-        query.addBindValue(sessionPointId);
+        query.addBindValue(measurementPointId);
         if (!query.exec() || query.numRowsAffected() != 1)
             return fail(tr("Cannot save the measured location correction."));
         return appendEvent(jobId, "location-correction-applied",
-            {{"sessionId", sessionId}, {"sessionPointId", sessionPointId},
+            {{"measurementId", measurementId}, {"measurementPointId", measurementPointId},
              {"oldSourceSnapshot", originalSource}, {"newSourceSnapshot", adjustedSource}, {"location", location}});
     });
     if (!saved) {
@@ -740,28 +740,28 @@ QVariantMap Workspace::updateLocationCorrection(const QString &sessionPointId, c
     }
     if (!reload())
         return {};
-    for (const auto &value : m_sessions)
-        if (value.toMap().value("id").toString() == sessionId)
+    for (const auto &value : m_measurements)
+        if (value.toMap().value("id").toString() == measurementId)
             return value.toMap();
     fail(tr("Cannot reload the measurement."));
     return {};
 }
 
-QVariantMap Workspace::inspectGuidedCapture(const QString &sessionPointId, const QString &directory,
+QVariantMap Workspace::inspectGuidedCapture(const QString &measurementPointId, const QString &directory,
                                             bool post, QVariantMap &documentation)
 {
-    const auto preview = inspectCapturedCheck(sessionPointId, directory, post);
+    const auto preview = inspectCapturedCheck(measurementPointId, directory, post);
     if (preview.isEmpty())
         return {};
     QSqlQuery query(m_database);
-    query.prepare("SELECT s.operator,p.snapshot FROM session_points p JOIN sessions s ON s.id=p.session_id WHERE p.id=?");
-    query.addBindValue(sessionPointId);
+    query.prepare("SELECT s.operator,p.snapshot FROM measurement_points p JOIN measurements s ON s.id=p.measurement_id WHERE p.id=?");
+    query.addBindValue(measurementPointId);
     if (!query.exec() || !query.next()) {
         fail(tr("Cannot read the guided check's operator and calibrator."));
         return {};
     }
     const auto snapshot = QJsonDocument::fromJson(query.value(1).toString().toUtf8()).object();
-    QFile manifest(QDir(QFileInfo(directory).absolutePath()).filePath("session.json"));
+    QFile manifest(QDir(QFileInfo(directory).absolutePath()).filePath("measurement.json"));
     if (!manifest.open(QIODevice::ReadOnly) || manifest.size() > 1024 * 1024) {
         fail(tr("Cannot read the guided capture's start time."));
         return {};
@@ -771,7 +771,7 @@ QVariantMap Workspace::inspectGuidedCapture(const QString &sessionPointId, const
     const auto started = QDateTime::fromString(root.value("startedUtc").toString(), Qt::ISODateWithMs);
     const auto ended = QDateTime::fromString(root.value("updatedUtc").toString(), Qt::ISODateWithMs);
     const auto managedPath = QDir(QFileInfo(m_databasePath).absolutePath()).filePath(
-        "worker/recordings/" + root.value("sessionId").toString() + "/" + sessionPointId);
+        "worker/recordings/" + root.value("measurementId").toString() + "/" + measurementPointId);
     if (manifest.error() != QFileDevice::NoError || root.value("state") != "stopped" ||
         root.value("schema") != 1 || root.value("kind") != "unvalidated-recording" ||
         !QFileInfo(managedPath).isDir() || QFileInfo(directory).isSymLink() || QFileInfo(manifest.fileName()).isSymLink() ||
@@ -779,16 +779,16 @@ QVariantMap Workspace::inspectGuidedCapture(const QString &sessionPointId, const
         !started.isValid() || !ended.isValid() || !root.value("startedUtc").toString().endsWith('Z') ||
         !root.value("updatedUtc").toString().endsWith('Z') || ended > QDateTime::currentDateTimeUtc() ||
         ended.toMSecsSinceEpoch() - started.toMSecsSinceEpoch() + 1000 < preview.value("durationSeconds").toDouble() * 1000 ||
-        request.value("fieldCheck").toObject().value("measurementSessionId").toString() !=
-            preview.value("evidence").toMap().value("session").toString() ||
-        root.value("sessionId") != request.value("sessionId")) {
+        request.value("fieldCheck").toObject().value("captureId").toString() !=
+            preview.value("evidence").toMap().value("measurement").toString() ||
+        root.value("measurementId") != request.value("measurementId")) {
         fail(tr("The guided capture manifest does not match this check."));
         return {};
     }
     QSqlQuery requested(m_database);
     requested.prepare("SELECT payload FROM events WHERE kind='acoustic-check-requested' AND "
-                      "job_id=(SELECT job_id FROM sessions WHERE id=?)");
-    requested.addBindValue(preview.value("evidence").toMap().value("session"));
+                      "job_id=(SELECT job_id FROM measurements WHERE id=?)");
+    requested.addBindValue(preview.value("evidence").toMap().value("measurement"));
     if (!requested.exec()) {
         fail(tr("Cannot verify the guided capture request."));
         return {};
@@ -796,7 +796,7 @@ QVariantMap Workspace::inspectGuidedCapture(const QString &sessionPointId, const
     bool matched = false;
     while (requested.next()) {
         const auto payload = QJsonDocument::fromJson(requested.value(0).toString().toUtf8()).object();
-        matched |= payload.value("sessionPointId") == QJsonValue(sessionPointId) &&
+        matched |= payload.value("measurementPointId") == QJsonValue(measurementPointId) &&
                    payload.value("request").toObject() == request;
     }
     if (!matched || requested.lastError().isValid()) {
@@ -814,7 +814,7 @@ QVariantMap Workspace::inspectGuidedCapture(const QString &sessionPointId, const
         fail(tr("The calibration check stopped before its selected duration. Measure again."));
         return {};
     }
-    const auto inputGain = capturedInputGain(root, sessionPointId);
+    const auto inputGain = capturedInputGain(root, measurementPointId);
     if (inputGainChanged(inputGain)) {
         fail(tr("The input volume changed during the measurement. Measure again."));
         return {};
@@ -823,26 +823,26 @@ QVariantMap Workspace::inspectGuidedCapture(const QString &sessionPointId, const
     describeInputGain(result, inputGain);
     documentation = {{"operatorName", query.value(0).toString()},
         {"calibrator", snapshot.value("chain").toObject().value("calibrator").toString()},
-        {"evidenceReference", root.value("sessionId").toString()},
+        {"evidenceReference", root.value("measurementId").toString()},
         {"observedUtc", root.value("startedUtc").toString()}, {"confirmedForThisMeasurement", true}};
     if (!inputGain.isEmpty())
         documentation["inputGain"] = inputGain.toVariantMap();
     return result;
 }
 
-QVariantMap Workspace::inspectGuidedCheck(const QString &sessionPointId, const QString &directory, bool post)
+QVariantMap Workspace::inspectGuidedCheck(const QString &measurementPointId, const QString &directory, bool post)
 {
     QVariantMap documentation;
-    return inspectGuidedCapture(sessionPointId, directory, post, documentation);
+    return inspectGuidedCapture(measurementPointId, directory, post, documentation);
 }
 
-bool Workspace::recordGuidedCheck(const QString &sessionPointId, const QString &directory,
+bool Workspace::recordGuidedCheck(const QString &measurementPointId, const QString &directory,
                                  const QString &expectedDigest, bool post)
 {
     QVariantMap documentation;
-    if (inspectGuidedCapture(sessionPointId, directory, post, documentation).isEmpty())
+    if (inspectGuidedCapture(measurementPointId, directory, post, documentation).isEmpty())
         return false;
-    return recordCapturedCheck(sessionPointId, directory, expectedDigest, documentation, post, CheckOrigin::Guided);
+    return recordCapturedCheck(measurementPointId, directory, expectedDigest, documentation, post, CheckOrigin::Guided);
 }
 
 void Workspace::setAcousticGainAdjuster(const AcousticGainAdjuster &adjuster)
@@ -850,7 +850,7 @@ void Workspace::setAcousticGainAdjuster(const AcousticGainAdjuster &adjuster)
     m_acousticGainAdjuster = adjuster;
 }
 
-QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QString &checkId, bool confirmed)
+QVariantMap Workspace::applyCapturedGain(const QString &measurementPointId, const QString &checkId, bool confirmed)
 {
     clearError();
     if (!m_ready || !m_acousticGainAdjuster || !confirmed) {
@@ -858,19 +858,19 @@ QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QS
         return {};
     }
     QJsonObject originalSource, adjustedSource;
-    QString sourceId, sessionId;
+    QString sourceId, measurementId;
     bool adjusted = false;
     const bool saved = transact([&]() {
         QSqlQuery query(m_database);
-        query.prepare("SELECT s.id,s.job_id,s.state,p.point_id,p.snapshot,f.observation "
-                      "FROM session_points p JOIN sessions s ON s.id=p.session_id "
-                      "JOIN field_checks f ON f.session_point_id=p.id WHERE p.id=? AND f.id=?");
-        query.addBindValue(sessionPointId);
+        query.prepare("SELECT s.id,s.job_id,s.state,p.job_point_id,p.snapshot,f.observation "
+                      "FROM measurement_points p JOIN measurements s ON s.id=p.measurement_id "
+                      "JOIN field_checks f ON f.measurement_point_id=p.id WHERE p.id=? AND f.id=?");
+        query.addBindValue(measurementPointId);
         query.addBindValue(checkId);
         if (!query.exec() || !query.next())
             return fail(tr("Cannot read the documented acoustic pre-check: %1").arg(query.lastError().text()));
-        sessionId = query.value(0).toString();
-        if (query.value(2).toString() != "preparing" || !requireUnrecordedPreparation(sessionId))
+        measurementId = query.value(0).toString();
+        if (query.value(2).toString() != "preparing" || !requireUnrecordedPreparation(measurementId))
             return fail(tr("Only an unused preparation can receive an acoustic gain adjustment."));
         QJsonParseError snapshotError, observationError;
         const auto snapshotDoc = QJsonDocument::fromJson(query.value(4).toString().toUtf8(), &snapshotError);
@@ -906,11 +906,11 @@ QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QS
         if (!std::isfinite(scale) || scale <= 0 || !std::isfinite(gain) || gain < -90 || gain > 90)
             return fail(tr("The observed acoustic adjustment is outside the source gain range (-90 to 90 dB)."));
         const auto jobId = query.value(1).toString();
-        const auto pointId = query.value(3).toString();
+        const auto jobPointId = query.value(3).toString();
         query.finish();
         // Every pre-check of this point was made with the old gain and no longer documents the chain.
-        query.prepare("SELECT id,observation FROM field_checks WHERE session_point_id=? ORDER BY rowid");
-        query.addBindValue(sessionPointId);
+        query.prepare("SELECT id,observation FROM field_checks WHERE measurement_point_id=? ORDER BY rowid");
+        query.addBindValue(measurementPointId);
         if (!query.exec())
             return fail(tr("Cannot read the earlier calibration checks: %1").arg(query.lastError().text()));
         QJsonArray newlyOutdated;
@@ -924,7 +924,7 @@ QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QS
         }
         query.finish();
         query.prepare("SELECT chain FROM points WHERE id=? AND job_id=?");
-        query.addBindValue(pointId);
+        query.addBindValue(jobPointId);
         query.addBindValue(jobId);
         if (!query.exec() || !query.next() ||
             QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object() != chain)
@@ -946,19 +946,19 @@ QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QS
         const auto chainText = QString::fromUtf8(QJsonDocument(chain).toJson(QJsonDocument::Compact));
         query.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
         query.addBindValue(chainText);
-        query.addBindValue(pointId);
+        query.addBindValue(jobPointId);
         query.addBindValue(jobId);
         if (!query.exec() || query.numRowsAffected() != 1)
             return fail(tr("Cannot retain the adjusted measurement chain: %1").arg(query.lastError().text()));
         snapshot["chain"] = chain;
         snapshot["outdatedCheckIds"] = outdated;
-        query.prepare("UPDATE session_points SET snapshot=? WHERE id=?");
+        query.prepare("UPDATE measurement_points SET snapshot=? WHERE id=?");
         query.addBindValue(QString::fromUtf8(QJsonDocument(snapshot).toJson(QJsonDocument::Compact)));
-        query.addBindValue(sessionPointId);
+        query.addBindValue(measurementPointId);
         if (!query.exec() || query.numRowsAffected() != 1)
             return fail(tr("Cannot retain the adjusted measurement chain: %1").arg(query.lastError().text()));
         return appendEvent(jobId, "acoustic-gain-adjusted",
-                           {{"sessionId", sessionId}, {"sessionPointId", sessionPointId}, {"checkId", checkId},
+                           {{"measurementId", measurementId}, {"measurementPointId", measurementPointId}, {"checkId", checkId},
                             {"oldGainDb", originalSource.value("gain")}, {"newGainDb", adjustedSource.value("gain")},
                             {"outdatedCheckIds", newlyOutdated}, {"oldSourceSnapshot", originalSource},
                             {"newSourceSnapshot", adjustedSource}, {"pascalsPerFullScale", appliedScale},
@@ -979,26 +979,26 @@ QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QS
     }
     if (!reload())
         return {};
-    for (const auto &value : m_sessions) {
-        const auto session = value.toMap();
-        if (session.value("id").toString() == sessionId)
-            return session;
+    for (const auto &value : m_measurements) {
+        const auto measurement = value.toMap();
+        if (measurement.value("id").toString() == measurementId)
+            return measurement;
     }
     fail(tr("Cannot reload the measurement."));
     return {};
 }
 
-QVariantMap Workspace::inspectCapturedPreCheck(const QString &sessionPointId, const QString &directory)
+QVariantMap Workspace::inspectCapturedPreCheck(const QString &measurementPointId, const QString &directory)
 {
-    return inspectCapturedCheck(sessionPointId, directory, false);
+    return inspectCapturedCheck(measurementPointId, directory, false);
 }
 
-QVariantMap Workspace::inspectCapturedPostCheck(const QString &sessionPointId, const QString &directory)
+QVariantMap Workspace::inspectCapturedPostCheck(const QString &measurementPointId, const QString &directory)
 {
-    return inspectCapturedCheck(sessionPointId, directory, true);
+    return inspectCapturedCheck(measurementPointId, directory, true);
 }
 
-QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const QString &directory, bool post)
+QVariantMap Workspace::inspectCapturedCheck(const QString &measurementPointId, const QString &directory, bool post)
 {
     clearError();
     if (!m_ready) {
@@ -1010,29 +1010,29 @@ QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const
         return {};
     }
     QSqlQuery point(m_database);
-    point.prepare("SELECT s.id,s.state,p.snapshot,s.profile FROM session_points p "
-                  "JOIN sessions s ON s.id=p.session_id WHERE p.id=?");
-    point.addBindValue(sessionPointId);
+    point.prepare("SELECT s.id,s.state,p.snapshot,s.profile FROM measurement_points p "
+                  "JOIN measurements s ON s.id=p.measurement_id WHERE p.id=?");
+    point.addBindValue(measurementPointId);
     if (!point.exec()) {
-        fail(tr("Cannot read the session measurement chain: %1").arg(point.lastError().text()));
+        fail(tr("Cannot read the measurement's chain: %1").arg(point.lastError().text()));
         return {};
     }
     if (!point.next() || point.value(1).toString() != "preparing") {
         fail(tr("Captured checks require an existing measurement preparation."));
         return {};
     }
-    const auto sessionId = QUuid(point.value(0).toString());
+    const auto measurementId = QUuid(point.value(0).toString());
     QJsonObject recordedPoint;
     if (post) {
         QJsonObject recording;
-        if (!readSessionEvent(point.value(0).toString(), "session-recording-imported", recording))
+        if (!readMeasurementEvent(point.value(0).toString(), "measurement-recording-imported", recording))
             return {};
         if (recording.isEmpty()) {
             fail(tr("Verify the stopped recording before documenting its post-check."));
             return {};
         }
         for (const auto &value : recording.value("points").toArray())
-            if (value.toObject().value("id") == QJsonValue(sessionPointId))
+            if (value.toObject().value("id") == QJsonValue(measurementPointId))
                 recordedPoint = value.toObject();
         if (recordedPoint.isEmpty()) {
             fail(tr("The post-check point is missing from the verified recording evidence."));
@@ -1044,7 +1044,7 @@ QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const
     QJsonParseError parseError;
     const auto document = QJsonDocument::fromJson(point.value(2).toString().toUtf8(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        fail(tr("The session measurement-chain snapshot is damaged."));
+        fail(tr("The measurement's chain snapshot is damaged."));
         return {};
     }
     const auto snapshot = document.object();
@@ -1057,16 +1057,16 @@ QVariantMap Workspace::inspectCapturedCheck(const QString &sessionPointId, const
     }
     const auto profile = QJsonDocument::fromJson(point.value(3).toString().toUtf8(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !profile.isObject()) {
-        fail(tr("The session rule profile is damaged."));
+        fail(tr("The measurement rule profile is damaged."));
         return {};
     }
-    return inspectAcousticArchive(directory, sessionId.toString(QUuid::WithoutBraces), sessionPointId,
+    return inspectAcousticArchive(directory, measurementId.toString(QUuid::WithoutBraces), measurementPointId,
         snapshot.value("sourceId").toString(), chain.value("sourceSnapshot").toObject(), post, requiredScale,
         profile.object(), chain.value("audienceLocation").toObject());
 }
 
-QVariantMap Workspace::inspectAcousticArchive(const QString &directory, const QString &sessionId,
-                                              const QString &pointId, const QString &sourceId,
+QVariantMap Workspace::inspectAcousticArchive(const QString &directory, const QString &measurementId,
+                                              const QString &measurementPointId, const QString &sourceId,
                                               const QJsonObject &source, bool post, double requiredScale,
                                               const QJsonObject &profile, const QJsonObject &location)
 {
@@ -1078,8 +1078,8 @@ QVariantMap Workspace::inspectAcousticArchive(const QString &directory, const QS
     }
     if (!validateMeasurementInputRate(QJsonValue(double(first.format.sampleRate))))
         return {};
-    if (first.format.sessionId != QUuid(sessionId) || first.format.sessionPointId != QUuid(pointId)) {
-        fail(tr("The archive belongs to a different measurement or session point."));
+    if (first.format.measurementId != QUuid(measurementId) || first.format.measurementPointId != QUuid(measurementPointId)) {
+        fail(tr("The archive belongs to a different measurement or measurement point."));
         return {};
     }
     if (requiredScale != 0 && first.format.pascalsPerFullScale != requiredScale) {
@@ -1163,9 +1163,9 @@ QVariantMap Workspace::prepareSourceAcousticCheck(const QString &sourceId, doubl
     binding["sourceId"] = sourceId;
     binding["sourceSnapshot"] = source;
     binding["pascalsPerFullScale"] = math::Calibration::pressureScaleFromGainDb(gain.toDouble());
-    const QJsonObject request{{"sessionId", captureId}, {"operatorName", tr("Source calibration (operator not documented)")},
+    const QJsonObject request{{"measurementId", captureId}, {"operatorName", tr("Source calibration (operator not documented)")},
         {"confirmedUnvalidated", true}, {"points", QJsonArray{binding}},
-        {"fieldCheck", QJsonObject{{"measurementSessionId", captureId}, {"phase", "pre"},
+        {"fieldCheck", QJsonObject{{"captureId", captureId}, {"phase", "pre"},
             {"referenceDb", referenceDb}, {"nominalFrequencyHz", frequencyHz},
             {"durationSeconds", durationSeconds}, {"pressureScaleProvenance", "existing-ofm-spl-gain"}}}};
     if (QJsonDocument(request).toJson(QJsonDocument::Compact).size() + 1024 > inputprotocol::MaximumControlBytes) {
@@ -1180,13 +1180,13 @@ QVariantMap Workspace::inspectSourceAcousticCheck(const QString &sourceId, const
 {
     clearError();
     const auto request = m_sourceAcousticRequests.value(sourceId);
-    if (!m_ready || request.isEmpty() || request.value("sessionId") != QJsonValue(captureId)) {
+    if (!m_ready || request.isEmpty() || request.value("measurementId") != QJsonValue(captureId)) {
         fail(tr("This source calibration is no longer current. Measure again."));
         return {};
     }
     const auto root = QDir(QFileInfo(m_databasePath).absolutePath()).filePath("worker/recordings/" + captureId);
     const auto directory = QDir(root).filePath(sourceId);
-    QFile manifestFile(QDir(root).filePath("session.json"));
+    QFile manifestFile(QDir(root).filePath("measurement.json"));
     if (QFileInfo(root).isSymLink() || QFileInfo(directory).isSymLink() ||
         QFileInfo(manifestFile.fileName()).isSymLink() || !manifestFile.open(QIODevice::ReadOnly) ||
         manifestFile.size() > 1024 * 1024) {
@@ -1198,7 +1198,7 @@ QVariantMap Workspace::inspectSourceAcousticCheck(const QString &sourceId, const
     const auto ended = QDateTime::fromString(manifest.value("updatedUtc").toString(), Qt::ISODateWithMs);
     if (manifestFile.error() != QFileDevice::NoError || manifest.value("schema") != 1 ||
         manifest.value("kind") != "unvalidated-recording" || manifest.value("state") != "stopped" ||
-        manifest.value("sessionId") != QJsonValue(captureId) || manifest.value("request").toObject() != request ||
+        manifest.value("measurementId") != QJsonValue(captureId) || manifest.value("request").toObject() != request ||
         !started.isValid() || !ended.isValid() || !manifest.value("startedUtc").toString().endsWith('Z') ||
         !manifest.value("updatedUtc").toString().endsWith('Z') || ended < started ||
         ended > QDateTime::currentDateTimeUtc()) {
@@ -1274,7 +1274,7 @@ bool Workspace::applySourceAcousticGain(const QString &sourceId, const QString &
     return true;
 }
 
-QVariantMap Workspace::inspectSourceCalibration(const QString &sessionPointId, const QString &captureId,
+QVariantMap Workspace::inspectSourceCalibration(const QString &measurementPointId, const QString &captureId,
                                                 QVariantMap &documentation)
 {
     if (!m_ready || !m_recordingSourceResolver || QUuid(captureId).isNull() ||
@@ -1283,19 +1283,19 @@ QVariantMap Workspace::inspectSourceCalibration(const QString &sessionPointId, c
         return {};
     }
     QSqlQuery point(m_database);
-    point.prepare("SELECT s.id,s.state,s.operator,s.profile,p.snapshot FROM session_points p "
-                  "JOIN sessions s ON s.id=p.session_id WHERE p.id=?");
-    point.addBindValue(sessionPointId);
+    point.prepare("SELECT s.id,s.state,s.operator,s.profile,p.snapshot FROM measurement_points p "
+                  "JOIN measurements s ON s.id=p.measurement_id WHERE p.id=?");
+    point.addBindValue(measurementPointId);
     if (!point.exec() || !point.next() || point.value(1).toString() != "preparing") {
         fail(tr("Only an unused preparation can take over a source calibration."));
         return {};
     }
-    const auto sessionId = point.value(0).toString();
+    const auto measurementId = point.value(0).toString();
     const auto operatorName = point.value(2).toString();
     const auto profile = QJsonDocument::fromJson(point.value(3).toString().toUtf8()).object();
     const auto snapshot = QJsonDocument::fromJson(point.value(4).toString().toUtf8()).object();
     point.finish();
-    if (!requireUnrecordedPreparation(sessionId))
+    if (!requireUnrecordedPreparation(measurementId))
         return {};
     const auto sourceId = snapshot.value("sourceId").toString();
     const auto chain = snapshot.value("chain").toObject();
@@ -1307,7 +1307,7 @@ QVariantMap Workspace::inspectSourceCalibration(const QString &sessionPointId, c
     }
     const auto root = QDir(QFileInfo(m_databasePath).absolutePath()).filePath("worker/recordings/" + captureId);
     const auto directory = QDir(root).filePath(sourceId);
-    QFile manifestFile(QDir(root).filePath("session.json"));
+    QFile manifestFile(QDir(root).filePath("measurement.json"));
     if (QFileInfo(root).isSymLink() || QFileInfo(directory).isSymLink() || !QFileInfo(directory).isDir() ||
         QFileInfo(manifestFile.fileName()).isSymLink() || !manifestFile.open(QIODevice::ReadOnly) ||
         manifestFile.size() > 1024 * 1024) {
@@ -1323,9 +1323,9 @@ QVariantMap Workspace::inspectSourceCalibration(const QString &sessionPointId, c
     const auto ended = QDateTime::fromString(manifest.value("updatedUtc").toString(), Qt::ISODateWithMs);
     if (manifestFile.error() != QFileDevice::NoError || manifest.value("schema") != 1 ||
         manifest.value("kind") != "unvalidated-recording" || manifest.value("state") != "stopped" ||
-        manifest.value("sessionId") != QJsonValue(captureId) || request.value("sessionId") != QJsonValue(captureId) ||
+        manifest.value("measurementId") != QJsonValue(captureId) || request.value("measurementId") != QJsonValue(captureId) ||
         points.size() != 1 || spec.value("id") != QJsonValue(sourceId) ||
-        check.value("measurementSessionId") != QJsonValue(captureId) || check.value("phase") != "pre" ||
+        check.value("captureId") != QJsonValue(captureId) || check.value("phase") != "pre" ||
         check.value("pressureScaleProvenance") != "existing-ofm-spl-gain" ||
         !started.isValid() || !ended.isValid() || !manifest.value("startedUtc").toString().endsWith('Z') ||
         !manifest.value("updatedUtc").toString().endsWith('Z') || ended < started ||
@@ -1409,19 +1409,19 @@ bool Workspace::confirmSourceCalibration(const QString &sourceId, const QString 
     return true;
 }
 
-bool Workspace::recordCapturedPreCheck(const QString &sessionPointId, const QString &directory,
+bool Workspace::recordCapturedPreCheck(const QString &measurementPointId, const QString &directory,
                                       const QString &expectedDigest, const QVariantMap &documentation)
 {
-    return recordCapturedCheck(sessionPointId, directory, expectedDigest, documentation, false);
+    return recordCapturedCheck(measurementPointId, directory, expectedDigest, documentation, false);
 }
 
-bool Workspace::recordCapturedPostCheck(const QString &sessionPointId, const QString &directory,
+bool Workspace::recordCapturedPostCheck(const QString &measurementPointId, const QString &directory,
                                        const QString &expectedDigest, const QVariantMap &documentation)
 {
-    return recordCapturedCheck(sessionPointId, directory, expectedDigest, documentation, true);
+    return recordCapturedCheck(measurementPointId, directory, expectedDigest, documentation, true);
 }
 
-bool Workspace::recordCapturedCheck(const QString &sessionPointId, const QString &capture,
+bool Workspace::recordCapturedCheck(const QString &measurementPointId, const QString &capture,
                                    const QString &expectedDigest, const QVariantMap &documentation, bool post,
                                    CheckOrigin origin)
 {
@@ -1440,19 +1440,19 @@ bool Workspace::recordCapturedCheck(const QString &sessionPointId, const QString
     const auto checkId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     if (!transact([&]() {
         QVariantMap adoptedDocumentation;
-        const auto inspected = adopted ? inspectSourceCalibration(sessionPointId, capture, adoptedDocumentation) :
-                                         inspectCapturedCheck(sessionPointId, capture, post);
+        const auto inspected = adopted ? inspectSourceCalibration(measurementPointId, capture, adoptedDocumentation) :
+                                         inspectCapturedCheck(measurementPointId, capture, post);
         if (inspected.isEmpty())
             return false;
         if (expectedDigest.isEmpty() || inspected.value("digest").toString() != expectedDigest)
             return fail(tr("The captured observation changed. Inspect it again before confirming."));
         QSqlQuery point(m_database);
-        point.prepare("SELECT s.id,s.job_id,s.created_utc,p.snapshot FROM session_points p "
-                      "JOIN sessions s ON s.id=p.session_id WHERE p.id=?");
-        point.addBindValue(sessionPointId);
+        point.prepare("SELECT s.id,s.job_id,s.created_utc,p.snapshot FROM measurement_points p "
+                      "JOIN measurements s ON s.id=p.measurement_id WHERE p.id=?");
+        point.addBindValue(measurementPointId);
         if (!point.exec() || !point.next())
             return fail(tr("Cannot read measurement preparation: %1").arg(point.lastError().text()));
-        const auto sessionId = point.value(0).toString();
+        const auto measurementId = point.value(0).toString();
         const auto jobId = point.value(1).toString();
         const auto created = QDateTime::fromString(point.value(2).toString(), Qt::ISODateWithMs);
         const auto snapshot = QJsonDocument::fromJson(point.value(3).toString().toUtf8()).object();
@@ -1462,7 +1462,7 @@ bool Workspace::recordCapturedCheck(const QString &sessionPointId, const QString
             return fail(tr("The entire documented check must be after this preparation and in the past."));
         if (post) {
             QJsonObject recording;
-            if (!readSessionEvent(sessionId, "session-recording-imported", recording))
+            if (!readMeasurementEvent(measurementId, "measurement-recording-imported", recording))
                 return false;
             const auto ended = QDateTime::fromString(recording.value("endedUtc").toString(), Qt::ISODateWithMs);
             if (!ended.isValid() || observed < ended)
@@ -1470,11 +1470,11 @@ bool Workspace::recordCapturedCheck(const QString &sessionPointId, const QString
         }
         if (documentation.value("calibrator").toString().trimmed() !=
             snapshot.value("chain").toObject().value("calibrator").toString().trimmed())
-            return fail(tr("The observed calibrator does not match this session's documented chain."));
+            return fail(tr("The observed calibrator does not match this measurement's documented chain."));
         point.finish();
         QSqlQuery duplicate(m_database);
-        duplicate.prepare("SELECT observation FROM field_checks WHERE session_point_id=?");
-        duplicate.addBindValue(sessionPointId);
+        duplicate.prepare("SELECT observation FROM field_checks WHERE measurement_point_id=?");
+        duplicate.addBindValue(measurementPointId);
         if (!duplicate.exec())
             return fail(tr("Cannot read earlier field checks: %1").arg(duplicate.lastError().text()));
         while (duplicate.next()) {
@@ -1508,19 +1508,19 @@ bool Workspace::recordCapturedCheck(const QString &sessionPointId, const QString
                                             "operator-declared-not-native-clock");
         record.insert("confirmedForThisMeasurement", true);
         QSqlQuery insert(m_database);
-        insert.prepare("INSERT INTO field_checks(id,session_point_id,recorded_utc,observation,supersedes_id,reason) "
+        insert.prepare("INSERT INTO field_checks(id,measurement_point_id,recorded_utc,observation,supersedes_id,reason) "
                        "VALUES(?,?,?,?,NULL,'')");
         insert.addBindValue(checkId);
-        insert.addBindValue(sessionPointId);
+        insert.addBindValue(measurementPointId);
         insert.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
         insert.addBindValue(QString::fromUtf8(QJsonDocument(record).toJson(QJsonDocument::Compact)));
         if (!insert.exec())
             return fail(tr("Cannot document captured check: %1").arg(insert.lastError().text()));
         return appendEvent(jobId, post ? "captured-post-check-documented" : "captured-pre-check-documented",
-                           adopted ? QJsonObject{{"sessionId", sessionId}, {"sessionPointId", sessionPointId},
+                           adopted ? QJsonObject{{"measurementId", measurementId}, {"measurementPointId", measurementPointId},
                                                  {"checkId", checkId}, {"capturedDigest", expectedDigest},
                                                  {"sourceCalibrationCaptureId", capture}} :
-                                     QJsonObject{{"sessionId", sessionId}, {"sessionPointId", sessionPointId},
+                                     QJsonObject{{"measurementId", measurementId}, {"measurementPointId", measurementPointId},
                                                  {"checkId", checkId}, {"capturedDigest", expectedDigest}});
     }))
         return false;

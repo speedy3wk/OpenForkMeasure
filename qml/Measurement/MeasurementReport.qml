@@ -10,7 +10,7 @@ import OpenForkMeasure
 Design.Sheet {
     id: dialog
     objectName: "measurementReportDialog"
-    property string sessionId: ""
+    property string measurementId: ""
     property url destination: ""
     property var exportResult: null
     property bool recorded: false
@@ -36,9 +36,9 @@ Design.Sheet {
         exportResult = result.reportId ? result : null;
     }
 
-    function openFor(id: string, recordedSession: var, clips: var): void {
-        sessionId = id;
-        recorded = recordedSession === true;
+    function openFor(id: string, recordedMeasurement: var, clips: var): void {
+        measurementId = id;
+        recorded = recordedMeasurement === true;
         selectedClips = !backend.remote && recorded && clips ? clips.slice() : [];
         includeAudio.checked = selectedClips.length > 0;
         audioExportRequestId = "";
@@ -222,21 +222,21 @@ Design.Sheet {
             onClicked: {
                 if (dialog.backend.remote) {
                     dialog.remoteError = "";
-                    dialog.pendingRequestId = dialog.backend.exportReport(dialog.sessionId, dialog.destination,
+                    dialog.pendingRequestId = dialog.backend.exportReport(dialog.measurementId, dialog.destination,
                         language.currentIndex === 0 ? "de" : "en", dialog.recorded);
                     return;
                 }
                 if (includeAudio.checked) {
                     dialog.remoteError = "";
                     dialog.audioExportRequestId = dialog.backend.exportRecordedReportWithEventAudioAsync(
-                        dialog.sessionId, dialog.destination, language.currentIndex === 0 ? "de" : "en",
+                        dialog.measurementId, dialog.destination, language.currentIndex === 0 ? "de" : "en",
                         dialog.selectedClips);
                     return;
                 }
                 const reportLanguage = language.currentIndex === 0 ? "de" : "en";
                 const exported = dialog.recorded ?
-                    dialog.backend.exportRecordedReport(dialog.sessionId, dialog.destination, reportLanguage) :
-                    dialog.backend.exportMeasurementReport(dialog.sessionId, dialog.destination, reportLanguage);
+                    dialog.backend.exportRecordedReport(dialog.measurementId, dialog.destination, reportLanguage) :
+                    dialog.backend.exportMeasurementReport(dialog.measurementId, dialog.destination, reportLanguage);
                 dialog.acceptExport(exported);
             }
         }

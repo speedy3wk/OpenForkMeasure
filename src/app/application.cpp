@@ -248,18 +248,18 @@ void Application::wireWorkspaceResolvers()
             return true;
         });
     m_workspace->setRecordingPositionReader(
-        [this](const QString &sessionId, const QString &pointId, quint64 &frame,
+        [this](const QString &measurementId, const QString &measurementPointId, quint64 &frame,
                quint32 &sampleRate, QString &error) {
-            const auto recording = m_worker->recordingFor(sessionId);
+            const auto recording = m_worker->recordingFor(measurementId);
             if (!recording.value("fresh").toBool() ||
-                recording.value("sessionId").toString() != sessionId ||
+                recording.value("measurementId").toString() != measurementId ||
                 !QStringList{"recording", "stopped", "incomplete"}.contains(recording.value("state").toString())) {
                 error = tr("The current recording status is unavailable or unconfirmed.");
                 return false;
             }
             for (const auto &entry : recording.value("points").toList()) {
                 const auto point = entry.toMap();
-                if (point.value("id").toString() != pointId)
+                if (point.value("id").toString() != measurementPointId)
                     continue;
                 bool ok = false, rateOk = false;
                 const auto text = point.value("committedFrames").toString();
@@ -370,30 +370,30 @@ void Application::wireWorkspaceResolvers()
             updated = source->toJSON();
             return true;
         });
-    m_workspace->setSessionDeletionGuard([this](const QStringList &ids, QString &error) {
-        if (m_eventAudioPlayer->usesSession(ids)) {
+    m_workspace->setMeasurementDeletionGuard([this](const QStringList &ids, QString &error) {
+        if (m_eventAudioPlayer->usesMeasurement(ids)) {
             m_eventAudioPlayer->stop();
             if (m_eventAudioPlayer->busy()) {
                 error = tr("Wait for event-audio review to finish closing before deleting this measurement.");
                 return false;
             }
         }
-        const auto sessions = m_workspace->sessions();
+        const auto measurements = m_workspace->measurements();
         for (const auto &id : ids) {
             const auto snapshot = m_worker->recordingFor(id);
             const auto state = snapshot.value("state").toString();
             bool requested = false;
-            for (const auto &value : sessions)
+            for (const auto &value : measurements)
                 requested |= value.toMap().value("id").toString() == id &&
                     value.toMap().value("state").toString() == "recording-requested";
             const bool associatedCheck = id != ids.first();
             if (associatedCheck && m_worker->recordingMayBeActive() &&
                 (snapshot.isEmpty() || !snapshot.value("fresh").toBool())) {
-                m_worker->observeRecording(id, "session-deletion");
+                m_worker->observeRecording(id, "measurement-deletion");
                 error = tr("The associated check's capture status is being verified. Try deleting again once its stop is confirmed.");
                 return false;
             }
-            m_worker->releaseRecording(id, "session-deletion");
+            m_worker->releaseRecording(id, "measurement-deletion");
             if (state == "recording" || state == "starting" || state == "persistence-error" ||
                 !snapshot.value("pendingCommand").toString().isEmpty() ||
                 (associatedCheck && m_worker->connectionState() != "ready") ||

@@ -51,7 +51,7 @@ public:
 
     Q_PROPERTY(QVariant availableCurves READ getAvailableCurves CONSTANT)
     Q_PROPERTY(QVariant availableTimes READ getAvailableTimes NOTIFY typeChanged)
-    Q_PROPERTY(QVariant availableTypes READ getAvailableTypes NOTIFY measurementChanged)
+    Q_PROPERTY(QVariant availableTypes READ getAvailableTypes NOTIFY measurementsModeChanged)
 
     Q_PROPERTY(QUuid source READ source WRITE setSource NOTIFY sourceChanged FINAL)
     Q_PROPERTY(SourceList *list READ sourceList WRITE setSourceList NOTIFY sourceListChanged)
@@ -80,7 +80,7 @@ public:
     Q_PROPERTY(bool interpolated READ interpolated WRITE setInterpolated NOTIFY interpolatedChanged FINAL)
     Q_PROPERTY(bool resettable READ resettable NOTIFY titleChanged FINAL)
     //! Measurement views: sound level types only, always SPL.
-    Q_PROPERTY(bool measurement READ measurement WRITE setMeasurement NOTIFY measurementChanged FINAL)
+    Q_PROPERTY(bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged FINAL)
     //! Profile rules of the view; profileName is read from the rules.
     Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
     Q_PROPERTY(bool profileMatched READ profileMatched NOTIFY profileChanged FINAL)
@@ -137,8 +137,8 @@ public:
     //! Restarts the source's maxima and totals.
     Q_INVOKABLE void reset();
 
-    bool measurement() const;
-    void setMeasurement(bool measurement);
+    bool measurementsMode() const;
+    void setMeasurementsMode(bool measurementsMode);
     QVariantList rules() const;
     void setRules(const QVariantList &rules);
     bool profileMatched() const;
@@ -169,7 +169,7 @@ signals:
 
     void maximumChanged(bool);
     void interpolatedChanged(bool);
-    void measurementChanged();
+    void measurementsModeChanged();
     void rulesChanged();
     void profileChanged();
     void choicesChanged();
@@ -226,7 +226,7 @@ private:
     float m_threshold;
     bool m_maximum = false;
     bool m_interpolated = false;
-    bool m_measurement = false;
+    bool m_measurementsMode = false;
     QVariantList m_rules;
     std::vector<ProfileRule> m_profileRules;
 

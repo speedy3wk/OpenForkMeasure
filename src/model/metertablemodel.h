@@ -38,7 +38,7 @@ class MeterTableModel : public QAbstractTableModel
     // Profile rules of the view: tiles matching a rule are marked and use its limit.
     Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged)
     // Measurement views offer sound level types only.
-    Q_PROPERTY(bool measurement READ measurement WRITE setMeasurement NOTIFY measurementChanged)
+    Q_PROPERTY(bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged)
     Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
 
 public:
@@ -70,8 +70,8 @@ public:
 
     QVariantList rules() const;
     void setRules(const QVariantList &newRules);
-    bool measurement() const;
-    void setMeasurement(bool newMeasurement);
+    bool measurementsMode() const;
+    void setMeasurementsMode(bool newMeasurementsMode);
 
     Settings *settings() const;
     void setSettings(Settings *newSettings);
@@ -85,7 +85,7 @@ signals:
     void sourceIdChanged();
 
     void rulesChanged();
-    void measurementChanged();
+    void measurementsModeChanged();
 
     void settingsChanged();
 
@@ -100,7 +100,7 @@ private:
     SourceList *m_sourceList;
     QUuid       m_sourceId;
     QVariantList m_rules;
-    bool         m_measurement = false;
+    bool         m_measurementsMode = false;
     Settings   *m_settings;
 };
 

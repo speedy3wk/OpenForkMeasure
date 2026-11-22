@@ -62,7 +62,7 @@ void configure(QDataStream &stream)
 
 bool validFormat(const TimeSeriesFormat &format)
 {
-    return !format.sessionId.isNull() && !format.sessionPointId.isNull() &&
+    return !format.measurementId.isNull() && !format.measurementPointId.isNull() &&
            format.sampleRate > 0 && std::isfinite(format.pascalsPerFullScale) &&
            format.pascalsPerFullScale > 0;
 }
@@ -97,13 +97,13 @@ bool readChunkPayload(const QString &path, QByteArray &payload, QByteArray &dige
 
 bool readIdentityHeader(QDataStream &in, quint16 &version, TimeSeriesFormat &format, QString &error)
 {
-    char magic[8], session[16], point[16];
+    char magic[8], measurement[16], point[16];
     in.readRawData(magic, 8);
     in >> version >> format.sampleRate >> format.pascalsPerFullScale;
-    in.readRawData(session, 16);
+    in.readRawData(measurement, 16);
     in.readRawData(point, 16);
-    format.sessionId = QUuid::fromRfc4122(QByteArray(session, 16));
-    format.sessionPointId = QUuid::fromRfc4122(QByteArray(point, 16));
+    format.measurementId = QUuid::fromRfc4122(QByteArray(measurement, 16));
+    format.measurementPointId = QUuid::fromRfc4122(QByteArray(point, 16));
     if (in.status() != QDataStream::Ok || QByteArray(magic, 8) != QByteArray(Magic, 8) || version == 0) {
         error = QStringLiteral("Time-series chunk header is invalid.");
         return false;
@@ -117,7 +117,7 @@ bool readIdentityHeader(QDataStream &in, quint16 &version, TimeSeriesFormat &for
 
 bool sameFormat(const TimeSeriesFormat &a, const TimeSeriesFormat &b)
 {
-    return a.sessionId == b.sessionId && a.sessionPointId == b.sessionPointId &&
+    return a.measurementId == b.measurementId && a.measurementPointId == b.measurementPointId &&
            a.sampleRate == b.sampleRate && a.pascalsPerFullScale == b.pascalsPerFullScale;
 }
 
@@ -327,8 +327,8 @@ QByteArray encode(const TimeSeriesFormat &format, const TimeSeriesRecovery &stat
     configure(out);
     out.writeRawData(Magic, 8);
     out << SchemaVersion << format.sampleRate << format.pascalsPerFullScale;
-    out.writeRawData(format.sessionId.toRfc4122().constData(), 16);
-    out.writeRawData(format.sessionPointId.toRfc4122().constData(), 16);
+    out.writeRawData(format.measurementId.toRfc4122().constData(), 16);
+    out.writeRawData(format.measurementPointId.toRfc4122().constData(), 16);
     out << state.chunkCount;
     const auto previous = state.lastDigest.isEmpty() ? QByteArray(DigestSize, '\0') : state.lastDigest;
     out.writeRawData(previous.constData(), DigestSize);
@@ -371,8 +371,8 @@ bool validClosure(const SourceArchiveClosure &closure, const TimeSeriesRecovery 
 
 QJsonObject sourceObject(const SourceArchiveStart &source, const TimeSeriesFormat &format)
 {
-    return {{"schema", 1}, {"session", format.sessionId.toString(QUuid::WithoutBraces)},
-            {"point", format.sessionPointId.toString(QUuid::WithoutBraces)},
+    return {{"schema", 1}, {"measurement", format.measurementId.toString(QUuid::WithoutBraces)},
+            {"point", format.measurementPointId.toString(QUuid::WithoutBraces)},
             {"sampleRate", double(format.sampleRate)}, {"pascalsPerFullScale", format.pascalsPerFullScale},
             {"source", source.sourceId.toString(QUuid::WithoutBraces)},
             {"sourceSnapshot", source.sourceSnapshot},
@@ -487,8 +487,8 @@ QJsonObject closureObject(const SourceArchiveClosure &closure, const TimeSeriesF
 {
     // Decimal strings preserve all 64-bit counters; JSON numbers cannot.
     QJsonObject object{{"schema", startDigest.isEmpty() ? 1 : 2},
-            {"session", format.sessionId.toString(QUuid::WithoutBraces)},
-            {"point", format.sessionPointId.toString(QUuid::WithoutBraces)},
+            {"measurement", format.measurementId.toString(QUuid::WithoutBraces)},
+            {"point", format.measurementPointId.toString(QUuid::WithoutBraces)},
             {"sampleRate", double(format.sampleRate)}, {"pascalsPerFullScale", format.pascalsPerFullScale},
             {"chunks", QString::number(state.chunkCount)}, {"nextSample", QString::number(state.nextSample)},
             {"lastDigest", QString::fromLatin1(state.lastDigest.toHex())},
@@ -627,8 +627,8 @@ QJsonObject fieldCheckObject(const FieldCheckResult &result, const TimeSeriesFor
                                   .toJson(QJsonDocument::Compact);
     const auto &energy = result.energy;
     return {{"schema", 1}, {"kind", "captured-unweighted-field-check"},
-            {"session", format.sessionId.toString(QUuid::WithoutBraces)},
-            {"point", format.sessionPointId.toString(QUuid::WithoutBraces)},
+            {"measurement", format.measurementId.toString(QUuid::WithoutBraces)},
+            {"point", format.measurementPointId.toString(QUuid::WithoutBraces)},
             {"startDigest", QString::fromLatin1(startDigest.toHex())},
             {"closureDigest", QString::fromLatin1(QCryptographicHash::hash(closureBytes, QCryptographicHash::Sha256).toHex())},
             {"phase", result.configuration.phase == FieldCheckConfiguration::Phase::Pre ? "pre" : "post"},
@@ -1081,7 +1081,7 @@ bool TimeSeriesArchive::open()
     if (m_open)
         return true;
     if (m_directory.isEmpty() || !validFormat(m_format))
-        return fail(QStringLiteral("A directory and valid session, point, sample rate and pressure scaling are required."));
+        return fail(QStringLiteral("A directory and valid measurement, point, sample rate and pressure scaling are required."));
     if (!QDir().mkpath(m_directory))
         return fail(QStringLiteral("Cannot create the time-series directory."));
     m_lock = std::make_unique<QLockFile>(QDir(m_directory).filePath(".writer.lock"));
@@ -1331,8 +1331,8 @@ QJsonObject TimeSeriesArchive::locationSpectrumEvidence() const
     for (const auto &band : m_locationSpectrum)
         bands.append(band.toJson());
     return {{"schema", 1}, {"kind", "captured-location-spectrum"},
-            {"session", m_format.sessionId.toString(QUuid::WithoutBraces)},
-            {"point", m_format.sessionPointId.toString(QUuid::WithoutBraces)},
+            {"measurement", m_format.measurementId.toString(QUuid::WithoutBraces)},
+            {"point", m_format.measurementPointId.toString(QUuid::WithoutBraces)},
             {"startDigest", QString::fromLatin1(m_startDigest.toHex())},
             {"closureDigest", QString::fromLatin1(QCryptographicHash::hash(closureBytes, QCryptographicHash::Sha256).toHex())},
             {"sampleRate", double(m_format.sampleRate)},
@@ -1385,8 +1385,8 @@ bool TimeSeriesArchive::recoverLocationSpectrum()
         QByteArray{};
     if (!m_closure || object.value("schema") != QJsonValue(1) ||
         object.value("kind") != QJsonValue("captured-location-spectrum") ||
-        object.value("session") != m_format.sessionId.toString(QUuid::WithoutBraces) ||
-        object.value("point") != m_format.sessionPointId.toString(QUuid::WithoutBraces) ||
+        object.value("measurement") != m_format.measurementId.toString(QUuid::WithoutBraces) ||
+        object.value("point") != m_format.measurementPointId.toString(QUuid::WithoutBraces) ||
         object.value("startDigest") != QString::fromLatin1(m_startDigest.toHex()) ||
         object.value("closureDigest") !=
             QString::fromLatin1(QCryptographicHash::hash(closureBytes, QCryptographicHash::Sha256).toHex()) ||

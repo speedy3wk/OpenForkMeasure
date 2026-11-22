@@ -102,7 +102,7 @@ private:
     QByteArray workspaceCommand(const QJsonObject &message);
     QByteArray reportRequest(const QJsonObject &message);
     void clearExpiredReports(bool all = false);
-    void releaseStoppedChecks(const QString &pointId, const QString &phase, const QString &keepId = {});
+    void releaseStoppedChecks(const QString &measurementPointId, const QString &phase, const QString &keepId = {});
     audio::DeviceInfo::List devices() const;
 
     QUuid m_uuid;
@@ -119,7 +119,7 @@ private:
     soundlevel::Workspace *m_workspace = nullptr;
     soundlevel::WorkerClient *m_worker = nullptr;
     bool m_defaultJobEnsured = false;
-    QSet<QString> m_observedSessions;
+    QSet<QString> m_observedMeasurements;
     QHash<QString, QVariantMap> m_acousticChecks;
     QHash<QUuid, QPair<QByteArray, QByteArray>> m_commandResults;
     QList<QUuid> m_commandOrder;

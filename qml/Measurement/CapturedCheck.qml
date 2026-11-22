@@ -121,7 +121,7 @@ Design.InlineEditor {
     function inspect(): void {
         inspectionError = "";
         if (backend.remote) {
-            runCommand("inspectCapturedCheck", {pointId: point.id, checkSessionId: operationId});
+            runCommand("inspectCapturedCheck", {measurementPointId: point.id, captureId: operationId});
             return;
         }
         preview = sourceOnly ? measurementWorkspace.inspectSourceAcousticCheck(calibrationSourceId, operationId) :
@@ -155,17 +155,17 @@ Design.InlineEditor {
             referenceDb.value, frequencyHz.value, duration.value) :
             backend.prepareAcousticCheck(point.id, phase,
                 referenceDb.value, frequencyHz.value, duration.value);
-        if (request.sessionId && backend.startRecordingRequest(request))
-            operationId = request.sessionId;
+        if (request.measurementId && backend.startRecordingRequest(request))
+            operationId = request.measurementId;
         else
             inspectionError = backend.lastError;
     }
-    function finishAdjustment(session: var): void {
-        if (!session.id) {
+    function finishAdjustment(measurement: var): void {
+        if (!measurement.id) {
             inspectionError = measurementWorkspace.lastError || qsTr("Calibration adjustment failed.");
             return;
         }
-        const nextPoint = session.points.find(function(p: var): bool { return p.id === editor.point.id; });
+        const nextPoint = measurement.points.find(function(p: var): bool { return p.id === editor.point.id; });
         if (!nextPoint) {
             inspectionError = qsTr("The measurement point is unavailable. Refresh this preparation.");
             return;
@@ -194,13 +194,13 @@ Design.InlineEditor {
         adjusting = adjust;
         if (adjust && savedCheckId) {
             if (backend.remote)
-                runCommand("applyCapturedGain", {pointId: point.id, checkId: savedCheckId, confirmed: true});
+                runCommand("applyCapturedGain", {measurementPointId: point.id, checkId: savedCheckId, confirmed: true});
             else
                 finishAdjustment(measurementWorkspace.applyCapturedGain(point.id, savedCheckId, true));
             return;
         }
         if (backend.remote) {
-            runCommand("recordCapturedCheck", {pointId: point.id, checkSessionId: operationId,
+            runCommand("recordCapturedCheck", {measurementPointId: point.id, captureId: operationId,
                 expectedDigest: preview.digest});
             return;
         }
@@ -214,10 +214,10 @@ Design.InlineEditor {
             close();
             return;
         }
-        const session = measurementWorkspace.sessions.find(function(s: var): bool {
+        const measurement = measurementWorkspace.measurements.find(function(s: var): bool {
             return s.points.some(function(p: var): bool { return p.id === editor.point.id; });
         });
-        const updatedPoint = session ? session.points.find(function(p: var): bool { return p.id === editor.point.id; }) : null;
+        const updatedPoint = measurement ? measurement.points.find(function(p: var): bool { return p.id === editor.point.id; }) : null;
         if (!updatedPoint || !updatedPoint.checks.length) {
             inspectionError = qsTr("The documented calibration check is unavailable. Refresh this preparation.");
             return;
@@ -245,7 +245,7 @@ Design.InlineEditor {
                 return;
             editor.pendingRequestId = "";
             if (state === "pending" && editor.pendingAction === "captureCheck") {
-                editor.operationId = (result || {}).checkSessionId || "";
+                editor.operationId = (result || {}).captureId || "";
             } else if (state === "pending" && editor.pendingAction === "stopRecording") {
                 editor.inspectionError = "";
             } else if (state !== "completed") {
@@ -258,7 +258,7 @@ Design.InlineEditor {
                     if (!editor.savedCheckId)
                         editor.inspectionError = qsTr("The host did not return the documented check. Refresh this preparation.");
                     else
-                        editor.runCommand("applyCapturedGain", {pointId: editor.point.id,
+                        editor.runCommand("applyCapturedGain", {measurementPointId: editor.point.id,
                             checkId: editor.savedCheckId, confirmed: true});
                 } else {
                     editor.close();
@@ -590,7 +590,7 @@ Design.InlineEditor {
             text: qsTr("Stop")
             visible: editor.captureActive
             enabled: editor.captureFresh && !editor.pendingRequestId && editor.remoteRecordingCommand.busy !== true
-            onClicked: editor.runCommand("stopRecording", {sessionId: editor.operationId, confirmed: true})
+            onClicked: editor.runCommand("stopRecording", {measurementId: editor.operationId, confirmed: true})
         },
         Design.Button {
             objectName: "saveCapturedCheck"

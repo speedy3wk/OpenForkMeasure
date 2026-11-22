@@ -37,7 +37,7 @@ EventAudioConfiguration configuration(const QString &directory, const QJsonArray
 
 EventAudioIdentity identity(const EventAudioConfiguration &config)
 {
-    return {config.format.sessionId, config.format.sessionPointId, config.sourceId, config.channel,
+    return {config.format.measurementId, config.format.measurementPointId, config.sourceId, config.channel,
             config.format.sampleRate, config.format.pascalsPerFullScale,
             EventAudioArchive::profileDigest(config.profile)};
 }
@@ -122,7 +122,7 @@ private slots:
         QCOMPARE(clip.value("actualPreRollFrames").toString(), "100");
         QCOMPARE(clip.value("encoding").toString(), "mono-float32le-raw");
         QCOMPARE(clip.value("pascalsPerFullScale").toDouble(), 2.0);
-        QCOMPARE(clip.value("sessionId").toString(), config.format.sessionId.toString(QUuid::WithoutBraces));
+        QCOMPARE(clip.value("measurementId").toString(), config.format.measurementId.toString(QUuid::WithoutBraces));
         const auto references = clip.value("triggerReferences").toArray();
         QCOMPARE(references.size(), 2);
         for (const auto &value : references) {
@@ -407,7 +407,7 @@ private slots:
         QCOMPARE(metadata.write(originalMetadata), qint64(originalMetadata.size()));
         metadata.close();
         auto wrong = identity(config);
-        wrong.pointId = QUuid::createUuid();
+        wrong.measurementPointId = QUuid::createUuid();
         QVERIFY(!EventAudioArchive::inspect(root, wrong, evidence, error));
         QVERIFY(error.contains("measurement"));
         const auto unknown = QDir(root).filePath("event-" +

@@ -237,7 +237,7 @@ void AutoShotStateMachine::setEqHigh(double value)
     emit changed();
 }
 
-InputSource *AutoShotStateMachine::measurement() const
+InputSource *AutoShotStateMachine::inputSource() const
 {
     return qobject_cast<InputSource *>(m_source.get());
 }
@@ -252,7 +252,7 @@ AutoShotStateMachine::Config AutoShotStateMachine::capture(const InputSource &so
 
 void AutoShotStateMachine::applyConfig(const Config &config)
 {
-    auto *source = measurement();
+    auto *source = inputSource();
     if (!source)
         return;
     source->setMode(config.mode);
@@ -264,14 +264,14 @@ void AutoShotStateMachine::applyConfig(const Config &config)
 
 bool AutoShotStateMachine::sourceValid() const
 {
-    const auto *source = measurement();
+    const auto *source = inputSource();
     return m_sources && source && m_sources->getByUUid(source->uuid()) == m_source && source->active() &&
            !source->property("error").toBool() && source->sampleRate() > 0;
 }
 
 quint64 AutoShotStateMachine::analysisWindow() const
 {
-    const auto *source = measurement();
+    const auto *source = inputSource();
     if (!source)
         return 0;
     // The log time window uses 2^16 samples for its longest (lowest-frequency) window.
@@ -282,7 +282,7 @@ quint64 AutoShotStateMachine::analysisWindow() const
 
 unsigned AutoShotStateMachine::requiredUpdates() const
 {
-    const auto *source = measurement();
+    const auto *source = inputSource();
     if (!source)
         return 1;
     switch (source->averageType()) {
@@ -351,11 +351,11 @@ void AutoShotStateMachine::start(SourceList *sources)
     m_sources = sources;
     m_source = sources ? sources->selected() : Shared::Source{};
 
-    if (m_workflow == EqProposal && m_source && !measurement()) {
+    if (m_workflow == EqProposal && m_source && !inputSource()) {
         proposeEq(m_source);
         return;
     }
-    auto *source = measurement();
+    auto *source = inputSource();
     if (!source || !source->active() || source->property("error").toBool() || !source->sampleRate()) {
         finish(Failed, tr("Select an active local input in the source list."));
         return;
@@ -412,7 +412,7 @@ void AutoShotStateMachine::start(SourceList *sources)
 void AutoShotStateMachine::connectAnalysis()
 {
     disconnect(m_analysisConnection);
-    auto *source = measurement();
+    auto *source = inputSource();
     if (!source)
         return;
     // Queued updates from a previous phase must not count towards the current one.
@@ -484,7 +484,7 @@ void AutoShotStateMachine::tick()
         }
         const auto measuredMs = std::max(0, m_listenMs - m_noiseFloorStartMs);
         const auto requiredNoiseSamples = std::max<quint64>(
-            1, quint64(measurement()->sampleRate()) * quint64(measuredMs) / 1000);
+            1, quint64(inputSource()->sampleRate()) * quint64(measuredMs) / 1000);
         if (m_noiseFreshSamples < requiredNoiseSamples) {
             finish(Failed, tr("Not enough fresh input data was received to measure background noise."));
             return;
@@ -584,7 +584,7 @@ void AutoShotStateMachine::analysisUpdated(quint64 samples, bool delayFinderUpda
     }
     m_elapsed.restart();
     if (m_state == Listening && m_phaseTimer.elapsed() >= m_noiseFloorStartMs) {
-        const double fast = measurement()->level(Weighting::Z, Meter::Fast) - measurement()->gain();
+        const double fast = inputSource()->level(Weighting::Z, Meter::Fast) - inputSource()->gain();
         if (std::isfinite(fast)) {
             m_noiseEnergy += std::pow(10.0, fast / 10.0) * samples;
             ++m_noiseReadings;
@@ -605,7 +605,7 @@ void AutoShotStateMachine::analysisUpdated(quint64 samples, bool delayFinderUpda
 void AutoShotStateMachine::collectStep(bool delayFinderUpdated, long estimated, long estimatedDelta,
                                        unsigned sampleRate)
 {
-    auto *source = measurement();
+    auto *source = inputSource();
     const auto &step = m_steps[m_step];
     switch (m_phase) {
     case Phase::Find: {
@@ -740,7 +740,7 @@ void AutoShotStateMachine::primary()
     case LevelSetup:
         if (m_levelStatus != LevelGood && m_levelStatus != LevelWarning)
             return;
-        if (m_levelFreshSamples < measurement()->sampleRate() ||
+        if (m_levelFreshSamples < inputSource()->sampleRate() ||
                 m_elapsed.elapsed() > LEVEL_DATA_TIMEOUT_MS) {
             m_levelFreshSamples = 0;
             evaluateLevels();
@@ -755,10 +755,10 @@ void AutoShotStateMachine::primary()
         break;
     case Decision:
         if (m_decision == Choice::ApplyDelay) {
-            measurement()->setDelay(int(m_foundDelay));
+            inputSource()->setDelay(int(m_foundDelay));
             m_expected.delay = int(m_foundDelay);
             m_result = tr("Delay %1 ms applied to the measurement.")
-                .arg(QString::number(1000.0 * m_foundDelay / measurement()->sampleRate(), 'f', 2));
+                .arg(QString::number(1000.0 * m_foundDelay / inputSource()->sampleRate(), 'f', 2));
             m_steps.append({Task::Verify, tr("Verify delay"), {}});
         } else {
             m_steps.append({Task::Capture, tr("Top + sub"),
@@ -787,7 +787,7 @@ void AutoShotStateMachine::secondary()
     case Decision:
         if (m_decision == Choice::ApplyDelay) {
             finish(Complete, tr("Delay not applied. Measured delay: %1 ms.")
-                   .arg(QString::number(1000.0 * m_foundDelay / measurement()->sampleRate(), 'f', 2)));
+                   .arg(QString::number(1000.0 * m_foundDelay / inputSource()->sampleRate(), 'f', 2)));
         } else {
             finish(Complete, m_result);
         }
@@ -901,7 +901,7 @@ void AutoShotStateMachine::generatorRouting()
 
 void AutoShotStateMachine::updateMonitor()
 {
-    const auto *source = measurement();
+    const auto *source = inputSource();
     if (!source)
         return;
     m_micRms = display(source->level(Weighting::Z, Meter::Slow) - source->gain());
@@ -919,7 +919,7 @@ void AutoShotStateMachine::evaluateLevels()
         m_levelStatus = LevelUnknown;
         return;
     }
-    const auto *source = measurement();
+    const auto *source = inputSource();
     if (m_state == LevelSetup && (!source || m_levelFreshSamples < source->sampleRate())) {
         m_levelStatus = LevelUnknown;
         return;
@@ -953,7 +953,7 @@ bool AutoShotStateMachine::checkSafety()
         finish(Failed, tr("The measurement was removed, stopped or reported an error."));
         return false;
     }
-    auto *source = measurement();
+    auto *source = inputSource();
     if (!(capture(*source) == m_expected)) {
         finish(Failed, tr("The measurement settings were changed during the run."));
         return false;
@@ -1015,7 +1015,7 @@ void AutoShotStateMachine::finish(State state, const QString &message)
         requestEnabled(false);
         requestType(m_originalType);
         requestGain(m_originalGain);
-        if (auto *source = measurement()) {
+        if (auto *source = inputSource()) {
             applyConfig(m_original);
             source->resetAverage();
         }
@@ -1039,7 +1039,7 @@ void AutoShotStateMachine::finish(State state, const QString &message)
 
 Shared::Source AutoShotStateMachine::storeCapture(const QString &label)
 {
-    auto stored = measurement()->store();
+    auto stored = inputSource()->store();
     if (!stored) {
         finish(Failed, tr("The measurement could not be stored."));
         return {};

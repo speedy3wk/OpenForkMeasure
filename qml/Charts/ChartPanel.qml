@@ -73,7 +73,7 @@ Item {
         numericSourceList: panel.workspace.sourceList
         sourceId: panel.workspace.fixedSourceId
         chartTypes: panel.workspace.chartTypes
-        measurement: panel.workspace.measurement
+        measurementsMode: panel.workspace.measurementsMode
         rules: panel.workspace.scopedRules
         anchors.fill: parent
         type: {

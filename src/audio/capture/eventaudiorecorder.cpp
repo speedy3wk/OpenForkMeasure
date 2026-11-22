@@ -200,8 +200,8 @@ bool EventAudioRecorder::stopWithError(const QString &state, const QString &mess
 
 bool EventAudioRecorder::prepare()
 {
-    if (m_state != "unprepared" || !m_budget || m_configuration.format.sessionId.isNull() ||
-        m_configuration.format.sessionPointId.isNull() || m_configuration.sourceId.isNull() ||
+    if (m_state != "unprepared" || !m_budget || m_configuration.format.measurementId.isNull() ||
+        m_configuration.format.measurementPointId.isNull() || m_configuration.sourceId.isNull() ||
         !m_configuration.format.sampleRate ||
         m_configuration.format.sampleRate > quint32(std::numeric_limits<qint32>::max() / 4) ||
         !std::isfinite(m_configuration.format.pascalsPerFullScale) ||
@@ -248,8 +248,8 @@ bool EventAudioRecorder::writeMetadata(const Clip &clip, bool create, QString &e
     const auto references = referencesWithCoverage(clip.references, clip.firstFrame, clip.endFrame);
     const QJsonObject object{
         {"schema", 1}, {"kind", "raw-event-audio"}, {"id", clip.id}, {"state", clip.state},
-        {"reason", clip.reason}, {"sessionId", format.sessionId.toString(QUuid::WithoutBraces)},
-        {"sessionPointId", format.sessionPointId.toString(QUuid::WithoutBraces)},
+        {"reason", clip.reason}, {"measurementId", format.measurementId.toString(QUuid::WithoutBraces)},
+        {"measurementPointId", format.measurementPointId.toString(QUuid::WithoutBraces)},
         {"sourceId", m_configuration.sourceId.toString(QUuid::WithoutBraces)},
         {"channel", int(m_configuration.channel)}, {"sampleRate", int(format.sampleRate)},
         {"pascalsPerFullScale", format.pascalsPerFullScale},
@@ -313,8 +313,8 @@ bool EventAudioRecorder::readMetadata(const QString &id, QJsonObject &object, QS
     object = document.object();
     if (current.error() != QFileDevice::NoError || parseError.error != QJsonParseError::NoError ||
         !document.isObject() || object.value("kind") != "raw-event-audio" || object.value("id") != id ||
-        object.value("sessionId") != m_configuration.format.sessionId.toString(QUuid::WithoutBraces) ||
-        object.value("sessionPointId") != m_configuration.format.sessionPointId.toString(QUuid::WithoutBraces)) {
+        object.value("measurementId") != m_configuration.format.measurementId.toString(QUuid::WithoutBraces) ||
+        object.value("measurementPointId") != m_configuration.format.measurementPointId.toString(QUuid::WithoutBraces)) {
         error = QStringLiteral("The existing event metadata does not match this clip.");
         return false;
     }

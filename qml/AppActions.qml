@@ -30,7 +30,7 @@ Item {
     objectName: "mainActions"
 
     required property Window mainWindow
-    required property bool measurementMode
+    required property bool measurementsMode
     required property Elements.PropertiesBar propertiesBar
     required property ModalDialog confirmDialog
     required property Analysis.Charts analysisCharts
@@ -46,8 +46,8 @@ Item {
     signal analysisWindowRequested()
     signal layoutResetRequested()
 
-    readonly property bool analysis: !root.measurementMode
-    readonly property bool measurements: root.measurementMode
+    readonly property bool analysis: !root.measurementsMode
+    readonly property bool measurements: root.measurementsMode
     readonly property bool fullScreenSupported: Qt.platform.os !== "ios" && Qt.platform.os !== "android"
 
     property alias newProject: newProjectAction
@@ -150,7 +150,7 @@ Item {
 
     Action {
         id: toggleModeAction
-        text: root.measurementMode ? qsTr("&Analysis") : qsTr("&Measurements")
+        text: root.measurementsMode ? qsTr("&Analysis") : qsTr("&Measurements")
         shortcut: root.sequence("view.toggleMode")
         onTriggered: root.modeToggleRequested()
     }

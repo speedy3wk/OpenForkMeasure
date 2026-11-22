@@ -6,75 +6,75 @@
 
 namespace soundlevel {
 
-QVariantMap WorkspaceProxy::inspectCapturedCheck(const QString &sessionPointId, const QString &checkSessionId,
+QVariantMap WorkspaceProxy::inspectCapturedCheck(const QString &measurementPointId, const QString &captureId,
                                                  const QString &directory, bool post)
 {
     return runPayload(QStringLiteral("inspectCapturedCheck"),
-                      {{"pointId", sessionPointId}, {"checkSessionId", checkSessionId},
+                      {{"measurementPointId", measurementPointId}, {"captureId", captureId},
                        {"directory", directory}, {"post", post}},
-                      [this, sessionPointId, directory, post]() {
-                          return m_workspace->inspectGuidedCheck(sessionPointId, directory, post);
+                      [this, measurementPointId, directory, post]() {
+                          return m_workspace->inspectGuidedCheck(measurementPointId, directory, post);
                       });
 }
 
-bool WorkspaceProxy::recordCapturedCheck(const QString &sessionPointId, const QString &checkSessionId,
+bool WorkspaceProxy::recordCapturedCheck(const QString &measurementPointId, const QString &captureId,
                                          const QString &directory, const QString &expectedDigest, bool post)
 {
     return runCommand(QStringLiteral("recordCapturedCheck"),
-                      {{"pointId", sessionPointId}, {"checkSessionId", checkSessionId},
+                      {{"measurementPointId", measurementPointId}, {"captureId", captureId},
                        {"directory", directory}, {"expectedDigest", expectedDigest}, {"post", post}},
-                      [this, sessionPointId, directory, expectedDigest, post]() {
-                          return m_workspace->recordGuidedCheck(sessionPointId, directory, expectedDigest, post);
+                      [this, measurementPointId, directory, expectedDigest, post]() {
+                          return m_workspace->recordGuidedCheck(measurementPointId, directory, expectedDigest, post);
                       });
 }
 
-QVariantMap WorkspaceProxy::inspectGuidedCheck(const QString &sessionPointId, const QString &directory, bool post)
+QVariantMap WorkspaceProxy::inspectGuidedCheck(const QString &measurementPointId, const QString &directory, bool post)
 {
     return runPayload(QStringLiteral("inspectGuidedCheck"),
-                      {{"pointId", sessionPointId}, {"directory", directory}, {"post", post}},
-                      [this, sessionPointId, directory, post]() {
-                          return m_workspace->inspectGuidedCheck(sessionPointId, directory, post);
+                      {{"measurementPointId", measurementPointId}, {"directory", directory}, {"post", post}},
+                      [this, measurementPointId, directory, post]() {
+                          return m_workspace->inspectGuidedCheck(measurementPointId, directory, post);
                       }, true);
 }
 
-bool WorkspaceProxy::recordGuidedCheck(const QString &sessionPointId, const QString &directory,
+bool WorkspaceProxy::recordGuidedCheck(const QString &measurementPointId, const QString &directory,
                                           const QString &expectedDigest, bool post)
 {
     return runCommand(QStringLiteral("recordGuidedCheck"),
-                      {{"pointId", sessionPointId}, {"directory", directory},
+                      {{"measurementPointId", measurementPointId}, {"directory", directory},
                        {"expectedDigest", expectedDigest}, {"post", post}},
-                      [this, sessionPointId, directory, expectedDigest, post]() {
-                          return m_workspace->recordGuidedCheck(sessionPointId, directory, expectedDigest, post);
+                      [this, measurementPointId, directory, expectedDigest, post]() {
+                          return m_workspace->recordGuidedCheck(measurementPointId, directory, expectedDigest, post);
                       }, true);
 }
 
-QVariantMap WorkspaceProxy::prepareAcousticCheck(const QString &sessionPointId, const QString &phase,
+QVariantMap WorkspaceProxy::prepareAcousticCheck(const QString &measurementPointId, const QString &phase,
                                                  double referenceDb, double frequencyHz, int durationSeconds)
 {
     return runPayload(QStringLiteral("prepareAcousticCheck"),
-                      {{"pointId", sessionPointId}, {"phase", phase}, {"referenceDb", referenceDb},
+                      {{"measurementPointId", measurementPointId}, {"phase", phase}, {"referenceDb", referenceDb},
                        {"frequencyHz", frequencyHz}, {"durationSeconds", durationSeconds}},
-                      [this, sessionPointId, phase, referenceDb, frequencyHz, durationSeconds]() {
-                          return m_workspace->prepareAcousticCheck(sessionPointId, phase, referenceDb,
+                      [this, measurementPointId, phase, referenceDb, frequencyHz, durationSeconds]() {
+                          return m_workspace->prepareAcousticCheck(measurementPointId, phase, referenceDb,
                                                                    frequencyHz, durationSeconds);
                       }, true);
 }
 
-QString WorkspaceProxy::captureCheck(const QString &sessionPointId, const QString &phase,
+QString WorkspaceProxy::captureCheck(const QString &measurementPointId, const QString &phase,
                                      double referenceDb, double frequencyHz, int durationSeconds)
 {
     runCommand(QStringLiteral("captureCheck"),
-               {{"pointId", sessionPointId}, {"phase", phase}, {"referenceDb", referenceDb},
+               {{"measurementPointId", measurementPointId}, {"phase", phase}, {"referenceDb", referenceDb},
                 {"frequencyHz", frequencyHz}, {"durationSeconds", durationSeconds},
                 {"confirmed", true}},
-               [this, sessionPointId, phase, referenceDb, frequencyHz, durationSeconds]() {
+               [this, measurementPointId, phase, referenceDb, frequencyHz, durationSeconds]() {
                    if (!m_worker) {
                        setError(tr("The measurement worker is unavailable."));
                        return false;
                    }
                    const auto request = m_workspace->prepareAcousticCheck(
-                       sessionPointId, phase, referenceDb, frequencyHz, durationSeconds);
-                   return !request.value("sessionId").toString().isEmpty() &&
+                       measurementPointId, phase, referenceDb, frequencyHz, durationSeconds);
+                   return !request.value("measurementId").toString().isEmpty() &&
                        m_worker->startRecording(request);
                });
     return m_lastRequestId;
@@ -122,69 +122,69 @@ bool WorkspaceProxy::confirmSourceCalibration(const QString &sourceId, const QSt
                       }, true);
 }
 
-QVariantMap WorkspaceProxy::applyCapturedGain(const QString &sessionPointId, const QString &checkId,
+QVariantMap WorkspaceProxy::applyCapturedGain(const QString &measurementPointId, const QString &checkId,
                                               bool confirmed)
 {
     return runPayload(QStringLiteral("applyCapturedGain"),
-                      {{"pointId", sessionPointId}, {"checkId", checkId}, {"confirmed", confirmed}},
-                      [this, sessionPointId, checkId, confirmed]() {
-                          return m_workspace->applyCapturedGain(sessionPointId, checkId, confirmed);
+                      {{"measurementPointId", measurementPointId}, {"checkId", checkId}, {"confirmed", confirmed}},
+                      [this, measurementPointId, checkId, confirmed]() {
+                          return m_workspace->applyCapturedGain(measurementPointId, checkId, confirmed);
                       });
 }
 
-QVariantMap WorkspaceProxy::prepareLocationCheck(const QString &sessionPointId, const QString &position,
+QVariantMap WorkspaceProxy::prepareLocationCheck(const QString &measurementPointId, const QString &position,
                                                  const QString &locationName, int durationSeconds,
                                                  const QVariantMap &signalSettings, const QString &baselineId)
 {
     return runPayload(QStringLiteral("prepareLocationCheck"),
-                      {{"pointId", sessionPointId}, {"position", position},
+                      {{"measurementPointId", measurementPointId}, {"position", position},
                        {"locationName", locationName}, {"durationSeconds", durationSeconds},
                        {"signalSettings", signalSettings}, {"baselineId", baselineId}},
-                      [this, sessionPointId, position, locationName, durationSeconds, signalSettings,
+                      [this, measurementPointId, position, locationName, durationSeconds, signalSettings,
                        baselineId]() {
-                          return m_workspace->prepareLocationCheck(sessionPointId, position, locationName,
+                          return m_workspace->prepareLocationCheck(measurementPointId, position, locationName,
                                                                    durationSeconds, signalSettings, baselineId);
                       }, true);
 }
 
-QString WorkspaceProxy::captureLocation(const QString &sessionPointId, const QString &position,
+QString WorkspaceProxy::captureLocation(const QString &measurementPointId, const QString &position,
                                         const QString &locationName, int durationSeconds,
                                         const QVariantMap &signalSettings, const QString &baselineId)
 {
     runCommand(QStringLiteral("captureLocation"),
-               {{"pointId", sessionPointId}, {"position", position}, {"locationName", locationName},
+               {{"measurementPointId", measurementPointId}, {"position", position}, {"locationName", locationName},
                 {"durationSeconds", durationSeconds}, {"signalSettings", signalSettings},
                 {"baselineId", baselineId}},
-               [this, sessionPointId, position, locationName, durationSeconds, signalSettings, baselineId]() {
+               [this, measurementPointId, position, locationName, durationSeconds, signalSettings, baselineId]() {
                    if (!m_worker) {
                        setError(tr("The measurement worker is unavailable."));
                        return false;
                    }
                    const auto request = m_workspace->prepareLocationCheck(
-                       sessionPointId, position, locationName, durationSeconds, signalSettings, baselineId);
-                   return !request.value("sessionId").toString().isEmpty() &&
+                       measurementPointId, position, locationName, durationSeconds, signalSettings, baselineId);
+                   return !request.value("measurementId").toString().isEmpty() &&
                        m_worker->startRecording(request);
                });
     return m_lastRequestId;
 }
 
-QVariantMap WorkspaceProxy::inspectLocationCheck(const QString &sessionPointId, const QString &captureId)
+QVariantMap WorkspaceProxy::inspectLocationCheck(const QString &measurementPointId, const QString &captureId)
 {
     return runPayload(QStringLiteral("inspectLocation"),
-                      {{"pointId", sessionPointId}, {"captureId", captureId}},
-                      [this, sessionPointId, captureId]() {
-                          return m_workspace->inspectLocationCheck(sessionPointId, captureId);
+                      {{"measurementPointId", measurementPointId}, {"captureId", captureId}},
+                      [this, measurementPointId, captureId]() {
+                          return m_workspace->inspectLocationCheck(measurementPointId, captureId);
                       });
 }
 
-bool WorkspaceProxy::applyCapturedLocation(const QString &sessionPointId, const QString &baselineId,
+bool WorkspaceProxy::applyCapturedLocation(const QString &measurementPointId, const QString &baselineId,
                                               const QString &targetId, bool confirmed)
 {
     return runCommand(QStringLiteral("applyLocation"),
-                      {{"pointId", sessionPointId}, {"baselineId", baselineId},
+                      {{"measurementPointId", measurementPointId}, {"baselineId", baselineId},
                        {"targetId", targetId}, {"confirmed", confirmed}},
-                      [this, sessionPointId, baselineId, targetId, confirmed]() {
-                          return !m_workspace->applyCapturedLocation(sessionPointId, baselineId, targetId,
+                      [this, measurementPointId, baselineId, targetId, confirmed]() {
+                          return !m_workspace->applyCapturedLocation(measurementPointId, baselineId, targetId,
                                                                      confirmed).isEmpty();
                       });
 }
@@ -214,12 +214,12 @@ LocationTransferPreview WorkspaceProxy::locationTransferPreview(const QVariantMa
     return preview;
 }
 
-bool WorkspaceProxy::setLocationEnabled(const QString &sessionPointId, bool enabled)
+bool WorkspaceProxy::setLocationEnabled(const QString &measurementPointId, bool enabled)
 {
     return runCommand(QStringLiteral("setLocationEnabled"),
-                      {{"pointId", sessionPointId}, {"enabled", enabled}},
-                      [this, sessionPointId, enabled]() {
-                          return !m_workspace->setLocationEnabled(sessionPointId, enabled).isEmpty();
+                      {{"measurementPointId", measurementPointId}, {"enabled", enabled}},
+                      [this, measurementPointId, enabled]() {
+                          return !m_workspace->setLocationEnabled(measurementPointId, enabled).isEmpty();
                       });
 }
 

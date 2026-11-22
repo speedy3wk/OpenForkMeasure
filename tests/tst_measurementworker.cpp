@@ -94,7 +94,7 @@ private slots:
         QCOMPARE(status.value("instanceId"), auth.value("result").toObject().value("instanceId"));
         QCOMPARE(status.value("state").toString(), "idle");
         QCOMPARE(status.value("captureAvailable").toBool(), false);
-        QCOMPARE(status.value("activeSessions").toInt(), 0);
+        QCOMPARE(status.value("activeMeasurements").toInt(), 0);
         QVERIFY(!status.value("startedUtc").toString().isEmpty());
 #ifdef Q_OS_UNIX
         const auto permissions = QFile::permissions(WorkerServer::keyPath(worker.directory.path()));

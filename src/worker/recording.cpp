@@ -1,4 +1,4 @@
-#include "recordingsession.h"
+#include "recording.h"
 #include "audio/stream.h"
 #include "math/leq.h"
 #include "audio/capture/sourcearchiveconsumer.h"
@@ -27,7 +27,7 @@ QString utcNow() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWi
 
 bool writeManifest(const QString &directory, const QJsonObject &manifest, QString &error)
 {
-    QSaveFile file(QDir(directory).filePath("session.json"));
+    QSaveFile file(QDir(directory).filePath("measurement.json"));
     file.setDirectWriteFallback(false);
     const auto bytes = QJsonDocument(manifest).toJson(QJsonDocument::Indented);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
@@ -44,7 +44,7 @@ bool canonicalId(const QString &id)
 
 } // namespace
 
-struct RecordingSession::Point
+struct Recording::Point
 {
     QString id;
     QString device;
@@ -63,27 +63,27 @@ struct RecordingSession::Point
     QJsonObject finalStatus;
 };
 
-RecordingSession::RecordingSession(const QString &root, QObject *parent) : QObject(parent), m_root(root)
+Recording::Recording(const QString &root, QObject *parent) : QObject(parent), m_root(root)
 {
     m_timer.setInterval(10);
-    connect(&m_timer, &QTimer::timeout, this, &RecordingSession::drain);
+    connect(&m_timer, &QTimer::timeout, this, &Recording::drain);
 }
 
-RecordingSession::~RecordingSession()
+Recording::~Recording()
 {
     if (m_active && !stop())
         qCritical().noquote() << "Recording shutdown could not be committed:" << m_error;
     detach();
 }
 
-bool RecordingSession::fail(const QString &error)
+bool Recording::fail(const QString &error)
 {
     m_error = error;
     qWarning().noquote() << "Worker recording:" << error;
     return false;
 }
 
-bool RecordingSession::persist(const QString &state, const QString &error)
+bool Recording::persist(const QString &state, const QString &error)
 {
     auto manifest = m_manifest;
     manifest["state"] = state;
@@ -111,13 +111,13 @@ bool RecordingSession::persist(const QString &state, const QString &error)
     return true;
 }
 
-bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener &opener,
+bool Recording::start(const QJsonObject &request, const WorkerInputOpener &opener,
                              const WorkerInputGainReader &inputGainReader)
 {
     m_error.clear();
     if (m_active || !m_directory.isEmpty() || !opener)
-        return fail(tr("A fresh session and a native input owner are required."));
-    const auto id = request.value("sessionId").toString();
+        return fail(tr("A fresh measurement and a native input owner are required."));
+    const auto id = request.value("measurementId").toString();
     const auto points = request.value("points").toArray();
     const auto timeZoneValue = request.value("measurementTimeZone");
     const auto timeZoneId = timeZoneValue.isString() ? timeZoneValue.toString() :
@@ -128,15 +128,15 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
         request.value("confirmedUnvalidated") != QJsonValue(true) ||
         request.value("operatorName").toString().trimmed().isEmpty() ||
         !measurementTimeZone.isValid())
-        return fail(tr("Confirm an unvalidated session with an operator, one to eight points and a valid time zone."));
+        return fail(tr("Confirm an unvalidated measurement with an operator, one to eight points and a valid time zone."));
     QSet<QString> ids;
     std::optional<FieldCheckConfiguration> fieldCheck;
-    auto archiveSessionId = id;
+    auto archiveMeasurementId = id;
     if (request.contains("locationCheck")) {
         const auto check = request.value("locationCheck").toObject();
-        archiveSessionId = check.value("measurementSessionId").toString();
+        archiveMeasurementId = check.value("captureId").toString();
         const auto duration = check.value("durationSeconds").toInt();
-        if (request.contains("fieldCheck") || !canonicalId(archiveSessionId) || points.size() != 1 ||
+        if (request.contains("fieldCheck") || !canonicalId(archiveMeasurementId) || points.size() != 1 ||
             duration < 15 || duration > 120 || check.value("durationSeconds") != QJsonValue(duration) ||
             (check.value("position") != "measurement" && check.value("position") != "target"))
             return fail(tr("A location comparison requires one point, an identified position and 15-120 whole seconds."));
@@ -144,12 +144,12 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
     if (request.contains("fieldCheck")) {
         const auto check = request.value("fieldCheck").toObject();
         const auto phase = check.value("phase").toString();
-        archiveSessionId = check.value("measurementSessionId").toString();
+        archiveMeasurementId = check.value("captureId").toString();
         fieldCheck = FieldCheckConfiguration{
             phase == "post" ? FieldCheckConfiguration::Phase::Post : FieldCheckConfiguration::Phase::Pre,
             check.value("referenceDb").toDouble(-1), check.value("nominalFrequencyHz").toDouble(-1)};
         const auto duration = check.value("durationSeconds").toInt();
-        if ((phase != "pre" && phase != "post") || !canonicalId(archiveSessionId) ||
+        if ((phase != "pre" && phase != "post") || !canonicalId(archiveMeasurementId) ||
             points.size() != 1 || duration < 3 || duration > 300 ||
             check.value("durationSeconds") != QJsonValue(duration))
             return fail(tr("An acoustic check needs one point, a measurement ID, pre/post phase and 3-300 whole seconds."));
@@ -173,17 +173,17 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
             return fail(tr("Event audio requires an explicit budget and the frozen measurement profile and time zone."));
         for (const auto &preparedValue : preparation.value("points").toArray()) {
             const auto prepared = preparedValue.toObject();
-            const auto pointId = prepared.value("id").toString();
+            const auto measurementPointId = prepared.value("id").toString();
             const auto snapshot = prepared.value("snapshot").toObject();
-            if (!canonicalId(pointId) || eventLocations.contains(pointId))
+            if (!canonicalId(measurementPointId) || eventLocations.contains(measurementPointId))
                 return fail(tr("The event-audio preparation has invalid or duplicate measurement points."));
-            eventLocations.insert(pointId, snapshot.value("chain").toObject().value("audienceLocation").toObject());
+            eventLocations.insert(measurementPointId, snapshot.value("chain").toObject().value("audienceLocation").toObject());
         }
         eventBudget = std::make_shared<EventAudioBudget>(budget);
     }
     for (const auto &value : points) {
         const auto point = value.toObject();
-        const auto pointId = point.value("id").toString();
+        const auto measurementPointId = point.value("id").toString();
         const auto sourceId = point.value("sourceId").toString();
         const auto channels = point.value("channels").toInt();
         const auto channel = point.value("channel").toInt(-1);
@@ -193,7 +193,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
             return fail(tr("Measurement input sample rates must be between %1 and %2 Hz.")
                         .arg(inputprotocol::MinimumMeasurementSampleRate)
                         .arg(inputprotocol::MaximumMeasurementSampleRate));
-        if (!canonicalId(pointId) || !canonicalId(sourceId) || ids.contains(pointId) ||
+        if (!canonicalId(measurementPointId) || !canonicalId(sourceId) || ids.contains(measurementPointId) ||
             point.value("sourceSnapshot").toObject().isEmpty() ||
             point.value("device").toString().isEmpty() || point.value("device").toString().size() > 2048 ||
             channels < 1 || channels > int(inputprotocol::MaximumChannels) || channel < 0 || channel >= channels ||
@@ -207,7 +207,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
             bool matchingSnapshot = false;
             for (const auto &preparedValue : preparationPoints) {
                 const auto prepared = preparedValue.toObject();
-                if (prepared.value("id") == pointId &&
+                if (prepared.value("id") == measurementPointId &&
                     prepared.value("snapshot").toObject().value("sourceId") == sourceId &&
                     prepared.value("snapshot").toObject().value("chain").toObject().value("sourceSnapshot") ==
                         point.value("sourceSnapshot"))
@@ -216,15 +216,15 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
             QVector<Assessment::EventTriggerRule> rules;
             QStringList unavailable;
             QString triggerError;
-            if (!eventLocations.contains(pointId) || !matchingSnapshot)
+            if (!eventLocations.contains(measurementPointId) || !matchingSnapshot)
                 return fail(tr("The event-audio point or source does not match its frozen preparation."));
-            if (!Assessment::eventTriggerRules(eventProfile, eventLocations.value(pointId),
+            if (!Assessment::eventTriggerRules(eventProfile, eventLocations.value(measurementPointId),
                                                rules, unavailable, triggerError))
                 return fail(tr("Cannot prepare the frozen event-audio triggers: %1").arg(triggerError));
             if (rules.isEmpty())
                 return fail(tr("The frozen profile has no supported event-audio triggers."));
         }
-        ids.insert(pointId);
+        ids.insert(measurementPointId);
     }
     if (eventBudget && eventLocations.size() != points.size())
         return fail(tr("Event-audio points must match the complete frozen preparation."));
@@ -235,7 +235,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
         m_directory.clear();
         return fail(tr("This measurement already has recording evidence; it cannot be overwritten or silently resumed."));
     }
-    m_manifest = {{"schema", 1}, {"kind", "unvalidated-recording"}, {"sessionId", id},
+    m_manifest = {{"schema", 1}, {"kind", "unvalidated-recording"}, {"measurementId", id},
                   {"startedUtc", utcNow()}, {"request", request}, {"assessment", "unvalidated"},
                   {"postCheck", "missing"}, {"state", "starting"}, {"points", QJsonArray{}}};
     if (!persist("starting"))
@@ -260,7 +260,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
         m_points.push_back(std::move(point));
         if (!raw->stream || !raw->stream->active() || !raw->stream->format().isValid() ||
             raw->stream->format().channelCount != format.channelCount) {
-            fail(tr("Cannot open a session point's native input."));
+            fail(tr("Cannot open a measurement point's native input."));
             break;
         }
         format = raw->stream->format();
@@ -284,7 +284,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
             raw->changed.store(true, std::memory_order_release);
         });
         raw->archive = std::make_unique<TimeSeriesArchive>(QDir(m_directory).filePath(raw->id),
-            TimeSeriesFormat{QUuid(archiveSessionId), QUuid(raw->id), format.sampleRate,
+            TimeSeriesFormat{QUuid(archiveMeasurementId), QUuid(raw->id), format.sampleRate,
                              spec.value("pascalsPerFullScale").toDouble()});
         if (!raw->archive->open()) {
             fail(raw->archive->lastError());
@@ -329,7 +329,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
     return true;
 }
 
-void RecordingSession::detach()
+void Recording::detach()
 {
     for (const auto &point : m_points) {
         if (point->stream) {
@@ -345,7 +345,7 @@ void RecordingSession::detach()
     }
 }
 
-void RecordingSession::drain()
+void Recording::drain()
 {
     bool failed = false;
     const bool flush = ++m_flushTicks >= 100;
@@ -398,7 +398,7 @@ void RecordingSession::drain()
     }
 }
 
-bool RecordingSession::stop()
+bool Recording::stop()
 {
     if (!m_active && hasUncommittedState() && !m_pendingState.isEmpty()) {
         const auto state = m_pendingState == "starting" ? QStringLiteral("failed") : m_pendingState;
@@ -409,7 +409,7 @@ bool RecordingSession::stop()
         return true;
     }
     if (!m_active)
-        return fail(tr("This session is not recording."));
+        return fail(tr("This measurement is not recording."));
     m_timer.stop();
     sampleInputGain();
     detach();
@@ -433,7 +433,7 @@ bool RecordingSession::stop()
 }
 
 // The volume is only documented; a change never interrupts or invalidates the capture itself.
-void RecordingSession::sampleInputGain()
+void Recording::sampleInputGain()
 {
     if (!m_inputGainReader)
         return;
@@ -449,7 +449,7 @@ void RecordingSession::sampleInputGain()
     }
 }
 
-void RecordingSession::releaseArchives()
+void Recording::releaseArchives()
 {
     const auto statuses = pointStatus().value("points").toArray();
     qsizetype statusIndex = 0;
@@ -462,7 +462,7 @@ void RecordingSession::releaseArchives()
     }
 }
 
-QJsonObject RecordingSession::pointStatus() const
+QJsonObject Recording::pointStatus() const
 {
     QJsonArray points;
     for (const auto &point : m_points) {
@@ -550,18 +550,18 @@ QJsonObject RecordingSession::pointStatus() const
     return {{"points", points}};
 }
 
-bool RecordingSession::active() const { return m_active; }
-bool RecordingSession::hasUncommittedState() const
+bool Recording::active() const { return m_active; }
+bool Recording::hasUncommittedState() const
 {
     return m_manifest.value("state") == QJsonValue("persistence-error");
 }
-bool RecordingSession::guidedCheck() const
+bool Recording::guidedCheck() const
 {
     const auto request = m_manifest.value("request").toObject();
     return request.contains("fieldCheck") || request.contains("locationCheck");
 }
-QString RecordingSession::lastError() const { return m_error; }
-QJsonObject RecordingSession::status() const
+QString Recording::lastError() const { return m_error; }
+QJsonObject Recording::status() const
 {
     auto result = m_manifest;
     const auto request = result.value("request").toObject();
@@ -574,7 +574,7 @@ QJsonObject RecordingSession::status() const
         result["error"] = m_error;
     return result;
 }
-QSet<QString> RecordingSession::devices() const
+QSet<QString> Recording::devices() const
 {
     QSet<QString> devices;
     if (m_active)
@@ -583,15 +583,15 @@ QSet<QString> RecordingSession::devices() const
     return devices;
 }
 
-bool RecordingSession::recover(const QString &root, QJsonArray &sessions, QString &error)
+bool Recording::recover(const QString &root, QJsonArray &measurements, QString &error)
 {
     const QDir directory(root);
     for (const auto &id : directory.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
         if (!canonicalId(id))
             continue;
         const auto path = directory.filePath(id);
-        QFile file(QDir(path).filePath("session.json"));
-        const QFileInfo markerInfo(QDir(path).filePath("session-deleted.ofmd"));
+        QFile file(QDir(path).filePath("measurement.json"));
+        const QFileInfo markerInfo(QDir(path).filePath("measurement-deleted.ofmd"));
         if (markerInfo.exists() || markerInfo.isSymLink()) {
             QFile marker(markerInfo.absoluteFilePath());
             if (markerInfo.isSymLink() || !markerInfo.isFile() ||
@@ -616,7 +616,7 @@ bool RecordingSession::recover(const QString &root, QJsonArray &sessions, QStrin
         const auto state = manifest.value("state").toString();
         if (parseError.error != QJsonParseError::NoError || manifest.value("schema") != QJsonValue(1) ||
             manifest.value("kind") != QJsonValue("unvalidated-recording") ||
-            manifest.value("sessionId") != QJsonValue(id) ||
+            manifest.value("measurementId") != QJsonValue(id) ||
             !QStringList{"starting", "recording", "stopped", "incomplete", "failed", "interrupted"}.contains(state)) {
             error = QString("Damaged or unsupported recording state: %1").arg(id);
             return false;
@@ -632,19 +632,19 @@ bool RecordingSession::recover(const QString &root, QJsonArray &sessions, QStrin
             auto points = manifest.value("points").toArray();
             for (const auto &specValue : request.value("points").toArray()) {
                 const auto spec = specValue.toObject();
-                const auto pointId = spec.value("id").toString();
+                const auto measurementPointId = spec.value("id").toString();
                 qsizetype index = 0;
-                while (index < points.size() && points.at(index).toObject().value("id") != pointId)
+                while (index < points.size() && points.at(index).toObject().value("id") != measurementPointId)
                     ++index;
-                auto point = index < points.size() ? points.at(index).toObject() : QJsonObject{{"id", pointId}};
+                auto point = index < points.size() ? points.at(index).toObject() : QJsonObject{{"id", measurementPointId}};
                 auto audio = point.value("eventAudio").toObject();
-                const QFileInfo archiveDirectory(QDir(path).filePath(pointId));
-                if (!canonicalId(pointId) || archiveDirectory.isSymLink()) {
+                const QFileInfo archiveDirectory(QDir(path).filePath(measurementPointId));
+                if (!canonicalId(measurementPointId) || archiveDirectory.isSymLink()) {
                     audio["state"] = "inspection-error";
                     audio["error"] = "The event-audio point directory is invalid or symbolic.";
                 } else if (archiveDirectory.exists()) {
                     const EventAudioIdentity identity{
-                        QUuid(id), QUuid(pointId), QUuid(spec.value("sourceId").toString()),
+                        QUuid(id), QUuid(measurementPointId), QUuid(spec.value("sourceId").toString()),
                         quint32(spec.value("channel").toInt()), std::nullopt,
                         spec.value("pascalsPerFullScale").toDouble(),
                         EventAudioArchive::profileDigest(request.value("preparation").toObject().value("profile").toObject())};
@@ -688,7 +688,7 @@ bool RecordingSession::recover(const QString &root, QJsonArray &sessions, QStrin
         }
         manifest.remove("request");
         manifest["directory"] = path;
-        sessions.append(manifest);
+        measurements.append(manifest);
     }
     return true;
 }
