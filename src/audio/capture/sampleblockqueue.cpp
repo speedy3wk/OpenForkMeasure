@@ -5,7 +5,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace soundlevel {
+namespace audio {
 namespace {
 
 constexpr std::size_t MaximumSamples = 64 * 1024 * 1024;
@@ -123,4 +123,4 @@ SampleQueueStatistics SampleBlockQueue::statistics() const noexcept
             m_rejectedBlocks.load(std::memory_order_relaxed), m_counterOverflow.load(std::memory_order_relaxed)};
 }
 
-} // namespace soundlevel
+} // namespace audio

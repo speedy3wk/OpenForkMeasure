@@ -16,10 +16,10 @@
 namespace testsupport {
 
 // Writes a short synthetic calibrator capture for the prepared point and documents it as its pre-check.
-inline bool recordCapturedPreCheck(soundlevel::Workspace &workspace, const QString &measurementPointId,
+inline bool recordCapturedPreCheck(workspace::Workspace &workspace, const QString &measurementPointId,
                                    const QString &directory, QVariantMap documentation, float level = 0.0025f)
 {
-    using namespace soundlevel;
+    
     QVariantMap point;
     QString measurementId;
     for (const auto &measurement : workspace.measurements()) {
@@ -37,24 +37,24 @@ inline bool recordCapturedPreCheck(soundlevel::Workspace &workspace, const QStri
     constexpr int rate = 8000;
     constexpr double scale = 200;
     {
-        TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(measurementPointId), rate, scale});
+        storage::TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(measurementPointId), rate, scale});
         if (!archive.open())
             return false;
-        SourceArchiveStart start{QUuid(snapshot.value("sourceId").toString()),
+        storage::SourceArchiveStart start{QUuid(snapshot.value("sourceId").toString()),
             snapshot.value("chain").toObject().value("sourceSnapshot").toObject(),
-            2, 1, FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0}};
+            2, 1, math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Pre, 94.0, 1.0}};
         if (!archive.recordSourceStart(start))
             return false;
-        FieldCheckAccumulator accumulator(rate, scale, *start.fieldCheck);
+        math::FieldCheckAccumulator accumulator(rate, scale, *start.fieldCheck);
         const std::vector<float> samples(rate / 20, level);
         accumulator.addSamples(samples.data(), samples.size());
         const auto energy = accumulator.result().energy;
-        EnergyInterval interval;
+        math::EnergyInterval interval;
         interval.sampleCount = energy.sampleCount;
         interval.sumSquaredFullScale = energy.sumSquaredFullScale;
         interval.peakFullScale = energy.peakFullScale;
         interval.clippedSampleCount = energy.clippedSampleCount;
-        SourceArchiveClosure closure;
+        storage::SourceArchiveClosure closure;
         closure.sourceId = start.sourceId;
         closure.sourceSnapshot = start.sourceSnapshot;
         closure.channelCount = 2;

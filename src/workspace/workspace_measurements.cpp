@@ -21,7 +21,7 @@
 #include <memory>
 #include <vector>
 
-namespace soundlevel {
+namespace workspace {
 namespace {
 
 QString newId()
@@ -55,7 +55,7 @@ namespace {
 
 QVariantMap measurementRange(const QJsonObject &profile, const QJsonObject &chain)
 {
-    return Assessment::measurementRange(profile, chain.value("audienceLocation").toObject(),
+    return assessment::measurementRange(profile, chain.value("audienceLocation").toObject(),
                                         Workspace::preparedPressureScale(chain)).toVariantMap();
 }
 
@@ -168,7 +168,7 @@ bool Workspace::loadMeasurements(QVariantList &measurements, const QString &meas
                                     {"recordingEvidence", recorded.toVariantMap()},
                                     {"profileAssessment", (recorded.contains("profileAssessment") ?
                                         recorded.value("profileAssessment").toObject() :
-                                        Assessment::evaluate(profile, recorded.value("points").toArray())).toVariantMap()},
+                                        assessment::evaluate(profile, recorded.value("points").toArray())).toVariantMap()},
                                     {"evidenceStatus", "unvalidated"}, {"recording", false}});
     }
     if (measurementsQuery.lastError().isValid())
@@ -359,25 +359,25 @@ bool Workspace::deleteMeasurements(const QVariantList &measurements, const QStri
             }
             const auto firstPath = pointDirectory.filePath("00000000000000000000.ofmts");
             if (QFileInfo::exists(firstPath)) {
-                TimeSeriesFormat identity;
+                storage::TimeSeriesFormat identity;
                 // Chunks are owned by either the capture identifier of their managed root or the measurement.
                 const auto archiveMeasurementId = managed ? QUuid(root.fileName()) : QUuid(measurementId);
-                if (!TimeSeriesArchive::readChunkIdentity(firstPath, identity, error) ||
+                if (!storage::TimeSeriesArchive::readChunkIdentity(firstPath, identity, error) ||
                     (identity.measurementId != archiveMeasurementId && identity.measurementId != QUuid(measurementId)) ||
                     identity.measurementPointId != QUuid(measurementPointId))
                     return fail(tr("The raw archive's identity cannot be verified. No files were deleted."));
             }
-            EventAudioIdentity identity;
+            storage::EventAudioIdentity identity;
             identity.measurementId = QUuid(measurementId);
             identity.measurementPointId = QUuid(measurementPointId);
             const auto sourceId = QUuid(preparedPoint.value("snapshot").toMap().value("sourceId").toString());
             if (!sourceId.isNull())
                 identity.sourceId = sourceId;
-            identity.profileDigest = EventAudioArchive::profileDigest(
+            identity.profileDigest = storage::EventAudioArchive::profileDigest(
                 QJsonObject::fromVariantMap(measurement.value("profile").toMap()));
-            QVector<EventAudioEvidence> eventAudio;
-            if (!EventAudioArchive::inspect(point.absoluteFilePath(), identity, eventAudio, error,
-                                            EventAudioArchive::Verification::MetadataOnly))
+            QVector<storage::EventAudioEvidence> eventAudio;
+            if (!storage::EventAudioArchive::inspect(point.absoluteFilePath(), identity, eventAudio, error,
+                                            storage::EventAudioArchive::Verification::MetadataOnly))
                 return fail(tr("Cannot verify event-audio ownership before deletion: %1").arg(error));
             QVariantMap frozenAudio;
             for (const auto &recorded : measurement.value("recordingEvidence").toMap().value("points").toList()) {
@@ -665,7 +665,7 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
             }
         }
         if (selectedProfile.value("kind") == "audience") {
-            const auto problem = Assessment::validateAudienceLocation(chain.value("audienceLocation").toObject());
+            const auto problem = assessment::validateAudienceLocation(chain.value("audienceLocation").toObject());
             if (!problem.isEmpty())
                 return fail(problem);
         }
@@ -728,4 +728,4 @@ bool Workspace::cancelPreparation(const QString &measurementId, const QString &r
     return reload();
 }
 
-} // namespace soundlevel
+} // namespace workspace

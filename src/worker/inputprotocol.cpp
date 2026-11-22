@@ -3,7 +3,7 @@
 #include <QDataStream>
 #include <QIODevice>
 
-namespace soundlevel::inputprotocol {
+namespace worker::inputprotocol {
 namespace {
 
 void configure(QDataStream &stream)
@@ -24,7 +24,7 @@ QByteArray frame(const QByteArray &payload)
 
 } // namespace
 
-QByteArray samples(const SampleBlock &block)
+QByteArray samples(const audio::SampleBlock &block)
 {
     QByteArray payload;
     QDataStream stream(&payload, QIODevice::WriteOnly);
@@ -102,4 +102,4 @@ bool decode(const QByteArray &message, Message &decoded, QString &error)
     return false;
 }
 
-} // namespace soundlevel::inputprotocol
+} // namespace worker::inputprotocol

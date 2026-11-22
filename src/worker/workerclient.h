@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_WORKERCLIENT_H
-#define SOUNDLEVEL_WORKERCLIENT_H
+#ifndef WORKER_WORKERCLIENT_H
+#define WORKER_WORKERCLIENT_H
 
 #include <QObject>
 #include <QElapsedTimer>
@@ -12,7 +12,7 @@
 #include <QQueue>
 #include <functional>
 
-namespace soundlevel {
+namespace worker {
 
 class WorkerClient : public QObject
 {
@@ -138,6 +138,6 @@ private:
     GuidedCheckStartGuard m_guidedCheckStartGuard;
 };
 
-} // namespace soundlevel
+} // namespace worker
 
 #endif

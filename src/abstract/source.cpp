@@ -117,9 +117,9 @@ void Source::fromJSON(QJsonObject data, const SourceList *) noexcept
     setColor(c);
 }
 
-std::shared_ptr<const soundlevel::EnergyTimeline> Source::timelineSnapshot() const
+std::shared_ptr<const math::EnergyTimeline> Source::timelineSnapshot() const
 {
-    static const auto empty = std::make_shared<const soundlevel::EnergyTimeline>();
+    static const auto empty = std::make_shared<const math::EnergyTimeline>();
     return empty;
 }
 
@@ -164,7 +164,7 @@ QJsonObject Source::levels()
 
 void Source::setLevels(const QJsonObject &data)
 {
-    soundlevel::LocationCorrection correction;
+    math::LocationCorrection correction;
     correction.method = QStringLiteral("transfer");
     correction.enabled = true;
     bool invalid = false;
@@ -226,7 +226,7 @@ float Source::splCorrection(Weighting::Curve curve) const
     return index < m_splCorrection.size() ? m_splCorrection[index].load() : 0.0f;
 }
 
-void Source::setSplCorrections(const soundlevel::LocationCorrection &correction)
+void Source::setSplCorrections(const math::LocationCorrection &correction)
 {
     if (correction.toJson() == m_locationCorrection.toJson())
         return;

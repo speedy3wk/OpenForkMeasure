@@ -3,7 +3,7 @@
 #include <cstddef>
 #include "math/calibration.h"
 
-namespace soundlevel {
+namespace math {
 
 struct EnergyAccumulatorResult
 {
@@ -56,4 +56,4 @@ private:
     std::size_t clippedSampleCount_ = 0;
 };
 
-} // namespace soundlevel
+} // namespace math

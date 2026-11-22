@@ -9,7 +9,7 @@
 #include <QVector>
 #include <optional>
 
-namespace soundlevel {
+namespace storage {
 
 struct EventAudioIdentity
 {
@@ -63,4 +63,4 @@ public:
     static QJsonArray describe(const QVector<EventAudioEvidence> &events);
 };
 
-} // namespace soundlevel
+} // namespace storage

@@ -179,7 +179,7 @@ int main(int argc, char *argv[])
         arguments.append(QString::fromLocal8Bit(argv[i]));
 
     if (app::isMeasurementWorkerInvocation(arguments))
-        return soundlevel::runMeasurementWorker(argc, argv,
+        return worker::runMeasurementWorker(argc, argv,
             [](const QString &device, InputDevice *endpoint, const audio::Format &format) {
                 const auto client = audio::Client::getInstance();
                 const auto localDevice = client->inputDeviceId(device);

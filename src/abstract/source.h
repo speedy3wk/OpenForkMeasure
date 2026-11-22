@@ -61,7 +61,7 @@ public:
     virtual             void                fromJSON(QJsonObject data, const SourceList * = nullptr) noexcept;
     virtual             QJsonObject         levels();
     virtual             void                setLevels(const QJsonObject &data);
-    virtual std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const;
+    virtual std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const;
     //! Calls f(statistic, time, minutes) for every level statistic a source can report.
     template <typename F> static void forEachStatistic(F &&f)
     {
@@ -112,7 +112,7 @@ signals:
     void    splCorrectionChanged();
 
 protected:
-    void setSplCorrections(const soundlevel::LocationCorrection &correction);
+    void setSplCorrections(const math::LocationCorrection &correction);
     //! Marks the correction unusable, so levels read as unavailable instead of uncorrected.
     void setSplCorrectionsUnavailable();
     bool setSampleRateWithoutNotification(unsigned int newSampleRate);
@@ -120,7 +120,7 @@ protected:
 
 private:
     //! The measured transfer, kept for serialization and re-derivation.
-    soundlevel::LocationCorrection m_locationCorrection;
+    math::LocationCorrection m_locationCorrection;
     //! Derived per-curve corrections; the render thread reads these without a lock.
     std::array<std::atomic<float>, 5> m_splCorrection{};
     QString                 m_name;

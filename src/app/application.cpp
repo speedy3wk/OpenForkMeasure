@@ -80,12 +80,12 @@ void Application::wireServices()
     ShortcutRegistry::setInstance(m_shortcuts);
 
     const auto audioClient = audio::Client::getInstance();
-    m_workerDirectory = QDir(dataDirectory).filePath("soundlevel/worker");
+    m_workerDirectory = QDir(dataDirectory).filePath("workspace/worker");
     // The worker must resolve the same data directory as this process.
-    QStringList workerArguments{"--soundlevel-worker"};
+    QStringList workerArguments{"--measurement-worker"};
     if (!m_options.dataDirectory.isEmpty())
         workerArguments << "--data-dir" << m_options.dataDirectory;
-    m_worker = new soundlevel::WorkerClient(
+    m_worker = new worker::WorkerClient(
         m_workerDirectory, QCoreApplication::applicationFilePath(), workerArguments);
 #ifndef Q_OS_IOS
     if (!audioClient->setInputOpener([this, audioClient, workerArguments](const QString &device,
@@ -97,7 +97,7 @@ void Application::wireServices()
             qWarning("Cannot open the shared worker input: the selected device has no cross-process key.");
             return static_cast<audio::Stream *>(nullptr);
         }
-        auto *stream = soundlevel::RemoteInput::open(m_workerDirectory, QCoreApplication::applicationFilePath(),
+        auto *stream = worker::RemoteInput::open(m_workerDirectory, QCoreApplication::applicationFilePath(),
                          workerArguments, key, endpoint, format, error);
         if (!stream)
             qWarning().noquote() << "Cannot open the shared worker input:" << error;
@@ -115,7 +115,7 @@ void Application::wireServices()
     m_autoSaver = new AutoSaver(m_settings->getGroup("autosaver"), m_sourceList);
     m_targetTrace = new TargetTrace(m_settings->getGroup("targettrace"));
     Notifier::getInstance();
-    m_workspace = new soundlevel::Workspace(QDir(dataDirectory).filePath("soundlevel/workspace.sqlite"));
+    m_workspace = new workspace::Workspace(QDir(dataDirectory).filePath("workspace/workspace.sqlite"));
 
     wireWorkspaceResolvers();
 
@@ -127,7 +127,7 @@ void Application::wireServices()
     m_worker->setApplicationSuspended(QGuiApplication::applicationState() != Qt::ApplicationActive);
 #endif
 
-    soundlevel::EventAudioPlayer::OutputServices outputServices;
+    audio::EventAudioPlayer::OutputServices outputServices;
     outputServices.devices = [audioClient]() {
         auto devices = audioClient->getDeviceList();
         devices.erase(std::remove_if(devices.begin(), devices.end(), [audioClient](const auto &device) {
@@ -145,7 +145,7 @@ void Application::wireServices()
             error = tr("Stop guided checks or reconnect to confirm their status before reviewing audio.");
             return false;
         }
-        if (QFileInfo::exists(soundlevel::WorkerServer::keyPath(m_workerDirectory)) &&
+        if (QFileInfo::exists(worker::WorkerServer::keyPath(m_workerDirectory)) &&
             (m_worker->connectionState() != "ready" ||
              !m_worker->status().value("exclusiveCheckPlayback").toBool())) {
             error = tr("The worker has not confirmed safe playback ownership.");
@@ -153,9 +153,9 @@ void Application::wireServices()
         }
         return true;
     };
-    m_eventAudioPlayer = new soundlevel::EventAudioPlayer(m_workspace, m_workerDirectory, std::move(outputServices));
+    m_eventAudioPlayer = new audio::EventAudioPlayer(m_workspace, m_workerDirectory, std::move(outputServices));
     QObject::connect(audioClient.data(), &audio::Client::deviceListChanged,
-                     m_eventAudioPlayer, &soundlevel::EventAudioPlayer::refreshOutputDevices);
+                     m_eventAudioPlayer, &audio::EventAudioPlayer::refreshOutputDevices);
     m_worker->setGuidedCheckStartGuard([this](QString &) {
         if (m_eventAudioPlayer->busy())
             m_eventAudioPlayer->stop();
@@ -165,7 +165,7 @@ void Application::wireServices()
     wireSourceConfiguration();
 
 #ifndef Q_OS_IOS
-    if (QFileInfo::exists(soundlevel::WorkerServer::keyPath(m_workerDirectory)))
+    if (QFileInfo::exists(worker::WorkerServer::keyPath(m_workerDirectory)))
         m_worker->connectToWorker(false);
 #endif
 
@@ -190,7 +190,7 @@ void Application::wireWorkspaceResolvers()
 {
     const auto audioClient = audio::Client::getInstance();
     const auto sourceList = m_sourceList;
-    const soundlevel::Workspace::RecordingSourceResolver resolveMeasurementInput =
+    const workspace::Workspace::RecordingSourceResolver resolveMeasurementInput =
         [sourceList, audioClient](const QString &sourceId, const QJsonObject &snapshot,
                                    QJsonObject &binding, QString &error) {
             const auto source = std::dynamic_pointer_cast<InputSource>(sourceList->getByUUid(QUuid(sourceId)));
@@ -279,7 +279,7 @@ void Application::wireWorkspaceResolvers()
     m_calibrationRefresh.setSingleShot(true);
     m_calibrationRefresh.setInterval(0);
     QObject::connect(&m_calibrationRefresh, &QTimer::timeout,
-                     m_workspace, &soundlevel::Workspace::refreshCalibrationStates);
+                     m_workspace, &workspace::Workspace::refreshCalibrationStates);
 
     m_workspace->setInputChannelNamer([audioClient](const QString &deviceName, int channel) {
         for (const auto &device : audioClient->getDeviceList()) {

@@ -4,7 +4,7 @@
 #include "remote/remoteclient.h"
 #include "worker/workerclient.h"
 
-namespace soundlevel {
+namespace workspace {
 
 QVariantMap WorkspaceProxy::clippingEvents(const QString &measurementId, const QString &measurementPointId)
 {
@@ -168,4 +168,4 @@ QString WorkspaceProxy::inputChannelName(const QVariantMap &sourceSnapshot) cons
     return m_workspace->inputChannelName(sourceSnapshot);
 }
 
-} // namespace soundlevel
+} // namespace workspace

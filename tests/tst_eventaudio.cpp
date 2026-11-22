@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <vector>
 
-using namespace soundlevel;
+
 
 namespace {
 
@@ -29,23 +29,23 @@ QJsonObject rule(const QString &id, const QString &metric, double limit, const Q
     return {{"id", id}, {"metric", metric}, {"limitDb", limit}, {"comparison", comparison}};
 }
 
-EventAudioConfiguration configuration(const QString &directory, const QJsonArray &rules)
+audio::EventAudioConfiguration configuration(const QString &directory, const QJsonArray &rules)
 {
     return {directory, {QUuid::createUuid(), QUuid::createUuid(), Rate, 2.0},
             QUuid::createUuid(), 0, profile(rules), {}};
 }
 
-EventAudioIdentity identity(const EventAudioConfiguration &config)
+storage::EventAudioIdentity identity(const audio::EventAudioConfiguration &config)
 {
     return {config.format.measurementId, config.format.measurementPointId, config.sourceId, config.channel,
             config.format.sampleRate, config.format.pascalsPerFullScale,
-            EventAudioArchive::profileDigest(config.profile)};
+            storage::EventAudioArchive::profileDigest(config.profile)};
 }
 
-bool block(EventAudioRecorder &recorder, quint64 &frame, quint32 count, float sample)
+bool block(audio::EventAudioRecorder &recorder, quint64 &frame, quint32 count, float sample)
 {
     std::vector<float> samples(count, sample);
-    EnergyInterval interval;
+    math::EnergyInterval interval;
     interval.firstSample = frame;
     interval.sampleCount = count;
     interval.utcStartMs = Epoch + qint64(frame * 1000 / Rate);
@@ -58,7 +58,7 @@ bool block(EventAudioRecorder &recorder, quint64 &frame, quint32 count, float sa
     return recorder.consume(interval, samples.data());
 }
 
-bool second(EventAudioRecorder &recorder, quint64 &frame, float sample)
+bool second(audio::EventAudioRecorder &recorder, quint64 &frame, float sample)
 {
     return block(recorder, frame, Rate, sample);
 }
@@ -98,8 +98,8 @@ private slots:
         const auto config = configuration(directory.path(), {
             rule("sampled", "sampledPeakCDb", 90),
             rule("interpolated", "lcpeakInterpolatedEstimateDb", 90)});
-        auto budget = std::make_shared<EventAudioBudget>(1024 * 1024);
-        EventAudioRecorder recorder(config, budget);
+        auto budget = std::make_shared<audio::EventAudioBudget>(1024 * 1024);
+        audio::EventAudioRecorder recorder(config, budget);
         QVERIFY2(recorder.prepare(), qPrintable(recorder.lastError()));
         quint64 frame = 0;
         for (int i = 0; i < 20; ++i)
@@ -143,7 +143,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("peak", "sampledPeakCDb", 90)});
-        EventAudioRecorder recorder(config, std::make_shared<EventAudioBudget>(1024 * 1024));
+        audio::EventAudioRecorder recorder(config, std::make_shared<audio::EventAudioBudget>(1024 * 1024));
         QVERIFY2(recorder.prepare(), qPrintable(recorder.lastError()));
         quint64 frame = 0;
         for (int index = 0; index < 2400; ++index)
@@ -167,9 +167,9 @@ private slots:
         }
         QCOMPARE(expectedFirst, frame);
         QCOMPARE(saved.last().value("triggerReferences").toArray().first().toObject().value("crossings").toInt(), 1200);
-        QVector<EventAudioEvidence> evidence;
+        QVector<storage::EventAudioEvidence> evidence;
         QString error;
-        QVERIFY2(EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
+        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
                                             identity(config), evidence, error), qPrintable(error));
         QCOMPARE(evidence.size(), saved.size());
         for (const auto &event : evidence) {
@@ -182,8 +182,8 @@ private slots:
     {
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("peak", "sampledPeakCDb", 90)});
-        auto budget = std::make_shared<EventAudioBudget>(1024 * 1024);
-        EventAudioRecorder recorder(config, budget);
+        auto budget = std::make_shared<audio::EventAudioBudget>(1024 * 1024);
+        audio::EventAudioRecorder recorder(config, budget);
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         for (int i = 0; i < 130; ++i)
@@ -219,7 +219,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("peak", "sampledPeakCDb", 90)});
-        EventAudioRecorder recorder(config, std::make_shared<EventAudioBudget>(1024 * 1024));
+        audio::EventAudioRecorder recorder(config, std::make_shared<audio::EventAudioBudget>(1024 * 1024));
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         for (int i = 0; i < 20; ++i)
@@ -244,9 +244,9 @@ private slots:
         QVERIFY(reader.load(QDir(directory.path()).filePath(saved.at(1).value("audioFile").toString())));
         for (auto i = firstEnd; i < secondEnd; ++i)
             QCOMPARE(reader.nextSample(false), i >= 360 && i < 370 ? 0.5f : 0.1f);
-        QVector<EventAudioEvidence> evidence;
+        QVector<storage::EventAudioEvidence> evidence;
         QString error;
-        QVERIFY2(EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
+        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
                                             identity(config), evidence, error), qPrintable(error));
         QCOMPARE(evidence.size(), 2);
         for (const auto &event : evidence) {
@@ -261,7 +261,7 @@ private slots:
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {
             rule("peak", "sampledPeakCDb", 90), rule("clock", "clock30mA", 95, "less-than")});
-        EventAudioRecorder recorder(config, std::make_shared<EventAudioBudget>(1024 * 1024));
+        audio::EventAudioRecorder recorder(config, std::make_shared<audio::EventAudioBudget>(1024 * 1024));
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         for (int i = 0; i < 1788; ++i)
@@ -291,9 +291,9 @@ private slots:
         QVERIFY(previousReferences.last().toObject().value("decisionWithinAudio").toBool());
         QVERIFY(!saved.at(1).value("triggerReferences").toArray().first().toObject()
                      .value("decisionWithinAudio").toBool());
-        QVector<EventAudioEvidence> evidence;
+        QVector<storage::EventAudioEvidence> evidence;
         QString error;
-        QVERIFY2(EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
+        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
                                             identity(config), evidence, error), qPrintable(error));
         QCOMPARE(evidence.size(), 2);
         for (const auto &event : evidence)
@@ -313,7 +313,7 @@ private slots:
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {
             rule("peak", "sampledPeakCDb", 90), rule("clock", "clock30mA", 95, "less-than")});
-        EventAudioRecorder recorder(config, std::make_shared<EventAudioBudget>(1024 * 1024));
+        audio::EventAudioRecorder recorder(config, std::make_shared<audio::EventAudioBudget>(1024 * 1024));
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         for (int i = 0; i < 1749; ++i)
@@ -346,9 +346,9 @@ private slots:
             QCOMPARE(saved.at(i - 1).value("nextClipId"), saved.at(i).value("id"));
             QCOMPARE(saved.at(i).value("previousClipId"), saved.at(i - 1).value("id"));
         }
-        QVector<EventAudioEvidence> evidence;
+        QVector<storage::EventAudioEvidence> evidence;
         QString error;
-        QVERIFY2(EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
+        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
                                             identity(config), evidence, error), qPrintable(error));
         QCOMPARE(evidence.size(), saved.size());
         for (const auto &event : evidence)
@@ -359,18 +359,18 @@ private slots:
     {
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("peak", "sampledPeakCDb", 90)});
-        EventAudioRecorder recorder(config, std::make_shared<EventAudioBudget>(1024 * 1024));
+        audio::EventAudioRecorder recorder(config, std::make_shared<audio::EventAudioBudget>(1024 * 1024));
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         QVERIFY(second(recorder, frame, 0.5f));
-        QVector<EventAudioEvidence> evidence;
+        QVector<storage::EventAudioEvidence> evidence;
         QString error;
         const auto root = QFileInfo(directory.path()).canonicalFilePath();
-        QVERIFY2(EventAudioArchive::inspect(root, identity(config), evidence, error), qPrintable(error));
+        QVERIFY2(storage::EventAudioArchive::inspect(root, identity(config), evidence, error), qPrintable(error));
         QCOMPARE(evidence.size(), 1);
         QCOMPARE(evidence.first().integrity, "writing");
         QVERIFY(recorder.finish());
-        QVERIFY2(EventAudioArchive::inspect(root, identity(config), evidence, error), qPrintable(error));
+        QVERIFY2(storage::EventAudioArchive::inspect(root, identity(config), evidence, error), qPrintable(error));
         QCOMPARE(evidence.first().integrity, "verified");
         const auto audioPath = evidence.first().audioPath;
         QFile audio(audioPath);
@@ -379,7 +379,7 @@ private slots:
         QVERIFY(audio.seek(44));
         QCOMPARE(audio.write("x", 1), qint64(1));
         audio.close();
-        QVERIFY(!EventAudioArchive::inspect(root, identity(config), evidence, error));
+        QVERIFY(!storage::EventAudioArchive::inspect(root, identity(config), evidence, error));
         QVERIFY(error.contains("SHA-256"));
         QVERIFY(QFileInfo::exists(audioPath));
         QVERIFY(audio.open(QIODevice::WriteOnly | QIODevice::Truncate));
@@ -400,22 +400,22 @@ private slots:
         const auto damagedMetadata = QJsonDocument(modified).toJson(QJsonDocument::Compact);
         QCOMPARE(metadata.write(damagedMetadata), qint64(damagedMetadata.size()));
         metadata.close();
-        QVERIFY(!EventAudioArchive::inspect(root, identity(config), evidence, error,
-                                            EventAudioArchive::Verification::MetadataOnly));
+        QVERIFY(!storage::EventAudioArchive::inspect(root, identity(config), evidence, error,
+                                            storage::EventAudioArchive::Verification::MetadataOnly));
         QVERIFY(error.contains("metadata"));
         QVERIFY(metadata.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QCOMPARE(metadata.write(originalMetadata), qint64(originalMetadata.size()));
         metadata.close();
         auto wrong = identity(config);
         wrong.measurementPointId = QUuid::createUuid();
-        QVERIFY(!EventAudioArchive::inspect(root, wrong, evidence, error));
+        QVERIFY(!storage::EventAudioArchive::inspect(root, wrong, evidence, error));
         QVERIFY(error.contains("measurement"));
         const auto unknown = QDir(root).filePath("event-" +
             QUuid::createUuid().toString(QUuid::WithoutBraces) + ".wav");
         QFile orphan(unknown);
         QVERIFY(orphan.open(QIODevice::WriteOnly | QIODevice::NewOnly));
         orphan.close();
-        QVERIFY(!EventAudioArchive::inspect(root, identity(config), evidence, error));
+        QVERIFY(!storage::EventAudioArchive::inspect(root, identity(config), evidence, error));
         QVERIFY(error.contains("Unidentified"));
         QVERIFY(QFileInfo::exists(unknown));
     }
@@ -424,7 +424,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("peak", "sampledPeakCDb", 90)});
-        EventAudioRecorder recorder(config, std::make_shared<EventAudioBudget>(1024 * 1024));
+        audio::EventAudioRecorder recorder(config, std::make_shared<audio::EventAudioBudget>(1024 * 1024));
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         QVERIFY(second(recorder, frame, 0.5f));
@@ -435,25 +435,25 @@ private slots:
             QVERIFY(second(recorder, frame, 0.1f));
         QVERIFY(recorder.finish());
         const auto root = QFileInfo(directory.path()).canonicalFilePath();
-        QVector<EventAudioEvidence> evidence;
+        QVector<storage::EventAudioEvidence> evidence;
         QString error;
-        QVERIFY2(EventAudioArchive::inspect(root, identity(config), evidence, error,
-                                            EventAudioArchive::Verification::MetadataOnly), qPrintable(error));
+        QVERIFY2(storage::EventAudioArchive::inspect(root, identity(config), evidence, error,
+                                            storage::EventAudioArchive::Verification::MetadataOnly), qPrintable(error));
         QCOMPARE(evidence.size(), 2);
         QFile other(evidence.at(1).audioPath);
         QVERIFY(other.open(QIODevice::ReadWrite));
         QVERIFY(other.seek(44));
         QCOMPARE(other.write("x", 1), qint64(1));
         other.close();
-        QVERIFY2(EventAudioArchive::verifyClip(evidence[0], error), qPrintable(error));
+        QVERIFY2(storage::EventAudioArchive::verifyClip(evidence[0], error), qPrintable(error));
         QCOMPARE(evidence[0].integrity, "verified");
-        QVERIFY(!EventAudioArchive::verifyClip(evidence[1], error));
+        QVERIFY(!storage::EventAudioArchive::verifyClip(evidence[1], error));
         QVERIFY(error.contains("SHA-256"));
         QFile metadata(evidence[0].metadataPath);
         QVERIFY(metadata.open(QIODevice::Append));
         QCOMPARE(metadata.write("\n"), qint64(1));
         metadata.close();
-        QVERIFY(!EventAudioArchive::verifyClip(evidence[0], error));
+        QVERIFY(!storage::EventAudioArchive::verifyClip(evidence[0], error));
         QCOMPARE(evidence[0].integrity, "unverified");
         QVERIFY(error.contains("metadata"));
     }
@@ -462,12 +462,12 @@ private slots:
     {
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("peak", "sampledPeakCDb", 90)});
-        EventAudioRecorder recorder(config, std::make_shared<EventAudioBudget>(1024 * 1024));
+        audio::EventAudioRecorder recorder(config, std::make_shared<audio::EventAudioBudget>(1024 * 1024));
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         for (int i = 0; i < 20; ++i)
             QVERIFY(second(recorder, frame, 0.1f));
-        EnergyInterval interval;
+        math::EnergyInterval interval;
         interval.firstSample = frame;
         interval.sampleCount = Rate;
         interval.utcStartMs = Epoch + qint64(frame * 1000 / Rate) + 5000;
@@ -491,8 +491,8 @@ private slots:
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("peak", "sampledPeakCDb", 90)});
         const quint64 limit = 44 + 80 * sizeof(float);
-        auto budget = std::make_shared<EventAudioBudget>(limit);
-        EventAudioRecorder recorder(config, budget);
+        auto budget = std::make_shared<audio::EventAudioBudget>(limit);
+        audio::EventAudioRecorder recorder(config, budget);
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         for (int i = 0; i < 8; ++i)
@@ -512,27 +512,27 @@ private slots:
     {
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("peak", "sampledPeakCDb", 90)});
-        auto budget = std::make_shared<EventAudioBudget>(1024 * 1024);
-        EventAudioRecorder recorder(config, budget);
+        auto budget = std::make_shared<audio::EventAudioBudget>(1024 * 1024);
+        audio::EventAudioRecorder recorder(config, budget);
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         QVERIFY(second(recorder, frame, 0.5f));
-        QCOMPARE(budget->metadataUsed(), quint64(EventAudioArchive::MaximumMetadataBytes));
+        QCOMPARE(budget->metadataUsed(), quint64(storage::EventAudioArchive::MaximumMetadataBytes));
         QVERIFY(recorder.finish());
         const auto entries = QDir(directory.path()).entryInfoList({"event-*.ofmea"}, QDir::Files);
         QCOMPARE(entries.size(), 1);
         QCOMPARE(budget->metadataUsed(), quint64(entries.first().size()));
-        QVERIFY(budget->metadataUsed() < quint64(EventAudioArchive::MaximumMetadataBytes));
+        QVERIFY(budget->metadataUsed() < quint64(storage::EventAudioArchive::MaximumMetadataBytes));
     }
 
     void metadataBudgetExhaustionDoesNotCreateAnUnownedClip()
     {
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("peak", "sampledPeakCDb", 90)});
-        auto budget = std::make_shared<EventAudioBudget>(1024 * 1024);
-        QVERIFY(budget->reserveMetadata(EventAudioBudget::MaximumMetadataBudgetBytes -
-                                        quint64(EventAudioArchive::MaximumMetadataBytes) + 1));
-        EventAudioRecorder recorder(config, budget);
+        auto budget = std::make_shared<audio::EventAudioBudget>(1024 * 1024);
+        QVERIFY(budget->reserveMetadata(audio::EventAudioBudget::MaximumMetadataBudgetBytes -
+                                        quint64(storage::EventAudioArchive::MaximumMetadataBytes) + 1));
+        audio::EventAudioRecorder recorder(config, budget);
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         QVERIFY(!second(recorder, frame, 0.5f));
@@ -556,8 +556,8 @@ private slots:
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("peak", "sampledPeakCDb", 90)});
         const auto frames = sustained ? quint64(600) : quint64(120);
-        auto budget = std::make_shared<EventAudioBudget>(44 + frames * sizeof(float));
-        EventAudioRecorder recorder(config, budget);
+        auto budget = std::make_shared<audio::EventAudioBudget>(44 + frames * sizeof(float));
+        audio::EventAudioRecorder recorder(config, budget);
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         QVERIFY(second(recorder, frame, 0.5f));
@@ -575,9 +575,9 @@ private slots:
         QCOMPARE(saved.size(), 1);
         QVERIFY(saved.first().value("nextClipId").toString().isEmpty());
         QCOMPARE(saved.first().value("state").toString(), sustained ? "partial" : "complete");
-        QVector<EventAudioEvidence> evidence;
+        QVector<storage::EventAudioEvidence> evidence;
         QString error;
-        QVERIFY2(EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
+        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
                                             identity(config), evidence, error), qPrintable(error));
         QCOMPARE(evidence.size(), 1);
         QVERIFY(evidence.first().linkProblem.isEmpty());
@@ -587,17 +587,17 @@ private slots:
     {
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("peak", "sampledPeakCDb", 90)});
-        auto budget = std::make_shared<EventAudioBudget>(1024 * 1024);
-        EventAudioRecorder recorder(config, budget);
+        auto budget = std::make_shared<audio::EventAudioBudget>(1024 * 1024);
+        audio::EventAudioRecorder recorder(config, budget);
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         QVERIFY(second(recorder, frame, 0.5f));
         QVERIFY(second(recorder, frame, 1.0f));
         QVERIFY(second(recorder, frame, 1.0f));
-        EnergyInterval gap;
+        math::EnergyInterval gap;
         gap.firstSample = frame + 5;
         gap.sampleCount = Rate;
-        gap.quality = EnergyInterval::GapBefore;
+        gap.quality = math::EnergyInterval::GapBefore;
         const std::vector<float> samples(Rate, 0.1f);
         QVERIFY(!recorder.consume(gap, samples.data()));
         QCOMPARE(recorder.status().value("state").toString(), "incomplete");
@@ -613,8 +613,8 @@ private slots:
     {
         QTemporaryDir directory;
         const auto config = configuration(directory.path(), {rule("clock", "clock30mA", 95, "less-than")});
-        auto budget = std::make_shared<EventAudioBudget>(1024 * 1024);
-        EventAudioRecorder recorder(config, budget);
+        auto budget = std::make_shared<audio::EventAudioBudget>(1024 * 1024);
+        audio::EventAudioRecorder recorder(config, budget);
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
         for (int i = 0; i < 1800; ++i)

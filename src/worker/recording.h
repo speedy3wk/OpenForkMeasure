@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_RECORDING_H
-#define SOUNDLEVEL_RECORDING_H
+#ifndef WORKER_RECORDING_H
+#define WORKER_RECORDING_H
 
 #include "workerinput.h"
 #include <QJsonObject>
@@ -7,7 +7,7 @@
 #include <QElapsedTimer>
 #include <vector>
 
-namespace soundlevel {
+namespace worker {
 
 class Recording : public QObject
 {
@@ -52,6 +52,6 @@ private:
     WorkerInputGainReader m_inputGainReader;
 };
 
-} // namespace soundlevel
+} // namespace worker
 
 #endif

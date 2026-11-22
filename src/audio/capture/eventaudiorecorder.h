@@ -10,7 +10,7 @@
 #include <memory>
 #include <vector>
 
-namespace soundlevel {
+namespace audio {
 
 class EventAudioBudget
 {
@@ -40,7 +40,7 @@ private:
 struct EventAudioConfiguration
 {
     QString directory;
-    TimeSeriesFormat format;
+    storage::TimeSeriesFormat format;
     QUuid sourceId;
     quint32 channel = 0;
     QJsonObject profile;
@@ -57,8 +57,8 @@ public:
     EventAudioRecorder &operator=(const EventAudioRecorder &) = delete;
 
     bool prepare();
-    bool consume(const EnergyInterval &interval, const float *samples);
-    bool completedClockWindow(const CompletedClockWindow &window);
+    bool consume(const math::EnergyInterval &interval, const float *samples);
+    bool completedClockWindow(const storage::CompletedClockWindow &window);
     bool finish();
     bool interrupt(const QString &reason);
     QJsonObject status() const;
@@ -98,9 +98,9 @@ private:
     std::vector<float> m_ring;
     std::vector<quint8> m_tags;
     std::unique_ptr<Clip> m_clip;
-    std::optional<EnergyInterval> m_previousInterval;
+    std::optional<math::EnergyInterval> m_previousInterval;
     // Rolling levels of the sliding-window rules, advanced with every consumed interval.
-    std::optional<RollingLeqSet> m_rolling;
+    std::optional<math::RollingLeqSet> m_rolling;
     quint64 m_bufferBytes = 0;
     quint64 m_nextFrame = 0;
     quint64 m_ringCount = 0;
@@ -115,4 +115,4 @@ private:
     QString m_error;
 };
 
-} // namespace soundlevel
+} // namespace audio

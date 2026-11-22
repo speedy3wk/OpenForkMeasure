@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_REMOTEINPUT_H
-#define SOUNDLEVEL_REMOTEINPUT_H
+#ifndef WORKER_REMOTEINPUT_H
+#define WORKER_REMOTEINPUT_H
 
 #include "audio/stream.h"
 #include <QElapsedTimer>
@@ -9,7 +9,7 @@
 
 class InputDevice;
 
-namespace soundlevel {
+namespace worker {
 
 // The existing desktop input registry treats this transport as its native stream.
 class RemoteInput : public audio::Stream
@@ -46,6 +46,6 @@ private:
     bool m_gapPending = false;
 };
 
-} // namespace soundlevel
+} // namespace worker
 
 #endif

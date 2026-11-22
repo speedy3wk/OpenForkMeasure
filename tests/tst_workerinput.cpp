@@ -24,7 +24,7 @@
 #include "audio/client.h"
 #endif
 
-using namespace soundlevel;
+
 
 namespace {
 
@@ -41,21 +41,21 @@ struct Fixture
                 process.waitForFinished(3000);
             }
         }
-        QLocalServer::removeServer(WorkerServer::endpointName(directory.path()));
+        QLocalServer::removeServer(worker::WorkerServer::endpointName(directory.path()));
     }
     void start(bool native = false)
     {
         process.start(QCoreApplication::applicationFilePath(),
                       {native ? "--native-input-fixture" : "--input-fixture", directory.path()});
     }
-    bool ready() const { return QFileInfo::exists(WorkerServer::keyPath(directory.path())); }
+    bool ready() const { return QFileInfo::exists(worker::WorkerServer::keyPath(directory.path())); }
     audio::Stream *open(InputDevice &endpoint, const QString &device = "shared")
     {
         audio::Format format;
         format.sampleRate = 44100;
         format.channelCount = 2;
         QString error;
-        auto *stream = RemoteInput::open(directory.path(), {}, {}, device, &endpoint, format, error);
+        auto *stream = worker::RemoteInput::open(directory.path(), {}, {}, device, &endpoint, format, error);
         if (!stream)
             qWarning() << error;
         return stream;
@@ -166,7 +166,7 @@ private slots:
         point["sampleRate"] = requestedRate;
         points[0] = point;
         request["points"] = points;
-        Recording measurement(directory.path());
+        worker::Recording measurement(directory.path());
         int openings = 0;
         const bool result = measurement.start(QJsonObject::fromVariantMap(request),
             [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
@@ -231,7 +231,7 @@ private slots:
                 {"phase", "pre"}, {"referenceDb", 94.0}, {"nominalFrequencyHz", 1000.0},
                 {"durationSeconds", 3}};
         QTemporaryDir directory;
-        Recording measurement(directory.path());
+        worker::Recording measurement(directory.path());
         int opened = 0;
         QVERIFY(!measurement.start(QJsonObject::fromVariantMap(request),
             [&](const QString &, InputDevice *, const audio::Format &) -> audio::Stream * {
@@ -255,7 +255,7 @@ private slots:
         QFETCH(qint64, budget);
         QTemporaryDir directory;
         const auto request = eventRecordingSpec(2, budget);
-        Recording measurement(directory.path());
+        worker::Recording measurement(directory.path());
         QVector<InputDevice *> inputs;
         QVERIFY2(measurement.start(QJsonObject::fromVariantMap(request),
             [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
@@ -300,16 +300,16 @@ private slots:
         }
         const auto profile = QJsonObject::fromVariantMap(request.value("preparation").toMap().value("profile").toMap());
         const auto specs = request.value("points").toList();
-        QVector<EventAudioEvidence> firstClips;
+        QVector<storage::EventAudioEvidence> firstClips;
         QString error;
         for (int i = 0; i < specs.size(); ++i) {
             const auto point = specs.at(i).toMap();
-            const EventAudioIdentity identity{QUuid(request.value("measurementId").toString()),
+            const storage::EventAudioIdentity identity{QUuid(request.value("measurementId").toString()),
                 QUuid(point.value("id").toString()), QUuid(point.value("sourceId").toString()),
-                quint32(point.value("channel").toInt()), quint32(8000), 2.0, EventAudioArchive::profileDigest(profile)};
-            QVector<EventAudioEvidence> clips;
+                quint32(point.value("channel").toInt()), quint32(8000), 2.0, storage::EventAudioArchive::profileDigest(profile)};
+            QVector<storage::EventAudioEvidence> clips;
             const auto pointPath = QDir(measurement.status().value("directory").toString()).filePath(point.value("id").toString());
-            QVERIFY2(EventAudioArchive::inspect(QFileInfo(pointPath).canonicalFilePath(), identity, clips, error),
+            QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(pointPath).canonicalFilePath(), identity, clips, error),
                      qPrintable(error));
             if (i == 0) {
                 QCOMPARE(clips.size(), 1);
@@ -339,7 +339,7 @@ private slots:
         QVERIFY(manifest.write(QJsonDocument(interrupted).toJson()) > 0);
         manifest.close();
         QJsonArray recovered;
-        QVERIFY2(Recording::recover(directory.path(), recovered, error), qPrintable(error));
+        QVERIFY2(worker::Recording::recover(directory.path(), recovered, error), qPrintable(error));
         QCOMPARE(recovered.size(), 1);
         QCOMPARE(recovered.first().toObject().value("state").toString(), "interrupted");
         const auto recoveredAudio = recovered.first().toObject().value("points").toArray().first().toObject()
@@ -363,7 +363,7 @@ private slots:
         spec["locationCheck"] = QVariantMap{{"captureId", measurementId.toString(QUuid::WithoutBraces)},
             {"position", "measurement"}, {"durationSeconds", 15}, {"locationName", "FOH"},
             {"signalSettings", QVariantMap{{"kind", "external-pink-noise"}, {"unchangedConfirmed", true}}}};
-        Recording measurement(directory.path());
+        worker::Recording measurement(directory.path());
         InputDevice *endpoint = nullptr;
         QVERIFY2(measurement.start(QJsonObject::fromVariantMap(spec),
             [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
@@ -399,7 +399,7 @@ private slots:
         const auto frames = captured.value("committedFrames").toString().toULongLong();
         QVERIFY(frames >= 15 * 8000 && frames <= 16 * 8000);
         QCOMPARE(captured.value("sourceId").toString(), point.value("sourceId").toString());
-        TimeSeriesArchive archive(QDir(measurement.status().value("directory").toString()).filePath(point.value("id").toString()),
+        storage::TimeSeriesArchive archive(QDir(measurement.status().value("directory").toString()).filePath(point.value("id").toString()),
             {measurementId, QUuid(point.value("id").toString()), 8000, 2.0});
         QVERIFY2(archive.open(), qPrintable(archive.lastError()));
         QVERIFY(archive.inputComplete());
@@ -411,7 +411,7 @@ private slots:
     void inputVolumeChangesAreDocumentedWithoutStopping()
     {
         QTemporaryDir directory;
-        Recording measurement(directory.path());
+        worker::Recording measurement(directory.path());
         QJsonObject volume{{"device", 2.0}};
         QVERIFY2(measurement.start(QJsonObject::fromVariantMap(recordingSpec()),
             [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
@@ -456,7 +456,7 @@ private slots:
         report.close();
         QJsonArray recovered;
         QString error;
-        QCOMPARE(Recording::recover(directory.path(), recovered, error), !damaged);
+        QCOMPARE(worker::Recording::recover(directory.path(), recovered, error), !damaged);
         QVERIFY(recovered.isEmpty());
         QCOMPARE(error.isEmpty(), !damaged);
         QVERIFY(QFileInfo::exists(report.fileName()));
@@ -483,7 +483,7 @@ private slots:
         }
         QJsonArray recovered;
         QString error;
-        QCOMPARE(Recording::recover(directory.path(), recovered, error), !withData);
+        QCOMPARE(worker::Recording::recover(directory.path(), recovered, error), !withData);
         QVERIFY(recovered.isEmpty());
         QCOMPARE(error.isEmpty(), !withData);
     }
@@ -515,7 +515,7 @@ private slots:
         });
         const auto format = client->deviceInputFormat(selected->id());
         QString error;
-        QPointer<audio::Stream> stream = RemoteInput::open(fixture.directory.path(), {}, {},
+        QPointer<audio::Stream> stream = worker::RemoteInput::open(fixture.directory.path(), {}, {},
             key, &endpoint, format, error);
         QVERIFY2(stream, qPrintable(error + "\n" + fixture.process.readAllStandardError()));
         const auto close = qScopeGuard([&]() {
@@ -528,7 +528,7 @@ private slots:
                  fixture.process.readAllStandardError().constData());
         QVERIFY(frames >= quint64(format.sampleRate) * 2);
 
-        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker::WorkerClient worker(fixture.directory.path(), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         auto spec = recordingSpec(key);
@@ -567,7 +567,7 @@ private slots:
         fixture.start();
         QVERIFY(fixture.process.waitForStarted());
         QTRY_VERIFY(fixture.ready());
-        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker::WorkerClient worker(fixture.directory.path(), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         auto spec = recordingSpec("shared", scenario == "multiple-points" ? 2 : 1);
@@ -594,10 +594,10 @@ private slots:
         fixture.start();
         QVERIFY(fixture.process.waitForStarted());
         QTRY_VERIFY(fixture.ready());
-        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker::WorkerClient worker(fixture.directory.path(), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
-        QLockFile playback(WorkerServer::checkPlaybackLockPath(fixture.directory.path()));
+        QLockFile playback(worker::WorkerServer::checkPlaybackLockPath(fixture.directory.path()));
         playback.setStaleLockTime(0);
         QVERIFY(playback.tryLock(0));
         const auto makeCheck = []() {
@@ -626,7 +626,7 @@ private slots:
         QVERIFY(!playback.tryLock(0));
         QVERIFY(worker.stopRecording(secondId));
         QTRY_COMPARE(worker.recordingFor(secondId).value("state").toString(), QString("stopped"));
-        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(WorkerServer::checkPlaybackLockPath(fixture.directory.path())), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(worker::WorkerServer::checkPlaybackLockPath(fixture.directory.path())), 3000);
         QVERIFY(playback.tryLock(0));
         playback.unlock();
     }
@@ -645,7 +645,7 @@ private slots:
         fixture.start();
         QVERIFY(fixture.process.waitForStarted());
         QTRY_VERIFY(fixture.ready());
-        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker::WorkerClient worker(fixture.directory.path(), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         const auto failing = recordingSpec(device);
@@ -659,7 +659,7 @@ private slots:
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("failed"));
         QVERIFY(!worker.recording().value("error").toString().isEmpty());
         const auto point = failing.value("points").toList().first().toMap().value("id").toString();
-        TimeSeriesArchive archive(QDir(worker.recording().value("directory").toString()).filePath(point),
+        storage::TimeSeriesArchive archive(QDir(worker.recording().value("directory").toString()).filePath(point),
                                  {QUuid(failing.value("measurementId").toString()), QUuid(point), 48000, 2.0});
         QVERIFY2(archive.open(), qPrintable(archive.lastError()));
         QVERIFY(archive.closure());
@@ -676,7 +676,7 @@ private slots:
         fixture.start();
         QVERIFY(fixture.process.waitForStarted());
         QTRY_VERIFY(fixture.ready());
-        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker::WorkerClient worker(fixture.directory.path(), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         auto spec = recordingSpec("shared", 2);
@@ -691,7 +691,7 @@ private slots:
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("failed"));
         QVERIFY(QFileInfo::exists(QDir(worker.recording().value("directory").toString()).filePath("measurement.json")));
         const auto point = points.first().toMap().value("id").toString();
-        TimeSeriesArchive archive(QDir(worker.recording().value("directory").toString()).filePath(point),
+        storage::TimeSeriesArchive archive(QDir(worker.recording().value("directory").toString()).filePath(point),
                                  {QUuid(spec.value("measurementId").toString()), QUuid(point), 48000, 2.0});
         QVERIFY2(archive.open(), qPrintable(archive.lastError()));
         QVERIFY(archive.closure());
@@ -714,7 +714,7 @@ private slots:
         fixture.start();
         QVERIFY(fixture.process.waitForStarted());
         QTRY_VERIFY(fixture.ready());
-        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker::WorkerClient worker(fixture.directory.path(), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         QStringList ids;
@@ -727,7 +727,7 @@ private slots:
         }
         const auto overflow = recordingSpec("shared", points);
         bool rejectedAtLimit = false;
-        connect(&worker, &WorkerClient::lastErrorChanged, &worker, [&] {
+        connect(&worker, &worker::WorkerClient::lastErrorChanged, &worker, [&] {
             rejectedAtLimit |= worker.lastError().contains("At most four measurements and eight points");
         });
         QVERIFY(worker.startRecording(overflow));
@@ -747,7 +747,7 @@ private slots:
         fixture.start();
         QVERIFY(fixture.process.waitForStarted());
         QTRY_VERIFY(fixture.ready());
-        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker::WorkerClient worker(fixture.directory.path(), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         const auto spec = recordingSpec();
@@ -779,7 +779,7 @@ private slots:
                 {"device", "shared"}, {"channel", channel}, {"channels", 2},
                 {"sampleRate", 44100}, {"pascalsPerFullScale", 2.0}};
         };
-        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker::WorkerClient worker(fixture.directory.path(), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         QVERIFY(worker.startRecording({{"measurementId", measurementId}, {"operatorName", "Operator"},
@@ -802,7 +802,7 @@ private slots:
         QVERIFY(worker.stopRecording(measurementId));
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("stopped"));
         for (const auto &id : {firstId, secondId}) {
-            TimeSeriesArchive archive(QDir(recordingDirectory).filePath(id),
+            storage::TimeSeriesArchive archive(QDir(recordingDirectory).filePath(id),
                                      {QUuid(measurementId), QUuid(id), 48000, 2.0});
             QVERIFY2(archive.open(), qPrintable(archive.lastError()));
             QVERIFY(archive.closure());
@@ -833,7 +833,7 @@ private slots:
         const auto request = eventRecordingSpec(1, 1024 * 1024);
         const auto measurementId = request.value("measurementId").toString();
         const auto measurementPointId = request.value("points").toList().first().toMap().value("id").toString();
-        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker::WorkerClient worker(fixture.directory.path(), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         QVERIFY2(worker.startRecording(request), qPrintable(worker.lastError()));
@@ -849,7 +849,7 @@ private slots:
         matching.sampleRate = 8000;
         matching.channelCount = 2;
         QString openError;
-        observer.stream = RemoteInput::open(fixture.directory.path(), {}, {}, "shared",
+        observer.stream = worker::RemoteInput::open(fixture.directory.path(), {}, {}, "shared",
                                             &observer.endpoint, matching, openError);
         QVERIFY2(observer.stream, qPrintable(openError));
         QTRY_VERIFY(observer.packets > 40);
@@ -880,7 +880,7 @@ private slots:
         QTRY_VERIFY(fixture.ready());
         const auto measurementId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto measurementPointId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        WorkerClient worker(fixture.directory.path(), {}, {});
+        worker::WorkerClient worker(fixture.directory.path(), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         QVERIFY(worker.startRecording({{"measurementId", measurementId}, {"operatorName", "Operator"},
@@ -894,7 +894,7 @@ private slots:
         worker.disconnectFromWorker();
         fixture.process.kill();
         QVERIFY(fixture.process.waitForFinished());
-        QVERIFY(QFile::remove(WorkerServer::keyPath(fixture.directory.path())));
+        QVERIFY(QFile::remove(worker::WorkerServer::keyPath(fixture.directory.path())));
         fixture.start();
         QVERIFY(fixture.process.waitForStarted());
         QTRY_VERIFY(fixture.ready());
@@ -903,7 +903,7 @@ private slots:
         QCOMPARE(worker.status().value("activeMeasurements").toInt(), 0);
         QVERIFY(worker.watchRecording(measurementId));
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("interrupted"));
-        TimeSeriesArchive archive(QDir(directory).filePath(measurementPointId), {QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0});
+        storage::TimeSeriesArchive archive(QDir(directory).filePath(measurementPointId), {QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0});
         QVERIFY2(archive.open(), qPrintable(archive.lastError()));
         QVERIFY(archive.recovery().nextSample > 0);
         QVERIFY(!archive.closure());
@@ -912,7 +912,7 @@ private slots:
 
     void packetCodecPreservesBytesAndTiming()
     {
-        SampleBlock block;
+        audio::SampleBlock block;
         block.firstFrame = 0xffffffffffff0000ULL;
         block.frameCount = 2;
         block.channelCount = 2;
@@ -920,27 +920,27 @@ private slots:
         const quint32 bits[] = {0x7fc00123, 0x80000000, 0x3f123456, 0xff800000};
         block.interleaved.resize(4);
         std::memcpy(block.interleaved.data(), bits, sizeof(bits));
-        const auto packet = inputprotocol::samples(block);
+        const auto packet = worker::inputprotocol::samples(block);
         QString error;
-        QCOMPARE(inputprotocol::messageSize(packet.first(3), error), 0);
-        QCOMPARE(inputprotocol::messageSize(packet, error), packet.size());
-        inputprotocol::Message decoded;
-        QVERIFY2(inputprotocol::decode(packet, decoded, error), qPrintable(error));
+        QCOMPARE(worker::inputprotocol::messageSize(packet.first(3), error), 0);
+        QCOMPARE(worker::inputprotocol::messageSize(packet, error), packet.size());
+        worker::inputprotocol::Message decoded;
+        QVERIFY2(worker::inputprotocol::decode(packet, decoded, error), qPrintable(error));
         QCOMPARE(decoded.block.firstFrame, block.firstFrame);
         QCOMPARE(decoded.block.timing.devicePosition, block.timing.devicePosition);
         QCOMPARE(decoded.block.timing.monotonicStartNs, block.timing.monotonicStartNs);
         QCOMPARE(decoded.block.timing.utcStartMs, block.timing.utcStartMs);
         QCOMPARE(decoded.block.timing.flags, block.timing.flags);
         QCOMPARE(std::memcmp(decoded.block.interleaved.data(), bits, sizeof(bits)), 0);
-        QVERIFY(inputprotocol::decode(inputprotocol::rate(96000), decoded, error));
+        QVERIFY(worker::inputprotocol::decode(worker::inputprotocol::rate(96000), decoded, error));
         QCOMPARE(decoded.sampleRate, 96000U);
-        QVERIFY(!inputprotocol::decode(packet.chopped(1), decoded, error));
-        QVERIFY(!inputprotocol::decode(inputprotocol::rate(0), decoded, error));
+        QVERIFY(!worker::inputprotocol::decode(packet.chopped(1), decoded, error));
+        QVERIFY(!worker::inputprotocol::decode(worker::inputprotocol::rate(0), decoded, error));
         QByteArray oversized(4, char(0xff));
-        QCOMPARE(inputprotocol::messageSize(oversized, error), -1);
+        QCOMPARE(worker::inputprotocol::messageSize(oversized, error), -1);
         auto wrongChannels = packet;
         wrongChannels[20] = char(65); // channels at offset 4 + 4 + 8 + 4.
-        QVERIFY(!inputprotocol::decode(wrongChannels, decoded, error));
+        QVERIFY(!worker::inputprotocol::decode(wrongChannels, decoded, error));
     }
 
     void eightObserversShareOneWorkerNativeInput()
@@ -967,7 +967,7 @@ private slots:
         observers.erase(observers.begin());
         QTRY_VERIFY(observers.back()->packets > remaining + 2);
         QCOMPARE(observers.back()->opens, 1);
-        WorkerClient status(fixture.directory.path(), {}, {});
+        worker::WorkerClient status(fixture.directory.path(), {}, {});
         status.connectToWorker(false);
         QTRY_COMPARE(status.connectionState(), QString("ready"));
         QCOMPARE(status.status().value("state").toString(), "observing");
@@ -995,13 +995,13 @@ private slots:
         QVERIFY(observer.stream);
         QTRY_VERIFY(observer.packets > 2);
 
-        WorkerClient closing(fixture.directory.path(), {}, {});
-        WorkerClient other(fixture.directory.path(), {}, {});
+        worker::WorkerClient closing(fixture.directory.path(), {}, {});
+        worker::WorkerClient other(fixture.directory.path(), {}, {});
         closing.connectToWorker(false);
         other.connectToWorker(false);
         QTRY_COMPARE(closing.connectionState(), QString("ready"));
         QTRY_COMPARE(other.connectionState(), QString("ready"));
-        QSignalSpy finished(&closing, &WorkerClient::exitPreparationFinished);
+        QSignalSpy finished(&closing, &worker::WorkerClient::exitPreparationFinished);
         closing.prepareForAppExit();
         QTRY_COMPARE(finished.size(), 1);
         QVERIFY(finished.first().at(0).toBool());
@@ -1028,8 +1028,8 @@ private slots:
         QTRY_VERIFY(fixture.ready());
         QLocalSocket closing;
         QLocalSocket other;
-        closing.connectToServer(WorkerServer::endpointName(fixture.directory.path()));
-        other.connectToServer(WorkerServer::endpointName(fixture.directory.path()));
+        closing.connectToServer(worker::WorkerServer::endpointName(fixture.directory.path()));
+        other.connectToServer(worker::WorkerServer::endpointName(fixture.directory.path()));
         QVERIFY(closing.waitForConnected());
         QVERIFY(other.waitForConnected());
         const auto exchange = [](QLocalSocket &socket, const QJsonObject &request) {
@@ -1039,7 +1039,7 @@ private slots:
                 return QJsonObject{};
             return QJsonDocument::fromJson(socket.readLine()).object();
         };
-        QFile key(WorkerServer::keyPath(fixture.directory.path()));
+        QFile key(worker::WorkerServer::keyPath(fixture.directory.path()));
         QVERIFY(key.open(QIODevice::ReadOnly));
         const auto token = QString::fromLatin1(key.readAll());
         for (auto *socket : {&closing, &other}) {
@@ -1080,13 +1080,13 @@ private slots:
         fixture.start();
         QVERIFY(fixture.process.waitForStarted());
         QTRY_VERIFY(fixture.ready());
-        WorkerClient closing(fixture.directory.path(), {}, {});
-        WorkerClient other(fixture.directory.path(), {}, {});
+        worker::WorkerClient closing(fixture.directory.path(), {}, {});
+        worker::WorkerClient other(fixture.directory.path(), {}, {});
         closing.connectToWorker(false);
         other.connectToWorker(false);
         QTRY_COMPARE(closing.connectionState(), QString("ready"));
         QTRY_COMPARE(other.connectionState(), QString("ready"));
-        QSignalSpy finished(&closing, &WorkerClient::exitPreparationFinished);
+        QSignalSpy finished(&closing, &worker::WorkerClient::exitPreparationFinished);
         closing.prepareForAppExit();
         QTRY_COMPARE(finished.size(), 1);
         QVERIFY(finished.first().at(0).toBool());
@@ -1110,7 +1110,7 @@ private slots:
         other.disconnectFromWorker();
         QTest::qWait(1500);
         QCOMPARE(fixture.process.state(), QProcess::Running);
-        WorkerClient reconnected(fixture.directory.path(), {}, {});
+        worker::WorkerClient reconnected(fixture.directory.path(), {}, {});
         reconnected.connectToWorker(false);
         QTRY_COMPARE(reconnected.connectionState(), QString("ready"));
         QCOMPARE(reconnected.status().value("activeMeasurements").toInt(), 1);
@@ -1132,7 +1132,7 @@ private slots:
         fixture.start();
         QVERIFY(fixture.process.waitForStarted());
         QTRY_VERIFY(fixture.ready());
-        WorkerClient recording(fixture.directory.path(), {}, {});
+        worker::WorkerClient recording(fixture.directory.path(), {}, {});
         recording.connectToWorker(false);
         QTRY_COMPARE(recording.connectionState(), QString("ready"));
         const auto spec = recordingSpec("flood");
@@ -1155,11 +1155,11 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(recording.recordingFor(measurementId).value("state").toString(),
                                   QString("persistence-error"), 5000);
 
-        WorkerClient other(fixture.directory.path(), {}, {});
+        worker::WorkerClient other(fixture.directory.path(), {}, {});
         other.connectToWorker(false);
         QTRY_COMPARE(other.connectionState(), QString("ready"));
         QCOMPARE(other.status().value("activeMeasurements").toInt(), 0);
-        QSignalSpy rejected(&other, &WorkerClient::exitPreparationFinished);
+        QSignalSpy rejected(&other, &worker::WorkerClient::exitPreparationFinished);
         other.prepareForAppExit();
         QTRY_COMPARE(rejected.size(), 1);
         QVERIFY(!rejected.first().at(0).toBool());
@@ -1173,7 +1173,7 @@ private slots:
                                   QString("stopped"), 5000);
         QVERIFY(committedFrames() >= beforeError);
         QTRY_VERIFY(!recording.recordingMayBeActive());
-        QSignalSpy finished(&recording, &WorkerClient::exitPreparationFinished);
+        QSignalSpy finished(&recording, &worker::WorkerClient::exitPreparationFinished);
         recording.prepareForAppExit();
         QTRY_COMPARE(finished.size(), 1);
         QVERIFY(finished.first().at(0).toBool());
@@ -1186,7 +1186,7 @@ private slots:
         QCOMPARE(persisted.value("state").toString(), QString("stopped"));
         QCOMPARE(persisted.value("request").toObject(), QJsonObject::fromVariantMap(spec));
         const auto measurementPointId = spec.value("points").toList().first().toMap().value("id").toString();
-        TimeSeriesArchive archive(fixture.directory.filePath("recordings/" + measurementId + "/" + measurementPointId),
+        storage::TimeSeriesArchive archive(fixture.directory.filePath("recordings/" + measurementId + "/" + measurementPointId),
                                   {QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0});
         QVERIFY2(archive.open(), qPrintable(archive.lastError()));
         QVERIFY(archive.closure());
@@ -1209,7 +1209,7 @@ private slots:
         const auto open = [&](InputDevice *endpoint, const audio::Format &requested) {
             ++remoteOpens;
             QString error;
-            return RemoteInput::open(fixture.directory.path(), {}, {}, "shared", endpoint, requested, error);
+            return worker::RemoteInput::open(fixture.directory.path(), {}, {}, "shared", endpoint, requested, error);
         };
         first.stream = registry.open("shared", &first.endpoint, format, open);
         second.stream = registry.open("shared", &second.endpoint, format, open);
@@ -1278,7 +1278,7 @@ private slots:
         QVERIFY(fixture.process.waitForStarted());
         QTRY_VERIFY(fixture.ready());
         QLocalSocket slow;
-        slow.connectToServer(WorkerServer::endpointName(fixture.directory.path()));
+        slow.connectToServer(worker::WorkerServer::endpointName(fixture.directory.path()));
         QVERIFY(slow.waitForConnected());
         const auto exchange = [&](const QJsonObject &request) {
             slow.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
@@ -1287,7 +1287,7 @@ private slots:
                 return QJsonObject{};
             return QJsonDocument::fromJson(slow.readLine()).object();
         };
-        QFile key(WorkerServer::keyPath(fixture.directory.path()));
+        QFile key(worker::WorkerServer::keyPath(fixture.directory.path()));
         QVERIFY(key.open(QIODevice::ReadOnly));
         QVERIFY(exchange({{"protocol", 1}, {"id", "auth"}, {"method", "authenticate"},
                           {"token", QString::fromLatin1(key.readAll())}}).contains("result"));
@@ -1386,23 +1386,23 @@ int main(int argc, char **argv)
 #ifdef Q_OS_MACOS
     if (app.arguments().size() == 3 && app.arguments().at(1) == "--native-input-fixture") {
         const auto client = audio::Client::getInstance();
-        WorkerServer server(app.arguments().at(2));
+        worker::WorkerServer server(app.arguments().at(2));
         server.setInputOpener([&](const QString &device, InputDevice *endpoint, const audio::Format &format) {
             const auto localDevice = client->inputDeviceId(device);
             if (localDevice.isEmpty() || !client->workerInputSupported(localDevice))
                 return static_cast<audio::Stream *>(nullptr);
             return client->openInput(localDevice, endpoint, format);
         });
-        if (server.start() != WorkerServer::StartResult::Started)
+        if (server.start() != worker::WorkerServer::StartResult::Started)
             return 3;
-        QObject::connect(&server, &WorkerServer::shutdownRequested, &app, &QCoreApplication::quit);
+        QObject::connect(&server, &worker::WorkerServer::shutdownRequested, &app, &QCoreApplication::quit);
         return app.exec();
     }
 #endif
     if (app.arguments().size() == 3 && app.arguments().at(1) == "--input-fixture") {
         audio::InputStreamRegistry registry;
         int opens = 0;
-        WorkerServer server(app.arguments().at(2));
+        worker::WorkerServer server(app.arguments().at(2));
         server.setInputOpener([&](const QString &device, InputDevice *endpoint, const audio::Format &format) {
             if (device == "missing")
                 return static_cast<audio::Stream *>(nullptr);
@@ -1438,9 +1438,9 @@ int main(int argc, char **argv)
                     return stream;
                 });
         });
-        if (server.start() != WorkerServer::StartResult::Started)
+        if (server.start() != worker::WorkerServer::StartResult::Started)
             return 3;
-        QObject::connect(&server, &WorkerServer::shutdownRequested, &app, &QCoreApplication::quit);
+        QObject::connect(&server, &worker::WorkerServer::shutdownRequested, &app, &QCoreApplication::quit);
         return app.exec();
     }
     WorkerInputTest test;

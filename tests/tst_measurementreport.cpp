@@ -66,7 +66,7 @@ void withDatabase(const QString &path, const std::function<void(QSqlDatabase &)>
     QSqlDatabase::removeDatabase(connection);
 }
 
-QString prepare(soundlevel::Workspace &workspace)
+QString prepare(workspace::Workspace &workspace)
 {
     if (!workspace.initialize() || !workspace.createJob("Job {{points}} <script>literal</script>", "custom"))
         return {};
@@ -98,7 +98,7 @@ private slots:
         QFETCH(QString, language);
         QFETCH(QString, profileId);
         QJsonObject profile;
-        for (const auto &entry : soundlevel::Assessment::profileCatalog())
+        for (const auto &entry : assessment::profileCatalog())
             if (entry.toObject().value("id") == profileId)
                 profile = entry.toObject();
         QVERIFY(!profile.isEmpty());
@@ -106,14 +106,14 @@ private slots:
             {"leqADb", 85.0}, {"lcpeakInterpolatedEstimateDb", 120.0},
             {"clippedSamples", "0"}, {"invalidSamples", "0"}, {"missingSamples", "0"},
             {"noiseDosePercent", QJsonObject{{"niosh", 100.0}, {"oshaPel", 0.0}, {"oshaHca", 50.0}}}};
-        const auto assessment = soundlevel::Assessment::evaluate(profile, {point});
+        const auto assessment = assessment::evaluate(profile, {point});
         const QJsonObject preparedPoint{{"id", "point"}, {"snapshot", QJsonObject{{"name", "Microphone"}}}};
         const QJsonObject measurement{{"profile", profile}, {"profileAssessment", assessment},
             {"points", QJsonArray{preparedPoint}},
             {"recordingEvidence", QJsonObject{{"points", QJsonArray{point}}}}};
         const QJsonObject snapshot{{"language", language}, {"measurementDataAvailable", true}, {"measurement", measurement}};
         QString html, error;
-        QVERIFY2(soundlevel::measurementReportHtml(snapshot, {}, html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, {}, html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "Rechtsstatus" : "Legal status"));
         QVERIFY(html.contains(language == "de" ? "keine personenbezogene Expositionsmessung" : "not a personal exposure measurement"));
         QVERIFY(html.contains(language == "de" ? "nicht aufgezeichnete Schichtrest" : "unrecorded remainder of the shift"));
@@ -156,7 +156,7 @@ private slots:
         const QJsonObject profile{{"name", "Audience test"}, {"kind", "audience"}, {"revision", 3},
             {"source", "Fixture source"}, {"scope", "Audience test scope"}};
         QJsonArray bands;
-        for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+        for (const auto frequency : math::LocationCorrection::BandFrequencies)
             bands.append(QJsonObject{{"frequencyHz", frequency}, {"transferDb", 0.0}, {"monitorDb", -60.0}});
         const QJsonObject location{{"measurementLocation", "FOH"}, {"referenceLocation", "Front row"},
             {"bands", bands}, {"curveDb", QJsonObject{{"A", 3.5}, {"C", -2.0}}},
@@ -187,7 +187,7 @@ private slots:
                     {"endSeconds", 66.5}, {"clippedSamples", "37"}}}}}}},
             {"journal", QJsonArray{QJsonObject{{"payload", QJsonObject{{"rawPayload", "Not for PDF"}}}}}}};
         QString html, error;
-        QVERIFY2(soundlevel::measurementReportHtml(snapshot, "fixture-sha256", html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, "fixture-sha256", html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "GRENZWERT ÜBERSCHRITTEN" : "LIMIT EXCEEDED"));
         QVERIFY(html.contains(language == "de" ? "Bewerteter Messwert" : "Assessed value"));
         QVERIFY(html.contains(language == "de" ? "Max LAeq,10 min (gleitend)" : "Max LAeq,10 min (sliding)"));
@@ -217,7 +217,7 @@ private slots:
         QBuffer buffer(&pdf);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         int pages = 0;
-        QVERIFY2(soundlevel::writeMeasurementReportPdf(buffer, snapshot, "fixture-sha256", pages, error), qPrintable(error));
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, "fixture-sha256", pages, error), qPrintable(error));
         QVERIFY2(pages >= 3 && pages <= 7, qPrintable(QString::number(pages)));
         QVERIFY(pdf.startsWith("%PDF-"));
         const auto output = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");
@@ -232,7 +232,7 @@ private slots:
             {"inputClean", true}, {"leqADb", "-inf"}, {"leqCDb", "-inf"},
             {"lcpeakInterpolatedEstimateDb", "-inf"}}});
         silent.insert("reportTimelines", QJsonArray{timeline});
-        QVERIFY2(soundlevel::measurementReportHtml(silent, {}, html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(silent, {}, html, error), qPrintable(error));
         QVERIFY(!html.contains("data:image/png;base64,"));
         QVERIFY(html.contains(language == "de" ? "Keine endlichen Pegel" : "No finite levels to plot"));
         QVERIFY(html.contains("<td>-inf</td>"));
@@ -245,7 +245,7 @@ private slots:
         recording.insert("points", QJsonArray{steadyData});
         measurement.insert("recordingEvidence", recording);
         steady.insert("measurement", measurement);
-        QVERIFY2(soundlevel::measurementReportHtml(steady, {}, html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(steady, {}, html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "während der Aufzeichnung unverändert" : "unchanged during the recording"));
         QVERIFY(!html.contains(language == "de" ? "Die Eingangslautstärke wurde" : "The input volume changed"));
     }
@@ -254,7 +254,7 @@ private slots:
     {
         setTemplatesEnabled(false);
         QString html, error;
-        const auto rendered = soundlevel::measurementReportHtml({}, {}, html, error);
+        const auto rendered = report::measurementReportHtml({}, {}, html, error);
         setTemplatesEnabled(true);
         QVERIFY(!rendered);
         QVERIFY(html.isEmpty());
@@ -273,7 +273,7 @@ private slots:
         QFETCH(QString, language);
         QTemporaryDir directory;
         const auto databasePath = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(databasePath);
+        workspace::Workspace workspace(databasePath);
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
         const auto point = workspace.measurements().last().toMap().value("points").toList().first().toMap();
@@ -324,7 +324,7 @@ private slots:
         QVERIFY(pdf.startsWith("%PDF-"));
         QVERIFY(pdf.contains("%%EOF"));
         QString html, error;
-        QVERIFY2(soundlevel::measurementReportHtml(snapshot, digest, html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, html, error), qPrintable(error));
         QVERIFY(html.contains("&lt;script&gt;literal&lt;/script&gt;"));
         QVERIFY(!html.contains("<script>literal</script>"));
         QVERIFY(html.contains("{{points}}")); // A user token is literal, never a second template expansion.
@@ -345,7 +345,7 @@ private slots:
         QVERIFY(second.value("reportId") != report.value("reportId"));
         QCOMPARE(readFile(QDir(exportedPath).filePath("snapshot.json")), snapshotBytes);
         QString renderedAgain;
-        QVERIFY(soundlevel::measurementReportHtml(snapshot, digest, renderedAgain, error));
+        QVERIFY(report::measurementReportHtml(snapshot, digest, renderedAgain, error));
         QCOMPARE(renderedAgain, html);
         auto adjustedSnapshot = snapshot;
         auto adjustedMeasurement = adjustedSnapshot.value("measurement").toObject();
@@ -362,7 +362,7 @@ private slots:
         adjustedMeasurement["points"] = adjustedPoints;
         adjustedSnapshot["measurement"] = adjustedMeasurement;
         QString adjustedHtml;
-        QVERIFY(soundlevel::measurementReportHtml(adjustedSnapshot, {}, adjustedHtml, error));
+        QVERIFY(report::measurementReportHtml(adjustedSnapshot, {}, adjustedHtml, error));
         QVERIFY(adjustedHtml.contains(language == "de" ? "Expliziter akustischer Gain-Abgleich" :
                                                        "Explicit acoustic gain adjustment"));
         QVERIFY(adjustedHtml.contains(language == "de" ? "Schalldruck bei Vollaussteuerung" : "Pressure at full scale"));
@@ -379,9 +379,9 @@ private slots:
 
     void capturedChecksPreserveUnavailableValues()
     {
-        using namespace soundlevel;
+        
         QTemporaryDir directory;
-        Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
         const auto point = workspace.measurements().last().toMap().value("points").toList().first().toMap();
@@ -389,21 +389,21 @@ private slots:
         const auto archivePath = directory.filePath("capture");
         const auto observed = QDateTime::currentDateTimeUtc();
         {
-            TimeSeriesArchive archive(archivePath, {QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0});
+            storage::TimeSeriesArchive archive(archivePath, {QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0});
             QVERIFY(archive.open());
-            const SourceArchiveStart start{QUuid(point.value("snapshot").toMap().value("sourceId").toString()),
-                QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap()), 2, 1, FieldCheckConfiguration{}};
+            const storage::SourceArchiveStart start{QUuid(point.value("snapshot").toMap().value("sourceId").toString()),
+                QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap()), 2, 1, math::FieldCheckConfiguration{}};
             QVERIFY(archive.recordSourceStart(start));
             const float sample = 1.0f;
-            FieldCheckAccumulator accumulator(48000, 2.0, *start.fieldCheck);
+            math::FieldCheckAccumulator accumulator(48000, 2.0, *start.fieldCheck);
             accumulator.addSamples(&sample, 1);
-            EnergyInterval interval;
+            math::EnergyInterval interval;
             interval.sampleCount = 1;
             interval.sumSquaredFullScale = 1;
             interval.peakFullScale = 1;
             interval.clippedSampleCount = 1;
             QVERIFY(archive.append({interval}));
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = start.sourceId;
             closure.sourceSnapshot = start.sourceSnapshot;
             closure.channelCount = 2;
@@ -426,7 +426,7 @@ private slots:
                                   .value("checks").toArray().first().toObject().value("observation").toObject();
         QCOMPARE(retained.value("evidence").toObject().toVariantMap(), preview.value("evidence").toMap());
         QString html, error;
-        QVERIFY(measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), html, error));
+        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), html, error));
         QTextDocument document;
         document.setHtml(html);
         const auto plain = document.toPlainText();
@@ -441,7 +441,7 @@ private slots:
     void pointsCanBeEditedAndDeleted()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Job", "custom"));
         const auto job = workspace.jobs().last().toMap().value("id").toString();
@@ -481,7 +481,7 @@ private slots:
     void pointUsedByPreparationCannotBeDeleted()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
         const auto job = workspace.jobs().last().toMap().value("id").toString();
@@ -495,7 +495,7 @@ private slots:
     void preparationRebindsAPointWhoseSourceWasRecreated()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Job", "custom"));
         const auto job = workspace.jobs().last().toMap().value("id").toString();
@@ -541,7 +541,7 @@ private slots:
     void preparationFailsClearlyWhenNoSourceMatches()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Job", "custom"));
         const auto job = workspace.jobs().last().toMap().value("id").toString();
@@ -564,7 +564,7 @@ private slots:
     void missingChecksAndCancelledPreparation()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
         QVERIFY(workspace.cancelPreparation(measurementId, "Cancelled <test>"));
@@ -573,7 +573,7 @@ private slots:
         const auto snapshot = QJsonDocument::fromJson(readFile(QDir(exported.value("directory").toUrl().toLocalFile())
                                                                .filePath("snapshot.json"))).object();
         QString html, error;
-        QVERIFY(soundlevel::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), html, error));
+        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), html, error));
         QVERIFY(html.contains("Pre-check: missing"));
         QVERIFY(html.contains("Cancelled / no recording"));
         QVERIFY(html.contains("Cancelled &lt;test&gt;"));
@@ -595,7 +595,7 @@ private slots:
         QTemporaryDir directory;
         QTemporaryDir destination;
         const auto databasePath = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(databasePath);
+        workspace::Workspace workspace(databasePath);
         auto measurementId = scenario == "not-ready" ? QString("not-ready") : prepare(workspace);
         auto target = QUrl::fromLocalFile(destination.path());
         if (scenario == "missing-measurement") measurementId = QUuid::createUuid().toString();

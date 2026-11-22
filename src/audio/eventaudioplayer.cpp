@@ -28,7 +28,7 @@
 #include <thread>
 #include <vector>
 
-namespace soundlevel {
+namespace audio {
 namespace {
 
 constexpr quint64 MinimumBufferFrames = 65536;
@@ -229,7 +229,7 @@ private:
     size_t m_queueDepth = 0;
 };
 
-EventAudioPlayer::EventAudioPlayer(Workspace *workspace, const QString &workerDirectory,
+EventAudioPlayer::EventAudioPlayer(workspace::Workspace *workspace, const QString &workerDirectory,
                                    OutputServices services, QObject *parent)
     : QObject(parent), m_workspace(workspace), m_workerDirectory(workerDirectory),
       m_services(std::move(services))
@@ -237,7 +237,7 @@ EventAudioPlayer::EventAudioPlayer(Workspace *workspace, const QString &workerDi
     m_monitor.setInterval(50);
     connect(&m_monitor, &QTimer::timeout, this, &EventAudioPlayer::monitorOutput);
     if (m_workspace) {
-        connect(m_workspace, &Workspace::measurementsChanged, this, [this]() {
+        connect(m_workspace, &workspace::Workspace::measurementsChanged, this, [this]() {
             if (!busy())
                 return;
             const auto measurements = m_workspace->measurements();
@@ -361,7 +361,7 @@ bool EventAudioPlayer::play(const QString &measurementId, const QString &measure
         m_channels.append(int(number));
     }
 
-    EventAudioInventory inventory;
+    storage::EventAudioInventory inventory;
     QString measurementState;
     if (!m_workspace->eventAudioInventory(measurementId, measurementPointId, inventory, measurementState))
         return fail(m_workspace->lastError());
@@ -394,12 +394,12 @@ bool EventAudioPlayer::play(const QString &measurementId, const QString &measure
             promise->addResult(prepared);
             promise->finish();
         };
-        QVector<EventAudioEvidence> events;
-        if (!EventAudioArchive::inspectInventory(inventory, events, prepared.error)) {
+        QVector<storage::EventAudioEvidence> events;
+        if (!storage::EventAudioArchive::inspectInventory(inventory, events, prepared.error)) {
             finish();
             return;
         }
-        const auto event = std::find_if(events.cbegin(), events.cend(), [&](const EventAudioEvidence &item) {
+        const auto event = std::find_if(events.cbegin(), events.cend(), [&](const storage::EventAudioEvidence &item) {
             return item.metadata.value("id").toString() == clipId;
         });
         if (event == events.cend()) {
@@ -426,7 +426,7 @@ bool EventAudioPlayer::play(const QString &measurementId, const QString &measure
             return;
         }
         QJsonArray files;
-        if (!EventAudioArchive::copyVerifiedClip(*event, prepared.staging->path(), files, prepared.error)) {
+        if (!storage::EventAudioArchive::copyVerifiedClip(*event, prepared.staging->path(), files, prepared.error)) {
             finish();
             return;
         }
@@ -490,7 +490,7 @@ void EventAudioPlayer::finishPreparation(const Prepared &prepared, quint64 gener
         fail(tr("Cannot secure the guided-check ownership directory."));
         return;
     }
-    auto lock = std::make_unique<QLockFile>(WorkerServer::checkPlaybackLockPath(m_workerDirectory));
+    auto lock = std::make_unique<QLockFile>(worker::WorkerServer::checkPlaybackLockPath(m_workerDirectory));
     lock->setStaleLockTime(0);
     if (!lock->tryLock(0)) {
         fail(lock->error() == QLockFile::LockFailedError ?
@@ -629,4 +629,4 @@ void EventAudioPlayer::refreshOutputDevices()
         fail(tr("The confirmed output device changed; event-audio review stopped."));
 }
 
-} // namespace soundlevel
+} // namespace audio

@@ -22,7 +22,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace soundlevel {
+namespace workspace {
 
 namespace {
 
@@ -382,7 +382,7 @@ QVariantMap Workspace::prepareLocationCheck(const QString &measurementPointId, c
                    {"locationCheck", QJsonObject{{"captureId", measurementId}, {"position", position},
                        {"locationName", locationName.trimmed()}, {"durationSeconds", durationSeconds},
                        {"signalSettings", QJsonObject::fromVariantMap(signal)}, {"baselineId", baselineId}}}};
-        if (QJsonDocument(request).toJson(QJsonDocument::Compact).size() + 1024 > inputprotocol::MaximumControlBytes)
+        if (QJsonDocument(request).toJson(QJsonDocument::Compact).size() + 1024 > worker::inputprotocol::MaximumControlBytes)
             return fail(tr("The location source snapshot is too large."));
         return appendEvent(query.value(1).toString(), "location-check-requested",
                            {{"measurementId", measurementId}, {"measurementPointId", measurementPointId}, {"request", request}});
@@ -455,7 +455,7 @@ QVariantMap Workspace::inspectLocationCheck(const QString &measurementPointId, c
         fail(tr("The generator changed during the comparison. Repeat both positions with unchanged settings."));
         return {};
     }
-    TimeSeriesArchive archive(QDir(root).filePath(measurementPointId),
+    storage::TimeSeriesArchive archive(QDir(root).filePath(measurementPointId),
         {QUuid(check.value("captureId").toString()), QUuid(measurementPointId),
          quint32(spec.value("sampleRate").toInt()), spec.value("pascalsPerFullScale").toDouble()});
     if (!archive.open()) {
@@ -497,7 +497,7 @@ QVariantMap Workspace::inspectLocationCheck(const QString &measurementPointId, c
     }
     // The transfer compares two captures taken one after the other, so it holds only if the
     // noise did not drift during either of them.
-    const auto stationarity = LocationCorrection::stationarity(archive.locationSpectrum());
+    const auto stationarity = math::LocationCorrection::stationarity(archive.locationSpectrum());
     if (!stationarity.tested) {
         fail(tr("The capture is too short to check the test noise for drift. Repeat this position."));
         return {};
@@ -521,9 +521,9 @@ QVariantMap Workspace::inspectLocationCheck(const QString &measurementPointId, c
     bool windowUsable = true;
     const auto closeWindow = [&]() {
         if (windowUsable && windowSamples >= rate) try {
-            const auto a = EnergyAccumulator::resultFromTotals(rate, archive.format().pascalsPerFullScale,
+            const auto a = math::EnergyAccumulator::resultFromTotals(rate, archive.format().pascalsPerFullScale,
                 windowSamples, 0, 0, windowA, windowPeakA);
-            const auto c = EnergyAccumulator::resultFromTotals(rate, archive.format().pascalsPerFullScale,
+            const auto c = math::EnergyAccumulator::resultFromTotals(rate, archive.format().pascalsPerFullScale,
                 windowSamples, 0, 0, windowC, windowPeakC);
             if (std::isfinite(a.leqDb) && std::isfinite(c.leqDb)) {
                 minimumA = std::min(minimumA, a.leqDb);
@@ -539,9 +539,9 @@ QVariantMap Workspace::inspectLocationCheck(const QString &measurementPointId, c
         windowUsable = true;
     };
     for (quint64 sequence = 0; sequence < recovery.chunkCount; ++sequence) {
-        TimeSeriesChunk chunk;
+        storage::TimeSeriesChunk chunk;
         QString error;
-        if (!TimeSeriesArchive::readChunk(QDir(root).filePath(measurementPointId + "/" +
+        if (!storage::TimeSeriesArchive::readChunk(QDir(root).filePath(measurementPointId + "/" +
                 QString("%1.ofmts").arg(sequence, 20, 10, QChar('0'))), chunk, error)) {
             fail(error);
             return {};
@@ -621,9 +621,9 @@ QVariantMap Workspace::applyCapturedLocation(const QString &measurementPointId, 
     }
     // The transfer is measured per third-octave band, so every weighting curve
     // is corrected from the same measurement instead of only A and C.
-    const auto transfer = LocationCorrection::transfer(
-        LocationCorrection::bandsFromJson(QJsonArray::fromVariantList(baseline.value("spectrum").toList())),
-        LocationCorrection::bandsFromJson(QJsonArray::fromVariantList(target.value("spectrum").toList())));
+    const auto transfer = math::LocationCorrection::transfer(
+        math::LocationCorrection::bandsFromJson(QJsonArray::fromVariantList(baseline.value("spectrum").toList())),
+        math::LocationCorrection::bandsFromJson(QJsonArray::fromVariantList(target.value("spectrum").toList())));
     QJsonArray bands;
     for (const auto &band : transfer)
         bands.append(QJsonObject{{"frequencyHz", band.frequencyHz}, {"transferDb", band.transferDb},
@@ -666,7 +666,7 @@ QVariantMap Workspace::setLocationEnabled(const QString &measurementPointId, boo
 QVariantMap Workspace::updateLocationCorrection(const QString &measurementPointId, const QJsonObject &location,
                                                 const QJsonObject &expectedSource)
 {
-    const auto problem = Assessment::validateAudienceLocation(location);
+    const auto problem = assessment::validateAudienceLocation(location);
     if (!m_ready || !m_locationAdjuster || !problem.isEmpty()) {
         fail(problem.isEmpty() ? tr("The source location binding is unavailable.") : problem);
         return {};
@@ -1070,9 +1070,9 @@ QVariantMap Workspace::inspectAcousticArchive(const QString &directory, const QS
                                               const QJsonObject &source, bool post, double requiredScale,
                                               const QJsonObject &profile, const QJsonObject &location)
 {
-    TimeSeriesChunk first;
+    storage::TimeSeriesChunk first;
     QString error;
-    if (!TimeSeriesArchive::readChunk(QDir(directory).filePath("00000000000000000000.ofmts"), first, error)) {
+    if (!storage::TimeSeriesArchive::readChunk(QDir(directory).filePath("00000000000000000000.ofmts"), first, error)) {
         fail(tr("Cannot inspect captured check: %1").arg(error));
         return {};
     }
@@ -1086,14 +1086,14 @@ QVariantMap Workspace::inspectAcousticArchive(const QString &directory, const QS
         fail(tr("The check must retain the measurement's pressure factor."));
         return {};
     }
-    TimeSeriesArchive archive(directory, first.format);
+    storage::TimeSeriesArchive archive(directory, first.format);
     if (!archive.open()) {
         fail(archive.lastError());
         return {};
     }
     const auto start = archive.sourceStart();
     const auto check = archive.fieldCheck();
-    const auto phase = post ? FieldCheckConfiguration::Phase::Post : FieldCheckConfiguration::Phase::Pre;
+    const auto phase = post ? math::FieldCheckConfiguration::Phase::Post : math::FieldCheckConfiguration::Phase::Pre;
     if (!start || !check || check->configuration.phase != phase ||
         !start->fieldCheck || start->fieldCheck->phase != phase) {
         fail(tr("A finalized captured check with the requested pre/post phase is required."));
@@ -1120,7 +1120,7 @@ QVariantMap Workspace::inspectAcousticArchive(const QString &directory, const QS
         if (std::isfinite(gain) && gain >= -90 && gain <= 90) {
             preview["suggestedGainDb"] = gain;
             // The calibrator fixes the clip level, so the range is shown before the correction is applied.
-            preview["measurementRange"] = Assessment::measurementRange(profile, location, scale).toVariantMap();
+            preview["measurementRange"] = assessment::measurementRange(profile, location, scale).toVariantMap();
         }
     }
     return preview;
@@ -1149,7 +1149,7 @@ QVariantMap Workspace::prepareSourceAcousticCheck(const QString &sourceId, doubl
         fail(tr("Cannot bind the source for calibration: %1").arg(error));
         return {};
     }
-    const FieldCheckConfiguration configuration{FieldCheckConfiguration::Phase::Pre, referenceDb, frequencyHz};
+    const math::FieldCheckConfiguration configuration{math::FieldCheckConfiguration::Phase::Pre, referenceDb, frequencyHz};
     const auto gain = source.value("gain");
     if (!validateMeasurementInputRate(binding.value("sampleRate")))
         return {};
@@ -1168,7 +1168,7 @@ QVariantMap Workspace::prepareSourceAcousticCheck(const QString &sourceId, doubl
         {"fieldCheck", QJsonObject{{"captureId", captureId}, {"phase", "pre"},
             {"referenceDb", referenceDb}, {"nominalFrequencyHz", frequencyHz},
             {"durationSeconds", durationSeconds}, {"pressureScaleProvenance", "existing-ofm-spl-gain"}}}};
-    if (QJsonDocument(request).toJson(QJsonDocument::Compact).size() + 1024 > inputprotocol::MaximumControlBytes) {
+    if (QJsonDocument(request).toJson(QJsonDocument::Compact).size() + 1024 > worker::inputprotocol::MaximumControlBytes) {
         fail(tr("The acoustic source snapshot is too large for a worker request."));
         return {};
     }
@@ -1527,4 +1527,4 @@ bool Workspace::recordCapturedCheck(const QString &measurementPointId, const QSt
     return reload();
 }
 
-} // namespace soundlevel
+} // namespace workspace

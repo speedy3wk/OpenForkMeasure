@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace soundlevel {
+namespace audio {
 namespace {
 
 constexpr quint32 KnownTiming = SampleTiming::DevicePositionValid | SampleTiming::MonotonicTimeValid |
@@ -17,9 +17,9 @@ constexpr quint32 KnownTiming = SampleTiming::DevicePositionValid | SampleTiming
 
 } // namespace
 
-BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int channel, unsigned int channelCount,
+BlockEnergyWriter::BlockEnergyWriter(storage::TimeSeriesArchive &archive, unsigned int channel, unsigned int channelCount,
                                    quint32 maximumBufferedIntervals,
-                                   const std::optional<FieldCheckConfiguration> &fieldCheck,
+                                   const std::optional<math::FieldCheckConfiguration> &fieldCheck,
                                    bool alignIntervalsToHalfHour,
                                    const QTimeZone &timeZone,
                                    IntervalObserver intervalObserver, ClockObserver clockObserver,
@@ -36,14 +36,14 @@ BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int ch
       m_recovered(archive.recovery().chunkCount != 0)
 {
     if (!archive.isOpen() || m_channels == 0 || m_channel >= m_channels ||
-        m_capacity == 0 || m_capacity > TimeSeriesArchive::MaximumIntervalsPerChunk ||
+        m_capacity == 0 || m_capacity > storage::TimeSeriesArchive::MaximumIntervalsPerChunk ||
         (m_alignIntervalsToHalfHour && !m_timeZone.isValid()))
         throw std::invalid_argument("Open the archive, select a valid input channel and 1-65536 buffered intervals before creating an energy writer.");
     if (fieldCheck)
-        m_fieldCheck = std::make_unique<FieldCheckAccumulator>(
+        m_fieldCheck = std::make_unique<math::FieldCheckAccumulator>(
             archive.format().sampleRate, archive.format().pascalsPerFullScale, *fieldCheck);
     if (locationSpectrum)
-        m_locationSpectrum = std::make_unique<LocationSpectrumAccumulator>(
+        m_locationSpectrum = std::make_unique<math::LocationSpectrumAccumulator>(
             archive.format().sampleRate, archive.format().pascalsPerFullScale);
     m_pending.reserve(m_capacity);
     m_segments.reserve(std::min<quint32>(m_capacity, 2));
@@ -52,14 +52,14 @@ BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int ch
 BlockEnergyWriter::~BlockEnergyWriter()
 {
     if (!m_pending.isEmpty())
-        qWarning() << "Sound-level block energy writer destroyed with" << m_pending.size()
+        qWarning() << "Block energy writer destroyed with" << m_pending.size()
                    << "uncommitted intervals. These intervals are NOT recorded.";
 }
 
 bool BlockEnergyWriter::fail(const QString &message)
 {
     m_lastError = message;
-    qWarning().noquote() << "Sound-level block energy writer:" << message;
+    qWarning().noquote() << "Block energy writer:" << message;
     return false;
 }
 
@@ -87,7 +87,7 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
         bool splitAtBoundary = false;
         bool endsAtHalfHour = false;
         if (m_alignIntervalsToHalfHour && utcValid) {
-            const auto toBoundary = ClockWindow::framesUntilBoundary(segmentUtcStartMs,
+            const auto toBoundary = math::ClockWindow::framesUntilBoundary(segmentUtcStartMs,
                 m_archive.format().sampleRate, m_timeZone, 30, millisecondsUntilBoundary);
             if (toBoundary <= remaining) {
                 segmentFrames = static_cast<std::size_t>(toBoundary);
@@ -120,25 +120,25 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
         m_channelSamples[frame] = block.interleaved[frame * block.channelCount + m_channel];
     quint32 quality = 0;
     if (block.timing.flags & SampleTiming::UtcFromHostClock)
-        quality |= EnergyInterval::UtcFromHostClock;
+        quality |= math::EnergyInterval::UtcFromHostClock;
     if (block.firstFrame > m_nextFrame)
-        quality |= EnergyInterval::GapBefore;
+        quality |= math::EnergyInterval::GapBefore;
     if (!(block.timing.flags & SampleTiming::UtcTimeValid) ||
         !(block.timing.flags & SampleTiming::MonotonicTimeValid) ||
         (block.timing.flags & SampleTiming::TimestampError))
-        quality |= EnergyInterval::ClockUncertain;
+        quality |= math::EnergyInterval::ClockUncertain;
     if (block.timing.flags & (SampleTiming::DeviceDiscontinuity | SampleTiming::InputRejectedBefore))
-        quality |= EnergyInterval::DeviceDiscontinuity;
+        quality |= math::EnergyInterval::DeviceDiscontinuity;
     if (m_recovered)
-        quality |= EnergyInterval::DeviceDiscontinuity | EnergyInterval::ClockUncertain;
+        quality |= math::EnergyInterval::DeviceDiscontinuity | math::EnergyInterval::ClockUncertain;
     const bool deviceValid = (block.timing.flags & SampleTiming::DevicePositionValid) != 0;
     if (deviceValid && m_devicePositionValid) {
         const auto queueGap = block.firstFrame - m_nextFrame;
         if (queueGap > maximum - m_previousDeviceEnd ||
             block.timing.devicePosition != m_previousDeviceEnd + queueGap)
-            quality |= EnergyInterval::DeviceDiscontinuity | EnergyInterval::ClockUncertain;
+            quality |= math::EnergyInterval::DeviceDiscontinuity | math::EnergyInterval::ClockUncertain;
     }
-    if (quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)) {
+    if (quality & (math::EnergyInterval::GapBefore | math::EnergyInterval::DeviceDiscontinuity)) {
         m_levels.markDiscontinuity();
         m_a.markDiscontinuity();
         m_c.markDiscontinuity();
@@ -150,7 +150,7 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
         m_energy.reset();
         m_energy.addSamples(samples, segmentFrames);
         const auto energy = m_energy.result();
-        EnergyInterval interval;
+        math::EnergyInterval interval;
         interval.firstSample = block.firstFrame + offset;
         interval.sampleCount = energy.sampleCount;
         interval.invalidSampleCount = energy.invalidSampleCount;
@@ -162,7 +162,7 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
             block.timing.monotonicStartNs + qint64(quint64(offset) * 1000000000ULL /
                                                    m_archive.format().sampleRate) : 0;
         interval.quality = offset == 0 ? quality :
-            (quality & (EnergyInterval::ClockUncertain | EnergyInterval::UtcFromHostClock));
+            (quality & (math::EnergyInterval::ClockUncertain | math::EnergyInterval::UtcFromHostClock));
         m_levels.addSamples(samples, segmentFrames);
         const auto levels = m_levels.result();
         if (levels.valid) {
@@ -172,14 +172,14 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
             interval.zFastMaximumSquaredFullScale = levels.fastMaximumSquaredFullScale;
             interval.zSlowMaximumSquaredFullScale = levels.slowMaximumSquaredFullScale;
         }
-        const auto weighted = [&](LevelDetector &detector) {
+        const auto weighted = [&](math::LevelDetector &detector) {
             m_energy.reset();
             detector.addSamples(samples, segmentFrames, &m_energy);
             const auto weightedEnergy = m_energy.result();
             const auto response = detector.result();
             if (!weightedEnergy.valid || !response.valid)
-                return WeightedInterval{};
-            WeightedInterval result{true, weightedEnergy.sumSquaredFullScale, weightedEnergy.peakFullScale,
+                return math::WeightedInterval{};
+            math::WeightedInterval result{true, weightedEnergy.sumSquaredFullScale, weightedEnergy.peakFullScale,
                 response.fastSquaredFullScale, response.slowSquaredFullScale,
                 response.fastMaximumSquaredFullScale, response.slowMaximumSquaredFullScale};
             result.interpolatedPeakAvailable = true;
@@ -198,12 +198,12 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
             m_intervalObserver(interval, samples);
     }
     if (m_fieldCheck) {
-        if (m_recovered || (quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)))
+        if (m_recovered || (quality & (math::EnergyInterval::GapBefore | math::EnergyInterval::DeviceDiscontinuity)))
             m_fieldCheck->markDiscontinuity();
         m_fieldCheck->addSamples(m_channelSamples.data(), m_channelSamples.size());
     }
     if (m_locationSpectrum) {
-        if (m_recovered || (quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)))
+        if (m_recovered || (quality & (math::EnergyInterval::GapBefore | math::EnergyInterval::DeviceDiscontinuity)))
             m_locationSpectrum->markDiscontinuity();
         m_locationSpectrum->addSamples(m_channelSamples.data(), m_channelSamples.size());
     }
@@ -220,7 +220,7 @@ bool BlockEnergyWriter::flush()
     m_lastError.clear();
     if (m_pending.isEmpty())
         return true;
-    QVector<CompletedClockWindow> completed;
+    QVector<storage::CompletedClockWindow> completed;
     if (!m_archive.append(m_pending, m_clockObserver ? &completed : nullptr))
         return fail(m_archive.lastError());
     m_committedLevels = bufferedInputLevels();
@@ -240,13 +240,13 @@ InputLevelSnapshot BlockEnergyWriter::bufferedInputLevels() const
     return {m_nextFrame, m_levels.result(), m_a.result(), m_c.result()};
 }
 InputLevelSnapshot BlockEnergyWriter::committedInputLevels() const { return m_committedLevels; }
-std::optional<FieldCheckResult> BlockEnergyWriter::fieldCheckResult() const
+std::optional<math::FieldCheckResult> BlockEnergyWriter::fieldCheckResult() const
 {
-    return m_fieldCheck ? std::optional<FieldCheckResult>(m_fieldCheck->result()) : std::nullopt;
+    return m_fieldCheck ? std::optional<math::FieldCheckResult>(m_fieldCheck->result()) : std::nullopt;
 }
-QVector<LocationBand> BlockEnergyWriter::locationBands() const
+QVector<math::LocationBand> BlockEnergyWriter::locationBands() const
 {
-    return m_locationSpectrum ? m_locationSpectrum->bands() : QVector<LocationBand>{};
+    return m_locationSpectrum ? m_locationSpectrum->bands() : QVector<math::LocationBand>{};
 }
 void BlockEnergyWriter::clearEventObservers()
 {
@@ -254,4 +254,4 @@ void BlockEnergyWriter::clearEventObservers()
     m_clockObserver = {};
 }
 
-} // namespace soundlevel
+} // namespace audio

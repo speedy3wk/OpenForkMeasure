@@ -123,34 +123,34 @@ public:
 struct MeasurementWorkspaceSingleton
 {
     Q_GADGET
-    QML_FOREIGN(soundlevel::Workspace)
+    QML_FOREIGN(workspace::Workspace)
     QML_SINGLETON
     QML_NAMED_ELEMENT(MeasurementWorkspace)
 
 public:
-    static soundlevel::Workspace *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<soundlevel::Workspace>::create(engine); }
+    static workspace::Workspace *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<workspace::Workspace>::create(engine); }
 };
 
 struct MeasurementWorkerSingleton
 {
     Q_GADGET
-    QML_FOREIGN(soundlevel::WorkerClient)
+    QML_FOREIGN(worker::WorkerClient)
     QML_SINGLETON
     QML_NAMED_ELEMENT(MeasurementWorker)
 
 public:
-    static soundlevel::WorkerClient *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<soundlevel::WorkerClient>::create(engine); }
+    static worker::WorkerClient *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<worker::WorkerClient>::create(engine); }
 };
 
 struct EventAudioPlayerSingleton
 {
     Q_GADGET
-    QML_FOREIGN(soundlevel::EventAudioPlayer)
+    QML_FOREIGN(audio::EventAudioPlayer)
     QML_SINGLETON
-    QML_NAMED_ELEMENT(EventAudioPlayer)
+    QML_NAMED_ELEMENT(audio::EventAudioPlayer)
 
 public:
-    static soundlevel::EventAudioPlayer *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<soundlevel::EventAudioPlayer>::create(engine); }
+    static audio::EventAudioPlayer *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<audio::EventAudioPlayer>::create(engine); }
 };
 
 struct AutoSaverSingleton

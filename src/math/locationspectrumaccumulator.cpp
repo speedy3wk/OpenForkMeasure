@@ -7,7 +7,7 @@
 #include <cmath>
 #include <limits>
 
-namespace soundlevel {
+namespace math {
 namespace {
 
 constexpr double ReferencePressure = 20e-6;
@@ -187,4 +187,4 @@ QVector<LocationBand> LocationSpectrumAccumulator::bands() const
     return result;
 }
 
-} // namespace soundlevel
+} // namespace math

@@ -12,14 +12,14 @@
 #include "worker/workerclient.h"
 #include "worker/workerserver.h"
 
-using namespace soundlevel;
+
 
 namespace {
 
 void respond(QLocalSocket *socket, const QJsonObject &request, const QJsonObject &result)
 {
     socket->write(QJsonDocument(QJsonObject{
-        {"protocol", WorkerServer::ProtocolVersion}, {"id", request.value("id")}, {"result", result}
+        {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", request.value("id")}, {"result", result}
     }).toJson(QJsonDocument::Compact) + '\n');
 }
 
@@ -45,11 +45,11 @@ void installResponder(QLocalServer &server,
 bool installRecordingResponder(QTemporaryDir &directory, QLocalServer &server,
                               const std::function<void(QLocalSocket *, const QJsonObject &)> &handler)
 {
-    QFile key(WorkerServer::keyPath(directory.path()));
+    QFile key(worker::WorkerServer::keyPath(directory.path()));
     if (!key.open(QIODevice::WriteOnly) || key.write(QByteArray(64, 'a')) != 64)
         return false;
     key.close();
-    if (!server.listen(WorkerServer::endpointName(directory.path())))
+    if (!server.listen(worker::WorkerServer::endpointName(directory.path())))
         return false;
     const auto instance = QUuid::createUuid().toString();
     installResponder(server, [instance, handler](QLocalSocket *socket, const QJsonObject &request) {
@@ -84,11 +84,11 @@ private slots:
         QFETCH(bool, expireBeforeSuspension);
         QTemporaryDir directory;
         QLocalServer server;
-        QFile key(WorkerServer::keyPath(directory.path()));
+        QFile key(worker::WorkerServer::keyPath(directory.path()));
         QVERIFY(key.open(QIODevice::WriteOnly));
         QCOMPARE(key.write(QByteArray(64, 'a')), 64);
         key.close();
-        QVERIFY(server.listen(WorkerServer::endpointName(directory.path())));
+        QVERIFY(server.listen(worker::WorkerServer::endpointName(directory.path())));
         const auto instance = QUuid::createUuid().toString();
         int authentications = 0;
         int statuses = 0;
@@ -104,7 +104,7 @@ private slots:
                 answer = statuses < 2;
             }
         });
-        WorkerClient client(directory.path(), "", {});
+        worker::WorkerClient client(directory.path(), "", {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), QString("ready"));
         QTRY_COMPARE(statuses, 2);
@@ -128,11 +128,11 @@ private slots:
     {
         QTemporaryDir directory;
         QLocalServer server;
-        QFile key(WorkerServer::keyPath(directory.path()));
+        QFile key(worker::WorkerServer::keyPath(directory.path()));
         QVERIFY(key.open(QIODevice::WriteOnly));
         QCOMPARE(key.write(QByteArray(64, 'a')), 64);
         key.close();
-        QVERIFY(server.listen(WorkerServer::endpointName(directory.path())));
+        QVERIFY(server.listen(worker::WorkerServer::endpointName(directory.path())));
         const auto instance = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto checkId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -161,7 +161,7 @@ private slots:
                                            {"captureKind", "field-check"}});
             }
         });
-        WorkerClient client(directory.path(), "", {});
+        worker::WorkerClient client(directory.path(), "", {});
         QVERIFY(client.guidedCheckMayBeActive());
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
@@ -185,11 +185,11 @@ private slots:
     {
         QTemporaryDir directory;
         QLocalServer server;
-        QFile key(WorkerServer::keyPath(directory.path()));
+        QFile key(worker::WorkerServer::keyPath(directory.path()));
         QVERIFY(key.open(QIODevice::WriteOnly));
         QCOMPARE(key.write(QByteArray(64, 'a')), 64);
         key.close();
-        QVERIFY(server.listen(WorkerServer::endpointName(directory.path())));
+        QVERIFY(server.listen(worker::WorkerServer::endpointName(directory.path())));
         const auto activeSource = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto preparingSource = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto idleSource = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -204,7 +204,7 @@ private slots:
                     {"captureAvailable", false}, {"activeMeasurements", 1}, {"activeDevices", 1},
                     {"activeSourceIds", QJsonArray{activeSource}}});
         });
-        WorkerClient client(directory.path(), "", {});
+        worker::WorkerClient client(directory.path(), "", {});
         QVERIFY(client.sourceMayBeRecording(idleSource));
         client.connectToWorker(false);
         QTRY_COMPARE(client.status().value("activeMeasurements").toInt(), 1);
@@ -236,7 +236,7 @@ private slots:
         const auto first = QUuid::createUuid().toString();
         const auto second = QUuid::createUuid().toString();
         const auto legacy = QUuid::createUuid().toString();
-        WorkerClient client(directory.path(), "", {});
+        worker::WorkerClient client(directory.path(), "", {});
         QVERIFY(client.observeRecording(first, "overview"));
         QVERIFY(client.observeRecording(first, "detail"));
         QVERIFY(client.observeRecording(first, "detail"));
@@ -294,7 +294,7 @@ private slots:
             }
             if (id == missing) {
                 socket->write(QJsonDocument(QJsonObject{
-                    {"protocol", WorkerServer::ProtocolVersion}, {"id", request.value("id")},
+                    {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", request.value("id")},
                     {"error", QJsonObject{{"code", "not-found"}, {"message", "Missing recording"}}}
                 }).toJson(QJsonDocument::Compact) + '\n');
                 return;
@@ -303,7 +303,7 @@ private slots:
                 stopped = true;
             respond(socket, request, {{"measurementId", id}, {"state", stopped && id == active ? "stopped" : "recording"}});
         }));
-        WorkerClient client(directory.path(), "", {});
+        worker::WorkerClient client(directory.path(), "", {});
         QVERIFY(client.observeRecording(other, "independent"));
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
@@ -336,7 +336,7 @@ private slots:
         QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
             respond(socket, request, {{"measurementId", wrong}, {"state", "recording"}});
         }));
-        WorkerClient client(directory.path(), "", {});
+        worker::WorkerClient client(directory.path(), "", {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
         QVERIFY(client.watchRecording(requested));
@@ -383,14 +383,14 @@ private slots:
                 registered = true;
             if (id == unknown || !registered) {
                 socket->write(QJsonDocument(QJsonObject{
-                    {"protocol", WorkerServer::ProtocolVersion}, {"id", request.value("id")},
+                    {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", request.value("id")},
                     {"error", QJsonObject{{"code", "measurement-not-found"}, {"message", "Unknown measurement"}}}
                 }).toJson(QJsonDocument::Compact) + '\n');
             } else
                 respond(socket, request, {{"measurementId", id}, {"state", "recording"}});
         }));
-        WorkerClient client(directory.path(), "", {});
-        connect(&client, &WorkerClient::lastErrorChanged, this, [&]() {
+        worker::WorkerClient client(directory.path(), "", {});
+        connect(&client, &worker::WorkerClient::lastErrorChanged, this, [&]() {
             if (!client.lastError().isEmpty())
                 errors.append(client.lastError());
         });
@@ -438,7 +438,7 @@ private slots:
                 respond(socket, request, {{"measurementId", stopped}, {"state", "stopped"}});
             }
         }));
-        WorkerClient client(directory.path(), "", {});
+        worker::WorkerClient client(directory.path(), "", {});
         QVERIFY(client.observeRecording(watched, "overview"));
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
@@ -466,12 +466,12 @@ private slots:
             {"points", QJsonArray{QJsonObject{{"measurementPointId", "one"}, {"timeline", timeline}},
                                   QJsonObject{{"measurementPointId", "two"}, {"timeline", timeline}}}}};
         const auto size = QJsonDocument(snapshot).toJson(QJsonDocument::Compact).size();
-        QVERIFY(size > WorkerServer::MaximumRequestBytes);
-        QVERIFY(size < WorkerServer::MaximumReplyBytes);
+        QVERIFY(size > worker::WorkerServer::MaximumRequestBytes);
+        QVERIFY(size < worker::WorkerServer::MaximumReplyBytes);
         QVERIFY(installRecordingResponder(directory, fake, [snapshot](QLocalSocket *socket, const QJsonObject &request) {
             respond(socket, request, snapshot);
         }));
-        WorkerClient client(directory.path(), "", {});
+        worker::WorkerClient client(directory.path(), "", {});
         QVERIFY(client.observeRecording(measurementId, "overview"));
         client.connectToWorker(false);
         QTRY_VERIFY(client.recordingFor(measurementId).value("fresh").toBool());
@@ -486,7 +486,7 @@ private slots:
     void launchCapabilityMatchesQtPlatformSupport()
     {
         QTemporaryDir directory;
-        WorkerClient client(directory.path(), "must-not-be-launched", {});
+        worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         QCOMPARE(client.launchSupported(), bool(QT_CONFIG(process)));
         QCOMPARE(client.property("launchSupported").toBool(), client.launchSupported());
         if (!client.launchSupported()) {
@@ -500,10 +500,10 @@ private slots:
     void authenticatesAndPublishesOnlyConfirmedIdleStatus()
     {
         QTemporaryDir directory;
-        WorkerServer server(directory.path());
-        QCOMPARE(server.start(), WorkerServer::StartResult::Started);
-        WorkerClient client(directory.path(), "must-not-be-launched", {});
-        QSignalSpy launches(&client, &WorkerClient::workerLaunched);
+        worker::WorkerServer server(directory.path());
+        QCOMPARE(server.start(), worker::WorkerServer::StartResult::Started);
+        worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
+        QSignalSpy launches(&client, &worker::WorkerClient::workerLaunched);
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
         QCOMPARE(launches.count(), 0);
@@ -514,7 +514,7 @@ private slots:
         const auto firstUpdate = client.lastUpdateUtc();
         QTRY_VERIFY(client.lastUpdateUtc() != firstUpdate);
         QVERIFY(client.lastError().isEmpty());
-        QSignalSpy shutdown(&server, &WorkerServer::shutdownRequested);
+        QSignalSpy shutdown(&server, &worker::WorkerServer::shutdownRequested);
         QVERIFY(client.shutdownIdleWorker());
         QTRY_COMPARE(client.connectionState(), "disconnected");
         QTRY_VERIFY(!shutdown.isEmpty());
@@ -525,9 +525,9 @@ private slots:
     void applicationExitWithoutWorkerDoesNotLaunchOne()
     {
         QTemporaryDir directory;
-        WorkerClient client(directory.path(), "must-not-be-launched", {});
-        QSignalSpy finished(&client, &WorkerClient::exitPreparationFinished);
-        QSignalSpy launches(&client, &WorkerClient::workerLaunched);
+        worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
+        QSignalSpy finished(&client, &worker::WorkerClient::exitPreparationFinished);
+        QSignalSpy launches(&client, &worker::WorkerClient::workerLaunched);
         client.prepareForAppExit();
         QTRY_COMPARE(finished.size(), 1);
         QVERIFY(finished.first().at(0).toBool());
@@ -539,11 +539,11 @@ private slots:
     {
         QTemporaryDir directory;
         QLocalServer server;
-        QFile key(WorkerServer::keyPath(directory.path()));
+        QFile key(worker::WorkerServer::keyPath(directory.path()));
         QVERIFY(key.open(QIODevice::WriteOnly));
         QCOMPARE(key.write(QByteArray(64, 'a')), 64);
         key.close();
-        QVERIFY(server.listen(WorkerServer::endpointName(directory.path())));
+        QVERIFY(server.listen(worker::WorkerServer::endpointName(directory.path())));
         const auto instance = QUuid::createUuid().toString(QUuid::WithoutBraces);
         bool active = false;
         int shutdownRequests = 0;
@@ -558,11 +558,11 @@ private slots:
             else if (method == "shutdown-when-unused")
                 ++shutdownRequests;
         });
-        WorkerClient client(directory.path(), {}, {});
+        worker::WorkerClient client(directory.path(), {}, {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), QString("ready"));
         active = true;
-        QSignalSpy finished(&client, &WorkerClient::exitPreparationFinished);
+        QSignalSpy finished(&client, &worker::WorkerClient::exitPreparationFinished);
         client.prepareForAppExit();
         QTRY_COMPARE(finished.size(), 1);
         QVERIFY(!finished.first().at(0).toBool());
@@ -576,11 +576,11 @@ private slots:
     {
         QTemporaryDir directory;
         QLocalServer server;
-        QFile key(WorkerServer::keyPath(directory.path()));
+        QFile key(worker::WorkerServer::keyPath(directory.path()));
         QVERIFY(key.open(QIODevice::WriteOnly));
         QCOMPARE(key.write(QByteArray(64, 'a')), 64);
         key.close();
-        QVERIFY(server.listen(WorkerServer::endpointName(directory.path())));
+        QVERIFY(server.listen(worker::WorkerServer::endpointName(directory.path())));
         const auto instance = QUuid::createUuid().toString(QUuid::WithoutBraces);
         installResponder(server, [&](QLocalSocket *socket, const QJsonObject &request) {
             const auto method = request.value("method").toString();
@@ -592,10 +592,10 @@ private slots:
             else if (method == "shutdown-when-unused")
                 socket->abort();
         });
-        WorkerClient client(directory.path(), {}, {});
+        worker::WorkerClient client(directory.path(), {}, {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), QString("ready"));
-        QSignalSpy finished(&client, &WorkerClient::exitPreparationFinished);
+        QSignalSpy finished(&client, &worker::WorkerClient::exitPreparationFinished);
         client.prepareForAppExit();
         QTRY_COMPARE(finished.size(), 1);
         QVERIFY(!finished.first().at(0).toBool());
@@ -606,16 +606,16 @@ private slots:
     void disconnectingTheUiDoesNotStopTheWorker()
     {
         QTemporaryDir directory;
-        WorkerServer server(directory.path());
-        QCOMPARE(server.start(), WorkerServer::StartResult::Started);
+        worker::WorkerServer server(directory.path());
+        QCOMPARE(server.start(), worker::WorkerServer::StartResult::Started);
         QString instance;
         {
-            WorkerClient first(directory.path(), "must-not-be-launched", {});
+            worker::WorkerClient first(directory.path(), "must-not-be-launched", {});
             first.connectToWorker(false);
             QTRY_COMPARE(first.connectionState(), "ready");
             instance = first.status().value("instanceId").toString();
         }
-        WorkerClient second(directory.path(), "must-not-be-launched", {});
+        worker::WorkerClient second(directory.path(), "must-not-be-launched", {});
         second.connectToWorker(false);
         QTRY_COMPARE(second.connectionState(), "ready");
         QCOMPARE(second.status().value("instanceId").toString(), instance);
@@ -629,9 +629,9 @@ private slots:
     void reconnectsToANewOwnerWithoutDisplayingStaleStatus()
     {
         QTemporaryDir directory;
-        auto server = std::make_unique<WorkerServer>(directory.path());
-        QCOMPARE(server->start(), WorkerServer::StartResult::Started);
-        WorkerClient client(directory.path(), "must-not-be-launched", {});
+        auto server = std::make_unique<worker::WorkerServer>(directory.path());
+        QCOMPARE(server->start(), worker::WorkerServer::StartResult::Started);
+        worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
         const auto firstInstance = client.status().value("instanceId").toString();
@@ -639,8 +639,8 @@ private slots:
         QTRY_COMPARE(client.connectionState(), "reconnecting");
         QVERIFY(client.status().isEmpty());
         QVERIFY(client.lastUpdateUtc().isEmpty());
-        server = std::make_unique<WorkerServer>(directory.path());
-        QCOMPARE(server->start(), WorkerServer::StartResult::Started);
+        server = std::make_unique<worker::WorkerServer>(directory.path());
+        QCOMPARE(server->start(), worker::WorkerServer::StartResult::Started);
         QTRY_COMPARE(client.connectionState(), "ready");
         QVERIFY(client.status().value("instanceId").toString() != firstInstance);
         QVERIFY(client.lastError().isEmpty());
@@ -649,14 +649,14 @@ private slots:
     void malformedLocalKeysAndUnauthorizedRepliesAreExplicitErrors()
     {
         QTemporaryDir directory;
-        WorkerServer server(directory.path());
-        QCOMPARE(server.start(), WorkerServer::StartResult::Started);
-        const auto path = WorkerServer::keyPath(directory.path());
+        worker::WorkerServer server(directory.path());
+        QCOMPARE(server.start(), worker::WorkerServer::StartResult::Started);
+        const auto path = worker::WorkerServer::keyPath(directory.path());
         QFile key(path);
         QVERIFY(key.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QCOMPARE(key.write("invalid"), 7);
         key.close();
-        WorkerClient client(directory.path(), "must-not-be-launched", {});
+        worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(client.lastError().contains("malformed"));
@@ -673,7 +673,7 @@ private slots:
     void failedCompanionLaunchCannotBecomeAReadyWorker()
     {
         QTemporaryDir directory;
-        WorkerClient client(directory.path(), directory.filePath("missing-worker-executable"), {});
+        worker::WorkerClient client(directory.path(), directory.filePath("missing-worker-executable"), {});
         client.connectToWorker();
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(!client.lastError().isEmpty());
@@ -685,19 +685,19 @@ private slots:
         QTest::addColumn<QByteArray>("bytes");
         QTest::newRow("invalid-json") << QByteArray("not JSON\n");
         QTest::newRow("unexpected-envelope") << QByteArray("{\"protocol\":2,\"id\":\"1\",\"result\":{}}\n");
-        QTest::newRow("oversized") << QByteArray(WorkerServer::MaximumReplyBytes + 1, 'x');
+        QTest::newRow("oversized") << QByteArray(worker::WorkerServer::MaximumReplyBytes + 1, 'x');
     }
 
     void malformedAndOversizedServerRepliesAreRejected()
     {
         QFETCH(QByteArray, bytes);
         QTemporaryDir directory;
-        QFile key(WorkerServer::keyPath(directory.path()));
+        QFile key(worker::WorkerServer::keyPath(directory.path()));
         QVERIFY(key.open(QIODevice::WriteOnly));
         QCOMPARE(key.write(QByteArray(64, 'a')), 64);
         key.close();
         QLocalServer fake;
-        QVERIFY(fake.listen(WorkerServer::endpointName(directory.path())));
+        QVERIFY(fake.listen(worker::WorkerServer::endpointName(directory.path())));
         connect(&fake, &QLocalServer::newConnection, this, [&]() {
             auto *socket = fake.nextPendingConnection();
             connect(socket, &QLocalSocket::readyRead, socket, [socket, bytes]() {
@@ -706,7 +706,7 @@ private slots:
                 socket->flush();
             });
         });
-        WorkerClient client(directory.path(), "must-not-be-launched", {});
+        worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(!client.lastError().isEmpty());
@@ -730,12 +730,12 @@ private slots:
         QFETCH(QString, field);
         QFETCH(QJsonValue, value);
         QTemporaryDir directory;
-        QFile key(WorkerServer::keyPath(directory.path()));
+        QFile key(worker::WorkerServer::keyPath(directory.path()));
         QVERIFY(key.open(QIODevice::WriteOnly));
         QCOMPARE(key.write(QByteArray(64, 'a')), 64);
         key.close();
         QLocalServer fake;
-        QVERIFY(fake.listen(WorkerServer::endpointName(directory.path())));
+        QVERIFY(fake.listen(worker::WorkerServer::endpointName(directory.path())));
         const auto instance = QUuid::createUuid().toString();
         installResponder(fake, [=](QLocalSocket *socket, const QJsonObject &request) {
             if (request.value("method") == QJsonValue("authenticate")) {
@@ -747,7 +747,7 @@ private slots:
                 respond(socket, request, status);
             }
         });
-        WorkerClient client(directory.path(), "must-not-be-launched", {});
+        worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(client.lastError().contains("unsupported or invalid"));
@@ -758,12 +758,12 @@ private slots:
     void shutdownWithoutConfirmationDoesNotStopANewOwner()
     {
         QTemporaryDir directory;
-        QFile key(WorkerServer::keyPath(directory.path()));
+        QFile key(worker::WorkerServer::keyPath(directory.path()));
         QVERIFY(key.open(QIODevice::WriteOnly));
         QCOMPARE(key.write(QByteArray(64, 'a')), 64);
         key.close();
         QLocalServer fake;
-        QVERIFY(fake.listen(WorkerServer::endpointName(directory.path())));
+        QVERIFY(fake.listen(worker::WorkerServer::endpointName(directory.path())));
         const auto instance = QUuid::createUuid().toString();
         int authentications = 0;
         installResponder(fake, [&](QLocalSocket *socket, const QJsonObject &request) {
@@ -777,7 +777,7 @@ private slots:
                 socket->abort();
             }
         });
-        WorkerClient client(directory.path(), "must-not-be-launched", {});
+        worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
         QVERIFY(client.shutdownIdleWorker());
@@ -791,10 +791,10 @@ private slots:
     void disconnectingFromReadySignalDoesNotPublishAStaleReadyState()
     {
         QTemporaryDir directory;
-        WorkerServer server(directory.path());
-        QCOMPARE(server.start(), WorkerServer::StartResult::Started);
-        WorkerClient client(directory.path(), "must-not-be-launched", {});
-        connect(&client, &WorkerClient::connectionStateChanged, this, [&]() {
+        worker::WorkerServer server(directory.path());
+        QCOMPARE(server.start(), worker::WorkerServer::StartResult::Started);
+        worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
+        connect(&client, &worker::WorkerClient::connectionStateChanged, this, [&]() {
             if (client.connectionState() == "ready")
                 client.disconnectFromWorker();
         });
@@ -807,14 +807,14 @@ private slots:
     void repeatedAuthenticationDisconnectsStillHaveABoundedDeadline()
     {
         QTemporaryDir directory;
-        QFile key(WorkerServer::keyPath(directory.path()));
+        QFile key(worker::WorkerServer::keyPath(directory.path()));
         QVERIFY(key.open(QIODevice::WriteOnly));
         QCOMPARE(key.write(QByteArray(64, 'a')), 64);
         key.close();
         QLocalServer fake;
-        QVERIFY(fake.listen(WorkerServer::endpointName(directory.path())));
+        QVERIFY(fake.listen(worker::WorkerServer::endpointName(directory.path())));
         installResponder(fake, [](QLocalSocket *socket, const QJsonObject &) { socket->abort(); });
-        WorkerClient client(directory.path(), "must-not-be-launched", {});
+        worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         QElapsedTimer elapsed;
         elapsed.start();
         client.connectToWorker(false);
@@ -827,14 +827,14 @@ private slots:
     void anUnansweredRequestHasAnExplicitDeadlineError()
     {
         QTemporaryDir directory;
-        QFile key(WorkerServer::keyPath(directory.path()));
+        QFile key(worker::WorkerServer::keyPath(directory.path()));
         QVERIFY(key.open(QIODevice::WriteOnly));
         QCOMPARE(key.write(QByteArray(64, 'a')), 64);
         key.close();
         QLocalServer fake;
-        QVERIFY(fake.listen(WorkerServer::endpointName(directory.path())));
+        QVERIFY(fake.listen(worker::WorkerServer::endpointName(directory.path())));
         installResponder(fake, [](QLocalSocket *, const QJsonObject &) {});
-        WorkerClient client(directory.path(), "must-not-be-launched", {});
+        worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         client.connectToWorker(false);
         QTRY_COMPARE_WITH_TIMEOUT(client.connectionState(), "error", 6500);
         QVERIFY(client.lastError().contains("deadline"));

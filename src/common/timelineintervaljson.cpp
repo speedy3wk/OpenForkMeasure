@@ -5,7 +5,7 @@
 #include <cmath>
 #include <limits>
 
-namespace soundlevel {
+namespace common {
 
 namespace {
 
@@ -25,7 +25,7 @@ const QStringList &curveKeys()
             result << QStringLiteral("twa%1Db").arg(name(i));
         for (std::size_t i = 0; i < math::occupationalDoseCount; ++i)
             result << QStringLiteral("dose%1Percent").arg(name(i));
-        Q_ASSERT(result.size() == int(TimelineCurveValues::PeakC));
+        Q_ASSERT(result.size() == int(math::TimelineCurveValues::PeakC));
         return result;
     }();
     return keys;
@@ -42,12 +42,12 @@ double curveValue(const QJsonValue &value)
 {
     if (value == QJsonValue(QStringLiteral("-inf")))
         return -std::numeric_limits<double>::infinity();
-    return value.isDouble() ? value.toDouble() : TimelineCurveValues::unavailable;
+    return value.isDouble() ? value.toDouble() : math::TimelineCurveValues::unavailable;
 }
 
 } // namespace
 
-QJsonObject timelineCurvesToJson(const TimelineCurveValues &values)
+QJsonObject timelineCurvesToJson(const math::TimelineCurveValues &values)
 {
     QJsonObject result{{"seconds", curveValue(values.seconds)}};
     for (int i = 0; i < curveKeys().size(); ++i)
@@ -55,10 +55,10 @@ QJsonObject timelineCurvesToJson(const TimelineCurveValues &values)
     return result;
 }
 
-QJsonObject timelineIntervalToJson(const EnergyInterval &interval, unsigned int sampleRate)
+QJsonObject timelineIntervalToJson(const math::EnergyInterval &interval, unsigned int sampleRate)
 {
     Q_ASSERT(sampleRate > 0);
-    const auto level = [&](const WeightedInterval &weighted) -> QJsonValue {
+    const auto level = [&](const math::WeightedInterval &weighted) -> QJsonValue {
         if (!weighted.available || interval.invalidSampleCount || !interval.sampleCount)
             return QJsonValue::Null;
         if (weighted.sumSquaredFullScale == 0)
@@ -77,22 +77,22 @@ QJsonObject timelineIntervalToJson(const EnergyInterval &interval, unsigned int 
         {"aAvailable", interval.a.available}, {"aEnergy", interval.a.sumSquaredFullScale},
         {"cAvailable", interval.c.available}, {"cEnergy", interval.c.sumSquaredFullScale},
         {"valid", interval.invalidSampleCount == 0 && (interval.a.available || interval.c.available)},
-        {"gapBefore", (interval.quality & EnergyInterval::GapBefore) != 0},
+        {"gapBefore", (interval.quality & math::EnergyInterval::GapBefore) != 0},
         {"leqADb", level(interval.a)}, {"leqCDb", level(interval.c)}};
 }
 
-QJsonObject timelineIntervalToJson(const EnergyInterval &interval, unsigned int sampleRate,
-                                   const TimelineCurveValues &curves)
+QJsonObject timelineIntervalToJson(const math::EnergyInterval &interval, unsigned int sampleRate,
+                                   const math::TimelineCurveValues &curves)
 {
     auto result = timelineIntervalToJson(interval, sampleRate);
     result.insert("curves", timelineCurvesToJson(curves));
-    result.insert("lcpeakInterpolatedEstimateDb", curveValue(curves.values[TimelineCurveValues::PeakC]));
+    result.insert("lcpeakInterpolatedEstimateDb", curveValue(curves.values[math::TimelineCurveValues::PeakC]));
     return result;
 }
 
-bool timelineIntervalFromJson(const QJsonObject &object, EnergyInterval &interval, QString &error)
+bool timelineIntervalFromJson(const QJsonObject &object, math::EnergyInterval &interval, QString &error)
 {
-    EnergyInterval result;
+    math::EnergyInterval result;
     const auto count = [&](const char *key, quint64 &value, bool required) {
         const auto entry = object.value(QLatin1StringView(key));
         if (entry.isUndefined())
@@ -142,7 +142,7 @@ bool timelineIntervalFromJson(const QJsonObject &object, EnergyInterval &interva
     }
     result.quality = quint32(quality);
     if (gapBefore.toBool() || hasGap.toBool())
-        result.quality |= EnergyInterval::GapBefore;
+        result.quality |= math::EnergyInterval::GapBefore;
     // A display bucket can be invalid because of a gap, without invalid samples.
     if (valid == QJsonValue(false) && result.invalidSampleCount == 0) {
         result.a.available = false;
@@ -154,9 +154,9 @@ bool timelineIntervalFromJson(const QJsonObject &object, EnergyInterval &interva
     return true;
 }
 
-bool appendTimelineIntervalFromJson(const QJsonObject &object, EnergyTimeline &timeline, QString &error)
+bool appendTimelineIntervalFromJson(const QJsonObject &object, math::EnergyTimeline &timeline, QString &error)
 {
-    EnergyInterval interval;
+    math::EnergyInterval interval;
     if (!timelineIntervalFromJson(object, interval, error))
         return false;
     if (!timeline.intervals.empty()) {
@@ -167,18 +167,18 @@ bool appendTimelineIntervalFromJson(const QJsonObject &object, EnergyTimeline &t
             return false;
         }
         if (interval.firstSample != previousEnd)
-            interval.quality |= EnergyInterval::GapBefore;
+            interval.quality |= math::EnergyInterval::GapBefore;
     }
     const auto curves = object.value("curves");
     const auto peak = object.value("lcpeakInterpolatedEstimateDb");
     if (curves.isObject() || !peak.isUndefined()) {
         timeline.curves.resize(timeline.intervals.size());
-        TimelineCurveValues values;
+        math::TimelineCurveValues values;
         const auto entries = curves.toObject();
         values.seconds = curveValue(entries.value("seconds"));
         for (int i = 0; i < curveKeys().size(); ++i)
             values.values[std::size_t(i)] = curveValue(entries.value(curveKeys().at(i)));
-        values.values[TimelineCurveValues::PeakC] = curveValue(peak);
+        values.values[math::TimelineCurveValues::PeakC] = curveValue(peak);
         timeline.curves.push_back(values);
     } else if (!timeline.curves.empty()) {
         timeline.curves.emplace_back();
@@ -187,4 +187,4 @@ bool appendTimelineIntervalFromJson(const QJsonObject &object, EnergyTimeline &t
     return true;
 }
 
-} // namespace soundlevel
+} // namespace common

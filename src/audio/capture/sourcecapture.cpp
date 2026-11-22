@@ -3,7 +3,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace soundlevel {
+namespace audio {
 
 SourceCapture::SourceCapture(const QUuid &sourceId, const QJsonObject &sourceSnapshot,
                              const audio::Format &format, unsigned int channel,
@@ -62,4 +62,4 @@ bool SourceCapture::claimConsumer() noexcept
 
 void SourceCapture::releaseConsumer() noexcept { m_consumerClaimed.store(false); }
 
-} // namespace soundlevel
+} // namespace audio

@@ -64,7 +64,7 @@ QVariantMap preCheck()
             {"observedUtc", QDateTime::currentDateTimeUtc().addMSecs(-1).toString(Qt::ISODateWithMs)}};
 }
 
-QString addPreparedMeasurement(soundlevel::Workspace &workspace, const QVariantList &rules = {})
+QString addPreparedMeasurement(workspace::Workspace &workspace, const QVariantList &rules = {})
 {
     if (!workspace.createJob("Measurement job", "custom", rules, rules.isEmpty() ? QString() : QString("Test limits")))
         return {};
@@ -77,7 +77,7 @@ QString addPreparedMeasurement(soundlevel::Workspace &workspace, const QVariantL
 
 } // namespace
 
-class SoundLevelWorkspaceTest : public QObject
+class WorkspaceTest : public QObject
 {
     Q_OBJECT
 
@@ -96,11 +96,11 @@ private slots:
 
     void sourceCalibrationWithoutPreparation()
     {
-        using namespace soundlevel;
+        
         QFETCH(QString, scenario);
         QFETCH(double, referenceDb);
         QTemporaryDir directory;
-        Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         QJsonObject source{{"gain", 0}, {"offset", -3}, {"levelResponse", 0}};
@@ -150,26 +150,26 @@ private slots:
         const auto spec = request.value("points").toList().first().toMap();
         const auto scale = spec.value("pascalsPerFullScale").toDouble();
         {
-            TimeSeriesArchive archive(path, {QUuid(captureId), QUuid(sourceId), 8000, scale});
+            storage::TimeSeriesArchive archive(path, {QUuid(captureId), QUuid(sourceId), 8000, scale});
             QVERIFY(archive.open());
-            const FieldCheckConfiguration configuration{FieldCheckConfiguration::Phase::Pre, referenceDb, 1000};
-            const SourceArchiveStart start{QUuid(sourceId), original, 1, 0, configuration};
+            const math::FieldCheckConfiguration configuration{math::FieldCheckConfiguration::Phase::Pre, referenceDb, 1000};
+            const storage::SourceArchiveStart start{QUuid(sourceId), original, 1, 0, configuration};
             QVERIFY(archive.recordSourceStart(start));
             std::vector<float> samples(scenario == "short" ? 24000 : 40000,
                                        scenario == "clipped" ? 1.0f : 0.0025f);
             if (scenario == "unstable")
                 std::fill(samples.begin() + 16000, samples.end(), 0.005f);
-            FieldCheckAccumulator accumulator(8000, scale, configuration);
+            math::FieldCheckAccumulator accumulator(8000, scale, configuration);
             accumulator.addSamples(samples.data(), samples.size());
             const auto energy = accumulator.result().energy;
-            EnergyInterval interval;
+            math::EnergyInterval interval;
             interval.sampleCount = energy.sampleCount;
             interval.sumSquaredFullScale = energy.sumSquaredFullScale;
             interval.peakFullScale = energy.peakFullScale;
             interval.clippedSampleCount = energy.clippedSampleCount;
             QVERIFY(archive.append({interval}));
             QVERIFY(archive.finalize({QUuid(sourceId), original, 1, 0,
-                SourceArchiveClosure::Reason::Stopped, quint64(samples.size()), 0, 0, false}));
+                storage::SourceArchiveClosure::Reason::Stopped, quint64(samples.size()), 0, 0, false}));
             QVERIFY(archive.recordFieldCheck(accumulator.result()));
         }
         auto capturedRequest = QJsonObject::fromVariantMap(request);
@@ -259,11 +259,11 @@ private slots:
     // An Analysis calibration documents every preparation of its source while the chain is unchanged.
     void appWideCalibrationState()
     {
-        using namespace soundlevel;
+        
         QFETCH(QString, scenario);
         QTemporaryDir directory;
         const auto databasePath = directory.filePath("workspace.sqlite");
-        Workspace workspace(databasePath);
+        workspace::Workspace workspace(databasePath);
         QVERIFY(workspace.initialize());
         const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const float level = 0.0025f;
@@ -309,23 +309,23 @@ private slots:
         const auto root = directory.filePath("worker/recordings/" + captureId);
         const auto scale = request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble();
         {
-            TimeSeriesArchive archive(QDir(root).filePath(sourceId), {QUuid(captureId), QUuid(sourceId), 8000, scale});
+            storage::TimeSeriesArchive archive(QDir(root).filePath(sourceId), {QUuid(captureId), QUuid(sourceId), 8000, scale});
             QVERIFY(archive.open());
-            const FieldCheckConfiguration configuration{FieldCheckConfiguration::Phase::Pre, 94, 1000};
+            const math::FieldCheckConfiguration configuration{math::FieldCheckConfiguration::Phase::Pre, 94, 1000};
             QVERIFY(archive.recordSourceStart({QUuid(sourceId), source, 1, 0, configuration}));
             std::vector<float> samples(40000, scenario == "deviation" ? 2 * level : level);
             if (scenario == "unstable")
                 std::fill(samples.begin() + 16000, samples.end(), 2 * level);
-            FieldCheckAccumulator accumulator(8000, scale, configuration);
+            math::FieldCheckAccumulator accumulator(8000, scale, configuration);
             accumulator.addSamples(samples.data(), samples.size());
             const auto energy = accumulator.result().energy;
-            EnergyInterval interval;
+            math::EnergyInterval interval;
             interval.sampleCount = energy.sampleCount;
             interval.sumSquaredFullScale = energy.sumSquaredFullScale;
             interval.peakFullScale = energy.peakFullScale;
             QVERIFY(archive.append({interval}));
             QVERIFY(archive.finalize({QUuid(sourceId), source, 1, 0,
-                SourceArchiveClosure::Reason::Stopped, quint64(samples.size()), 0, 0, false}));
+                storage::SourceArchiveClosure::Reason::Stopped, quint64(samples.size()), 0, 0, false}));
             QVERIFY(archive.recordFieldCheck(accumulator.result()));
         }
         const auto began = QDateTime::currentDateTimeUtc().addSecs(-10);
@@ -394,7 +394,7 @@ private slots:
         const auto path = directory.filePath("workspace.sqlite");
         QString id;
         {
-            soundlevel::Workspace workspace(path);
+            workspace::Workspace workspace(path);
             QVERIFY(workspace.initialize());
             QVERIFY(workspace.ensureDefaultJob());
             QCOMPARE(workspace.jobs().size(), 1);
@@ -405,7 +405,7 @@ private slots:
             const auto profile = job.value("profile").toMap();
             QCOMPARE(profile.value("name").toString(), QString("Free measurement"));
             QVERIFY(profile.value("assessmentRules").toList().isEmpty());
-            const auto assessment = soundlevel::Assessment::evaluate(
+            const auto assessment = assessment::evaluate(
                 QJsonObject::fromVariantMap(profile), {QJsonObject{{"id", "point"}}});
             QCOMPARE(assessment.value("status").toString(), QString("not-assessable"));
             QVERIFY(workspace.ensureDefaultJob());
@@ -413,7 +413,7 @@ private slots:
             QCOMPARE(countRows(path, "events"), 1);
         }
         {
-            soundlevel::Workspace workspace(path);
+            workspace::Workspace workspace(path);
             QVERIFY(workspace.initialize());
             QVERIFY(workspace.ensureDefaultJob());
             QCOMPARE(workspace.jobs().first().toMap().value("id").toString(), id);
@@ -422,7 +422,7 @@ private slots:
             QVERIFY(workspace.ensureDefaultJob());
             QVERIFY(workspace.jobs().isEmpty());
         }
-        soundlevel::Workspace reopened(path);
+        workspace::Workspace reopened(path);
         QVERIFY(reopened.initialize());
         QVERIFY(reopened.ensureDefaultJob());
         QVERIFY(reopened.jobs().isEmpty());
@@ -432,7 +432,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         withDatabase(path, [](QSqlDatabase &database) {
             QSqlQuery query(database);
@@ -477,11 +477,11 @@ private slots:
 
     void guidedCalibrationDocumentation()
     {
-        using namespace soundlevel;
+        
         QFETCH(QString, scenario);
         QTemporaryDir directory;
         const auto databasePath = directory.filePath("workspace.sqlite");
-        Workspace workspace(databasePath);
+        workspace::Workspace workspace(databasePath);
         QVERIFY(workspace.initialize());
         const auto measurementId = addPreparedMeasurement(workspace);
         withDatabase(databasePath, [&](QSqlDatabase &db) {
@@ -506,28 +506,28 @@ private slots:
         const auto scale = spec.value("pascalsPerFullScale").toDouble();
         const auto began = QDateTime::currentDateTimeUtc().addSecs(-10);
         {
-            TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(measurementPointId), 8000, scale});
+            storage::TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(measurementPointId), 8000, scale});
             QVERIFY(archive.open());
-            const FieldCheckConfiguration configuration{FieldCheckConfiguration::Phase::Pre, 94, 1000};
-            SourceArchiveStart start{QUuid(spec.value("sourceId").toString()), spec.value("sourceSnapshot").toObject(),
+            const math::FieldCheckConfiguration configuration{math::FieldCheckConfiguration::Phase::Pre, 94, 1000};
+            storage::SourceArchiveStart start{QUuid(spec.value("sourceId").toString()), spec.value("sourceSnapshot").toObject(),
                                      2, 1, configuration};
             QVERIFY(archive.recordSourceStart(start));
             const auto sampleCount = scenario == "stopped-early" ? 24000 :
                                      scenario == "one-sample-short" ? 39999 :
                                      scenario == "one-sample-over" ? 40001 : 40000;
             const std::vector<float> samples(sampleCount, 0.005f);
-            EnergyAccumulator energy(8000, scale);
+            math::EnergyAccumulator energy(8000, scale);
             energy.addSamples(samples.data(), samples.size());
-            EnergyInterval interval;
+            math::EnergyInterval interval;
             interval.sampleCount = samples.size();
             interval.sumSquaredFullScale = energy.result().sumSquaredFullScale;
             interval.peakFullScale = energy.result().peakFullScale;
             interval.utcStartMs = began.toMSecsSinceEpoch();
             QVERIFY(archive.append({interval}));
-            FieldCheckAccumulator check(8000, scale, configuration);
+            math::FieldCheckAccumulator check(8000, scale, configuration);
             check.addSamples(samples.data(), samples.size());
             QVERIFY(archive.finalize({start.sourceId, start.sourceSnapshot, 2, 1,
-                SourceArchiveClosure::Reason::Stopped, quint64(sampleCount), 0, 0, false}));
+                storage::SourceArchiveClosure::Reason::Stopped, quint64(sampleCount), 0, 0, false}));
             QVERIFY(archive.recordFieldCheck(check.result()));
         }
         auto capturedRequest = QJsonObject::fromVariantMap(request);
@@ -581,11 +581,11 @@ private slots:
 
     void guidedLocationCorrection()
     {
-        using namespace soundlevel;
+        
         QFETCH(QString, scenario);
         QTemporaryDir directory;
         const auto databasePath = directory.filePath("workspace.sqlite");
-        Workspace workspace(databasePath);
+        workspace::Workspace workspace(databasePath);
         QVERIFY(workspace.initialize());
         const auto measurementId = addPreparedMeasurement(workspace);
         QVERIFY(!measurementId.isEmpty());
@@ -637,12 +637,12 @@ private slots:
             const auto specification = QJsonObject::fromVariantMap(request.value("points").toList().first().toMap());
             const auto scale = specification.value("pascalsPerFullScale").toDouble();
             constexpr int rate = 8000;
-            TimeSeriesArchive archive(QDir(root).filePath(measurementPointId), {QUuid(measurementId), QUuid(measurementPointId), rate, scale});
+            storage::TimeSeriesArchive archive(QDir(root).filePath(measurementPointId), {QUuid(measurementId), QUuid(measurementPointId), rate, scale});
             QVERIFY(archive.open());
-            SourceArchiveStart start{QUuid(specification.value("sourceId").toString()),
+            storage::SourceArchiveStart start{QUuid(specification.value("sourceId").toString()),
                 specification.value("sourceSnapshot").toObject(), 2, 1, std::nullopt};
             QVERIFY(archive.recordSourceStart(start));
-            QVector<EnergyInterval> intervals;
+            QVector<math::EnergyInterval> intervals;
             const auto began = QDateTime::currentDateTimeUtc().addSecs(target ?
                 scenario == "overlapping" ? -59 : -30 : -60);
             const auto seconds = target && scenario == "too-short" ? 14 : 15;
@@ -652,7 +652,7 @@ private slots:
             for (quint64 first = 0; first < total; first += buffer) {
                 const auto count = quint32(std::min<quint64>(buffer, total - first));
                 const auto second = int(first / rate);
-                EnergyInterval interval;
+                math::EnergyInterval interval;
                 interval.firstSample = first;
                 interval.sampleCount = count;
                 interval.sumSquaredFullScale = 0.001 * count;
@@ -660,7 +660,7 @@ private slots:
                 interval.utcStartMs = began.addMSecs(qint64(first * 1000 / rate)).toMSecsSinceEpoch();
                 interval.monotonicStartNs = qint64(first * 1000000000 / rate);
                 if (target && scenario == "clock-uncertain" && second == 2)
-                    interval.quality = EnergyInterval::ClockUncertain;
+                    interval.quality = math::EnergyInterval::ClockUncertain;
                 const auto aMean = 0.00001 * (target ? std::pow(10.0, 3.5 / 10) : 1.0);
                 const auto cMean = 0.00002 * (target ? std::pow(10.0, -2.0 / 10) : 1.0);
                 interval.a = {true, aMean * count, std::sqrt(aMean), 0, 0, 0, 0};
@@ -677,13 +677,13 @@ private slots:
                 intervals.append(interval);
             }
             QVERIFY(archive.append(intervals));
-            SourceArchiveClosure closure{start.sourceId, start.sourceSnapshot, 2, 1,
-                                        SourceArchiveClosure::Reason::Stopped, quint64(seconds * rate), 0, 0, false};
+            storage::SourceArchiveClosure closure{start.sourceId, start.sourceSnapshot, 2, 1,
+                                        storage::SourceArchiveClosure::Reason::Stopped, quint64(seconds * rate), 0, 0, false};
             QVERIFY(archive.finalize(closure));
-            QVector<LocationBand> bands;
-            for (const auto frequency : LocationCorrection::BandFrequencies) {
+            QVector<math::LocationBand> bands;
+            for (const auto frequency : math::LocationCorrection::BandFrequencies) {
                 // Twenty segments without a trend have 95 reverse arrangements on average.
-                LocationBand band{frequency, 0.0, target ? -60.0 : -63.5};
+                math::LocationBand band{frequency, 0.0, target ? -60.0 : -63.5};
                 band.independentEstimates = 40;
                 if (scenario != "untested") {
                     band.segments = 20;
@@ -746,12 +746,12 @@ private slots:
         }
         QVERIFY2(!replacement.isEmpty(), qPrintable(workspace.lastError()));
         const auto location = source.value("locationCorrection").toObject();
-        const auto correction = LocationCorrection::fromJson(location);
+        const auto correction = math::LocationCorrection::fromJson(location);
         // The synthetic transfer is flat, so every curve receives the same correction.
         QVERIFY(std::abs(correction.correctionDb(Weighting::A) - 3.5) < 1e-10);
         QVERIFY(std::abs(correction.correctionDb(Weighting::C) - 3.5) < 1e-10);
         QVERIFY(std::abs(correction.correctionDb(Weighting::Z) - 3.5) < 1e-10);
-        QCOMPARE(location.value("bands").toArray().size(), int(LocationCorrection::BandFrequencies.size()));
+        QCOMPARE(location.value("bands").toArray().size(), int(math::LocationCorrection::BandFrequencies.size()));
         QCOMPARE(source.value("gain"), originalSource.value("gain"));
         // The correction updates the same measurement and keeps its calibration pre-check.
         QCOMPARE(workspace.measurements().size(), 1);
@@ -760,7 +760,7 @@ private slots:
         const auto frozen = replacement.value("points").toList();
         QCOMPARE(frozen.first().toMap().value("checks"), point.value("checks"));
         const auto corrected = frozen.first().toMap().value("snapshot").toMap().value("chain").toMap();
-        QCOMPARE(LocationCorrection::fromJson(QJsonObject::fromVariantMap(
+        QCOMPARE(math::LocationCorrection::fromJson(QJsonObject::fromVariantMap(
                      corrected.value("audienceLocation").toMap())).correctionDb(Weighting::A), 3.5);
         withDatabase(databasePath, [&](QSqlDatabase &db) {
             QSqlQuery query(db);
@@ -776,11 +776,11 @@ private slots:
         // Disabling keeps the measured transfer but stops applying it.
         const auto stored = source.value("locationCorrection").toObject();
         QVERIFY(!stored.value("enabled").toBool());
-        QCOMPARE(stored.value("bands").toArray().size(), int(LocationCorrection::BandFrequencies.size()));
-        QCOMPARE(LocationCorrection::fromJson(stored).correctionDb(Weighting::A), 0.0);
+        QCOMPARE(stored.value("bands").toArray().size(), int(math::LocationCorrection::BandFrequencies.size()));
+        QCOMPARE(math::LocationCorrection::fromJson(stored).correctionDb(Weighting::A), 0.0);
         const auto inactive = disabled.value("points").toList().first().toMap().value("snapshot").toMap()
             .value("chain").toMap().value("audienceLocation").toMap();
-        QCOMPARE(LocationCorrection::fromJson(QJsonObject::fromVariantMap(inactive))
+        QCOMPARE(math::LocationCorrection::fromJson(QJsonObject::fromVariantMap(inactive))
                      .correctionDb(Weighting::A), 0.0);
         QCOMPARE(disabled.value("id"), original.value("id"));
         QCOMPARE(workspace.measurements().size(), 1);
@@ -794,7 +794,7 @@ private slots:
         QString savedId;
         QVariantMap original;
         {
-            soundlevel::Workspace workspace(path);
+            workspace::Workspace workspace(path);
             QVERIFY(workspace.initialize());
             const QVariantList rules{QVariantMap{{"id", "leq"}, {"metric", "leqADb"},
                 {"comparison", "less-or-equal"}, {"limitDb", 95.0}}};
@@ -815,7 +815,7 @@ private slots:
             QVERIFY(!workspace.saveProfile("Bad", rules, "", savedId));
             QVERIFY(!workspace.deleteProfile("custom"));
         }
-        soundlevel::Workspace reopened(path);
+        workspace::Workspace reopened(path);
         QVERIFY(reopened.initialize());
         QCOMPARE(reopened.profiles().last().toMap().value("name").toString(), QString("Festival revised"));
         QCOMPARE(reopened.measurements().first().toMap().value("profile").toMap(), original);
@@ -837,7 +837,7 @@ private slots:
         QFETCH(QString, failure);
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         const auto first = addPreparedMeasurement(workspace);
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
@@ -855,9 +855,9 @@ private slots:
             QVERIFY(QDir().mkpath(pointPath));
             const auto raw = QDir(pointPath).filePath("00000000000000000000.ofmts");
             {
-                soundlevel::TimeSeriesArchive archive(pointPath, {QUuid(id), QUuid(point), 48000, 2.0});
+                storage::TimeSeriesArchive archive(pointPath, {QUuid(id), QUuid(point), 48000, 2.0});
                 QVERIFY(archive.open());
-                soundlevel::EnergyInterval interval;
+                math::EnergyInterval interval;
                 interval.sampleCount = 480;
                 interval.sumSquaredFullScale = 4.8;
                 interval.peakFullScale = 0.1;
@@ -943,7 +943,7 @@ private slots:
         QFETCH(QString, failure);
         QTemporaryDir directory;
         const auto databasePath = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(databasePath);
+        workspace::Workspace workspace(databasePath);
         QVERIFY(workspace.initialize());
         const auto id = addPreparedMeasurement(workspace);
         QVERIFY(!id.isEmpty());
@@ -954,19 +954,19 @@ private slots:
         const auto root = directory.filePath("recording");
         const auto pointPath = QDir(root).filePath(measurementPointId);
         {
-            soundlevel::TimeSeriesArchive archive(pointPath,
+            storage::TimeSeriesArchive archive(pointPath,
                 {failure == "foreign" || failure == "legacy-foreign" ? QUuid::createUuid() : QUuid(id),
                     QUuid(measurementPointId), 48000, 2.0});
             QVERIFY(archive.open());
             const auto sourceId = QUuid::createUuid();
             const auto sourceSnapshot = QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap());
             QVERIFY(archive.recordSourceStart({sourceId, sourceSnapshot, 1, 0, {}}));
-            soundlevel::EnergyInterval interval;
+            math::EnergyInterval interval;
             interval.sampleCount = 48000;
             interval.sumSquaredFullScale = 480;
             interval.peakFullScale = 0.1;
             QVERIFY(archive.append({interval}));
-            soundlevel::SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = sourceId;
             closure.sourceSnapshot = sourceSnapshot;
             closure.channelCount = 1;
@@ -1091,7 +1091,7 @@ private slots:
     void deletingUnconfirmedRecordingIsBlocked()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         const auto id = addPreparedMeasurement(workspace);
         workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
@@ -1116,11 +1116,11 @@ private slots:
 
     void deletingEventAudioChecksOwnershipAndRollsBack()
     {
-        using namespace soundlevel;
+        
         QFETCH(QString, scenario);
         QTemporaryDir directory;
         const auto database = directory.filePath("workspace.sqlite");
-        Workspace workspace(database);
+        workspace::Workspace workspace(database);
         QVERIFY(workspace.initialize());
         const QVariantList rules{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
                                             {"comparison", "less-or-equal"}, {"limitDb", 90.0}}};
@@ -1137,11 +1137,11 @@ private slots:
             otherWorkspace.filePath("worker/recordings/" + measurementId) : directory.filePath("recording");
         const auto pointPath = QDir(root).filePath(measurementPointId);
         QVERIFY(QDir().mkpath(pointPath));
-        EventAudioRecorder recorder({pointPath, {QUuid(measurementId), QUuid(measurementPointId), 8000, 2.0},
+        audio::EventAudioRecorder recorder({pointPath, {QUuid(measurementId), QUuid(measurementPointId), 8000, 2.0},
             QUuid(sourceId), 0, QJsonObject::fromVariantMap(measurement.value("profile").toMap()), {}},
-            std::make_shared<EventAudioBudget>(1024 * 1024));
+            std::make_shared<audio::EventAudioBudget>(1024 * 1024));
         QVERIFY2(recorder.prepare(), qPrintable(recorder.lastError()));
-        EnergyInterval interval;
+        math::EnergyInterval interval;
         interval.sampleCount = 100;
         interval.utcStartMs = QDateTime::currentMSecsSinceEpoch();
         interval.c.available = true;
@@ -1223,7 +1223,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         const auto id = addPreparedMeasurement(workspace);
         QVERIFY(!id.isEmpty());
@@ -1245,7 +1245,7 @@ private slots:
         QVERIFY(!workspace.renameMeasurement(id, "  "));
         QVERIFY(!workspace.renameMeasurement("unknown", "Other"));
         QCOMPARE(workspace.measurements().first().toMap().value("displayName").toString(), "Final display name");
-        soundlevel::Workspace reopened(path);
+        workspace::Workspace reopened(path);
         QVERIFY(reopened.initialize());
         QCOMPARE(reopened.measurements().first().toMap().value("displayName").toString(), "Final display name");
         QCOMPARE(reopened.recordingRequest(id), request);
@@ -1254,7 +1254,7 @@ private slots:
     void recordingScaleUsesFrozenSourceGain()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         QVERIFY(!addPreparedMeasurement(workspace).isEmpty());
         const auto point = workspace.measurements().first().toMap().value("points").toList().first().toMap();
@@ -1268,7 +1268,7 @@ private slots:
     void changingProfilesAndLocationsPreservesExistingPreparations()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         QVERIFY(!addPreparedMeasurement(workspace).isEmpty());
         const auto original = workspace.measurements().first().toMap();
@@ -1301,7 +1301,7 @@ private slots:
     void customAssessmentIsValidatedAndFrozen()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         const QVariantList rules{QVariantMap{{"id", "leq-a"}, {"metric", "leqADb"},
             {"limitDb", 80.0}, {"comparison", "less-or-equal"}}};
@@ -1337,11 +1337,11 @@ private slots:
 
     void capturedGainAdjustment()
     {
-        using namespace soundlevel;
+        
         QFETCH(QString, scenario);
         QTemporaryDir directory;
         const auto dbPath = directory.filePath("workspace.sqlite");
-        Workspace workspace(dbPath);
+        workspace::Workspace workspace(dbPath);
         QVERIFY(workspace.initialize());
         const auto measurementId = addPreparedMeasurement(workspace, {QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
             {"comparison", "less-or-equal"}, {"limitDb", 150.0}}});
@@ -1386,24 +1386,24 @@ private slots:
                                     const QString &path, double scale) {
             const auto snapshot = QJsonObject::fromVariantMap(targetPoint.value("snapshot").toMap());
             constexpr int rate = 8000;
-            TimeSeriesArchive archive(path, {QUuid(targetMeasurement), QUuid(targetPoint.value("id").toString()), rate, scale});
+            storage::TimeSeriesArchive archive(path, {QUuid(targetMeasurement), QUuid(targetPoint.value("id").toString()), rate, scale});
             QVERIFY(archive.open());
-            SourceArchiveStart start{QUuid(snapshot.value("sourceId").toString()),
+            storage::SourceArchiveStart start{QUuid(snapshot.value("sourceId").toString()),
                 snapshot.value("chain").toObject().value("sourceSnapshot").toObject(),
-                2, 1, FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0}};
+                2, 1, math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Pre, 94.0, 1.0}};
             QVERIFY(archive.recordSourceStart(start));
-            FieldCheckAccumulator accumulator(rate, scale, *start.fieldCheck);
+            math::FieldCheckAccumulator accumulator(rate, scale, *start.fieldCheck);
             const std::vector<float> samples(scenario == "no-stability" ? rate : 3 * rate,
                                              scenario == "clipped" ? 1.0f : 0.0025f);
             accumulator.addSamples(samples.data(), samples.size());
             const auto energy = accumulator.result().energy;
-            EnergyInterval interval;
+            math::EnergyInterval interval;
             interval.sampleCount = energy.sampleCount;
             interval.sumSquaredFullScale = energy.sumSquaredFullScale;
             interval.peakFullScale = energy.peakFullScale;
             interval.clippedSampleCount = energy.clippedSampleCount;
             QVERIFY(archive.append({interval}));
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = start.sourceId;
             closure.sourceSnapshot = start.sourceSnapshot;
             closure.channelCount = 2;
@@ -1508,17 +1508,17 @@ private slots:
         const auto recordingRequest = workspace.prepareRecording(newMeasurementId, true);
         QVERIFY2(!recordingRequest.isEmpty(), qPrintable(workspace.lastError()));
         QCOMPARE(recordingRequest.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(), scale);
-        Workspace reopened(dbPath);
+        workspace::Workspace reopened(dbPath);
         QVERIFY(reopened.initialize());
         QCOMPARE(reopened.measurements().size(), 1);
     }
 
     void unsupportedInputRatesDoNotFreezeOrImportEvidence()
     {
-        using namespace soundlevel;
+        
         QTemporaryDir directory;
         const auto databasePath = directory.filePath("workspace.sqlite");
-        Workspace workspace(databasePath);
+        workspace::Workspace workspace(databasePath);
         QVERIFY(workspace.initialize());
         const auto measurementId = addPreparedMeasurement(workspace);
         QVERIFY(!measurementId.isEmpty());
@@ -1546,9 +1546,9 @@ private slots:
 
         const auto checkPath = directory.filePath("low-rate-check");
         const auto writeLowRateArchive = [&](const QString &path) {
-            TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(measurementPointId), 3999, 2.0});
+            storage::TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(measurementPointId), 3999, 2.0});
             QVERIFY(archive.open());
-            EnergyInterval interval;
+            math::EnergyInterval interval;
             interval.sampleCount = 1;
             interval.sumSquaredFullScale = 0.25;
             interval.peakFullScale = 0.5;
@@ -1591,7 +1591,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         const auto measurementId = addPreparedMeasurement(workspace);
         QVERIFY(!measurementId.isEmpty());
@@ -1634,7 +1634,7 @@ private slots:
         QVERIFY(workspace.prepareRecording(measurementId, true).isEmpty());
         QCOMPARE(workspace.recordingRequest(measurementId), request);
         QVERIFY(workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
-        soundlevel::Workspace reloaded(path);
+        workspace::Workspace reloaded(path);
         QVERIFY(reloaded.initialize());
         QCOMPARE(reloaded.recordingRequest(measurementId), request);
         QCOMPARE(reloaded.measurements().last().toMap().value("state").toString(), "recording-requested");
@@ -1643,7 +1643,7 @@ private slots:
     void eventAudioRequiresAnOptInBudgetAndSupportedProfile()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         const auto unsupported = addPreparedMeasurement(workspace);
         workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
@@ -1676,7 +1676,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         const auto measurementId = addPreparedMeasurement(workspace);
         QVERIFY(!measurementId.isEmpty());
@@ -1708,11 +1708,11 @@ private slots:
 
     void documentingCapturedPreCheck()
     {
-        using namespace soundlevel;
+        
         QFETCH(QString, scenario);
         QTemporaryDir directory;
         const auto dbPath = directory.filePath("workspace.sqlite");
-        Workspace workspace(dbPath);
+        workspace::Workspace workspace(dbPath);
         QVERIFY(workspace.initialize());
         const auto measurementId = addPreparedMeasurement(workspace);
         QVERIFY(!measurementId.isEmpty());
@@ -1722,31 +1722,31 @@ private slots:
         const auto observed = QDateTime::currentDateTimeUtc();
         const auto archivePath = directory.filePath("capture");
         {
-            TimeSeriesFormat format{QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0};
+            storage::TimeSeriesFormat format{QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0};
             if (scenario == "wrong-measurement") format.measurementId = QUuid::createUuid();
             if (scenario == "wrong-point") format.measurementPointId = QUuid::createUuid();
-            TimeSeriesArchive archive(archivePath, format);
+            storage::TimeSeriesArchive archive(archivePath, format);
             QVERIFY(archive.open());
-            SourceArchiveStart start{QUuid(snapshot.value("sourceId").toString()),
+            storage::SourceArchiveStart start{QUuid(snapshot.value("sourceId").toString()),
                                      QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap()), 2, 1,
-                                     FieldCheckConfiguration{}};
+                                     math::FieldCheckConfiguration{}};
             if (scenario == "wrong-source") start.sourceId = QUuid::createUuid();
             if (scenario == "wrong-snapshot") start.sourceSnapshot.insert("gain", 42);
-            if (scenario == "post") start.fieldCheck->phase = FieldCheckConfiguration::Phase::Post;
+            if (scenario == "post") start.fieldCheck->phase = math::FieldCheckConfiguration::Phase::Post;
             const auto configuration = *start.fieldCheck;
             if (scenario == "no-intent") start.fieldCheck.reset();
             QVERIFY(archive.recordSourceStart(start));
             const float value = scenario == "failed-acoustics" ? 1.0f : 0.25f;
-            FieldCheckAccumulator check(48000, 2.0, configuration);
+            math::FieldCheckAccumulator check(48000, 2.0, configuration);
             const std::vector<float> samples(48, value);
             check.addSamples(samples.data(), samples.size());
-            EnergyInterval interval;
+            math::EnergyInterval interval;
             interval.sampleCount = 48;
             interval.sumSquaredFullScale = check.result().energy.sumSquaredFullScale;
             interval.peakFullScale = value;
             interval.clippedSampleCount = check.result().energy.clippedSampleCount;
             QVERIFY(archive.append({interval}));
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = start.sourceId;
             closure.sourceSnapshot = start.sourceSnapshot;
             closure.channelCount = start.channelCount;
@@ -1810,7 +1810,7 @@ private slots:
         QVERIFY(workspace.reload());
         QCOMPARE(countRows(dbPath, "field_checks"), 1);
         QVERIFY(QFile::remove(QDir(archivePath).filePath("field-check.ofmfc")));
-        Workspace reopened(dbPath);
+        workspace::Workspace reopened(dbPath);
         QVERIFY(reopened.initialize());
         const auto retained = reopened.measurements().last().toMap().value("points").toList().first().toMap()
                                   .value("checks").toList().first().toMap().value("observation").toMap();
@@ -1819,7 +1819,7 @@ private slots:
 
     void onlyImplementedProfilesAreSelectable()
     {
-        soundlevel::Workspace workspace("unused.sqlite");
+        workspace::Workspace workspace("unused.sqlite");
         QVERIFY(workspace.profiles().size() >= 2);
         for (const auto &entry : workspace.profiles()) {
             const auto profile = entry.toMap();
@@ -1841,7 +1841,7 @@ private slots:
         QString jobId;
         const auto sourceId = QUuid::createUuid().toString();
         {
-            soundlevel::Workspace workspace(path);
+            workspace::Workspace workspace(path);
             QVERIFY(workspace.initialize());
             QVERIFY(workspace.ready());
             QVERIFY(workspace.jobs().isEmpty());
@@ -1856,7 +1856,7 @@ private slots:
             QVERIFY(workspace.lastError().isEmpty());
         }
         {
-            soundlevel::Workspace workspace(path);
+            workspace::Workspace workspace(path);
             QVERIFY(workspace.initialize());
             const auto job = workspace.jobs().first().toMap();
             QCOMPARE(job.value("id").toString(), jobId);
@@ -1874,7 +1874,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(!workspace.createJob("Job", "custom"));
         QVERIFY(!workspace.lastError().isEmpty());
         QVERIFY(workspace.initialize());
@@ -1899,7 +1899,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Job", "custom"));
         const auto id = workspace.jobs().first().toMap().value("id").toString();
@@ -1919,7 +1919,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         withDatabase(path, [](QSqlDatabase &database) {
             QSqlQuery query(database);
@@ -1937,7 +1937,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace first(path), second(path);
+        workspace::Workspace first(path), second(path);
         QVERIFY(first.initialize());
         QVERIFY(second.initialize());
         QVERIFY(first.createJob("Shared job", "custom"));
@@ -1954,7 +1954,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Job", "custom"));
         const auto id = workspace.jobs().first().toMap().value("id").toString();
@@ -1980,7 +1980,7 @@ private slots:
             QVERIFY(query.exec("CREATE TABLE jobs (id TEXT, name TEXT, profile TEXT, created_utc TEXT, state TEXT)"));
             QVERIFY(query.exec("PRAGMA user_version=4"));
         });
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(!workspace.initialize());
         QVERIFY(!workspace.ready());
         QVERIFY(!workspace.lastError().isEmpty());
@@ -1990,7 +1990,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Job", "custom"));
         withDatabase(path, [](QSqlDatabase &database) {
@@ -2005,10 +2005,10 @@ private slots:
     void databaseOpenErrorsAreReported()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace empty("");
+        workspace::Workspace empty("");
         QVERIFY(!empty.initialize());
         QVERIFY(!empty.lastError().isEmpty());
-        soundlevel::Workspace directoryAsDatabase(directory.path());
+        workspace::Workspace directoryAsDatabase(directory.path());
         QVERIFY(!directoryAsDatabase.initialize());
         QVERIFY(!directoryAsDatabase.ready());
         QVERIFY(!directoryAsDatabase.lastError().isEmpty());
@@ -2021,7 +2021,7 @@ private slots:
         QString firstMeasurementId;
         QVariantMap firstPoint;
         {
-            soundlevel::Workspace workspace(path);
+            workspace::Workspace workspace(path);
             QVERIFY(workspace.initialize());
             firstMeasurementId = addPreparedMeasurement(workspace);
             QVERIFY(!firstMeasurementId.isEmpty());
@@ -2048,7 +2048,7 @@ private slots:
                 QCOMPARE(point.value("postCheckStatus").toString(), "missing");
             }
         }
-        soundlevel::Workspace reopened(path);
+        workspace::Workspace reopened(path);
         QVERIFY(reopened.initialize());
         QCOMPARE(reopened.measurements().size(), 2);
         const auto first = reopened.measurements().first().toMap();
@@ -2065,7 +2065,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(!workspace.prepareMeasurement("missing", "Measurement", "Operator"));
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Job", "custom"));
@@ -2084,7 +2084,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         const auto measurementId = addPreparedMeasurement(workspace);
         QVERIFY(!measurementId.isEmpty());
@@ -2101,7 +2101,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         const auto measurementId = addPreparedMeasurement(workspace);
         QVERIFY(!measurementId.isEmpty());
@@ -2127,7 +2127,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY(workspace.initialize());
         QVERIFY(!addPreparedMeasurement(workspace).isEmpty());
         const auto measurement = workspace.measurements().first().toMap();
@@ -2161,7 +2161,7 @@ private slots:
         QTemporaryDir directory;
         const auto path = directory.filePath("workspace.sqlite");
         {
-            soundlevel::Workspace workspace(path);
+            workspace::Workspace workspace(path);
             QVERIFY(workspace.initialize());
             QVERIFY(!addPreparedMeasurement(workspace).isEmpty());
         }
@@ -2172,7 +2172,7 @@ private slots:
                                "BEGIN SELECT RAISE(FAIL,'stale trigger'); END"));
             QVERIFY(query.exec("PRAGMA user_version=" + QString::number(storedVersion)));
         });
-        soundlevel::Workspace workspace(path);
+        workspace::Workspace workspace(path);
         QVERIFY2(workspace.initialize(), qPrintable(workspace.lastError()));
         QVERIFY(workspace.ready());
         QVERIFY(workspace.jobs().isEmpty());
@@ -2190,5 +2190,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(SoundLevelWorkspaceTest)
-#include "tst_soundlevelworkspace.moc"
+QTEST_GUILESS_MAIN(WorkspaceTest)
+#include "tst_workspace.moc"

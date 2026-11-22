@@ -11,7 +11,7 @@
 #include <cmath>
 #include <limits>
 
-namespace soundlevel {
+namespace source {
 
 namespace {
 
@@ -73,7 +73,7 @@ bool MeasurementTimelineSource::update(const QVariantMap &point, const QVariantL
 
     for (const auto &entry : intervals) {
         QString error;
-        if (!appendTimelineIntervalFromJson(QJsonObject::fromVariantMap(entry.toMap()), *next, error)) {
+        if (!common::appendTimelineIntervalFromJson(QJsonObject::fromVariantMap(entry.toMap()), *next, error)) {
             qWarning() << "Cannot update the measurement timeline source:" << error;
             setActive(false);
             return false;
@@ -85,13 +85,13 @@ bool MeasurementTimelineSource::update(const QVariantMap &point, const QVariantL
     setSampleRate(sampleRate);
     std::atomic_store_explicit(&m_snapshot, std::shared_ptr<const Snapshot>(std::move(next)),
                                std::memory_order_release);
-    setSplCorrections(soundlevel::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location)));
+    setSplCorrections(math::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location)));
     setActive(true);
     emit readyRead();
     return true;
 }
 
-std::shared_ptr<const EnergyTimeline> MeasurementTimelineSource::timelineSnapshot() const
+std::shared_ptr<const math::EnergyTimeline> MeasurementTimelineSource::timelineSnapshot() const
 {
     return snapshot();
 }
@@ -306,4 +306,4 @@ std::shared_ptr<const MeasurementTimelineSource::Snapshot> MeasurementTimelineSo
     return std::atomic_load_explicit(&m_snapshot, std::memory_order_acquire);
 }
 
-} // namespace soundlevel
+} // namespace source

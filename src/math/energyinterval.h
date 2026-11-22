@@ -8,7 +8,7 @@
 
 #include "math/dose.h"
 
-namespace soundlevel {
+namespace math {
 
 // Weighted energy of one interval for a single weighting curve.
 struct WeightedInterval
@@ -97,6 +97,6 @@ struct EnergyTimeline
     std::deque<TimelineCurveValues> curves;
 };
 
-} // namespace soundlevel
+} // namespace math
 
 #endif // ENERGYINTERVAL_H

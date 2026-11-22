@@ -3,7 +3,7 @@
 #include <QCoreApplication>
 #include <QJniObject>
 
-namespace soundlevel {
+namespace worker {
 namespace {
 
 constexpr auto ServiceClass = "io/github/speedy3wk/openforkmeasure/MeasurementService";
@@ -33,4 +33,4 @@ void stopAndroidMeasurementService()
         qWarning("The Android measurement service was not running when shutdown was requested.");
 }
 
-} // namespace soundlevel
+} // namespace worker

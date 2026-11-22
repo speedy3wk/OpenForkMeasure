@@ -4,7 +4,7 @@
 #include "remote/remoteclient.h"
 #include "worker/workerclient.h"
 
-namespace soundlevel {
+namespace workspace {
 
 bool WorkspaceProxy::ensureDefaultJob()
 {
@@ -253,4 +253,4 @@ void WorkspaceProxy::clearTimelineSource()
     emit m_timelineSource->readyRead();
 }
 
-} // namespace soundlevel
+} // namespace workspace

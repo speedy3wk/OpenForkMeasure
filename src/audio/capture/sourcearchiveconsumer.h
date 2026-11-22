@@ -7,13 +7,13 @@
 #include <memory>
 #include <QTimeZone>
 
-namespace soundlevel {
+namespace audio {
 
 struct SourceFieldCheckObservation
 {
-    TimeSeriesFormat format;
-    SourceArchiveStart source;
-    FieldCheckResult result;
+    storage::TimeSeriesFormat format;
+    storage::SourceArchiveStart source;
+    math::FieldCheckResult result;
     bool archiveComplete;
     bool persisted;
 };
@@ -29,7 +29,7 @@ struct SourceArchiveStatus
     InputLevelSnapshot committedLevels;
     // Machine observation only; not operator confirmation or normative acceptance.
     std::optional<SourceFieldCheckObservation> fieldCheck;
-    QVector<LocationBand> locationBands;
+    QVector<math::LocationBand> locationBands;
     QJsonObject eventAudio;
 };
 
@@ -44,9 +44,9 @@ struct SourceEventAudioRequest
 class SourceArchiveConsumer
 {
 public:
-    SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture, TimeSeriesArchive &archive,
+    SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture, storage::TimeSeriesArchive &archive,
                           quint32 maximumBufferedIntervals = 128,
-                          const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt,
+                          const std::optional<math::FieldCheckConfiguration> &fieldCheck = std::nullopt,
                           bool alignIntervalsToHalfHour = false,
                           const QTimeZone &timeZone = QTimeZone::systemTimeZone(),
                           const std::optional<SourceEventAudioRequest> &eventAudio = std::nullopt,
@@ -66,7 +66,7 @@ private:
     bool bufferRetryBlock();
 
     std::shared_ptr<SourceCapture> m_capture;
-    TimeSeriesArchive &m_archive;
+    storage::TimeSeriesArchive &m_archive;
     std::unique_ptr<BlockEnergyWriter> m_writer;
     std::unique_ptr<EventAudioRecorder> m_eventAudio;
     SampleBlock m_retry;
@@ -79,4 +79,4 @@ private:
     QString m_error;
 };
 
-} // namespace soundlevel
+} // namespace audio

@@ -45,11 +45,11 @@ void InputItem::setLiveLeq(const QJsonObject &values)
 
 void InputItem::setTimeline(const QJsonArray &intervals, unsigned int rate)
 {
-    auto next = std::make_shared<soundlevel::EnergyTimeline>();
+    auto next = std::make_shared<math::EnergyTimeline>();
     next->sampleRate = rate ? rate : sampleRate();
     for (const auto &entry : intervals) {
         QString error;
-        if (!soundlevel::appendTimelineIntervalFromJson(entry.toObject(), *next, error)) {
+        if (!common::appendTimelineIntervalFromJson(entry.toObject(), *next, error)) {
             qWarning() << "Invalid remote measurement timeline:" << error;
             next->intervals.clear();
             next->curves.clear();
@@ -57,10 +57,10 @@ void InputItem::setTimeline(const QJsonArray &intervals, unsigned int rate)
         }
     }
     std::atomic_store_explicit(&m_timeline,
-        std::shared_ptr<const soundlevel::EnergyTimeline>(std::move(next)), std::memory_order_release);
+        std::shared_ptr<const math::EnergyTimeline>(std::move(next)), std::memory_order_release);
 }
 
-std::shared_ptr<const soundlevel::EnergyTimeline> InputItem::timelineSnapshot() const
+std::shared_ptr<const math::EnergyTimeline> InputItem::timelineSnapshot() const
 {
     return std::atomic_load_explicit(&m_timeline, std::memory_order_acquire);
 }

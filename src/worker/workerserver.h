@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_WORKERSERVER_H
-#define SOUNDLEVEL_WORKERSERVER_H
+#ifndef WORKER_WORKERSERVER_H
+#define WORKER_WORKERSERVER_H
 
 #include <QObject>
 #include <QHash>
@@ -15,7 +15,7 @@
 class QLocalSocket;
 class QLockFile;
 
-namespace soundlevel {
+namespace worker {
 
 class WorkerServer : public QObject
 {
@@ -24,7 +24,7 @@ class WorkerServer : public QObject
 public:
     enum class StartResult { Started, AlreadyRunning, Failed };
     static constexpr int ProtocolVersion = 1;
-    static constexpr int MaximumRequestBytes = inputprotocol::MaximumControlBytes;
+    static constexpr int MaximumRequestBytes = worker::inputprotocol::MaximumControlBytes;
     // Eight committed point timelines may exceed the small control-request
     // limit. Responses remain explicitly bounded independently of requests.
     static constexpr int MaximumReplyBytes = 4 * 1024 * 1024;
@@ -90,6 +90,6 @@ private:
 int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOpener = {},
                          const WorkerInputGainReader &inputGainReader = {});
 
-} // namespace soundlevel
+} // namespace worker
 
 #endif

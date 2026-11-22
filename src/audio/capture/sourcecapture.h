@@ -7,7 +7,7 @@
 #include <QUuid>
 #include <atomic>
 
-namespace soundlevel {
+namespace audio {
 
 // Producer operations require the source's existing input mutex.
 // The consumer owns its shared handle and may drain queued blocks after closure.
@@ -41,4 +41,4 @@ private:
     std::atomic<bool> m_consumerClaimed{false};
 };
 
-} // namespace soundlevel
+} // namespace audio

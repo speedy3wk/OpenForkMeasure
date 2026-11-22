@@ -28,7 +28,8 @@
 
 class SourceList;
 class Generator;
-namespace soundlevel { class Workspace; class WorkerClient; }
+namespace workspace { class Workspace; }
+namespace worker { class WorkerClient; }
 
 namespace remote {
 
@@ -50,7 +51,7 @@ public:
     ~Server();
 
     void setSourceList(const std::shared_ptr<SourceList> &list);
-    void setWorkspaceServices(soundlevel::Workspace *workspace, soundlevel::WorkerClient *worker);
+    void setWorkspaceServices(workspace::Workspace *workspace, worker::WorkerClient *worker);
     void setReportStorageDirectory(const QString &directory) { m_reportDirectory = directory; }
     void setIdentityDirectory(const QString &directory) { if (!m_active) m_identityDirectory = directory; }
     void setListenPort(quint16 port);
@@ -116,8 +117,8 @@ private:
     bool m_active = false;
     QString m_pairingCode;
     QString m_error;
-    soundlevel::Workspace *m_workspace = nullptr;
-    soundlevel::WorkerClient *m_worker = nullptr;
+    workspace::Workspace *m_workspace = nullptr;
+    worker::WorkerClient *m_worker = nullptr;
     bool m_defaultJobEnsured = false;
     QSet<QString> m_observedMeasurements;
     QHash<QString, QVariantMap> m_acousticChecks;

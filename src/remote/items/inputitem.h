@@ -74,7 +74,7 @@ public:
     void setLiveLeq(const QJsonObject &values);
     void setLiveLeqWindows(const QJsonObject &values) { m_liveLeqWindows = values; }
     void setTimeline(const QJsonArray &intervals, unsigned int sampleRate = 0);
-    std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const override;
+    std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const override;
 
 signals:
     void polarityChanged(bool) override;
@@ -99,8 +99,8 @@ private:
     QVariantMap m_liveObservation;
     QJsonObject m_liveLeq;
     QJsonObject m_liveLeqWindows;
-    std::shared_ptr<const soundlevel::EnergyTimeline> m_timeline =
-        std::make_shared<const soundlevel::EnergyTimeline>();
+    std::shared_ptr<const math::EnergyTimeline> m_timeline =
+        std::make_shared<const math::EnergyTimeline>();
 };
 
 } // namespace remote

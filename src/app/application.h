@@ -32,7 +32,9 @@ class TargetTrace;
 class AutoSaver;
 
 namespace audio { class Client; }
-namespace soundlevel { class Workspace; class WorkerClient; class EventAudioPlayer; }
+namespace workspace { class Workspace; }
+namespace worker { class WorkerClient; }
+namespace audio { class EventAudioPlayer; }
 namespace remote { class Server; class Client; }
 
 namespace app {
@@ -73,9 +75,9 @@ public:
     SourceList *sourceList() const { return m_sourceList.get(); }
     Generator *generator() const { return m_generator.get(); }
     TargetTrace *targetTrace() const { return m_targetTrace; }
-    soundlevel::Workspace *workspace() const { return m_workspace; }
-    soundlevel::WorkerClient *worker() const { return m_worker; }
-    soundlevel::EventAudioPlayer *eventAudioPlayer() const { return m_eventAudioPlayer; }
+    workspace::Workspace *workspace() const { return m_workspace; }
+    worker::WorkerClient *worker() const { return m_worker; }
+    audio::EventAudioPlayer *eventAudioPlayer() const { return m_eventAudioPlayer; }
     AutoSaver *autoSaver() const { return m_autoSaver; }
     remote::Server *server() const { return m_server; }
     remote::Client *client() const { return m_client; }
@@ -96,9 +98,9 @@ private:
     std::shared_ptr<SourceList> m_sourceList;
     std::shared_ptr<Generator> m_generator;
     TargetTrace *m_targetTrace = nullptr;
-    soundlevel::Workspace *m_workspace = nullptr;
-    soundlevel::WorkerClient *m_worker = nullptr;
-    soundlevel::EventAudioPlayer *m_eventAudioPlayer = nullptr;
+    workspace::Workspace *m_workspace = nullptr;
+    worker::WorkerClient *m_worker = nullptr;
+    audio::EventAudioPlayer *m_eventAudioPlayer = nullptr;
     AutoSaver *m_autoSaver = nullptr;
     remote::Server *m_server = nullptr;
     remote::Client *m_client = nullptr;

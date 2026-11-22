@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_ASSESSMENT_H
-#define SOUNDLEVEL_ASSESSMENT_H
+#ifndef ASSESSMENT_ASSESSMENT_H
+#define ASSESSMENT_ASSESSMENT_H
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -7,7 +7,7 @@
 #include <QVector>
 #include <optional>
 
-namespace soundlevel::Assessment {
+namespace assessment {
 
 enum class EventTriggerMetric {
     Unavailable,
@@ -58,6 +58,6 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
 QJsonObject measurementRange(const QJsonObject &profile, const QJsonObject &location,
                              double pascalsPerFullScale);
 
-} // namespace soundlevel::Assessment
+} // namespace assessment
 
-#endif // SOUNDLEVEL_ASSESSMENT_H
+#endif // ASSESSMENT_ASSESSMENT_H

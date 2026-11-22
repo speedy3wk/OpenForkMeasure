@@ -99,7 +99,7 @@ private slots:
 
     void recognisesWorkerInvocation()
     {
-        QVERIFY(app::isMeasurementWorkerInvocation({"OpenForkMeasure", "--soundlevel-worker"}));
+        QVERIFY(app::isMeasurementWorkerInvocation({"OpenForkMeasure", "--measurement-worker"}));
         QVERIFY(!app::isMeasurementWorkerInvocation({"OpenForkMeasure"}));
         QVERIFY(!app::isMeasurementWorkerInvocation({"OpenForkMeasure", "--headless"}));
     }

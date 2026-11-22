@@ -5,7 +5,7 @@
 #include "math/dose.h"
 #include "math/peakinterpolator.h"
 
-namespace soundlevel {
+namespace math {
 
 struct LevelResult
 {
@@ -60,4 +60,4 @@ private:
 using ZLevelResult = LevelResult;
 using ZLevelDetector = LevelDetector;
 
-} // namespace soundlevel
+} // namespace math

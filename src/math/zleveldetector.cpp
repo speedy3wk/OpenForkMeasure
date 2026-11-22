@@ -5,7 +5,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace soundlevel {
+namespace math {
 
 LevelDetector::LevelDetector(unsigned int sampleRate, double pascalsPerFullScale, Weighting::Curve curve)
     : m_energy(sampleRate, pascalsPerFullScale),
@@ -94,4 +94,4 @@ void LevelDetector::reset()
     m_blockDosePercent = {};
 }
 
-} // namespace soundlevel
+} // namespace math

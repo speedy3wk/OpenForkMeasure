@@ -24,7 +24,7 @@
 
 #include "math/locationcorrection.h"
 
-namespace soundlevel {
+namespace report {
 namespace {
 
 QString escaped(const QString &value)
@@ -442,7 +442,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         if (!location.isEmpty()) {
             detail += field(text("Microphone location", "Mikrofonort"), location.value("measurementLocation").toString());
             QString correctionRows;
-            const auto correction = soundlevel::LocationCorrection::fromJson(location);
+            const auto correction = math::LocationCorrection::fromJson(location);
             for (const auto curve : Weighting::allCurves)
                 correctionRows += row({Weighting::curveName(curve), location.value("referenceLocation").toString(),
                     number(correction.correctionDb(curve)) + " dB(" + Weighting::curveName(curve) + ")"});
@@ -580,7 +580,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             detail += "<h2 class=\"page-start\">" + escaped(text("Level history", "Pegelverlauf") + " / " + name) + "</h2>";
             const auto timelineRows = timeline.value("rows").toArray();
             const auto locationCorrection = audience ?
-                soundlevel::LocationCorrection::fromJson(location) : soundlevel::LocationCorrection{};
+                math::LocationCorrection::fromJson(location) : math::LocationCorrection{};
             const double correctionA = locationCorrection.correctionDb(Weighting::A);
             const double correctionC = locationCorrection.correctionDb(Weighting::C);
             if (!timeline.value("available").toBool() || timelineRows.isEmpty()) {
@@ -781,4 +781,4 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
     return true;
 }
 
-} // namespace soundlevel
+} // namespace report

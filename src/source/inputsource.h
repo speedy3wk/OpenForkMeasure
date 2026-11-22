@@ -121,7 +121,7 @@ public:
                                                 Meter::Time time, unsigned int minutes) const override;
     bool resetLevelStatistics() override;
     bool canResetLevelStatistics() const override;
-    std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const override;
+    std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const override;
     Q_INVOKABLE QVariantMap liveObservation() const;
     QVariantMap locationCorrection() const;
     void setLocationCorrection(const QVariantMap &location);
@@ -201,11 +201,11 @@ private:
     void refreshInputGain();
     bool configurationChangeAllowed();
     void applyFilterFrequency();
-    std::deque<soundlevel::EnergyInterval> sampleTimelineLocked() const;
-    std::deque<soundlevel::TimelineCurveValues> runningCurvesLocked() const;
+    std::deque<math::EnergyInterval> sampleTimelineLocked() const;
+    std::deque<math::TimelineCurveValues> runningCurvesLocked() const;
     void publishTimelineLocked();
-    std::shared_ptr<const soundlevel::EnergyTimeline> m_timelineSnapshot =
-        std::make_shared<const soundlevel::EnergyTimeline>();
+    std::shared_ptr<const math::EnergyTimeline> m_timelineSnapshot =
+        std::make_shared<const math::EnergyTimeline>();
     quint64 m_publishedTimelineGeneration = 0;
     QTimer m_timer;
     QThread m_timerThread;

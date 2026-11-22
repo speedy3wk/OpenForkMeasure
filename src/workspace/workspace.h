@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_WORKSPACE_H
-#define SOUNDLEVEL_WORKSPACE_H
+#ifndef WORKSPACE_WORKSPACE_H
+#define WORKSPACE_WORKSPACE_H
 
 #include <QObject>
 #include <QJsonArray>
@@ -14,10 +14,10 @@
 
 #include "storage/timeseriesarchive.h"
 
-namespace soundlevel {
+namespace audio { class EventAudioPlayer; }
+namespace storage { struct EventAudioInventory; }
 
-struct EventAudioInventory;
-class EventAudioPlayer;
+namespace workspace {
 
 class Workspace : public QObject
 {
@@ -185,7 +185,7 @@ signals:
     void operatorAnnotationsChanged(const QString &measurementId);
 
 private:
-    friend class EventAudioPlayer;
+    friend class audio::EventAudioPlayer;
     static QJsonObject locationSnapshot(QJsonObject location, const QString &pointName);
     // Takes over the current source settings; a changed gain drops the retained acoustic calibration.
     static void followSource(QJsonObject &chain, const QJsonObject &source, const QString &pointName);
@@ -209,7 +209,7 @@ private:
                                      const QString &audioStaging = {}, const QJsonArray &audioFiles = {},
                                      const QJsonArray &audioClips = {});
     bool eventAudioInventory(const QString &measurementId, const QString &measurementPointId,
-                             EventAudioInventory &inventory, QString &state);
+                             storage::EventAudioInventory &inventory, QString &state);
     bool recordingPointPosition(const QVariantMap &measurement, const QString &measurementPointId,
                                 quint64 &lastFrame, quint32 &sampleRate);
     QVariantMap inspectCapturedCheck(const QString &measurementPointId, const QString &directory, bool post);
@@ -261,9 +261,9 @@ private:
     int m_eventAudioInspections = 0;
     int m_eventAudioExports = 0;
     int m_clippingScansRunning = 0;
-    QHash<QString, TimeSeriesArchive::ClippingScan> m_clippingScans;
+    QHash<QString, storage::TimeSeriesArchive::ClippingScan> m_clippingScans;
 };
 
-} // namespace soundlevel
+} // namespace workspace
 
 #endif

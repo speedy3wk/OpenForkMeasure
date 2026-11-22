@@ -9,7 +9,7 @@
 #include <limits>
 #include <vector>
 
-namespace soundlevel {
+namespace math {
 
 // Rolling equivalent levels over whole closed intervals, shared by the recording
 // archive (profile levels) and the event recorder (sliding triggers). One history
@@ -155,6 +155,6 @@ private:
     quint64 m_base = 0;
 };
 
-} // namespace soundlevel
+} // namespace math
 
 #endif // MATH_ROLLINGLEQ_H

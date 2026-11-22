@@ -4,7 +4,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace soundlevel {
+namespace math {
 
 EnergyAccumulator::EnergyAccumulator(unsigned int sampleRate, double pascalsPerFullScale)
     : sampleRate_(sampleRate),
@@ -131,4 +131,4 @@ EnergyAccumulatorResult EnergyAccumulator::result() const
     };
 }
 
-} // namespace soundlevel
+} // namespace math

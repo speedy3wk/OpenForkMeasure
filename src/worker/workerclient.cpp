@@ -18,7 +18,7 @@
 #include <limits>
 #include <utility>
 
-namespace soundlevel {
+namespace worker {
 
 WorkerClient::WorkerClient(const QString &stateDirectory, const QString &workerExecutable,
                            const QStringList &workerArguments, QObject *parent)
@@ -447,7 +447,7 @@ void WorkerClient::fail(const QString &message)
         publishRecording(measurementId, snapshot);
     }
     m_lastError = message;
-    qWarning().noquote() << "Sound-level worker client:" << message;
+    qWarning().noquote() << "Measurement worker client:" << message;
     setState("error");
     emit lastErrorChanged();
     if (exitPending)
@@ -582,7 +582,7 @@ void WorkerClient::onDisconnected()
         return;
     }
     if (m_state == "ready" || m_state == "authenticating") {
-        qWarning() << "Sound-level worker connection lost; clearing live status and reconnecting.";
+        qWarning() << "Measurement worker connection lost; clearing live status and reconnecting.";
         if (m_state == "ready") {
             m_connectDeadline.restart();
             m_launched = false;
@@ -892,4 +892,4 @@ void WorkerClient::prepareForAppExit()
     }
 }
 
-} // namespace soundlevel
+} // namespace worker

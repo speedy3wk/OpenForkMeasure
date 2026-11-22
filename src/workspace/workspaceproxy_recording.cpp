@@ -4,7 +4,7 @@
 #include "worker/workerclient.h"
 #include "remote/remoteclient.h"
 
-namespace soundlevel {
+namespace workspace {
 
 bool WorkspaceProxy::startRecording(const QString &measurementId)
 {
@@ -127,4 +127,4 @@ bool WorkspaceProxy::deleteMeasurement(const QString &measurementId)
                       [this, measurementId]() { return m_workspace->deleteMeasurement(measurementId); }, true);
 }
 
-} // namespace soundlevel
+} // namespace workspace

@@ -139,12 +139,12 @@ public:
     void beginBlock(qint64 utcStartMs, const QTimeZone &zone);
     LiveValue livePreview(const QString &time) const;
     //! Clock-aligned window of a supported length, aggregated by the same
-    //! soundlevel::ClockWindow as the recording's profile levels.
+    //! math::ClockWindow as the recording's profile levels.
     LiveValue liveWindow(unsigned int minutes) const;
     // The live timeline uses the same interval the recording archive stores, so
     // both describe a measurement the same way. Intervals end at every local
     // minute, so no interval crosses a window boundary.
-    const std::deque<soundlevel::EnergyInterval> &sampleTimeline() const { return m_timeline; }
+    const std::deque<math::EnergyInterval> &sampleTimeline() const { return m_timeline; }
     //! One entry per sampleTimeline() interval.
     const std::deque<Running> &runningTimeline() const { return m_running; }
     //! Running meter maxima at the end of the latest closed interval.
@@ -177,20 +177,20 @@ private:
     integration_tree m_integration;
     unsigned int m_sampleRate = 48000;
     quint64 m_samplePosition = 0;
-    soundlevel::EnergyAccumulator m_secondEnergy;
+    math::EnergyAccumulator m_secondEnergy;
     unsigned int m_secondSamples = 0;
     std::size_t m_completeSeconds = 0;
     std::size_t m_validSeconds = 0;
     qint64 m_clockUtcMs = 0;
     quint64 m_clockSamples = 0;
     QTimeZone m_clockZone;
-    soundlevel::EnergyAccumulator m_intervalEnergy;
+    math::EnergyAccumulator m_intervalEnergy;
     qint64 m_intervalUtcStartMs = 0;
     quint64 m_intervalEndClockSample = 0;
-    std::optional<soundlevel::EnergyInterval> m_previousInterval;
-    std::array<soundlevel::ClockWindow, supportedWindowMinutes.size()> m_windows;
+    std::optional<math::EnergyInterval> m_previousInterval;
+    std::array<math::ClockWindow, supportedWindowMinutes.size()> m_windows;
     float m_maximumSampleValue = std::numeric_limits<float>::quiet_NaN();
-    soundlevel::EnergyAccumulator m_totalEnergy;
+    math::EnergyAccumulator m_totalEnergy;
     math::DoseBank m_dose;
     PeakInterpolator m_peakInterpolator;
     double m_interpolatedPeak = 0.0;
@@ -198,17 +198,17 @@ private:
     std::array<float, supportedWindowMinutes.size()> m_rollingMaxima;
     std::array<double, supportedWindowMinutes.size()> m_windowMaximaComplete;
     std::array<double, supportedWindowMinutes.size()> m_windowMaximaObserved;
-    std::deque<soundlevel::EnergyInterval> m_timeline;
+    std::deque<math::EnergyInterval> m_timeline;
     std::deque<Running> m_running;
 
     void updateSampleMaximum();
-    void recordWindowMaximum(std::size_t index, const soundlevel::ClockWindow &window);
+    void recordWindowMaximum(std::size_t index, const math::ClockWindow &window);
     static std::size_t windowIndex(unsigned int minutes);
     void startInterval();
-    soundlevel::EnergyInterval openInterval() const;
+    math::EnergyInterval openInterval() const;
     void closeInterval();
-    Running running(const soundlevel::EnergyInterval &interval) const;
-    static void addToWindow(soundlevel::ClockWindow &window, const soundlevel::EnergyInterval &interval,
+    Running running(const math::EnergyInterval &interval) const;
+    static void addToWindow(math::ClockWindow &window, const math::EnergyInterval &interval,
                             const QTimeZone &zone, bool timingBad, unsigned int sampleRate);
     static const std::map<std::size_t, QString> m_timeMap;
 };

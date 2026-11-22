@@ -9,9 +9,9 @@
 #include "math/rollingleq.h"
 #include "math/zleveldetector.h"
 
-using soundlevel::EnergyAccumulator;
-using soundlevel::RollingLeqSet;
-using soundlevel::ZLevelDetector;
+using math::EnergyAccumulator;
+using math::RollingLeqSet;
+using math::ZLevelDetector;
 
 class ZLevelDetectorTest : public QObject
 {
@@ -21,7 +21,7 @@ private slots:
     void doseIntegratesEverySlowSampleIndependentlyOfBlockSize()
     {
         constexpr unsigned rate = 8000;
-        ZLevelDetector whole(rate, 2.0, Weighting::A), split(rate, 2.0, Weighting::A);
+        math::ZLevelDetector whole(rate, 2.0, Weighting::A), split(rate, 2.0, Weighting::A);
         Weighting filter(Weighting::A, rate);
         Meter slow(Weighting::Z, Meter::Slow, Meter::Exponential);
         slow.setSampleRate(rate);
@@ -32,7 +32,7 @@ private slots:
         for (std::size_t i = 0; i < samples.size(); ++i) {
             samples[i] = float((i < rate ? 0.04 : 0.8) * std::sin(i * 2 * std::acos(-1.0) * 1000 / rate));
             slow.addWeighted(filter(samples[i]));
-            const auto las = EnergyAccumulator::levelFromMeanSquare(slow.value(), 2.0);
+            const auto las = math::EnergyAccumulator::levelFromMeanSquare(slow.value(), 2.0);
             for (auto &dose : reference)
                 dose.add(las, 1.0 / rate);
         }
@@ -66,13 +66,13 @@ private slots:
         QFETCH(unsigned int, rate);
         QFETCH(int, curve);
         const auto weighting = static_cast<Weighting::Curve>(curve);
-        ZLevelDetector whole(rate, 2.0, weighting), split(rate, 2.0, weighting);
+        math::ZLevelDetector whole(rate, 2.0, weighting), split(rate, 2.0, weighting);
         Weighting filter(weighting, rate);
         Meter fast(weighting, Meter::Fast, Meter::Exponential);
         Meter slow(weighting, Meter::Slow, Meter::Exponential);
         fast.setSampleRate(rate);
         slow.setSampleRate(rate);
-        EnergyAccumulator reference(rate, 2.0);
+        math::EnergyAccumulator reference(rate, 2.0);
         std::vector<float> samples(rate * 2);
         for (std::size_t i = 0; i < samples.size(); ++i) {
             samples[i] = float(0.35 * std::sin(i * 2 * std::acos(-1.0) * 1000 / rate) +
@@ -83,7 +83,7 @@ private slots:
             slow.addWeighted(weighted);
         }
         whole.addSamples(samples.data(), samples.size());
-        EnergyAccumulator interval(rate, 2.0);
+        math::EnergyAccumulator interval(rate, 2.0);
         for (std::size_t i = 0; i < samples.size();) {
             const auto count = std::min<std::size_t>(997, samples.size() - i);
             split.addSamples(samples.data() + i, count, &interval);
@@ -142,7 +142,7 @@ private slots:
         for (std::size_t i = 0; i < steady.size(); ++i)
             steady[i] = float(amplitude * std::sin(2 * pi * frequency * i / rate));
         // LC of the steady signal from the last two seconds, after the filter has settled.
-        ZLevelDetector settled(rate, 1.0, Weighting::C);
+        math::ZLevelDetector settled(rate, 1.0, Weighting::C);
         settled.addSamples(steady.data(), rate * 2);
         const double settledEnergy = settled.result().energy.sumSquaredFullScale;
         settled.addSamples(steady.data() + rate * 2, rate * 2);
@@ -157,7 +157,7 @@ private slots:
                 if (t >= 0 && t <= cycles / frequency)
                     burst[i] = float(sign * amplitude * std::sin(2 * pi * frequency * t));
             }
-            ZLevelDetector detector(rate, 1.0, Weighting::C);
+            math::ZLevelDetector detector(rate, 1.0, Weighting::C);
             detector.addSamples(burst.data(), burst.size());
             const double differenceDb = 20 * std::log10(detector.result().interpolatedPeakFullScale) - lcDb;
             QVERIFY2(std::abs(differenceDb - referenceDb) <= toleranceDb,
@@ -167,7 +167,7 @@ private slots:
 
     void parabolicPeakEstimateFindsSubSampleMaximumAcrossBlocks()
     {
-        ZLevelDetector detector(48000, 1.0);
+        math::ZLevelDetector detector(48000, 1.0);
         const float samples[] = {0.2f, 0.9f, 0.8f};
         detector.addSamples(samples, 2);
         QCOMPARE(detector.result().blockInterpolatedPeakFullScale, double(0.9f));
@@ -183,7 +183,7 @@ private slots:
         QCOMPARE(detector.result().blockInterpolatedPeakFullScale, 0.0);
         QCOMPARE(detector.result().interpolatedPeakFullScale, result.interpolatedPeakFullScale);
 
-        ZLevelDetector negative(48000, 1.0);
+        math::ZLevelDetector negative(48000, 1.0);
         const float negativeSamples[] = {-0.2f, -0.9f, -0.8f};
         negative.addSamples(negativeSamples, 2);
         negative.addSamples(negativeSamples + 2, 1);
@@ -193,7 +193,7 @@ private slots:
 
     void recorderUsesTheExistingOsmMeter()
     {
-        ZLevelDetector detector(48000, EnergyAccumulator::referencePressurePa);
+        math::ZLevelDetector detector(48000, math::EnergyAccumulator::referencePressurePa);
         Meter fast(Weighting::Z, Meter::Fast, Meter::Exponential);
         Meter slow(Weighting::Z, Meter::Slow, Meter::Exponential);
         fast.setSampleRate(48000);
@@ -217,7 +217,7 @@ private slots:
     void rollingWindowAveragesTheLastWholeIntervals()
     {
         constexpr quint32 rate = 1000;
-        RollingLeqSet set(rate, {{3, false}, {3, true}});
+        math::RollingLeqSet set(rate, {{3, false}, {3, true}});
         // Mean squares 1, 2, 3, 4 per second; C carries twice the energy.
         for (quint64 second = 0; second < 4; ++second)
             set.add(second * rate, rate, double(second + 1) * rate, 2.0 * double(second + 1) * rate, false, false);
@@ -237,7 +237,7 @@ private slots:
     {
         constexpr quint32 rate = 1000;
         // 1.5 s intervals cannot tile a 2 s window: the window encloses 3 s.
-        RollingLeqSet enclosing(rate, {{2, false}});
+        math::RollingLeqSet enclosing(rate, {{2, false}});
         enclosing.add(0, 1500, 1500.0, 1500.0, false, false);
         enclosing.add(1500, 1500, 3000.0, 3000.0, false, false);
         const auto *window = enclosing.find(2, false);
@@ -246,7 +246,7 @@ private slots:
         QVERIFY(!window->maximumFullExact);
 
         // Exact windows define the maximum, even where an enclosing window is louder.
-        RollingLeqSet preferred(rate, {{2, false}});
+        math::RollingLeqSet preferred(rate, {{2, false}});
         preferred.add(0, 1500, 9.0 * 1500, 0.0, false, false);
         preferred.add(1500, 1500, 9.0 * 1500, 0.0, false, false);
         QVERIFY(!preferred.find(2, false)->maximumFullExact);
@@ -260,7 +260,7 @@ private slots:
         QCOMPARE(preferred.find(2, false)->maximumFull, 1.0);
 
         // An invalid interval keeps the window out of the assessment until it leaves.
-        RollingLeqSet bad(rate, {{2, false}});
+        math::RollingLeqSet bad(rate, {{2, false}});
         bad.add(0, rate, 1.0 * rate, 0.0, false, false);
         bad.add(rate, rate, 4.0 * rate, 0.0, true, false);
         QVERIFY(bad.find(2, false)->full && !bad.find(2, false)->valid());
@@ -271,7 +271,7 @@ private slots:
         QCOMPARE(bad.find(2, false)->maximumFull, 1.0);
 
         // Missing samples keep the window from being full.
-        RollingLeqSet gap(rate, {{2, false}});
+        math::RollingLeqSet gap(rate, {{2, false}});
         gap.add(0, rate, 1.0 * rate, 0.0, false, false);
         gap.add(2 * rate, rate, 1.0 * rate, 0.0, false, false);
         QVERIFY(!gap.find(2, false)->full);
@@ -280,7 +280,7 @@ private slots:
 
     void emptyAndSilenceRemainDistinct()
     {
-        ZLevelDetector detector(48000, 1.0);
+        math::ZLevelDetector detector(48000, 1.0);
         const auto empty = detector.result();
         QVERIFY(!empty.valid);
         QVERIFY(std::isnan(empty.fastDb));
@@ -317,7 +317,7 @@ private slots:
     void analyticStepAndDecay()
     {
         QFETCH(unsigned int, rate);
-        ZLevelDetector detector(rate, EnergyAccumulator::referencePressurePa);
+        math::ZLevelDetector detector(rate, math::EnergyAccumulator::referencePressurePa);
         const std::vector<float> signal(rate, 0.5f);
         detector.addSamples(signal.data(), signal.size());
         const auto step = detector.result();
@@ -344,7 +344,7 @@ private slots:
     void impulseMaximaAreNotSampledPeaks()
     {
         constexpr unsigned int rate = 48000;
-        ZLevelDetector detector(rate, EnergyAccumulator::referencePressurePa);
+        math::ZLevelDetector detector(rate, math::EnergyAccumulator::referencePressurePa);
         std::vector<float> pulse(rate, 0.0f);
         pulse[0] = 1.0f;
         detector.addSamples(pulse.data(), pulse.size());
@@ -366,8 +366,8 @@ private slots:
         std::vector<float> samples(100003);
         for (std::size_t index = 0; index < samples.size(); ++index)
             samples[index] = static_cast<float>(0.6 * std::sin(0.17 * index) + 0.2 * std::cos(0.019 * index));
-        ZLevelDetector whole(44100, 2.0);
-        ZLevelDetector split(44100, 2.0);
+        math::ZLevelDetector whole(44100, 2.0);
+        math::ZLevelDetector split(44100, 2.0);
         whole.addSamples(samples.data(), samples.size());
         std::size_t offset = 0;
         while (offset < samples.size()) {
@@ -392,8 +392,8 @@ private slots:
     void calibrationUsesPressureNotPowerGain()
     {
         const std::vector<float> samples(20000, 0.25f);
-        ZLevelDetector first(48000, 0.5);
-        ZLevelDetector second(48000, 1.0);
+        math::ZLevelDetector first(48000, 0.5);
+        math::ZLevelDetector second(48000, 1.0);
         first.addSamples(samples.data(), samples.size());
         second.addSamples(samples.data(), samples.size());
         const auto a = first.result();
@@ -407,7 +407,7 @@ private slots:
 
     void missingSamplesCannotSilentlyResumeAValidTimeResponse()
     {
-        ZLevelDetector detector(48000, 1.0);
+        math::ZLevelDetector detector(48000, 1.0);
         const float samples[] = {0.5f, std::numeric_limits<float>::quiet_NaN(), 0.25f};
         detector.addSamples(samples, 3);
         auto result = detector.result();
@@ -437,7 +437,7 @@ private slots:
 
     void rejectedInputCannotPartiallyChangeDetectorState()
     {
-        ZLevelDetector detector(48000, 1.0);
+        math::ZLevelDetector detector(48000, 1.0);
         const float value = 0.5f;
         detector.addSamples(&value, 1);
         const auto before = detector.result();
@@ -454,7 +454,7 @@ private slots:
 
     void explicitCaptureGapsInvalidateTheSegmentWithoutInventingSamples()
     {
-        ZLevelDetector detector(48000, 1.0);
+        math::ZLevelDetector detector(48000, 1.0);
         const float samples[] = {0.5f, 0.25f};
         detector.addSamples(samples, 2);
         detector.markDiscontinuity();
@@ -467,7 +467,7 @@ private slots:
         QVERIFY(std::isnan(result.slowDb));
         detector.reset();
         detector.addSamples(samples, 2);
-        ZLevelDetector fresh(48000, 1.0);
+        math::ZLevelDetector fresh(48000, 1.0);
         fresh.addSamples(samples, 2);
         QCOMPARE(detector.result().fastDb, fresh.result().fastDb);
         QCOMPARE(detector.result().slowDb, fresh.result().slowDb);
@@ -480,7 +480,7 @@ private slots:
     {
         for (const auto calibration : {std::numeric_limits<double>::denorm_min(),
                                       std::numeric_limits<double>::max()}) {
-            ZLevelDetector detector(48000, calibration);
+            math::ZLevelDetector detector(48000, calibration);
             const float sample = std::numeric_limits<float>::max();
             detector.addSamples(&sample, 1);
             const auto result = detector.result();
@@ -494,13 +494,13 @@ private slots:
 
     void invalidConfigurationIsRejected()
     {
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, ZLevelDetector(0, 1.0));
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, ZLevelDetector(48000, 0.0));
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, ZLevelDetector(48000, -1.0));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::ZLevelDetector(0, 1.0));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::ZLevelDetector(48000, 0.0));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::ZLevelDetector(48000, -1.0));
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
-                                 ZLevelDetector(48000, std::numeric_limits<double>::quiet_NaN()));
+                                 math::ZLevelDetector(48000, std::numeric_limits<double>::quiet_NaN()));
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
-                                 ZLevelDetector(48000, std::numeric_limits<double>::infinity()));
+                                 math::ZLevelDetector(48000, std::numeric_limits<double>::infinity()));
     }
 };
 

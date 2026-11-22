@@ -5,7 +5,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace soundlevel {
+namespace math {
 
 bool FieldCheckConfiguration::isValid(unsigned int sampleRate) const
 {
@@ -68,4 +68,4 @@ FieldCheckResult FieldCheckAccumulator::result() const
             m_continuous, levelsAvailable, stabilityAvailable};
 }
 
-} // namespace soundlevel
+} // namespace math

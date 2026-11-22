@@ -17,12 +17,12 @@
 #include <QProcess>
 #endif
 
-namespace soundlevel {
+namespace worker {
 
 RemoteInput::RemoteInput(InputDevice *endpoint, const audio::Format &format)
     : Stream(format), m_endpoint(endpoint)
 {
-    m_socket.setReadBufferSize(inputprotocol::MaximumPayload + 4);
+    m_socket.setReadBufferSize(worker::inputprotocol::MaximumPayload + 4);
     m_deadline.setSingleShot(true);
     m_deadline.setInterval(5000);
     connect(&m_deadline, &QTimer::timeout, this, [this]() { lose(tr("Worker input stopped delivering packets.")); });
@@ -47,7 +47,7 @@ audio::Stream *RemoteInput::open(const QString &directory, const QString &execut
                                  InputDevice *endpoint, const audio::Format &format, QString &error)
 {
     if (!endpoint || endpoint->isOpen() || !format.isValid() ||
-        format.channelCount > inputprotocol::MaximumChannels) {
+        format.channelCount > worker::inputprotocol::MaximumChannels) {
         error = tr("A closed endpoint and supported input format are required.");
         return nullptr;
     }
@@ -263,24 +263,24 @@ void RemoteInput::readPackets()
 {
     while (active()) {
         if (m_socket.bytesAvailable() > 0) {
-            const auto capacity = qint64(inputprotocol::MaximumPayload) + 4 - m_buffer.size();
+            const auto capacity = qint64(worker::inputprotocol::MaximumPayload) + 4 - m_buffer.size();
             m_buffer += m_socket.read(capacity);
         }
         QString error;
-        const auto size = inputprotocol::messageSize(m_buffer, error);
+        const auto size = worker::inputprotocol::messageSize(m_buffer, error);
         if (size < 0) {
             fail(error);
             return;
         }
         if (size == 0 || m_buffer.size() < size)
             return;
-        inputprotocol::Message message;
-        if (!inputprotocol::decode(m_buffer.first(size), message, error)) {
+        worker::inputprotocol::Message message;
+        if (!worker::inputprotocol::decode(m_buffer.first(size), message, error)) {
             fail(error);
             return;
         }
         m_buffer.remove(0, size);
-        if (message.type == inputprotocol::Type::Rate) {
+        if (message.type == worker::inputprotocol::Type::Rate) {
             setSampleRate(message.sampleRate);
         } else {
             auto &block = message.block;
@@ -305,4 +305,4 @@ void RemoteInput::readPackets()
     }
 }
 
-} // namespace soundlevel
+} // namespace worker

@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_WORKSPACEPROXY_H
-#define SOUNDLEVEL_WORKSPACEPROXY_H
+#ifndef WORKSPACE_WORKSPACEPROXY_H
+#define WORKSPACE_WORKSPACEPROXY_H
 
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
@@ -21,10 +21,13 @@ namespace remote {
 class Client;
 }
 
-namespace soundlevel {
+namespace worker {
+class WorkerClient;
+}
+
+namespace workspace {
 
 class Workspace;
-class WorkerClient;
 
 //! What a measured location transfer would correct, shown before it is applied. Corrections are
 //! in dB; the random error is the largest per-band error of the transfer.
@@ -68,9 +71,9 @@ class WorkspaceProxy : public QObject
 
     // One proxy per measurement window: two windows can show different backends
     // at the same time, so the selection cannot live in a singleton.
-    Q_PROPERTY(soundlevel::Workspace *localWorkspace READ localWorkspace WRITE setLocalWorkspace
+    Q_PROPERTY(workspace::Workspace *localWorkspace READ localWorkspace WRITE setLocalWorkspace
                NOTIFY localWorkspaceChanged FINAL)
-    Q_PROPERTY(soundlevel::WorkerClient *localWorker READ localWorker WRITE setLocalWorker
+    Q_PROPERTY(worker::WorkerClient *localWorker READ localWorker WRITE setLocalWorker
                NOTIFY localWorkerChanged FINAL)
     // Null selects the local workspace; a host selects the remote one.
     Q_PROPERTY(remote::Client *remoteHost READ remoteHost WRITE setRemoteHost NOTIFY remoteHostChanged FINAL)
@@ -112,8 +115,8 @@ public:
     Workspace *localWorkspace() const;
     void setLocalWorkspace(Workspace *workspace);
 
-    WorkerClient *localWorker() const;
-    void setLocalWorker(WorkerClient *worker);
+    worker::WorkerClient *localWorker() const;
+    void setLocalWorker(worker::WorkerClient *worker);
 
     remote::Client *remoteHost() const;
     void setRemoteHost(remote::Client *host);
@@ -239,7 +242,7 @@ public:
     Q_INVOKABLE bool applyCapturedLocation(const QString &measurementPointId, const QString &baselineId,
                                            const QString &targetId, bool confirmed);
     //! Correction each weighting curve would receive from two inspected captures, without applying it.
-    Q_INVOKABLE soundlevel::LocationTransferPreview locationTransferPreview(const QVariantMap &baseline, const QVariantMap &target) const;
+    Q_INVOKABLE workspace::LocationTransferPreview locationTransferPreview(const QVariantMap &baseline, const QVariantMap &target) const;
     Q_INVOKABLE bool setLocationEnabled(const QString &measurementPointId, bool enabled);
 
     // Events and reports.
@@ -372,9 +375,9 @@ private:
     QString nextRequestId();
 
     Workspace *m_workspace = nullptr;
-    QPointer<WorkerClient> m_worker;
+    QPointer<worker::WorkerClient> m_worker;
     SourceList *m_timelineSourceList = nullptr;
-    std::shared_ptr<MeasurementTimelineSource> m_timelineSource;
+    std::shared_ptr<source::MeasurementTimelineSource> m_timelineSource;
     remote::Client *m_remoteHost = nullptr;
     QString m_localError;
     QString m_remoteError;
@@ -392,6 +395,6 @@ private:
     QHash<QString, QString> m_pendingReports;
 };
 
-} // namespace soundlevel
+} // namespace workspace
 
-#endif // SOUNDLEVEL_WORKSPACEPROXY_H
+#endif // WORKSPACE_WORKSPACEPROXY_H

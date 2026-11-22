@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_TIMESERIESARCHIVE_H
-#define SOUNDLEVEL_TIMESERIESARCHIVE_H
+#ifndef STORAGE_TIMESERIESARCHIVE_H
+#define STORAGE_TIMESERIESARCHIVE_H
 
 #include <QByteArray>
 #include <QString>
@@ -18,7 +18,7 @@
 
 class QLockFile;
 
-namespace soundlevel {
+namespace storage {
 
 struct TimeSeriesFormat
 {
@@ -35,7 +35,7 @@ struct TimeSeriesChunk
     quint64 sequence = 0;
     QByteArray previousDigest;
     QByteArray digest;
-    QVector<EnergyInterval> intervals;
+    QVector<math::EnergyInterval> intervals;
 };
 
 struct CompletedClockWindow
@@ -91,7 +91,7 @@ struct SourceArchiveStart
     QJsonObject sourceSnapshot;
     quint32 channelCount = 0;
     quint32 channel = 0;
-    std::optional<FieldCheckConfiguration> fieldCheck;
+    std::optional<math::FieldCheckConfiguration> fieldCheck;
 };
 
 struct SourceArchiveClosure
@@ -126,17 +126,17 @@ public:
     // Completion notifications describe every newly committed valid clock
     // window, including multiple windows in one chunk. Configure profileLevels
     // with the captured time zone before requesting them.
-    bool append(const QVector<EnergyInterval> &intervals,
+    bool append(const QVector<math::EnergyInterval> &intervals,
                 QVector<CompletedClockWindow> *completedClockWindows = nullptr);
     bool finalize(const SourceArchiveClosure &closure);
     std::optional<SourceArchiveClosure> closure() const;
-    bool recordFieldCheck(const FieldCheckResult &result);
-    std::optional<FieldCheckResult> fieldCheck() const;
+    bool recordFieldCheck(const math::FieldCheckResult &result);
+    std::optional<math::FieldCheckResult> fieldCheck() const;
     QJsonObject fieldCheckEvidence() const;
     FieldCheckState fieldCheckState() const;
     //! Third-octave bands of a location capture, stored beside the field check.
-    bool recordLocationSpectrum(const QVector<LocationBand> &bands);
-    QVector<LocationBand> locationSpectrum() const;
+    bool recordLocationSpectrum(const QVector<math::LocationBand> &bands);
+    QVector<math::LocationBand> locationSpectrum() const;
     QJsonObject locationSpectrumEvidence() const;
     bool inputComplete() const;
     bool isOpen() const;
@@ -228,9 +228,9 @@ private:
     bool recoverLocationSpectrum();
     struct ProfileState;
     struct TimelineState;
-    static bool consumeInterval(const EnergyInterval &interval, const TimeSeriesFormat &format,
+    static bool consumeInterval(const math::EnergyInterval &interval, const TimeSeriesFormat &format,
                                 const QTimeZone &timeZone, TimeSeriesRecovery &state, ProfileState &profile,
-                                TimelineCurveValues &values, QString &error);
+                                math::TimelineCurveValues &values, QString &error);
     bool rebuildProfile(const QByteArray &zone, bool captured, QString &error) const;
 
     QString m_directory;
@@ -244,10 +244,10 @@ private:
     std::optional<SourceArchiveClosure> m_closure;
     std::optional<SourceArchiveStart> m_sourceStart;
     QByteArray m_startDigest;
-    std::optional<FieldCheckResult> m_fieldCheck;
-    QVector<LocationBand> m_locationSpectrum;
+    std::optional<math::FieldCheckResult> m_fieldCheck;
+    QVector<math::LocationBand> m_locationSpectrum;
 };
 
-} // namespace soundlevel
+} // namespace storage
 
 #endif

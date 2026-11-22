@@ -118,10 +118,10 @@ static_assert(doseCurvesFollowTable(), "Timeline dose curves must follow math::o
 
 constexpr float cTraceOpacity = 0.45f;
 
-// Value of each running curve in soundlevel::TimelineCurveValues.
+// Value of each running curve in math::TimelineCurveValues.
 constexpr std::size_t curveValue(int curve)
 {
-    using Value = soundlevel::TimelineCurveValues;
+    using Value = math::TimelineCurveValues;
     switch (curve) {
     case ClockA: return Value::ClockA;
     case ClockC: return Value::ClockC;
@@ -619,7 +619,7 @@ std::array<bool, TimelineCurveCount> TimelinePlot::availableCurves() const
             const auto value = curveValue(curve);
             result[std::size_t(curve)] = result[std::size_t(curve)] ||
                 std::any_of(snapshot->curves.crbegin(), snapshot->curves.crend(),
-                            [value](const soundlevel::TimelineCurveValues &entry) {
+                            [value](const math::TimelineCurveValues &entry) {
                                 return !std::isnan(entry.values[value]);
                             });
         }
@@ -687,7 +687,7 @@ QString TimelinePlot::readoutText(qreal x, qreal y, const QColor &foreground) co
             sample >= double(intervals.back().firstSample + intervals.back().sampleCount))
             continue;
         const auto next = std::upper_bound(intervals.begin(), intervals.end(), sample,
-                                           [](double value, const soundlevel::EnergyInterval &interval) {
+                                           [](double value, const math::EnergyInterval &interval) {
                                                return value < double(interval.firstSample);
                                            });
         const auto index = std::size_t(std::distance(intervals.begin(), next)) - 1;
@@ -793,7 +793,7 @@ void TimelinePlot::setViewport(double fromSeconds, double toSeconds)
 
 void TimelinePlot::setLocationCorrection(const QVariantMap &location)
 {
-    const auto correction = soundlevel::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location));
+    const auto correction = math::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location));
     m_locationCorrection = location;
     QHash<int, double> values;
     for (const auto curve : Weighting::allCurves)
@@ -837,19 +837,19 @@ QVector<TimelinePoint> TimelinePlot::timelinePoints(const Abstract::Source *sour
     return points;
 }
 
-TimelinePoint TimelinePlot::pointFromInterval(const soundlevel::EnergyInterval &interval,
-                                              const soundlevel::TimelineCurveValues *curves,
+TimelinePoint TimelinePlot::pointFromInterval(const math::EnergyInterval &interval,
+                                              const math::TimelineCurveValues *curves,
                                               unsigned int sampleRate, quint64 previousEnd) const
 {
     TimelinePoint point;
     point.startSeconds = double(interval.firstSample) / sampleRate;
     point.endSeconds = double(interval.firstSample + interval.sampleCount) / sampleRate;
-    point.gapBefore = (interval.quality & soundlevel::EnergyInterval::GapBefore) != 0 ||
+    point.gapBefore = (interval.quality & math::EnergyInterval::GapBefore) != 0 ||
                       interval.firstSample != previousEnd;
     point.invalid = interval.sampleCount == 0 || interval.invalidSampleCount != 0 ||
                     (!interval.a.available && !interval.c.available);
     if (interval.sampleCount != 0 && interval.invalidSampleCount == 0) {
-        const auto level = [&](const soundlevel::WeightedInterval &weighted) {
+        const auto level = [&](const math::WeightedInterval &weighted) {
             if (!weighted.available)
                 return std::numeric_limits<double>::quiet_NaN();
             return 10.0 * std::log10(weighted.sumSquaredFullScale / interval.sampleCount) +
@@ -860,7 +860,7 @@ TimelinePoint TimelinePlot::pointFromInterval(const soundlevel::EnergyInterval &
         point.values[DifferenceCA] = point.values[LeqC] - point.values[LeqA];
     }
     if (curves) {
-        using Value = soundlevel::TimelineCurveValues;
+        using Value = math::TimelineCurveValues;
         const auto &values = curves->values;
         point.curveSeconds = curves->seconds;
         point.clockStartSeconds = values[Value::ClockStartSeconds];

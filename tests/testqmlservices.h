@@ -41,9 +41,9 @@ public:
     std::shared_ptr<SourceList> sources;
     Generator generator;
     TargetTrace targetTrace;
-    soundlevel::Workspace workspace;
-    soundlevel::WorkerClient worker;
-    soundlevel::EventAudioPlayer eventAudioPlayer;
+    workspace::Workspace workspace;
+    worker::WorkerClient worker;
+    audio::EventAudioPlayer eventAudioPlayer;
     AutoSaver autoSaver;
     remote::Client remoteClient;
     std::shared_ptr<Generator> remoteGenerator;

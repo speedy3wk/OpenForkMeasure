@@ -9,7 +9,7 @@
 
 #include "worker/workerserver.h"
 
-using namespace soundlevel;
+
 
 namespace {
 
@@ -21,7 +21,7 @@ struct WorkerProcess
     ~WorkerProcess()
     {
         stop();
-        QLocalServer::removeServer(WorkerServer::endpointName(directory.path()));
+        QLocalServer::removeServer(worker::WorkerServer::endpointName(directory.path()));
     }
 
     void start()
@@ -42,7 +42,7 @@ struct WorkerProcess
 
     QByteArray token() const
     {
-        QFile file(WorkerServer::keyPath(directory.path()));
+        QFile file(worker::WorkerServer::keyPath(directory.path()));
         if (!file.open(QIODevice::ReadOnly))
             return {};
         return file.readAll();
@@ -85,7 +85,7 @@ private slots:
         QVERIFY(worker.process.waitForStarted());
         QTRY_COMPARE(worker.token().size(), 64);
         QLocalSocket socket;
-        socket.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        socket.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(socket.waitForConnected());
         const auto auth = authenticate(socket, worker.token());
         QCOMPARE(auth.value("protocol").toInt(), 1);
@@ -97,14 +97,14 @@ private slots:
         QCOMPARE(status.value("activeMeasurements").toInt(), 0);
         QVERIFY(!status.value("startedUtc").toString().isEmpty());
 #ifdef Q_OS_UNIX
-        const auto permissions = QFile::permissions(WorkerServer::keyPath(worker.directory.path()));
+        const auto permissions = QFile::permissions(worker::WorkerServer::keyPath(worker.directory.path()));
         QVERIFY(!(permissions & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ReadOther |
                                   QFileDevice::WriteOther)));
 #endif
         QVERIFY(request(socket, "shutdown").value("result").toObject().value("stopping").toBool());
         QVERIFY(worker.process.waitForFinished());
         QCOMPARE(worker.process.exitCode(), 0);
-        QVERIFY(!QFileInfo::exists(WorkerServer::keyPath(worker.directory.path())));
+        QVERIFY(!QFileInfo::exists(worker::WorkerServer::keyPath(worker.directory.path())));
     }
 
     void unauthenticatedAndWrongTokenRequestsFailWithoutStoppingWorker()
@@ -113,7 +113,7 @@ private slots:
         worker.start();
         QVERIFY(worker.process.waitForStarted());
         QTRY_COMPARE(worker.token().size(), 64);
-        const auto endpoint = WorkerServer::endpointName(worker.directory.path());
+        const auto endpoint = worker::WorkerServer::endpointName(worker.directory.path());
         {
             QLocalSocket socket;
             socket.connectToServer(endpoint);
@@ -150,7 +150,7 @@ private slots:
         QCOMPARE(duplicate.exitCode(), 2);
         QCOMPARE(worker.token(), token);
         QLocalSocket socket;
-        socket.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        socket.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(socket.waitForConnected());
         QVERIFY(authenticate(socket, token).contains("result"));
         QVERIFY(request(socket, "status").contains("result"));
@@ -167,7 +167,7 @@ private slots:
         QString instance;
         {
             QLocalSocket firstClient;
-            firstClient.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+            firstClient.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
             QVERIFY(firstClient.waitForConnected());
             const auto response = authenticate(firstClient, worker.token());
             instance = response.value("result").toObject().value("instanceId").toString();
@@ -175,7 +175,7 @@ private slots:
         }
         QCOMPARE(worker.process.state(), QProcess::Running);
         QLocalSocket reconnected;
-        reconnected.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        reconnected.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(reconnected.waitForConnected());
         QCOMPARE(authenticate(reconnected, worker.token()).value("result").toObject().value("instanceId").toString(),
                  instance);
@@ -191,7 +191,7 @@ private slots:
         QTest::newRow("wrong-version")
             << QByteArray("{\"protocol\":2,\"id\":\"test\",\"method\":\"status\"}\n") << QString("invalid-envelope");
         QTest::newRow("oversized")
-            << QByteArray(WorkerServer::MaximumRequestBytes + 1, 'x') << QString("request-too-large");
+            << QByteArray(worker::WorkerServer::MaximumRequestBytes + 1, 'x') << QString("request-too-large");
     }
 
     void malformedUnsupportedAndOversizedRequestsAreRejected()
@@ -203,7 +203,7 @@ private slots:
         QVERIFY(worker.process.waitForStarted());
         QTRY_COMPARE(worker.token().size(), 64);
         QLocalSocket socket;
-        socket.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        socket.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(socket.waitForConnected());
         QCOMPARE(socket.write(bytes), bytes.size());
         socket.flush();
@@ -211,7 +211,7 @@ private slots:
         const auto response = QJsonDocument::fromJson(socket.readLine()).object();
         QCOMPARE(response.value("error").toObject().value("code").toString(), code);
         QLocalSocket healthy;
-        healthy.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        healthy.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(healthy.waitForConnected());
         QVERIFY(authenticate(healthy, worker.token()).contains("result"));
         QVERIFY(request(healthy, "shutdown").contains("result"));
@@ -225,7 +225,7 @@ private slots:
         QVERIFY(worker.process.waitForStarted());
         QTRY_COMPARE(worker.token().size(), 64);
         QLocalSocket socket;
-        socket.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        socket.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(socket.waitForConnected());
         QVERIFY(authenticate(socket, worker.token()).contains("result"));
         const auto response = request(socket, "start-recording");
@@ -246,11 +246,11 @@ private slots:
         QVERIFY(worker.process.waitForStarted());
         QTRY_VERIFY(worker.token() != oldToken && worker.token().size() == 64);
         QLocalSocket stale;
-        stale.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        stale.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(stale.waitForConnected());
         QCOMPARE(authenticate(stale, oldToken).value("error").toObject().value("code").toString(), "unauthorized");
         QLocalSocket current;
-        current.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        current.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(current.waitForConnected());
         QVERIFY(authenticate(current, worker.token()).contains("result"));
         QVERIFY(request(current, "shutdown").contains("result"));
@@ -264,7 +264,7 @@ private slots:
         QVERIFY(worker.process.waitForStarted());
         QTRY_COMPARE(worker.token().size(), 64);
         QLocalSocket socket;
-        socket.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        socket.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(socket.waitForConnected());
         QVERIFY(socket.waitForReadyRead(7000));
         const auto response = QJsonDocument::fromJson(socket.readLine()).object();
@@ -278,7 +278,7 @@ private slots:
         QVERIFY(worker.process.waitForStarted());
         QTRY_COMPARE(worker.token().size(), 64);
         QLocalSocket socket;
-        socket.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        socket.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(socket.waitForConnected());
         const auto authentication = QJsonDocument(QJsonObject{
             {"protocol", 1}, {"id", "fragmented-auth"}, {"method", "authenticate"},
@@ -316,7 +316,7 @@ private slots:
         QVERIFY(worker.process.waitForStarted());
         QTRY_COMPARE(worker.token().size(), 64);
         QLocalSocket socket;
-        socket.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        socket.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(socket.waitForConnected());
         QVERIFY(authenticate(socket, worker.token()).contains("result"));
         socket.setReadBufferSize(1);
@@ -333,7 +333,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(sawLimit(), 5000);
         socket.abort();
         QLocalSocket healthy;
-        healthy.connectToServer(WorkerServer::endpointName(worker.directory.path()));
+        healthy.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(healthy.waitForConnected());
         QVERIFY(authenticate(healthy, worker.token()).contains("result"));
         QVERIFY(request(healthy, "shutdown").contains("result"));
@@ -345,13 +345,13 @@ int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     if (app.arguments().size() == 3 && app.arguments().at(1) == "--fixture-worker") {
-        WorkerServer worker(app.arguments().at(2));
+        worker::WorkerServer worker(app.arguments().at(2));
         const auto result = worker.start();
-        if (result == WorkerServer::StartResult::AlreadyRunning)
+        if (result == worker::WorkerServer::StartResult::AlreadyRunning)
             return 2;
-        if (result != WorkerServer::StartResult::Started)
+        if (result != worker::WorkerServer::StartResult::Started)
             return 3;
-        QObject::connect(&worker, &WorkerServer::shutdownRequested, &app, &QCoreApplication::quit);
+        QObject::connect(&worker, &worker::WorkerServer::shutdownRequested, &app, &QCoreApplication::quit);
         return app.exec();
     }
     MeasurementWorkerTest test;

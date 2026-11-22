@@ -9,7 +9,7 @@
 #include <limits>
 #include "energyinterval.h"
 
-namespace soundlevel {
+namespace math {
 
 constexpr quint32 InvalidProfileQuality = EnergyInterval::GapBefore | EnergyInterval::ClockUncertain |
                                           EnergyInterval::DeviceDiscontinuity;
@@ -163,6 +163,6 @@ private:
     bool m_startsAtBoundary = false;
 };
 
-} // namespace soundlevel
+} // namespace math
 
 #endif // MATH_CLOCKWINDOW_H

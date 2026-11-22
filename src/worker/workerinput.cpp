@@ -4,11 +4,11 @@
 #include <QLocalSocket>
 #include <QDebug>
 
-namespace soundlevel {
+namespace worker {
 
 WorkerInput::WorkerInput(QLocalSocket *socket, const audio::Format &format)
     : m_socket(socket), m_requested(format), m_endpoint(nullptr),
-      m_queue(format.channelCount, inputprotocol::MaximumFrames, 16)
+      m_queue(format.channelCount, worker::inputprotocol::MaximumFrames, 16)
 {
     m_endpoint.setPacketCallback([this, channels = format.channelCount]
                                 (const char *bytes, qint64 count, const audio::InputTiming &timing) {
@@ -18,8 +18,8 @@ WorkerInput::WorkerInput(QLocalSocket *socket, const audio::Format &format)
             return;
         }
         const auto result = m_queue.pushBytes(bytes, quint64(count) / frameBytes, timing);
-        if (result == SampleBlockQueue::PushResult::InvalidBlock ||
-            result == SampleBlockQueue::PushResult::CounterOverflow)
+        if (result == audio::SampleBlockQueue::PushResult::InvalidBlock ||
+            result == audio::SampleBlockQueue::PushResult::CounterOverflow)
             m_invalid.store(true, std::memory_order_release);
     });
     m_timer.setInterval(5);
@@ -57,7 +57,7 @@ bool WorkerInput::open(const QString &device, const WorkerInputOpener &opener, Q
         // The shared registry pauses native delivery during this notification.
         drain();
         if (m_stream)
-            send(inputprotocol::rate(m_stream->format().sampleRate));
+            send(worker::inputprotocol::rate(m_stream->format().sampleRate));
     });
     return true;
 }
@@ -78,7 +78,7 @@ bool WorkerInput::send(const QByteArray &bytes)
 {
     if (m_socket->state() != QLocalSocket::ConnectedState)
         return false;
-    if (m_socket->bytesToWrite() + bytes.size() > inputprotocol::MaximumQueuedBytes) {
+    if (m_socket->bytesToWrite() + bytes.size() > worker::inputprotocol::MaximumQueuedBytes) {
         fail(tr("A slow input observer exceeded its bounded transport queue; its subscription was closed."));
         return false;
     }
@@ -95,11 +95,11 @@ void WorkerInput::drain()
         fail(tr("The input backend returned an invalid or oversized packet."));
         return;
     }
-    SampleBlock block;
+    audio::SampleBlock block;
     for (int i = 0; i < 16 && m_queue.tryPop(block); ++i) {
-        if (!send(inputprotocol::samples(block)))
+        if (!send(worker::inputprotocol::samples(block)))
             return;
     }
 }
 
-} // namespace soundlevel
+} // namespace worker

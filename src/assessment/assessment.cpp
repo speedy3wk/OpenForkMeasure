@@ -10,7 +10,7 @@
 #include <cmath>
 #include <limits>
 
-namespace soundlevel::Assessment {
+namespace assessment {
 
 namespace {
 
@@ -107,7 +107,7 @@ QJsonValue locationCorrectionDb(const QJsonObject &location, const QString &curv
 {
     if (location.value("enabled") == QJsonValue(false))
         return QJsonValue(0);
-    const auto correction = LocationCorrection::fromJson(location);
+    const auto correction = math::LocationCorrection::fromJson(location);
     if (curve.isEmpty())
         return QJsonValue(0);
     for (const auto parsed : Weighting::allCurves)
@@ -907,7 +907,7 @@ QString validateAudienceLocation(const QJsonObject &location)
     } else {
         if (location.value("evidence").toString().trimmed().isEmpty())
             return "Describe how the third-octave transfer was determined.";
-        const auto correction = LocationCorrection::fromJson(location);
+        const auto correction = math::LocationCorrection::fromJson(location);
         if (!correction.valid())
             return "The measured transfer needs finite third-octave bands between -60 and +60 dB.";
     }
@@ -1201,4 +1201,4 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
             {"points", results}};
 }
 
-} // namespace soundlevel::Assessment
+} // namespace assessment

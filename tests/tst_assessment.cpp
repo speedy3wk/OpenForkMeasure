@@ -7,13 +7,13 @@
 #include <cmath>
 #include <limits>
 
-using namespace soundlevel;
+
 
 namespace {
 
 QJsonObject profile(const QString &id)
 {
-    for (const auto &entry : Assessment::profileCatalog()) {
+    for (const auto &entry : assessment::profileCatalog()) {
         if (entry.toObject().value("id") == id)
             return entry.toObject();
     }
@@ -65,7 +65,7 @@ static QJsonObject transferLocation(const QString &measurement, const QString &r
                                     double correctionA, double correctionC, const QString &evidence = {})
 {
     QJsonArray bands;
-    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+    for (const auto frequency : math::LocationCorrection::BandFrequencies)
         bands.append(QJsonObject{{"frequencyHz", frequency}, {"transferDb", 0.0}, {"monitorDb", 0.0}});
     QJsonObject location{{"enabled", true}, {"method", "transfer"},
         {"measurementLocation", measurement}, {"referenceLocation", reference},
@@ -95,50 +95,50 @@ private slots:
         observed["audienceLocation"] = transferLocation("FOH", "Audience", 30.0, 30.0);
         observed["droppedFrames"] = "0";
         const auto niosh = profile("niosh-98-126");
-        QVERIFY(Assessment::validateProfile(niosh).isEmpty());
-        auto rule = ruleResult(Assessment::evaluate(niosh, {observed}));
+        QVERIFY(assessment::validateProfile(niosh).isEmpty());
+        auto rule = ruleResult(assessment::evaluate(niosh, {observed}));
         QCOMPARE(rule.value("status"), QJsonValue("over-limit"));
         QCOMPARE(rule.value("dosePercent").toDouble(), 200.0);
         QVERIFY(std::abs(rule.value("observedDb").toDouble() - 88.0103) < 0.0001);
         QCOMPARE(rule.value("correctionDb").toDouble(), 0.0);
-        auto preview = Assessment::previewRules(niosh, observed, true).first().toObject();
+        auto preview = assessment::previewRules(niosh, observed, true).first().toObject();
         QCOMPARE(preview.value("observedDb"), rule.value("observedDb"));
         QCOMPARE(preview.value("dosePercent"), rule.value("dosePercent"));
-        const auto osha = Assessment::evaluate(profile("osha-1910-95"), {observed});
+        const auto osha = assessment::evaluate(profile("osha-1910-95"), {observed});
         QCOMPARE(ruleResult(osha).value("observedDb"), QJsonValue("-inf"));
         QCOMPARE(ruleResult(osha).value("status"), QJsonValue("under-limit"));
         QCOMPARE(ruleResult(osha, 2).value("status"), QJsonValue("warning"));
         // Levels above the end of Table G-16 exceed the PEL even when the dose stays low.
         observed["slowMaximumADb"] = 115.0;
-        QCOMPARE(ruleResult(Assessment::evaluate(profile("osha-1910-95"), {observed}), 1).value("status"),
+        QCOMPARE(ruleResult(assessment::evaluate(profile("osha-1910-95"), {observed}), 1).value("status"),
                  QJsonValue("under-limit"));
         observed["slowMaximumADb"] = 115.1;
-        const auto ceiling = Assessment::evaluate(profile("osha-1910-95"), {observed});
+        const auto ceiling = assessment::evaluate(profile("osha-1910-95"), {observed});
         QCOMPARE(ruleResult(ceiling, 1).value("status"), QJsonValue("over-limit"));
         QCOMPARE(ceiling.value("status"), QJsonValue("over-limit"));
         observed["clippedSamples"] = "1";
-        QCOMPARE(ruleResult(Assessment::evaluate(niosh, {observed})).value("status"), QJsonValue("over-limit"));
-        QCOMPARE(ruleResult(Assessment::evaluate(profile("osha-1910-95"), {observed})).value("status"),
+        QCOMPARE(ruleResult(assessment::evaluate(niosh, {observed})).value("status"), QJsonValue("over-limit"));
+        QCOMPARE(ruleResult(assessment::evaluate(profile("osha-1910-95"), {observed})).value("status"),
                  QJsonValue("not-assessable"));
         observed.remove("noiseDosePercent");
-        QCOMPARE(ruleResult(Assessment::evaluate(niosh, {observed})).value("status"), QJsonValue("not-assessable"));
+        QCOMPARE(ruleResult(assessment::evaluate(niosh, {observed})).value("status"), QJsonValue("not-assessable"));
     }
 
     void occupationalNationalDosesShareTheNioshIntegrator()
     {
         for (const auto *id : {"chile-ds594-1999", "argentina-res295-2003"}) {
             const auto definition = profile(id);
-            QVERIFY(Assessment::validateProfile(definition).isEmpty());
+            QVERIFY(assessment::validateProfile(definition).isEmpty());
             auto observed = point();
             observed["noiseDosePercent"] = QJsonObject{{"niosh", 100.0}, {"oshaPel", 0.0}, {"oshaHca", 0.0}};
             observed["lcpeakInterpolatedEstimateDb"] = 140.0;
             // 100 % of the 85 dB(A) / 8 h dose is exactly at the limit.
-            auto result = Assessment::evaluate(definition, {observed});
+            auto result = assessment::evaluate(definition, {observed});
             QCOMPARE(ruleResult(result).value("status"), QJsonValue("under-limit"));
             QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
             observed["noiseDosePercent"] = QJsonObject{{"niosh", 100.1}, {"oshaPel", 0.0}, {"oshaHca", 0.0}};
             observed["lcpeakInterpolatedEstimateDb"] = 140.01;
-            result = Assessment::evaluate(definition, {observed});
+            result = assessment::evaluate(definition, {observed});
             QCOMPARE(ruleResult(result).value("status"), QJsonValue("over-limit"));
             QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("over-limit"));
         }
@@ -161,71 +161,71 @@ private slots:
                                "uk-hse-event-safety", "it-dpcm-215-1999", "se-fohmfs-2014-15",
                                "se-fohmfs-2014-15-children"}) {
             const auto definition = profile(id);
-            QVERIFY2(Assessment::validateProfile(definition).isEmpty(), id);
+            QVERIFY2(assessment::validateProfile(definition).isEmpty(), id);
             QCOMPARE(definition.value("kind"), QJsonValue("audience"));
             QVERIFY2(!definition.value("translations").toObject().value("de").toObject().isEmpty(), id);
-            const auto result = Assessment::evaluate(definition, {observed});
+            const auto result = assessment::evaluate(definition, {observed});
             for (const auto &entry : pointResult(result).value("rules").toArray())
                 QVERIFY2(entry.toObject().value("status").toString() != "not-assessable" ||
                          entry.toObject().value("metric").toString().isEmpty(), id);
         }
         // France: 102 dB(A) and 118 dB(C) over 15 minutes, 94 / 104 for children up to six.
-        auto result = Assessment::evaluate(profile("fr-csp-r1336-1"), {observed});
+        auto result = assessment::evaluate(profile("fr-csp-r1336-1"), {observed});
         QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("under-limit"));
         QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
         QCOMPARE(ruleResult(result, 1).value("observedDb"), QJsonValue(117.0));
-        result = Assessment::evaluate(profile("fr-csp-r1336-1-children"), {observed});
+        result = assessment::evaluate(profile("fr-csp-r1336-1-children"), {observed});
         QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("over-limit"));
         QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("over-limit"));
         // Switzerland: LAeq,1h (warning from 96 dB(A), where the recording duties start) with the LAFmax of 125 dB(A);
         // under 16 the mean level is limited to 93 dB(A).
-        result = Assessment::evaluate(profile("ch-vnissg-2019"), {observed});
+        result = assessment::evaluate(profile("ch-vnissg-2019"), {observed});
         QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("warning"));
         QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
-        QCOMPARE(Assessment::evaluate(profile("ch-vnissg-2019-youth"), {observed}).value("status"),
+        QCOMPARE(assessment::evaluate(profile("ch-vnissg-2019-youth"), {observed}).value("status"),
                  QJsonValue("over-limit"));
         // United Kingdom: the whole-recording LAeq has a 107 dB limit and a 96 dB advance warning.
-        result = Assessment::evaluate(profile("uk-hse-event-safety"), {observed});
+        result = assessment::evaluate(profile("uk-hse-event-safety"), {observed});
         QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("under-limit"));
         QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
         observed["leqADb"] = 96.0;
-        QCOMPARE(ruleResult(Assessment::evaluate(profile("uk-hse-event-safety"), {observed}), 0).value("status"),
+        QCOMPARE(ruleResult(assessment::evaluate(profile("uk-hse-event-safety"), {observed}), 0).value("status"),
                  QJsonValue("warning"));
         observed["leqADb"] = 107.0;
-        QCOMPARE(ruleResult(Assessment::evaluate(profile("uk-hse-event-safety"), {observed}), 0).value("status"),
+        QCOMPARE(ruleResult(assessment::evaluate(profile("uk-hse-event-safety"), {observed}), 0).value("status"),
                  QJsonValue("warning"));
         observed["leqADb"] = 107.1;
-        QCOMPARE(ruleResult(Assessment::evaluate(profile("uk-hse-event-safety"), {observed}), 0).value("status"),
+        QCOMPARE(ruleResult(assessment::evaluate(profile("uk-hse-event-safety"), {observed}), 0).value("status"),
                  QJsonValue("over-limit"));
         // Italy: LAeq 95 dB(A) and LASmax 102 dB(A).
         observed["leqADb"] = 95.0;
-        result = Assessment::evaluate(profile("it-dpcm-215-1999"), {observed});
+        result = assessment::evaluate(profile("it-dpcm-215-1999"), {observed});
         QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("under-limit"));
         QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
         observed["slowMaximumADb"] = 102.1;
-        QCOMPARE(ruleResult(Assessment::evaluate(profile("it-dpcm-215-1999"), {observed}), 1).value("status"),
+        QCOMPARE(ruleResult(assessment::evaluate(profile("it-dpcm-215-1999"), {observed}), 1).value("status"),
                  QJsonValue("over-limit"));
         // Sweden: the table for events with children is stricter.
-        QCOMPARE(ruleResult(Assessment::evaluate(profile("se-fohmfs-2014-15"), {observed}), 0).value("status"),
+        QCOMPARE(ruleResult(assessment::evaluate(profile("se-fohmfs-2014-15"), {observed}), 0).value("status"),
                  QJsonValue("over-limit"));
-        QCOMPARE(ruleResult(Assessment::evaluate(profile("se-fohmfs-2014-15-children"), {observed}), 1).value("limitDb"),
+        QCOMPARE(ruleResult(assessment::evaluate(profile("se-fohmfs-2014-15-children"), {observed}), 1).value("limitDb"),
                  QJsonValue(110));
     }
 
     void brazilNr15UsesItsOwnDoseAndCeiling()
     {
         const auto definition = profile("brazil-nr15");
-        QVERIFY(Assessment::validateProfile(definition).isEmpty());
+        QVERIFY(assessment::validateProfile(definition).isEmpty());
         auto observed = point();
         observed["noiseDosePercent"] = QJsonObject{{"niosh", 0.0}, {"oshaPel", 0.0}, {"oshaHca", 0.0}, {"nr15", 100.0}};
         observed["slowMaximumADb"] = 115.0;
-        auto result = Assessment::evaluate(definition, {observed});
+        auto result = assessment::evaluate(definition, {observed});
         QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("under-limit"));
         QCOMPARE(ruleResult(result, 0).value("doseId"), QJsonValue("nr15"));
         QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("under-limit"));
         observed["noiseDosePercent"] = QJsonObject{{"niosh", 500.0}, {"oshaPel", 500.0}, {"oshaHca", 500.0}, {"nr15", 100.1}};
         observed["slowMaximumADb"] = 115.1;
-        result = Assessment::evaluate(definition, {observed});
+        result = assessment::evaluate(definition, {observed});
         QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("over-limit"));
         QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("over-limit"));
     }
@@ -236,19 +236,19 @@ private slots:
         observed["durationSeconds"] = 28800;
         observed["lcpeakInterpolatedEstimateDb"] = 120.0;
         const auto eu = profile("eu-2003-10-ec");
-        const auto initial = Assessment::evaluate(eu, {observed});
+        const auto initial = assessment::evaluate(eu, {observed});
         QCOMPARE(initial.value("status"), QJsonValue("not-assessable"));
         QCOMPARE(ruleResult(initial, 0).value("status"), QJsonValue("warning"));
         observed["leqADb"] = 87.0;
-        QCOMPARE(ruleResult(Assessment::evaluate(eu, {observed}), 2).value("status"), QJsonValue("not-assessable"));
+        QCOMPARE(ruleResult(assessment::evaluate(eu, {observed}), 2).value("status"), QJsonValue("not-assessable"));
         observed["leqADb"] = 87.01;
-        const auto evaluated = Assessment::evaluate(eu, {observed});
+        const auto evaluated = assessment::evaluate(eu, {observed});
         QCOMPARE(ruleResult(evaluated, 2).value("status"), QJsonValue("not-assessable"));
         QVERIFY(ruleResult(evaluated, 2).value("reason").toString().contains("attenuation"));
         QCOMPARE(evaluated.value("status"), QJsonValue("not-assessable"));
         for (int index : {3, 4, 5})
-            QVERIFY(ruleResult(Assessment::evaluate(eu, {observed}), index).value("label").toString().startsWith("LCpeak"));
-        QVERIFY(ruleResult(Assessment::evaluate(eu, {observed}), 5).value("reason").toString().contains("attenuation"));
+            QVERIFY(ruleResult(assessment::evaluate(eu, {observed}), index).value("label").toString().startsWith("LCpeak"));
+        QVERIFY(ruleResult(assessment::evaluate(eu, {observed}), 5).value("reason").toString().contains("attenuation"));
     }
 
     void occupationalPressureBoundariesUseExactThresholds()
@@ -264,8 +264,8 @@ private slots:
                     std::nextafter(threshold, direction < 0 ? -std::numeric_limits<double>::infinity() :
                                                               std::numeric_limits<double>::infinity());
                 const auto expected = i < 2 ? direction >= 0 ? "warning" : "under-limit" : "not-assessable";
-                const auto evaluated = ruleResult(Assessment::evaluate(definition, {observed}), i + 3);
-                const auto preview = Assessment::previewRules(definition, observed, true).at(i + 3).toObject();
+                const auto evaluated = ruleResult(assessment::evaluate(definition, {observed}), i + 3);
+                const auto preview = assessment::previewRules(definition, observed, true).at(i + 3).toObject();
                 QCOMPARE(evaluated.value("status").toString(), QString(expected));
                 QCOMPARE(preview.value("status"), evaluated.value("status"));
                 QCOMPARE(evaluated.value("limitDb").toDouble(), threshold);
@@ -280,13 +280,13 @@ private slots:
         observed["audienceLocation"] = location;
         observed["droppedFrames"] = "0";
         const auto definition = custom();
-        auto rule = ruleResult(Assessment::evaluate(definition, {observed}));
+        auto rule = ruleResult(assessment::evaluate(definition, {observed}));
         QCOMPARE(rule.value("observedDb").toDouble(), 83.5);
         QCOMPARE(rule.value("status").toString(), "over-limit");
-        auto preview = Assessment::previewRules(definition, observed, true).first().toObject();
+        auto preview = assessment::previewRules(definition, observed, true).first().toObject();
         QCOMPARE(preview.value("currentDb").toDouble(), 83.5);
         QCOMPARE(preview.value("correction").toString(), "A");
-        rule = ruleResult(Assessment::evaluate(custom("sampledPeakCDb", 130), {observed}));
+        rule = ruleResult(assessment::evaluate(custom("sampledPeakCDb", 130), {observed}));
         QCOMPARE(rule.value("observedDb").toDouble(), 128.0);
         QCOMPARE(rule.value("label").toString(), "LC sampled peak");
         QCOMPARE(rule.value("unit").toString(), "dB(C)");
@@ -294,11 +294,11 @@ private slots:
         auto disabled = location;
         disabled["enabled"] = false;
         observed["audienceLocation"] = disabled;
-        QCOMPARE(ruleResult(Assessment::evaluate(definition, {observed})).value("observedDb").toDouble(), 80.0);
+        QCOMPARE(ruleResult(assessment::evaluate(definition, {observed})).value("observedDb").toDouble(), 80.0);
         auto audiencePoint = observed;
         audiencePoint["clippedSamples"] = "0";
         const auto audience = profile("din15905-5-2022");
-        const auto audiencePreview = Assessment::previewRules(audience, audiencePoint, true);
+        const auto audiencePreview = assessment::previewRules(audience, audiencePoint, true);
         for (const auto &value : audiencePreview) {
             const auto audienceRule = value.toObject();
             if (audienceRule.value("correction") == "A" || audienceRule.value("correction") == "C")
@@ -310,40 +310,40 @@ private slots:
     {
         const auto definition = custom();
         QJsonObject observation{{"observation", true}, {"leqADb", 80.0}};
-        auto preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        auto preview = assessment::previewRules(definition, observation, true).first().toObject();
         QCOMPARE(preview.value("status").toString(), "under-limit");
         QCOMPARE(preview.value("label").toString(), "LAeq 1 min");
         QCOMPARE(preview.value("basis").toString(), "sliding-1-minute");
         QVERIFY(preview.value("referenceOnly").toBool());
         observation["leqADb"] = 80.1;
-        preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        preview = assessment::previewRules(definition, observation, true).first().toObject();
         QCOMPARE(preview.value("status").toString(), "over-limit");
         observation["leqADb"] = "-inf";
-        preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        preview = assessment::previewRules(definition, observation, true).first().toObject();
         QCOMPARE(preview.value("currentDb").toString(), "-inf");
         observation["leqADb"] = QJsonValue::Null;
-        preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        preview = assessment::previewRules(definition, observation, true).first().toObject();
         QCOMPARE(preview.value("status").toString(), "not-assessable");
         QVERIFY(preview.value("currentDb").isNull());
         observation["leqADb"] = 80.0;
-        preview = Assessment::previewRules(definition, observation, false).first().toObject();
+        preview = assessment::previewRules(definition, observation, false).first().toObject();
         QVERIFY(preview.value("currentDb").isNull());
         const auto audience = profile("din15905-5-2022");
         QVERIFY(!audience.isEmpty());
-        for (const auto &rule : Assessment::previewRules(audience, observation, true))
+        for (const auto &rule : assessment::previewRules(audience, observation, true))
             QVERIFY(rule.toObject().value("currentDb").isNull());
         observation["sampledPeakCDb"] = 130.0;
-        preview = Assessment::previewRules(custom("sampledPeakCDb"), observation, true).first().toObject();
+        preview = assessment::previewRules(custom("sampledPeakCDb"), observation, true).first().toObject();
         QCOMPARE(preview.value("status").toString(), "not-assessable");
         QVERIFY(preview.value("currentDb").isNull());
         observation["observation"] = false;
         observation["clippedSamples"] = "0";
         observation["invalidSamples"] = "0";
         observation["droppedFrames"] = "0";
-        preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        preview = assessment::previewRules(definition, observation, true).first().toObject();
         QCOMPARE(preview.value("status").toString(), "under-limit");
         observation["clippedSamples"] = "1";
-        preview = Assessment::previewRules(definition, observation, true).first().toObject();
+        preview = assessment::previewRules(definition, observation, true).first().toObject();
         QCOMPARE(preview.value("currentDb").toDouble(), 80.0);
         QVERIFY(preview.value("lowerBound").toBool());
         QCOMPARE(preview.value("status").toString(), "not-assessable");
@@ -353,23 +353,23 @@ private slots:
     {
         auto p = point();
         p["clippedSamples"] = "2350";
-        const auto below = Assessment::evaluate(custom("leqADb", 85.0), {p});
+        const auto below = assessment::evaluate(custom("leqADb", 85.0), {p});
         QCOMPARE(below.value("status"), QJsonValue("not-assessable"));
         QCOMPARE(ruleResult(below).value("observedDb").toDouble(), 80.0);
         QVERIFY(ruleResult(below).value("lowerBound").toBool());
         QVERIFY(pointResult(below).value("lowerBound").toBool());
         QVERIFY(ruleResult(below).value("reason").toString().contains("lower bound"));
-        const auto above = Assessment::evaluate(custom("leqADb", 75.0), {p});
+        const auto above = assessment::evaluate(custom("leqADb", 75.0), {p});
         QCOMPARE(above.value("status"), QJsonValue("over-limit"));
         QVERIFY(ruleResult(above).value("lowerBound").toBool());
         p["clippedSamples"] = "0";
-        QVERIFY(!ruleResult(Assessment::evaluate(custom("leqADb", 85.0), {p})).value("lowerBound").toBool());
+        QVERIFY(!ruleResult(assessment::evaluate(custom("leqADb", 85.0), {p})).value("lowerBound").toBool());
     }
     void measurementRange()
     {
         const auto din = profile("din15905-5-2022");
         const auto location = directLocation("Audience");
-        const auto narrow = Assessment::measurementRange(
+        const auto narrow = assessment::measurementRange(
             din, location, math::Calibration::pressureScaleFromGainDb(-26.5));
         QCOMPARE(qRound(narrow.value("clipLevelDb").toDouble() * 10), 1135);
         QVERIFY(!narrow.value("sufficient").toBool());
@@ -377,10 +377,10 @@ private slots:
         for (const auto &entry : narrow.value("shortfalls").toArray())
             peak |= entry.toObject().value("requiredDb").toDouble() == 135.0;
         QVERIFY(peak);
-        const auto wide = Assessment::measurementRange(
+        const auto wide = assessment::measurementRange(
             din, location, math::Calibration::pressureScaleFromGainDb(0.0));
         QVERIFY(wide.value("sufficient").toBool());
-        QVERIFY(Assessment::measurementRange(din, location, 0.0).isEmpty());
+        QVERIFY(assessment::measurementRange(din, location, 0.0).isEmpty());
     }
     void catalog();
     void customBoundaries();
@@ -418,38 +418,38 @@ void TestAssessment::eventTriggerRulesFollowProfileAndLocation()
                              {"limitDb", 90}, {"comparison", "less-or-equal"}});
     definition["assessmentRules"] = saved;
     auto location = transferLocation("FOH", "Audience", 3.5, -2.0, "guided comparison");
-    QVector<Assessment::EventTriggerRule> rules;
+    QVector<assessment::EventTriggerRule> rules;
     QStringList unavailable;
     QString error;
-    QVERIFY2(Assessment::eventTriggerRules(definition, location, rules, unavailable, error), qPrintable(error));
+    QVERIFY2(assessment::eventTriggerRules(definition, location, rules, unavailable, error), qPrintable(error));
     QCOMPARE(unavailable, QStringList{"whole-recording"});
     QCOMPARE(rules.size(), 5);
-    QCOMPARE(rules.at(0).trigger, Assessment::EventTriggerMetric::SampledPeakC);
+    QCOMPARE(rules.at(0).trigger, assessment::EventTriggerMetric::SampledPeakC);
     QCOMPARE(rules.at(0).correctionDb, -2.0);
-    QCOMPARE(rules.at(1).trigger, Assessment::EventTriggerMetric::InterpolatedPeakC);
+    QCOMPARE(rules.at(1).trigger, assessment::EventTriggerMetric::InterpolatedPeakC);
     QCOMPARE(rules.at(1).comparison, "less-than");
-    QCOMPARE(rules.at(2).trigger, Assessment::EventTriggerMetric::SlidingLeqA);
+    QCOMPARE(rules.at(2).trigger, assessment::EventTriggerMetric::SlidingLeqA);
     QCOMPARE(rules.at(2).correctionDb, 3.5);
     QCOMPARE(rules.at(2).windowMinutes, 15);
     QCOMPARE(rules.at(0).windowMinutes, 0);
-    QCOMPARE(rules.at(3).trigger, Assessment::EventTriggerMetric::ClockLeqA);
-    QCOMPARE(rules.at(4).trigger, Assessment::EventTriggerMetric::ClockLeqC);
+    QCOMPARE(rules.at(3).trigger, assessment::EventTriggerMetric::ClockLeqA);
+    QCOMPARE(rules.at(4).trigger, assessment::EventTriggerMetric::ClockLeqC);
 
     location["enabled"] = false;
-    QVERIFY(Assessment::eventTriggerRules(definition, location, rules, unavailable, error));
+    QVERIFY(assessment::eventTriggerRules(definition, location, rules, unavailable, error));
     for (const auto &rule : rules)
         QCOMPARE(rule.correctionDb, 0.0);
     location["enabled"] = true;
     location.remove("evidence");
-    QVERIFY(!Assessment::eventTriggerRules(definition, location, rules, unavailable, error));
+    QVERIFY(!assessment::eventTriggerRules(definition, location, rules, unavailable, error));
     QVERIFY(rules.isEmpty());
     QVERIFY(unavailable.isEmpty());
     QVERIFY(!error.isEmpty());
 
     const auto audience = profile("din15905-5-2022");
-    QVERIFY(!Assessment::eventTriggerRules(audience, {}, rules, unavailable, error));
+    QVERIFY(!assessment::eventTriggerRules(audience, {}, rules, unavailable, error));
     location["evidence"] = "guided comparison";
-    QVERIFY(Assessment::eventTriggerRules(audience, location, rules, unavailable, error));
+    QVERIFY(assessment::eventTriggerRules(audience, location, rules, unavailable, error));
     QCOMPARE(rules.size(), 2);
     QVERIFY(unavailable.isEmpty());
     QCOMPARE(rules.at(0).correctionDb, 3.5);
@@ -467,18 +467,18 @@ void TestAssessment::metricCatalogMatchesProfileValidationAndAvailability()
         {"rolling1mA", rollingWindow(85.0, 84.0)}, {"rolling1mC", rollingWindow(87.0, 86.0)}};
     QSet<QString> seen;
     bool foundUnsupportedImpulse = false;
-    for (const auto &value : Assessment::metricCatalog()) {
+    for (const auto &value : assessment::metricCatalog()) {
         const auto descriptor = value.toObject();
         const auto id = descriptor.value("id").toString();
         QVERIFY(!id.isEmpty());
         QVERIFY(!seen.contains(id));
         seen.insert(id);
-        QCOMPARE(Assessment::correctionCurve(id), descriptor.value("correction").toString());
+        QCOMPARE(assessment::correctionCurve(id), descriptor.value("correction").toString());
         const auto definition = custom(id, 500.0);
-        const auto validation = Assessment::validateProfile(definition);
+        const auto validation = assessment::validateProfile(definition);
         QCOMPARE(validation.isEmpty(), descriptor.value("customRule").toBool());
         if (descriptor.value("customRule").toBool()) {
-            const auto evaluation = Assessment::evaluate(definition, {evidence});
+            const auto evaluation = assessment::evaluate(definition, {evidence});
             QCOMPARE(evaluation.value("status").toString(),
                      descriptor.value("recordingAvailable").toBool() ?
                          QStringLiteral("under-limit") : QStringLiteral("not-assessable"));
@@ -498,37 +498,37 @@ void TestAssessment::metricCatalogMatchesProfileValidationAndAvailability()
         }
     }
     QVERIFY(foundUnsupportedImpulse);
-    for (const auto &profileValue : Assessment::profileCatalog()) {
+    for (const auto &profileValue : assessment::profileCatalog()) {
         const auto definition = profileValue.toObject();
         if (definition.value("kind") != "audience")
             continue;
         for (const auto &ruleValue : definition.value("assessmentRules").toArray())
             QVERIFY(seen.contains(ruleValue.toObject().value("metric").toString()));
     }
-    QVERIFY(Assessment::correctionCurve("unknownADb").isEmpty());
+    QVERIFY(assessment::correctionCurve("unknownADb").isEmpty());
 }
 
 void TestAssessment::thresholdComparisonsHonorBoundaries()
 {
-    const auto below = Assessment::exceedsLimit(94.9, 95.0, "less-than");
-    const auto strictEqual = Assessment::exceedsLimit(95.0, 95.0, "less-than");
-    const auto inclusiveEqual = Assessment::exceedsLimit(95.0, 95.0, "less-or-equal");
-    const auto above = Assessment::exceedsLimit(95.1, 95.0, "less-or-equal");
-    const auto silence = Assessment::exceedsLimit(-std::numeric_limits<double>::infinity(), 95.0, "less-than");
+    const auto below = assessment::exceedsLimit(94.9, 95.0, "less-than");
+    const auto strictEqual = assessment::exceedsLimit(95.0, 95.0, "less-than");
+    const auto inclusiveEqual = assessment::exceedsLimit(95.0, 95.0, "less-or-equal");
+    const auto above = assessment::exceedsLimit(95.1, 95.0, "less-or-equal");
+    const auto silence = assessment::exceedsLimit(-std::numeric_limits<double>::infinity(), 95.0, "less-than");
     QVERIFY(below && !*below);
     QVERIFY(strictEqual && *strictEqual);
     QVERIFY(inclusiveEqual && !*inclusiveEqual);
     QVERIFY(above && *above);
     QVERIFY(silence && !*silence);
-    QVERIFY(!Assessment::exceedsLimit(std::numeric_limits<double>::quiet_NaN(), 95.0, "less-than"));
-    QVERIFY(!Assessment::exceedsLimit(95.0, std::numeric_limits<double>::infinity(), "less-than"));
-    QVERIFY(!Assessment::exceedsLimit(95.0, 95.0, "unknown"));
+    QVERIFY(!assessment::exceedsLimit(std::numeric_limits<double>::quiet_NaN(), 95.0, "less-than"));
+    QVERIFY(!assessment::exceedsLimit(95.0, std::numeric_limits<double>::infinity(), "less-than"));
+    QVERIFY(!assessment::exceedsLimit(95.0, 95.0, "unknown"));
 
     auto definition = custom();
     auto rule = definition.value("assessmentRules").toArray().first().toObject();
     rule["comparison"] = "unknown";
     definition["assessmentRules"] = QJsonArray{rule};
-    const auto preview = Assessment::previewRules(definition, {{"observation", true}, {"leqADb", 80.0}}, true)
+    const auto preview = assessment::previewRules(definition, {{"observation", true}, {"leqADb", 80.0}}, true)
         .first().toObject();
     QCOMPARE(preview.value("status").toString(), "not-assessable");
     QVERIFY(preview.value("currentDb").isNull());
@@ -537,23 +537,23 @@ void TestAssessment::thresholdComparisonsHonorBoundaries()
 
 void TestAssessment::catalog()
 {
-    QVERIFY(Assessment::profileCatalog().size() >= 2);
-    for (const auto &entry : Assessment::profileCatalog()) {
+    QVERIFY(assessment::profileCatalog().size() >= 2);
+    for (const auto &entry : assessment::profileCatalog()) {
         const auto p = entry.toObject();
         QVERIFY(p.value("id") != "audience-de");
         QVERIFY(p.value("id") != "immission-de");
         QVERIFY(p.value("id") != "occupational-eu");
         if (p.value("kind") == "audience")
-            QVERIFY(Assessment::validateProfile(p).isEmpty());
+            QVERIFY(assessment::validateProfile(p).isEmpty());
     }
     for (const auto &id : {"audience-de", "immission-de", "occupational-eu"}) {
         const QJsonObject obsolete{{"id", id}, {"revision", 2}, {"assessmentRules", QJsonArray{}}};
-        const auto result = Assessment::evaluate(obsolete, {point()});
+        const auto result = assessment::evaluate(obsolete, {point()});
         QCOMPARE(result.value("status"), QJsonValue("not-assessable"));
         QVERIFY(!result.value("reason").toString().isEmpty());
     }
     QCOMPARE(profile("custom").value("revision").toInt(), 2);
-    QVERIFY(!Assessment::validateProfile(profile("custom")).isEmpty());
+    QVERIFY(!assessment::validateProfile(profile("custom")).isEmpty());
 }
 
 void TestAssessment::audienceLimitsAndCorrections()
@@ -567,12 +567,12 @@ void TestAssessment::audienceLimitsAndCorrections()
         {"currentDb", 96.0}, {"maximumDb", 96.0}, {"maximumCompleteDb", 96.0},
         {"valid", true}, {"complete", true}, {"currentObservedSeconds", 1800.0}}}};
     p["lcpeakInterpolatedEstimateDb"] = 137.0;
-    const auto result = Assessment::evaluate(procedure, {p});
+    const auto result = assessment::evaluate(procedure, {p});
     QCOMPARE(result.value("status"), QJsonValue("warning"));
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(99.0));
     QCOMPARE(ruleResult(result, 1).value("observedDb"), QJsonValue(135.0));
     p["lcpeakInterpolatedEstimateDb"] = 137.001;
-    QCOMPARE(Assessment::evaluate(procedure, {p}).value("status"), QJsonValue("over-limit"));
+    QCOMPARE(assessment::evaluate(procedure, {p}).value("status"), QJsonValue("over-limit"));
     p["lcpeakInterpolatedEstimateDb"] = "-inf";
     auto windows = p.value("profileLevels").toObject();
     auto block = windows.value("clock30mA").toObject();
@@ -581,10 +581,10 @@ void TestAssessment::audienceLimitsAndCorrections()
     block["maximumCompleteDb"] = "-inf";
     windows["clock30mA"] = block;
     p["profileLevels"] = windows;
-    QCOMPARE(Assessment::evaluate(procedure, {p}).value("status"), QJsonValue("under-limit"));
+    QCOMPARE(assessment::evaluate(procedure, {p}).value("status"), QJsonValue("under-limit"));
     auto tampered = procedure;
     tampered["source"] = "Invented";
-    QVERIFY(!Assessment::validateProfile(tampered).isEmpty());
+    QVERIFY(!assessment::validateProfile(tampered).isEmpty());
 }
 
 void TestAssessment::audienceMissingDataAndHistory()
@@ -592,24 +592,24 @@ void TestAssessment::audienceMissingDataAndHistory()
     auto p = point();
     p["audienceLocation"] = directLocation("Audience");
     p["lcpeakInterpolatedEstimateDb"] = 136;
-    const auto result = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    const auto result = assessment::evaluate(profile("din15905-5-2022"), {p});
     QCOMPARE(result.value("status"), QJsonValue("over-limit"));
     QVERIFY(result.value("incompleteEvidence").toBool());
     QCOMPARE(ruleResult(result).value("status"), QJsonValue("not-assessable"));
     QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("over-limit"));
     auto invalidLocation = p.value("audienceLocation").toObject();
     invalidLocation["bands"] = QJsonArray{QJsonObject{{"frequencyHz", 1000.0}, {"transferDb", 2.0}, {"monitorDb", 0.0}}};
-    QVERIFY(!Assessment::validateAudienceLocation(invalidLocation).isEmpty());
+    QVERIFY(!assessment::validateAudienceLocation(invalidLocation).isEmpty());
     p["clippedSamples"] = "1";
-    QCOMPARE(Assessment::evaluate(profile("din15905-5-2022"), {p}).value("status"),
+    QCOMPARE(assessment::evaluate(profile("din15905-5-2022"), {p}).value("status"),
              QJsonValue("over-limit"));
     p["lcpeakInterpolatedEstimateDb"] = 120;
-    QCOMPARE(Assessment::evaluate(profile("din15905-5-2022"), {p}).value("status"),
+    QCOMPARE(assessment::evaluate(profile("din15905-5-2022"), {p}).value("status"),
              QJsonValue("not-assessable"));
     p["lcpeakInterpolatedEstimateDb"] = 136;
     p["profileLevels"] = QJsonObject{{"clock30mA", QJsonObject{
         {"valid", false}, {"maximumCompleteDb", 100.0}, {"maximumDb", 100.0}}}};
-    const auto history = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    const auto history = assessment::evaluate(profile("din15905-5-2022"), {p});
     QCOMPARE(history.value("status"), QJsonValue("over-limit"));
     QVERIFY(history.value("incompleteEvidence").toBool());
     QCOMPARE(ruleResult(history).value("observedDb"), QJsonValue(100.0));
@@ -621,13 +621,13 @@ void TestAssessment::audienceMissingDataAndHistory()
                                   {"maximumDb", 92.0}, {"maximumCompleteDb", 92.0}}},
         {"clock30mC", QJsonObject{{"valid", true}, {"complete", true}, {"currentDb", 110.0},
                                   {"maximumDb", 118.0}, {"maximumCompleteDb", 118.0}}}};
-    const auto vienna = Assessment::evaluate(profile("audience-at-vienna-2020"), {p});
+    const auto vienna = assessment::evaluate(profile("audience-at-vienna-2020"), {p});
     QCOMPARE(vienna.value("status"), QJsonValue("warning"));
     QCOMPARE(ruleResult(vienna, 1).value("observedDb"), QJsonValue(118.0));
     p["profileLevels"] = QJsonObject{
         {"clock30mA", QJsonObject{{"valid", true}, {"complete", false}, {"currentDb", 100.1},
                                   {"maximumDb", 100.1}}}};
-    const auto viennaIncomplete = Assessment::evaluate(profile("audience-at-vienna-2020"), {p});
+    const auto viennaIncomplete = assessment::evaluate(profile("audience-at-vienna-2020"), {p});
     QCOMPARE(viennaIncomplete.value("status"), QJsonValue("not-assessable"));
     QVERIFY(viennaIncomplete.value("incompleteEvidence").toBool());
     QCOMPARE(ruleResult(viennaIncomplete).value("currentDb"), QJsonValue(100.1));
@@ -645,7 +645,7 @@ void TestAssessment::audiencePartialWindowsDoNotBecomeLimitResults()
                               {"maximumCompleteDb", 99.0}};
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
     // A running window above the limit is a provisional warning, not yet an exceedance.
-    auto result = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    auto result = assessment::evaluate(profile("din15905-5-2022"), {p});
     QCOMPARE(result.value("status"), QJsonValue("warning"));
     QVERIFY(result.value("provisional").toBool());
     QCOMPARE(ruleResult(result).value("status"), QJsonValue("warning"));
@@ -656,7 +656,7 @@ void TestAssessment::audiencePartialWindowsDoNotBecomeLimitResults()
     window["currentLowerBoundDb"] = 99.5;
     window["maximumLowerBoundDb"] = 100.5;
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
-    result = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    result = assessment::evaluate(profile("din15905-5-2022"), {p});
     QCOMPARE(result.value("status"), QJsonValue("over-limit"));
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(100.5));
     QCOMPARE(ruleResult(result).value("assessedWindow"), QJsonValue("observed-energy"));
@@ -669,7 +669,7 @@ void TestAssessment::audiencePartialWindowsDoNotBecomeLimitResults()
     window["currentRemainingSeconds"] = 600.0;
     window["recentDb"] = 90.0;
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
-    result = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    result = assessment::evaluate(profile("din15905-5-2022"), {p});
     // Without a complete window, a running window below its budget establishes nothing yet.
     QCOMPARE(ruleResult(result).value("status"), QJsonValue("not-assessable"));
     QVERIFY(ruleResult(result).value("provisional").toBool());
@@ -677,14 +677,14 @@ void TestAssessment::audiencePartialWindowsDoNotBecomeLimitResults()
     QVERIFY(std::abs(budget - 10.0 * std::log10((std::pow(10.0, 9.9) - std::pow(10.0, 9.0) * 1200.0 / 1800.0) * 3.0)) < 1e-9);
     window["recentDb"] = budget + 0.1;
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
-    result = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    result = assessment::evaluate(profile("din15905-5-2022"), {p});
     QCOMPARE(ruleResult(result).value("status"), QJsonValue("warning"));
 
     window = QJsonObject{{"valid", true}, {"complete", false}, {"maximumCompleteDb", 99.0}};
     window["currentDb"] = 85.0;
     window["maximumCompleteDb"] = 100.0;
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
-    result = Assessment::evaluate(profile("din15905-5-2022"), {p});
+    result = assessment::evaluate(profile("din15905-5-2022"), {p});
     // An earlier complete window exceeding the limit is certain, not provisional.
     QCOMPARE(result.value("status"), QJsonValue("over-limit"));
     QVERIFY(!result.value("incompleteEvidence").toBool());
@@ -698,7 +698,7 @@ void TestAssessment::customSlidingAndInterpolatedPeakRules()
 {
     auto p = point();
     p["profileLevels"] = QJsonObject{{"rolling1mA", rollingWindow(82.0, 78.0)}};
-    auto result = Assessment::evaluate(custom("rollingLeqADb", 80.0), {p});
+    auto result = assessment::evaluate(custom("rollingLeqADb", 80.0), {p});
     QCOMPARE(result.value("status"), QJsonValue("over-limit"));
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(82.0));
     QCOMPARE(ruleResult(result).value("currentDb"), QJsonValue(78.0));
@@ -711,17 +711,17 @@ void TestAssessment::customSlidingAndInterpolatedPeakRules()
     minute["maximumFullDb"] = QJsonValue::Null;
     windows["rolling1mA"] = minute;
     p["profileLevels"] = windows;
-    QCOMPARE(Assessment::evaluate(custom("rollingLeqADb", 80.0), {p}).value("status"),
+    QCOMPARE(assessment::evaluate(custom("rollingLeqADb", 80.0), {p}).value("status"),
              QJsonValue("not-assessable"));
     minute["maximumFullDb"] = "-inf";
     windows["rolling1mA"] = minute;
     p["profileLevels"] = windows;
-    QCOMPARE(Assessment::evaluate(custom("rollingLeqADb", 80.0), {p}).value("status"),
+    QCOMPARE(assessment::evaluate(custom("rollingLeqADb", 80.0), {p}).value("status"),
              QJsonValue("under-limit"));
     // A window the archive does not hold is not assessable.
     windows.remove("rolling1mA");
     p["profileLevels"] = windows;
-    QCOMPARE(Assessment::evaluate(custom("rollingLeqADb", 80.0), {p}).value("status"),
+    QCOMPARE(assessment::evaluate(custom("rollingLeqADb", 80.0), {p}).value("status"),
              QJsonValue("not-assessable"));
     // The rule defines its own window; several windows and both weightings can be combined.
     auto windowed = custom("rollingLeqADb", 80.0);
@@ -733,10 +733,10 @@ void TestAssessment::customSlidingAndInterpolatedPeakRules()
     tenMinutesC["windowMinutes"] = 10;
     tenMinutesC["limitDb"] = 100.0;
     windowed["assessmentRules"] = QJsonArray{fiveMinutes, tenMinutesC};
-    QVERIFY(Assessment::validateProfile(windowed).isEmpty());
+    QVERIFY(assessment::validateProfile(windowed).isEmpty());
     p["profileLevels"] = QJsonObject{{"rolling5mA", rollingWindow(79.0, 70.0)},
                                      {"rolling10mC", rollingWindow(101.0, 90.0)}};
-    result = Assessment::evaluate(windowed, {p});
+    result = assessment::evaluate(windowed, {p});
     QCOMPARE(ruleResult(result, 0).value("status"), QJsonValue("under-limit"));
     QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("over-limit"));
     QCOMPARE(ruleResult(result, 1).value("label"), QJsonValue("Max LCeq,10 min (sliding)"));
@@ -744,20 +744,20 @@ void TestAssessment::customSlidingAndInterpolatedPeakRules()
     auto enclosing = rollingWindow(79.0, 70.0);
     enclosing["maximumFullWindowExact"] = false;
     p["profileLevels"] = QJsonObject{{"rolling5mA", enclosing}, {"rolling10mC", rollingWindow(90.0, 90.0)}};
-    QCOMPARE(ruleResult(Assessment::evaluate(windowed, {p}), 0).value("assessmentBasis"),
+    QCOMPARE(ruleResult(assessment::evaluate(windowed, {p}), 0).value("assessmentBasis"),
              QJsonValue("maximum-enclosing-full-window"));
     auto invalid = fiveMinutes;
     invalid["windowMinutes"] = 7;
     windowed["assessmentRules"] = QJsonArray{invalid};
-    QVERIFY(!Assessment::validateProfile(windowed).isEmpty());
+    QVERIFY(!assessment::validateProfile(windowed).isEmpty());
     invalid.remove("windowMinutes");
     windowed["assessmentRules"] = QJsonArray{invalid};
-    QVERIFY(!Assessment::validateProfile(windowed).isEmpty());
+    QVERIFY(!assessment::validateProfile(windowed).isEmpty());
     // The location correction applies to the compared and the current value.
     auto corrected = custom("rollingLeqCDb", 100.0);
     p["profileLevels"] = QJsonObject{{"rolling1mC", rollingWindow(99.0, 98.0)}};
     p["audienceLocation"] = transferLocation("FOH", "Audience", 0.0, 2.0, "comparison");
-    result = Assessment::evaluate(corrected, {p});
+    result = assessment::evaluate(corrected, {p});
     QCOMPARE(ruleResult(result).value("status"), QJsonValue("over-limit"));
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(101.0));
     QCOMPARE(ruleResult(result).value("currentDb"), QJsonValue(100.0));
@@ -769,11 +769,11 @@ void TestAssessment::customSlidingAndInterpolatedPeakRules()
     auto rule = definition.value("assessmentRules").toArray().first().toObject();
     rule["comparison"] = "less-than";
     definition["assessmentRules"] = QJsonArray{rule};
-    QVERIFY(Assessment::validateProfile(definition).isEmpty());
-    QCOMPARE(Assessment::evaluate(definition, {p}).value("status"), QJsonValue("over-limit"));
+    QVERIFY(assessment::validateProfile(definition).isEmpty());
+    QCOMPARE(assessment::evaluate(definition, {p}).value("status"), QJsonValue("over-limit"));
     rule["comparison"] = "less-or-equal";
     definition["assessmentRules"] = QJsonArray{rule};
-    QCOMPARE(Assessment::evaluate(definition, {p}).value("status"), QJsonValue("under-limit"));
+    QCOMPARE(assessment::evaluate(definition, {p}).value("status"), QJsonValue("under-limit"));
 }
 
 void TestAssessment::customClockRulesRequireCompleteWindows()
@@ -782,7 +782,7 @@ void TestAssessment::customClockRulesRequireCompleteWindows()
     auto window = QJsonObject{{"valid", true}, {"complete", false}, {"currentDb", 120.0},
                               {"maximumCompleteDb", 79.0}};
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
-    auto result = Assessment::evaluate(custom("clock30mA", 80.0), {p});
+    auto result = assessment::evaluate(custom("clock30mA", 80.0), {p});
     QCOMPARE(result.value("status"), QJsonValue("warning"));
     QVERIFY(result.value("provisional").toBool());
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(79.0));
@@ -790,7 +790,7 @@ void TestAssessment::customClockRulesRequireCompleteWindows()
 
     window["maximumCompleteDb"] = 81.0;
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
-    result = Assessment::evaluate(custom("clock30mA", 80.0), {p});
+    result = assessment::evaluate(custom("clock30mA", 80.0), {p});
     QCOMPARE(result.value("status"), QJsonValue("over-limit"));
     QCOMPARE(ruleResult(result).value("status"), QJsonValue("over-limit"));
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(81.0));
@@ -800,14 +800,14 @@ void TestAssessment::customClockRulesRequireCompleteWindows()
     window["maximumCompleteDb"] = 80.0;
     p["profileLevels"] = QJsonObject{{"clock30mA", window}};
     auto definition = custom("clock30mA", 80.0);
-    QCOMPARE(Assessment::evaluate(definition, {p}).value("status"), QJsonValue("under-limit"));
+    QCOMPARE(assessment::evaluate(definition, {p}).value("status"), QJsonValue("under-limit"));
     auto rule = definition.value("assessmentRules").toArray().first().toObject();
     rule["comparison"] = "less-than";
     definition["assessmentRules"] = QJsonArray{rule};
-    QCOMPARE(Assessment::evaluate(definition, {p}).value("status"), QJsonValue("over-limit"));
+    QCOMPARE(assessment::evaluate(definition, {p}).value("status"), QJsonValue("over-limit"));
 
     p["audienceLocation"] = transferLocation("FOH", "Audience", 3.0, -2.0, "Comparison measurement");
-    result = Assessment::evaluate(custom("clock30mA", 82.0), {p});
+    result = assessment::evaluate(custom("clock30mA", 82.0), {p});
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(83.0));
     QCOMPARE(ruleResult(result).value("currentDb"), QJsonValue(83.0));
     QCOMPARE(ruleResult(result).value("status"), QJsonValue("over-limit"));
@@ -818,7 +818,7 @@ void TestAssessment::customBoundaries()
     auto p = point();
     for (const double value : {79.999999, 80.0, 80.000001}) {
         p.insert("leqADb", value);
-        const auto result = Assessment::evaluate(custom(), {p});
+        const auto result = assessment::evaluate(custom(), {p});
         QCOMPARE(result.value("status"), QJsonValue(value <= 80.0 ? "under-limit" : "over-limit"));
         const auto rule = ruleResult(result);
         QCOMPARE(rule.value("limitDb"), QJsonValue(80.0));
@@ -834,7 +834,7 @@ void TestAssessment::silence()
     p.insert("leqADb", "-inf");
     p.insert("sampledPeakCDb", "-inf");
     for (const auto &metric : {"leqADb", "laeDb", "lex8hDb", "sampledPeakCDb"}) {
-        const auto result = Assessment::evaluate(custom(metric, -300), {p});
+        const auto result = assessment::evaluate(custom(metric, -300), {p});
         QCOMPARE(result.value("status"), QJsonValue("under-limit"));
         QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue("-inf"));
     }
@@ -842,19 +842,19 @@ void TestAssessment::silence()
 
 void TestAssessment::actualDurationNoExtrapolation()
 {
-    const auto result = Assessment::evaluate(custom("lex8hDb", 80), {point()});
+    const auto result = assessment::evaluate(custom("lex8hDb", 80), {point()});
     const auto values = pointResult(result).value("metrics").toObject();
     QVERIFY(std::abs(values.value("laeDb").toDouble() - (80 + 10 * std::log10(3600.0))) < 1e-10);
     QVERIFY(std::abs(values.value("lex8hDb").toDouble() - (80 - 10 * std::log10(8.0))) < 1e-10);
     auto p = point();
     p.insert("durationSeconds", 28800);
-    QCOMPARE(pointResult(Assessment::evaluate(custom(), {p})).value("metrics").toObject()
+    QCOMPARE(pointResult(assessment::evaluate(custom(), {p})).value("metrics").toObject()
              .value("lex8hDb"), QJsonValue(80));
     p.insert("durationSeconds", 57600);
-    QVERIFY(pointResult(Assessment::evaluate(custom(), {p})).value("metrics").toObject()
+    QVERIFY(pointResult(assessment::evaluate(custom(), {p})).value("metrics").toObject()
             .value("lex8hDb").toDouble() > 80);
     p.insert("missingSamples", "1");
-    const auto incomplete = Assessment::evaluate(custom("lex8hDb"), {p});
+    const auto incomplete = assessment::evaluate(custom("lex8hDb"), {p});
     QCOMPARE(incomplete.value("status"), QJsonValue("not-assessable"));
     QVERIFY(ruleResult(incomplete).value("observedDb").isNull());
 }
@@ -888,7 +888,7 @@ void TestAssessment::invalidEvidence()
     QFETCH(QJsonValue, value);
     auto p = point();
     p.insert(key, value);
-    const auto result = Assessment::evaluate(custom(), {p});
+    const auto result = assessment::evaluate(custom(), {p});
     QCOMPARE(result.value("status"), QJsonValue("not-assessable"));
     QCOMPARE(ruleResult(result).value("status"), QJsonValue("not-assessable"));
     QVERIFY(ruleResult(result).value("observedDb").isNull());
@@ -897,28 +897,28 @@ void TestAssessment::invalidEvidence()
 
 void TestAssessment::invalidProfiles()
 {
-    QVERIFY(Assessment::validateProfile(custom()).isEmpty());
-    QVERIFY(!Assessment::validateProfile(profile("custom")).isEmpty());
+    QVERIFY(assessment::validateProfile(custom()).isEmpty());
+    QVERIFY(!assessment::validateProfile(profile("custom")).isEmpty());
     for (const auto &revision : {QJsonValue(), QJsonValue(1), QJsonValue(3), QJsonValue("2"), QJsonValue(2.5)}) {
         auto saved = custom();
         saved.insert("revision", revision);
-        QVERIFY(!Assessment::validateProfile(saved).isEmpty());
-        QCOMPARE(Assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
+        QVERIFY(!assessment::validateProfile(saved).isEmpty());
+        QCOMPARE(assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
     }
     auto saved = custom();
     saved.insert("id", "future-standard");
-    QCOMPARE(Assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
+    QCOMPARE(assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
     saved = custom();
     saved.insert("source", "");
-    QCOMPARE(Assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
+    QCOMPARE(assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
     saved = profile("din15905-5-2022");
     saved["source"] = "Changed standard";
-    QCOMPARE(Assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
+    QCOMPARE(assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
     saved = custom();
     auto rules = saved.value("assessmentRules").toArray();
     rules.append(rules.at(0));
     saved.insert("assessmentRules", rules);
-    QCOMPARE(Assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
+    QCOMPARE(assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
 }
 
 void TestAssessment::missingAndUnknownMetrics()
@@ -929,10 +929,10 @@ void TestAssessment::missingAndUnknownMetrics()
                               QJsonValue(std::numeric_limits<double>::quiet_NaN())}) {
         auto p = point();
         p.insert("leqADb", value);
-        QCOMPARE(Assessment::evaluate(custom(), {p}).value("status"), QJsonValue("not-assessable"));
+        QCOMPARE(assessment::evaluate(custom(), {p}).value("status"), QJsonValue("not-assessable"));
     }
     for (const auto &metric : {"not-a-metric", "slowMaximumADb"}) {
-        QCOMPARE(Assessment::evaluate(custom(metric), {point()}).value("status"),
+        QCOMPARE(assessment::evaluate(custom(metric), {point()}).value("status"),
                  QJsonValue("not-assessable"));
     }
     for (const auto &limit : {QJsonValue(), QJsonValue("80"), QJsonValue(QJsonValue::Null),
@@ -941,27 +941,27 @@ void TestAssessment::missingAndUnknownMetrics()
         auto rule = saved.value("assessmentRules").toArray().at(0).toObject();
         rule.insert("limitDb", limit);
         saved.insert("assessmentRules", QJsonArray{rule});
-        QCOMPARE(Assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
+        QCOMPARE(assessment::evaluate(saved, {point()}).value("status"), QJsonValue("not-assessable"));
     }
-    QCOMPARE(Assessment::evaluate(custom(), {}).value("status"), QJsonValue("not-assessable"));
-    QCOMPARE(Assessment::evaluate(custom(), {QJsonValue(QJsonValue::Null)}).value("status"),
+    QCOMPARE(assessment::evaluate(custom(), {}).value("status"), QJsonValue("not-assessable"));
+    QCOMPARE(assessment::evaluate(custom(), {QJsonValue(QJsonValue::Null)}).value("status"),
              QJsonValue("not-assessable"));
 }
 
 void TestAssessment::independentPointsAndUnknownDominates()
 {
     const auto saved = custom("lex8hDb", 72);
-    const auto result = Assessment::evaluate(saved, {point(), point()});
+    const auto result = assessment::evaluate(saved, {point(), point()});
     QCOMPARE(result.value("status"), QJsonValue("under-limit"));
     const auto points = result.value("points").toArray();
     QCOMPARE(points.at(0).toObject().value("metrics"), points.at(1).toObject().value("metrics"));
     auto bad = point();
     bad.remove("invalidSamples");
-    QCOMPARE(Assessment::evaluate(saved, {point(), bad}).value("status"), QJsonValue("not-assessable"));
+    QCOMPARE(assessment::evaluate(saved, {point(), bad}).value("status"), QJsonValue("not-assessable"));
     auto loud = point();
     loud.insert("leqADb", 120);
-    QCOMPARE(Assessment::evaluate(saved, {loud, bad}).value("status"), QJsonValue("not-assessable"));
-    QCOMPARE(Assessment::evaluate(saved, {point(), loud}).value("status"), QJsonValue("over-limit"));
+    QCOMPARE(assessment::evaluate(saved, {loud, bad}).value("status"), QJsonValue("not-assessable"));
+    QCOMPARE(assessment::evaluate(saved, {point(), loud}).value("status"), QJsonValue("over-limit"));
 }
 
 void TestAssessment::immutableSnapshot()
@@ -970,13 +970,13 @@ void TestAssessment::immutableSnapshot()
     const QJsonArray points{point()};
     const auto originalProfile = saved;
     const auto originalPoints = points;
-    const auto result = Assessment::evaluate(saved, points);
+    const auto result = assessment::evaluate(saved, points);
     QCOMPARE(saved, originalProfile);
     QCOMPARE(points, originalPoints);
     QCOMPARE(result.value("profile"), QJsonValue(saved));
     auto changed = custom("leqADb", 70);
-    QCOMPARE(Assessment::evaluate(changed, points).value("status"), QJsonValue("over-limit"));
-    QCOMPARE(Assessment::evaluate(saved, points).value("status"), QJsonValue("under-limit"));
+    QCOMPARE(assessment::evaluate(changed, points).value("status"), QJsonValue("over-limit"));
+    QCOMPARE(assessment::evaluate(saved, points).value("status"), QJsonValue("under-limit"));
 }
 
 QTEST_APPLESS_MAIN(TestAssessment)

@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_WORKERINPUT_H
-#define SOUNDLEVEL_WORKERINPUT_H
+#ifndef WORKER_WORKERINPUT_H
+#define WORKER_WORKERINPUT_H
 
 #include <QJsonObject>
 #include <QObject>
@@ -14,7 +14,7 @@
 class QLocalSocket;
 namespace audio { class Stream; }
 
-namespace soundlevel {
+namespace worker {
 
 using WorkerInputOpener = std::function<audio::Stream *(const QString &, InputDevice *, const audio::Format &)>;
 // Reads the system input volume (see audio::Plugin::inputGain) for a device key and channel.
@@ -42,12 +42,12 @@ private:
     audio::Format m_requested;
     QString m_device;
     InputDevice m_endpoint;
-    SampleBlockQueue m_queue;
+    audio::SampleBlockQueue m_queue;
     QPointer<audio::Stream> m_stream;
     QTimer m_timer;
     std::atomic<bool> m_invalid{false};
 };
 
-} // namespace soundlevel
+} // namespace worker
 
 #endif

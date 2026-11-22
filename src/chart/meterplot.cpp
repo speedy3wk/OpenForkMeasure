@@ -596,7 +596,7 @@ void MeterPlot::setRules(const QVariantList &rules)
     m_profileRules.clear();
     for (const auto &entry : rules) {
         const auto rule = entry.toMap();
-        const auto meter = soundlevel::Assessment::meterConfiguration(
+        const auto meter = assessment::meterConfiguration(
             rule.value(QStringLiteral("metric")).toString(), rule.value(QStringLiteral("windowMinutes")).toInt());
         bool limitValid = false;
         const auto limit = rule.value(QStringLiteral("limitDb")).toFloat(&limitValid);

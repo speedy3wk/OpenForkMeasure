@@ -213,11 +213,11 @@ void MathTest::fifoPhaseAverageRejectsNonFiniteValues()
 
 void MathTest::locationCorrectionWeightsTheTransferPerCurve()
 {
-    soundlevel::LocationCorrection correction;
+    math::LocationCorrection correction;
     correction.enabled = true;
     correction.method = QStringLiteral("transfer");
     // A flat transfer must give the same correction for every curve.
-    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+    for (const auto frequency : math::LocationCorrection::BandFrequencies)
         correction.bands.append({frequency, 3.0, -60.0});
     for (const auto curve : Weighting::allCurves)
         QVERIFY2(std::abs(correction.correctionDb(curve) - 3.0) < 1e-9,
@@ -226,7 +226,7 @@ void MathTest::locationCorrectionWeightsTheTransferPerCurve()
 
     // A low-frequency-only boost is weighted differently by A and C.
     correction.bands.clear();
-    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+    for (const auto frequency : math::LocationCorrection::BandFrequencies)
         correction.bands.append({frequency, frequency <= 100.0 ? 6.0 : 0.0, -60.0});
     const double a = correction.correctionDb(Weighting::A);
     const double c = correction.correctionDb(Weighting::C);
@@ -250,14 +250,14 @@ void MathTest::locationCorrectionMatchesTheClosedFormWeighting()
 
     // Two equally strong bands: 1 kHz unchanged, 100 Hz raised by 6 dB. The weighting acts on the
     // power once, so the 100 Hz band enters with 10^(W_dB / 10), not with its square.
-    soundlevel::LocationCorrection correction;
+    math::LocationCorrection correction;
     correction.enabled = true;
     correction.method = QStringLiteral("transfer");
     correction.bands.append({100.0, 6.0, 60.0});
     correction.bands.append({1000.0, 0.0, 60.0});
     const auto expected = [](Weighting::Curve curve) {
         const double low = std::pow(10.0, Weighting::magnitudeDb(
-            curve, soundlevel::LocationCorrection::exactFrequency(100.0)) / 10.0);
+            curve, math::LocationCorrection::exactFrequency(100.0)) / 10.0);
         return 10.0 * std::log10((low * std::pow(10.0, 0.6) + 1.0) / (low + 1.0));
     };
     for (const auto curve : {Weighting::A, Weighting::B, Weighting::C}) {
@@ -270,9 +270,9 @@ void MathTest::locationCorrectionMatchesTheClosedFormWeighting()
     QVERIFY(std::abs(correction.correctionDb(Weighting::Z) - 10.0 * std::log10((std::pow(10.0, 0.6) + 1.0) / 2.0)) < 1e-9);
 
     // The exact base-ten midband is used: 63 Hz and 1 kHz map to 10^(k/10).
-    QVERIFY(std::abs(soundlevel::LocationCorrection::exactFrequency(1000.0) - 1000.0) < 1e-9);
-    QVERIFY(std::abs(soundlevel::LocationCorrection::exactFrequency(63.0) - 63.0957344) < 1e-6);
-    QCOMPARE(soundlevel::LocationCorrection::exactFrequency(1234.5), 1234.5);
+    QVERIFY(std::abs(math::LocationCorrection::exactFrequency(1000.0) - 1000.0) < 1e-9);
+    QVERIFY(std::abs(math::LocationCorrection::exactFrequency(63.0) - 63.0957344) < 1e-6);
+    QCOMPARE(math::LocationCorrection::exactFrequency(1234.5), 1234.5);
 }
 
 void MathTest::remoteCorrectionIsPerCurveAndInvalidValuesStayUnavailable()
@@ -304,9 +304,9 @@ void MathTest::remoteCorrectionIsPerCurveAndInvalidValuesStayUnavailable()
 
 void MathTest::locationCorrectionIsZeroWhenDisabledOrDirect()
 {
-    soundlevel::LocationCorrection correction;
+    math::LocationCorrection correction;
     correction.method = QStringLiteral("transfer");
-    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+    for (const auto frequency : math::LocationCorrection::BandFrequencies)
         correction.bands.append({frequency, 4.0, -60.0});
     QCOMPARE(correction.correctionDb(Weighting::A), 0.0);
     correction.enabled = true;
@@ -323,7 +323,7 @@ void MathTest::locationCorrectionIsZeroWhenDisabledOrDirect()
 void MathTest::locationSpectrumAccumulatorFindsToneBands()
 {
     constexpr unsigned int rate = 48000;
-    soundlevel::LocationSpectrumAccumulator accumulator(rate, 1.0);
+    math::LocationSpectrumAccumulator accumulator(rate, 1.0);
     // The frame is the next power of two above one second and frames overlap by half:
     // two frame lengths yield three frames.
     std::vector<float> samples(2 * 65536);
@@ -353,7 +353,7 @@ void MathTest::locationSpectrumAccumulatorOmitsBandsCutByNyquist()
 {
     // The 20 kHz band reaches 22.4 kHz, beyond Nyquist at 44.1 kHz, and would read too low.
     constexpr unsigned int rate = 44100;
-    soundlevel::LocationSpectrumAccumulator accumulator(rate, 1.0);
+    math::LocationSpectrumAccumulator accumulator(rate, 1.0);
     std::vector<float> samples(3 * 65536);
     quint32 state = 12345;
     for (auto &sample : samples) {
@@ -378,7 +378,7 @@ void MathTest::locationTrendTestReproducesBendatPiersolTable()
 {
     // Bendat & Piersol, Table A.6: twenty segments are trend free at 5 % for 64 < A <= 125.
     const auto accepted = [](int reverseArrangements) {
-        soundlevel::LocationBand band;
+        math::LocationBand band;
         band.segments = 20;
         band.reverseArrangements = reverseArrangements;
         return band.trendPValue() >= 0.05;
@@ -389,38 +389,38 @@ void MathTest::locationTrendTestReproducesBendatPiersolTable()
     QVERIFY(!accepted(126));
     // Example 4.4 of the book: A = 86 is accepted.
     QVERIFY(accepted(86));
-    soundlevel::LocationBand untested;
+    math::LocationBand untested;
     QVERIFY(!untested.tested());
     QCOMPARE(untested.trendPValue(), 1.0);
-    soundlevel::LocationBand averaged;
+    math::LocationBand averaged;
     averaged.independentEstimates = 100.0;
     QVERIFY(std::abs(averaged.randomErrorDb() - 0.4343) < 1e-4);
     QCOMPARE(untested.randomErrorDb(), 0.0);
 
     // The decision is family-wise: one drifting band among 31 is found, irrelevant ones are ignored.
-    QVector<soundlevel::LocationBand> bands;
-    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies) {
-        soundlevel::LocationBand band;
+    QVector<math::LocationBand> bands;
+    for (const auto frequency : math::LocationCorrection::BandFrequencies) {
+        math::LocationBand band;
         band.frequencyHz = frequency;
         band.monitorDb = 60.0;
         band.segments = 20;
         band.reverseArrangements = 95;
         bands.append(band);
     }
-    QVERIFY(soundlevel::LocationCorrection::stationarity(bands).stationary());
+    QVERIFY(math::LocationCorrection::stationarity(bands).stationary());
     bands[10].reverseArrangements = 10;
-    auto verdict = soundlevel::LocationCorrection::stationarity(bands);
+    auto verdict = math::LocationCorrection::stationarity(bands);
     QVERIFY(verdict.tested);
     QCOMPARE(verdict.drifting, QVector<double>{bands[10].frequencyHz});
     bands[10].monitorDb = 20.0;
-    QVERIFY(soundlevel::LocationCorrection::stationarity(bands).stationary());
+    QVERIFY(math::LocationCorrection::stationarity(bands).stationary());
     bands[10].monitorDb = 60.0;
     // Mild trends in a few bands are not rejected after the multiple-testing correction.
     bands[10].reverseArrangements = 70;
-    QVERIFY(soundlevel::LocationCorrection::stationarity(bands).stationary());
+    QVERIFY(math::LocationCorrection::stationarity(bands).stationary());
     bands[3].segments = 0;
     bands[3].reverseArrangements = 0;
-    QVERIFY(!soundlevel::LocationCorrection::stationarity(bands).tested);
+    QVERIFY(!math::LocationCorrection::stationarity(bands).tested);
 }
 
 void MathTest::locationStationarityDetectsDriftingNoise()
@@ -437,9 +437,9 @@ void MathTest::locationStationarityDetectsDriftingNoise()
         return samples;
     };
     const auto verdictOf = [&](const std::vector<float> &samples) {
-        soundlevel::LocationSpectrumAccumulator accumulator(rate, 1.0);
+        math::LocationSpectrumAccumulator accumulator(rate, 1.0);
         accumulator.addSamples(samples.data(), samples.size());
-        return soundlevel::LocationCorrection::stationarity(accumulator.bands());
+        return math::LocationCorrection::stationarity(accumulator.bands());
     };
     // Steady noise passes; the same noise fading by 6 dB over the capture drifts in every band.
     QVERIFY(verdictOf(noise(20 * rate, 0.5, 0.5)).stationary());
@@ -450,14 +450,14 @@ void MathTest::locationStationarityDetectsDriftingNoise()
     QVERIFY(!verdictOf(noise(4 * rate, 0.5, 0.5)).tested);
 
     // A long capture merges segments instead of growing without bound.
-    soundlevel::LocationSpectrumAccumulator longCapture(rate, 1.0);
+    math::LocationSpectrumAccumulator longCapture(rate, 1.0);
     const auto samples = noise(200 * rate, 0.5, 0.5);
     longCapture.addSamples(samples.data(), samples.size());
     const auto bands = longCapture.bands();
     QVERIFY(!bands.isEmpty());
     QVERIFY(bands.first().segments >= 16 && bands.first().segments <= int(
-        soundlevel::LocationSpectrumAccumulator::MaximumGroups));
-    QVERIFY(soundlevel::LocationCorrection::stationarity(bands).stationary());
+        math::LocationSpectrumAccumulator::MaximumGroups));
+    QVERIFY(math::LocationCorrection::stationarity(bands).stationary());
     QVERIFY(bands.first().independentEstimates > 100.0);
 }
 
@@ -530,13 +530,13 @@ void MathTest::timelineBucketsStayAnchoredWhenTheLiveRangeGrows()
 {
     // The live observation keeps growing; a bucket that was drawn must keep its
     // start, so a longer range only merges neighbours instead of moving them.
-    const auto layout = soundlevel::TimelineBuckets::forLive(4, 300, 360);
+    const auto layout = math::TimelineBuckets::forLive(4, 300, 360);
     QCOMPARE(layout.width, 4.0L);
     QCOMPARE(layout.index(0.0L), 0);
     QCOMPARE(layout.index(3.0L), 0);
     QCOMPARE(layout.index(4.0L), 1);
 
-    const auto grown = soundlevel::TimelineBuckets::forLive(4, 400, 360);
+    const auto grown = math::TimelineBuckets::forLive(4, 400, 360);
     QCOMPARE(grown.width, 8.0L);
     // Every sample that was drawn before still lands in a bucket starting at or
     // before its old start, and the first bucket keeps its origin.
@@ -549,13 +549,13 @@ void MathTest::timelineBucketsStayAnchoredWhenTheLiveRangeGrows()
     }
     // The last bucket is open ended, so the newest samples never fall outside.
     QCOMPARE(grown.index(1e9L), grown.count - 1);
-    QCOMPARE(soundlevel::TimelineBuckets::forLive(0, 0, 360).width, 1.0L);
+    QCOMPARE(math::TimelineBuckets::forLive(0, 0, 360).width, 1.0L);
 }
 
 void MathTest::timelineBucketsOfARangeCoverItWithoutOverlap()
 {
     // The archive shows a fixed range; its buckets tile that range exactly.
-    const auto layout = soundlevel::TimelineBuckets::forRange(100, 1100, 10);
+    const auto layout = math::TimelineBuckets::forRange(100, 1100, 10);
     QCOMPARE(layout.origin, 100.0L);
     QCOMPARE(layout.width, 100.0L);
     QCOMPARE(layout.count, 10);
@@ -567,7 +567,7 @@ void MathTest::timelineBucketsOfARangeCoverItWithoutOverlap()
         QCOMPARE(layout.endOf(bucket), layout.startOf(bucket + 1));
     QVERIFY(std::isinf(double(layout.endOf(layout.count - 1))));
     // A range narrower than the bucket count still gets whole-sample buckets.
-    QCOMPARE(soundlevel::TimelineBuckets::forRange(0, 3, 10).width, 1.0L);
+    QCOMPARE(math::TimelineBuckets::forRange(0, 3, 10).width, 1.0L);
 }
 
 void MathTest::liveLeqBudgetUsesEnergyAndRecentLevel()
@@ -620,10 +620,10 @@ void MathTest::liveLeqHalfHourRolloverExcludesEarlierEnergy()
     QVERIFY(preview.windowCovered);
     QVERIFY(std::abs(preview.minimumEndDb - 10 * std::log10(0.25 / 1800)) < 1e-10);
     QVERIFY(preview.db > 10);
-    QCOMPARE(soundlevel::ClockWindow::startUtcMs(start, QTimeZone("Asia/Kathmandu"), 30),
+    QCOMPARE(math::ClockWindow::startUtcMs(start, QTimeZone("Asia/Kathmandu"), 30),
              start - 899250);
     // 120 min windows are aligned to even local hours, not to every hour.
-    QCOMPARE(soundlevel::ClockWindow::startUtcMs(start, QTimeZone::UTC, 120),
+    QCOMPARE(math::ClockWindow::startUtcMs(start, QTimeZone::UTC, 120),
              QDateTime(QDate(2026, 11, 3), QTime(8, 0), QTimeZone::UTC).toMSecsSinceEpoch());
 }
 
@@ -712,8 +712,8 @@ void MathTest::liveLeqMissingHistoryAndClockChangesAreExplicit()
     for (int i = 0; i < 3; ++i)
         leq.addSample(0);
     // The first interval after the discontinuity marks the gap for the display timeline.
-    QCOMPARE(leq.sampleTimeline().back().quality & soundlevel::EnergyInterval::GapBefore,
-             quint32(soundlevel::EnergyInterval::GapBefore));
+    QCOMPARE(leq.sampleTimeline().back().quality & math::EnergyInterval::GapBefore,
+             quint32(math::EnergyInterval::GapBefore));
 
     // Invalid samples keep the value over the valid samples, marked invalid.
     math::Leq invalid;
@@ -995,8 +995,8 @@ void MathTest::sampleLeqUsesSharedWeightedEnergy()
         leq.setSampleRate(rate);
         Meter meter(curve, Meter::Fast, Meter::Exponential);
         meter.setSampleRate(rate);
-        soundlevel::EnergyAccumulator reference(
-            rate, soundlevel::EnergyAccumulator::referencePressurePa);
+        math::EnergyAccumulator reference(
+            rate, math::EnergyAccumulator::referencePressurePa);
         for (unsigned int i = 0; i < rate * 60; ++i) {
             const auto sample = static_cast<float>(std::sin(2.0 * M_PI * 440.0 * i / rate) * 0.25);
             const auto weighted = meter.filterSample(sample);

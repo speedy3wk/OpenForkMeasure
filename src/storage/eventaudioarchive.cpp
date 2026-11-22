@@ -15,7 +15,7 @@
 #include <cmath>
 #include <limits>
 
-namespace soundlevel {
+namespace storage {
 namespace {
 
 bool canonicalId(const QString &id)
@@ -447,4 +447,4 @@ QJsonArray EventAudioArchive::describe(const QVector<EventAudioEvidence> &events
     return result;
 }
 
-} // namespace soundlevel
+} // namespace storage

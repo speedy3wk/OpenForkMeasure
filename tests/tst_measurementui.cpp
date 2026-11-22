@@ -69,13 +69,13 @@
 static QVariantMap fixtureTransferLocation(const QString &measurement, const QString &reference,
                                            double correctionA, double correctionC, const QString &evidence)
 {
-    soundlevel::LocationCorrection correction;
+    math::LocationCorrection correction;
     correction.enabled = true;
     correction.method = QStringLiteral("transfer");
     correction.measurementLocation = measurement;
     correction.referenceLocation = reference;
     correction.evidence = evidence;
-    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+    for (const auto frequency : math::LocationCorrection::BandFrequencies)
         correction.bands.append({frequency, 0.0, 0.0});
     correction.curveDb.insert(int(Weighting::A), correctionA);
     correction.curveDb.insert(int(Weighting::C), correctionC);
@@ -84,7 +84,7 @@ static QVariantMap fixtureTransferLocation(const QString &measurement, const QSt
 
 static QVariantMap fixtureDirectLocation(const QString &location)
 {
-    soundlevel::LocationCorrection correction;
+    math::LocationCorrection correction;
     correction.enabled = true;
     correction.method = QStringLiteral("direct");
     correction.measurementLocation = location;
@@ -183,7 +183,7 @@ public:
 
     bool start()
     {
-        QFile key(soundlevel::WorkerServer::keyPath(directory.path()));
+        QFile key(worker::WorkerServer::keyPath(directory.path()));
         if (!key.open(QIODevice::WriteOnly) || key.write(QByteArray(64, 'a')) != 64)
             return false;
         key.close();
@@ -202,7 +202,7 @@ public:
                     }
                 });
         });
-        if (!server.listen(soundlevel::WorkerServer::endpointName(directory.path())))
+        if (!server.listen(worker::WorkerServer::endpointName(directory.path())))
             return false;
         client.connectToWorker(false);
         return true;
@@ -228,7 +228,7 @@ public:
         return client.recordingFor(id).value("observerCount").toInt();
     }
 
-    soundlevel::WorkerClient client;
+    worker::WorkerClient client;
     QVariantMap snapshots;
     QSet<QString> pausedMeasurements;
     QString stoppedId;
@@ -270,7 +270,7 @@ private:
             snapshots.insert(measurementId, QVariantMap{{"measurementId", measurementId}, {"state", "failed"},
                                                      {"error", startError}});
             socket->write(QJsonDocument(QJsonObject{
-                {"protocol", soundlevel::WorkerServer::ProtocolVersion}, {"id", id},
+                {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", id},
                 {"error", QJsonObject{{"code", "fixture-rejected"}, {"message", startError}}}
             }).toJson(QJsonDocument::Compact) + '\n');
             return;
@@ -285,7 +285,7 @@ private:
             return;
         }
         socket->write(QJsonDocument(QJsonObject{
-            {"protocol", soundlevel::WorkerServer::ProtocolVersion}, {"id", id}, {"result", result}
+            {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", id}, {"result", result}
         }).toJson(QJsonDocument::Compact) + '\n');
     }
 
@@ -356,12 +356,12 @@ private slots:
 
     void eventAudioSurvivesWorkerImportAndIdentityCheckedDeletion()
     {
-        using namespace soundlevel;
+        
         QFETCH(bool, damaged);
         QFETCH(int, requestedRate);
         QFETCH(int, sampleFrames);
         QTemporaryDir directory;
-        Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         const QVariantList rules{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
                                             {"comparison", "less-or-equal"}, {"limitDb", 90.0}}};
@@ -383,7 +383,7 @@ private slots:
         const auto measurementPointId = preparation.value("points").toList().first().toMap().value("id").toString();
         const auto request = workspace.prepareRecording(measurementId, true, true, 1024 * 1024);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
-        Recording recording(directory.filePath("worker/recordings"));
+        worker::Recording recording(directory.filePath("worker/recordings"));
         InputDevice *endpoint = nullptr;
         QVERIFY2(recording.start(QJsonObject::fromVariantMap(request),
             [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
@@ -414,10 +414,10 @@ private slots:
                 QTest::qWait(20);
         }
         QTest::qWait(30);
-        QSignalSpy inspections(&workspace, &Workspace::eventAudioInspectionFinished);
+        QSignalSpy inspections(&workspace, &workspace::Workspace::eventAudioInspectionFinished);
         QVERIFY(workspace.inspectEventAudioAsync(measurementId, measurementPointId).isEmpty());
         QVERIFY(workspace.lastError().contains("position"));
-        QSignalSpy annotationChanges(&workspace, &Workspace::operatorAnnotationsChanged);
+        QSignalSpy annotationChanges(&workspace, &workspace::Workspace::operatorAnnotationsChanged);
         QVERIFY(!workspace.recordOperatorAnnotation(measurementId, measurementPointId, "4000", "Operator", "Audience",
                                                      "Applause was audible."));
         QVERIFY(workspace.lastError().contains("position"));
@@ -564,7 +564,7 @@ private slots:
         int opens = 0, closes = 0;
         bool mismatch = false;
         QString deviceKey = "stable-uid";
-        EventAudioPlayer::OutputServices services;
+        audio::EventAudioPlayer::OutputServices services;
         services.devices = [&]() { return audio::DeviceInfo::List{headphones}; };
         services.deviceKey = [&](const QString &id) { return id == "headphones" ? deviceKey : QString(); };
         services.format = [](const QString &) { return audio::Format{8000, 3}; };
@@ -588,7 +588,7 @@ private slots:
                 return stream;
             });
         };
-        EventAudioPlayer player(&workspace, directory.filePath("worker"), services);
+        audio::EventAudioPlayer player(&workspace, directory.filePath("worker"), services);
         QCOMPARE(player.outputDevices().size(), 1);
         workspace.setMeasurementDeletionGuard([&player](const QStringList &ids, QString &error) {
             if (player.usesMeasurement(ids)) {
@@ -634,7 +634,7 @@ private slots:
         QVERIFY(player.lastError().contains("open"));
         QCOMPARE(opens, 0);
         generatorStream->close();
-        QLockFile check(WorkerServer::checkPlaybackLockPath(directory.filePath("worker")));
+        QLockFile check(worker::WorkerServer::checkPlaybackLockPath(directory.filePath("worker")));
         check.setStaleLockTime(0);
         QVERIFY(check.tryLock(0));
         QVERIFY(player.play(measurementId, measurementPointId, clipId, "headphones", {1}, -24.0, true));
@@ -955,7 +955,7 @@ private slots:
         QVERIFY(workspace.exportRecordedReportWithEventAudioAsync(measurementId, destination, "en", {}).isEmpty());
         QVERIFY(workspace.exportRecordedReportWithEventAudioAsync(
             measurementId, destination, "en", {selection.first(), selection.first()}).isEmpty());
-        QSignalSpy exports(&workspace, &Workspace::eventAudioExportFinished);
+        QSignalSpy exports(&workspace, &workspace::Workspace::eventAudioExportFinished);
         const auto exportId = workspace.exportRecordedReportWithEventAudioAsync(measurementId, destination, "en", selection);
         QVERIFY2(!exportId.isEmpty(), qPrintable(workspace.lastError()));
         QVERIFY(workspace.exportRecordedReportWithEventAudioAsync(measurementId, destination, "en", selection).isEmpty());
@@ -1012,18 +1012,18 @@ private slots:
         QCOMPARE(pages.value(secondPage).value("clips").toList().size(), 0);
         QCOMPARE(pages.value(secondPage).value("total").toInt(), 1);
         const auto profile = QJsonObject::fromVariantMap(preparation.value("profile").toMap());
-        const EventAudioIdentity identity{QUuid(measurementId), QUuid(measurementPointId), QUuid(sourceId),
+        const storage::EventAudioIdentity identity{QUuid(measurementId), QUuid(measurementPointId), QUuid(sourceId),
                                           quint32(0), quint32(8000),
                                           request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(),
-                                          EventAudioArchive::profileDigest(profile)};
-        QVector<EventAudioEvidence> clips;
+                                          storage::EventAudioArchive::profileDigest(profile)};
+        QVector<storage::EventAudioEvidence> clips;
         QString error;
         const auto pointPath = QFileInfo(QDir(root).filePath(measurementPointId)).canonicalFilePath();
-        QVERIFY2(EventAudioArchive::inspect(pointPath, identity, clips, error), qPrintable(error));
+        QVERIFY2(storage::EventAudioArchive::inspect(pointPath, identity, clips, error), qPrintable(error));
         QCOMPARE(clips.size(), 1);
         QCOMPARE(clips.first().integrity, "verified");
-        QVector<EventAudioEvidence> exportedEvents;
-        QVERIFY2(EventAudioArchive::inspect(QDir(audioDirectory).filePath("event-audio/" + measurementPointId),
+        QVector<storage::EventAudioEvidence> exportedEvents;
+        QVERIFY2(storage::EventAudioArchive::inspect(QDir(audioDirectory).filePath("event-audio/" + measurementPointId),
                                             identity, exportedEvents, error), qPrintable(error));
         QCOMPARE(exportedEvents.size(), 1);
         QCOMPARE(exportedEvents.first().integrity, "verified");
@@ -1079,7 +1079,7 @@ private slots:
         QCOMPARE(QDir(directory.path()).entryList({"ofm-report-*"}, QDir::Dirs).size(), completedReports);
         QTRY_VERIFY_WITH_TIMEOUT(QDir(directory.path()).entryList(
             {".ofm-audio-*"}, QDir::Dirs | QDir::Hidden).isEmpty(), 10000);
-        QVERIFY2(EventAudioArchive::inspect(QDir(audioDirectory).filePath("event-audio/" + measurementPointId),
+        QVERIFY2(storage::EventAudioArchive::inspect(QDir(audioDirectory).filePath("event-audio/" + measurementPointId),
                                             identity, exportedEvents, error), qPrintable(error));
         QCOMPARE(exportedEvents.first().integrity, "verified");
         QVERIFY(audio.open(QIODevice::ReadWrite));
@@ -1179,8 +1179,8 @@ private slots:
     {
         QFETCH(bool, storedFirst);
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.saveProfile("Display reference", {QVariantMap{{"id", "leq"},
             {"metric", "leqADb"}, {"comparison", "less-or-equal"}, {"limitDb", 75.0}}}, "Display test"));
@@ -1292,8 +1292,8 @@ private slots:
         QFETCH(int, width);
         QFETCH(int, fontSize);
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Festival / Stage A", "custom"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
@@ -1684,7 +1684,7 @@ private slots:
     void switchingMeasurementsKeepsTheChosenTab()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         TestWorkerServer worker;
         QVERIFY(worker.start());
         QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
@@ -1739,7 +1739,7 @@ private slots:
     void resizingSidebarAndDeletingMeasurement()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         TestWorkerServer worker;
         QVERIFY(worker.start());
         QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
@@ -1878,7 +1878,7 @@ private slots:
     {
         QFETCH(bool, dark);
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("User-defined job", "custom"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
@@ -1952,7 +1952,7 @@ private slots:
         meter->setTime(math::Leq::totalTimeName());
         auto *dashboard = first->findChild<QObject *>("measurementDashboard");
         QVERIFY(dashboard);
-        auto *firstBackend = dashboard->property("backend").value<soundlevel::WorkspaceProxy *>();
+        auto *firstBackend = dashboard->property("backend").value<workspace::WorkspaceProxy *>();
         QVERIFY(firstBackend);
         QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("recording").toMap().value("fresh").toBool(), 5000);
         const auto backendId = firstBackend->timelineSourceId();
@@ -1970,14 +1970,14 @@ private slots:
         secondMeter->setTime(math::Leq::totalTimeName());
         auto *secondDashboard = second->findChild<QObject *>("measurementDashboard");
         QVERIFY(secondDashboard);
-        auto *secondBackend = secondDashboard->property("backend").value<soundlevel::WorkspaceProxy *>();
+        auto *secondBackend = secondDashboard->property("backend").value<workspace::WorkspaceProxy *>();
         QVERIFY(secondBackend);
         QCOMPARE(secondModel->sourceId(), secondBackend->timelineSourceId());
         QCOMPARE(secondMeter->source(), secondBackend->timelineSourceId());
         QVERIFY(firstBackend->timelineSourceId() != secondBackend->timelineSourceId());
-        const auto firstTimelineSource = std::dynamic_pointer_cast<soundlevel::MeasurementTimelineSource>(
+        const auto firstTimelineSource = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
             firstBackend->timelineSourceList()->getByUUid(firstBackend->timelineSourceId()));
-        const auto secondTimelineSource = std::dynamic_pointer_cast<soundlevel::MeasurementTimelineSource>(
+        const auto secondTimelineSource = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
             secondBackend->timelineSourceList()->getByUUid(secondBackend->timelineSourceId()));
         QVERIFY(firstTimelineSource);
         QVERIFY(secondTimelineSource);
@@ -2290,8 +2290,8 @@ private slots:
         QFETCH(int, windowWidth);
         QFETCH(int, fontPixelSize);
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
         ObservationSources locationSources(QStringLiteral("Input"));
         locationSources.item->setObjectName(QStringLiteral("Input"));
@@ -2427,8 +2427,8 @@ private slots:
     void editingProfilesAndAudienceLocations()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
         const QVariantMap extraRule{{"id", "extra-slow"}, {"metric", "slowMaximumADb"},
             {"limitDb", 1000}, {"comparison", "less-or-equal"}};
@@ -2666,9 +2666,9 @@ private slots:
 
     void locationCheckUsesLiveLevelsAndAppliesCorrection()
     {
-        using namespace soundlevel;
+        
         QTemporaryDir directory;
-        Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         ObservationSources sources;
         sources.item->setLiveObservation({{"available", true}, {"slowADb", 70.0}, {"slowCDb", 72.0}});
@@ -2725,16 +2725,16 @@ private slots:
             const auto root = directory.filePath("worker/recordings/" + captureId);
             const auto specification = QJsonObject::fromVariantMap(request.value("points").toList().first().toMap());
             constexpr int rate = 8000;
-            TimeSeriesArchive archive(QDir(root).filePath(measurementPointId),
+            storage::TimeSeriesArchive archive(QDir(root).filePath(measurementPointId),
                 {QUuid(measurementId), QUuid(measurementPointId), rate, specification.value("pascalsPerFullScale").toDouble()});
             QVERIFY(archive.open());
-            const SourceArchiveStart start{QUuid(specification.value("sourceId").toString()),
+            const storage::SourceArchiveStart start{QUuid(specification.value("sourceId").toString()),
                 specification.value("sourceSnapshot").toObject(), 2, 1, std::nullopt};
             QVERIFY(archive.recordSourceStart(start));
             const auto began = QDateTime::currentDateTimeUtc().addSecs(isTarget ? -30 : -60);
-            QVector<EnergyInterval> intervals;
+            QVector<math::EnergyInterval> intervals;
             for (int second = 0; second < 15; ++second) {
-                EnergyInterval interval;
+                math::EnergyInterval interval;
                 interval.firstSample = quint64(second * rate);
                 interval.sampleCount = rate;
                 interval.sumSquaredFullScale = 0.001 * rate;
@@ -2748,13 +2748,13 @@ private slots:
                 intervals.append(interval);
             }
             QVERIFY(archive.append(intervals));
-            const SourceArchiveClosure closure{start.sourceId, start.sourceSnapshot, 2, 1,
-                SourceArchiveClosure::Reason::Stopped, quint64(15 * rate), 0, 0, false};
+            const storage::SourceArchiveClosure closure{start.sourceId, start.sourceSnapshot, 2, 1,
+                storage::SourceArchiveClosure::Reason::Stopped, quint64(15 * rate), 0, 0, false};
             QVERIFY(archive.finalize(closure));
-            QVector<LocationBand> bands;
-            for (const auto frequency : LocationCorrection::BandFrequencies) {
+            QVector<math::LocationBand> bands;
+            for (const auto frequency : math::LocationCorrection::BandFrequencies) {
                 // Twenty segments without a trend have 95 reverse arrangements on average.
-                LocationBand band{frequency, 0.0, isTarget ? -60.0 : -63.5};
+                math::LocationBand band{frequency, 0.0, isTarget ? -60.0 : -63.5};
                 band.independentEstimates = 40;
                 band.segments = 20;
                 band.reverseArrangements = 95;
@@ -2785,7 +2785,7 @@ private slots:
         qmlservices::provide(&workspace);
         qmlservices::provide(&sources.list);
         provideTestAppearance(false);
-        WorkspaceProxy proxy;
+        workspace::WorkspaceProxy proxy;
         proxy.setLocalWorkspace(&workspace);
         // The fixture transfer is a flat 3.5 dB, so every curve previews the same correction.
         const auto preview = proxy.locationTransferPreview(baselineResult, targetResult);
@@ -2793,11 +2793,11 @@ private slots:
         QVERIFY(std::abs(preview.correctionA - 3.5) < 1e-9);
         QVERIFY(std::abs(preview.correctionC - 3.5) < 1e-9);
         QVERIFY(std::abs(preview.correctionZ - 3.5) < 1e-9);
-        QCOMPARE(preview.bandCount, int(LocationCorrection::BandFrequencies.size()));
+        QCOMPARE(preview.bandCount, int(math::LocationCorrection::BandFrequencies.size()));
         // Two captures of 40 independent estimates: 4.343 / sqrt(40) per capture, combined in quadrature.
         QVERIFY(std::abs(preview.randomErrorDb - std::hypot(4.3429448, 4.3429448) / std::sqrt(40.0)) < 1e-6);
         QVERIFY(!proxy.locationTransferPreview({}, targetResult).available);
-        QSignalSpy finished(&proxy, &WorkspaceProxy::commandFinished);
+        QSignalSpy finished(&proxy, &workspace::WorkspaceProxy::commandFinished);
         QVERIFY(!proxy.inspectLocationCheck(measurementPointId, baseline.value("measurementId").toString()).isEmpty());
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(finished.first().at(2).toString(), QString("completed"));
@@ -2835,7 +2835,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
         QVERIFY(!editor->property("expanded").toBool());
         // The synthetic transfer is flat, so every curve receives the same correction.
-        const auto correction = soundlevel::LocationCorrection::fromJson(
+        const auto correction = math::LocationCorrection::fromJson(
             source.value("locationCorrection").toObject());
         QVERIFY(std::abs(correction.correctionDb(Weighting::A) - 3.5) < 1e-10);
         QVERIFY(std::abs(correction.correctionDb(Weighting::C) - 3.5) < 1e-10);
@@ -2847,13 +2847,13 @@ private slots:
     void proxyObservationsAndWorkerErrors()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
-        soundlevel::WorkerClient first(directory.filePath("first"), {}, {});
-        soundlevel::WorkerClient second(directory.filePath("second"), {}, {});
+        worker::WorkerClient first(directory.filePath("first"), {}, {});
+        worker::WorkerClient second(directory.filePath("second"), {}, {});
         remote::Client remote(nullptr);
         remote.setDiscoveryEnabled(false);
-        soundlevel::WorkspaceProxy proxy;
+        workspace::WorkspaceProxy proxy;
         proxy.setLocalWorkspace(&workspace);
         proxy.setLocalWorker(&first);
         const auto localId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -2875,7 +2875,7 @@ private slots:
         proxy.releaseRecording(localId, "dialog");
         QCOMPARE(second.recordingFor(localId).value("observerCount").toInt(), 0);
         {
-            soundlevel::WorkspaceProxy window;
+            workspace::WorkspaceProxy window;
             window.setLocalWorker(&second);
             window.observeRecording(localId, "window");
             QCOMPARE(second.recordingFor(localId).value("observerCount").toInt(), 1);
@@ -2894,7 +2894,7 @@ private slots:
 
         proxy.setLocalWorker(nullptr);
         QCoreApplication::processEvents();
-        QSignalSpy finished(&proxy, &soundlevel::WorkspaceProxy::commandFinished);
+        QSignalSpy finished(&proxy, &workspace::WorkspaceProxy::commandFinished);
         const auto requestId = proxy.captureLocation("missing", "measurement", "FOH", 20, {}, {});
         QCOMPARE(finished.size(), 0);
         QTRY_COMPARE(finished.size(), 1);
@@ -2920,8 +2920,8 @@ private slots:
         QVERIFY(proxy.clippingEventsAsync("missing", "missing").isEmpty());
         QVERIFY(!proxy.lastError().isEmpty());
 
-        soundlevel::WorkspaceProxy unavailable;
-        QSignalSpy unavailableFinished(&unavailable, &soundlevel::WorkspaceProxy::commandFinished);
+        workspace::WorkspaceProxy unavailable;
+        QSignalSpy unavailableFinished(&unavailable, &workspace::WorkspaceProxy::commandFinished);
         QVERIFY(unavailable.prepareRecording("missing", true).isEmpty());
         QTRY_COMPARE(unavailableFinished.size(), 1);
         QCOMPARE(unavailableFinished.first().at(2).toString(), QString("failed"));
@@ -2934,13 +2934,13 @@ private slots:
     void recordingObservationFollowsBackend()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
-        soundlevel::WorkerClient first(directory.filePath("first"), {}, {});
-        soundlevel::WorkerClient second(directory.filePath("second"), {}, {});
+        worker::WorkerClient first(directory.filePath("first"), {}, {});
+        worker::WorkerClient second(directory.filePath("second"), {}, {});
         remote::Client remote(nullptr);
         remote.setDiscoveryEnabled(false);
-        soundlevel::WorkspaceProxy proxy;
+        workspace::WorkspaceProxy proxy;
         proxy.setLocalWorkspace(&workspace);
         proxy.setLocalWorker(&first);
         provideTestQmlServices();
@@ -2954,7 +2954,7 @@ private slots:
             import OpenForkMeasure
             import OpenForkMeasure.Measurement as Measurement
             ApplicationWindow {
-                property WorkspaceProxy testBackend
+                property workspace::WorkspaceProxy testBackend
                 visible: true
                 width: 800
                 height: 600
@@ -2996,14 +2996,14 @@ private slots:
 
         remote::Client originalHost(nullptr);
         originalHost.setDiscoveryEnabled(false);
-        soundlevel::WorkspaceProxy proxy;
+        workspace::WorkspaceProxy proxy;
         proxy.setLocalWorker(&worker.client);
         proxy.setRemoteHost(&originalHost);
         bool incomingStoppedSeen = false;
         bool incomingAppearedInactive = false;
         QObject *calibration = nullptr;
         QObject *location = nullptr;
-        connect(&proxy, &soundlevel::WorkspaceProxy::remoteHostChanged, &proxy, [&]() {
+        connect(&proxy, &workspace::WorkspaceProxy::remoteHostChanged, &proxy, [&]() {
             emit proxy.recordingsChanged();
             incomingStoppedSeen = proxy.recordings().value(id).toMap().value("state") == "stopped";
             if (incomingStoppedSeen && calibration && location)
@@ -3023,7 +3023,7 @@ private slots:
             import OpenForkMeasure.Measurement as Measurement
             ApplicationWindow {
                 id: window
-                required property WorkspaceProxy testBackend
+                required property workspace::WorkspaceProxy testBackend
                 Measurement.CapturedCheck { objectName: "calibration"; backend: window.testBackend }
                 Measurement.LocationCheck { objectName: "location"; backend: window.testBackend }
             }
@@ -3097,7 +3097,7 @@ private slots:
         QVERIFY(calibration);
         QVERIFY(location);
         QVERIFY(preparation);
-        auto *proxy = qvariant_cast<soundlevel::WorkspaceProxy *>(preparation->property("backend"));
+        auto *proxy = qvariant_cast<workspace::WorkspaceProxy *>(preparation->property("backend"));
         QVERIFY(proxy);
         auto *label = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "measurementContextWarning"));
         auto *dismiss = findVisual(window->contentItem(), "dismissMeasurementContextWarning");
@@ -3126,8 +3126,8 @@ private slots:
     void scrollingMeasurementHistory()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("History", "custom",
             {QVariantMap{{"id", "sampled-c"}, {"metric", "sampledPeakCDb"},
@@ -3190,7 +3190,7 @@ private slots:
             QVariantList presets;
             QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariantList, presets),
                 Q_ARG(QVariant, profile), Q_ARG(bool, history),
-                Q_ARG(soundlevel::WorkspaceProxy *, nullptr)));
+                Q_ARG(workspace::WorkspaceProxy *, nullptr)));
             QVERIFY(!presets.isEmpty());
             for (const auto &preset : presets) {
                 const auto chart = preset.toMap().value("charts").toList().first().toMap();
@@ -3355,7 +3355,7 @@ private slots:
     {
         QFETCH(bool, eventAudio);
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
             binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
             return true;
@@ -3483,7 +3483,7 @@ private slots:
     {
         QFETCH(bool, prepared);
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         QJsonObject source{{"gain", 0}, {"offset", -3}, {"levelResponse", 0}};
@@ -3500,7 +3500,7 @@ private slots:
             calibration = {{"chain", calibrationchain::of(source, 8000, {})}, {"captureId", captureId}};
             return true;
         });
-        const soundlevel::Workspace::RecordingSourceResolver resolve =
+        const workspace::Workspace::RecordingSourceResolver resolve =
             [&](const QString &, const QJsonObject &expected, QJsonObject &binding, QString &error) {
             if (source != expected) {
                 error = "Source changed";
@@ -3537,7 +3537,7 @@ private slots:
             QVERIFY(workspace.prepareMeasurement(jobId, "Prepared measurement", "Operator"));
             preparedPoint = workspace.measurements().first().toMap().value("points").toList().first().toMap();
         }
-        soundlevel::WorkerServer server(directory.filePath("worker"));
+        worker::WorkerServer server(directory.filePath("worker"));
         server.setInputOpener([](const QString &, InputDevice *endpoint, const audio::Format &format) {
             auto *stream = new audio::Stream(format);
             auto *timer = new QTimer(stream);
@@ -3569,8 +3569,8 @@ private slots:
             timer->start();
             return stream;
         });
-        QCOMPARE(server.start(), soundlevel::WorkerServer::StartResult::Started);
-        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        QCOMPARE(server.start(), worker::WorkerServer::StartResult::Started);
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         workspace.setSourceActivityGuard([&](const QString &id, QString &error) {
@@ -3597,7 +3597,7 @@ private slots:
                 width: 600; height: 600; visible: true
                 MeasureUI.CapturedCheck {
                     anchors.fill: parent
-                    backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker }
+                    backend: workspace::WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker }
                 }
             }
         )", inlineUrl("SourceCalibrationTest.qml"));
@@ -3677,8 +3677,8 @@ private slots:
         QFETCH(int, fontPixelSize);
         QFETCH(bool, audience);
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        soundlevel::WorkerServer server(directory.filePath("worker"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        worker::WorkerServer server(directory.filePath("worker"));
         server.setInputOpener([](const QString &, InputDevice *endpoint, const audio::Format &format) {
             auto *stream = new audio::Stream(format);
             auto *timer = new QTimer(stream);
@@ -3712,8 +3712,8 @@ private slots:
             timer->start();
             return stream;
         });
-        QCOMPARE(server.start(), soundlevel::WorkerServer::StartResult::Started);
-        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        QCOMPARE(server.start(), worker::WorkerServer::StartResult::Started);
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &,
@@ -4050,7 +4050,7 @@ private slots:
         const auto frozenPoint = frozen.value("points").toList().first().toMap();
         const auto preparedChain = QJsonObject::fromVariantMap(frozen.value("preparation").toMap().value("points")
             .toList().first().toMap().value("snapshot").toMap().value("chain").toMap());
-        QCOMPARE(frozenPoint.value("pascalsPerFullScale").toDouble(), soundlevel::Workspace::preparedPressureScale(preparedChain));
+        QCOMPARE(frozenPoint.value("pascalsPerFullScale").toDouble(), workspace::Workspace::preparedPressureScale(preparedChain));
         QVERIFY(std::abs(levels.value("leqZDb").toDouble() -
                          20 * std::log10(0.5 * frozenPoint.value("pascalsPerFullScale").toDouble() / 20e-6)) < 1e-10);
         QCOMPARE(levels.value("invalidSamples").toString(), "0");
@@ -4077,7 +4077,7 @@ private slots:
         const auto recordingDirectory = worker.recording().value("directory").toString();
         const auto measurementId = workspace.measurements().first().toMap().value("id").toString();
         {
-            soundlevel::TimeSeriesArchive recorded(QDir(recordingDirectory).filePath(point.value("id").toString()),
+            storage::TimeSeriesArchive recorded(QDir(recordingDirectory).filePath(point.value("id").toString()),
                 {QUuid(measurementId), QUuid(point.value("id").toString()), 48000,
                  frozenPoint.value("pascalsPerFullScale").toDouble()});
             QVERIFY2(recorded.open(), qPrintable(recorded.lastError()));
@@ -4129,9 +4129,9 @@ private slots:
         if (audience) {
             auto *dashboard = find("measurementDashboard");
             QVERIFY(dashboard);
-            auto *backend = dashboard->property("backend").value<soundlevel::WorkspaceProxy *>();
+            auto *backend = dashboard->property("backend").value<workspace::WorkspaceProxy *>();
             QVERIFY(backend);
-            auto source = std::dynamic_pointer_cast<soundlevel::MeasurementTimelineSource>(
+            auto source = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
                 backend->timelineSourceList()->getByUUid(backend->timelineSourceId()));
             QVERIFY(source);
             const auto clock = sealedPoint.value("profileLevels").toMap().value("clock30mA").toMap();
@@ -4147,7 +4147,7 @@ private slots:
         if (verifyWhileRemote) {
             auto *dashboard = find("measurementDashboard");
             QVERIFY(dashboard);
-            auto *backend = qvariant_cast<soundlevel::WorkspaceProxy *>(dashboard->property("backend"));
+            auto *backend = qvariant_cast<workspace::WorkspaceProxy *>(dashboard->property("backend"));
             QVERIFY(backend);
             const auto priorTimeline = dashboard->property("archiveTimeline").toList();
             QVERIFY(dashboard->setProperty("timelineRequestId", "new-request"));
@@ -4241,7 +4241,7 @@ private slots:
         QFile missingPostSnapshot(QDir(missingPostReport.value("directory").toUrl().toLocalFile()).filePath("snapshot.json"));
         QVERIFY(missingPostSnapshot.open(QIODevice::ReadOnly));
         QString germanHtml, germanError;
-        QVERIFY(soundlevel::measurementReportHtml(
+        QVERIFY(report::measurementReportHtml(
             QJsonDocument::fromJson(missingPostSnapshot.readAll()).object(), {}, germanHtml, germanError));
         QVERIFY(germanHtml.contains("Messbericht"));
         QVERIFY(germanHtml.contains("Nachprüfung: fehlt"));
@@ -4307,7 +4307,7 @@ private slots:
         QVERIFY(reportTimeline.value("available").toBool());
         QVERIFY(!reportTimeline.value("rows").toArray().isEmpty());
         QString html, renderError;
-        QVERIFY(soundlevel::measurementReportHtml(recordedSnapshot, {}, html, renderError));
+        QVERIFY(report::measurementReportHtml(recordedSnapshot, {}, html, renderError));
         QVERIFY(html.contains("Measurement report"));
         QVERIFY(html.contains("Post-check"));
         QVERIFY(html.contains("Leq dB(Z)"));
@@ -4338,7 +4338,7 @@ private slots:
             const auto offline = QJsonDocument::fromJson(offlineSnapshot.readAll()).object();
             QVERIFY(!offline.value("reportTimelines").toArray().first().toObject().value("available").toBool());
             QString offlineHtml, offlineError;
-            QVERIFY(soundlevel::measurementReportHtml(offline, {}, offlineHtml, offlineError));
+            QVERIFY(report::measurementReportHtml(offline, {}, offlineHtml, offlineError));
             QVERIFY(offlineHtml.contains("Detailed time history unavailable"));
             QCOMPARE(offline.value("measurement").toObject().value("profileAssessment"),
                      recordedSnapshot.value("measurement").toObject().value("profileAssessment"));
@@ -4366,7 +4366,7 @@ private slots:
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("recorded-report-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
-        soundlevel::Workspace reopenedWorkspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace reopenedWorkspace(directory.filePath("workspace.sqlite"));
         QVERIFY(reopenedWorkspace.initialize());
         QCOMPARE(reopenedWorkspace.measurements().first().toMap().value("state").toString(), "recorded");
         QCOMPARE(reopenedWorkspace.measurements().first().toMap().value("recordingEvidence").toMap(), sealed);

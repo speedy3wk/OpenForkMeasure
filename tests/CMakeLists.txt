@@ -110,12 +110,12 @@ add_executable(tst_fieldcheckaccumulator
 target_include_directories(tst_fieldcheckaccumulator PRIVATE ../src)
 target_link_libraries(tst_fieldcheckaccumulator PRIVATE Qt6::Core Qt6::Test)
 
-add_executable(tst_soundlevelworkspace
+add_executable(tst_workspace
     ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
     ../src/math/weighting.cpp
     ../src/assessment/profiles/catalog.qrc
-    tst_soundlevelworkspace.cpp
+    tst_workspace.cpp
     ../src/report/templates.qrc
     ../src/workspace/workspace.cpp
     ../src/workspace/workspace_measurements.cpp
@@ -128,9 +128,9 @@ add_executable(tst_soundlevelworkspace
     ../src/math/energyaccumulator.cpp
     ../src/workspace/workspace.h
 )
-target_sources(tst_soundlevelworkspace PRIVATE ../src/common/timelineintervaljson.cpp)
-target_include_directories(tst_soundlevelworkspace PRIVATE ../src)
-target_link_libraries(tst_soundlevelworkspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
+target_sources(tst_workspace PRIVATE ../src/common/timelineintervaljson.cpp)
+target_include_directories(tst_workspace PRIVATE ../src)
+target_link_libraries(tst_workspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
 set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
     ../src/common/wavfile.cpp
@@ -418,19 +418,19 @@ target_link_libraries(tst_commandline PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME commandline COMMAND tst_commandline)
 
 set(OPENFORKMEASURE_TEST_TARGETS
-    tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_iec tst_fieldcheckaccumulator tst_soundlevelworkspace
+    tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_iec tst_fieldcheckaccumulator tst_workspace
     tst_measurementui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_workerinput
     tst_meterplot tst_remote tst_shortcutregistry tst_settings
 )
 foreach(test_target tst_eventaudio tst_sourcecapture
-        tst_measurementworker tst_workerclient tst_workerinput tst_soundlevelworkspace tst_measurementreport)
+        tst_measurementworker tst_workerclient tst_workerinput tst_workspace tst_measurementreport)
     target_sources(${test_target} PRIVATE ../src/storage/eventaudioarchive.cpp)
 endforeach()
-foreach(test_target tst_soundlevelworkspace tst_measurementreport)
+foreach(test_target tst_workspace tst_measurementreport)
     target_sources(${test_target} PRIVATE ../src/common/wavfile.cpp)
 endforeach()
-target_sources(tst_soundlevelworkspace PRIVATE ../src/audio/capture/eventaudiorecorder.cpp)
+target_sources(tst_workspace PRIVATE ../src/audio/capture/eventaudiorecorder.cpp)
 foreach(test_target tst_zleveldetector tst_blockenergywriter tst_sourcecapture
         tst_measurementworker tst_workerclient tst_workerinput)
     target_sources(${test_target} PRIVATE
@@ -456,7 +456,7 @@ add_test(NAME energyaccumulator COMMAND tst_energyaccumulator)
 add_test(NAME zleveldetector COMMAND tst_zleveldetector)
 add_test(NAME iec COMMAND tst_iec)
 add_test(NAME fieldcheckaccumulator COMMAND tst_fieldcheckaccumulator)
-add_test(NAME soundlevelworkspace COMMAND tst_soundlevelworkspace)
+add_test(NAME workspace COMMAND tst_workspace)
 add_test(NAME measurementui COMMAND tst_measurementui)
 add_test(NAME timeseriesarchive COMMAND tst_timeseriesarchive)
 add_test(NAME sampleblockqueue COMMAND tst_sampleblockqueue)

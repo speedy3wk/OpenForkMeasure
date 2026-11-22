@@ -173,8 +173,8 @@ QJsonArray liveTimeline(const InputSource &inputSource)
     for (std::size_t i = 0; i < timeline->intervals.size(); ++i) {
         const auto &interval = timeline->intervals[i];
         intervals.append(curves ?
-            soundlevel::timelineIntervalToJson(interval, timeline->sampleRate, timeline->curves[i]) :
-            soundlevel::timelineIntervalToJson(interval, timeline->sampleRate));
+            common::timelineIntervalToJson(interval, timeline->sampleRate, timeline->curves[i]) :
+            common::timelineIntervalToJson(interval, timeline->sampleRate));
     }
     return intervals;
 }
@@ -238,7 +238,7 @@ void Server::setSourceList(const std::shared_ptr<SourceList> &list)
     connectSourceList(list.get());
 }
 
-void Server::setWorkspaceServices(soundlevel::Workspace *workspace, soundlevel::WorkerClient *worker)
+void Server::setWorkspaceServices(workspace::Workspace *workspace, worker::WorkerClient *worker)
 {
     m_workspace = workspace;
     m_worker = worker;

@@ -2,9 +2,9 @@
 
 #include <QString>
 
-namespace soundlevel {
+namespace worker {
 
 bool startAndroidMeasurementService(QString &error);
 void stopAndroidMeasurementService();
 
-} // namespace soundlevel
+} // namespace worker

@@ -14,7 +14,7 @@
 #include <cmath>
 #include <limits>
 
-namespace soundlevel {
+namespace workspace {
 namespace {
 
 constexpr int WorkspaceSchemaVersion = 4;
@@ -43,7 +43,7 @@ QString savedProfileProblem(const QJsonObject &profile)
         return "Invalid saved profile name or template revision.";
     auto definition = profile;
     definition.remove("templateRevision");
-    for (const auto &entry : Assessment::profileCatalog()) {
+    for (const auto &entry : assessment::profileCatalog()) {
         const auto original = entry.toObject();
         if (original.value("id") == "custom") {
             definition["name"] = original.value("name");
@@ -51,7 +51,7 @@ QString savedProfileProblem(const QJsonObject &profile)
                 return {};
         }
     }
-    return Assessment::validateProfile(definition);
+    return assessment::validateProfile(definition);
 }
 
 } // namespace
@@ -78,7 +78,7 @@ QVariantList Workspace::measurements() const { return m_measurements; }
 
 QVariantList Workspace::profiles() const
 {
-    auto catalog = Assessment::profileCatalog().toVariantList();
+    auto catalog = assessment::profileCatalog().toVariantList();
     catalog.append(m_savedProfiles);
     return catalog;
 }
@@ -87,7 +87,7 @@ QStringList Workspace::availableChartTypes(const QString &profileId) const
 {
     QJsonObject profile;
     if (!profileId.isEmpty()) {
-        for (const auto &entry : Assessment::profileCatalog()) {
+        for (const auto &entry : assessment::profileCatalog()) {
             const auto candidate = entry.toObject();
             if (candidate.value("id").toString() == profileId) {
                 profile = candidate;
@@ -95,17 +95,17 @@ QStringList Workspace::availableChartTypes(const QString &profileId) const
             }
         }
     }
-    return Assessment::availableChartTypes(profile);
+    return assessment::availableChartTypes(profile);
 }
 
 QVariantList Workspace::metricCatalog() const
 {
-    return Assessment::metricCatalog().toVariantList();
+    return assessment::metricCatalog().toVariantList();
 }
 
 bool Workspace::fail(const QString &message)
 {
-    qWarning().noquote() << "Sound-level workspace:" << message;
+    qWarning().noquote() << "Workspace:" << message;
     m_lastError = message;
     emit lastErrorChanged();
     return false;
@@ -150,7 +150,7 @@ bool Workspace::initialize()
     if (!QDir().mkpath(QFileInfo(m_databasePath).absolutePath()))
         return fail(tr("Cannot create the workspace directory."));
     if (!m_database.isValid()) {
-        m_database = QSqlDatabase::addDatabase("QSQLITE", "soundlevel-" + newId());
+        m_database = QSqlDatabase::addDatabase("QSQLITE", "workspace-" + newId());
         m_database.setDatabaseName(m_databasePath);
         m_database.setConnectOptions("QSQLITE_BUSY_TIMEOUT=5000");
     }
@@ -305,13 +305,13 @@ bool Workspace::transact(const std::function<bool()> &write)
         return fail(tr("Cannot start workspace transaction: %1").arg(m_database.lastError().text()));
     if (!write()) {
         if (!m_database.rollback())
-            qWarning() << "Sound-level workspace rollback failed:" << m_database.lastError();
+            qWarning() << "Workspace rollback failed:" << m_database.lastError();
         return false;
     }
     if (!m_database.commit()) {
         const auto error = m_database.lastError().text();
         if (!m_database.rollback())
-            qWarning() << "Sound-level workspace rollback failed:" << m_database.lastError();
+            qWarning() << "Workspace rollback failed:" << m_database.lastError();
         return fail(tr("Cannot commit workspace transaction: %1").arg(error));
     }
     return true;
@@ -351,7 +351,7 @@ bool Workspace::selectProfile(const QString &profileId, const QVariantList &asse
             return fail(tr("Custom thresholds require the custom profile and a documented rationale."));
         selectedProfile["assessmentRules"] = assessmentRules;
         selectedProfile["source"] = rationale.trimmed();
-        const auto error = Assessment::validateProfile(QJsonObject::fromVariantMap(selectedProfile));
+        const auto error = assessment::validateProfile(QJsonObject::fromVariantMap(selectedProfile));
         if (!error.isEmpty())
             return fail(tr("Invalid assessment profile: %1").arg(error));
     } else if (!rationale.trimmed().isEmpty()) {
@@ -556,7 +556,7 @@ bool Workspace::addPoint(const QString &jobId, const QString &name,
             return fail(tr("Document the microphone, audio interface and calibrator before adding a point."));
     }
     if (chain.contains("audienceLocation")) {
-        const auto problem = Assessment::validateAudienceLocation(
+        const auto problem = assessment::validateAudienceLocation(
             QJsonObject::fromVariantMap(chain.value("audienceLocation").toMap()));
         if (!problem.isEmpty())
             return fail(problem);
@@ -620,7 +620,7 @@ bool Workspace::updatePoint(const QString &jobId, const QString &jobPointId, con
             return fail(tr("Document the microphone, audio interface and calibrator before saving a point."));
     }
     if (chain.contains("audienceLocation")) {
-        const auto problem = Assessment::validateAudienceLocation(
+        const auto problem = assessment::validateAudienceLocation(
             QJsonObject::fromVariantMap(chain.value("audienceLocation").toMap()));
         if (!problem.isEmpty())
             return fail(problem);
@@ -676,7 +676,7 @@ bool Workspace::updateAudienceLocation(const QString &jobId, const QString &jobP
 {
     clearError();
     const auto jsonLocation = QJsonObject::fromVariantMap(location);
-    const auto problem = Assessment::validateAudienceLocation(jsonLocation);
+    const auto problem = assessment::validateAudienceLocation(jsonLocation);
     if (!problem.isEmpty())
         return fail(problem);
     if (!requireDraft(jobId))
@@ -709,4 +709,4 @@ bool Workspace::updateAudienceLocation(const QString &jobId, const QString &jobP
     return reload();
 }
 
-} // namespace soundlevel
+} // namespace workspace

@@ -423,7 +423,7 @@ bool InputSource::applyLocationCorrection(const QVariantMap &location)
     if (!configurationChangeAllowed())
         return false;
     const auto problem = location.isEmpty() ? QString() :
-        soundlevel::Assessment::validateAudienceLocation(QJsonObject::fromVariantMap(location));
+        assessment::validateAudienceLocation(QJsonObject::fromVariantMap(location));
     if (!problem.isEmpty()) {
         m_configurationError = problem;
         emit configurationErrorChanged();
@@ -434,7 +434,7 @@ bool InputSource::applyLocationCorrection(const QVariantMap &location)
         std::lock_guard<std::mutex> guard(m_locationMutex);
         m_locationCorrection = location;
     }
-    setSplCorrections(soundlevel::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location)));
+    setSplCorrections(math::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location)));
     emit locationCorrectionChanged();
     emit levelChanged();
     return true;
@@ -543,7 +543,7 @@ bool InputSource::resetLevelStatistics()
     return true;
 }
 
-std::shared_ptr<const soundlevel::EnergyTimeline> InputSource::timelineSnapshot() const
+std::shared_ptr<const math::EnergyTimeline> InputSource::timelineSnapshot() const
 {
     return std::atomic_load_explicit(&m_timelineSnapshot, std::memory_order_acquire);
 }
@@ -552,7 +552,7 @@ void InputSource::publishTimelineLocked()
 {
     const auto rate = sampleRate();
     const auto aTimeline = m_levelMeters.m_leq.find(Weighting::A);
-    static const std::deque<soundlevel::EnergyInterval> empty;
+    static const std::deque<math::EnergyInterval> empty;
     const auto &intervals = aTimeline == m_levelMeters.m_leq.end()
         ? empty : aTimeline->second.sampleTimeline();
     const auto previous = timelineSnapshot();
@@ -563,17 +563,17 @@ void InputSource::publishTimelineLocked()
          (previous->intervals.back().firstSample != intervals.back().firstSample ||
           previous->intervals.back().sampleCount != intervals.back().sampleCount));
     if (changed) {
-        auto next = std::make_shared<soundlevel::EnergyTimeline>();
+        auto next = std::make_shared<math::EnergyTimeline>();
         next->sampleRate = rate;
         next->intervals = sampleTimelineLocked();
         next->curves = runningCurvesLocked();
         std::atomic_store_explicit(&m_timelineSnapshot,
-            std::shared_ptr<const soundlevel::EnergyTimeline>(std::move(next)), std::memory_order_release);
+            std::shared_ptr<const math::EnergyTimeline>(std::move(next)), std::memory_order_release);
         m_publishedTimelineGeneration = m_levelMeters.m_timelineGeneration;
     }
 }
 
-std::deque<soundlevel::EnergyInterval> InputSource::sampleTimelineLocked() const
+std::deque<math::EnergyInterval> InputSource::sampleTimelineLocked() const
 {
     const auto it = m_levelMeters.m_leq.find(Weighting::A);
     if (it == m_levelMeters.m_leq.end())
@@ -606,9 +606,9 @@ std::deque<soundlevel::EnergyInterval> InputSource::sampleTimelineLocked() const
 
 // Running values since the start or last statistics reset, one per A interval,
 // in the units of the recording's timeline curves.
-std::deque<soundlevel::TimelineCurveValues> InputSource::runningCurvesLocked() const
+std::deque<math::TimelineCurveValues> InputSource::runningCurvesLocked() const
 {
-    using Value = soundlevel::TimelineCurveValues;
+    using Value = math::TimelineCurveValues;
     const auto a = m_levelMeters.m_leq.find(Weighting::A);
     const auto rate = sampleRate();
     if (a == m_levelMeters.m_leq.end() || rate == 0)
@@ -667,8 +667,8 @@ QVariantMap InputSource::liveObservation() const
     QVariantList timeline;
     const auto count = history.size();
     const auto samplesPerSecond = std::max(1u, sampleRate());
-    const auto layout = soundlevel::TimelineBuckets::forLive(samplesPerSecond, count, 360);
-    const auto bucketOf = [&layout](const soundlevel::EnergyInterval &interval) {
+    const auto layout = math::TimelineBuckets::forLive(samplesPerSecond, count, 360);
+    const auto bucketOf = [&layout](const math::EnergyInterval &interval) {
         return layout.index(static_cast<long double>(interval.firstSample));
     };
     for (std::size_t begin = 0; begin < count;) {
@@ -682,13 +682,13 @@ QVariantMap InputSource::liveObservation() const
             const auto &interval = history[end];
             if (end > begin &&
                 (interval.firstSample != history[end - 1].firstSample + history[end - 1].sampleCount ||
-                 (interval.quality & soundlevel::EnergyInterval::GapBefore) != 0))
+                 (interval.quality & math::EnergyInterval::GapBefore) != 0))
                 break;
             valid &= interval.a.available && interval.c.available;
             sumA += interval.a.sumSquaredFullScale;
             sumC += interval.c.sumSquaredFullScale;
             invalidSamples += interval.invalidSampleCount;
-            if (const auto peak = running[end].values[soundlevel::TimelineCurveValues::PeakC];
+            if (const auto peak = running[end].values[math::TimelineCurveValues::PeakC];
                 std::isnan(peakC) || peak > peakC)
                 peakC = peak;
             ++end;
@@ -697,8 +697,8 @@ QVariantMap InputSource::liveObservation() const
         const auto &last = history[end - 1];
         const auto gapBefore = begin > 0 &&
             (first.firstSample != history[begin - 1].firstSample + history[begin - 1].sampleCount ||
-             (first.quality & soundlevel::EnergyInterval::GapBefore) != 0);
-        soundlevel::EnergyInterval bucket;
+             (first.quality & math::EnergyInterval::GapBefore) != 0);
+        math::EnergyInterval bucket;
         bucket.firstSample = first.firstSample;
         bucket.sampleCount = last.firstSample + last.sampleCount - first.firstSample;
         bucket.a.available = valid;
@@ -707,11 +707,11 @@ QVariantMap InputSource::liveObservation() const
         bucket.c.sumSquaredFullScale = sumC;
         bucket.invalidSampleCount = invalidSamples;
         bucket.utcStartMs = first.utcStartMs;
-        bucket.quality = gapBefore ? soundlevel::EnergyInterval::GapBefore : 0;
+        bucket.quality = gapBefore ? math::EnergyInterval::GapBefore : 0;
         // Running values hold after the bucket's last interval; LCpeak is the bucket's maximum.
         auto curves = running[end - 1];
-        curves.values[soundlevel::TimelineCurveValues::PeakC] = peakC;
-        timeline.append(soundlevel::timelineIntervalToJson(bucket, samplesPerSecond, curves).toVariantMap());
+        curves.values[math::TimelineCurveValues::PeakC] = peakC;
+        timeline.append(common::timelineIntervalToJson(bucket, samplesPerSecond, curves).toVariantMap());
         if (timeline.size() > 360)
             timeline.removeFirst();
         begin = end;

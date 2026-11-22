@@ -17,19 +17,19 @@
 #include "math/leq.h"
 #include "storage/timeseriesarchive.h"
 
-using namespace soundlevel;
+
 
 namespace {
 
-TimeSeriesFormat format()
+storage::TimeSeriesFormat format()
 {
     return {QUuid("{124c9310-8ff3-4f4a-a7db-f8bc59b6d671}"),
             QUuid("{98d44831-61ac-4495-89a5-65a9e3b57c68}"), 48000, 2.0};
 }
 
-EnergyInterval interval(quint64 firstSample = 0)
+math::EnergyInterval interval(quint64 firstSample = 0)
 {
-    EnergyInterval value;
+    math::EnergyInterval value;
     value.firstSample = firstSample;
     value.sampleCount = 48000;
     value.sumSquaredFullScale = 12000;
@@ -39,10 +39,10 @@ EnergyInterval interval(quint64 firstSample = 0)
     return value;
 }
 
-EnergyInterval profileInterval(quint32 rate, quint64 first, quint64 count, qint64 epoch,
+math::EnergyInterval profileInterval(quint32 rate, quint64 first, quint64 count, qint64 epoch,
                                double aMean = 0.01, double cMean = 0.04)
 {
-    EnergyInterval value;
+    math::EnergyInterval value;
     value.firstSample = first;
     value.sampleCount = count;
     value.utcStartMs = epoch + qint64(first * 1000 / rate);
@@ -89,7 +89,7 @@ private slots:
         data.doseAvailable = true;
         data.dosePercent = {1.0, 2.0, 3.0};
         {
-            TimeSeriesArchive archive(path, format());
+            storage::TimeSeriesArchive archive(path, format());
             QVERIFY(archive.open());
             QVERIFY(archive.append({data}));
             QCOMPARE(archive.levelMetrics(false).value("noiseDosePercent").toObject().value("oshaHca").toDouble(), 3.0);
@@ -98,7 +98,7 @@ private slots:
             invalid.dosePercent[0] = -1;
             QVERIFY(!archive.append({invalid}));
         }
-        TimeSeriesArchive recovered(path, format());
+        storage::TimeSeriesArchive recovered(path, format());
         QVERIFY(recovered.open());
         QCOMPARE(recovered.levelMetrics(false).value("noiseDosePercent").toObject().value("niosh").toDouble(), 1.0);
     }
@@ -115,7 +115,7 @@ private slots:
         QFETCH(int, version);
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
         }
@@ -127,14 +127,14 @@ private slots:
         QVERIFY(chunk.open(QIODevice::ReadOnly));
         const auto original = chunk.readAll();
         chunk.close();
-        TimeSeriesChunk decoded;
+        storage::TimeSeriesChunk decoded;
         decoded.sequence = 321;
         QString error;
-        QVERIFY(!TimeSeriesArchive::readChunk(chunk.fileName(), decoded, error));
+        QVERIFY(!storage::TimeSeriesArchive::readChunk(chunk.fileName(), decoded, error));
         QVERIFY(error.contains(QString("Unsupported time-series schema %1").arg(version)));
         QCOMPARE(decoded.sequence, quint64(321));
-        TimeSeriesFormat identity;
-        const auto verified = TimeSeriesArchive::readChunkIdentity(chunk.fileName(), identity, error);
+        storage::TimeSeriesFormat identity;
+        const auto verified = storage::TimeSeriesArchive::readChunkIdentity(chunk.fileName(), identity, error);
         QCOMPARE(verified, version < 11);
         if (verified) {
             QCOMPARE(identity.measurementId, format().measurementId);
@@ -142,7 +142,7 @@ private slots:
         } else {
             QVERIFY(error.contains("Unsupported time-series ownership schema"));
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(!recovered.open());
         QVERIFY(recovered.lastError().contains("Unsupported time-series schema"));
         QVERIFY(chunk.open(QIODevice::ReadOnly));
@@ -155,10 +155,10 @@ private slots:
         const auto path = QDir(directory.path()).filePath("point");
         QByteArray frozenDigest;
         const auto writeArchive = [&](double mean) {
-            TimeSeriesArchive archive(path, format());
+            storage::TimeSeriesArchive archive(path, format());
             QVERIFY(archive.open());
             QVERIFY(archive.append({profileInterval(48000, 0, 48000, 1735689600000, mean)}));
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = QUuid::createUuid();
             closure.sourceSnapshot = {{"name", "Frozen evidence"}};
             closure.channelCount = 1;
@@ -173,30 +173,30 @@ private slots:
         QCOMPARE(frozenDigest.size(), 32);
         QJsonArray rows;
         QString error;
-        QVERIFY(TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, frozenDigest));
+        QVERIFY(storage::TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, frozenDigest));
         QCOMPARE(rows.size(), 1);
         auto wrongDigest = frozenDigest;
         wrongDigest[0] ^= 1;
-        QVERIFY(!TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, wrongDigest));
+        QVERIFY(!storage::TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, wrongDigest));
         QVERIFY(rows.isEmpty());
         QVERIFY(error.contains("frozen evidence digest"));
-        QVERIFY(!TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, QByteArray("bad")));
+        QVERIFY(!storage::TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, QByteArray("bad")));
         QVERIFY(rows.isEmpty());
         QVERIFY(error.contains("32 raw"));
         QVERIFY(QDir(path).removeRecursively());
         writeArchive(0.09);
-        QVERIFY(!TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, frozenDigest));
+        QVERIFY(!storage::TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error, frozenDigest));
         QVERIFY(rows.isEmpty());
         QVERIFY(error.contains("frozen evidence digest"));
         // The replacement is independently valid, but not the imported evidence.
-        QVERIFY(TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error));
+        QVERIFY(storage::TimeSeriesArchive::timeline(path, 0, 1, 1, rows, error));
         QCOMPARE(rows.size(), 1);
     }
 
     void boundedTimelineReadsFinalizedEnergyAndEnclosingPeaks()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         auto quiet = profileInterval(48000, 0, 48000, 1735689600000, 0.01);
         auto loud = profileInterval(48000, 48000, 3 * 48000, 1735689600000, 0.09);
@@ -207,10 +207,10 @@ private slots:
         QVERIFY(archive.append({quiet, loud}));
         QJsonArray rows;
         QString error;
-        QVERIFY(!TimeSeriesArchive::timeline(directory.path(), 0, 4, 1, rows, error));
+        QVERIFY(!storage::TimeSeriesArchive::timeline(directory.path(), 0, 4, 1, rows, error));
         QVERIFY(rows.isEmpty());
         QVERIFY(!error.isEmpty());
-        SourceArchiveClosure closure;
+        storage::SourceArchiveClosure closure;
         closure.sourceId = QUuid::createUuid();
         closure.sourceSnapshot = {{"name", "Bounded timeline"}};
         closure.channelCount = 1;
@@ -219,7 +219,7 @@ private slots:
         QJsonObject reportBefore, reportAfter;
         QVERIFY(archive.reportTimeline(reportBefore, error));
         // A read-only range query also works while the finalized writer owns its lock.
-        QVERIFY2(TimeSeriesArchive::timeline(directory.path(), 0, 4, 1, rows, error), qPrintable(error));
+        QVERIFY2(storage::TimeSeriesArchive::timeline(directory.path(), 0, 4, 1, rows, error), qPrintable(error));
         QCOMPARE(rows.size(), 1);
         const auto row = rows.first().toObject();
         const auto scale = 20 * std::log10(2.0 / 20e-6);
@@ -230,7 +230,7 @@ private slots:
         QVERIFY(std::abs(row.value("lcpeakInterpolatedEstimateDb").toDouble() -
                          (20 * std::log10(0.8) + scale)) < 1e-10);
         QVERIFY(!row.value("boundaryEstimated").toBool());
-        QVERIFY(TimeSeriesArchive::timeline(directory.path(), 0.5, 3.5, 2, rows, error));
+        QVERIFY(storage::TimeSeriesArchive::timeline(directory.path(), 0.5, 3.5, 2, rows, error));
         QCOMPARE(rows.size(), 2);
         QCOMPARE(rows.first().toObject().value("startSeconds").toDouble(), 0.5);
         QCOMPARE(rows.last().toObject().value("endSeconds").toDouble(), 3.5);
@@ -238,7 +238,7 @@ private slots:
         QCOMPARE(rows.first().toObject().value("sampleCount").toString(), QStringLiteral("72000"));
         QVERIFY(rows.first().toObject().value("boundaryEstimated").toBool());
         QVERIFY(rows.last().toObject().value("boundaryEstimated").toBool());
-        QVERIFY(TimeSeriesArchive::timeline(directory.path(), 10, 20, 720, rows, error));
+        QVERIFY(storage::TimeSeriesArchive::timeline(directory.path(), 10, 20, 720, rows, error));
         QVERIFY(rows.isEmpty());
         QVERIFY(error.isEmpty());
         QVERIFY(archive.reportTimeline(reportAfter, error));
@@ -247,26 +247,26 @@ private slots:
                                   {0, std::numeric_limits<double>::infinity()},
                                   {std::numeric_limits<double>::quiet_NaN(), 1}}) {
             rows.append(QJsonObject{});
-            QVERIFY(!TimeSeriesArchive::timeline(directory.path(), range.first, range.second, 1, rows, error));
+            QVERIFY(!storage::TimeSeriesArchive::timeline(directory.path(), range.first, range.second, 1, rows, error));
             QVERIFY(rows.isEmpty());
             QVERIFY(!error.isEmpty());
         }
         for (const auto limit : {0, 721})
-            QVERIFY(!TimeSeriesArchive::timeline(directory.path(), 0, 4, limit, rows, error));
-        QVERIFY(TimeSeriesArchive::timeline(directory.path(), 1e100, 1e101, 1, rows, error));
+            QVERIFY(!storage::TimeSeriesArchive::timeline(directory.path(), 0, 4, limit, rows, error));
+        QVERIFY(storage::TimeSeriesArchive::timeline(directory.path(), 1e100, 1e101, 1, rows, error));
         QVERIFY(rows.isEmpty());
         rewrite(chunkPath(directory.path()), [](QByteArray &bytes) { bytes[120] ^= 1; });
-        QVERIFY(!TimeSeriesArchive::timeline(directory.path(), 0, 4, 2, rows, error));
+        QVERIFY(!storage::TimeSeriesArchive::timeline(directory.path(), 0, 4, 2, rows, error));
         QVERIFY(rows.isEmpty());
     }
 
     void liveTimelineIsBoundedCommittedAndGapAware()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QVERIFY(archive.liveTimeline().isEmpty());
-        QVector<EnergyInterval> intervals;
+        QVector<math::EnergyInterval> intervals;
         for (quint64 second = 0; second < 1810; ++second) {
             if (second == 1801)
                 continue;
@@ -275,9 +275,9 @@ private slots:
             value.c.interpolatedPeakAvailable = true;
             value.c.interpolatedPeakFullScale = 0.3;
             if (second == 1802)
-                value.quality = EnergyInterval::GapBefore;
+                value.quality = math::EnergyInterval::GapBefore;
             if (second == 1795)
-                value.quality = EnergyInterval::ClockUncertain;
+                value.quality = math::EnergyInterval::ClockUncertain;
             if (second >= 1802) {
                 value.a = {};
                 value.c = {};
@@ -299,7 +299,7 @@ private slots:
         QVERIFY(uncertain.value("leqADb").isDouble());
         QVERIFY(!archive.append({interval(0)}));
         QCOMPARE(archive.liveTimeline(), rows);
-        SourceArchiveClosure closure;
+        storage::SourceArchiveClosure closure;
         closure.sourceId = QUuid::createUuid();
         closure.sourceSnapshot = {{"name", "Gap timeline"}};
         closure.channelCount = 1;
@@ -309,7 +309,7 @@ private slots:
         QVERIFY(archive.finalize(closure));
         QJsonArray range;
         QString error;
-        QVERIFY2(TimeSeriesArchive::timeline(directory.path(), 1800, 1810, 2, range, error), qPrintable(error));
+        QVERIFY2(storage::TimeSeriesArchive::timeline(directory.path(), 1800, 1810, 2, range, error), qPrintable(error));
         QCOMPARE(range.size(), 2);
         QCOMPARE(range.first().toObject(), gap);
         QVERIFY(QFile::remove(chunkPath(directory.path())));
@@ -319,11 +319,11 @@ private slots:
     void timelineGapPreservesInvalidSampleCount()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         auto first = profileInterval(48000, 0, 48000, 1735689600000);
         auto second = profileInterval(48000, 96000, 48000, 1735689600000);
-        second.quality = EnergyInterval::GapBefore;
+        second.quality = math::EnergyInterval::GapBefore;
         second.a = {};
         second.c = {};
         QVERIFY(archive.append({first, second}));
@@ -335,24 +335,24 @@ private slots:
         QVERIFY(!row.value("valid").toBool());
         QVERIFY(!row.value("aAvailable").toBool());
         QCOMPARE(row.value("invalidSamples").toString(), QStringLiteral("0"));
-        EnergyInterval decoded;
+        math::EnergyInterval decoded;
         QString error;
-        QVERIFY2(timelineIntervalFromJson(row, decoded, error), qPrintable(error));
+        QVERIFY2(common::timelineIntervalFromJson(row, decoded, error), qPrintable(error));
         QCOMPARE(decoded.invalidSampleCount, quint64(0));
         QVERIFY(!decoded.a.available);
         QVERIFY(!decoded.c.available);
-        QVERIFY(!timelineIntervalToJson(decoded, 48000).value("valid").toBool());
+        QVERIFY(!common::timelineIntervalToJson(decoded, 48000).value("valid").toBool());
     }
 
     void reportTimelineUsesEnergyAndPreservesMissingData()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QJsonObject timeline;
         QString error;
         QVERIFY(!archive.reportTimeline(timeline, error));
-        QVector<EnergyInterval> values;
+        QVector<math::EnergyInterval> values;
         for (quint64 i = 0; i < 30; ++i) {
             auto value = profileInterval(48000, i * 48000, 48000, 1735689600000,
                                          i % 2 ? 0.09 : 0.01, 0.04);
@@ -362,11 +362,11 @@ private slots:
                 value.clippedSampleCount = 1;
                 value.peakFullScale = 1;
             }
-            if (i == 25) value.quality |= EnergyInterval::ClockUncertain;
+            if (i == 25) value.quality |= math::EnergyInterval::ClockUncertain;
             values.append(value);
         }
         QVERIFY(archive.append(values));
-        SourceArchiveClosure closure;
+        storage::SourceArchiveClosure closure;
         closure.sourceId = QUuid::createUuid();
         closure.sourceSnapshot = {{"name", "Report test"}};
         closure.channelCount = 1;
@@ -388,7 +388,7 @@ private slots:
         QVERIFY(clipped.value("leqADb").isDouble());
         QVERIFY(clipped.value("lcpeakInterpolatedEstimateDb").isDouble());
         QJsonArray clipping;
-        QVERIFY2(TimeSeriesArchive::clippingEvents(directory.path(), clipping, error), qPrintable(error));
+        QVERIFY2(storage::TimeSeriesArchive::clippingEvents(directory.path(), clipping, error), qPrintable(error));
         QCOMPARE(clipping.size(), 1);
         QCOMPARE(clipping.first().toObject().value("startSeconds").toDouble(), 15.0);
         QCOMPARE(clipping.first().toObject().value("endSeconds").toDouble(), 16.0);
@@ -398,7 +398,7 @@ private slots:
         QVERIFY(uncertain.value("startUtc").isNull());
         QVERIFY(uncertain.value("leqADb").isDouble());
         QJsonArray bounded;
-        QVERIFY(TimeSeriesArchive::timeline(directory.path(), 0, 30, 3, bounded, error));
+        QVERIFY(storage::TimeSeriesArchive::timeline(directory.path(), 0, 30, 3, bounded, error));
         QCOMPARE(bounded.size(), rows.size());
         for (qsizetype i = 0; i < rows.size(); ++i) {
             auto row = bounded.at(i).toObject();
@@ -411,10 +411,10 @@ private slots:
     void clippingScanIsIncrementalAndMatchesFullScan()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QString error;
-        TimeSeriesArchive::ClippingScan scan;
+        storage::TimeSeriesArchive::ClippingScan scan;
         const auto appendSecond = [&](quint64 second, quint32 clipped) {
             auto value = profileInterval(48000, second * 48000, 48000, 1735689600000);
             value.clippedSampleCount = clipped;
@@ -423,9 +423,9 @@ private slots:
             QVERIFY(archive.append({value}));
         };
         const auto matchesFullScan = [&]() {
-            QVERIFY2(TimeSeriesArchive::scanClippingEvents(directory.path(), scan, error), qPrintable(error));
+            QVERIFY2(storage::TimeSeriesArchive::scanClippingEvents(directory.path(), scan, error), qPrintable(error));
             QJsonArray full;
-            QVERIFY2(TimeSeriesArchive::clippingEvents(directory.path(), full, error), qPrintable(error));
+            QVERIFY2(storage::TimeSeriesArchive::clippingEvents(directory.path(), full, error), qPrintable(error));
             QCOMPARE(scan.occurrences(), full);
         };
         appendSecond(0, 0);
@@ -459,12 +459,12 @@ private slots:
     {
         QTemporaryDir directory;
         const qint64 epoch = 1735689600000;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
-        QVector<EnergyInterval> values;
+        QVector<math::EnergyInterval> values;
         for (quint64 second = 0; second < 6; ++second) {
             auto value = profileInterval(48000, second * 48000, 48000, epoch, 0.01 * (second + 1));
-            value.quality = EnergyInterval::UtcFromHostClock;
+            value.quality = math::EnergyInterval::UtcFromHostClock;
             // Running maxima: non-decreasing and below the interval peak.
             value.a.fastMaximumSquaredFullScale = 0.009 * (second + 1);
             value.a.slowMaximumSquaredFullScale = 0.005 * (second + 1);
@@ -473,7 +473,7 @@ private slots:
             values.append(value);
         }
         QVERIFY(archive.append(values));
-        SourceArchiveClosure closure;
+        storage::SourceArchiveClosure closure;
         closure.sourceId = QUuid::createUuid();
         closure.sourceSnapshot = {{"name", "Curve test"}};
         closure.channelCount = 1;
@@ -481,7 +481,7 @@ private slots:
         QVERIFY(archive.finalize(closure));
         QString error;
         QJsonArray rows;
-        QVERIFY2(TimeSeriesArchive::timeline(directory.path(), 0, 6, 3, rows, error, {}, QTimeZone::UTC, true),
+        QVERIFY2(storage::TimeSeriesArchive::timeline(directory.path(), 0, 6, 3, rows, error, {}, QTimeZone::UTC, true),
                  qPrintable(error));
         QCOMPARE(rows.size(), 3);
         const auto first = rows.first().toObject().value("curves").toObject();
@@ -517,14 +517,14 @@ private slots:
         QTemporaryDir directory;
         QJsonObject expected;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             const qint64 epoch = 1735689600000;
-            QVector<EnergyInterval> values;
+            QVector<math::EnergyInterval> values;
             for (quint64 packet = 0; packet < 3; ++packet) {
                 auto value = profileInterval(48000, packet * 480, 480, epoch);
                 value.monotonicStartNs += packet * 50000;
-                value.quality = EnergyInterval::UtcFromHostClock;
+                value.quality = math::EnergyInterval::UtcFromHostClock;
                 values.append(value);
             }
             QVERIFY(archive.append(values));
@@ -537,7 +537,7 @@ private slots:
             }
             QCOMPARE(expected.value("utcProvenance").toString(), "host-clock-mapped-system-utc");
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QJsonObject result;
         QString error;
@@ -561,7 +561,7 @@ private slots:
         const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
         QJsonObject expected;
         {
-            TimeSeriesArchive archive(directory.path(), definition);
+            storage::TimeSeriesArchive archive(directory.path(), definition);
             QVERIFY(archive.open());
             QVERIFY(archive.append({profileInterval(rate, 0, rate, epoch, 0.25)}));
             QJsonObject result;
@@ -571,11 +571,11 @@ private slots:
             QVERIFY(window.value("valid").toBool());
             QVERIFY(!window.value("fullWindow").toBool());
             QCOMPARE(window.value("observedSeconds").toDouble(), 1.0);
-            const auto startup = EnergyAccumulator::levelFromMeanSquare(0.25, 2);
+            const auto startup = math::EnergyAccumulator::levelFromMeanSquare(0.25, 2);
             QCOMPARE(window.value("currentDb").toDouble(), startup);
             QCOMPARE(window.value("maximumDb").toDouble(), startup);
             QCOMPARE(window.value("maximumBasis").toString(), "observed-only");
-            QVector<EnergyInterval> values;
+            QVector<math::EnergyInterval> values;
             for (quint64 second = 1; second < 4000; ++second)
                 values.append(profileInterval(rate, second * rate, rate, epoch));
             QVERIFY2(archive.append(values), qPrintable(archive.lastError()));
@@ -588,8 +588,8 @@ private slots:
                 QCOMPARE(window.value("maximumBasis").toString(), "full-window");
                 QCOMPARE(window.value("observedSeconds").toDouble(), double(seconds));
                 QVERIFY(std::abs(window.value("currentDb").toDouble() -
-                    EnergyAccumulator::levelFromMeanSquare(0.01, 2)) < 1e-10);
-                const auto maximum = EnergyAccumulator::levelFromMeanSquare(
+                    math::EnergyAccumulator::levelFromMeanSquare(0.01, 2)) < 1e-10);
+                const auto maximum = math::EnergyAccumulator::levelFromMeanSquare(
                     (0.25 + (seconds - 1) * 0.01) / seconds, 2);
                 QVERIFY(std::abs(window.value("maximumDb").toDouble() - maximum) < 1e-10);
                 QCOMPARE(window.value("maximumObservedDb").toDouble(), startup);
@@ -598,7 +598,7 @@ private slots:
                 window = result.value(key).toObject();
                 QVERIFY(window.value("valid").toBool());
                 QVERIFY(std::abs(window.value("currentDb").toDouble() -
-                    EnergyAccumulator::levelFromMeanSquare(0.04, 2)) < 1e-10);
+                    math::EnergyAccumulator::levelFromMeanSquare(0.04, 2)) < 1e-10);
             }
             QCOMPARE(result.value("timeResolutionSeconds").toDouble(), 1.0);
             expected = result;
@@ -611,7 +611,7 @@ private slots:
             QVERIFY(archive.halfHourLeqA(QTimeZone::UTC, clockWindows, error));
             QCOMPARE(clockWindows.size(), 3);
         }
-        TimeSeriesArchive recovered(directory.path(), definition);
+        storage::TimeSeriesArchive recovered(directory.path(), definition);
         QVERIFY2(recovered.open(), qPrintable(recovered.lastError()));
         QJsonObject result;
         QString error;
@@ -625,7 +625,7 @@ private slots:
     void profileSilenceEmptyAndErrors()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QJsonObject result{{"stale", true}};
         QString error;
         QVERIFY(!archive.profileLevels(QTimeZone::UTC, result, error));
@@ -661,7 +661,7 @@ private slots:
         QTemporaryDir directory;
         auto definition = format();
         definition.sampleRate = 3;
-        TimeSeriesArchive archive(directory.path(), definition);
+        storage::TimeSeriesArchive archive(directory.path(), definition);
         QVERIFY(archive.open());
         const qint64 epoch = 1735689600000;
         QVERIFY(archive.append({profileInterval(3, 0, 7, epoch, 0.25),
@@ -675,7 +675,7 @@ private slots:
         QVERIFY(!window.value("exactWindow").toBool());
         QVERIFY(!window.value("maximumFullWindowExact").toBool());
         QCOMPARE(window.value("observedSeconds").toDouble(), 901.0);
-        const auto enclosing = EnergyAccumulator::levelFromMeanSquare((7 * 0.25 + 2696 * 0.01) / 2703, 2);
+        const auto enclosing = math::EnergyAccumulator::levelFromMeanSquare((7 * 0.25 + 2696 * 0.01) / 2703, 2);
         QVERIFY(std::abs(window.value("currentDb").toDouble() - enclosing) < 1e-12);
         QCOMPARE(window.value("maximumDb"), window.value("currentDb"));
         QCOMPARE(window.value("maximumBasis").toString(), "enclosing-full-window");
@@ -689,7 +689,7 @@ private slots:
         QTemporaryDir directory;
         auto definition = format();
         definition.sampleRate = 2;
-        TimeSeriesArchive archive(directory.path(), definition);
+        storage::TimeSeriesArchive archive(directory.path(), definition);
         QVERIFY(archive.open());
         const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 25), QTimeZone::UTC).toMSecsSinceEpoch();
         QVERIFY(archive.append({profileInterval(2, 0, 600, epoch, 0.25),
@@ -712,7 +712,7 @@ private slots:
         QCOMPARE(clock.value("currentObservedSeconds").toDouble(), 300.0);
         QCOMPARE(clock.value("currentStartUtc").toString(), "2025-01-01T01:00:00.000Z");
         QCOMPARE(clock.value("currentEndUtc").toString(), "2025-01-01T01:30:00.000Z");
-        QCOMPARE(clock.value("maximumDb").toDouble(), EnergyAccumulator::levelFromMeanSquare(0.25, 2));
+        QCOMPARE(clock.value("maximumDb").toDouble(), math::EnergyAccumulator::levelFromMeanSquare(0.25, 2));
         QCOMPARE(clock.value("maximumBasis").toString(), "observed-only");
     }
 
@@ -729,7 +729,7 @@ private slots:
         QTemporaryDir directory;
         auto definition = format();
         definition.sampleRate = 2;
-        TimeSeriesArchive archive(directory.path(), definition);
+        storage::TimeSeriesArchive archive(directory.path(), definition);
         QVERIFY(archive.open());
         const auto epoch = QDateTime(date, QTime(0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
         const QTimeZone berlin(QByteArrayLiteral("Europe/Berlin"));
@@ -751,15 +751,15 @@ private slots:
     void profileAcceptsMillisecondTruncatedHostUtc()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         const qint64 epoch = 1735689600000;
-        QVector<EnergyInterval> values;
+        QVector<math::EnergyInterval> values;
         for (quint64 index = 0; index < 64; ++index) {
             // Captured CoreAudio intervals: 85.333 ms each, UTC truncated more than once.
             auto value = profileInterval(48000, index * 4096, 4096, epoch);
             value.utcStartMs -= index % 3 == 1 ? 1 : 0;
-            value.quality = EnergyInterval::UtcFromHostClock;
+            value.quality = math::EnergyInterval::UtcFromHostClock;
             values.append(value);
         }
         QVERIFY(archive.append(values));
@@ -783,7 +783,7 @@ private slots:
         QFETCH(QString, scenario);
         QTemporaryDir directory;
         const qint64 epoch = 1735689600000;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QVERIFY(archive.append({profileInterval(48000, 0, 48000, epoch)}));
         auto value = profileInterval(48000, 48000, 48000, epoch);
@@ -803,14 +803,14 @@ private slots:
         }
         if (scenario == "gap") {
             value.firstSample += 48000;
-            value.quality = EnergyInterval::GapBefore;
+            value.quality = math::EnergyInterval::GapBefore;
             value.a = {};
             value.c = {};
         }
         if (scenario == "uncertain")
-            value.quality = EnergyInterval::ClockUncertain;
+            value.quality = math::EnergyInterval::ClockUncertain;
         if (scenario == "discontinuity") {
-            value.quality = EnergyInterval::DeviceDiscontinuity;
+            value.quality = math::EnergyInterval::DeviceDiscontinuity;
             value.a = {};
             value.c = {};
         }
@@ -842,13 +842,13 @@ private slots:
         QTemporaryDir directory;
         auto definition = format();
         definition.sampleRate = 2;
-        TimeSeriesArchive archive(directory.path(), definition);
+        storage::TimeSeriesArchive archive(directory.path(), definition);
         QVERIFY(archive.open());
         const qint64 epoch = 1735689600000;
         auto missing = profileInterval(2, 0, 2, epoch);
         missing.a = {};
         QVERIFY(archive.append({missing}));
-        QVector<EnergyInterval> values;
+        QVector<math::EnergyInterval> values;
         for (quint64 second = 1; second <= 900; ++second)
             values.append(profileInterval(2, second * 2, 2, epoch));
         QVERIFY(archive.append(values));
@@ -876,7 +876,7 @@ private slots:
         QTemporaryDir directory;
         QJsonObject expected;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             const qint64 epoch = 1735689600000;
             QVERIFY(archive.append({profileInterval(48000, 0, 48000, epoch, 0.25),
@@ -884,7 +884,7 @@ private slots:
             QJsonObject before;
             QString error;
             QVERIFY(archive.profileLevels(QTimeZone::UTC, before, error));
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = QUuid::createUuid();
             closure.sourceSnapshot = {{"name", "Profile test"}};
             closure.channelCount = 1;
@@ -906,7 +906,7 @@ private slots:
                 }
             }
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QJsonObject result;
         QString error;
@@ -921,11 +921,11 @@ private slots:
         definition.sampleRate = 2;
         const qint64 epoch = 1735689600000;
         const auto level = [](double energy) {
-            return EnergyAccumulator::levelFromMeanSquare(energy, 2);
+            return math::EnergyAccumulator::levelFromMeanSquare(energy, 2);
         };
         QJsonObject expected;
         for (int phase = 0; phase < 4; ++phase) {
-            TimeSeriesArchive archive(directory.path(), definition);
+            storage::TimeSeriesArchive archive(directory.path(), definition);
             QVERIFY2(archive.open(), qPrintable(archive.lastError()));
             QJsonObject result;
             QString error;
@@ -969,7 +969,7 @@ private slots:
             }
             expected = result;
         }
-        TimeSeriesArchive recovered(directory.path(), definition);
+        storage::TimeSeriesArchive recovered(directory.path(), definition);
         QVERIFY(recovered.open());
         QJsonObject result;
         QString error;
@@ -985,10 +985,10 @@ private slots:
         const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 25), QTimeZone::UTC).toMSecsSinceEpoch();
         QJsonObject expected;
         const auto level = [](double energy) {
-            return EnergyAccumulator::levelFromMeanSquare(energy, 2);
+            return math::EnergyAccumulator::levelFromMeanSquare(energy, 2);
         };
         {
-            TimeSeriesArchive archive(directory.path(), definition);
+            storage::TimeSeriesArchive archive(directory.path(), definition);
             QVERIFY(archive.open());
             QString error;
             QJsonObject result;
@@ -1051,7 +1051,7 @@ private slots:
             QCOMPARE(c.value("maximumDb").toDouble(), level(0.49));
             expected = result;
         }
-        TimeSeriesArchive recovered(directory.path(), definition);
+        storage::TimeSeriesArchive recovered(directory.path(), definition);
         QVERIFY2(recovered.open(), qPrintable(recovered.lastError()));
         QJsonObject result;
         QString error;
@@ -1066,7 +1066,7 @@ private slots:
     void unavailableWeightingDoesNotInventEvidence()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY2(archive.open(), qPrintable(archive.lastError()));
         QVERIFY(archive.append({interval()}));
         QVERIFY(!archive.recovery().a.complete);
@@ -1081,7 +1081,7 @@ private slots:
         QTemporaryDir directory;
         QJsonObject expected;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             auto first = interval();
             first.a = {true, 6000, 0.4, 0.1, 0.05, 0.14, 0.12};
@@ -1099,22 +1099,22 @@ private slots:
             QVERIFY(metrics.value("weightedAAvailable").toBool());
             QVERIFY(metrics.value("weightedCAvailable").toBool());
             QVERIFY(std::abs(metrics.value("leqADb").toDouble() -
-                             EnergyAccumulator::levelFromMeanSquare(0.125, 2)) < 1e-12);
+                             math::EnergyAccumulator::levelFromMeanSquare(0.125, 2)) < 1e-12);
             QVERIFY(std::abs(metrics.value("sampledPeakCDb").toDouble() -
-                             EnergyAccumulator::levelFromMeanSquare(0.25, 2)) < 1e-12);
+                             math::EnergyAccumulator::levelFromMeanSquare(0.25, 2)) < 1e-12);
             QVERIFY(std::abs(metrics.value("lcpeakInterpolatedEstimateDb").toDouble() -
-                             EnergyAccumulator::levelFromMeanSquare(0.55 * 0.55, 2)) < 1e-12);
+                             math::EnergyAccumulator::levelFromMeanSquare(0.55 * 0.55, 2)) < 1e-12);
             QCOMPARE(metrics.value("lcpeakPeakEstimateMethod").toString(), "parabolic-interpolation");
-            TimeSeriesChunk read;
+            storage::TimeSeriesChunk read;
             QString error;
-            QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
+            QVERIFY(storage::TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
             QCOMPARE(read.schemaVersion, quint16(11));
             QCOMPARE(read.intervals.first().a.sumSquaredFullScale, first.a.sumSquaredFullScale);
             QCOMPARE(read.intervals.first().c.fastMaximumSquaredFullScale, first.c.fastMaximumSquaredFullScale);
             QCOMPARE(read.intervals.first().c.interpolatedPeakFullScale, 0.55);
             expected = metrics;
         }
-        TimeSeriesArchive reopened(directory.path(), format());
+        storage::TimeSeriesArchive reopened(directory.path(), format());
         QVERIFY(reopened.open());
         QCOMPARE(reopened.levelMetrics(), expected);
         QVERIFY(reopened.levelMetrics(true).value("leqADb").isNull());
@@ -1127,7 +1127,7 @@ private slots:
     void sampledPeakWithoutInterpolationRemainsAvailable()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY2(archive.open(), qPrintable(archive.lastError()));
         QVERIFY(archive.append({profileInterval(48000, 0, 48000, 1735689600000)}));
         const auto metrics = archive.levelMetrics();
@@ -1150,17 +1150,17 @@ private slots:
         QTemporaryDir directory;
         const auto definition = format();
         {
-            TimeSeriesArchive archive(directory.path(), definition);
+            storage::TimeSeriesArchive archive(directory.path(), definition);
             QVERIFY(archive.open());
             auto first = interval();
-            first.quality |= EnergyInterval::DeviceDiscontinuity;
+            first.quality |= math::EnergyInterval::DeviceDiscontinuity;
             QVERIFY(archive.append({first}));
             auto second = interval(48000);
             second.a = {true, 6000, 0.4, 0.1, 0.05, 0.14, 0.12};
             QVERIFY(!archive.append({second}));
             QCOMPARE(archive.recovery().nextSample, quint64(48000));
         }
-        TimeSeriesArchive reopened(directory.path(), definition);
+        storage::TimeSeriesArchive reopened(directory.path(), definition);
         QVERIFY(reopened.open());
         auto second = interval(48000);
         second.c = {true, 6000, 0.4, 0.1, 0.05, 0.14, 0.12};
@@ -1172,7 +1172,7 @@ private slots:
     {
         QFETCH(QString, scenario);
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         auto value = interval();
         value.a = {true, 6000, 0.4, 0.1, 0.05, 0.14, 0.12};
@@ -1182,7 +1182,7 @@ private slots:
         if (scenario == "mean") value.a.sumSquaredFullScale = 48000;
         if (scenario == "max") value.a.fastMaximumSquaredFullScale = 0.01;
         if (scenario == "unavailable") value.a.available = false;
-        if (scenario == "gap") value.quality |= EnergyInterval::DeviceDiscontinuity;
+        if (scenario == "gap") value.quality |= math::EnergyInterval::DeviceDiscontinuity;
         if (scenario == "invalid") value.invalidSampleCount = 1;
         if (scenario == "interpolated-below-sample") {
             value.a.interpolatedPeakAvailable = true;
@@ -1208,19 +1208,19 @@ private slots:
     {
         QFETCH(bool, finalized);
         QTemporaryDir directory;
-        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1,
-                                 FieldCheckConfiguration{FieldCheckConfiguration::Phase::Post, 114, 1000}};
+        storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1,
+                                 math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Post, 114, 1000}};
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
-            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::NotRequested);
+            QCOMPARE(archive.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::NotRequested);
             QVERIFY(archive.recordSourceStart(start));
-            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+            QCOMPARE(archive.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Pending);
             QVERIFY(archive.recordSourceStart(start));
             for (const auto *field : {"phase", "reference", "frequency", "removed"}) {
                 auto changed = start;
                 if (qstrcmp(field, "phase") == 0)
-                    changed.fieldCheck->phase = FieldCheckConfiguration::Phase::Pre;
+                    changed.fieldCheck->phase = math::FieldCheckConfiguration::Phase::Pre;
                 if (qstrcmp(field, "reference") == 0)
                     changed.fieldCheck->referenceDb = 94;
                 if (qstrcmp(field, "frequency") == 0)
@@ -1231,7 +1231,7 @@ private slots:
             }
             QVERIFY(archive.append({interval()}));
             if (finalized) {
-                SourceArchiveClosure closure;
+                storage::SourceArchiveClosure closure;
                 closure.sourceId = start.sourceId;
                 closure.sourceSnapshot = start.sourceSnapshot;
                 closure.channelCount = start.channelCount;
@@ -1240,13 +1240,13 @@ private slots:
                 QVERIFY(archive.finalize(closure));
             }
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QVERIFY(recovered.sourceStart()->fieldCheck);
-        QCOMPARE(recovered.sourceStart()->fieldCheck->phase, FieldCheckConfiguration::Phase::Post);
+        QCOMPARE(recovered.sourceStart()->fieldCheck->phase, math::FieldCheckConfiguration::Phase::Post);
         QCOMPARE(recovered.sourceStart()->fieldCheck->referenceDb, 114);
         QCOMPARE(recovered.sourceStart()->fieldCheck->nominalFrequencyHz, 1000);
-        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+        QCOMPARE(recovered.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Pending);
         QVERIFY(!recovered.fieldCheck());
         QCOMPARE(recovered.closure().has_value(), finalized);
         QCOMPARE(recovered.inputComplete(), finalized);
@@ -1255,43 +1255,43 @@ private slots:
     void invalidFieldCheckRequestCannotCreateStartEvidence()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
-        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, FieldCheckConfiguration{}};
+        storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, math::FieldCheckConfiguration{}};
         start.fieldCheck->nominalFrequencyHz = 24000;
         QVERIFY(!archive.recordSourceStart(start));
         QVERIFY(!archive.lastError().isEmpty());
         QVERIFY(!archive.sourceStart());
         QVERIFY(!QFile::exists(directory.filePath("source-start.ofmss")));
-        QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::NotRequested);
+        QCOMPARE(archive.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::NotRequested);
     }
 
     void legacyCheckWithoutPersistedRequestRemainsReadable()
     {
         QTemporaryDir directory;
-        const SourceArchiveStart start{QUuid::createUuid(), {{"source", "legacy"}}, 2, 1, std::nullopt};
+        const storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "legacy"}}, 2, 1, std::nullopt};
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.recordSourceStart(start));
-            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::NotRequested);
+            QCOMPARE(archive.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::NotRequested);
             QVERIFY(archive.append({interval()}));
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = start.sourceId;
             closure.sourceSnapshot = start.sourceSnapshot;
             closure.channelCount = start.channelCount;
             closure.channel = start.channel;
             closure.observedFrames = 48000;
             QVERIFY(archive.finalize(closure));
-            FieldCheckAccumulator check(48000, 2.0, FieldCheckConfiguration{});
+            math::FieldCheckAccumulator check(48000, 2.0, math::FieldCheckConfiguration{});
             const std::vector<float> samples(48000, 0.5f);
             check.addSamples(samples.data(), samples.size());
             QVERIFY(archive.recordFieldCheck(check.result()));
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QVERIFY(!recovered.sourceStart()->fieldCheck);
-        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Recorded);
+        QCOMPARE(recovered.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Recorded);
         QCOMPARE(recovered.fieldCheck()->energy.sampleCount, std::size_t(48000));
         QVERIFY(!recovered.fieldCheck()->stabilityAvailable);
     }
@@ -1299,12 +1299,12 @@ private slots:
     void requestedCheckCannotBeReassignedWhenResultIsFirstRecorded()
     {
         QTemporaryDir directory;
-        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, FieldCheckConfiguration{}};
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, math::FieldCheckConfiguration{}};
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QVERIFY(archive.recordSourceStart(start));
         QVERIFY(archive.append({interval()}));
-        SourceArchiveClosure closure;
+        storage::SourceArchiveClosure closure;
         closure.sourceId = start.sourceId;
         closure.sourceSnapshot = start.sourceSnapshot;
         closure.channelCount = start.channelCount;
@@ -1315,23 +1315,23 @@ private slots:
         for (const auto *field : {"phase", "reference", "frequency"}) {
             auto configuration = *start.fieldCheck;
             if (qstrcmp(field, "phase") == 0)
-                configuration.phase = FieldCheckConfiguration::Phase::Post;
+                configuration.phase = math::FieldCheckConfiguration::Phase::Post;
             if (qstrcmp(field, "reference") == 0)
                 configuration.referenceDb = 114;
             if (qstrcmp(field, "frequency") == 0)
                 configuration.nominalFrequencyHz = 250;
-            FieldCheckAccumulator check(48000, 2.0, configuration);
+            math::FieldCheckAccumulator check(48000, 2.0, configuration);
             check.addSamples(samples.data(), samples.size());
             QVERIFY(!archive.recordFieldCheck(check.result()));
             QVERIFY(!archive.lastError().isEmpty());
             QVERIFY(!archive.fieldCheck());
             QVERIFY(!QFile::exists(directory.filePath("field-check.ofmfc")));
-            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+            QCOMPARE(archive.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Pending);
         }
-        FieldCheckAccumulator check(48000, 2.0, *start.fieldCheck);
+        math::FieldCheckAccumulator check(48000, 2.0, *start.fieldCheck);
         check.addSamples(samples.data(), samples.size());
         QVERIFY(archive.recordFieldCheck(check.result()));
-        QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Recorded);
+        QCOMPARE(archive.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Recorded);
     }
 
     void damagedFieldCheckRequestFailsRecovery_data()
@@ -1346,10 +1346,10 @@ private slots:
         QFETCH(QString, mutation);
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.recordSourceStart(
-                {QUuid::createUuid(), {{"source", "test"}}, 2, 1, FieldCheckConfiguration{}}));
+                {QUuid::createUuid(), {{"source", "test"}}, 2, 1, math::FieldCheckConfiguration{}}));
         }
         rewrite(directory.filePath("source-start.ofmss"), [&](QByteArray &bytes) {
             auto object = QJsonDocument::fromJson(bytes.first(bytes.size() - 32)).object();
@@ -1364,7 +1364,7 @@ private slots:
             if (mutation == "schema") object.insert("schema", 3);
             bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
         }, true);
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(!recovered.open());
         QVERIFY(!recovered.sourceStart());
         QVERIFY(!recovered.lastError().isEmpty());
@@ -1373,9 +1373,9 @@ private slots:
     void sourceStartSurvivesUnfinishedArchiveAndCannotChange()
     {
         QTemporaryDir directory;
-        const SourceArchiveStart start{QUuid::createUuid(), {{"gain", 12}}, 2, 1, std::nullopt};
+        const storage::SourceArchiveStart start{QUuid::createUuid(), {{"gain", 12}}, 2, 1, std::nullopt};
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.recordSourceStart(start));
             QVERIFY(archive.recordSourceStart(start));
@@ -1384,7 +1384,7 @@ private slots:
             QVERIFY(!archive.recordSourceStart(changed));
             QVERIFY(archive.append({interval()}));
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QVERIFY(recovered.sourceStart());
         QCOMPARE(recovered.sourceStart()->sourceId, start.sourceId);
@@ -1392,7 +1392,7 @@ private slots:
         QCOMPARE(recovered.sourceStart()->channelCount, start.channelCount);
         QCOMPARE(recovered.sourceStart()->channel, start.channel);
         QVERIFY(!recovered.sourceStart()->fieldCheck);
-        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::NotRequested);
+        QCOMPARE(recovered.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::NotRequested);
         QCOMPARE(recovered.recovery().nextSample, quint64(48000));
         QVERIFY(!recovered.closure());
         QVERIFY(!recovered.inputComplete());
@@ -1401,8 +1401,8 @@ private slots:
     void sourceStartMustPrecedeChunksAndHaveValidConfiguration()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
-        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, std::nullopt};
+        storage::TimeSeriesArchive archive(directory.path(), format());
+        storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, std::nullopt};
         QVERIFY(!archive.recordSourceStart(start));
         QVERIFY(archive.open());
         auto invalid = start;
@@ -1422,13 +1422,13 @@ private slots:
     void closureMustMatchSourceStartAndBindItsExactDigest()
     {
         QTemporaryDir directory;
-        SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, std::nullopt};
+        storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, std::nullopt};
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.recordSourceStart(start));
             QVERIFY(archive.append({interval()}));
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = start.sourceId;
             closure.sourceSnapshot = start.sourceSnapshot;
             closure.channelCount = start.channelCount;
@@ -1439,7 +1439,7 @@ private slots:
             QVERIFY(archive.finalize(closure));
         }
         {
-            TimeSeriesArchive recovered(directory.path(), format());
+            storage::TimeSeriesArchive recovered(directory.path(), format());
             QVERIFY(recovered.open());
             QVERIFY(recovered.sourceStart());
             QVERIFY(recovered.inputComplete());
@@ -1448,7 +1448,7 @@ private slots:
         rewrite(directory.filePath("source-start.ofmss"), [](QByteArray &bytes) {
             bytes.insert(0, ' ');
         }, true);
-        TimeSeriesArchive mismatched(directory.path(), format());
+        storage::TimeSeriesArchive mismatched(directory.path(), format());
         QVERIFY(!mismatched.open());
         QVERIFY(!mismatched.closure());
     }
@@ -1466,11 +1466,11 @@ private slots:
         QFETCH(QString, mutation);
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
-            const SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, std::nullopt};
+            const storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, std::nullopt};
             QVERIFY(archive.recordSourceStart(start));
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = start.sourceId;
             closure.sourceSnapshot = start.sourceSnapshot;
             closure.channelCount = start.channelCount;
@@ -1505,7 +1505,7 @@ private slots:
                 bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
             }, mutation != "checksum" && mutation != "oversize");
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(!recovered.open());
         QVERIFY(!recovered.closure());
         QVERIFY(!recovered.lastError().isEmpty());
@@ -1514,14 +1514,14 @@ private slots:
     void sourceClosureRoundTripAndImmutability()
     {
         QTemporaryDir directory;
-        SourceArchiveClosure closure;
+        storage::SourceArchiveClosure closure;
         closure.sourceId = QUuid::createUuid();
         closure.sourceSnapshot = {{"gain", 12}, {"deviceId", "existing-input"}};
         closure.channelCount = 2;
         closure.channel = 1;
         closure.observedFrames = 48000;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(!archive.closure());
             QVERIFY(!archive.inputComplete());
@@ -1534,7 +1534,7 @@ private slots:
             QVERIFY(!archive.finalize(changed));
             QVERIFY(!archive.append({interval(48000)}));
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QVERIFY(recovered.closure());
         QVERIFY(recovered.inputComplete());
@@ -1549,14 +1549,14 @@ private slots:
     {
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             auto value = interval();
             value.invalidSampleCount = 1;
             value.sumSquaredFullScale -= 0.25;
             QVERIFY(archive.append({value}));
             QCOMPARE(archive.recovery().invalidSamples, quint64(1));
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = QUuid::createUuid();
             closure.sourceSnapshot = {{"source", "test"}};
             closure.channelCount = 1;
@@ -1568,7 +1568,7 @@ private slots:
             QVERIFY(archive.finalize(closure));
             QVERIFY(!archive.inputComplete());
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QVERIFY(!recovered.inputComplete());
         QCOMPARE(recovered.recovery().invalidSamples, quint64(1));
@@ -1589,10 +1589,10 @@ private slots:
         QFETCH(QString, mutation);
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = QUuid::createUuid();
             closure.sourceSnapshot = {{"source", "test"}};
             closure.channelCount = 1;
@@ -1628,7 +1628,7 @@ private slots:
                 bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
             }, mutation != "checksum" && mutation != "oversize");
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(!recovered.open());
         QVERIFY(!recovered.isOpen());
         QVERIFY(!recovered.closure());
@@ -1639,16 +1639,16 @@ private slots:
     {
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = QUuid::createUuid();
             closure.sourceSnapshot = {{"source", "test"}};
             closure.channelCount = 1;
             QVERIFY(archive.finalize(closure));
             QVERIFY(!archive.inputComplete());
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QVERIFY(recovered.closure());
         QVERIFY(!recovered.inputComplete());
@@ -1659,11 +1659,11 @@ private slots:
     {
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QCOMPARE(recovered.recovery().nextSample, quint64(48000));
         QVERIFY(!recovered.closure());
@@ -1673,9 +1673,9 @@ private slots:
     void oversizedClosureCanBeCorrectedBeforeRetry()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
-        SourceArchiveClosure closure;
+        storage::SourceArchiveClosure closure;
         closure.sourceId = QUuid::createUuid();
         closure.sourceSnapshot = {{"source", QString(1024 * 1024, 'x')}};
         closure.channelCount = 1;
@@ -1694,12 +1694,12 @@ private slots:
         QTemporaryDir directory;
         const auto closurePath = directory.filePath("source-closure.ofmsc");
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(QFile::link(directory.filePath("missing-target"), closurePath));
             QVERIFY(!archive.append({interval()}));
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(!recovered.open());
         QVERIFY(!recovered.closure());
 #endif
@@ -1716,21 +1716,21 @@ private slots:
     {
         QFETCH(bool, overflow);
         QTemporaryDir directory;
-        SourceArchiveClosure closure;
+        storage::SourceArchiveClosure closure;
         closure.sourceId = QUuid::createUuid();
         closure.sourceSnapshot = {{"source", "test"}};
         closure.channelCount = 1;
-        closure.reason = overflow ? SourceArchiveClosure::Reason::CounterOverflow : SourceArchiveClosure::Reason::InvalidInput;
+        closure.reason = overflow ? storage::SourceArchiveClosure::Reason::CounterOverflow : storage::SourceArchiveClosure::Reason::InvalidInput;
         closure.observedFrames = overflow ? 1 : (quint64(1) << 53) + 1;
         closure.droppedFrames = overflow ? std::numeric_limits<quint64>::max() : closure.observedFrames;
         closure.rejectedBlocks = std::numeric_limits<quint64>::max();
         closure.counterOverflow = overflow;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.finalize(closure));
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QVERIFY(!recovered.inputComplete());
         QCOMPARE(recovered.closure()->observedFrames, closure.observedFrames);
@@ -1743,7 +1743,7 @@ private slots:
     void timeResponsesAndSilenceHaveAnExplicitAvailableRepresentation()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         auto value = interval();
         value.zTimeResponseAvailable = true;
@@ -1756,9 +1756,9 @@ private slots:
         silence.zTimeResponseAvailable = true;
         // A zero-initialized silent detector segment has available zero states.
         QVERIFY(archive.append({value}));
-        TimeSeriesChunk read;
+        storage::TimeSeriesChunk read;
         QString error;
-        QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
+        QVERIFY(storage::TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
         const auto response = read.intervals.first();
         QVERIFY(response.zTimeResponseAvailable);
         QCOMPARE(response.zFastSquaredFullScale, value.zFastSquaredFullScale);
@@ -1766,11 +1766,11 @@ private slots:
         QCOMPARE(response.zFastMaximumSquaredFullScale, value.zFastMaximumSquaredFullScale);
         QCOMPARE(response.zSlowMaximumSquaredFullScale, value.zSlowMaximumSquaredFullScale);
         QTemporaryDir silentDirectory;
-        TimeSeriesArchive silentArchive(silentDirectory.path(), format());
+        storage::TimeSeriesArchive silentArchive(silentDirectory.path(), format());
         QVERIFY(silentArchive.open());
         silence.firstSample = 0;
         QVERIFY(silentArchive.append({silence}));
-        QVERIFY(TimeSeriesArchive::readChunk(chunkPath(silentDirectory.path()), read, error));
+        QVERIFY(storage::TimeSeriesArchive::readChunk(chunkPath(silentDirectory.path()), read, error));
         QVERIFY(read.intervals.first().zTimeResponseAvailable);
         QCOMPARE(read.intervals.first().zFastSquaredFullScale, 0.0);
     }
@@ -1778,7 +1778,7 @@ private slots:
     void invalidTimeResponsesAreRejectedBeforeWriting()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         const auto response = []() {
             auto value = interval();
@@ -1787,14 +1787,14 @@ private slots:
             value.zFastMaximumSquaredFullScale = value.zSlowMaximumSquaredFullScale = 0.2;
             return value;
         };
-        QVector<EnergyInterval> bad;
+        QVector<math::EnergyInterval> bad;
         auto value = response(); value.zFastSquaredFullScale = -1; bad.append(value);
         value = response(); value.zSlowSquaredFullScale = std::numeric_limits<double>::quiet_NaN(); bad.append(value);
         value = response(); value.zFastMaximumSquaredFullScale = std::numeric_limits<double>::infinity(); bad.append(value);
         value = response(); value.zSlowMaximumSquaredFullScale = std::numeric_limits<double>::max(); bad.append(value);
         value = response(); value.zTimeResponseAvailable = false; bad.append(value);
         value = response(); value.invalidSampleCount = 1; bad.append(value);
-        value = response(); value.quality = EnergyInterval::DeviceDiscontinuity; bad.append(value);
+        value = response(); value.quality = math::EnergyInterval::DeviceDiscontinuity; bad.append(value);
         value = response(); value.zFastSquaredFullScale = 0.3; bad.append(value);
         value = response(); value.zSlowSquaredFullScale = 0.3; bad.append(value);
         for (const auto &invalid : bad) {
@@ -1809,10 +1809,10 @@ private slots:
     {
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             auto missing = interval(48000);
-            missing.quality = EnergyInterval::GapBefore;
+            missing.quality = math::EnergyInterval::GapBefore;
             QVERIFY(archive.append({missing}));
             QVERIFY(archive.recovery().zTimeResponseInterrupted);
             auto resumed = interval(96000);
@@ -1820,7 +1820,7 @@ private slots:
             QVERIFY(!archive.append({resumed}));
             QCOMPARE(archive.recovery().chunkCount, quint64(1));
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QVERIFY(recovered.recovery().zTimeResponseInterrupted);
         auto resumed = interval(96000);
@@ -1832,7 +1832,7 @@ private slots:
     {
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             auto value = interval();
             value.zTimeResponseAvailable = true;
@@ -1844,7 +1844,7 @@ private slots:
             QVERIFY(!archive.append({decreased}));
             QCOMPARE(archive.recovery().zSlowMaximumSquaredFullScale, 0.25);
         }
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(recovered.open());
         QCOMPARE(recovered.recovery().zFastMaximumSquaredFullScale, 0.25);
         auto decreased = interval(48000);
@@ -1877,7 +1877,7 @@ private slots:
         QFETCH(int, offset);
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
         }
@@ -1889,10 +1889,10 @@ private slots:
             else
                 bytes[offset] = 1;
         }, true);
-        TimeSeriesChunk output;
+        storage::TimeSeriesChunk output;
         output.sequence = 321;
         QString error;
-        QVERIFY(!TimeSeriesArchive::readChunk(chunkPath(directory.path()), output, error));
+        QVERIFY(!storage::TimeSeriesArchive::readChunk(chunkPath(directory.path()), output, error));
         QVERIFY(!error.isEmpty());
         QCOMPARE(output.sequence, quint64(321));
     }
@@ -1900,16 +1900,16 @@ private slots:
     void roundTripUsesDocumentedBinaryShape()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QVERIFY(archive.append({interval()}));
         QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), 98 + 260 + 32);
         QFile bytes(chunkPath(directory.path()));
         QVERIFY(bytes.open(QIODevice::ReadOnly));
         QCOMPARE(bytes.read(10).toHex(), QByteArray("4f464d534c5453000b00"));
-        TimeSeriesChunk read;
+        storage::TimeSeriesChunk read;
         QString error;
-        QVERIFY2(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error), qPrintable(error));
+        QVERIFY2(storage::TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error), qPrintable(error));
         QCOMPARE(read.schemaVersion, quint16(11));
         QCOMPARE(read.sequence, 0);
         QCOMPARE(read.previousDigest, QByteArray(32, '\0'));
@@ -1938,7 +1938,7 @@ private slots:
     void everySupportedRollingWindowIsOfferedForAAndC()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QVERIFY(archive.append({interval()}));
         QJsonObject levels;
@@ -1956,9 +1956,9 @@ private slots:
     {
         QTemporaryDir directory;
         const auto definition = format();
-        TimeSeriesArchive archive(directory.path(), definition);
+        storage::TimeSeriesArchive archive(directory.path(), definition);
         QVERIFY(archive.open());
-        EnergyInterval value;
+        math::EnergyInterval value;
         value.sampleCount = quint64(definition.sampleRate) * 1800;
         value.sumSquaredFullScale = 0.8 * value.sampleCount;
         value.peakFullScale = 0.95;
@@ -1986,7 +1986,7 @@ private slots:
         QTemporaryDir directory;
         auto definition = format();
         definition.sampleRate = 2;
-        TimeSeriesArchive archive(directory.path(), definition);
+        storage::TimeSeriesArchive archive(directory.path(), definition);
         QVERIFY(archive.open());
         const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
         auto first = profileInterval(2, 0, 1800, epoch);
@@ -2007,7 +2007,7 @@ private slots:
         QCOMPARE(window.value("expectedSamples").toString(), "3600");
         QVERIFY(!window.value("complete").toBool());
         QVERIFY(window.value("leqADb").isNull());
-        QVERIFY(window.value("qualityFlags").toInt() & EnergyInterval::ClockUncertain);
+        QVERIFY(window.value("qualityFlags").toInt() & math::EnergyInterval::ClockUncertain);
     }
 
     void halfHourReportUsesTheSameCompleteWindowsAsLiveLevels()
@@ -2015,7 +2015,7 @@ private slots:
         QTemporaryDir directory;
         auto definition = format();
         definition.sampleRate = 2;
-        TimeSeriesArchive archive(directory.path(), definition);
+        storage::TimeSeriesArchive archive(directory.path(), definition);
         QVERIFY(archive.open());
         const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
         QVERIFY(archive.append({profileInterval(2, 0, 3600, epoch, 0.04),
@@ -2048,14 +2048,14 @@ private slots:
         QTemporaryDir directory;
         auto definition = format();
         definition.sampleRate = 2;
-        TimeSeriesArchive archive(directory.path(), definition);
+        storage::TimeSeriesArchive archive(directory.path(), definition);
         QVERIFY(archive.open());
         const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
         const auto first = profileInterval(2, 0, 3600, epoch, 0.04, 0.09);
         auto second = profileInterval(2, 3600, 3600, epoch, 0.16, 0.25);
         second.a = {};
         const auto partial = profileInterval(2, 7200, 10, epoch);
-        QVector<CompletedClockWindow> completed{{1, 2, 3, 4.0, 5.0}};
+        QVector<storage::CompletedClockWindow> completed{{1, 2, 3, 4.0, 5.0}};
         QVERIFY(!archive.append({first}, &completed));
         QVERIFY(completed.isEmpty());
         QVERIFY(archive.lastError().contains("captured time zone"));
@@ -2077,13 +2077,13 @@ private slots:
         QCOMPARE(completed.at(0).endSample, quint64(3600));
         QVERIFY(completed.at(0).leqADb);
         QVERIFY(completed.at(0).leqCDb);
-        QCOMPARE(*completed.at(0).leqADb, EnergyAccumulator::levelFromMeanSquare(0.04, 2));
+        QCOMPARE(*completed.at(0).leqADb, math::EnergyAccumulator::levelFromMeanSquare(0.04, 2));
         QCOMPARE(completed.at(1).startUtcMs, epoch + 1800000);
         QCOMPARE(completed.at(1).firstSample, quint64(3600));
         QCOMPARE(completed.at(1).endSample, quint64(7200));
         QVERIFY(!completed.at(1).leqADb);
         QVERIFY(completed.at(1).leqCDb);
-        QCOMPARE(*completed.at(1).leqCDb, EnergyAccumulator::levelFromMeanSquare(0.25, 2));
+        QCOMPARE(*completed.at(1).leqCDb, math::EnergyAccumulator::levelFromMeanSquare(0.25, 2));
         QVERIFY(archive.append({profileInterval(2, 7210, 10, epoch)}, &completed));
         QVERIFY(completed.isEmpty());
     }
@@ -2093,7 +2093,7 @@ private slots:
         QTemporaryDir directory;
         QByteArray firstDigest, firstBytes;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval(), interval(48000)}));
             firstDigest = archive.recovery().lastDigest;
@@ -2101,12 +2101,12 @@ private slots:
             QVERIFY(first.open(QIODevice::ReadOnly));
             firstBytes = first.readAll();
             QVERIFY(archive.append({interval(96000)}));
-            TimeSeriesChunk second;
+            storage::TimeSeriesChunk second;
             QString error;
-            QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path(), 1), second, error));
+            QVERIFY(storage::TimeSeriesArchive::readChunk(chunkPath(directory.path(), 1), second, error));
             QCOMPARE(second.previousDigest, firstDigest);
         }
-        TimeSeriesArchive reopened(directory.path(), format());
+        storage::TimeSeriesArchive reopened(directory.path(), format());
         QVERIFY(reopened.open());
         QCOMPARE(reopened.recovery().chunkCount, 2);
         QCOMPARE(reopened.recovery().nextSample, 144000);
@@ -2120,18 +2120,18 @@ private slots:
     void gapsAndUncertaintyAreExplicit()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         auto value = interval(24000);
         QVERIFY(!archive.append({value}));
-        value.quality = EnergyInterval::GapBefore | EnergyInterval::ClockUncertain;
+        value.quality = math::EnergyInterval::GapBefore | math::EnergyInterval::ClockUncertain;
         QVERIFY(archive.append({value}));
         QCOMPARE(archive.recovery().missingSamples, 24000);
         QCOMPARE(archive.recovery().uncertainIntervals, 1);
         value = interval(72000);
-        value.quality = EnergyInterval::GapBefore;
+        value.quality = math::EnergyInterval::GapBefore;
         QVERIFY(!archive.append({value}));
-        value.quality = EnergyInterval::DeviceDiscontinuity;
+        value.quality = math::EnergyInterval::DeviceDiscontinuity;
         QVERIFY(archive.append({value}));
         QCOMPARE(archive.recovery().uncertainIntervals, 2);
         QCOMPARE(archive.recovery().nextSample, 120000);
@@ -2140,9 +2140,9 @@ private slots:
     void validatesCountersEnergyAndFlagsBeforeWriting()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
-        QVector<EnergyInterval> bad;
+        QVector<math::EnergyInterval> bad;
         auto value = interval();
         value.sampleCount = 0; bad.append(value);
         value = interval(); value.firstSample = std::numeric_limits<quint64>::max(); bad.append(value);
@@ -2165,7 +2165,7 @@ private slots:
             QCOMPARE(archive.recovery().chunkCount, 0);
         }
         QVERIFY(!archive.append({}));
-        QVERIFY(!archive.append(QVector<EnergyInterval>(TimeSeriesArchive::MaximumIntervalsPerChunk + 1, interval())));
+        QVERIFY(!archive.append(QVector<math::EnergyInterval>(storage::TimeSeriesArchive::MaximumIntervalsPerChunk + 1, interval())));
         QVERIFY(archive.append({interval()}));
         QVERIFY(!archive.append({interval()}));
         QCOMPARE(archive.recovery().chunkCount, 1);
@@ -2174,7 +2174,7 @@ private slots:
     void silenceInvalidSamplesAndClippingRemainDistinguishable()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         auto silence = interval();
         silence.sumSquaredFullScale = 0;
@@ -2187,9 +2187,9 @@ private slots:
         clipped.peakFullScale = 1;
         clipped.clippedSampleCount = 48000;
         QVERIFY(archive.append({silence, invalid, clipped}));
-        TimeSeriesChunk read;
+        storage::TimeSeriesChunk read;
         QString error;
-        QVERIFY(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
+        QVERIFY(storage::TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
         QCOMPARE(read.intervals[0].invalidSampleCount, 0);
         QCOMPARE(read.intervals[1].invalidSampleCount, 48000);
         QCOMPARE(read.intervals[2].clippedSampleCount, 48000);
@@ -2207,7 +2207,7 @@ private slots:
         QFETCH(bool, truncate);
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
         }
@@ -2218,11 +2218,11 @@ private slots:
             else
                 bytes[100] = static_cast<char>(bytes[100] ^ 1);
         });
-        TimeSeriesChunk read;
+        storage::TimeSeriesChunk read;
         QString error;
-        QVERIFY(!TimeSeriesArchive::readChunk(path, read, error));
+        QVERIFY(!storage::TimeSeriesArchive::readChunk(path, read, error));
         QVERIFY(!error.isEmpty());
-        TimeSeriesArchive reopened(directory.path(), format());
+        storage::TimeSeriesArchive reopened(directory.path(), format());
         QVERIFY(!reopened.open());
         QVERIFY(QFileInfo::exists(path));
         QVERIFY(!reopened.append({interval(48000)}));
@@ -2241,14 +2241,14 @@ private slots:
         QFETCH(int, offset);
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
         }
         rewrite(chunkPath(directory.path()), [&](QByteArray &bytes) { bytes[offset] = 99; }, true);
-        TimeSeriesChunk read;
+        storage::TimeSeriesChunk read;
         QString error;
-        QVERIFY(!TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
+        QVERIFY(!storage::TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
         QVERIFY(!error.isEmpty());
     }
 
@@ -2256,20 +2256,20 @@ private slots:
     {
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
             QVERIFY(archive.append({interval(48000)}));
         }
         auto other = format();
         other.sampleRate = 44100;
-        TimeSeriesArchive changed(directory.path(), other);
+        storage::TimeSeriesArchive changed(directory.path(), other);
         QVERIFY(!changed.open());
         rewrite(chunkPath(directory.path(), 1), [](QByteArray &bytes) { bytes[62] = 1; }, true);
-        TimeSeriesArchive broken(directory.path(), format());
+        storage::TimeSeriesArchive broken(directory.path(), format());
         QVERIFY(!broken.open());
         QVERIFY(QFile::remove(chunkPath(directory.path())));
-        TimeSeriesArchive missing(directory.path(), format());
+        storage::TimeSeriesArchive missing(directory.path(), format());
         QVERIFY(!missing.open());
         QVERIFY(QFileInfo::exists(chunkPath(directory.path(), 1)));
     }
@@ -2277,7 +2277,7 @@ private slots:
     void singleWriterAndNoOverwriteAreEnforced()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive first(directory.path(), format()), second(directory.path(), format());
+        storage::TimeSeriesArchive first(directory.path(), format()), second(directory.path(), format());
         QVERIFY(first.open());
         QVERIFY(!second.open());
         QFile occupied(chunkPath(directory.path()));
@@ -2293,17 +2293,17 @@ private slots:
     void invalidFormatAndUnopenedWritesFail()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive unopened(directory.path(), format());
+        storage::TimeSeriesArchive unopened(directory.path(), format());
         QVERIFY(!unopened.append({interval()}));
         auto bad = format();
         bad.measurementId = QUuid();
-        TimeSeriesArchive invalid(directory.path(), bad);
+        storage::TimeSeriesArchive invalid(directory.path(), bad);
         QVERIFY(!invalid.open());
         bad = format();
         bad.pascalsPerFullScale = std::numeric_limits<double>::infinity();
-        TimeSeriesArchive infinite(directory.path(), bad);
+        storage::TimeSeriesArchive infinite(directory.path(), bad);
         QVERIFY(!infinite.open());
-        TimeSeriesArchive empty("", format());
+        storage::TimeSeriesArchive empty("", format());
         QVERIFY(!empty.open());
     }
 
@@ -2312,7 +2312,7 @@ private slots:
         QTemporaryDir directory;
         const auto path = directory.filePath("archive");
         const auto blockedChunk = QDir(path).filePath("00000000000000000001.ofmts");
-        TimeSeriesArchive archive(path, format());
+        storage::TimeSeriesArchive archive(path, format());
         QVERIFY(archive.open());
         QVERIFY(archive.append({interval()}));
         const auto digest = archive.recovery().lastDigest;
@@ -2333,12 +2333,12 @@ private slots:
         const auto path = directory.filePath("oversized.ofmts");
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        QVERIFY(file.resize(98 + 260LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 33));
+        QVERIFY(file.resize(98 + 260LL * storage::TimeSeriesArchive::MaximumIntervalsPerChunk + 33));
         file.close();
-        TimeSeriesChunk chunk;
+        storage::TimeSeriesChunk chunk;
         chunk.sequence = 123;
         QString error;
-        QVERIFY(!TimeSeriesArchive::readChunk(path, chunk, error));
+        QVERIFY(!storage::TimeSeriesArchive::readChunk(path, chunk, error));
         QVERIFY(error.contains("size"));
         QCOMPARE(chunk.sequence, 123);
     }
@@ -2346,19 +2346,19 @@ private slots:
     void maximumRecordCountRoundTripsAtTheExactSizeBound()
     {
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), format());
+        storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
-        QVector<EnergyInterval> values;
-        values.reserve(TimeSeriesArchive::MaximumIntervalsPerChunk);
-        for (quint32 index = 0; index < TimeSeriesArchive::MaximumIntervalsPerChunk; ++index)
+        QVector<math::EnergyInterval> values;
+        values.reserve(storage::TimeSeriesArchive::MaximumIntervalsPerChunk);
+        for (quint32 index = 0; index < storage::TimeSeriesArchive::MaximumIntervalsPerChunk; ++index)
             values.append(interval(quint64(index) * 48000));
         QVERIFY(archive.append(values));
-        const auto size = 98 + 260LL * TimeSeriesArchive::MaximumIntervalsPerChunk + 32;
+        const auto size = 98 + 260LL * storage::TimeSeriesArchive::MaximumIntervalsPerChunk + 32;
         QCOMPARE(QFileInfo(chunkPath(directory.path())).size(), size);
-        TimeSeriesChunk read;
+        storage::TimeSeriesChunk read;
         QString error;
-        QVERIFY2(TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error), qPrintable(error));
-        QCOMPARE(read.intervals.size(), qsizetype(TimeSeriesArchive::MaximumIntervalsPerChunk));
+        QVERIFY2(storage::TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error), qPrintable(error));
+        QCOMPARE(read.intervals.size(), qsizetype(storage::TimeSeriesArchive::MaximumIntervalsPerChunk));
         QCOMPARE(read.intervals.last().firstSample, values.last().firstSample);
     }
 
@@ -2366,16 +2366,16 @@ private slots:
     {
         QTemporaryDir directory;
         {
-            TimeSeriesArchive archive(directory.path(), format());
+            storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
         }
         rewrite(chunkPath(directory.path()), [](QByteArray &bytes) {
             bytes.insert(bytes.size() - 32, QByteArray(8, '\0'));
         }, true);
-        TimeSeriesChunk output;
+        storage::TimeSeriesChunk output;
         QString error;
-        QVERIFY(!TimeSeriesArchive::readChunk(chunkPath(directory.path()), output, error));
+        QVERIFY(!storage::TimeSeriesArchive::readChunk(chunkPath(directory.path()), output, error));
         QVERIFY(error.contains("size"));
     }
 
@@ -2389,7 +2389,7 @@ private slots:
         QCOMPARE(child.exitStatus(), QProcess::NormalExit);
         QCOMPARE(child.exitCode(), 0);
         QVERIFY(QFileInfo::exists(QDir(directory.path()).filePath(".writer.lock")));
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY2(recovered.open(), qPrintable(recovered.lastError()));
         QCOMPARE(recovered.recovery().chunkCount, 1);
         QCOMPARE(recovered.recovery().nextSample, 48000);
@@ -2415,11 +2415,11 @@ private slots:
         QCOMPARE(child.exitStatus(), QProcess::NormalExit);
         QCOMPARE(child.exitCode(), 0);
         QVERIFY(QFileInfo::exists(directory.filePath(".writer.lock")));
-        TimeSeriesArchive recovered(directory.path(), format());
+        storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY2(recovered.open(), qPrintable(recovered.lastError()));
-        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+        QCOMPARE(recovered.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Pending);
         QVERIFY(recovered.sourceStart()->fieldCheck);
-        QCOMPARE(recovered.sourceStart()->fieldCheck->phase, FieldCheckConfiguration::Phase::Post);
+        QCOMPARE(recovered.sourceStart()->fieldCheck->phase, math::FieldCheckConfiguration::Phase::Post);
         QCOMPARE(recovered.sourceStart()->fieldCheck->referenceDb, 114);
         QCOMPARE(recovered.closure().has_value(), stage == "closure");
         QCOMPARE(recovered.recovery().nextSample, stage == "start" ? quint64(0) : quint64(48000));
@@ -2432,15 +2432,15 @@ int main(int argc, char **argv)
     QCoreApplication app(argc, argv);
     if (app.arguments().size() == 4 && app.arguments().at(1) == "--field-check-crash") {
         const auto stage = app.arguments().at(3);
-        TimeSeriesArchive archive(app.arguments().at(2), format());
-        const SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1,
-                                       FieldCheckConfiguration{FieldCheckConfiguration::Phase::Post, 114, 1000}};
+        storage::TimeSeriesArchive archive(app.arguments().at(2), format());
+        const storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1,
+                                       math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Post, 114, 1000}};
         if (!archive.open() || !archive.recordSourceStart(start))
             return 1;
         if (stage != "start" && !archive.append({interval()}))
             return 2;
         if (stage == "closure") {
-            SourceArchiveClosure closure;
+            storage::SourceArchiveClosure closure;
             closure.sourceId = start.sourceId;
             closure.sourceSnapshot = start.sourceSnapshot;
             closure.channelCount = start.channelCount;
@@ -2452,7 +2452,7 @@ int main(int argc, char **argv)
         std::_Exit(0);
     }
     if (app.arguments().size() == 3 && app.arguments().at(1) == "--crash-fixture") {
-        TimeSeriesArchive archive(app.arguments().at(2), format());
+        storage::TimeSeriesArchive archive(app.arguments().at(2), format());
         if (!archive.open() || !archive.append({interval()}))
             return 1;
         std::_Exit(0);

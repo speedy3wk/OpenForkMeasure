@@ -27,7 +27,7 @@ namespace app {
 
 namespace {
 
-constexpr auto workerArgument = "--soundlevel-worker";
+constexpr auto workerArgument = "--measurement-worker";
 
 QString usageText()
 {

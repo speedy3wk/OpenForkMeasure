@@ -36,12 +36,12 @@ Leq::LiveValue::Budget Leq::LiveValue::budget(double limitDb) const
 }
 
 Leq::Leq() : m_integration((*m_timeMap.rbegin()).first, 13),
-    m_secondEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa),
-    m_intervalEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa),
-    m_totalEnergy(m_sampleRate, soundlevel::EnergyAccumulator::referencePressurePa)
+    m_secondEnergy(m_sampleRate, math::EnergyAccumulator::referencePressurePa),
+    m_intervalEnergy(m_sampleRate, math::EnergyAccumulator::referencePressurePa),
+    m_totalEnergy(m_sampleRate, math::EnergyAccumulator::referencePressurePa)
 {
     for (std::size_t i = 0; i < m_windows.size(); ++i)
-        m_windows[i] = soundlevel::ClockWindow(supportedWindowMinutes[i]);
+        m_windows[i] = math::ClockWindow(supportedWindowMinutes[i]);
     resetStatistics();
 }
 
@@ -96,15 +96,15 @@ void Leq::startInterval()
     // minute, so no interval crosses a clock window; the boundary frame is the
     // one the recording uses to split its intervals.
     const auto nextSecond = (m_clockSamples / m_sampleRate + 1) * m_sampleRate;
-    const auto nextMinute = soundlevel::ClockWindow::startUtcMs(m_intervalUtcStartMs, m_clockZone, 1) + 60000;
+    const auto nextMinute = math::ClockWindow::startUtcMs(m_intervalUtcStartMs, m_clockZone, 1) + 60000;
     const auto minuteSample = (quint64(nextMinute - m_clockUtcMs) * m_sampleRate + 999) / 1000;
     m_intervalEndClockSample = std::max(m_clockSamples + 1, std::min(nextSecond, minuteSample));
 }
 
-soundlevel::EnergyInterval Leq::openInterval() const
+math::EnergyInterval Leq::openInterval() const
 {
     const auto energy = m_intervalEnergy.result();
-    soundlevel::EnergyInterval interval;
+    math::EnergyInterval interval;
     interval.firstSample = m_samplePosition - energy.sampleCount;
     interval.utcStartMs = m_intervalUtcStartMs;
     interval.sampleCount = energy.sampleCount;
@@ -115,10 +115,10 @@ soundlevel::EnergyInterval Leq::openInterval() const
     return interval;
 }
 
-void Leq::addToWindow(soundlevel::ClockWindow &window, const soundlevel::EnergyInterval &interval,
+void Leq::addToWindow(math::ClockWindow &window, const math::EnergyInterval &interval,
                       const QTimeZone &zone, bool timingBad, unsigned int sampleRate)
 {
-    const auto start = soundlevel::ClockWindow::startUtcMs(interval.utcStartMs, zone, window.minutes());
+    const auto start = math::ClockWindow::startUtcMs(interval.utcStartMs, zone, window.minutes());
     if (window.startsNew(start))
         window.begin(start, interval);
     window.add(interval, interval.sumSquaredFullScale, std::isfinite(interval.sumSquaredFullScale),
@@ -131,19 +131,19 @@ void Leq::closeInterval()
     if (!interval.sampleCount)
         return;
     const auto *previous = m_previousInterval ? &*m_previousInterval : nullptr;
-    const bool timingBad = soundlevel::intervalHasUncertainClock(interval, previous, m_sampleRate);
+    const bool timingBad = math::intervalHasUncertainClock(interval, previous, m_sampleRate);
     for (std::size_t i = 0; i < m_windows.size(); ++i) {
         auto &window = m_windows[i];
-        if (window.startsNew(soundlevel::ClockWindow::startUtcMs(interval.utcStartMs, m_clockZone, window.minutes())))
+        if (window.startsNew(math::ClockWindow::startUtcMs(interval.utcStartMs, m_clockZone, window.minutes())))
             recordWindowMaximum(i, window);
         addToWindow(window, interval, m_clockZone, timingBad, m_sampleRate);
     }
     m_previousInterval = interval;
     if (timingBad && previous)
-        interval.quality |= soundlevel::EnergyInterval::GapBefore;
+        interval.quality |= math::EnergyInterval::GapBefore;
     m_timeline.push_back(interval);
     m_running.push_back(running(interval));
-    const auto end = [this](const soundlevel::EnergyInterval &value) {
+    const auto end = [this](const math::EnergyInterval &value) {
         return value.utcStartMs + qint64(value.sampleCount * 1000 / m_sampleRate);
     };
     while (m_timeline.size() > 1 && (m_timeline.size() > 4096 ||
@@ -153,7 +153,7 @@ void Leq::closeInterval()
     }
 }
 
-Leq::Running Leq::running(const soundlevel::EnergyInterval &interval) const
+Leq::Running Leq::running(const math::EnergyInterval &interval) const
 {
     Running result;
     result.endSample = interval.firstSample + interval.sampleCount;
@@ -182,12 +182,12 @@ void Leq::setSampleRate(unsigned int sampleRate)
         return;
     }
     m_sampleRate = sampleRate;
-    m_secondEnergy = soundlevel::EnergyAccumulator(
-        sampleRate, soundlevel::EnergyAccumulator::referencePressurePa);
-    m_intervalEnergy = soundlevel::EnergyAccumulator(
-        sampleRate, soundlevel::EnergyAccumulator::referencePressurePa);
-    m_totalEnergy = soundlevel::EnergyAccumulator(
-        sampleRate, soundlevel::EnergyAccumulator::referencePressurePa);
+    m_secondEnergy = math::EnergyAccumulator(
+        sampleRate, math::EnergyAccumulator::referencePressurePa);
+    m_intervalEnergy = math::EnergyAccumulator(
+        sampleRate, math::EnergyAccumulator::referencePressurePa);
+    m_totalEnergy = math::EnergyAccumulator(
+        sampleRate, math::EnergyAccumulator::referencePressurePa);
     reset();
 }
 
@@ -208,7 +208,7 @@ void Leq::reset()
     m_intervalEndClockSample = 0;
     m_previousInterval.reset();
     for (std::size_t i = 0; i < m_windows.size(); ++i)
-        m_windows[i] = soundlevel::ClockWindow(supportedWindowMinutes[i]);
+        m_windows[i] = math::ClockWindow(supportedWindowMinutes[i]);
     resetStatistics();
 }
 
@@ -231,7 +231,7 @@ std::size_t Leq::windowIndex(unsigned int minutes)
                        supportedWindowMinutes.begin());
 }
 
-void Leq::recordWindowMaximum(std::size_t index, const soundlevel::ClockWindow &window)
+void Leq::recordWindowMaximum(std::size_t index, const math::ClockWindow &window)
 {
     if (!window.samples() || !window.valid())
         return;
@@ -412,11 +412,11 @@ Leq::LiveValue Leq::liveWindow(unsigned int minutes) const
     if (open.sampleCount) {
         const auto *previous = m_previousInterval ? &*m_previousInterval : nullptr;
         addToWindow(window, open, m_clockZone,
-                    soundlevel::intervalHasUncertainClock(open, previous, m_sampleRate), m_sampleRate);
+                    math::intervalHasUncertainClock(open, previous, m_sampleRate), m_sampleRate);
     }
     const auto sampleUtcMs = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
     result.sampleUtcMs = sampleUtcMs;
-    const auto currentStart = soundlevel::ClockWindow::startUtcMs(sampleUtcMs, m_clockZone, minutes);
+    const auto currentStart = math::ClockWindow::startUtcMs(sampleUtcMs, m_clockZone, minutes);
     if (window.start() != currentStart || !window.samples()) {
         // The current window has no samples yet.
         result.windowStartUtcMs = currentStart;

@@ -6,7 +6,7 @@
 #include <cmath>
 #include <limits>
 
-namespace soundlevel {
+namespace math {
 
 //! Display buckets of a timeline, shared by the live observation and the
 //! recording archive so both show the same measurement at the same resolution.
@@ -73,6 +73,6 @@ struct TimelineBuckets
     }
 };
 
-} // namespace soundlevel
+} // namespace math
 
 #endif // MATH_TIMELINEBUCKETS_H

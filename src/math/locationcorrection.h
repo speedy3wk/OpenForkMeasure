@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_LOCATIONCORRECTION_H
-#define SOUNDLEVEL_LOCATIONCORRECTION_H
+#ifndef MATH_LOCATIONCORRECTION_H
+#define MATH_LOCATIONCORRECTION_H
 
 #include "weighting.h"
 
@@ -13,7 +13,7 @@
 #include <cmath>
 #include <limits>
 
-namespace soundlevel {
+namespace math {
 
 //! One third-octave band of a measured location transfer.
 struct LocationBand
@@ -301,6 +301,6 @@ struct LocationCorrection
     }
 };
 
-} // namespace soundlevel
+} // namespace math
 
-#endif // SOUNDLEVEL_LOCATIONCORRECTION_H
+#endif // MATH_LOCATIONCORRECTION_H

@@ -6,11 +6,11 @@
 #include <limits>
 #include <stdexcept>
 
-namespace soundlevel {
+namespace audio {
 
 SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture,
-                                           TimeSeriesArchive &archive, quint32 maximumBufferedIntervals,
-                                           const std::optional<FieldCheckConfiguration> &fieldCheck,
+                                           storage::TimeSeriesArchive &archive, quint32 maximumBufferedIntervals,
+                                           const std::optional<math::FieldCheckConfiguration> &fieldCheck,
                                            bool alignIntervalsToHalfHour,
                                            const QTimeZone &timeZone,
                                            const std::optional<SourceEventAudioRequest> &eventAudio,
@@ -36,12 +36,12 @@ SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capt
         m_eventAudioActive = true;
     }
     const BlockEnergyWriter::IntervalObserver intervalObserver = m_eventAudio ?
-        [this](const EnergyInterval &interval, const float *samples) {
+        [this](const math::EnergyInterval &interval, const float *samples) {
             if (m_eventAudioActive && !m_eventAudio->consume(interval, samples))
                 m_eventAudioActive = false;
         } : BlockEnergyWriter::IntervalObserver{};
     const BlockEnergyWriter::ClockObserver clockObserver = m_eventAudio ?
-        [this](const CompletedClockWindow &window) {
+        [this](const storage::CompletedClockWindow &window) {
             if (m_eventAudioActive && !m_eventAudio->completedClockWindow(window))
                 m_eventAudioActive = false;
         } : BlockEnergyWriter::ClockObserver{};
@@ -51,7 +51,7 @@ SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capt
     if (!m_capture->claimConsumer())
         throw std::invalid_argument("The existing source attachment already has an archive consumer.");
     auto releaseOnFailure = qScopeGuard([this] { m_capture->releaseConsumer(); });
-    const SourceArchiveStart start{m_capture->sourceId(), m_capture->sourceSnapshot(),
+    const storage::SourceArchiveStart start{m_capture->sourceId(), m_capture->sourceSnapshot(),
                                    m_capture->format().channelCount, m_capture->channel(), fieldCheck};
     if (!archive.recordSourceStart(start))
         throw std::runtime_error(archive.lastError().toStdString());
@@ -75,7 +75,7 @@ bool SourceArchiveConsumer::fail(const QString &message)
 bool SourceArchiveConsumer::drain(quint32 maximumBlocks)
 {
     m_error.clear();
-    if (maximumBlocks == 0 || maximumBlocks > TimeSeriesArchive::MaximumIntervalsPerChunk)
+    if (maximumBlocks == 0 || maximumBlocks > storage::TimeSeriesArchive::MaximumIntervalsPerChunk)
         return fail(QStringLiteral("A drain budget of 1-65536 blocks is required."));
     if (m_finished)
         return true;
@@ -87,23 +87,23 @@ bool SourceArchiveConsumer::drain(quint32 maximumBlocks)
                 if (sourceState != SourceCapture::State::Running) {
                     if (!flush())
                         return false;
-                    SourceArchiveClosure closure;
+                    storage::SourceArchiveClosure closure;
                     closure.sourceId = m_capture->sourceId();
                     closure.sourceSnapshot = m_capture->sourceSnapshot();
                     closure.channelCount = m_capture->format().channelCount;
                     closure.channel = m_capture->channel();
                     switch (sourceState) {
                     case SourceCapture::State::Stopped:
-                        closure.reason = SourceArchiveClosure::Reason::Stopped;
+                        closure.reason = storage::SourceArchiveClosure::Reason::Stopped;
                         break;
                     case SourceCapture::State::SourceChanged:
-                        closure.reason = SourceArchiveClosure::Reason::SourceChanged;
+                        closure.reason = storage::SourceArchiveClosure::Reason::SourceChanged;
                         break;
                     case SourceCapture::State::InvalidInput:
-                        closure.reason = SourceArchiveClosure::Reason::InvalidInput;
+                        closure.reason = storage::SourceArchiveClosure::Reason::InvalidInput;
                         break;
                     case SourceCapture::State::CounterOverflow:
-                        closure.reason = SourceArchiveClosure::Reason::CounterOverflow;
+                        closure.reason = storage::SourceArchiveClosure::Reason::CounterOverflow;
                         break;
                     case SourceCapture::State::Running:
                         return fail(QStringLiteral("Cannot finalize a running source."));
@@ -238,4 +238,4 @@ SourceArchiveStatus SourceArchiveConsumer::status() const
 
 QString SourceArchiveConsumer::lastError() const { return m_error; }
 
-} // namespace soundlevel
+} // namespace audio

@@ -34,7 +34,7 @@ namespace Abstract {
 class Source;
 }
 
-namespace soundlevel {
+namespace math {
 struct EnergyInterval;
 struct TimelineCurveValues;
 }
@@ -273,8 +273,8 @@ private:
     QString profileKey() const;
     std::array<bool, TimelineCurveCount> profileCurves() const;
     std::array<bool, TimelineCurveCount> availableCurves() const;
-    TimelinePoint pointFromInterval(const soundlevel::EnergyInterval &interval,
-                                    const soundlevel::TimelineCurveValues *curves,
+    TimelinePoint pointFromInterval(const math::EnergyInterval &interval,
+                                    const math::TimelineCurveValues *curves,
                                     unsigned int sampleRate, quint64 previousEnd) const;
 
     QVariantList m_rules;

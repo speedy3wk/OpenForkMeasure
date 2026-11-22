@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_MEASUREMENTTIMELINESOURCE_H
-#define SOUNDLEVEL_MEASUREMENTTIMELINESOURCE_H
+#ifndef SOURCE_MEASUREMENTTIMELINESOURCE_H
+#define SOURCE_MEASUREMENTTIMELINESOURCE_H
 
 #include "abstract/source.h"
 
@@ -7,7 +7,7 @@
 #include <deque>
 #include <memory>
 
-namespace soundlevel {
+namespace source {
 
 class MeasurementTimelineSource final : public Abstract::Source
 {
@@ -26,7 +26,7 @@ public:
                                               Meter::Time time, unsigned int minutes) const override;
     bool resetLevelStatistics() override;
     bool canResetLevelStatistics() const override;
-    std::shared_ptr<const EnergyTimeline> timelineSnapshot() const override;
+    std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const override;
     float level(Weighting::Curve curve, Meter::Time time) const override;
     float peak(Weighting::Curve curve, Meter::Time time) const override;
     float referenceLevel() const override;
@@ -51,7 +51,7 @@ private slots:
     void liveLevelResponseChanged();
 
 private:
-    struct Snapshot : EnergyTimeline
+    struct Snapshot : math::EnergyTimeline
     {
         QVariantMap point;
         bool historical = false;
@@ -65,6 +65,6 @@ private:
     QList<QMetaObject::Connection> m_liveConnections;
 };
 
-} // namespace soundlevel
+} // namespace source
 
-#endif // SOUNDLEVEL_MEASUREMENTTIMELINESOURCE_H
+#endif // SOURCE_MEASUREMENTTIMELINESOURCE_H

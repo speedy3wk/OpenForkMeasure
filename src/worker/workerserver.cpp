@@ -29,7 +29,7 @@
 #include <csignal>
 #endif
 
-namespace soundlevel {
+namespace worker {
 namespace {
 
 constexpr int MaximumConnections = 32;
@@ -96,14 +96,14 @@ WorkerServer::~WorkerServer()
         delete socket;
     }
     if (m_started && QFileInfo::exists(keyPath(m_directory)) && !QFile::remove(keyPath(m_directory)))
-        qWarning() << "Cannot remove the stopped sound-level worker's private startup key.";
+        qWarning() << "Cannot remove the stopped measurement worker's private startup key.";
 }
 
 QString WorkerServer::endpointName(const QString &directory)
 {
     const auto digest = QCryptographicHash::hash(absoluteDirectory(directory).toUtf8(),
                                                 QCryptographicHash::Sha256).toHex().first(24);
-    return "ofm-soundlevel-" + QString::fromLatin1(digest);
+    return "ofm-worker-" + QString::fromLatin1(digest);
 }
 
 QString WorkerServer::keyPath(const QString &directory)
@@ -158,7 +158,7 @@ void WorkerServer::shutdownIfUnused()
 WorkerServer::StartResult WorkerServer::fail(const QString &message)
 {
     m_lastError = message;
-    qWarning().noquote() << "Sound-level worker:" << message;
+    qWarning().noquote() << "Measurement worker:" << message;
     m_server.close();
     m_lock.reset();
     return StartResult::Failed;
@@ -198,7 +198,7 @@ WorkerServer::StartResult WorkerServer::start()
         if (m_server.serverError() != QAbstractSocket::AddressInUseError ||
             !QLocalServer::removeServer(endpoint) || !m_server.listen(endpoint)) {
             if (QFileInfo::exists(keyPath(m_directory)) && !QFile::remove(keyPath(m_directory)))
-                qWarning() << "Cannot remove the failed sound-level worker's startup key.";
+                qWarning() << "Cannot remove the failed measurement worker's startup key.";
             return fail(tr("Cannot listen on the local worker endpoint: %1").arg(m_server.errorString()));
         }
     }
@@ -242,7 +242,7 @@ void WorkerServer::acceptConnections()
         });
         connect(socket, &QLocalSocket::errorOccurred, this, [socket](QLocalSocket::LocalSocketError error) {
             if (error != QLocalSocket::PeerClosedError)
-                qWarning() << "Sound-level worker local connection error:" << socket->errorString();
+                qWarning() << "Measurement worker local connection error:" << socket->errorString();
         });
         QTimer::singleShot(5000, socket, [this, socket]() {
             const auto connection = m_connections.constFind(socket);
@@ -294,7 +294,7 @@ bool WorkerServer::reply(QLocalSocket *socket, const QString &id, const QJsonObj
     // bounded timeline snapshots. Small-reply floods cannot consume that headroom.
     const auto queueLimit = std::max<qint64>(MaximumQueuedReplyBytes, 2 * bytes.size());
     if (bytes.size() > MaximumReplyBytes || socket->bytesToWrite() + bytes.size() > queueLimit) {
-        qWarning() << "Sound-level worker disconnected a client exceeding the reply queue limit.";
+        qWarning() << "Measurement worker disconnected a client exceeding the reply queue limit.";
         socket->abort();
         return false;
     }
@@ -309,7 +309,7 @@ bool WorkerServer::reply(QLocalSocket *socket, const QString &id, const QJsonObj
 void WorkerServer::reject(QLocalSocket *socket, const QString &id, const QString &code, const QString &message,
                           bool disconnect)
 {
-    qWarning().noquote() << "Sound-level worker rejected request:" << code;
+    qWarning().noquote() << "Measurement worker rejected request:" << code;
     const auto bytes = QJsonDocument(QJsonObject{{"protocol", ProtocolVersion}, {"id", id},
                                                  {"error", QJsonObject{{"code", code}, {"message", message}}}})
                            .toJson(QJsonDocument::Compact) + '\n';
@@ -464,7 +464,7 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
         const auto rate = request.value("sampleRate").toInt();
         const auto channels = request.value("channels").toInt();
         if (!m_inputOpener || device.isEmpty() || device.size() > 2048 ||
-            rate <= 0 || rate > 1536000 || channels <= 0 || channels > int(inputprotocol::MaximumChannels) ||
+            rate <= 0 || rate > 1536000 || channels <= 0 || channels > int(worker::inputprotocol::MaximumChannels) ||
             request.value("sampleRate") != QJsonValue(rate) || request.value("channels") != QJsonValue(channels)) {
             reject(socket, id, "invalid-input", tr("A supported device and bounded input format are required."));
             return;
@@ -570,7 +570,7 @@ int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOp
         workingfolder::setDataDirectory(dataDirectory);
     int exitCode = 3;
     {
-        WorkerServer server(QDir(workingfolder::dataDirectory()).filePath("soundlevel/worker"));
+        WorkerServer server(QDir(workingfolder::dataDirectory()).filePath("workspace/worker"));
         server.setInputOpener(inputOpener);
         server.setInputGainReader(inputGainReader);
         const auto result = server.start();
@@ -587,4 +587,4 @@ int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOp
     return exitCode;
 }
 
-} // namespace soundlevel
+} // namespace worker

@@ -116,13 +116,13 @@ static bool waitForProperty(QQuickItem *item, const char *name, int timeout = 30
 // A location correction with explicit per-curve values, as a peer reports them.
 static QVariantMap locationMap(double a, double c)
 {
-    soundlevel::LocationCorrection correction;
+    math::LocationCorrection correction;
     correction.enabled = true;
     correction.method = QStringLiteral("transfer");
     correction.measurementLocation = QStringLiteral("FOH");
     correction.referenceLocation = QStringLiteral("Front row");
     correction.evidence = QStringLiteral("guided comparison");
-    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+    for (const auto frequency : math::LocationCorrection::BandFrequencies)
         correction.bands.append({frequency, 0.0, 0.0});
     correction.curveDb.insert(int(Weighting::A), a);
     correction.curveDb.insert(int(Weighting::C), c);
@@ -136,10 +136,10 @@ class MeterSource : public Abstract::Source
 public:
     MeterSource() { setActive(true); }
     Shared::Source clone() const override { return {}; }
-    std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const override
+    std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const override
     {
-        return std::make_shared<const soundlevel::EnergyTimeline>(
-            soundlevel::EnergyTimeline{sampleRate(), timeline, curves});
+        return std::make_shared<const math::EnergyTimeline>(
+            math::EnergyTimeline{sampleRate(), timeline, curves});
     }
     float level(Weighting::Curve curve, Meter::Time time) const override
     {
@@ -154,7 +154,7 @@ public:
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve, unsigned int) const override { return live; }
     void correct(float a, float c)
     {
-        soundlevel::LocationCorrection correction;
+        math::LocationCorrection correction;
         correction.enabled = true;
         correction.method = QStringLiteral("transfer");
         correction.curveDb.insert(int(Weighting::A), a);
@@ -165,8 +165,8 @@ public:
     float rms = -60;
     float crest = 6;
     math::Leq::LiveValue live;
-    std::deque<soundlevel::EnergyInterval> timeline;
-    std::deque<soundlevel::TimelineCurveValues> curves;
+    std::deque<math::EnergyInterval> timeline;
+    std::deque<math::TimelineCurveValues> curves;
 signals:
     void responseChanged();
 };
@@ -321,7 +321,7 @@ private slots:
 
     void liveTimelineCarriesRunningCurves()
     {
-        using Value = soundlevel::TimelineCurveValues;
+        using Value = math::TimelineCurveValues;
         InputSource source(nullptr, false);
         source.m_timerThread.quit();
         source.m_timerThread.wait();
@@ -398,10 +398,10 @@ private slots:
         QVERIFY(curves.back().values[Value::Lex8hA] < last[Value::Lex8hA]);
 
         // The live observation carries the same values to the measurement timeline.
-        soundlevel::EnergyTimeline decoded;
+        math::EnergyTimeline decoded;
         for (const auto &row : source.liveObservation().value("timeline").toList()) {
             QString error;
-            QVERIFY2(soundlevel::appendTimelineIntervalFromJson(QJsonObject::fromVariantMap(row.toMap()),
+            QVERIFY2(common::appendTimelineIntervalFromJson(QJsonObject::fromVariantMap(row.toMap()),
                                                                 decoded, error), qPrintable(error));
         }
         QCOMPARE(decoded.curves.size(), std::size_t(4));
@@ -454,7 +454,7 @@ private slots:
         QCOMPARE(valid.value("invalidSamples").toString(), QStringLiteral("0"));
         QVERIFY(valid.value("valid").toBool());
 
-        soundlevel::MeasurementTimelineSource preview;
+        source::MeasurementTimelineSource preview;
         QVERIFY(preview.update({{"sampleRate", 4}}, rows));
         QQuickItem parent;
         Chart::TimelinePlot plot(nullptr, &parent);
@@ -519,20 +519,20 @@ private slots:
 
     void timelineCodecPreservesIntegerSamplesAndLinearEnergy()
     {
-        soundlevel::EnergyInterval interval;
+        math::EnergyInterval interval;
         interval.firstSample = 9007199254740993ULL;
         interval.sampleCount = 48000;
         interval.utcStartMs = 1700000000123;
-        interval.quality = soundlevel::EnergyInterval::ClockUncertain;
+        interval.quality = math::EnergyInterval::ClockUncertain;
         interval.a.available = true;
         interval.a.sumSquaredFullScale = 0.048;
         interval.c.available = true;
         interval.c.sumSquaredFullScale = 0;
-        const auto encoded = soundlevel::timelineIntervalToJson(interval, 48000);
+        const auto encoded = common::timelineIntervalToJson(interval, 48000);
         const auto transported = QJsonDocument::fromJson(QJsonDocument(encoded).toJson()).object();
-        soundlevel::EnergyInterval decoded;
+        math::EnergyInterval decoded;
         QString error;
-        QVERIFY2(soundlevel::timelineIntervalFromJson(transported, decoded, error), qPrintable(error));
+        QVERIFY2(common::timelineIntervalFromJson(transported, decoded, error), qPrintable(error));
         QCOMPARE(decoded.firstSample, interval.firstSample);
         QCOMPARE(decoded.sampleCount, interval.sampleCount);
         QCOMPARE(decoded.utcStartMs, interval.utcStartMs);
@@ -541,19 +541,19 @@ private slots:
         QCOMPARE(transported.value("leqCDb").toString(), QString("-inf"));
         auto invalid = transported;
         invalid["aEnergy"] = -1;
-        QVERIFY(!soundlevel::timelineIntervalFromJson(invalid, decoded, error));
+        QVERIFY(!common::timelineIntervalFromJson(invalid, decoded, error));
         QVERIFY(!error.isEmpty());
         QCOMPARE(decoded.firstSample, interval.firstSample);
         invalid = transported;
         invalid["quality"] = QStringLiteral("invalid");
-        QVERIFY(!soundlevel::timelineIntervalFromJson(invalid, decoded, error));
+        QVERIFY(!common::timelineIntervalFromJson(invalid, decoded, error));
         invalid["quality"] = 0.5;
-        QVERIFY(!soundlevel::timelineIntervalFromJson(invalid, decoded, error));
+        QVERIFY(!common::timelineIntervalFromJson(invalid, decoded, error));
         invalid = transported;
         invalid["aAvailable"] = QStringLiteral("true");
-        QVERIFY(!soundlevel::timelineIntervalFromJson(invalid, decoded, error));
+        QVERIFY(!common::timelineIntervalFromJson(invalid, decoded, error));
 
-        soundlevel::MeasurementTimelineSource source;
+        source::MeasurementTimelineSource source;
         QVERIFY(source.update({{"sampleRate", 48000}}, {encoded.toVariantMap()}));
         const auto frozen = source.timelineSnapshot();
         QVERIFY(source.update({{"sampleRate", 96000}}, {}));
@@ -564,7 +564,7 @@ private slots:
         later["firstSample"] = QString::number(interval.firstSample + 2 * interval.sampleCount);
         QVERIFY(source.update({{"sampleRate", 48000}}, {encoded.toVariantMap(), later.toVariantMap()}));
         const auto retained = source.timelineSnapshot();
-        QVERIFY(retained->intervals.back().quality & soundlevel::EnergyInterval::GapBefore);
+        QVERIFY(retained->intervals.back().quality & math::EnergyInterval::GapBefore);
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(
             "Cannot update the measurement timeline source:.*Out-of-order"));
         QVERIFY(!source.update({{"sampleRate", 48000}}, {later.toVariantMap(), encoded.toVariantMap()}));
@@ -574,30 +574,30 @@ private slots:
 
     void timelineCodecCarriesRunningCurves()
     {
-        soundlevel::EnergyInterval interval;
+        math::EnergyInterval interval;
         interval.sampleCount = 48000;
         interval.a = {true, 0.048, 0, 0, 0, 0, 0};
         interval.c = {true, 0.048, 0, 0, 0, 0, 0};
-        soundlevel::TimelineCurveValues values;
+        math::TimelineCurveValues values;
         values.seconds = 1;
-        values.values[soundlevel::TimelineCurveValues::ClockA] = 0.1 + 0.2;
-        values.values[soundlevel::TimelineCurveValues::SlowMaximumA] = -std::numeric_limits<double>::infinity();
-        values.values[soundlevel::TimelineCurveValues::Lex8hA] = 1.0 / 3.0;
-        values.values[soundlevel::TimelineCurveValues::LaeA] = 2.0 / 3.0;
-        auto row = soundlevel::timelineIntervalToJson(interval, 48000);
-        row["curves"] = soundlevel::timelineCurvesToJson(values);
+        values.values[math::TimelineCurveValues::ClockA] = 0.1 + 0.2;
+        values.values[math::TimelineCurveValues::SlowMaximumA] = -std::numeric_limits<double>::infinity();
+        values.values[math::TimelineCurveValues::Lex8hA] = 1.0 / 3.0;
+        values.values[math::TimelineCurveValues::LaeA] = 2.0 / 3.0;
+        auto row = common::timelineIntervalToJson(interval, 48000);
+        row["curves"] = common::timelineCurvesToJson(values);
         row["lcpeakInterpolatedEstimateDb"] = 120.25;
         const auto transported = QJsonDocument::fromJson(QJsonDocument(row).toJson()).object();
 
-        soundlevel::EnergyTimeline timeline{48000, {}, {}};
+        math::EnergyTimeline timeline{48000, {}, {}};
         QString error;
-        QVERIFY2(soundlevel::appendTimelineIntervalFromJson(transported, timeline, error), qPrintable(error));
-        auto plain = soundlevel::timelineIntervalToJson(interval, 48000);
+        QVERIFY2(common::appendTimelineIntervalFromJson(transported, timeline, error), qPrintable(error));
+        auto plain = common::timelineIntervalToJson(interval, 48000);
         plain["firstSample"] = "48000";
-        QVERIFY2(soundlevel::appendTimelineIntervalFromJson(plain, timeline, error), qPrintable(error));
+        QVERIFY2(common::appendTimelineIntervalFromJson(plain, timeline, error), qPrintable(error));
         QCOMPARE(timeline.curves.size(), timeline.intervals.size());
         const auto &decoded = timeline.curves.front().values;
-        using Value = soundlevel::TimelineCurveValues;
+        using Value = math::TimelineCurveValues;
         QCOMPARE(std::memcmp(&decoded[Value::ClockA], &values.values[Value::ClockA], sizeof(double)), 0);
         QCOMPARE(std::memcmp(&decoded[Value::Lex8hA], &values.values[Value::Lex8hA], sizeof(double)), 0);
         QCOMPARE(std::memcmp(&decoded[Value::LaeA], &values.values[Value::LaeA], sizeof(double)), 0);
@@ -610,7 +610,7 @@ private slots:
 
     void timelineCodecRetainsInvalidCountsAndGapValidity()
     {
-        soundlevel::EnergyInterval interval;
+        math::EnergyInterval interval;
         interval.firstSample = 48000;
         interval.sampleCount = 48000;
         interval.invalidSampleCount = 3;
@@ -619,28 +619,28 @@ private slots:
         interval.a.sumSquaredFullScale = 0.048;
         interval.c.available = true;
         interval.c.sumSquaredFullScale = 0.024;
-        const auto encoded = soundlevel::timelineIntervalToJson(interval, 48000);
-        soundlevel::EnergyInterval decoded;
+        const auto encoded = common::timelineIntervalToJson(interval, 48000);
+        math::EnergyInterval decoded;
         QString error;
-        QVERIFY2(soundlevel::timelineIntervalFromJson(encoded, decoded, error), qPrintable(error));
+        QVERIFY2(common::timelineIntervalFromJson(encoded, decoded, error), qPrintable(error));
         QCOMPARE(decoded.invalidSampleCount, interval.invalidSampleCount);
         QCOMPARE(decoded.clippedSampleCount, interval.clippedSampleCount);
 
         auto gap = encoded;
         gap["invalidSamples"] = QStringLiteral("0");
         gap["hasGap"] = true;
-        QVERIFY2(soundlevel::timelineIntervalFromJson(gap, decoded, error), qPrintable(error));
+        QVERIFY2(common::timelineIntervalFromJson(gap, decoded, error), qPrintable(error));
         QCOMPARE(decoded.invalidSampleCount, quint64(0));
-        QVERIFY(decoded.quality & soundlevel::EnergyInterval::GapBefore);
+        QVERIFY(decoded.quality & math::EnergyInterval::GapBefore);
         QVERIFY(!decoded.a.available);
         QVERIFY(!decoded.c.available);
-        const auto reencoded = soundlevel::timelineIntervalToJson(decoded, 48000);
+        const auto reencoded = common::timelineIntervalToJson(decoded, 48000);
         QVERIFY(!reencoded.value("valid").toBool());
         QCOMPARE(reencoded.value("invalidSamples").toString(), QStringLiteral("0"));
 
         QQuickItem parent;
         Chart::TimelinePlot plot(nullptr, &parent);
-        soundlevel::MeasurementTimelineSource source;
+        source::MeasurementTimelineSource source;
         QVERIFY(source.update({{"sampleRate", 48000}}, {encoded.toVariantMap()}));
         const auto invalidPoints = plot.timelinePoints(&source);
         QCOMPARE(invalidPoints.size(), 1);
@@ -654,8 +654,8 @@ private slots:
 
         auto afterGap = interval;
         afterGap.invalidSampleCount = 0;
-        afterGap.quality = soundlevel::EnergyInterval::GapBefore;
-        const auto clean = soundlevel::timelineIntervalToJson(afterGap, 48000);
+        afterGap.quality = math::EnergyInterval::GapBefore;
+        const auto clean = common::timelineIntervalToJson(afterGap, 48000);
         QVERIFY(clean.value("valid").toBool());
         QVERIFY(source.update({{"sampleRate", 48000}}, {clean.toVariantMap()}));
         const auto cleanPoints = plot.timelinePoints(&source);
@@ -666,7 +666,7 @@ private slots:
         for (const auto *key : {"valid", "gapBefore", "hasGap", "utcStartMs"}) {
             auto malformed = encoded;
             malformed[key] = QStringLiteral("invalid");
-            QVERIFY(!soundlevel::timelineIntervalFromJson(malformed, decoded, error));
+            QVERIFY(!common::timelineIntervalFromJson(malformed, decoded, error));
             QVERIFY(!error.isEmpty());
         }
     }
@@ -674,7 +674,7 @@ private slots:
     void measurementTimelineSourceDisplaysSilentPeak()
     {
         SourceList sources(nullptr, false);
-        auto source = std::make_shared<soundlevel::MeasurementTimelineSource>();
+        auto source = std::make_shared<source::MeasurementTimelineSource>();
         sources.appendItem(Shared::Source(source));
         QVariantMap point{{"sampleRate", 48000}, {"sampledPeakCDb", QStringLiteral("-inf")}};
         QVERIFY(source->update(point, {}, true));
@@ -696,7 +696,7 @@ private slots:
     void archivedProfileValuesUseFrozenEvidenceNotViewport()
     {
         SourceList sources(nullptr, false);
-        auto source = std::make_shared<soundlevel::MeasurementTimelineSource>();
+        auto source = std::make_shared<source::MeasurementTimelineSource>();
         sources.appendItem(Shared::Source(source));
         QVariantMap point{{"sampleRate", 48000}, {"leqADb", 84.2}, {"durationSeconds", 3600.0},
             {"lcpeakInterpolatedEstimateDb", 122.6}, {"sampledPeakCDb", 118.1},
@@ -834,7 +834,7 @@ private slots:
 
     void measurementTimelineSourcePreservesSamplesAndLeqCalibration()
     {
-        soundlevel::MeasurementTimelineSource source;
+        source::MeasurementTimelineSource source;
         const QVariantMap point{
             {"sampleRate", 48000}, {"fastADb", 81.0},
             {"profileLevels", QVariantMap{{"rolling5mA", QVariantMap{
@@ -876,7 +876,7 @@ private slots:
 
     void recordingLiveSourceAddsMetersButKeepsRecordedValues()
     {
-        soundlevel::MeasurementTimelineSource source;
+        source::MeasurementTimelineSource source;
         QVariantMap point{
             {"sampleRate", 48000}, {"fastADb", 81.0}, {"committedFrames", 48000 * 600},
             {"profileLevels", QVariantMap{{"clock30mA", QVariantMap{
@@ -963,7 +963,7 @@ private slots:
 
         auto source = std::make_shared<MeterSource>();
         source->setSampleRate(48000);
-        soundlevel::EnergyInterval interval;
+        math::EnergyInterval interval;
         interval.firstSample = 1440000;
         interval.sampleCount = 48000;
         interval.a.available = true;
@@ -1005,7 +1005,7 @@ private slots:
         Chart::TimelinePlot plot(nullptr, &parent);
         auto source = std::make_shared<MeterSource>();
         source->setSampleRate(48000);
-        soundlevel::EnergyInterval first;
+        math::EnergyInterval first;
         first.firstSample = 0;
         first.sampleCount = 48000;
         first.a.available = true;
@@ -1014,7 +1014,7 @@ private slots:
         first.c.sumSquaredFullScale = 0.048;
         auto afterGap = first;
         afterGap.firstSample = 3 * 48000;
-        afterGap.quality = soundlevel::EnergyInterval::GapBefore;
+        afterGap.quality = math::EnergyInterval::GapBefore;
         source->timeline = {first, afterGap};
         plot.appendDataSource(Shared::Source(source));
         plot.setSelected({source->uuid()});
@@ -1081,16 +1081,16 @@ private slots:
         Chart::TimelinePlot plot(nullptr, &parent);
         auto source = std::make_shared<MeterSource>();
         source->setSampleRate(48000);
-        soundlevel::EnergyInterval interval;
+        math::EnergyInterval interval;
         interval.firstSample = 0;
         interval.sampleCount = 48000;
         interval.a = {true, 0.048, 0, 0, 0, 0, 0};
         interval.c = {true, 0.048, 0, 0, 0, 0, 0};
         source->timeline.push_back(interval);
-        soundlevel::TimelineCurveValues values;
+        math::TimelineCurveValues values;
         values.seconds = 1;
-        values.values[soundlevel::TimelineCurveValues::LaeA] = 100.0;
-        values.values[soundlevel::TimelineCurveValues::Lex8hA] = 90.0;
+        values.values[math::TimelineCurveValues::LaeA] = 100.0;
+        values.values[math::TimelineCurveValues::Lex8hA] = 90.0;
         source->curves.push_back(values);
         plot.appendDataSource(Shared::Source(source));
         plot.setSelected({source->uuid()});
@@ -1151,7 +1151,7 @@ private slots:
         auto source = std::make_shared<MeterSource>();
         source->setSampleRate(48000);
         for (int second = 0; second < 4; ++second) {
-            soundlevel::EnergyInterval interval;
+            math::EnergyInterval interval;
             interval.firstSample = quint64(second) * 48000;
             interval.sampleCount = 48000;
             interval.a = {true, 0.048, 0, 0, 0, 0, 0};
@@ -1162,11 +1162,11 @@ private slots:
         plot->setSelected({source->uuid()});
         QCOMPARE(plot->curveEntries().size(), 3);
         for (int second = 0; second < 4; ++second) {
-            soundlevel::TimelineCurveValues values;
+            math::TimelineCurveValues values;
             values.seconds = second + 1;
-            values.values[soundlevel::TimelineCurveValues::ClockA] = 90 + second;
+            values.values[math::TimelineCurveValues::ClockA] = 90 + second;
             // A new clock block starts with the third interval.
-            values.values[soundlevel::TimelineCurveValues::ClockStartSeconds] = second < 2 ? 0 : 2;
+            values.values[math::TimelineCurveValues::ClockStartSeconds] = second < 2 ? 0 : 2;
             source->curves.push_back(values);
         }
         emit source->readyRead();
@@ -1462,9 +1462,9 @@ private slots:
     void analysisCalibrationPropertiesWithoutPreparation()
     {
         QTemporaryDir directory;
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
-        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream);
@@ -2563,9 +2563,9 @@ private slots:
 
         const auto scale = math::Calibration::pressureScaleFromGainDb(source->gain());
         const std::array<Weighting::Curve, 3> curves{Weighting::A, Weighting::C, Weighting::Z};
-        std::array<std::unique_ptr<soundlevel::LevelDetector>, 3> detectors;
+        std::array<std::unique_ptr<math::LevelDetector>, 3> detectors;
         for (std::size_t i = 0; i < curves.size(); ++i)
-            detectors[i] = std::make_unique<soundlevel::LevelDetector>(rate, scale, curves[i]);
+            detectors[i] = std::make_unique<math::LevelDetector>(rate, scale, curves[i]);
 
         for (unsigned int position = 0; position < rate * 2;) {
             const auto count = std::min(position % 2 ? 127u : 997u, rate * 2 - position);
@@ -3938,7 +3938,7 @@ private slots:
         Settings settings("fixed-timeline-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
         Appearance appearance(&settings);
         SourceList sources(nullptr, false);
-        auto source = std::make_shared<soundlevel::MeasurementTimelineSource>();
+        auto source = std::make_shared<source::MeasurementTimelineSource>();
         sources.appendItem(Shared::Source(source));
         SourceList liveSources(nullptr, false);
         liveSources.appendItem(Shared::Source(std::make_shared<Stored>()));
@@ -5060,8 +5060,8 @@ private slots:
         remoteClient.setSourceList(sources);
         remote::Server remoteServer(generator);
         remoteServer.setSourceList(sources);
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         provideTestQmlServices();
         QQmlApplicationEngine engine;
         qmlservices::provide(&settings);
@@ -5147,8 +5147,8 @@ private slots:
         remoteClient.setSourceList(sources);
         remote::Server remoteServer(generator);
         remoteServer.setSourceList(sources);
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         provideTestQmlServices();
         QQmlApplicationEngine engine;
         if (phase == "read") {
@@ -6489,12 +6489,12 @@ private slots:
         QTemporaryDir directory;
         const auto workerDirectory = directory.filePath("worker");
         QVERIFY(QDir().mkpath(workerDirectory));
-        QFile key(soundlevel::WorkerServer::keyPath(workerDirectory));
+        QFile key(worker::WorkerServer::keyPath(workerDirectory));
         QVERIFY(key.open(QIODevice::WriteOnly));
         QCOMPARE(key.write(QByteArray(64, 'a')), 64);
         key.close();
         QLocalServer fake;
-        const auto endpoint = soundlevel::WorkerServer::endpointName(workerDirectory);
+        const auto endpoint = worker::WorkerServer::endpointName(workerDirectory);
         QVERIFY(fake.listen(endpoint));
         const auto instanceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto recordingId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -6512,7 +6512,7 @@ private slots:
         int exitRequests = 0;
         const auto respond = [](QLocalSocket *socket, const QJsonObject &request, const QJsonObject &result) {
             socket->write(QJsonDocument(QJsonObject{
-                {"protocol", soundlevel::WorkerServer::ProtocolVersion}, {"id", request.value("id")},
+                {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", request.value("id")},
                 {"result", result}}).toJson(QJsonDocument::Compact) + '\n');
         };
         connect(&fake, &QLocalServer::newConnection, &fake, [&]() {
@@ -6574,8 +6574,8 @@ private slots:
         remoteClient.setSourceList(sources);
         remote::Server remoteServer(generator);
         remoteServer.setSourceList(sources);
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        soundlevel::WorkerClient worker(workerDirectory, {}, {});
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        worker::WorkerClient worker(workerDirectory, {}, {});
         provideTestQmlServices();
         QQmlApplicationEngine engine;
         qmlservices::provide(&settings);
@@ -6685,7 +6685,7 @@ private slots:
         QVERIFY(window->property("exitPending").toBool());
         QVERIFY(pendingExit);
         pendingExit->write(QJsonDocument(QJsonObject{
-            {"protocol", soundlevel::WorkerServer::ProtocolVersion}, {"id", pendingId},
+            {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", pendingId},
             {"error", QJsonObject{{"code", "test"}, {"message", "Confirmation unavailable"}}}
         }).toJson(QJsonDocument::Compact) + '\n');
         QTRY_VERIFY(!window->property("exitPending").toBool());
@@ -6701,7 +6701,7 @@ private slots:
         QVERIFY(window->isVisible());
         QVERIFY(pendingExit);
         pendingExit->write(QJsonDocument(QJsonObject{
-            {"protocol", soundlevel::WorkerServer::ProtocolVersion}, {"id", pendingId},
+            {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", pendingId},
             {"result", QJsonObject{{"exitWhenUnused", true}}}
         }).toJson(QJsonDocument::Compact) + '\n');
         QTRY_VERIFY(!window->isVisible());
@@ -6736,8 +6736,8 @@ private slots:
         remoteClient.setSourceList(list);
         remote::Server remoteServer(generator);
         remoteServer.setSourceList(list);
-        soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-        soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         provideTestQmlServices();
         QQmlApplicationEngine engine;
 

@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_LOCATIONSPECTRUMACCUMULATOR_H
-#define SOUNDLEVEL_LOCATIONSPECTRUMACCUMULATOR_H
+#ifndef MATH_LOCATIONSPECTRUMACCUMULATOR_H
+#define MATH_LOCATIONSPECTRUMACCUMULATOR_H
 
 #include "locationcorrection.h"
 
@@ -8,7 +8,7 @@
 #include <memory>
 #include <vector>
 
-namespace soundlevel {
+namespace math {
 
 //! Welch-averaged (Hann, 50 % overlap) third-octave spectrum of one location capture.
 //!
@@ -65,6 +65,6 @@ private:
     std::size_t m_groupFrames = 1;
 };
 
-} // namespace soundlevel
+} // namespace math
 
-#endif // SOUNDLEVEL_LOCATIONSPECTRUMACCUMULATOR_H
+#endif // MATH_LOCATIONSPECTRUMACCUMULATOR_H

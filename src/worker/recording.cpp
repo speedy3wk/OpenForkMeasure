@@ -20,7 +20,7 @@
 #include <limits>
 #include <mutex>
 
-namespace soundlevel {
+namespace worker {
 namespace {
 
 QString utcNow() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs); }
@@ -54,9 +54,9 @@ struct Recording::Point
     int omittedInputGainChanges = 0;
     InputDevice endpoint{nullptr};
     QPointer<audio::Stream> stream;
-    std::shared_ptr<SourceCapture> capture;
-    std::unique_ptr<TimeSeriesArchive> archive;
-    std::unique_ptr<SourceArchiveConsumer> consumer;
+    std::shared_ptr<audio::SourceCapture> capture;
+    std::unique_ptr<storage::TimeSeriesArchive> archive;
+    std::unique_ptr<audio::SourceArchiveConsumer> consumer;
     std::mutex mutex;
     std::atomic<bool> changed{false};
     quint64 lastObservedFrames = 0;
@@ -130,7 +130,7 @@ bool Recording::start(const QJsonObject &request, const WorkerInputOpener &opene
         !measurementTimeZone.isValid())
         return fail(tr("Confirm an unvalidated measurement with an operator, one to eight points and a valid time zone."));
     QSet<QString> ids;
-    std::optional<FieldCheckConfiguration> fieldCheck;
+    std::optional<math::FieldCheckConfiguration> fieldCheck;
     auto archiveMeasurementId = id;
     if (request.contains("locationCheck")) {
         const auto check = request.value("locationCheck").toObject();
@@ -145,8 +145,8 @@ bool Recording::start(const QJsonObject &request, const WorkerInputOpener &opene
         const auto check = request.value("fieldCheck").toObject();
         const auto phase = check.value("phase").toString();
         archiveMeasurementId = check.value("captureId").toString();
-        fieldCheck = FieldCheckConfiguration{
-            phase == "post" ? FieldCheckConfiguration::Phase::Post : FieldCheckConfiguration::Phase::Pre,
+        fieldCheck = math::FieldCheckConfiguration{
+            phase == "post" ? math::FieldCheckConfiguration::Phase::Post : math::FieldCheckConfiguration::Phase::Pre,
             check.value("referenceDb").toDouble(-1), check.value("nominalFrequencyHz").toDouble(-1)};
         const auto duration = check.value("durationSeconds").toInt();
         if ((phase != "pre" && phase != "post") || !canonicalId(archiveMeasurementId) ||
@@ -154,7 +154,7 @@ bool Recording::start(const QJsonObject &request, const WorkerInputOpener &opene
             check.value("durationSeconds") != QJsonValue(duration))
             return fail(tr("An acoustic check needs one point, a measurement ID, pre/post phase and 3-300 whole seconds."));
     }
-    std::shared_ptr<EventAudioBudget> eventBudget;
+    std::shared_ptr<audio::EventAudioBudget> eventBudget;
     QJsonObject eventProfile;
     QHash<QString, QJsonObject> eventLocations;
     if (request.contains("eventAudio")) {
@@ -179,7 +179,7 @@ bool Recording::start(const QJsonObject &request, const WorkerInputOpener &opene
                 return fail(tr("The event-audio preparation has invalid or duplicate measurement points."));
             eventLocations.insert(measurementPointId, snapshot.value("chain").toObject().value("audienceLocation").toObject());
         }
-        eventBudget = std::make_shared<EventAudioBudget>(budget);
+        eventBudget = std::make_shared<audio::EventAudioBudget>(budget);
     }
     for (const auto &value : points) {
         const auto point = value.toObject();
@@ -189,14 +189,14 @@ bool Recording::start(const QJsonObject &request, const WorkerInputOpener &opene
         const auto channel = point.value("channel").toInt(-1);
         const auto rate = point.value("sampleRate").toInt();
         const auto scale = point.value("pascalsPerFullScale").toDouble();
-        if (!inputprotocol::validMeasurementSampleRate(point.value("sampleRate")))
+        if (!worker::inputprotocol::validMeasurementSampleRate(point.value("sampleRate")))
             return fail(tr("Measurement input sample rates must be between %1 and %2 Hz.")
-                        .arg(inputprotocol::MinimumMeasurementSampleRate)
-                        .arg(inputprotocol::MaximumMeasurementSampleRate));
+                        .arg(worker::inputprotocol::MinimumMeasurementSampleRate)
+                        .arg(worker::inputprotocol::MaximumMeasurementSampleRate));
         if (!canonicalId(measurementPointId) || !canonicalId(sourceId) || ids.contains(measurementPointId) ||
             point.value("sourceSnapshot").toObject().isEmpty() ||
             point.value("device").toString().isEmpty() || point.value("device").toString().size() > 2048 ||
-            channels < 1 || channels > int(inputprotocol::MaximumChannels) || channel < 0 || channel >= channels ||
+            channels < 1 || channels > int(worker::inputprotocol::MaximumChannels) || channel < 0 || channel >= channels ||
             !std::isfinite(scale) || scale <= 0 ||
             point.value("channels") != QJsonValue(channels) || point.value("channel") != QJsonValue(channel))
             return fail(tr("A point needs unique IDs, an exact source snapshot, device/channel/rate and a positive Pa/full-scale factor."));
@@ -213,12 +213,12 @@ bool Recording::start(const QJsonObject &request, const WorkerInputOpener &opene
                         point.value("sourceSnapshot"))
                     matchingSnapshot = true;
             }
-            QVector<Assessment::EventTriggerRule> rules;
+            QVector<assessment::EventTriggerRule> rules;
             QStringList unavailable;
             QString triggerError;
             if (!eventLocations.contains(measurementPointId) || !matchingSnapshot)
                 return fail(tr("The event-audio point or source does not match its frozen preparation."));
-            if (!Assessment::eventTriggerRules(eventProfile, eventLocations.value(measurementPointId),
+            if (!assessment::eventTriggerRules(eventProfile, eventLocations.value(measurementPointId),
                                                rules, unavailable, triggerError))
                 return fail(tr("Cannot prepare the frozen event-audio triggers: %1").arg(triggerError));
             if (rules.isEmpty())
@@ -264,10 +264,10 @@ bool Recording::start(const QJsonObject &request, const WorkerInputOpener &opene
             break;
         }
         format = raw->stream->format();
-        if (!inputprotocol::validMeasurementSampleRate(format.sampleRate)) {
+        if (!worker::inputprotocol::validMeasurementSampleRate(format.sampleRate)) {
             fail(tr("The opened input sample rate must be between %1 and %2 Hz.")
-                 .arg(inputprotocol::MinimumMeasurementSampleRate)
-                 .arg(inputprotocol::MaximumMeasurementSampleRate));
+                 .arg(worker::inputprotocol::MinimumMeasurementSampleRate)
+                 .arg(worker::inputprotocol::MaximumMeasurementSampleRate));
             break;
         }
         if (fieldCheck && !fieldCheck->isValid(format.sampleRate)) {
@@ -278,26 +278,26 @@ bool Recording::start(const QJsonObject &request, const WorkerInputOpener &opene
             raw->changed.store(true, std::memory_order_release);
             std::lock_guard<std::mutex> guard(raw->mutex);
             if (raw->capture)
-                raw->capture->finish(SourceCapture::State::SourceChanged);
+                raw->capture->finish(audio::SourceCapture::State::SourceChanged);
         }, Qt::DirectConnection);
         connect(raw->stream, &QObject::destroyed, this, [raw]() {
             raw->changed.store(true, std::memory_order_release);
         });
-        raw->archive = std::make_unique<TimeSeriesArchive>(QDir(m_directory).filePath(raw->id),
-            TimeSeriesFormat{QUuid(archiveMeasurementId), QUuid(raw->id), format.sampleRate,
+        raw->archive = std::make_unique<storage::TimeSeriesArchive>(QDir(m_directory).filePath(raw->id),
+            storage::TimeSeriesFormat{QUuid(archiveMeasurementId), QUuid(raw->id), format.sampleRate,
                              spec.value("pascalsPerFullScale").toDouble()});
         if (!raw->archive->open()) {
             fail(raw->archive->lastError());
             break;
         }
         try {
-            auto capture = std::make_shared<SourceCapture>(QUuid(spec.value("sourceId").toString()),
+            auto capture = std::make_shared<audio::SourceCapture>(QUuid(spec.value("sourceId").toString()),
                 spec.value("sourceSnapshot").toObject(), format, spec.value("channel").toInt(),
-                inputprotocol::MaximumFrames, 32);
-            const std::optional<SourceEventAudioRequest> event = eventBudget ?
-                std::optional<SourceEventAudioRequest>{{eventProfile, eventLocations.value(raw->id), eventBudget}} :
+                worker::inputprotocol::MaximumFrames, 32);
+            const std::optional<audio::SourceEventAudioRequest> event = eventBudget ?
+                std::optional<audio::SourceEventAudioRequest>{{eventProfile, eventLocations.value(raw->id), eventBudget}} :
                 std::nullopt;
-            raw->consumer = std::make_unique<SourceArchiveConsumer>(capture, *raw->archive, 128, fieldCheck,
+            raw->consumer = std::make_unique<audio::SourceArchiveConsumer>(capture, *raw->archive, 128, fieldCheck,
                 !fieldCheck, measurementTimeZone, event,
                 request.contains("measurementTimeZone"), request.contains("locationCheck"));
             std::lock_guard<std::mutex> guard(raw->mutex);
@@ -341,7 +341,7 @@ void Recording::detach()
         std::lock_guard<std::mutex> guard(point->mutex);
         if (point->capture)
             point->capture->finish(point->changed.load(std::memory_order_acquire) ?
-                SourceCapture::State::SourceChanged : SourceCapture::State::Stopped);
+                audio::SourceCapture::State::SourceChanged : audio::SourceCapture::State::Stopped);
     }
 }
 
@@ -375,7 +375,7 @@ void Recording::drain()
             fail(point->consumer->lastError());
             failed = true;
         }
-        if (point->capture->state() != SourceCapture::State::Running) {
+        if (point->capture->state() != audio::SourceCapture::State::Running) {
             fail(tr("An input queue ended with an invalid packet, overflow or source change."));
             failed = true;
         }
@@ -643,15 +643,15 @@ bool Recording::recover(const QString &root, QJsonArray &measurements, QString &
                     audio["state"] = "inspection-error";
                     audio["error"] = "The event-audio point directory is invalid or symbolic.";
                 } else if (archiveDirectory.exists()) {
-                    const EventAudioIdentity identity{
+                    const storage::EventAudioIdentity identity{
                         QUuid(id), QUuid(measurementPointId), QUuid(spec.value("sourceId").toString()),
                         quint32(spec.value("channel").toInt()), std::nullopt,
                         spec.value("pascalsPerFullScale").toDouble(),
-                        EventAudioArchive::profileDigest(request.value("preparation").toObject().value("profile").toObject())};
-                    QVector<EventAudioEvidence> clips;
+                        storage::EventAudioArchive::profileDigest(request.value("preparation").toObject().value("profile").toObject())};
+                    QVector<storage::EventAudioEvidence> clips;
                     QString audioError;
-                    if (!EventAudioArchive::inspect(archiveDirectory.canonicalFilePath(), identity, clips, audioError,
-                                                    EventAudioArchive::Verification::MetadataOnly)) {
+                    if (!storage::EventAudioArchive::inspect(archiveDirectory.canonicalFilePath(), identity, clips, audioError,
+                                                    storage::EventAudioArchive::Verification::MetadataOnly)) {
                         audio["state"] = "inspection-error";
                         audio["error"] = audioError;
                     } else {
@@ -693,4 +693,4 @@ bool Recording::recover(const QString &root, QJsonArray &measurements, QString &
     return true;
 }
 
-} // namespace soundlevel
+} // namespace worker

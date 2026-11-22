@@ -16,14 +16,14 @@ class QIODevice;
 class QLockFile;
 class QTemporaryDir;
 
-namespace audio {
-class Stream;
+namespace workspace {
+class Workspace;
 }
 
-namespace soundlevel {
+namespace audio {
 
+class Stream;
 class BufferedEventClip;
-class Workspace;
 
 class EventAudioPlayer : public QObject
 {
@@ -43,7 +43,7 @@ public:
         std::function<bool(QString &)> playbackGuard;
     };
 
-    EventAudioPlayer(Workspace *workspace, const QString &workerDirectory,
+    EventAudioPlayer(workspace::Workspace *workspace, const QString &workerDirectory,
                      OutputServices services, QObject *parent = nullptr);
     ~EventAudioPlayer() override;
 
@@ -75,7 +75,7 @@ private:
     void setState(const QString &state);
     bool fail(const QString &message);
 
-    Workspace *m_workspace;
+    workspace::Workspace *m_workspace;
     QString m_workerDirectory;
     OutputServices m_services;
     QString m_state = "idle";
@@ -101,4 +101,4 @@ private:
     quint64 m_lastCallbackCount = 0;
 };
 
-} // namespace soundlevel
+} // namespace audio

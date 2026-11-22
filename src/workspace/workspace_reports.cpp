@@ -23,7 +23,7 @@
 #include <algorithm>
 #include <memory>
 
-namespace soundlevel {
+namespace workspace {
 
 QVariantMap Workspace::recordingTimeline(const QString &measurementId, const QString &measurementPointId,
                                         double fromSeconds, double toSeconds, int maxBuckets)
@@ -56,7 +56,7 @@ QVariantMap Workspace::recordingTimeline(const QString &measurementId, const QSt
     const QTimeZone zone = zoneCaptured ? QTimeZone(zoneValue.toString().toUtf8()) : QTimeZone();
     QJsonArray intervals;
     QString error;
-    if (!TimeSeriesArchive::timeline(QDir(evidence.value("directory").toString()).filePath(measurementPointId),
+    if (!storage::TimeSeriesArchive::timeline(QDir(evidence.value("directory").toString()).filePath(measurementPointId),
                                     fromSeconds, toSeconds, maxBuckets, intervals, error, digest,
                                     zone, zoneCaptured)) {
         fail(tr("Cannot read the verified timeline: %1").arg(error));
@@ -94,7 +94,7 @@ QVariantMap Workspace::clippingEvents(const QString &measurementId, const QStrin
     QString error;
     if (state == "recording-requested" && !QFileInfo::exists(directory))
         return {{"events", QVariantList()}, {"error", QString()}};
-    if (!TimeSeriesArchive::clippingEvents(directory, events, error)) {
+    if (!storage::TimeSeriesArchive::clippingEvents(directory, events, error)) {
         fail(tr("Cannot read the clipping events: %1").arg(error));
         return {{"error", m_lastError}};
     }
@@ -121,8 +121,8 @@ QString Workspace::clippingEventsAsync(const QString &measurementId, const QStri
     }
     // The cursor travels with the scan and returns through the watcher, so the
     // cached copy is never touched from the pool thread.
-    auto scan = std::make_shared<TimeSeriesArchive::ClippingScan>(
-        live ? m_clippingScans.value(directory) : TimeSeriesArchive::ClippingScan{});
+    auto scan = std::make_shared<storage::TimeSeriesArchive::ClippingScan>(
+        live ? m_clippingScans.value(directory) : storage::TimeSeriesArchive::ClippingScan{});
     auto promise = std::make_shared<QPromise<QVariantMap>>();
     promise->start();
     auto *watcher = new QFutureWatcher<QVariantMap>(this);
@@ -151,7 +151,7 @@ QString Workspace::clippingEventsAsync(const QString &measurementId, const QStri
     watcher->setFuture(promise->future());
     QThreadPool::globalInstance()->start([promise, scan, directory]() {
         QString error;
-        if (!TimeSeriesArchive::scanClippingEvents(directory, *scan, error)) {
+        if (!storage::TimeSeriesArchive::scanClippingEvents(directory, *scan, error)) {
             promise->addResult(QVariantMap{{"error",
                 tr("Cannot read the clipping events: %1").arg(error)}});
         } else {
@@ -236,7 +236,7 @@ bool Workspace::measurementReportSnapshot(const QString &measurementId, const QS
                         {"reason", "Original archive unavailable; frozen summary results are retained."}});
                     continue;
                 }
-                TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(id),
+                storage::TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(id),
                     quint32(point.value("sampleRate").toInt()), point.value("pascalsPerFullScale").toDouble()});
                 if (!archive.open())
                     return fail(tr("Cannot verify the report timeline archive: %1").arg(archive.lastError()));
@@ -249,7 +249,7 @@ bool Workspace::measurementReportSnapshot(const QString &measurementId, const QS
                 if (!archive.reportTimeline(timeline, error))
                     return fail(tr("Cannot calculate the report timeline: %1").arg(error));
                 QJsonArray clipping;
-                if (!TimeSeriesArchive::clippingEvents(path, clipping, error))
+                if (!storage::TimeSeriesArchive::clippingEvents(path, clipping, error))
                     return fail(tr("Cannot read the clipping events: %1").arg(error));
                 timeline["clipping"] = clipping;
                 timeline["id"] = id;
@@ -310,9 +310,9 @@ QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &measur
         }
         selected[measurementPointId].insert(clipId);
     }
-    QMap<QString, EventAudioInventory> inventories;
+    QMap<QString, storage::EventAudioInventory> inventories;
     for (auto it = selected.cbegin(); it != selected.cend(); ++it) {
-        EventAudioInventory inventory;
+        storage::EventAudioInventory inventory;
         QString state;
         if (!eventAudioInventory(measurementId, it.key(), inventory, state))
             return {};
@@ -373,9 +373,9 @@ QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &measur
         };
         QJsonArray files, exportedClips;
         for (auto it = selected.cbegin(); it != selected.cend(); ++it) {
-            QVector<EventAudioEvidence> events;
+            QVector<storage::EventAudioEvidence> events;
             QString error;
-            if (!EventAudioArchive::inspectInventory(inventories.value(it.key()), events, error)) {
+            if (!storage::EventAudioArchive::inspectInventory(inventories.value(it.key()), events, error)) {
                 finish({{"error", error}});
                 return;
             }
@@ -386,7 +386,7 @@ QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &measur
             auto ids = it.value().values();
             std::sort(ids.begin(), ids.end());
             for (const auto &id : std::as_const(ids)) {
-                const auto event = std::find_if(events.cbegin(), events.cend(), [&](const EventAudioEvidence &item) {
+                const auto event = std::find_if(events.cbegin(), events.cend(), [&](const storage::EventAudioEvidence &item) {
                     return item.metadata.value("id").toString() == id;
                 });
                 if (event == events.cend()) {
@@ -394,7 +394,7 @@ QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &measur
                     return;
                 }
                 QJsonArray copied;
-                if (!EventAudioArchive::copyVerifiedClip(*event, QDir(staging->path()).filePath(it.key()),
+                if (!storage::EventAudioArchive::copyVerifiedClip(*event, QDir(staging->path()).filePath(it.key()),
                                                          copied, error)) {
                     finish({{"error", error}});
                     return;
@@ -475,7 +475,7 @@ QVariantMap Workspace::exportEvidenceReport(const QString &measurementId, const 
             fail(tr("Cannot create the PDF: %1").arg(pdf.errorString()));
             return {};
         }
-        if (!writeMeasurementReportPdf(pdf, snapshot, snapshotDigest, pages, error)) {
+        if (!report::writeMeasurementReportPdf(pdf, snapshot, snapshotDigest, pages, error)) {
             fail(tr("Cannot render the PDF: %1").arg(error));
             return {};
         }
@@ -544,4 +544,4 @@ QVariantMap Workspace::exportEvidenceReport(const QString &measurementId, const 
             {"eventAudioIncluded", includeAudio}};
 }
 
-} // namespace soundlevel
+} // namespace workspace

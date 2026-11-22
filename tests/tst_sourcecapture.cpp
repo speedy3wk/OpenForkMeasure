@@ -31,7 +31,7 @@
 #include "audio/plugins/coreaudiotiming.h"
 #endif
 
-using namespace soundlevel;
+
 
 namespace {
 
@@ -73,10 +73,10 @@ QVector<QJsonObject> eventClips(const QString &directory)
     return result;
 }
 
-SampleTiming eventTiming(quint64 frame, unsigned int rate)
+audio::SampleTiming eventTiming(quint64 frame, unsigned int rate)
 {
-    SampleTiming timing;
-    timing.flags = SampleTiming::DevicePositionValid | SampleTiming::MonotonicTimeValid | SampleTiming::UtcTimeValid;
+    audio::SampleTiming timing;
+    timing.flags = audio::SampleTiming::DevicePositionValid | audio::SampleTiming::MonotonicTimeValid | audio::SampleTiming::UtcTimeValid;
     timing.devicePosition = frame;
     timing.monotonicStartNs = 1000000000 + qint64(frame * 1000000000ULL / rate);
     timing.utcStartMs = 1735689600000 + qint64(frame * 1000ULL / rate);
@@ -95,12 +95,12 @@ private slots:
         QTemporaryDir directory;
         auto format = inputFormat();
         format.sampleRate = 8000;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 4000, 4);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 4000, 4);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8000, 2.0});
         QVERIFY(archive.open());
-        const SourceEventAudioRequest event{eventProfile("sampledPeakCDb", 90), {},
-                                            std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
+        const audio::SourceEventAudioRequest event{eventProfile("sampledPeakCDb", 90), {},
+                                            std::make_shared<audio::EventAudioBudget>(1024 * 1024)};
+        audio::SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         std::vector<float> selected;
         quint64 frame = 0;
         for (int block = 0; block < 52; ++block) {
@@ -117,7 +117,7 @@ private slots:
             frame += 4000;
             QVERIFY2(consumer.drain(), qPrintable(consumer.lastError()));
         }
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY2(consumer.drain(), qPrintable(consumer.lastError()));
         QVERIFY(consumer.status().inputComplete);
         QCOMPARE(consumer.status().eventAudio.value("state").toString(), "stopped");
@@ -152,16 +152,16 @@ private slots:
             interleaved[i * 2 + 1] = mono[i];
         }
         // The same A-weighted energy per second, rolled over one minute, gives the levels at 60 s and 61 s.
-        LevelDetector reference(format.sampleRate, 2.0, Weighting::A);
-        RollingLeqSet rolling(format.sampleRate, {{60, false}});
+        math::LevelDetector reference(format.sampleRate, 2.0, Weighting::A);
+        math::RollingLeqSet rolling(format.sampleRate, {{60, false}});
         double atSixty = 0, atSixtyOne = 0;
         for (quint64 second = 0; second < seconds; ++second) {
-            EnergyAccumulator energy(format.sampleRate, 2.0);
+            math::EnergyAccumulator energy(format.sampleRate, 2.0);
             reference.addSamples(mono.data() + second * format.sampleRate, format.sampleRate, &energy);
             const auto result = energy.result();
             rolling.add(second * format.sampleRate, format.sampleRate, result.sumSquaredFullScale,
                         result.sumSquaredFullScale, false, false);
-            const auto level = EnergyAccumulator::levelFromMeanSquare(rolling.find(60, false)->meanSquare(), 2.0);
+            const auto level = math::EnergyAccumulator::levelFromMeanSquare(rolling.find(60, false)->meanSquare(), 2.0);
             if (second == 59)
                 atSixty = level;
             if (second == 60)
@@ -169,13 +169,13 @@ private slots:
         }
         QVERIFY(atSixty > atSixtyOne);
         const auto threshold = (atSixty + atSixtyOne) / 2;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1,
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1,
                                                        format.sampleRate, 4);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8000, 2.0});
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8000, 2.0});
         QVERIFY(archive.open());
-        const SourceEventAudioRequest event{eventProfile("rollingLeqADb", threshold), {},
-                                            std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
+        const audio::SourceEventAudioRequest event{eventProfile("rollingLeqADb", threshold), {},
+                                            std::make_shared<audio::EventAudioBudget>(1024 * 1024)};
+        audio::SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         // Windows are evaluated at the end of every closed interval, here one second.
         for (quint64 second = 0; second < seconds; ++second) {
             capture->accept(reinterpret_cast<const char *>(interleaved.data() + second * format.sampleRate * 2),
@@ -183,7 +183,7 @@ private slots:
                             eventTiming(second * format.sampleRate, format.sampleRate));
             QVERIFY2(consumer.drain(), qPrintable(consumer.lastError()));
         }
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY2(consumer.drain(), qPrintable(consumer.lastError()));
         QVERIFY(consumer.status().inputComplete);
         const auto saved = eventClips(directory.path());
@@ -201,15 +201,15 @@ private slots:
         std::vector<float> samples(count * 2);
         for (quint64 i = 0; i < count; ++i)
             samples[i * 2 + 1] = i % 2 ? 0.5f : -0.5f;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, count, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, count, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
         QVERIFY(archive.open());
-        const SourceEventAudioRequest event{eventProfile("clock30mA", -200), {},
-                                            std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
+        const audio::SourceEventAudioRequest event{eventProfile("clock30mA", -200), {},
+                                            std::make_shared<audio::EventAudioBudget>(1024 * 1024)};
+        audio::SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         capture->accept(reinterpret_cast<const char *>(samples.data()),
                         qint64(samples.size() * sizeof(float)), eventTiming(0, format.sampleRate));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY2(consumer.drain(), qPrintable(consumer.lastError()));
         QVERIFY(consumer.status().inputComplete);
         QCOMPARE(consumer.status().eventAudio.value("state").toString(), "stopped");
@@ -236,10 +236,10 @@ private slots:
             mono[i] = i % 2 ? amplitude : -amplitude;
             interleaved[i * 2 + 1] = mono[i];
         }
-        LevelDetector detector(format.sampleRate, 2.0, Weighting::C);
+        math::LevelDetector detector(format.sampleRate, 2.0, Weighting::C);
         double high = 0, after = 0;
         for (quint64 frame = 0; frame < 28720; frame += format.sampleRate) {
-            EnergyAccumulator block(format.sampleRate, 2.0);
+            math::EnergyAccumulator block(format.sampleRate, 2.0);
             detector.addSamples(mono.data() + frame, format.sampleRate, &block);
             if (frame == 28704)
                 high = block.result().peakFullScale;
@@ -247,23 +247,23 @@ private slots:
                 after = block.result().peakFullScale;
         }
         QVERIFY(high > after);
-        const auto threshold = EnergyAccumulator::levelFromMeanSquare(
+        const auto threshold = math::EnergyAccumulator::levelFromMeanSquare(
             (high * high + after * after) / 2, 2.0);
         auto profile = eventProfile("sampledPeakCDb", threshold);
         auto rules = profile.value("assessmentRules").toArray();
         rules.append(QJsonObject{{"id", "clock"}, {"metric", "clock30mA"},
                                  {"limitDb", -200}, {"comparison", "less-or-equal"}});
         profile["assessmentRules"] = rules;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, count, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, count, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
         QVERIFY(archive.open());
-        const SourceEventAudioRequest event{profile, {}, std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
+        const audio::SourceEventAudioRequest event{profile, {}, std::make_shared<audio::EventAudioBudget>(1024 * 1024)};
+        audio::SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         auto timing = eventTiming(0, format.sampleRate);
         timing.utcStartMs += 125;
         capture->accept(reinterpret_cast<const char *>(interleaved.data()),
                         qint64(interleaved.size() * sizeof(float)), timing);
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY2(consumer.drain(), qPrintable(consumer.lastError()));
         QVERIFY(consumer.status().inputComplete);
         QCOMPARE(consumer.status().eventAudio.value("state").toString(), "stopped");
@@ -283,9 +283,9 @@ private slots:
     {
         QTest::addColumn<int>("state");
         QTest::addColumn<bool>("overflow");
-        QTest::newRow("trailing-overflow") << int(SourceCapture::State::Stopped) << true;
-        QTest::newRow("source-changed") << int(SourceCapture::State::SourceChanged) << false;
-        QTest::newRow("invalid-input") << int(SourceCapture::State::InvalidInput) << false;
+        QTest::newRow("trailing-overflow") << int(audio::SourceCapture::State::Stopped) << true;
+        QTest::newRow("source-changed") << int(audio::SourceCapture::State::SourceChanged) << false;
+        QTest::newRow("invalid-input") << int(audio::SourceCapture::State::InvalidInput) << false;
     }
 
     void eventAudioReportsTrailingQueueLossAndSourceChanges()
@@ -295,19 +295,19 @@ private slots:
         QTemporaryDir directory;
         auto format = inputFormat();
         format.sampleRate = 8000;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 8000, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 8000, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8000, 2.0});
         QVERIFY(archive.open());
-        const SourceEventAudioRequest event{eventProfile("sampledPeakCDb", -100), {},
-                                            std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
+        const audio::SourceEventAudioRequest event{eventProfile("sampledPeakCDb", -100), {},
+                                            std::make_shared<audio::EventAudioBudget>(1024 * 1024)};
+        audio::SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         std::vector<float> samples(16000);
         for (std::size_t i = 0; i < 8000; ++i)
             samples[2 * i + 1] = float(0.5 * std::sin(2 * std::acos(-1.0) * i / 8));
         for (int i = 0; i < (overflow ? 3 : 1); ++i)
             capture->accept(reinterpret_cast<const char *>(samples.data()),
                             qint64(samples.size() * sizeof(float)), eventTiming(quint64(i) * 8000, 8000));
-        capture->finish(static_cast<SourceCapture::State>(state));
+        capture->finish(static_cast<audio::SourceCapture::State>(state));
         QVERIFY2(consumer.drain(), qPrintable(consumer.lastError()));
         QVERIFY(!consumer.status().inputComplete);
         QCOMPARE(consumer.status().eventAudio.value("state").toString(), "incomplete");
@@ -322,18 +322,18 @@ private slots:
         QTemporaryDir directory;
         auto format = inputFormat();
         format.sampleRate = 8000;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 8000, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 8000, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8000, 2.0});
         QVERIFY(archive.open());
-        const SourceEventAudioRequest event{eventProfile("sampledPeakCDb", -100), {},
-                                            std::make_shared<EventAudioBudget>(44 + 100 * sizeof(float))};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
+        const audio::SourceEventAudioRequest event{eventProfile("sampledPeakCDb", -100), {},
+                                            std::make_shared<audio::EventAudioBudget>(44 + 100 * sizeof(float))};
+        audio::SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         std::vector<float> samples(16000);
         for (std::size_t i = 0; i < 8000; ++i)
             samples[2 * i + 1] = float(0.5 * std::sin(2 * std::acos(-1.0) * i / 8));
         capture->accept(reinterpret_cast<const char *>(samples.data()),
                         qint64(samples.size() * sizeof(float)), eventTiming(0, 8000));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY2(consumer.drain(), qPrintable(consumer.lastError()));
         QVERIFY(consumer.status().inputComplete);
         QCOMPARE(consumer.status().committedNextFrame, quint64(8000));
@@ -349,19 +349,19 @@ private slots:
         QTemporaryDir directory;
         auto format = inputFormat();
         format.sampleRate = 8000;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 1000, 4);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 1000, 4);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8000, 2.0});
         QVERIFY(archive.open());
-        const SourceEventAudioRequest event{eventProfile("sampledPeakCDb", -100), {},
-                                            std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 1, std::nullopt, true, QTimeZone::UTC, event);
+        const audio::SourceEventAudioRequest event{eventProfile("sampledPeakCDb", -100), {},
+                                            std::make_shared<audio::EventAudioBudget>(1024 * 1024)};
+        audio::SourceArchiveConsumer consumer(capture, archive, 1, std::nullopt, true, QTimeZone::UTC, event);
         std::vector<float> samples(2000);
         for (std::size_t i = 0; i < 1000; ++i)
             samples[2 * i + 1] = float(0.5 * std::sin(2 * std::acos(-1.0) * i / 8));
         for (int i = 0; i < 2; ++i)
             capture->accept(reinterpret_cast<const char *>(samples.data()),
                             qint64(samples.size() * sizeof(float)), eventTiming(quint64(i) * 1000, 8000));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         const auto blocked = directory.filePath("00000000000000000000.ofmts");
         QVERIFY(QDir().mkdir(blocked));
         QVERIFY(!consumer.drain());
@@ -392,24 +392,24 @@ private slots:
         QFETCH(bool, eventEnabled);
         QTemporaryDir directory;
         struct Pipeline {
-            std::shared_ptr<SourceCapture> capture;
-            std::unique_ptr<TimeSeriesArchive> archive;
-            std::unique_ptr<SourceArchiveConsumer> consumer;
+            std::shared_ptr<audio::SourceCapture> capture;
+            std::unique_ptr<storage::TimeSeriesArchive> archive;
+            std::unique_ptr<audio::SourceArchiveConsumer> consumer;
         };
         std::vector<std::unique_ptr<Pipeline>> pipelines;
         const auto measurementId = QUuid::createUuid();
-        const auto budget = std::make_shared<EventAudioBudget>(1024ULL * 1024 * 1024);
+        const auto budget = std::make_shared<audio::EventAudioBudget>(1024ULL * 1024 * 1024);
         auto format = inputFormat();
-        const SourceEventAudioRequest event{eventProfile("sampledPeakCDb", 90), {}, budget};
+        const audio::SourceEventAudioRequest event{eventProfile("sampledPeakCDb", 90), {}, budget};
         for (int i = 0; i < 8; ++i) {
             auto pipeline = std::make_unique<Pipeline>();
-            pipeline->capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 480, 2);
-            pipeline->archive = std::make_unique<TimeSeriesArchive>(directory.filePath(QString::number(i)),
-                TimeSeriesFormat{measurementId, QUuid::createUuid(), format.sampleRate, 2.0});
+            pipeline->capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 480, 2);
+            pipeline->archive = std::make_unique<storage::TimeSeriesArchive>(directory.filePath(QString::number(i)),
+                storage::TimeSeriesFormat{measurementId, QUuid::createUuid(), format.sampleRate, 2.0});
             QVERIFY(pipeline->archive->open());
-            pipeline->consumer = std::make_unique<SourceArchiveConsumer>(pipeline->capture, *pipeline->archive,
+            pipeline->consumer = std::make_unique<audio::SourceArchiveConsumer>(pipeline->capture, *pipeline->archive,
                 128, std::nullopt, true, QTimeZone::UTC,
-                eventEnabled ? std::optional<SourceEventAudioRequest>(event) : std::nullopt);
+                eventEnabled ? std::optional<audio::SourceEventAudioRequest>(event) : std::nullopt);
             pipelines.push_back(std::move(pipeline));
         }
         std::vector<float> samples(960);
@@ -428,7 +428,7 @@ private slots:
             }
         }
         for (const auto &pipeline : pipelines) {
-            pipeline->capture->finish(SourceCapture::State::Stopped);
+            pipeline->capture->finish(audio::SourceCapture::State::Stopped);
             QVERIFY2(pipeline->consumer->drain(), qPrintable(pipeline->consumer->lastError()));
             QVERIFY(pipeline->consumer->status().inputComplete);
             QCOMPARE(pipeline->consumer->status().committedNextFrame, frames);
@@ -448,12 +448,12 @@ private slots:
         auto format = inputFormat();
         format.sampleRate = 4000;
         const auto sourceId = QUuid::createUuid();
-        auto capture = std::make_shared<SourceCapture>(sourceId, snapshot(), format, 1, 400, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 4000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(sourceId, snapshot(), format, 1, 400, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 4000, 2.0});
         QVERIFY(archive.open());
-        const SourceEventAudioRequest event{eventProfile("clock30mA", 90), {},
-                                            std::make_shared<EventAudioBudget>(1024 * 1024)};
-        SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
+        const audio::SourceEventAudioRequest event{eventProfile("clock30mA", 90), {},
+                                            std::make_shared<audio::EventAudioBudget>(1024 * 1024)};
+        audio::SourceArchiveConsumer consumer(capture, archive, 128, std::nullopt, true, QTimeZone::UTC, event);
         std::vector<float> samples(800);
         for (int i = 0; i < 400; ++i)
             samples[2 * i + 1] = float(0.5 * std::sin(2 * std::acos(-1.0) * i / 4));
@@ -464,7 +464,7 @@ private slots:
                             qint64(samples.size() * sizeof(float)), eventTiming(first, format.sampleRate));
             QVERIFY2(consumer.drain(1), qPrintable(consumer.lastError()));
         }
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY2(consumer.drain(), qPrintable(consumer.lastError()));
         QVERIFY(consumer.status().inputComplete);
         QCOMPARE(consumer.status().committedNextFrame, frames);
@@ -520,9 +520,9 @@ private slots:
         const auto firstId = QUuid::createUuid(), secondId = QUuid::createUuid();
         const QJsonObject firstSnapshot{{"gain", 12}, {"dataChanel", 0}, {"deviceId", "same-device"}};
         const QJsonObject secondSnapshot{{"gain", -6}, {"dataChanel", 1}, {"deviceId", "same-device"}};
-        auto firstCapture = std::make_shared<SourceCapture>(
+        auto firstCapture = std::make_shared<audio::SourceCapture>(
             firstId, firstSnapshot, firstStream->format(), 0, 2, 4);
-        auto secondCapture = std::make_shared<SourceCapture>(
+        auto secondCapture = std::make_shared<audio::SourceCapture>(
             secondId, secondSnapshot, secondStream->format(), 1, 2, 4);
         firstInput.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &timing) {
             firstCapture->accept(bytes, count, timing);
@@ -533,23 +533,23 @@ private slots:
         QByteArray firstAnalysis, secondAnalysis;
         firstInput.setCallback([&](const char *bytes, qint64 count) { firstAnalysis.append(bytes, count); });
         secondInput.setCallback([&](const char *bytes, qint64 count) { secondAnalysis.append(bytes, count); });
-        TimeSeriesArchive firstArchive(directory.filePath("first"), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
-        TimeSeriesArchive secondArchive(directory.filePath("second"), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        storage::TimeSeriesArchive firstArchive(directory.filePath("first"), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        storage::TimeSeriesArchive secondArchive(directory.filePath("second"), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(firstArchive.open());
         QVERIFY(secondArchive.open());
-        SourceArchiveConsumer firstConsumer(firstCapture, firstArchive);
-        SourceArchiveConsumer secondConsumer(secondCapture, secondArchive);
+        audio::SourceArchiveConsumer firstConsumer(firstCapture, firstArchive);
+        audio::SourceArchiveConsumer secondConsumer(secondCapture, secondArchive);
         const float samples[] = {0.25f, 0.5f, -0.5f, -0.25f};
         const QByteArray bytes(reinterpret_cast<const char *>(samples), sizeof(samples));
         auto timing = audio::wasapiInputTiming(100, 1000000, false, false);
         QCOMPARE(nativeInput->writePacket(bytes.constData(), bytes.size(), timing), qint64(bytes.size()));
-        firstCapture->finish(SourceCapture::State::Stopped);
+        firstCapture->finish(audio::SourceCapture::State::Stopped);
         firstStream->close();
         QVERIFY(firstConsumer.drain());
         QVERIFY(firstConsumer.status().inputComplete);
         timing.devicePosition += 2;
         QCOMPARE(nativeInput->writePacket(bytes.constData(), bytes.size(), timing), qint64(bytes.size()));
-        secondCapture->finish(SourceCapture::State::Stopped);
+        secondCapture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(secondConsumer.drain());
         QVERIFY(secondConsumer.status().inputComplete);
         QCOMPARE(firstAnalysis, bytes);
@@ -562,10 +562,10 @@ private slots:
         QCOMPARE(secondConsumer.status().committedLevels.levels.energy.sumSquaredFullScale, 0.625);
         QCOMPARE(firstArchive.recovery().nextSample, quint64(2));
         QCOMPARE(secondArchive.recovery().nextSample, quint64(4));
-        TimeSeriesChunk firstChunk, secondChunk;
+        storage::TimeSeriesChunk firstChunk, secondChunk;
         QString error;
-        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("first/00000000000000000000.ofmts"), firstChunk, error));
-        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("second/00000000000000000000.ofmts"), secondChunk, error));
+        QVERIFY(storage::TimeSeriesArchive::readChunk(directory.filePath("first/00000000000000000000.ofmts"), firstChunk, error));
+        QVERIFY(storage::TimeSeriesArchive::readChunk(directory.filePath("second/00000000000000000000.ofmts"), secondChunk, error));
         QCOMPARE(firstChunk.intervals.first().monotonicStartNs, timing.monotonicStartNs);
         QCOMPARE(secondChunk.intervals.first().monotonicStartNs, timing.monotonicStartNs);
         QCOMPARE(closes, 0);
@@ -579,12 +579,12 @@ private slots:
         QTemporaryDir directory;
         auto format = inputFormat();
         format.sampleRate = 8;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 3, 8);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 3, 8);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
         QVERIFY(archive.open());
-        const FieldCheckConfiguration settings{FieldCheckConfiguration::Phase::Post, 94.0, 1.0};
-        SourceArchiveConsumer consumer(capture, archive, 2, settings);
-        QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+        const math::FieldCheckConfiguration settings{math::FieldCheckConfiguration::Phase::Post, 94.0, 1.0};
+        audio::SourceArchiveConsumer consumer(capture, archive, 2, settings);
+        QCOMPARE(archive.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Pending);
         QVERIFY(archive.sourceStart()->fieldCheck);
         QCOMPARE(archive.sourceStart()->fieldCheck->phase, settings.phase);
         const float samples[] = {1, 0.25f, 1, -0.25f, 1, 0.25f};
@@ -595,12 +595,12 @@ private slots:
         QVERIFY(check);
         QVERIFY(!check->archiveComplete);
         QCOMPARE(check->result.energy.sampleCount, std::size_t(6));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain());
         check = consumer.status().fieldCheck;
         QVERIFY(check->archiveComplete);
         QVERIFY(check->persisted);
-        QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Recorded);
+        QCOMPARE(archive.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Recorded);
         QVERIFY(check->source.fieldCheck);
         QCOMPARE(check->source.fieldCheck->phase, settings.phase);
         QCOMPARE(check->source.sourceId, capture->sourceId());
@@ -614,7 +614,7 @@ private slots:
         QCOMPARE(check->result.completeWindows, std::size_t(2));
         QCOMPARE(check->result.partialWindowSamples, std::size_t(2));
         QCOMPARE(check->result.stabilityRangeDb, 0.0);
-        QCOMPARE(check->result.configuration.phase, FieldCheckConfiguration::Phase::Post);
+        QCOMPARE(check->result.configuration.phase, math::FieldCheckConfiguration::Phase::Post);
         QCOMPARE(check->result.energy.sumSquaredFullScale,
                  consumer.status().committedLevels.levels.energy.sumSquaredFullScale);
     }
@@ -624,15 +624,15 @@ private slots:
         QTemporaryDir directory;
         auto format = inputFormat();
         format.sampleRate = 8;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 16, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 16, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive, 2,
-                                      FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
+        audio::SourceArchiveConsumer consumer(capture, archive, 2,
+                                      math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
         std::vector<float> samples(32, 0.25f);
         for (int i = 0; i < 3; ++i)
             capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain());
         QVERIFY(consumer.status().finished);
         QVERIFY(consumer.status().fieldCheck->result.stabilityAvailable);
@@ -644,17 +644,17 @@ private slots:
     void fieldCheckInvalidConfigurationDoesNotClaimOrConsumeTheSource()
     {
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        FieldCheckConfiguration bad;
+        math::FieldCheckConfiguration bad;
         bad.referenceDb = std::numeric_limits<double>::quiet_NaN();
         const float samples[] = {0, 0.25f};
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, SourceArchiveConsumer(capture, archive, 1, bad));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, audio::SourceArchiveConsumer(capture, archive, 1, bad));
         QVERIFY(!archive.sourceStart());
-        SourceArchiveConsumer consumer(capture, archive);
-        capture->finish(SourceCapture::State::Stopped);
+        audio::SourceArchiveConsumer consumer(capture, archive);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain());
         QVERIFY(consumer.status().inputComplete);
         QVERIFY(!consumer.status().fieldCheck);
@@ -666,19 +666,19 @@ private slots:
         QTemporaryDir directory;
         auto format = inputFormat();
         format.sampleRate = 8;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 8, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 8, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 8, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive, 2,
-                                      FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
+        audio::SourceArchiveConsumer consumer(capture, archive, 2,
+                                      math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
         const std::vector<float> samples(16, 0.25f);
-        SampleTiming timing;
-        timing.flags = SampleTiming::DevicePositionValid;
+        audio::SampleTiming timing;
+        timing.flags = audio::SampleTiming::DevicePositionValid;
         timing.devicePosition = 100;
         capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)), timing);
         timing.devicePosition += 9;
         capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)), timing);
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain());
         const auto result = consumer.status().fieldCheck->result;
         QCOMPARE(result.completeWindows, std::size_t(2));
@@ -692,26 +692,26 @@ private slots:
     void capturedFieldCheckSurvivesRecoveryAndCannotBeReplaced()
     {
         QTemporaryDir directory;
-        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 8, 2.0};
+        const storage::TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 8, 2.0};
         const auto sourceId = QUuid::createUuid();
         {
             auto format = inputFormat();
             format.sampleRate = archiveFormat.sampleRate;
-            auto capture = std::make_shared<SourceCapture>(sourceId, snapshot(), format, 1, 16, 2);
-            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            auto capture = std::make_shared<audio::SourceCapture>(sourceId, snapshot(), format, 1, 16, 2);
+            storage::TimeSeriesArchive archive(directory.path(), archiveFormat);
             QVERIFY(archive.open());
-            SourceArchiveConsumer consumer(capture, archive, 2,
-                                          FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
+            audio::SourceArchiveConsumer consumer(capture, archive, 2,
+                                          math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
             const std::vector<float> samples(32, 0.25f);
             capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)));
-            capture->finish(SourceCapture::State::Stopped);
+            capture->finish(audio::SourceCapture::State::Stopped);
             QVERIFY(consumer.drain());
             QVERIFY(consumer.status().fieldCheck->persisted);
         }
-        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        storage::TimeSeriesArchive recovered(directory.path(), archiveFormat);
         QVERIFY(recovered.open());
         QVERIFY(recovered.fieldCheck());
-        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Recorded);
+        QCOMPARE(recovered.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Recorded);
         QVERIFY(recovered.inputComplete());
         QCOMPARE(recovered.sourceStart()->sourceId, sourceId);
         const auto result = *recovered.fieldCheck();
@@ -719,10 +719,10 @@ private slots:
         QCOMPARE(result.energy.sumSquaredFullScale, 1.0);
         QCOMPARE(result.completeWindows, std::size_t(2));
         QCOMPARE(result.stabilityRangeDb, 0.0);
-        QCOMPARE(result.configuration.phase, FieldCheckConfiguration::Phase::Pre);
+        QCOMPARE(result.configuration.phase, math::FieldCheckConfiguration::Phase::Pre);
         QVERIFY(recovered.recordFieldCheck(result));
         auto changed = result;
-        changed.configuration.phase = FieldCheckConfiguration::Phase::Post;
+        changed.configuration.phase = math::FieldCheckConfiguration::Phase::Post;
         QVERIFY(!recovered.recordFieldCheck(changed));
         QVERIFY(recovered.lastError().contains("change"));
     }
@@ -730,12 +730,12 @@ private slots:
     void capturedFieldCheckWithRealisticToneAndUnevenPacketsIsRecoverable()
     {
         QTemporaryDir directory;
-        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        const storage::TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
         {
-            auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1024, 2);
-            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1024, 2);
+            storage::TimeSeriesArchive archive(directory.path(), archiveFormat);
             QVERIFY(archive.open());
-            SourceArchiveConsumer consumer(capture, archive, 32, FieldCheckConfiguration{});
+            audio::SourceArchiveConsumer consumer(capture, archive, 32, math::FieldCheckConfiguration{});
             const std::size_t packetLengths[] = {511, 1024, 23};
             std::vector<float> packet(2048);
             std::size_t frame = 0, packetIndex = 0;
@@ -749,12 +749,12 @@ private slots:
                 QVERIFY(consumer.drain());
                 frame += count;
             }
-            capture->finish(SourceCapture::State::Stopped);
+            capture->finish(audio::SourceCapture::State::Stopped);
             QVERIFY(consumer.drain());
             QVERIFY(consumer.status().fieldCheck->archiveComplete);
             QVERIFY(consumer.status().fieldCheck->persisted);
         }
-        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        storage::TimeSeriesArchive recovered(directory.path(), archiveFormat);
         QVERIFY(recovered.open());
         const auto result = recovered.fieldCheck();
         QVERIFY(result);
@@ -762,7 +762,7 @@ private slots:
         QCOMPARE(result->partialWindowSamples, std::size_t(0));
         QCOMPARE(result->energy.sampleCount, std::size_t(96000));
         QVERIFY(result->stabilityRangeDb < 1e-10);
-        const auto expected = 20 * std::log10(0.5 / std::sqrt(2.0) / EnergyAccumulator::referencePressurePa);
+        const auto expected = 20 * std::log10(0.5 / std::sqrt(2.0) / math::EnergyAccumulator::referencePressurePa);
         QVERIFY(std::abs(result->energy.leqDb - expected) < 1e-5);
         QCOMPARE(result->energy.clippedSampleCount, std::size_t(0));
     }
@@ -770,20 +770,20 @@ private slots:
     void fieldCheckCommitFailureCannotClaimFinishedOrIntegrateAgain()
     {
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive, 2, FieldCheckConfiguration{});
+        audio::SourceArchiveConsumer consumer(capture, archive, 2, math::FieldCheckConfiguration{});
         const float samples[] = {0, 0.25f};
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         const auto blockedPath = directory.filePath("field-check.ofmfc");
         QVERIFY(QDir().mkdir(blockedPath));
         for (int attempt = 0; attempt < 2; ++attempt) {
             QVERIFY(!consumer.drain());
             QVERIFY(archive.closure());
             QVERIFY(!archive.fieldCheck());
-            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+            QCOMPARE(archive.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Pending);
             QVERIFY(!consumer.status().finished);
             QVERIFY(!consumer.status().fieldCheck->archiveComplete);
             QVERIFY(!consumer.status().fieldCheck->persisted);
@@ -802,48 +802,48 @@ private slots:
     void interruptedFieldCheckResultCommitRemainsPendingAfterRecovery()
     {
         QTemporaryDir directory;
-        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        const storage::TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
         {
-            auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+            storage::TimeSeriesArchive archive(directory.path(), archiveFormat);
             QVERIFY(archive.open());
-            SourceArchiveConsumer consumer(capture, archive, 2, FieldCheckConfiguration{});
+            audio::SourceArchiveConsumer consumer(capture, archive, 2, math::FieldCheckConfiguration{});
             const float samples[] = {0, 0.25f};
             capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-            capture->finish(SourceCapture::State::Stopped);
+            capture->finish(audio::SourceCapture::State::Stopped);
             const auto blockedPath = directory.filePath("field-check.ofmfc");
             QVERIFY(QDir().mkdir(blockedPath));
             QVERIFY(!consumer.drain());
             QVERIFY(archive.closure());
             QVERIFY(QDir().rmdir(blockedPath));
         }
-        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        storage::TimeSeriesArchive recovered(directory.path(), archiveFormat);
         QVERIFY(recovered.open());
         QVERIFY(recovered.inputComplete());
-        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+        QCOMPARE(recovered.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Pending);
         QVERIFY(!recovered.fieldCheck());
         QVERIFY(recovered.sourceStart()->fieldCheck);
-        QCOMPARE(recovered.sourceStart()->fieldCheck->phase, FieldCheckConfiguration::Phase::Pre);
+        QCOMPARE(recovered.sourceStart()->fieldCheck->phase, math::FieldCheckConfiguration::Phase::Pre);
         QCOMPARE(recovered.recovery().nextSample, quint64(1));
     }
 
     void deletedRequestedResultCannotLookLikeAnOrdinaryMeasurement()
     {
         QTemporaryDir directory;
-        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        const storage::TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
         {
-            auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+            storage::TimeSeriesArchive archive(directory.path(), archiveFormat);
             QVERIFY(archive.open());
-            SourceArchiveConsumer consumer(capture, archive, 2, FieldCheckConfiguration{});
-            capture->finish(SourceCapture::State::Stopped);
+            audio::SourceArchiveConsumer consumer(capture, archive, 2, math::FieldCheckConfiguration{});
+            capture->finish(audio::SourceCapture::State::Stopped);
             QVERIFY(consumer.drain());
-            QCOMPARE(archive.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Recorded);
+            QCOMPARE(archive.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Recorded);
         }
         QVERIFY(QFile::remove(directory.filePath("field-check.ofmfc")));
-        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        storage::TimeSeriesArchive recovered(directory.path(), archiveFormat);
         QVERIFY(recovered.open());
-        QCOMPARE(recovered.fieldCheckState(), TimeSeriesArchive::FieldCheckState::Pending);
+        QCOMPARE(recovered.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Pending);
         QVERIFY(!recovered.fieldCheck());
     }
 
@@ -861,18 +861,18 @@ private slots:
     {
         QFETCH(QString, damage);
         QTemporaryDir directory;
-        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 8, 2.0};
+        const storage::TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 8, 2.0};
         {
             auto format = inputFormat();
             format.sampleRate = archiveFormat.sampleRate;
-            auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 16, 2);
-            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 16, 2);
+            storage::TimeSeriesArchive archive(directory.path(), archiveFormat);
             QVERIFY(archive.open());
-            SourceArchiveConsumer consumer(capture, archive, 2,
-                                          FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
+            audio::SourceArchiveConsumer consumer(capture, archive, 2,
+                                          math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
             const std::vector<float> samples(32, 0.25f);
             capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)));
-            capture->finish(SourceCapture::State::Stopped);
+            capture->finish(audio::SourceCapture::State::Stopped);
             QVERIFY(consumer.drain());
         }
         if (damage == "missing-start" || damage == "missing-closure") {
@@ -908,7 +908,7 @@ private slots:
                 else if (damage == "energy") {
                     object.insert("sumSquaredFullScale", 0.5);
                     const auto level = 10 * std::log10(0.5 / 16) +
-                                       20 * (std::log10(2.0) - std::log10(EnergyAccumulator::referencePressurePa));
+                                       20 * (std::log10(2.0) - std::log10(math::EnergyAccumulator::referencePressurePa));
                     object.insert("leqDb", level);
                     object.insert("deviationDb", level - 94.0);
                 }
@@ -922,7 +922,7 @@ private slots:
             QCOMPARE(file.write(bytes), qint64(bytes.size()));
             file.close();
         }
-        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        storage::TimeSeriesArchive recovered(directory.path(), archiveFormat);
         QVERIFY(!recovered.open());
         QVERIFY(!recovered.lastError().isEmpty());
         QVERIFY(!recovered.fieldCheck());
@@ -943,23 +943,23 @@ private slots:
         QFETCH(float, value);
         QFETCH(bool, empty);
         QTemporaryDir directory;
-        const TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 8, 2.0};
+        const storage::TimeSeriesFormat archiveFormat{QUuid::createUuid(), QUuid::createUuid(), 8, 2.0};
         {
             auto format = inputFormat();
             format.sampleRate = archiveFormat.sampleRate;
-            auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 16, 2);
-            TimeSeriesArchive archive(directory.path(), archiveFormat);
+            auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), format, 1, 16, 2);
+            storage::TimeSeriesArchive archive(directory.path(), archiveFormat);
             QVERIFY(archive.open());
-            SourceArchiveConsumer consumer(capture, archive, 2,
-                                          FieldCheckConfiguration{FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
+            audio::SourceArchiveConsumer consumer(capture, archive, 2,
+                                          math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Pre, 94.0, 1.0});
             const std::vector<float> samples(32, value);
             if (!empty)
                 capture->accept(reinterpret_cast<const char *>(samples.data()), qint64(samples.size() * sizeof(float)));
-            capture->finish(SourceCapture::State::Stopped);
+            capture->finish(audio::SourceCapture::State::Stopped);
             QVERIFY(consumer.drain());
             QVERIFY(consumer.status().fieldCheck->persisted);
         }
-        TimeSeriesArchive recovered(directory.path(), archiveFormat);
+        storage::TimeSeriesArchive recovered(directory.path(), archiveFormat);
         QVERIFY(recovered.open());
         QVERIFY(recovered.fieldCheck());
         QVERIFY(!recovered.fieldCheck()->levelsAvailable);
@@ -1126,10 +1126,10 @@ private slots:
     void timedSilencePreservesDurationBetweenNonSilentPackets()
     {
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 2, 4);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 2, 4);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive);
+        audio::SourceArchiveConsumer consumer(capture, archive);
         InputDevice input(nullptr);
         int analysisFrames = 0;
         input.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &timing) {
@@ -1144,15 +1144,15 @@ private slots:
             const auto *bytes = reinterpret_cast<const char *>(index == 1 ? silence : samples);
             QCOMPARE(input.writePacket(bytes, sizeof(samples), timing), qint64(sizeof(samples)));
         }
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain());
         QVERIFY(consumer.status().inputComplete);
         QCOMPARE(analysisFrames, 6);
         QCOMPARE(consumer.status().committedLevels.levels.energy.sampleCount, std::size_t(6));
         QCOMPARE(consumer.status().committedLevels.levels.energy.sumSquaredFullScale, 0.625);
-        TimeSeriesChunk read;
+        storage::TimeSeriesChunk read;
         QString error;
-        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), read, error));
+        QVERIFY(storage::TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), read, error));
         QCOMPARE(read.intervals.size(), 3);
         QCOMPARE(read.intervals[1].firstSample, quint64(2));
         QCOMPARE(read.intervals[1].sampleCount, quint64(2));
@@ -1164,10 +1164,10 @@ private slots:
     void packetTimingAndLegacyAnalysisShareTheSameUnchangedBytes()
     {
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 2, 4);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 2, 4);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive);
+        audio::SourceArchiveConsumer consumer(capture, archive);
         InputDevice input(nullptr);
         QByteArray analysis;
         QStringList callOrder;
@@ -1193,21 +1193,21 @@ private slots:
         timing.monotonicStartNs += 41667;
         QCOMPARE(input.writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), timing),
                  qint64(sizeof(samples)));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain());
         QVERIFY(consumer.status().inputComplete);
         QCOMPARE(packetCalls, 2);
         QCOMPARE(callOrder, QStringList({"capture", "analysis", "capture", "analysis"}));
         QCOMPARE(analysis, QByteArray(reinterpret_cast<const char *>(samples), sizeof(samples)).repeated(2));
-        TimeSeriesChunk read;
+        storage::TimeSeriesChunk read;
         QString error;
-        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), read, error));
+        QVERIFY(storage::TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), read, error));
         QCOMPARE(read.intervals.size(), 2);
         QCOMPARE(read.intervals.first().monotonicStartNs, qint64(9000000));
         QCOMPARE(read.intervals.last().monotonicStartNs, qint64(9041667));
         QCOMPARE(read.intervals.first().utcStartMs, qint64(0));
-        QVERIFY(read.intervals.last().quality & EnergyInterval::ClockUncertain);
-        QVERIFY(!(read.intervals.last().quality & EnergyInterval::DeviceDiscontinuity));
+        QVERIFY(read.intervals.last().quality & math::EnergyInterval::ClockUncertain);
+        QVERIFY(!(read.intervals.last().quality & math::EnergyInterval::DeviceDiscontinuity));
         QVERIFY(read.intervals.last().zTimeResponseAvailable);
         input.close();
         QCOMPARE(input.writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), timing), qint64(-1));
@@ -1217,10 +1217,10 @@ private slots:
     void nativePositionJumpInvalidatesContinuousResponseEvenWithoutQueueLoss()
     {
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 4);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 4);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive);
+        audio::SourceArchiveConsumer consumer(capture, archive);
         const float samples[] = {0, 0.25f};
         audio::InputTiming timing;
         timing.flags = audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid;
@@ -1229,19 +1229,19 @@ private slots:
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
         timing.devicePosition = 10;
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain());
         QVERIFY(!consumer.status().inputComplete);
         QCOMPARE(consumer.status().input.droppedFrames, quint64(0));
         QCOMPARE(archive.recovery().missingSamples, quint64(0));
         QVERIFY(archive.recovery().zTimeResponseInterrupted);
-        TimeSeriesChunk read;
+        storage::TimeSeriesChunk read;
         QString error;
-        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), read, error));
+        QVERIFY(storage::TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), read, error));
         QVERIFY(read.intervals.first().zTimeResponseAvailable);
         QVERIFY(!read.intervals.last().zTimeResponseAvailable);
-        QVERIFY(read.intervals.last().quality & EnergyInterval::DeviceDiscontinuity);
-        QVERIFY(!(read.intervals.last().quality & EnergyInterval::GapBefore));
+        QVERIFY(read.intervals.last().quality & math::EnergyInterval::DeviceDiscontinuity);
+        QVERIFY(!(read.intervals.last().quality & math::EnergyInterval::GapBefore));
     }
 
     void byteOnlyWritesCannotReusePreviousPacketTiming()
@@ -1268,7 +1268,7 @@ private slots:
 
     void sourceQueuePreservesNativeTimingAndAddsLossWithoutInventingPositions()
     {
-        SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        audio::SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
         const float samples[] = {0, 0.25f};
         audio::InputTiming timing;
         timing.flags = audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid;
@@ -1279,7 +1279,7 @@ private slots:
         capture.accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
         timing.devicePosition = 102;
         capture.accept(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
-        SampleBlock block;
+        audio::SampleBlock block;
         QVERIFY(capture.tryPop(block));
         QCOMPARE(block.firstFrame, quint64(0));
         QCOMPARE(block.timing.devicePosition, quint64(100));
@@ -1296,7 +1296,7 @@ private slots:
         QCOMPARE(block.timing.monotonicStartNs, qint64(1062500));
         QCOMPARE(block.timing.flags, timing.flags | audio::InputTiming::InputRejectedBefore);
         QCOMPARE(capture.statistics().droppedFrames, quint64(1));
-        capture.finish(SourceCapture::State::Stopped);
+        capture.finish(audio::SourceCapture::State::Stopped);
     }
 
 #ifdef Q_OS_MACOS
@@ -1424,10 +1424,10 @@ private slots:
     void coreAudioMappedTimingReachesArchiveWithProvenanceAndRejectsWallJump()
     {
         QTemporaryDir directory;
-        const TimeSeriesFormat configuration{QUuid::createUuid(), QUuid::createUuid(), 48000, 1};
-        TimeSeriesArchive archive(directory.path(), configuration);
+        const storage::TimeSeriesFormat configuration{QUuid::createUuid(), QUuid::createUuid(), 48000, 1};
+        storage::TimeSeriesArchive archive(directory.path(), configuration);
         QVERIFY(archive.open());
-        BlockEnergyWriter writer(archive, 0, 2, 128, std::nullopt, true, QTimeZone::UTC);
+        audio::BlockEnergyWriter writer(archive, 0, 2, 128, std::nullopt, true, QTimeZone::UTC);
         audio::CoreAudioUtcClock clock;
         const qint64 utc = 1735689605000000000;
         for (quint64 packet = 0; packet < 3; ++packet) {
@@ -1435,7 +1435,7 @@ private slots:
             native.mFlags = kAudioTimeStampHostTimeValid | kAudioTimeStampSampleTimeValid;
             native.mHostTime = AudioConvertNanosToHostTime(9000000000 + packet * 5000000);
             native.mSampleTime = packet * 240;
-            SampleBlock block;
+            audio::SampleBlock block;
             block.firstFrame = packet * 240;
             block.frameCount = 240;
             block.channelCount = 2;
@@ -1457,16 +1457,16 @@ private slots:
             QCOMPARE(clockLevel.value("currentObservedSeconds").toDouble(), 0.015);
         }
         QCOMPARE(profiles.value("utcProvenance").toString(), "host-clock-mapped-system-utc");
-        TimeSeriesChunk chunk;
-        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), chunk, error));
+        storage::TimeSeriesChunk chunk;
+        QVERIFY(storage::TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), chunk, error));
         QCOMPARE(chunk.schemaVersion, quint16(11));
         for (const auto &interval : chunk.intervals)
-            QCOMPARE(interval.quality, quint32(EnergyInterval::UtcFromHostClock));
+            QCOMPARE(interval.quality, quint32(math::EnergyInterval::UtcFromHostClock));
         AudioTimeStamp native{};
         native.mFlags = kAudioTimeStampHostTimeValid | kAudioTimeStampSampleTimeValid;
         native.mHostTime = AudioConvertNanosToHostTime(9015000000);
         native.mSampleTime = 720;
-        SampleBlock jumped;
+        audio::SampleBlock jumped;
         jumped.firstFrame = 720;
         jumped.frameCount = 240;
         jumped.channelCount = 2;
@@ -1539,25 +1539,25 @@ private slots:
     void failedStartDoesNotConsumeInputOrKeepTheConsumerClaim()
     {
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
         const float samples[] = {0, 0.25f};
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
         const auto path = directory.filePath("source-start.ofmss");
         QVERIFY(QDir().mkdir(path));
-        QVERIFY_THROWS_EXCEPTION(std::runtime_error, SourceArchiveConsumer(capture, archive));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, audio::SourceArchiveConsumer(capture, archive));
         QVERIFY(!archive.sourceStart());
         QCOMPARE(archive.recovery().chunkCount, quint64(0));
         QVERIFY(capture->claimConsumer());
         capture->releaseConsumer();
         QVERIFY(QDir().rmdir(path));
-        SourceArchiveConsumer consumer(capture, archive);
+        audio::SourceArchiveConsumer consumer(capture, archive);
         QVERIFY(archive.sourceStart());
         QCOMPARE(archive.sourceStart()->sourceId, capture->sourceId());
         QCOMPARE(archive.sourceStart()->sourceSnapshot, snapshot());
         QCOMPARE(archive.recovery().chunkCount, quint64(0));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain());
         QVERIFY(consumer.status().inputComplete);
         QCOMPARE(consumer.status().committedLevels.levels.energy.sampleCount, std::size_t(1));
@@ -1566,55 +1566,55 @@ private slots:
     void interruptedConsumerLeavesPersistedStartWithoutACompletedMeasurement()
     {
         QTemporaryDir directory;
-        const TimeSeriesFormat format{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        const storage::TimeSeriesFormat format{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
         {
-            TimeSeriesArchive archive(directory.path(), format);
+            storage::TimeSeriesArchive archive(directory.path(), format);
             QVERIFY(archive.open());
-            SourceArchiveConsumer consumer(capture, archive);
+            audio::SourceArchiveConsumer consumer(capture, archive);
             const float samples[] = {0, 0.25f};
             capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
             QVERIFY(consumer.drain());
             QVERIFY(consumer.flush());
         }
-        TimeSeriesArchive recovered(directory.path(), format);
+        storage::TimeSeriesArchive recovered(directory.path(), format);
         QVERIFY(recovered.open());
         QVERIFY(recovered.sourceStart());
         QCOMPARE(recovered.sourceStart()->sourceId, capture->sourceId());
         QCOMPARE(recovered.sourceStart()->sourceSnapshot, snapshot());
         QVERIFY(!recovered.closure());
         QVERIFY(!recovered.inputComplete());
-        auto fresh = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, SourceArchiveConsumer(fresh, recovered));
+        auto fresh = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, audio::SourceArchiveConsumer(fresh, recovered));
     }
 
     void persistedEmptyStartCannotBeReboundToANewCapture()
     {
         QTemporaryDir directory;
-        const TimeSeriesFormat format{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        const storage::TimeSeriesFormat format{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
         {
-            TimeSeriesArchive archive(directory.path(), format);
+            storage::TimeSeriesArchive archive(directory.path(), format);
             QVERIFY(archive.open());
-            SourceArchiveConsumer consumer(capture, archive);
+            audio::SourceArchiveConsumer consumer(capture, archive);
             QVERIFY(archive.sourceStart());
         }
-        TimeSeriesArchive recovered(directory.path(), format);
+        storage::TimeSeriesArchive recovered(directory.path(), format);
         QVERIFY(recovered.open());
         QVERIFY(recovered.sourceStart());
         QCOMPARE(recovered.recovery().chunkCount, quint64(0));
-        auto fresh = std::make_shared<SourceCapture>(capture->sourceId(), snapshot(), inputFormat(), 1, 1, 2);
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, SourceArchiveConsumer(fresh, recovered));
+        auto fresh = std::make_shared<audio::SourceCapture>(capture->sourceId(), snapshot(), inputFormat(), 1, 1, 2);
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, audio::SourceArchiveConsumer(fresh, recovered));
         QVERIFY(!recovered.inputComplete());
     }
 
     void boundedConsumerFinalizesExistingInputWithoutStoppingAnalysis()
     {
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 2, 4);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 2, 4);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive, 2);
+        audio::SourceArchiveConsumer consumer(capture, archive, 2);
         InputDevice input(nullptr);
         int analysisCalls = 0;
         input.setCallback([&](const char *bytes, qint64 count) {
@@ -1630,7 +1630,7 @@ private slots:
         QCOMPARE(consumer.status().committedNextFrame, quint64(0));
         QVERIFY(consumer.flush());
         QCOMPARE(consumer.status().committedNextFrame, quint64(2));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain(1));
         QVERIFY(!consumer.status().finished);
         QVERIFY(consumer.drain());
@@ -1642,9 +1642,9 @@ private slots:
         QCOMPARE(status.trailingMissingFrames, quint64(0));
         QCOMPARE(status.committedLevels.levels.energy.sumSquaredFullScale, 0.9375);
         QCOMPARE(archive.recovery().uncertainIntervals, quint64(3));
-        TimeSeriesChunk read;
+        storage::TimeSeriesChunk read;
         QString error;
-        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000001.ofmts"), read, error));
+        QVERIFY(storage::TimeSeriesArchive::readChunk(directory.filePath("00000000000000000001.ofmts"), read, error));
         QCOMPARE(read.intervals.size(), 2);
         QCOMPARE(read.intervals.first().firstSample, quint64(2));
         QCOMPARE(read.intervals.last().firstSample, quint64(4));
@@ -1660,14 +1660,14 @@ private slots:
     void trailingOverflowCannotDisappearAtFinalFlush()
     {
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive);
+        audio::SourceArchiveConsumer consumer(capture, archive);
         const float samples[] = {0, 0.25f};
         for (int index = 0; index < 3; ++index)
             capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain());
         const auto status = consumer.status();
         QVERIFY(status.finished);
@@ -1685,14 +1685,14 @@ private slots:
         QTemporaryDir directory;
         const auto path = directory.filePath("archive");
         const auto blockedChunk = QDir(path).filePath("00000000000000000000.ofmts");
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 4);
-        TimeSeriesArchive archive(path, {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 4);
+        storage::TimeSeriesArchive archive(path, {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive, 1, FieldCheckConfiguration{});
+        audio::SourceArchiveConsumer consumer(capture, archive, 1, math::FieldCheckConfiguration{});
         const float samples[] = {0, 0.25f};
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(QDir().mkdir(blockedChunk));
         QVERIFY(!consumer.drain());
         QVERIFY(!consumer.lastError().isEmpty());
@@ -1715,13 +1715,13 @@ private slots:
         QTemporaryDir directory;
         const auto path = directory.filePath("archive");
         const auto blockedChunk = QDir(path).filePath("00000000000000000000.ofmts");
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        TimeSeriesArchive archive(path, {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        storage::TimeSeriesArchive archive(path, {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive);
+        audio::SourceArchiveConsumer consumer(capture, archive);
         const float samples[] = {0, 0.25f};
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(QDir().mkdir(blockedChunk));
         QVERIFY(!consumer.drain());
         QVERIFY(!consumer.status().finished);
@@ -1736,13 +1736,13 @@ private slots:
     {
         QTemporaryDir directory;
         const auto path = directory.filePath("archive");
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        TimeSeriesArchive archive(path, {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        storage::TimeSeriesArchive archive(path, {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive);
+        audio::SourceArchiveConsumer consumer(capture, archive);
         const float samples[] = {0, 0.25f};
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         const auto closurePath = QDir(path).filePath("source-closure.ofmsc");
         QVERIFY(consumer.drain(1));
         QVERIFY(consumer.flush());
@@ -1773,22 +1773,22 @@ private slots:
     void terminalSourceReasonsNeverLookLikeNormalCompletion_data()
     {
         QTest::addColumn<int>("reason");
-        QTest::newRow("changed") << int(SourceCapture::State::SourceChanged);
-        QTest::newRow("invalid") << int(SourceCapture::State::InvalidInput);
-        QTest::newRow("overflow") << int(SourceCapture::State::CounterOverflow);
+        QTest::newRow("changed") << int(audio::SourceCapture::State::SourceChanged);
+        QTest::newRow("invalid") << int(audio::SourceCapture::State::InvalidInput);
+        QTest::newRow("overflow") << int(audio::SourceCapture::State::CounterOverflow);
     }
 
     void terminalSourceReasonsNeverLookLikeNormalCompletion()
     {
         QFETCH(int, reason);
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive);
+        audio::SourceArchiveConsumer consumer(capture, archive);
         const float samples[] = {0, 0.25f};
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        capture->finish(static_cast<SourceCapture::State>(reason));
+        capture->finish(static_cast<audio::SourceCapture::State>(reason));
         QVERIFY(consumer.drain());
         QVERIFY(consumer.status().finished);
         QVERIFY(!consumer.status().inputComplete);
@@ -1799,41 +1799,41 @@ private slots:
     void consumerRejectsDuplicateOwnershipAndIncompatibleArchives()
     {
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive);
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, SourceArchiveConsumer(capture, archive));
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, SourceArchiveConsumer({}, archive));
+        audio::SourceArchiveConsumer consumer(capture, archive);
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, audio::SourceArchiveConsumer(capture, archive));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, audio::SourceArchiveConsumer({}, archive));
         QVERIFY(!consumer.drain(0));
         QVERIFY(!consumer.drain(65537));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain());
         QVERIFY(!consumer.status().inputComplete);
         QTemporaryDir other;
-        TimeSeriesArchive mismatched(other.path(), {QUuid::createUuid(), QUuid::createUuid(), 44100, 2.0});
+        storage::TimeSeriesArchive mismatched(other.path(), {QUuid::createUuid(), QUuid::createUuid(), 44100, 2.0});
         QVERIFY(mismatched.open());
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, SourceArchiveConsumer(capture, mismatched));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, audio::SourceArchiveConsumer(capture, mismatched));
     }
 
     void nonFiniteSamplesAreStoredButNeverDeclaredComplete()
     {
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive);
+        audio::SourceArchiveConsumer consumer(capture, archive);
         const float samples[] = {0, std::numeric_limits<float>::quiet_NaN()};
         capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-        capture->finish(SourceCapture::State::Stopped);
+        capture->finish(audio::SourceCapture::State::Stopped);
         QVERIFY(consumer.drain());
         QVERIFY(consumer.status().finished);
         QVERIFY(!consumer.status().inputComplete);
         QCOMPARE(consumer.status().committedLevels.levels.energy.invalidSampleCount, std::size_t(1));
         QCOMPARE(consumer.status().committedNextFrame, quint64(1));
-        TimeSeriesChunk read;
+        storage::TimeSeriesChunk read;
         QString error;
-        QVERIFY(TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), read, error));
+        QVERIFY(storage::TimeSeriesArchive::readChunk(directory.filePath("00000000000000000000.ofmts"), read, error));
         QCOMPARE(read.intervals.first().invalidSampleCount, quint64(1));
         QVERIFY(!read.intervals.first().zTimeResponseAvailable);
     }
@@ -1841,21 +1841,21 @@ private slots:
     void reopenedArchivesCannotBeUsedWithAFreshZeroBasedSource()
     {
         QTemporaryDir directory;
-        const TimeSeriesFormat format{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        const storage::TimeSeriesFormat format{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
         {
-            auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-            TimeSeriesArchive archive(directory.path(), format);
+            auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+            storage::TimeSeriesArchive archive(directory.path(), format);
             QVERIFY(archive.open());
-            SourceArchiveConsumer consumer(capture, archive);
+            audio::SourceArchiveConsumer consumer(capture, archive);
             const float samples[] = {0, 0.25f};
             capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-            capture->finish(SourceCapture::State::Stopped);
+            capture->finish(audio::SourceCapture::State::Stopped);
             QVERIFY(consumer.drain());
         }
-        TimeSeriesArchive recovered(directory.path(), format);
+        storage::TimeSeriesArchive recovered(directory.path(), format);
         QVERIFY(recovered.open());
-        auto fresh = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, SourceArchiveConsumer(fresh, recovered));
+        auto fresh = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 2);
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, audio::SourceArchiveConsumer(fresh, recovered));
         QCOMPARE(recovered.recovery().nextSample, quint64(1));
         // A failed consumer construction must not leave the source claimed.
         QVERIFY(fresh->claimConsumer());
@@ -1865,18 +1865,18 @@ private slots:
     void concurrentSourceClosureIsObservedOnlyAfterDrainingAllPublishedBlocks()
     {
         QTemporaryDir directory;
-        auto capture = std::make_shared<SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 64);
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
+        auto capture = std::make_shared<audio::SourceCapture>(QUuid::createUuid(), snapshot(), inputFormat(), 1, 1, 64);
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0});
         QVERIFY(archive.open());
-        SourceArchiveConsumer consumer(capture, archive);
+        audio::SourceArchiveConsumer consumer(capture, archive);
         std::thread producer([&]() {
             const float samples[] = {0, 0.25f};
             for (int index = 0; index < 10000; ++index)
                 capture->accept(reinterpret_cast<const char *>(samples), sizeof(samples));
-            capture->finish(SourceCapture::State::Stopped);
+            capture->finish(audio::SourceCapture::State::Stopped);
         });
         bool success = true;
-        while (capture->state() == SourceCapture::State::Running && success)
+        while (capture->state() == audio::SourceCapture::State::Running && success)
             success = consumer.drain(7);
         producer.join();
         QVERIFY(success);
@@ -1894,7 +1894,7 @@ private slots:
     {
         QTemporaryDir directory;
         const auto id = QUuid::createUuid();
-        SourceCapture capture(id, snapshot(), inputFormat(), 1, 4, 4);
+        audio::SourceCapture capture(id, snapshot(), inputFormat(), 1, 4, 4);
         InputDevice existingInput(nullptr);
         QByteArray analysisBytes;
         existingInput.setCallback([&](const char *bytes, qint64 count) {
@@ -1910,11 +1910,11 @@ private slots:
         QCOMPARE(capture.sourceSnapshot(), snapshot());
         QCOMPARE(capture.channel(), 1u);
         QCOMPARE(capture.format().sampleRate, 48000u);
-        TimeSeriesFormat format{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
-        TimeSeriesArchive archive(directory.path(), format);
+        storage::TimeSeriesFormat format{QUuid::createUuid(), QUuid::createUuid(), 48000, 2.0};
+        storage::TimeSeriesArchive archive(directory.path(), format);
         QVERIFY(archive.open());
-        BlockEnergyWriter writer(archive, capture.channel(), capture.format().channelCount);
-        SampleBlock block;
+        audio::BlockEnergyWriter writer(archive, capture.channel(), capture.format().channelCount);
+        audio::SampleBlock block;
         QVERIFY(capture.tryPop(block));
         QCOMPARE(block.firstFrame, quint64(0));
         QCOMPARE(block.frameCount, std::size_t(4));
@@ -1924,8 +1924,8 @@ private slots:
         QCOMPARE(writer.committedInputLevels().levels.energy.sumSquaredFullScale, 0.625);
         QCOMPARE(writer.committedInputLevels().levels.energy.peakFullScale, 0.5);
         QCOMPARE(archive.recovery().uncertainIntervals, quint64(1));
-        capture.finish(SourceCapture::State::Stopped);
-        QCOMPARE(capture.state(), SourceCapture::State::Stopped);
+        capture.finish(audio::SourceCapture::State::Stopped);
+        QCOMPARE(capture.state(), audio::SourceCapture::State::Stopped);
         // The logger detaches without closing the existing analysis input.
         QCOMPARE(existingInput.write(original), qint64(original.size()));
         QCOMPARE(analysisBytes.size(), original.size() * 2);
@@ -1936,47 +1936,47 @@ private slots:
 
     void unalignedNativeBytesAreCopiedWithoutApplyingGain()
     {
-        SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 0, 2, 2);
+        audio::SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 0, 2, 2);
         const float values[] = {0.125f, -0.25f, 0.5f, -1.0f};
         QByteArray bytes(1 + sizeof(values), '\0');
         std::memcpy(bytes.data() + 1, values, sizeof(values));
         capture.accept(bytes.constData() + 1, sizeof(values));
-        SampleBlock read;
+        audio::SampleBlock read;
         QVERIFY(capture.tryPop(read));
         QCOMPARE(read.interleaved, (std::vector<float>{0.125f, -0.25f, 0.5f, -1.0f}));
-        QCOMPARE(capture.state(), SourceCapture::State::Running);
+        QCOMPARE(capture.state(), audio::SourceCapture::State::Running);
     }
 
     void overflowRemainsVisibleWithoutStoppingTheExistingInput()
     {
-        SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 0, 1, 2);
+        audio::SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 0, 1, 2);
         const float values[] = {0.25f, -0.5f};
         const auto *bytes = reinterpret_cast<const char *>(values);
         capture.accept(bytes, sizeof(values));
         capture.accept(bytes, sizeof(values));
         capture.accept(bytes, sizeof(values));
-        QCOMPARE(capture.state(), SourceCapture::State::Running);
+        QCOMPARE(capture.state(), audio::SourceCapture::State::Running);
         QCOMPARE(capture.statistics().droppedFrames, quint64(1));
-        SampleBlock read;
+        audio::SampleBlock read;
         QVERIFY(capture.tryPop(read));
         capture.accept(bytes, sizeof(values));
         QVERIFY(capture.tryPop(read));
         QVERIFY(capture.tryPop(read));
         QCOMPARE(read.firstFrame, quint64(3));
-        QVERIFY(read.timing.flags & SampleTiming::InputRejectedBefore);
+        QVERIFY(read.timing.flags & audio::SampleTiming::InputRejectedBefore);
     }
 
     void sourceChangePreservesQueuedOriginalsAndCannotResume()
     {
-        SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 0, 1, 2);
+        audio::SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 0, 1, 2);
         const float values[] = {0.25f, -0.5f};
         capture.accept(reinterpret_cast<const char *>(values), sizeof(values));
-        capture.finish(SourceCapture::State::SourceChanged);
-        capture.finish(SourceCapture::State::Stopped);
-        capture.finish(SourceCapture::State::Running);
+        capture.finish(audio::SourceCapture::State::SourceChanged);
+        capture.finish(audio::SourceCapture::State::Stopped);
+        capture.finish(audio::SourceCapture::State::Running);
         capture.accept(reinterpret_cast<const char *>(values), sizeof(values));
-        QCOMPARE(capture.state(), SourceCapture::State::SourceChanged);
-        SampleBlock read;
+        QCOMPARE(capture.state(), audio::SourceCapture::State::SourceChanged);
+        audio::SampleBlock read;
         QVERIFY(capture.tryPop(read));
         QCOMPARE(read.frameCount, std::size_t(1));
         QVERIFY(!capture.tryPop(read));
@@ -1996,11 +1996,11 @@ private slots:
     void malformedPacketsStopCapture()
     {
         QFETCH(qint64, count);
-        SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 0, 2, 2);
+        audio::SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 0, 2, 2);
         char bytes[24]{};
         capture.accept(count == 8 ? nullptr : bytes, count);
-        QCOMPARE(capture.state(), SourceCapture::State::InvalidInput);
-        SampleBlock read;
+        QCOMPARE(capture.state(), audio::SourceCapture::State::InvalidInput);
+        audio::SampleBlock read;
         QVERIFY(!capture.tryPop(read));
         capture.accept(bytes, 8);
         QVERIFY(!capture.tryPop(read));
@@ -2008,33 +2008,33 @@ private slots:
 
     void configurationMustIdentifyAnExistingPhysicalSource()
     {
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, SourceCapture({}, snapshot(), inputFormat(), 0, 2, 2));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, audio::SourceCapture({}, snapshot(), inputFormat(), 0, 2, 2));
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
-                                 SourceCapture(QUuid::createUuid(), {}, inputFormat(), 0, 2, 2));
+                                 audio::SourceCapture(QUuid::createUuid(), {}, inputFormat(), 0, 2, 2));
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
-                                 SourceCapture(QUuid::createUuid(), snapshot(), inputFormat(), 2, 2, 2));
+                                 audio::SourceCapture(QUuid::createUuid(), snapshot(), inputFormat(), 2, 2, 2));
         auto invalid = inputFormat();
         invalid.sampleRate = 0;
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
-                                 SourceCapture(QUuid::createUuid(), snapshot(), invalid, 0, 2, 2));
+                                 audio::SourceCapture(QUuid::createUuid(), snapshot(), invalid, 0, 2, 2));
     }
 
     void consumerCanDrainWhileExistingInputContinues()
     {
-        SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 0, 1, 64);
+        audio::SourceCapture capture(QUuid::createUuid(), snapshot(), inputFormat(), 0, 1, 64);
         std::atomic<bool> done{false};
         std::thread producer([&]() {
             const float values[] = {0.25f, -0.5f};
             for (int index = 0; index < 10000; ++index)
                 capture.accept(reinterpret_cast<const char *>(values), sizeof(values));
-            capture.finish(SourceCapture::State::Stopped);
+            capture.finish(audio::SourceCapture::State::Stopped);
             done.store(true, std::memory_order_release);
         });
         std::size_t count = 0;
         quint64 previousEnd = 0;
         bool ordered = true;
         bool original = true;
-        SampleBlock block;
+        audio::SampleBlock block;
         const auto consume = [&]() {
             ordered &= block.firstFrame >= previousEnd;
             original &= block.interleaved == std::vector<float>{0.25f, -0.5f};
@@ -2052,7 +2052,7 @@ private slots:
             consume();
         QVERIFY(ordered);
         QVERIFY(original);
-        QCOMPARE(capture.state(), SourceCapture::State::Stopped);
+        QCOMPARE(capture.state(), audio::SourceCapture::State::Stopped);
         QCOMPARE(capture.statistics().nextFrame, quint64(10000));
         QCOMPARE(quint64(count) + capture.statistics().droppedFrames, quint64(10000));
     }

@@ -7,7 +7,7 @@
 
 #include "math/energyaccumulator.h"
 
-using soundlevel::EnergyAccumulator;
+using math::EnergyAccumulator;
 
 class EnergyAccumulatorTest : public QObject
 {
@@ -33,12 +33,12 @@ private slots:
 void EnergyAccumulatorTest::aggregateResultsReuseSampleCalculation()
 {
     for (const auto invalid : {false, true}) {
-        EnergyAccumulator accumulator(48000, 2.0);
+        math::EnergyAccumulator accumulator(48000, 2.0);
         const float samples[] = {0.0f, 0.25f, -0.5f, 1.0f,
             invalid ? std::numeric_limits<float>::quiet_NaN() : 0.125f};
         accumulator.addSamples(samples, 5);
         const auto expected = accumulator.result();
-        const auto restored = EnergyAccumulator::resultFromTotals(
+        const auto restored = math::EnergyAccumulator::resultFromTotals(
             48000, 2.0, expected.sampleCount, expected.invalidSampleCount,
             expected.clippedSampleCount, expected.sumSquaredFullScale, expected.peakFullScale);
         QCOMPARE(restored.sampleCount, expected.sampleCount);
@@ -49,16 +49,16 @@ void EnergyAccumulatorTest::aggregateResultsReuseSampleCalculation()
         QCOMPARE(restored.peakDb, expected.peakDb);
         QCOMPARE(restored.valid, expected.valid);
     }
-    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 2, 0, 0, 0));
-    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 1, 1, 0, 0));
-    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 0, 0, -1, 0));
-    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator::resultFromTotals(48000, 1.0, 0, 0, 0, 0.25, 0.5));
-    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 0, 0, 0.5, 0.5));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 2, 0, 0, 0));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 1, 1, 0, 0));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 0, 0, -1, 0));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::EnergyAccumulator::resultFromTotals(48000, 1.0, 0, 0, 0, 0.25, 0.5));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::EnergyAccumulator::resultFromTotals(48000, 1.0, 1, 0, 0, 0.5, 0.5));
 }
 
 void EnergyAccumulatorTest::emptyResultIsUnavailable()
 {
-    const EnergyAccumulator accumulator(48000, 1.0);
+    const math::EnergyAccumulator accumulator(48000, 1.0);
     const auto result = accumulator.result();
 
     QCOMPARE(result.sampleCount, std::size_t(0));
@@ -72,7 +72,7 @@ void EnergyAccumulatorTest::emptyResultIsUnavailable()
 
 void EnergyAccumulatorTest::silenceIsValidAndDistinctFromNoData()
 {
-    EnergyAccumulator accumulator(4, 1.0);
+    math::EnergyAccumulator accumulator(4, 1.0);
     const float silence[] = {0.0f, -0.0f, 0.0f, 0.0f};
     accumulator.addSamples(silence, 4);
     const auto result = accumulator.result();
@@ -87,11 +87,11 @@ void EnergyAccumulatorTest::silenceIsValidAndDistinctFromNoData()
 void EnergyAccumulatorTest::constantSignalHasAnalyticLevel()
 {
     constexpr double scale = 2.0;
-    EnergyAccumulator accumulator(1000, scale);
+    math::EnergyAccumulator accumulator(1000, scale);
     const float samples[] = {0.5f, 0.5f, 0.5f, 0.5f};
     accumulator.addSamples(samples, 4);
     const auto result = accumulator.result();
-    const double expectedDb = 20.0 * std::log10(1.0 / EnergyAccumulator::referencePressurePa);
+    const double expectedDb = 20.0 * std::log10(1.0 / math::EnergyAccumulator::referencePressurePa);
 
     QVERIFY(std::abs(result.leqDb - expectedDb) < 1.0e-12);
     QVERIFY(std::abs(result.peakDb - expectedDb) < 1.0e-12);
@@ -109,12 +109,12 @@ void EnergyAccumulatorTest::sineHasAnalyticEnergyAndPeak()
         samples[index] = static_cast<float>(0.5 * std::sin(phase));
     }
 
-    EnergyAccumulator accumulator(sampleRate, 2.0);
+    math::EnergyAccumulator accumulator(sampleRate, 2.0);
     accumulator.addSamples(samples.data(), samples.size());
     const auto result = accumulator.result();
     const double expectedLeqDb = 20.0 * std::log10((1.0 / std::sqrt(2.0))
-                                                    / EnergyAccumulator::referencePressurePa);
-    const double expectedPeakDb = 20.0 * std::log10(1.0 / EnergyAccumulator::referencePressurePa);
+                                                    / math::EnergyAccumulator::referencePressurePa);
+    const double expectedPeakDb = 20.0 * std::log10(1.0 / math::EnergyAccumulator::referencePressurePa);
 
     QVERIFY(std::abs(result.leqDb - expectedLeqDb) < 1.0e-5);
     QVERIFY(std::abs(result.peakDb - expectedPeakDb) < 1.0e-5);
@@ -124,7 +124,7 @@ void EnergyAccumulatorTest::sineHasAnalyticEnergyAndPeak()
 
 void EnergyAccumulatorTest::pulseCalculatesEnergyPeakAndClipping()
 {
-    EnergyAccumulator accumulator(4, EnergyAccumulator::referencePressurePa);
+    math::EnergyAccumulator accumulator(4, math::EnergyAccumulator::referencePressurePa);
     const float pulse[] = {0.0f, 1.0f, 0.0f, 0.0f};
     accumulator.addSamples(pulse, 4);
     const auto result = accumulator.result();
@@ -138,8 +138,8 @@ void EnergyAccumulatorTest::pulseCalculatesEnergyPeakAndClipping()
 void EnergyAccumulatorTest::blockBoundariesDoNotChangeResult()
 {
     const float samples[] = {0.1f, -0.2f, 0.3f, 0.4f, -0.5f, 0.6f, -0.7f};
-    EnergyAccumulator oneBlock(44100, 0.25);
-    EnergyAccumulator manyBlocks(44100, 0.25);
+    math::EnergyAccumulator oneBlock(44100, 0.25);
+    math::EnergyAccumulator manyBlocks(44100, 0.25);
 
     oneBlock.addSamples(samples, 7);
     manyBlocks.addSamples(samples, 1);
@@ -160,7 +160,7 @@ void EnergyAccumulatorTest::blockBoundariesDoNotChangeResult()
 
 void EnergyAccumulatorTest::invalidSamplesAreCountedAndIncludedInDuration()
 {
-    EnergyAccumulator accumulator(10, EnergyAccumulator::referencePressurePa);
+    math::EnergyAccumulator accumulator(10, math::EnergyAccumulator::referencePressurePa);
     const float samples[] = {
         0.5f,
         std::numeric_limits<float>::quiet_NaN(),
@@ -183,8 +183,8 @@ void EnergyAccumulatorTest::invalidSamplesAreCountedAndIncludedInDuration()
 void EnergyAccumulatorTest::calibrationScalesLevels()
 {
     const float sample[] = {0.25f};
-    EnergyAccumulator first(1, 0.5);
-    EnergyAccumulator second(1, 1.0);
+    math::EnergyAccumulator first(1, 0.5);
+    math::EnergyAccumulator second(1, 1.0);
     first.addSamples(sample, 1);
     second.addSamples(sample, 1);
     const auto firstResult = first.result();
@@ -197,7 +197,7 @@ void EnergyAccumulatorTest::calibrationScalesLevels()
 
 void EnergyAccumulatorTest::extremeFiniteValuesRemainRepresentable()
 {
-    EnergyAccumulator accumulator(1, 1.0e200);
+    math::EnergyAccumulator accumulator(1, 1.0e200);
     const float samples[] = {
         std::numeric_limits<float>::max(),
         -std::numeric_limits<float>::max()
@@ -214,7 +214,7 @@ void EnergyAccumulatorTest::extremeFiniteValuesRemainRepresentable()
 
 void EnergyAccumulatorTest::invalidPointerDoesNotMutateState()
 {
-    EnergyAccumulator accumulator(10, 1.0);
+    math::EnergyAccumulator accumulator(10, 1.0);
     const float sample[] = {0.25f};
     accumulator.addSamples(sample, 1);
     const auto before = accumulator.result();
@@ -234,7 +234,7 @@ void EnergyAccumulatorTest::invalidPointerDoesNotMutateState()
 
 void EnergyAccumulatorTest::sampleCountOverflowDoesNotMutateState()
 {
-    EnergyAccumulator accumulator(10, 1.0);
+    math::EnergyAccumulator accumulator(10, 1.0);
     const float sample = 0.25f;
     accumulator.addSamples(&sample, 1);
     const auto before = accumulator.result();
@@ -253,18 +253,18 @@ void EnergyAccumulatorTest::sampleCountOverflowDoesNotMutateState()
 
 void EnergyAccumulatorTest::constructorRejectsInvalidConfiguration()
 {
-    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator(0, 1.0));
-    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator(48000, 0.0));
-    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, EnergyAccumulator(48000, -1.0));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::EnergyAccumulator(0, 1.0));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::EnergyAccumulator(48000, 0.0));
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::EnergyAccumulator(48000, -1.0));
     QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
-                             EnergyAccumulator(48000, std::numeric_limits<double>::infinity()));
+                             math::EnergyAccumulator(48000, std::numeric_limits<double>::infinity()));
     QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
-                             EnergyAccumulator(48000, std::numeric_limits<double>::quiet_NaN()));
+                             math::EnergyAccumulator(48000, std::numeric_limits<double>::quiet_NaN()));
 }
 
 void EnergyAccumulatorTest::resetClearsAllState()
 {
-    EnergyAccumulator accumulator(8, 1.0);
+    math::EnergyAccumulator accumulator(8, 1.0);
     const float samples[] = {1.0f, std::numeric_limits<float>::quiet_NaN()};
     accumulator.addSamples(samples, 2);
     accumulator.reset();

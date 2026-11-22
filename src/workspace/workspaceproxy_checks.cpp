@@ -4,7 +4,7 @@
 #include "math/locationcorrection.h"
 #include "worker/workerclient.h"
 
-namespace soundlevel {
+namespace workspace {
 
 QVariantMap WorkspaceProxy::inspectCapturedCheck(const QString &measurementPointId, const QString &captureId,
                                                  const QString &directory, bool post)
@@ -193,14 +193,14 @@ LocationTransferPreview WorkspaceProxy::locationTransferPreview(const QVariantMa
                                                                  const QVariantMap &target) const
 {
     const auto bandsOf = [](const QVariantMap &capture) {
-        return LocationCorrection::bandsFromJson(
+        return math::LocationCorrection::bandsFromJson(
             QJsonArray::fromVariantList(capture.value("spectrum").toList()));
     };
     const auto monitoring = bandsOf(baseline), measured = bandsOf(target);
-    LocationCorrection correction;
+    math::LocationCorrection correction;
     correction.enabled = true;
     correction.method = QStringLiteral("transfer");
-    correction.bands = LocationCorrection::transfer(monitoring, measured);
+    correction.bands = math::LocationCorrection::transfer(monitoring, measured);
     LocationTransferPreview preview;
     if (!correction.valid())
         return preview;
@@ -209,7 +209,7 @@ LocationTransferPreview WorkspaceProxy::locationTransferPreview(const QVariantMa
     preview.correctionB = correction.correctionDb(Weighting::B);
     preview.correctionC = correction.correctionDb(Weighting::C);
     preview.correctionZ = correction.correctionDb(Weighting::Z);
-    preview.randomErrorDb = LocationCorrection::transferErrorDb(monitoring, measured);
+    preview.randomErrorDb = math::LocationCorrection::transferErrorDb(monitoring, measured);
     preview.bandCount = int(correction.bands.size());
     return preview;
 }
@@ -223,4 +223,4 @@ bool WorkspaceProxy::setLocationEnabled(const QString &measurementPointId, bool 
                       });
 }
 
-} // namespace soundlevel
+} // namespace workspace

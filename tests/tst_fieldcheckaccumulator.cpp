@@ -7,13 +7,13 @@
 
 #include "math/fieldcheckaccumulator.h"
 
-using namespace soundlevel;
+
 
 namespace {
 
-FieldCheckConfiguration configuration()
+math::FieldCheckConfiguration configuration()
 {
-    return {FieldCheckConfiguration::Phase::Pre, 94.0, 1.0};
+    return {math::FieldCheckConfiguration::Phase::Pre, 94.0, 1.0};
 }
 
 } // namespace
@@ -25,7 +25,7 @@ class FieldCheckAccumulatorTest : public QObject
 private slots:
     void emptyAndSingleWindowCannotClaimStability()
     {
-        FieldCheckAccumulator check(8, 2.0, configuration());
+        math::FieldCheckAccumulator check(8, 2.0, configuration());
         auto result = check.result();
         QVERIFY(!result.levelsAvailable);
         QVERIFY(!result.stabilityAvailable);
@@ -43,7 +43,7 @@ private slots:
 
     void exactWindowsAndPartialTailRemainDistinct()
     {
-        FieldCheckAccumulator check(8, 2.0, configuration());
+        math::FieldCheckAccumulator check(8, 2.0, configuration());
         const std::vector<float> first(8, 0.25f), second(8, 0.5f), tail(3, 0.125f);
         check.addSamples(first.data(), first.size());
         check.addSamples(second.data(), second.size());
@@ -54,13 +54,13 @@ private slots:
         QCOMPARE(result.completeWindows, std::size_t(2));
         QCOMPARE(result.partialWindowSamples, std::size_t(3));
         QVERIFY(result.stabilityAvailable);
-        const auto expectedMinimum = 20 * std::log10(0.5 / EnergyAccumulator::referencePressurePa);
-        const auto expectedMaximum = 20 * std::log10(1.0 / EnergyAccumulator::referencePressurePa);
+        const auto expectedMinimum = 20 * std::log10(0.5 / math::EnergyAccumulator::referencePressurePa);
+        const auto expectedMaximum = 20 * std::log10(1.0 / math::EnergyAccumulator::referencePressurePa);
         QVERIFY(std::abs(result.minimumWindowDb - expectedMinimum) < 1e-12);
         QVERIFY(std::abs(result.maximumWindowDb - expectedMaximum) < 1e-12);
         QVERIFY(std::abs(result.stabilityRangeDb - 20 * std::log10(2.0)) < 1e-12);
         QCOMPARE(result.deviationDb, result.energy.leqDb - 94.0);
-        QCOMPARE(result.configuration.phase, FieldCheckConfiguration::Phase::Pre);
+        QCOMPARE(result.configuration.phase, math::FieldCheckConfiguration::Phase::Pre);
         QCOMPARE(result.configuration.nominalFrequencyHz, 1.0);
     }
 
@@ -69,7 +69,7 @@ private slots:
         std::vector<float> samples(57);
         for (std::size_t i = 0; i < samples.size(); ++i)
             samples[i] = static_cast<float>((i % 7 + 1) / 10.0);
-        FieldCheckAccumulator single(8, 2.0, configuration()), split(8, 2.0, configuration());
+        math::FieldCheckAccumulator single(8, 2.0, configuration()), split(8, 2.0, configuration());
         single.addSamples(samples.data(), samples.size());
         for (std::size_t i = 0; i < samples.size(); ++i)
             split.addSamples(samples.data() + i, 1);
@@ -99,7 +99,7 @@ private slots:
     {
         QFETCH(float, badSample);
         QFETCH(bool, discontinuity);
-        FieldCheckAccumulator check(8, 2.0, configuration());
+        math::FieldCheckAccumulator check(8, 2.0, configuration());
         const std::vector<float> samples(16, badSample), good(16, 0.25f);
         check.addSamples(samples.data(), samples.size());
         if (discontinuity)
@@ -117,7 +117,7 @@ private slots:
 
     void invalidPointerLeavesObservationUnchanged()
     {
-        FieldCheckAccumulator check(8, 2.0, configuration());
+        math::FieldCheckAccumulator check(8, 2.0, configuration());
         const float samples[] = {0.25f, 0.25f};
         check.addSamples(samples, 2);
         const auto before = check.result();
@@ -132,16 +132,16 @@ private slots:
     void referenceOnlyChangesDeviationAndNeverAppliesAdjustment()
     {
         auto pre = configuration(), post = pre;
-        post.phase = FieldCheckConfiguration::Phase::Post;
+        post.phase = math::FieldCheckConfiguration::Phase::Post;
         post.referenceDb += 20;
-        FieldCheckAccumulator first(8, 2.0, pre), second(8, 2.0, post);
+        math::FieldCheckAccumulator first(8, 2.0, pre), second(8, 2.0, post);
         const std::vector<float> samples(16, 0.25f);
         first.addSamples(samples.data(), samples.size());
         second.addSamples(samples.data(), samples.size());
         QCOMPARE(first.result().energy.leqDb, second.result().energy.leqDb);
         QCOMPARE(first.result().stabilityRangeDb, 0.0);
         QVERIFY(std::abs(first.result().deviationDb - second.result().deviationDb - 20.0) < 1e-12);
-        QCOMPARE(second.result().configuration.phase, FieldCheckConfiguration::Phase::Post);
+        QCOMPARE(second.result().configuration.phase, math::FieldCheckConfiguration::Phase::Post);
     }
 
     void rejectsInvalidConfiguration()
@@ -150,19 +150,19 @@ private slots:
         for (double value : {-1.0, 201.0, std::numeric_limits<double>::quiet_NaN(),
                              std::numeric_limits<double>::infinity()}) {
             settings.referenceDb = value;
-            QVERIFY_THROWS_EXCEPTION(std::invalid_argument, FieldCheckAccumulator(8, 2.0, settings));
+            QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::FieldCheckAccumulator(8, 2.0, settings));
         }
         settings = configuration();
         for (double value : {0.0, -1.0, 4.0, std::numeric_limits<double>::quiet_NaN(),
                              std::numeric_limits<double>::infinity()}) {
             settings.nominalFrequencyHz = value;
-            QVERIFY_THROWS_EXCEPTION(std::invalid_argument, FieldCheckAccumulator(8, 2.0, settings));
+            QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::FieldCheckAccumulator(8, 2.0, settings));
         }
         settings = configuration();
-        settings.phase = static_cast<FieldCheckConfiguration::Phase>(99);
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, FieldCheckAccumulator(8, 2.0, settings));
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, FieldCheckAccumulator(0, 2.0, configuration()));
-        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, FieldCheckAccumulator(8, 0.0, configuration()));
+        settings.phase = static_cast<math::FieldCheckConfiguration::Phase>(99);
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::FieldCheckAccumulator(8, 2.0, settings));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::FieldCheckAccumulator(0, 2.0, configuration()));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::FieldCheckAccumulator(8, 0.0, configuration()));
     }
 };
 

@@ -17,13 +17,13 @@
 #include "math/weighting.h"
 #include "math/zleveldetector.h"
 
-using namespace soundlevel;
+
 
 namespace {
 
 constexpr double Pi = 3.14159265358979323846;
 // Levels are reported re full scale: one unit of full scale corresponds to the reference pressure.
-constexpr double ReferenceScale = EnergyAccumulator::referencePressurePa;
+constexpr double ReferenceScale = math::EnergyAccumulator::referencePressurePa;
 
 double db(double meanSquare) { return 10.0 * std::log10(meanSquare); }
 
@@ -66,7 +66,7 @@ std::vector<float> complexSignal(unsigned int rate, double seconds)
 double weightedToneLevelDb(unsigned int rate, Weighting::Curve curve, double frequency)
 {
     constexpr double amplitude = 0.5;
-    LevelDetector detector(rate, ReferenceScale, curve);
+    math::LevelDetector detector(rate, ReferenceScale, curve);
     const auto settle = sine(rate, frequency, amplitude, rate);
     detector.addSamples(settle.data(), settle.size());
     const auto before = detector.result().energy;
@@ -79,9 +79,9 @@ double weightedToneLevelDb(unsigned int rate, Weighting::Curve curve, double fre
     return db((after.sumSquaredFullScale - before.sumSquaredFullScale) / count / (0.5 * amplitude * amplitude));
 }
 
-SampleBlock block(quint64 firstFrame, const float *samples, std::size_t count, unsigned int rate)
+audio::SampleBlock block(quint64 firstFrame, const float *samples, std::size_t count, unsigned int rate)
 {
-    SampleBlock value;
+    audio::SampleBlock value;
     value.firstFrame = firstFrame;
     value.frameCount = count;
     value.channelCount = 1;
@@ -89,8 +89,8 @@ SampleBlock block(quint64 firstFrame, const float *samples, std::size_t count, u
     value.timing.devicePosition = firstFrame;
     value.timing.utcStartMs = 1700000000000 + qint64(firstFrame * 1000 / rate);
     value.timing.monotonicStartNs = 1000000000 + qint64(firstFrame * 1000000000ULL / rate);
-    value.timing.flags = SampleTiming::DevicePositionValid | SampleTiming::UtcTimeValid |
-                         SampleTiming::MonotonicTimeValid;
+    value.timing.flags = audio::SampleTiming::DevicePositionValid | audio::SampleTiming::UtcTimeValid |
+                         audio::SampleTiming::MonotonicTimeValid;
     return value;
 }
 
@@ -201,12 +201,12 @@ private slots:
         // 2 Pa per full scale: an rms of -6.02 dBFS is 1 Pa, 93.98 dB re 20 uPa.
         const double pascals = 2.0;
         const double expectedDb = levelDb + 20.0 * std::log10(pascals / ReferenceScale);
-        LevelDetector detector(rate, pascals, Weighting::A);
+        math::LevelDetector detector(rate, pascals, Weighting::A);
         // Ten seconds let the Slow response settle.
         const auto samples = sine(rate, 1000.0, amplitude, rate * 10);
         detector.addSamples(samples.data(), samples.size());
         const auto result = detector.result();
-        const double leqDb = EnergyAccumulator::levelFromMeanSquare(
+        const double leqDb = math::EnergyAccumulator::levelFromMeanSquare(
             (result.energy.sumSquaredFullScale) / result.energy.sampleCount, pascals);
         QVERIFY(result.valid);
         QVERIFY2(std::abs(leqDb - expectedDb) < 0.02, qPrintable(QString("Leq %1 dB, expected %2 dB").arg(leqDb).arg(expectedDb)));
@@ -219,7 +219,7 @@ private slots:
     void timeWeightingDecaysAtTheTimeConstantRate()
     {
         constexpr unsigned int rate = 48000;
-        LevelDetector detector(rate, ReferenceScale, Weighting::Z);
+        math::LevelDetector detector(rate, ReferenceScale, Weighting::Z);
         const auto tone = sine(rate, 1000.0, 0.5, rate * 10);
         detector.addSamples(tone.data(), tone.size());
         const auto steady = detector.result();
@@ -251,7 +251,7 @@ private slots:
         QFETCH(int, row);
         const auto &reference = iecreference::bursts[row];
         const auto samples = burst(reference.rate, 4000.0, 0.5, reference.milliseconds, reference.rate, 3 * reference.rate);
-        LevelDetector detector(reference.rate, ReferenceScale, Weighting::Z);
+        math::LevelDetector detector(reference.rate, ReferenceScale, Weighting::Z);
         detector.addSamples(samples.data(), samples.size());
         const auto result = detector.result();
         const double steady = db(0.5 * 0.5 * 0.5);
@@ -305,7 +305,7 @@ private slots:
                 if (t >= 0.0 && t < limit.milliseconds / 1000.0)
                     samples[i] = float(amplitude * std::sin(2.0 * Pi * frequency * t));
             }
-            LevelDetector detector(rate, ReferenceScale, weighting);
+            math::LevelDetector detector(rate, ReferenceScale, weighting);
             detector.addSamples(samples.data(), samples.size());
             const auto result = detector.result();
             const double measured = limit.kind == 'F' ? result.fastMaximumDb - steadyDb :
@@ -333,7 +333,7 @@ private slots:
         QFETCH(unsigned int, rate);
         const auto samples = sine(rate, 1000.0, 0.5, rate * 10);
         const auto levels = [&](Weighting::Curve curve) {
-            LevelDetector detector(rate, ReferenceScale, curve);
+            math::LevelDetector detector(rate, ReferenceScale, curve);
             detector.addSamples(samples.data(), samples.size());
             return detector.result();
         };
@@ -364,7 +364,7 @@ private slots:
         const auto rate = reference.rate;
         const auto samples = complexSignal(rate, 20.0);
 
-        LevelDetector detector(rate, ReferenceScale, Weighting::Z);
+        math::LevelDetector detector(rate, ReferenceScale, Weighting::Z);
         detector.addSamples(samples.data(), samples.size());
         const auto result = detector.result();
         const double leqDb = db(result.energy.sumSquaredFullScale / samples.size());
@@ -398,9 +398,9 @@ private slots:
 
         // Recording path: blocks through the energy writer and the archive.
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), rate, ReferenceScale});
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), rate, ReferenceScale});
         QVERIFY(archive.open());
-        BlockEnergyWriter writer(archive, 0, 1);
+        audio::BlockEnergyWriter writer(archive, 0, 1);
         constexpr std::size_t blockFrames = 4096;
         for (std::size_t first = 0; first < samples.size(); first += blockFrames) {
             const auto count = std::min(blockFrames, samples.size() - first);
@@ -411,7 +411,7 @@ private slots:
         QVERIFY(std::abs(metrics.value("leqZDb").toDouble() - reference.leqDb) < 0.0005);
         // The recorded A and C levels equal those of a single detector run over the same samples.
         for (const auto curve : {Weighting::A, Weighting::C}) {
-            LevelDetector weighted(rate, ReferenceScale, curve);
+            math::LevelDetector weighted(rate, ReferenceScale, curve);
             weighted.addSamples(samples.data(), samples.size());
             const auto key = curve == Weighting::A ? QStringLiteral("A") : QStringLiteral("C");
             QVERIFY2(std::abs(metrics.value("leq" + key + "Db").toDouble() -
@@ -440,9 +440,9 @@ private slots:
             cumulative[i + 1] = cumulative[i] + weighted * weighted;
         }
         QTemporaryDir directory;
-        TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), rate, ReferenceScale});
+        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), rate, ReferenceScale});
         QVERIFY(archive.open());
-        BlockEnergyWriter writer(archive, 0, 1);
+        audio::BlockEnergyWriter writer(archive, 0, 1);
         constexpr std::size_t blockFrames = 2000;
         for (std::size_t first = 0; first < samples.size(); first += blockFrames)
             QVERIFY2(writer.bufferBlock(block(first, samples.data() + first, blockFrames, rate)), qPrintable(writer.lastError()));
@@ -482,7 +482,7 @@ private slots:
         const unsigned int rate = reference.rate;
         constexpr double pascals = 10.0;
         const double amplitude = ReferenceScale * std::pow(10.0, reference.levelDb / 20.0) * std::sqrt(2.0) / pascals;
-        LevelDetector detector(rate, pascals, Weighting::A);
+        math::LevelDetector detector(rate, pascals, Weighting::A);
         math::DosePercents total{};
         for (std::size_t second = 0; second < std::size_t(reference.seconds); ++second) {
             const auto samples = sine(rate, 1000.0, amplitude, rate, second * rate);

@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_MEASUREMENTREPORT_H
-#define SOUNDLEVEL_MEASUREMENTREPORT_H
+#ifndef REPORT_MEASUREMENTREPORT_H
+#define REPORT_MEASUREMENTREPORT_H
 
 #include <QByteArray>
 #include <QJsonObject>
@@ -7,7 +7,7 @@
 
 class QIODevice;
 
-namespace soundlevel {
+namespace report {
 
 // Both outputs consume the same immutable JSON snapshot, never live UI state.
 bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapshotDigest,
@@ -15,6 +15,6 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
 bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, const QByteArray &snapshotDigest,
                          int &pageCount, QString &error);
 
-} // namespace soundlevel
+} // namespace report
 
 #endif

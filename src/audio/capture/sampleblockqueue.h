@@ -1,5 +1,5 @@
-#ifndef SOUNDLEVEL_SAMPLEBLOCKQUEUE_H
-#define SOUNDLEVEL_SAMPLEBLOCKQUEUE_H
+#ifndef AUDIO_SAMPLEBLOCKQUEUE_H
+#define AUDIO_SAMPLEBLOCKQUEUE_H
 
 #include <atomic>
 #include <cstddef>
@@ -7,7 +7,7 @@
 #include <vector>
 #include "audio/inputtiming.h"
 
-namespace soundlevel {
+namespace audio {
 
 using SampleTiming = audio::InputTiming;
 
@@ -70,6 +70,6 @@ private:
     bool m_rejectedBefore = false;
 };
 
-} // namespace soundlevel
+} // namespace audio
 
 #endif

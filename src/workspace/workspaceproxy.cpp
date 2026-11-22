@@ -7,7 +7,7 @@
 
 #include <utility>
 
-namespace soundlevel {
+namespace workspace {
 
 namespace {
 
@@ -24,7 +24,7 @@ WorkspaceProxy::WorkspaceProxy(QObject *parent) :
     QObject(parent)
 {
     m_timelineSourceList = new SourceList(this, false);
-    m_timelineSource = std::make_shared<MeasurementTimelineSource>();
+    m_timelineSource = std::make_shared<source::MeasurementTimelineSource>();
     m_timelineSourceList->appendItem(Shared::Source(m_timelineSource), true);
 }
 
@@ -50,12 +50,12 @@ void WorkspaceProxy::setLocalWorkspace(Workspace *workspace)
     emitAllChanged();
 }
 
-WorkerClient *WorkspaceProxy::localWorker() const
+worker::WorkerClient *WorkspaceProxy::localWorker() const
 {
     return m_worker;
 }
 
-void WorkspaceProxy::setLocalWorker(WorkerClient *worker)
+void WorkspaceProxy::setLocalWorker(worker::WorkerClient *worker)
 {
     if (m_worker == worker)
         return;
@@ -102,12 +102,12 @@ void WorkspaceProxy::connectWorkerSignals()
         emit localWorkerChanged();
         emitAllChanged();
     });
-    connect(m_worker, &WorkerClient::connectionStateChanged, this, &WorkspaceProxy::workerStateChanged);
-    connect(m_worker, &WorkerClient::statusChanged, this, &WorkspaceProxy::workerStatusChanged);
-    connect(m_worker, &WorkerClient::statusChanged, this, &WorkspaceProxy::lastUpdateUtcChanged);
-    connect(m_worker, &WorkerClient::statusChanged, this, &WorkspaceProxy::recordingMayBeActiveChanged);
-    connect(m_worker, &WorkerClient::recordingsChanged, this, &WorkspaceProxy::recordingsChanged);
-    connect(m_worker, &WorkerClient::lastErrorChanged, this, [this]() {
+    connect(m_worker, &worker::WorkerClient::connectionStateChanged, this, &WorkspaceProxy::workerStateChanged);
+    connect(m_worker, &worker::WorkerClient::statusChanged, this, &WorkspaceProxy::workerStatusChanged);
+    connect(m_worker, &worker::WorkerClient::statusChanged, this, &WorkspaceProxy::lastUpdateUtcChanged);
+    connect(m_worker, &worker::WorkerClient::statusChanged, this, &WorkspaceProxy::recordingMayBeActiveChanged);
+    connect(m_worker, &worker::WorkerClient::recordingsChanged, this, &WorkspaceProxy::recordingsChanged);
+    connect(m_worker, &worker::WorkerClient::lastErrorChanged, this, [this]() {
         if (m_worker && !m_worker->lastError().isEmpty()) {
             m_localError = m_worker->lastError();
             if (!m_remoteHost)
@@ -273,7 +273,7 @@ QStringList WorkspaceProxy::availableChartTypes(const QString &profileId) const
 
 QVariantMap WorkspaceProxy::meterConfiguration(const QString &metric, int windowMinutes) const
 {
-    return soundlevel::Assessment::meterConfiguration(metric, windowMinutes).toVariantMap();
+    return assessment::meterConfiguration(metric, windowMinutes).toVariantMap();
 }
 
 QVariantList WorkspaceProxy::metricCatalog() const
@@ -649,4 +649,4 @@ void WorkspaceProxy::clearError()
         emit lastErrorChanged();
 }
 
-} // namespace soundlevel
+} // namespace workspace

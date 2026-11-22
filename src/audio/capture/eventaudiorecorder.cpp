@@ -17,12 +17,12 @@
 #include <limits>
 #include <utility>
 
-namespace soundlevel {
+namespace audio {
 namespace {
 
-constexpr quint64 PreRollSeconds = EventAudioArchive::PreRollSeconds;
-constexpr quint64 PostRollSeconds = EventAudioArchive::PostRollSeconds;
-constexpr quint64 MaximumClipSeconds = EventAudioArchive::MaximumClipSeconds;
+constexpr quint64 PreRollSeconds = storage::EventAudioArchive::PreRollSeconds;
+constexpr quint64 PostRollSeconds = storage::EventAudioArchive::PostRollSeconds;
+constexpr quint64 MaximumClipSeconds = storage::EventAudioArchive::MaximumClipSeconds;
 constexpr quint64 BufferSeconds = PreRollSeconds + 1;
 constexpr quint64 WaveHeaderBytes = 44;
 constexpr quint8 InvalidSample = 1;
@@ -52,7 +52,7 @@ quint8 sampleTag(float sample, quint32 quality)
         tag |= InvalidSample;
     else if (std::abs(sample) >= 1.0f)
         tag |= ClippedSample;
-    if (quality & EnergyInterval::ClockUncertain)
+    if (quality & math::EnergyInterval::ClockUncertain)
         tag |= UncertainClock;
     return tag;
 }
@@ -73,7 +73,7 @@ QJsonArray referencesWithCoverage(QJsonArray references, quint64 first, quint64 
 
 struct EventAudioRecorder::RuleState
 {
-    Assessment::EventTriggerRule rule;
+    assessment::EventTriggerRule rule;
     bool active = false;
 };
 
@@ -207,9 +207,9 @@ bool EventAudioRecorder::prepare()
         !std::isfinite(m_configuration.format.pascalsPerFullScale) ||
         m_configuration.format.pascalsPerFullScale <= 0 || m_configuration.profile.isEmpty())
         return fail(QStringLiteral("Event audio requires a fresh, identified input, profile, rules and budget."));
-    QVector<Assessment::EventTriggerRule> rules;
+    QVector<assessment::EventTriggerRule> rules;
     QString error;
-    if (!Assessment::eventTriggerRules(m_configuration.profile, m_configuration.location,
+    if (!assessment::eventTriggerRules(m_configuration.profile, m_configuration.location,
                                        rules, m_unavailableRules, error))
         return fail(error);
     if (rules.isEmpty())
@@ -227,16 +227,16 @@ bool EventAudioRecorder::prepare()
     m_ring.resize(static_cast<std::size_t>(frames));
     m_tags.resize(static_cast<std::size_t>(frames));
     m_rules.reserve(rules.size());
-    std::vector<RollingLeqSet::Request> windows;
+    std::vector<math::RollingLeqSet::Request> windows;
     for (const auto &rule : rules) {
         m_rules.push_back({rule, false});
-        const bool a = rule.trigger == Assessment::EventTriggerMetric::SlidingLeqA;
-        if ((a || rule.trigger == Assessment::EventTriggerMetric::SlidingLeqC) && rule.windowMinutes > 0)
+        const bool a = rule.trigger == assessment::EventTriggerMetric::SlidingLeqA;
+        if ((a || rule.trigger == assessment::EventTriggerMetric::SlidingLeqC) && rule.windowMinutes > 0)
             windows.push_back({quint32(rule.windowMinutes) * 60, !a});
     }
     if (!windows.empty())
         m_rolling.emplace(m_configuration.format.sampleRate, windows);
-    m_profileDigest = EventAudioArchive::profileDigest(m_configuration.profile);
+    m_profileDigest = storage::EventAudioArchive::profileDigest(m_configuration.profile);
     m_state = QStringLiteral("armed");
     return true;
 }
@@ -273,7 +273,7 @@ bool EventAudioRecorder::writeMetadata(const Clip &clip, bool create, QString &e
              QJsonValue(QString::fromLatin1(clip.dataDigest.toHex()))},
         {"triggerReferences", references}};
     const auto bytes = QJsonDocument(object).toJson(QJsonDocument::Compact);
-    if (bytes.size() > EventAudioArchive::MaximumMetadataBytes) {
+    if (bytes.size() > storage::EventAudioArchive::MaximumMetadataBytes) {
         error = QStringLiteral("Event metadata exceeds its size limit.");
         return false;
     }
@@ -304,7 +304,7 @@ bool EventAudioRecorder::readMetadata(const QString &id, QJsonObject &object, QS
         return false;
     }
     QFile current(path);
-    if (!current.open(QIODevice::ReadOnly) || current.size() > EventAudioArchive::MaximumMetadataBytes) {
+    if (!current.open(QIODevice::ReadOnly) || current.size() > storage::EventAudioArchive::MaximumMetadataBytes) {
         error = QStringLiteral("Cannot verify the existing event metadata.");
         return false;
     }
@@ -327,7 +327,7 @@ bool EventAudioRecorder::commitMetadata(const QString &id, const QJsonObject &ob
     QSaveFile file(path);
     file.setDirectWriteFallback(false);
     const auto bytes = QJsonDocument(object).toJson(QJsonDocument::Compact);
-    if (bytes.size() > EventAudioArchive::MaximumMetadataBytes) {
+    if (bytes.size() > storage::EventAudioArchive::MaximumMetadataBytes) {
         error = QStringLiteral("Event metadata exceeds its size limit.");
         return false;
     }
@@ -442,7 +442,7 @@ bool EventAudioRecorder::reserveClipBudget()
 {
     if (!m_budget->reserveAudio(WaveHeaderBytes))
         return stopWithError(QStringLiteral("budget-exhausted"), QStringLiteral("The event-audio budget is exhausted."));
-    if (!m_budget->reserveMetadata(quint64(EventAudioArchive::MaximumMetadataBytes))) {
+    if (!m_budget->reserveMetadata(quint64(storage::EventAudioArchive::MaximumMetadataBytes))) {
         m_budget->releaseAudio(WaveHeaderBytes);
         return stopWithError(QStringLiteral("budget-exhausted"),
                              QStringLiteral("The shared event-metadata budget is exhausted."));
@@ -453,7 +453,7 @@ bool EventAudioRecorder::reserveClipBudget()
 void EventAudioRecorder::releaseClipBudget()
 {
     m_budget->releaseAudio(WaveHeaderBytes);
-    m_budget->releaseMetadata(quint64(EventAudioArchive::MaximumMetadataBytes));
+    m_budget->releaseMetadata(quint64(storage::EventAudioArchive::MaximumMetadataBytes));
 }
 
 bool EventAudioRecorder::startClip(quint64 firstFrame, quint64 triggerFrame, const QVector<Trigger> &triggers,
@@ -464,7 +464,7 @@ bool EventAudioRecorder::startClip(quint64 firstFrame, quint64 triggerFrame, con
         return false;
     m_clip = std::make_unique<Clip>();
     m_clip->id = clipId.isEmpty() ? newId() : clipId;
-    m_metadataReservations.insert(m_clip->id, quint64(EventAudioArchive::MaximumMetadataBytes));
+    m_metadataReservations.insert(m_clip->id, quint64(storage::EventAudioArchive::MaximumMetadataBytes));
     m_clip->previousId = previousId;
     m_clip->firstFrame = m_clip->endFrame = firstFrame;
     m_clip->triggerFrame = triggerFrame;
@@ -668,7 +668,7 @@ bool EventAudioRecorder::trigger(const QVector<Trigger> &triggers, quint64 frame
     return true;
 }
 
-bool EventAudioRecorder::consume(const EnergyInterval &interval, const float *samples)
+bool EventAudioRecorder::consume(const math::EnergyInterval &interval, const float *samples)
 {
     if (m_state != "armed" && m_state != "recording")
         return false;
@@ -676,12 +676,12 @@ bool EventAudioRecorder::consume(const EnergyInterval &interval, const float *sa
         interval.sampleCount > std::numeric_limits<quint64>::max() - interval.firstSample)
         return fail(QStringLiteral("Invalid event-audio input interval."));
     if (interval.firstSample != m_nextFrame ||
-        (interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)))
+        (interval.quality & (math::EnergyInterval::GapBefore | math::EnergyInterval::DeviceDiscontinuity)))
         return stopWithError(QStringLiteral("incomplete"),
                              QStringLiteral("Event audio stopped because input continuity was lost."));
-    const bool clockUncertain = intervalHasUncertainClock(
+    const bool clockUncertain = math::intervalHasUncertainClock(
         interval, m_previousInterval ? &*m_previousInterval : nullptr, m_configuration.format.sampleRate);
-    const auto quality = interval.quality | (clockUncertain ? quint32{EnergyInterval::ClockUncertain} : quint32{0});
+    const auto quality = interval.quality | (clockUncertain ? quint32{math::EnergyInterval::ClockUncertain} : quint32{0});
     if (!advanceAudio(samples, interval.sampleCount, quality))
         return false;
     rememberSamples(samples, interval.sampleCount, quality);
@@ -692,7 +692,7 @@ bool EventAudioRecorder::consume(const EnergyInterval &interval, const float *sa
                              QStringLiteral("Event audio stopped after invalid input samples."));
 
     if (m_rolling) {
-        const auto bad = [&](const WeightedInterval &weighted) { return clockUncertain || !weighted.available; };
+        const auto bad = [&](const math::WeightedInterval &weighted) { return clockUncertain || !weighted.available; };
         m_rolling->add(interval.firstSample, interval.sampleCount, interval.a.sumSquaredFullScale,
                        interval.c.sumSquaredFullScale, bad(interval.a), bad(interval.c));
     }
@@ -703,27 +703,27 @@ bool EventAudioRecorder::consume(const EnergyInterval &interval, const float *sa
         auto &state = m_rules[i];
         const auto kind = state.rule.trigger;
         double value = std::numeric_limits<double>::quiet_NaN();
-        if (kind == Assessment::EventTriggerMetric::SlidingLeqA || kind == Assessment::EventTriggerMetric::SlidingLeqC) {
+        if (kind == assessment::EventTriggerMetric::SlidingLeqA || kind == assessment::EventTriggerMetric::SlidingLeqC) {
             // A full valid window of whole intervals; clipped intervals are not a reliable level.
             const auto *window = m_rolling ? m_rolling->find(quint32(state.rule.windowMinutes) * 60,
-                kind == Assessment::EventTriggerMetric::SlidingLeqC) : nullptr;
+                kind == assessment::EventTriggerMetric::SlidingLeqC) : nullptr;
             if (window && window->currentFull() && !interval.clippedSampleCount)
-                value = EnergyAccumulator::levelFromMeanSquare(
+                value = math::EnergyAccumulator::levelFromMeanSquare(
                     window->meanSquare(), m_configuration.format.pascalsPerFullScale);
-        } else if (kind == Assessment::EventTriggerMetric::SampledPeakC ||
-                   kind == Assessment::EventTriggerMetric::InterpolatedPeakC) {
+        } else if (kind == assessment::EventTriggerMetric::SampledPeakC ||
+                   kind == assessment::EventTriggerMetric::InterpolatedPeakC) {
             if (interval.c.available && !interval.clippedSampleCount &&
-                (kind != Assessment::EventTriggerMetric::InterpolatedPeakC ||
+                (kind != assessment::EventTriggerMetric::InterpolatedPeakC ||
                  interval.c.interpolatedPeakAvailable)) {
-                const auto peak = kind == Assessment::EventTriggerMetric::SampledPeakC ?
+                const auto peak = kind == assessment::EventTriggerMetric::SampledPeakC ?
                     interval.c.peakFullScale : interval.c.interpolatedPeakFullScale;
-                value = EnergyAccumulator::levelFromMeanSquare(
+                value = math::EnergyAccumulator::levelFromMeanSquare(
                     peak * peak, m_configuration.format.pascalsPerFullScale);
             }
         } else {
             continue;
         }
-        const auto over = Assessment::exceedsLimit(value + state.rule.correctionDb,
+        const auto over = assessment::exceedsLimit(value + state.rule.correctionDb,
                                                     state.rule.limitDb, state.rule.comparison);
         if (!over)
             continue;
@@ -742,18 +742,18 @@ bool EventAudioRecorder::consume(const EnergyInterval &interval, const float *sa
     return trigger(triggers, m_nextFrame);
 }
 
-bool EventAudioRecorder::completedClockWindow(const CompletedClockWindow &window)
+bool EventAudioRecorder::completedClockWindow(const storage::CompletedClockWindow &window)
 {
     if (m_state != "armed" && m_state != "recording")
         return false;
     QVector<Trigger> triggers;
     for (std::size_t i = 0; i < m_rules.size(); ++i) {
         const auto &rule = m_rules[i].rule;
-        const auto value = rule.trigger == Assessment::EventTriggerMetric::ClockLeqA ? window.leqADb :
-            rule.trigger == Assessment::EventTriggerMetric::ClockLeqC ? window.leqCDb : std::nullopt;
+        const auto value = rule.trigger == assessment::EventTriggerMetric::ClockLeqA ? window.leqADb :
+            rule.trigger == assessment::EventTriggerMetric::ClockLeqC ? window.leqCDb : std::nullopt;
         if (!value)
             continue;
-        const auto over = Assessment::exceedsLimit(*value + rule.correctionDb, rule.limitDb, rule.comparison);
+        const auto over = assessment::exceedsLimit(*value + rule.correctionDb, rule.limitDb, rule.comparison);
         if (over && *over)
             triggers.append({i, *value, window.endSample, window.startUtcMs + 1800000,
                              1, window.firstSample, false});
@@ -803,4 +803,4 @@ QJsonObject EventAudioRecorder::status() const
 
 QString EventAudioRecorder::lastError() const { return m_error; }
 
-} // namespace soundlevel
+} // namespace audio

@@ -2,7 +2,7 @@
 
 #include "energyaccumulator.h"
 
-namespace soundlevel {
+namespace math {
 
 struct FieldCheckConfiguration
 {
@@ -56,4 +56,4 @@ private:
     bool m_windowsUsable = true;
 };
 
-} // namespace soundlevel
+} // namespace math

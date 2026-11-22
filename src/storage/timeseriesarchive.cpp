@@ -25,7 +25,7 @@
 #include <limits>
 #include <utility>
 
-namespace soundlevel {
+namespace storage {
 namespace {
 
 constexpr quint16 SchemaVersion = 11;
@@ -40,18 +40,18 @@ const QString FieldCheckName = QStringLiteral("field-check.ofmfc");
 const QString LocationSpectrumName = QStringLiteral("location-spectrum.ofmls");
 
 //! A captured band is finite and its trend statistic is a possible reverse-arrangement count.
-bool validLocationBand(const LocationBand &band)
+bool validLocationBand(const math::LocationBand &band)
 {
     if (!(band.frequencyHz > 0) || !std::isfinite(band.frequencyHz) || !std::isfinite(band.monitorDb) ||
         !std::isfinite(band.independentEstimates) || band.independentEstimates < 0 || band.segments < 0)
         return false;
     if (band.segments == 0)
         return band.reverseArrangements == 0;
-    return band.segments >= LocationBand::MinimumSegments && band.reverseArrangements >= 0 &&
+    return band.segments >= math::LocationBand::MinimumSegments && band.reverseArrangements >= 0 &&
            qint64(band.reverseArrangements) <= qint64(band.segments) * (band.segments - 1) / 2;
 }
-constexpr quint32 KnownQuality = EnergyInterval::GapBefore | EnergyInterval::ClockUncertain |
-                                 EnergyInterval::DeviceDiscontinuity | EnergyInterval::UtcFromHostClock;
+constexpr quint32 KnownQuality = math::EnergyInterval::GapBefore | math::EnergyInterval::ClockUncertain |
+                                 math::EnergyInterval::DeviceDiscontinuity | math::EnergyInterval::UtcFromHostClock;
 
 void configure(QDataStream &stream)
 {
@@ -126,7 +126,7 @@ QString chunkName(quint64 sequence)
     return QString("%1.ofmts").arg(sequence, 20, 10, QLatin1Char('0'));
 }
 
-bool validTimeResponse(const EnergyInterval &interval)
+bool validTimeResponse(const math::EnergyInterval &interval)
 {
     const double maximum = static_cast<double>(std::numeric_limits<float>::max()) *
                            std::numeric_limits<float>::max();
@@ -138,16 +138,16 @@ bool validTimeResponse(const EnergyInterval &interval)
     }
     return !interval.zTimeResponseAvailable ||
            (interval.invalidSampleCount == 0 &&
-            !(interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)) &&
+            !(interval.quality & (math::EnergyInterval::GapBefore | math::EnergyInterval::DeviceDiscontinuity)) &&
             interval.zFastSquaredFullScale <= interval.zFastMaximumSquaredFullScale &&
             interval.zSlowSquaredFullScale <= interval.zSlowMaximumSquaredFullScale);
 }
 
-bool advanceWeighted(const WeightedInterval &interval, const EnergyInterval &raw,
+bool advanceWeighted(const math::WeightedInterval &interval, const math::EnergyInterval &raw,
                      WeightedRecovery &state, QString &error)
 {
     state.interrupted |= raw.invalidSampleCount ||
-        (raw.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity));
+        (raw.quality & (math::EnergyInterval::GapBefore | math::EnergyInterval::DeviceDiscontinuity));
     const double maximum = double(std::numeric_limits<float>::max()) * std::numeric_limits<float>::max();
     for (double value : {interval.sumSquaredFullScale, interval.peakFullScale,
                         interval.fastSquaredFullScale, interval.slowSquaredFullScale,
@@ -211,7 +211,7 @@ bool advanceWeighted(const WeightedInterval &interval, const EnergyInterval &raw
     return true;
 }
 
-void accumulateDose(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state)
+void accumulateDose(const QVector<math::EnergyInterval> &intervals, TimeSeriesRecovery &state)
 {
     for (const auto &interval : intervals) {
         if (!interval.doseAvailable) {
@@ -227,7 +227,7 @@ void accumulateDose(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery
     }
 }
 
-bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state, QString &error,
+bool advance(const QVector<math::EnergyInterval> &intervals, TimeSeriesRecovery &state, QString &error,
              bool isolatedChunk = false)
 {
     bool first = true;
@@ -258,12 +258,12 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
         }
         const auto missing = interval.firstSample - state.nextSample;
         if (!(first && isolatedChunk) &&
-            (missing != 0) != ((interval.quality & EnergyInterval::GapBefore) != 0)) {
+            (missing != 0) != ((interval.quality & math::EnergyInterval::GapBefore) != 0)) {
             error = QStringLiteral("Sample gaps must be explicitly flagged, and gap flags must identify missing samples.");
             return false;
         }
         if (missing != 0 || interval.invalidSampleCount != 0 ||
-            (interval.quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)))
+            (interval.quality & (math::EnergyInterval::GapBefore | math::EnergyInterval::DeviceDiscontinuity)))
             state.zTimeResponseInterrupted = true;
         if (state.zTimeResponseInterrupted && interval.zTimeResponseAvailable) {
             error = QStringLiteral("Z time response cannot resume after an interrupted sample history.");
@@ -295,7 +295,7 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
         if (missing > maximum - state.missingSamples ||
             interval.invalidSampleCount > maximum - state.invalidSamples ||
             interval.clippedSampleCount > maximum - state.clippedSamples ||
-            ((interval.quality & (EnergyInterval::ClockUncertain | EnergyInterval::DeviceDiscontinuity)) &&
+            ((interval.quality & (math::EnergyInterval::ClockUncertain | math::EnergyInterval::DeviceDiscontinuity)) &&
              state.uncertainIntervals == maximum)) {
             error = QStringLiteral("Time-series quality counters overflow.");
             return false;
@@ -311,7 +311,7 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
         state.energyCompensation = (updatedEnergy - state.sumSquaredFullScale) - correctedEnergy;
         state.sumSquaredFullScale = updatedEnergy;
         state.peakFullScale = std::max(state.peakFullScale, interval.peakFullScale);
-        if (interval.quality & (EnergyInterval::ClockUncertain | EnergyInterval::DeviceDiscontinuity))
+        if (interval.quality & (math::EnergyInterval::ClockUncertain | math::EnergyInterval::DeviceDiscontinuity))
             ++state.uncertainIntervals;
         state.nextSample = interval.firstSample + interval.sampleCount;
         first = false;
@@ -320,7 +320,7 @@ bool advance(const QVector<EnergyInterval> &intervals, TimeSeriesRecovery &state
 }
 
 QByteArray encode(const TimeSeriesFormat &format, const TimeSeriesRecovery &state,
-                  const QVector<EnergyInterval> &intervals)
+                  const QVector<math::EnergyInterval> &intervals)
 {
     QByteArray bytes;
     QDataStream out(&bytes, QIODevice::WriteOnly);
@@ -379,9 +379,9 @@ QJsonObject sourceObject(const SourceArchiveStart &source, const TimeSeriesForma
             {"channels", double(source.channelCount)}, {"channel", double(source.channel)}};
 }
 
-QJsonObject checkConfigurationObject(const FieldCheckConfiguration &configuration)
+QJsonObject checkConfigurationObject(const math::FieldCheckConfiguration &configuration)
 {
-    return {{"phase", configuration.phase == FieldCheckConfiguration::Phase::Pre ? "pre" : "post"},
+    return {{"phase", configuration.phase == math::FieldCheckConfiguration::Phase::Pre ? "pre" : "post"},
             {"referenceDb", configuration.referenceDb},
             {"nominalFrequencyHz", configuration.nominalFrequencyHz}};
 }
@@ -396,7 +396,7 @@ QJsonObject sourceStartObject(const SourceArchiveStart &source, const TimeSeries
     return object;
 }
 
-bool matchesRequestedCheck(const SourceArchiveStart &source, const FieldCheckResult &result)
+bool matchesRequestedCheck(const SourceArchiveStart &source, const math::FieldCheckResult &result)
 {
     return !source.fieldCheck ||
            checkConfigurationObject(*source.fieldCheck) == checkConfigurationObject(result.configuration);
@@ -554,7 +554,7 @@ bool equalLevel(double a, double b)
            (std::isfinite(a) && std::isfinite(b) && std::abs(a - b) <= 1e-10);
 }
 
-bool validFieldCheck(const FieldCheckResult &result, const TimeSeriesFormat &format,
+bool validFieldCheck(const math::FieldCheckResult &result, const TimeSeriesFormat &format,
                      const TimeSeriesRecovery &state)
 {
     const auto &energy = result.energy;
@@ -572,7 +572,7 @@ bool validFieldCheck(const FieldCheckResult &result, const TimeSeriesFormat &for
         (result.continuous && (state.missingSamples != 0 ||
                               (state.zTimeResponseInterrupted && state.invalidSamples == 0))))
         return false;
-    EnergyInterval interval;
+    math::EnergyInterval interval;
     interval.sampleCount = energy.sampleCount;
     interval.invalidSampleCount = energy.invalidSampleCount;
     interval.clippedSampleCount = energy.clippedSampleCount;
@@ -591,7 +591,7 @@ bool validFieldCheck(const FieldCheckResult &result, const TimeSeriesFormat &for
     double leq = std::numeric_limits<double>::quiet_NaN(), peak = leq;
     if (finiteSamples > 0) {
         const auto scaleDb = 20 * (std::log10(format.pascalsPerFullScale) -
-                                   std::log10(EnergyAccumulator::referencePressurePa));
+                                   std::log10(math::EnergyAccumulator::referencePressurePa));
         leq = energy.sumSquaredFullScale == 0 ? -std::numeric_limits<double>::infinity() :
               10 * std::log10(energy.sumSquaredFullScale / static_cast<double>(finiteSamples)) + scaleDb;
         peak = energy.peakFullScale == 0 ? -std::numeric_limits<double>::infinity() :
@@ -619,7 +619,7 @@ bool validFieldCheck(const FieldCheckResult &result, const TimeSeriesFormat &for
            equalLevel(result.stabilityRangeDb, result.maximumWindowDb - result.minimumWindowDb);
 }
 
-QJsonObject fieldCheckObject(const FieldCheckResult &result, const TimeSeriesFormat &format,
+QJsonObject fieldCheckObject(const math::FieldCheckResult &result, const TimeSeriesFormat &format,
                             const TimeSeriesRecovery &state, const QByteArray &startDigest,
                             const SourceArchiveClosure &closure)
 {
@@ -631,7 +631,7 @@ QJsonObject fieldCheckObject(const FieldCheckResult &result, const TimeSeriesFor
             {"point", format.measurementPointId.toString(QUuid::WithoutBraces)},
             {"startDigest", QString::fromLatin1(startDigest.toHex())},
             {"closureDigest", QString::fromLatin1(QCryptographicHash::hash(closureBytes, QCryptographicHash::Sha256).toHex())},
-            {"phase", result.configuration.phase == FieldCheckConfiguration::Phase::Pre ? "pre" : "post"},
+            {"phase", result.configuration.phase == math::FieldCheckConfiguration::Phase::Pre ? "pre" : "post"},
             {"referenceDb", result.configuration.referenceDb},
             {"nominalFrequencyHz", result.configuration.nominalFrequencyHz},
             {"sampleCount", QString::number(energy.sampleCount)},
@@ -649,14 +649,14 @@ QJsonObject fieldCheckObject(const FieldCheckResult &result, const TimeSeriesFor
             {"stabilityAvailable", result.stabilityAvailable}, {"assessment", "unassessed"}};
 }
 
-bool decodeFieldCheck(const QJsonObject &object, FieldCheckResult &result, const TimeSeriesFormat &format,
+bool decodeFieldCheck(const QJsonObject &object, math::FieldCheckResult &result, const TimeSeriesFormat &format,
                       const TimeSeriesRecovery &state, const QByteArray &startDigest,
                       const SourceArchiveClosure &closure)
 {
     const auto phase = object.value("phase").toString();
     if (phase != "pre" && phase != "post")
         return false;
-    result.configuration = {phase == "pre" ? FieldCheckConfiguration::Phase::Pre : FieldCheckConfiguration::Phase::Post,
+    result.configuration = {phase == "pre" ? math::FieldCheckConfiguration::Phase::Pre : math::FieldCheckConfiguration::Phase::Post,
                             object.value("referenceDb").toDouble(-1),
                             object.value("nominalFrequencyHz").toDouble(-1)};
     for (const auto &field : {std::pair<const char *, std::size_t *>{"sampleCount", &result.energy.sampleCount},
@@ -700,9 +700,9 @@ struct TimelineBucket
     quint64 invalid = 0, clipped = 0;
     qint64 utc = 0;
     //! Running values at the end of the last whole interval ending in this bucket.
-    std::optional<TimelineCurveValues> curves;
+    std::optional<math::TimelineCurveValues> curves;
 
-    void consume(const EnergyInterval &interval, const TimeSeriesFormat &format,
+    void consume(const math::EnergyInterval &interval, const TimeSeriesFormat &format,
                  long double start, long double finish, bool gap = false)
     {
         const auto samples = finish - start;
@@ -715,13 +715,13 @@ struct TimelineBucket
             utcValid = mappedUtc > 0 &&
                 mappedUtc < static_cast<long double>(std::numeric_limits<qint64>::max());
             utc = utcValid ? qint64(mappedUtc) : 0;
-            gapBefore = gap || (interval.quality & EnergyInterval::GapBefore);
+            gapBefore = gap || (interval.quality & math::EnergyInterval::GapBefore);
         }
-        const bool missing = gap || start != end || (interval.quality & EnergyInterval::GapBefore);
+        const bool missing = gap || start != end || (interval.quality & math::EnergyInterval::GapBefore);
         hasGap |= missing;
         clean &= interval.invalidSampleCount == 0 &&
-            !missing && !(interval.quality & EnergyInterval::DeviceDiscontinuity);
-        utcValid &= interval.utcStartMs > 0 && !(interval.quality & EnergyInterval::ClockUncertain);
+            !missing && !(interval.quality & math::EnergyInterval::DeviceDiscontinuity);
+        utcValid &= interval.utcStartMs > 0 && !(interval.quality & math::EnergyInterval::ClockUncertain);
         aValid &= interval.a.available;
         cValid &= interval.c.available;
         peakValid &= interval.c.available && interval.c.interpolatedPeakAvailable;
@@ -753,18 +753,18 @@ struct TimelineBucket
                 20 * std::log10(format.pascalsPerFullScale / 20e-6);
             return std::isfinite(value) ? QJsonValue(value) : QJsonValue(QJsonValue::Null);
         };
-        EnergyInterval display;
+        math::EnergyInterval display;
         display.firstSample = firstSample;
         display.sampleCount = sampleCount;
         display.invalidSampleCount = invalid;
         display.clippedSampleCount = clipped;
         display.utcStartMs = utc;
-        display.quality = quality | (gapBefore ? EnergyInterval::GapBefore : 0);
+        display.quality = quality | (gapBefore ? math::EnergyInterval::GapBefore : 0);
         display.a.available = aValid;
         display.a.sumSquaredFullScale = double(aEnergy * canonicalEnergyScale);
         display.c.available = cValid;
         display.c.sumSquaredFullScale = double(cEnergy * canonicalEnergyScale);
-        auto result = timelineIntervalToJson(display, format.sampleRate);
+        auto result = common::timelineIntervalToJson(display, format.sampleRate);
         const QJsonObject details{{"recordedSeconds", double(count / format.sampleRate)},
             {"startUtc", utcValid && utc > 0 ?
                 QJsonValue(QDateTime::fromMSecsSinceEpoch(utc, QTimeZone::UTC).toString(Qt::ISODateWithMs)) :
@@ -784,7 +784,7 @@ struct TimelineBucket
         for (auto it = details.begin(); it != details.end(); ++it)
             result.insert(it.key(), it.value());
         if (curves)
-            result.insert("curves", timelineCurvesToJson(*curves));
+            result.insert("curves", common::timelineCurvesToJson(*curves));
         return result;
     }
 };
@@ -793,7 +793,7 @@ struct TimelineBucket
 
 struct TimeSeriesArchive::ProfileState
 {
-    using Clock = ClockWindow;
+    using Clock = math::ClockWindow;
     struct CompleteClock {
         qint64 start = 0;
         quint64 endFrame = 0;
@@ -801,9 +801,9 @@ struct TimeSeriesArchive::ProfileState
     };
     QByteArray zone;
     bool captured = false;
-    std::optional<EnergyInterval> previousInterval;
+    std::optional<math::EnergyInterval> previousInterval;
     // Every supported rolling window for A and C, created with the first interval.
-    std::optional<RollingLeqSet> rolling;
+    std::optional<math::RollingLeqSet> rolling;
     std::array<Clock, 2> clocks;
     std::array<double, 2> maximumClock{{std::numeric_limits<double>::quiet_NaN(),
                                        std::numeric_limits<double>::quiet_NaN()}};
@@ -830,7 +830,7 @@ struct TimeSeriesArchive::ProfileState
 
     static double db(long double energy, quint64 samples, const TimeSeriesFormat &format)
     {
-        return samples ? EnergyAccumulator::levelFromMeanSquare(
+        return samples ? math::EnergyAccumulator::levelFromMeanSquare(
             static_cast<double>(energy / samples), format.pascalsPerFullScale) :
             std::numeric_limits<double>::quiet_NaN();
     }
@@ -841,7 +841,7 @@ struct TimeSeriesArchive::ProfileState
     {
         const auto meanSquare = clock.meanSquare();
         return captured && !zone.isEmpty() && !std::isnan(meanSquare) ?
-            EnergyAccumulator::levelFromMeanSquare(meanSquare, format.pascalsPerFullScale) :
+            math::EnergyAccumulator::levelFromMeanSquare(meanSquare, format.pascalsPerFullScale) :
             std::numeric_limits<double>::quiet_NaN();
     }
 
@@ -856,7 +856,7 @@ struct TimeSeriesArchive::ProfileState
     {
         const auto meanSquare = clock.lowerBoundMeanSquare(format.sampleRate);
         return captured && !zone.isEmpty() && !std::isnan(meanSquare) ?
-            EnergyAccumulator::levelFromMeanSquare(meanSquare, format.pascalsPerFullScale) :
+            math::EnergyAccumulator::levelFromMeanSquare(meanSquare, format.pascalsPerFullScale) :
             std::numeric_limits<double>::quiet_NaN();
     }
 
@@ -866,16 +866,16 @@ struct TimeSeriesArchive::ProfileState
     }
 
     // The current clock block for the timeline curves.
-    void readClockCurves(const TimeSeriesFormat &format, TimelineCurveValues &result) const
+    void readClockCurves(const TimeSeriesFormat &format, math::TimelineCurveValues &result) const
     {
-        using Value = TimelineCurveValues;
+        using Value = math::TimelineCurveValues;
         result.values[Value::ClockA] = clockDb(clocks[0], format);
         result.values[Value::ClockC] = clockDb(clocks[1], format);
         if (clocks[0].samples() && !std::isnan(result.values[Value::ClockA]))
             result.values[Value::ClockStartSeconds] = double(clocks[0].firstFrame()) / format.sampleRate;
     }
 
-    void consume(const QVector<EnergyInterval> &intervals, const TimeSeriesFormat &format,
+    void consume(const QVector<math::EnergyInterval> &intervals, const TimeSeriesFormat &format,
                  const QTimeZone &timeZone,
                  const std::function<void(const Clock &)> &closedClockA = {},
                  QVector<CompletedClockWindow> *completedClockWindows = nullptr)
@@ -884,8 +884,8 @@ struct TimeSeriesArchive::ProfileState
             const long double durationMs = static_cast<long double>(interval.sampleCount) * 1000 /
                                            format.sampleRate;
             resolution = std::max(resolution, double(durationMs / 1000));
-            hostMappedUtc |= (interval.quality & EnergyInterval::UtcFromHostClock) != 0;
-            const bool timingBad = intervalHasUncertainClock(
+            hostMappedUtc |= (interval.quality & math::EnergyInterval::UtcFromHostClock) != 0;
+            const bool timingBad = math::intervalHasUncertainClock(
                 interval, previousInterval ? &*previousInterval : nullptr, format.sampleRate);
             const auto bad = [&](bool c) {
                 // Clipped intervals stay in the windows; assessments mark their levels as lower bounds.
@@ -895,7 +895,7 @@ struct TimeSeriesArchive::ProfileState
             const quint64 end = interval.firstSample + interval.sampleCount;
             if (includeRolling) {
                 if (!rolling) {
-                    std::vector<RollingLeqSet::Request> requests;
+                    std::vector<math::RollingLeqSet::Request> requests;
                     for (const auto minutes : math::Leq::supportedWindowMinutes)
                         for (const bool c : {false, true})
                             requests.push_back({minutes * 60, c});
@@ -906,7 +906,7 @@ struct TimeSeriesArchive::ProfileState
             }
 
             const qint64 start = timeZone.isValid() && interval.utcStartMs > 0 ?
-                ClockWindow::startUtcMs(interval.utcStartMs, timeZone, 30) : 0;
+                math::ClockWindow::startUtcMs(interval.utcStartMs, timeZone, 30) : 0;
             for (size_t curve = 0; curve < clocks.size(); ++curve) {
                 auto &clock = clocks[curve];
                 if (clock.startsNew(start)) {
@@ -952,9 +952,9 @@ namespace {
 // the archive's own recovery state with the validity and formulas of
 // levelMetrics() and the occupational assessment.
 void readRecoveryCurves(const TimeSeriesRecovery &recovery, const TimeSeriesFormat &format,
-                        TimelineCurveValues &result)
+                        math::TimelineCurveValues &result)
 {
-    using Value = TimelineCurveValues;
+    using Value = math::TimelineCurveValues;
     auto &values = result.values;
     result.seconds = double(recovery.nextSample) / format.sampleRate;
     const auto count = recovery.nextSample - recovery.missingSamples;
@@ -962,7 +962,7 @@ void readRecoveryCurves(const TimeSeriesRecovery &recovery, const TimeSeriesForm
     if (!count || recovery.missingSamples || recovery.invalidSamples || !a.complete || a.sampleCount != count)
         return;
     const auto level = [&](double squared) {
-        return EnergyAccumulator::levelFromMeanSquare(squared, format.pascalsPerFullScale);
+        return math::EnergyAccumulator::levelFromMeanSquare(squared, format.pascalsPerFullScale);
     };
     values[Value::SlowMaximumA] = level(a.slowMaximumSquaredFullScale);
     values[Value::FastMaximumA] = level(a.fastMaximumSquaredFullScale);
@@ -980,11 +980,11 @@ void readRecoveryCurves(const TimeSeriesRecovery &recovery, const TimeSeriesForm
 
 // Archive state, dose and profile windows advance one interval at a time, which
 // gives the same state as whole chunks; the curves read the state after each.
-bool TimeSeriesArchive::consumeInterval(const EnergyInterval &interval, const TimeSeriesFormat &format,
+bool TimeSeriesArchive::consumeInterval(const math::EnergyInterval &interval, const TimeSeriesFormat &format,
                                         const QTimeZone &timeZone, TimeSeriesRecovery &state,
-                                        ProfileState &profile, TimelineCurveValues &values, QString &error)
+                                        ProfileState &profile, math::TimelineCurveValues &values, QString &error)
 {
-    const QVector<EnergyInterval> single{interval};
+    const QVector<math::EnergyInterval> single{interval};
     if (!advance(single, state, error))
         return false;
     accumulateDose(single, state);
@@ -1004,7 +1004,7 @@ struct TimeSeriesArchive::TimelineState
     std::deque<Entry> buckets;
     quint64 previousEnd = 0;
 
-    void consume(const EnergyInterval &interval, const TimelineCurveValues &curves,
+    void consume(const math::EnergyInterval &interval, const math::TimelineCurveValues &curves,
                  const TimeSeriesFormat &format)
     {
         const quint64 width = quint64(format.sampleRate) * 5;
@@ -1046,7 +1046,7 @@ TimeSeriesFormat TimeSeriesArchive::format() const { return m_format; }
 TimeSeriesRecovery TimeSeriesArchive::recovery() const { return m_recovery; }
 std::optional<SourceArchiveClosure> TimeSeriesArchive::closure() const { return m_closure; }
 std::optional<SourceArchiveStart> TimeSeriesArchive::sourceStart() const { return m_sourceStart; }
-std::optional<FieldCheckResult> TimeSeriesArchive::fieldCheck() const { return m_fieldCheck; }
+std::optional<math::FieldCheckResult> TimeSeriesArchive::fieldCheck() const { return m_fieldCheck; }
 QJsonObject TimeSeriesArchive::fieldCheckEvidence() const
 {
     return m_fieldCheck && m_closure ?
@@ -1071,7 +1071,7 @@ bool TimeSeriesArchive::inputComplete() const
 bool TimeSeriesArchive::fail(const QString &message)
 {
     m_lastError = message;
-    qWarning().noquote() << "Sound-level archive:" << message;
+    qWarning().noquote() << "Time-series archive:" << message;
     return false;
 }
 
@@ -1115,7 +1115,7 @@ bool TimeSeriesArchive::recover()
             !sameFormat(chunk.format, m_format))
             return fail(QStringLiteral("Time-series chain, sequence or measurement configuration does not match."));
         for (const auto &interval : chunk.intervals) {
-            TimelineCurveValues curves;
+            math::TimelineCurveValues curves;
             if (!consumeInterval(interval, m_format, QTimeZone(), state, *m_profile, curves, error))
                 return fail(error);
             m_timeline->consume(interval, curves, m_format);
@@ -1166,8 +1166,8 @@ bool TimeSeriesArchive::recoverSourceStart()
         const auto phase = check.value("phase").toString();
         if (phase != "pre" && phase != "post")
             return fail(QStringLiteral("Invalid requested field-check phase in source start."));
-        source.fieldCheck = FieldCheckConfiguration{
-            phase == "pre" ? FieldCheckConfiguration::Phase::Pre : FieldCheckConfiguration::Phase::Post,
+        source.fieldCheck = math::FieldCheckConfiguration{
+            phase == "pre" ? math::FieldCheckConfiguration::Phase::Pre : math::FieldCheckConfiguration::Phase::Post,
             check.value("referenceDb").toDouble(-1), check.value("nominalFrequencyHz").toDouble(-1)};
         if (!source.fieldCheck->isValid(m_format.sampleRate))
             return fail(QStringLiteral("Invalid requested field-check configuration in source start."));
@@ -1179,7 +1179,7 @@ bool TimeSeriesArchive::recoverSourceStart()
     return true;
 }
 
-bool TimeSeriesArchive::append(const QVector<EnergyInterval> &intervals,
+bool TimeSeriesArchive::append(const QVector<math::EnergyInterval> &intervals,
                                QVector<CompletedClockWindow> *completedClockWindows)
 {
     m_lastError.clear();
@@ -1199,9 +1199,9 @@ bool TimeSeriesArchive::append(const QVector<EnergyInterval> &intervals,
     auto next = m_recovery;
     QString error;
     // Validated per interval so the timeline keeps each interval's running values.
-    QVector<TimelineCurveValues> curves(intervals.size());
+    QVector<math::TimelineCurveValues> curves(intervals.size());
     for (qsizetype i = 0; i < intervals.size(); ++i) {
-        const QVector<EnergyInterval> single{intervals[i]};
+        const QVector<math::EnergyInterval> single{intervals[i]};
         if (!advance(single, next, error))
             return fail(error);
         accumulateDose(single, next);
@@ -1280,7 +1280,7 @@ bool TimeSeriesArchive::recoverClosure()
     return true;
 }
 
-bool TimeSeriesArchive::recordFieldCheck(const FieldCheckResult &result)
+bool TimeSeriesArchive::recordFieldCheck(const math::FieldCheckResult &result)
 {
     m_lastError.clear();
     if (!m_open || !m_sourceStart || !m_closure || !validFieldCheck(result, m_format, m_recovery))
@@ -1312,7 +1312,7 @@ bool TimeSeriesArchive::recoverFieldCheck()
     QString error;
     if (!readEvidence(path, object, digest, error))
         return fail(error);
-    FieldCheckResult decoded{};
+    math::FieldCheckResult decoded{};
     if (!m_sourceStart || !m_closure ||
         !decodeFieldCheck(object, decoded, m_format, m_recovery, m_startDigest, *m_closure) ||
         !matchesRequestedCheck(*m_sourceStart, decoded))
@@ -1340,11 +1340,11 @@ QJsonObject TimeSeriesArchive::locationSpectrumEvidence() const
             {"bands", bands}};
 }
 
-bool TimeSeriesArchive::recordLocationSpectrum(const QVector<LocationBand> &bands)
+bool TimeSeriesArchive::recordLocationSpectrum(const QVector<math::LocationBand> &bands)
 {
     m_lastError.clear();
     if (!m_open || !m_sourceStart || !m_closure || bands.isEmpty() ||
-        bands.size() > int(LocationCorrection::BandFrequencies.size()))
+        bands.size() > int(math::LocationCorrection::BandFrequencies.size()))
         return fail(QStringLiteral("A captured location spectrum requires a finalized source archive and third-octave bands."));
     for (const auto &band : bands)
         if (!validLocationBand(band))
@@ -1364,7 +1364,7 @@ bool TimeSeriesArchive::recordLocationSpectrum(const QVector<LocationBand> &band
     return true;
 }
 
-QVector<LocationBand> TimeSeriesArchive::locationSpectrum() const
+QVector<math::LocationBand> TimeSeriesArchive::locationSpectrum() const
 {
     return m_locationSpectrum;
 }
@@ -1393,9 +1393,9 @@ bool TimeSeriesArchive::recoverLocationSpectrum()
         object.value("sampleRate") != QJsonValue(double(m_format.sampleRate)) ||
         object.value("pascalsPerFullScale") != QJsonValue(m_format.pascalsPerFullScale))
         return fail(QStringLiteral("Captured location spectrum does not match the archive identity."));
-    QVector<LocationBand> bands;
+    QVector<math::LocationBand> bands;
     for (const auto &value : object.value("bands").toArray()) {
-        const auto band = LocationBand::fromJson(value.toObject());
+        const auto band = math::LocationBand::fromJson(value.toObject());
         if (!validLocationBand(band))
             return fail(QStringLiteral("Captured location spectrum bands are invalid."));
         bands.append(band);
@@ -1462,7 +1462,7 @@ bool TimeSeriesArchive::rebuildProfile(const QByteArray &zone, bool captured, QS
         if (!readChunk(QDir(m_directory).filePath(chunkName(sequence)), chunk, error))
             return false;
         for (const auto &interval : chunk.intervals) {
-            TimelineCurveValues curves;
+            math::TimelineCurveValues curves;
             if (!consumeInterval(interval, m_format, timeZone, state, *profile, curves, error))
                 return false;
             timeline->consume(interval, curves, m_format);
@@ -1521,7 +1521,7 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
         static_cast<long double>(fromSeconds) * initial.format.sampleRate));
     const long double to = std::ceil(std::min(frontier,
         static_cast<long double>(toSeconds) * initial.format.sampleRate));
-    const auto bucketLayout = soundlevel::TimelineBuckets::forRange(from, to, maxBuckets);
+    const auto bucketLayout = math::TimelineBuckets::forRange(from, to, maxBuckets);
     const auto files = dir.entryInfoList({"*.ofmts"}, QDir::Files | QDir::Hidden, QDir::Name);
     for (const auto &file : files) {
         if (file.isSymLink() || file.fileName() != chunkName(state.chunkCount)) {
@@ -1541,7 +1541,7 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
         }
         auto previousEnd = state.nextSample;
         for (const auto &interval : chunk.intervals) {
-            TimelineCurveValues curves;
+            math::TimelineCurveValues curves;
             if (!consumeInterval(interval, initial.format, timeZone, state, profile, curves, error))
                 return false;
             const long double end = static_cast<long double>(interval.firstSample) + interval.sampleCount;
@@ -1715,7 +1715,7 @@ bool TimeSeriesArchive::readChunk(const QString &path, TimeSeriesChunk &chunk, Q
     decoded.schemaVersion = version;
     decoded.intervals.reserve(count);
     for (quint32 index = 0; index < count; ++index) {
-        EnergyInterval interval;
+        math::EnergyInterval interval;
         in >> interval.firstSample >> interval.sampleCount >> interval.invalidSampleCount
            >> interval.clippedSampleCount >> interval.sumSquaredFullScale >> interval.peakFullScale
            >> interval.utcStartMs >> interval.monotonicStartNs >> interval.quality;
@@ -1771,7 +1771,7 @@ QJsonObject TimeSeriesArchive::levelMetrics(bool requireClosure) const
     const auto level = [&](double squared, bool valid) -> QJsonValue {
         if (!valid)
             return QJsonValue::Null;
-        const auto db = EnergyAccumulator::levelFromMeanSquare(squared, m_format.pascalsPerFullScale);
+        const auto db = math::EnergyAccumulator::levelFromMeanSquare(squared, m_format.pascalsPerFullScale);
         return std::isfinite(db) ? QJsonValue(db) :
             db == -std::numeric_limits<double>::infinity() ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
     };
@@ -1883,7 +1883,7 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
     if (profile.rolling) {
         const auto meanSquareDb = [&](double meanSquare) {
             return std::isnan(meanSquare) ? meanSquare :
-                EnergyAccumulator::levelFromMeanSquare(meanSquare, m_format.pascalsPerFullScale);
+                math::EnergyAccumulator::levelFromMeanSquare(meanSquare, m_format.pascalsPerFullScale);
         };
         for (const auto &window : profile.rolling->windows()) {
             const bool valid = terminalValid && window.valid();
@@ -1975,4 +1975,4 @@ bool TimeSeriesArchive::halfHourLeqA(const QTimeZone &timeZone, QJsonArray &wind
     return true;
 }
 
-} // namespace soundlevel
+} // namespace storage

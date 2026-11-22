@@ -168,9 +168,9 @@ void RemoteIdentityTest::persistentPairingRestartAndRevocation()
     QVERIFY(state.isValid());
     const auto identity = QDir(state.path()).filePath("server");
     const auto clientStore = QDir(state.path()).filePath("client");
-    soundlevel::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
+    workspace::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
     QVERIFY(workspace.initialize());
-    soundlevel::WorkerClient worker(QDir(state.path()).filePath("worker"), QString(), {});
+    worker::WorkerClient worker(QDir(state.path()).filePath("worker"), QString(), {});
     auto sources = std::make_shared<SourceList>(nullptr, false);
     remote::Server server({});
     server.setIdentityDirectory(identity);
@@ -252,12 +252,12 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
                                             certificate, privateKey, error), qPrintable(error));
     remote::PairingCode pairing;
     QVERIFY(remote::Identity::parsePairingCode(remote::Identity::createPairingCode(certificate), pairing));
-    soundlevel::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
+    workspace::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
     QVERIFY(workspace.initialize());
     const auto workerDirectory = QDir(state.path()).filePath("worker");
-    soundlevel::WorkerServer workerServer(workerDirectory);
-    QCOMPARE(workerServer.start(), soundlevel::WorkerServer::StartResult::Started);
-    soundlevel::WorkerClient worker(workerDirectory, QString(), {});
+    worker::WorkerServer workerServer(workerDirectory);
+    QCOMPARE(workerServer.start(), worker::WorkerServer::StartResult::Started);
+    worker::WorkerClient worker(workerDirectory, QString(), {});
     worker.connectToWorker(false);
     QTRY_COMPARE_WITH_TIMEOUT(worker.connectionState(), QStringLiteral("ready"), 10000);
     QTRY_VERIFY_WITH_TIMEOUT(worker.status().contains("activeMeasurements"), 10000);
@@ -656,8 +656,8 @@ void RemoteIdentityTest::networkRequiresPinnedPeerAndSecret()
 void RemoteIdentityTest::remoteSnapshotCreatesDefaultJobOnce()
 {
     QTemporaryDir directory;
-    soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
-    soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+    workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+    worker::WorkerClient worker(directory.filePath("worker"), {}, {});
     remote::Server service({});
     service.setSourceList(std::make_shared<SourceList>(nullptr, false));
     service.setWorkspaceServices(&workspace, &worker);
@@ -696,7 +696,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     const auto pairingCode = remote::Identity::createPairingCode(certificate);
     QVERIFY(remote::Identity::parsePairingCode(pairingCode, pairing));
 
-    soundlevel::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
+    workspace::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
     QVERIFY(workspace.initialize());
     QVERIFY(workspace.createJob("Paired observer test", "custom"));
     const auto jobId = workspace.jobs().first().toMap().value("id").toString();
@@ -705,7 +705,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
                                {{"microphone", "Mic"}, {"interface", "Input"}, {"calibrator", "Calibrator"}}));
     QVERIFY(workspace.prepareMeasurement(jobId, "Remote report", "Operator"));
     const auto measurementId = workspace.measurements().first().toMap().value("id").toString();
-    soundlevel::WorkerClient worker(QDir(state.path()).filePath("worker"), QString(), {});
+    worker::WorkerClient worker(QDir(state.path()).filePath("worker"), QString(), {});
     auto generatorFixture = std::make_shared<Generator>(nullptr);
     remote::Server service(generatorFixture);
     auto sources = std::make_shared<SourceList>(nullptr, false);
@@ -965,7 +965,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QCOMPARE(reusedSourceItems.size(), 2);
     QVERIFY(reusedSourceItems[0]->serverId() != reusedSourceItems[1]->serverId());
     QVERIFY(reusedSourceItems[0]->uuid() != reusedSourceItems[1]->uuid());
-    soundlevel::Workspace otherWorkspace(QDir(state.path()).filePath("other-workspace.sqlite"));
+    workspace::Workspace otherWorkspace(QDir(state.path()).filePath("other-workspace.sqlite"));
     QVERIFY(otherWorkspace.initialize());
     QVERIFY(otherWorkspace.createJob("Other host job", "custom"));
     const auto otherJob = otherWorkspace.jobs().first().toMap().value("id").toString();
@@ -978,7 +978,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_COMPARE_WITH_TIMEOUT(secondHost->workspaceSnapshot().value("measurements").toList().first().toMap().value("id").toString(),
                               otherMeasurement, 10000);
 
-    soundlevel::Workspace localWorkspace(QDir(state.path()).filePath("local-workspace.sqlite"));
+    workspace::Workspace localWorkspace(QDir(state.path()).filePath("local-workspace.sqlite"));
     QVERIFY(localWorkspace.initialize());
     QVERIFY(localWorkspace.createJob("Local job", "custom"));
     const auto localJob = localWorkspace.jobs().first().toMap().value("id").toString();
@@ -1423,7 +1423,7 @@ void RemoteIdentityTest::remoteTimelinePreservesSamplesAndWeightings()
     QCOMPARE(timeline.front().a.sumSquaredFullScale, 24000.0);
     QVERIFY(timeline.front().c.available);
     QCOMPARE(timeline.front().c.sumSquaredFullScale, 96000.0);
-    QVERIFY(timeline.back().quality & soundlevel::EnergyInterval::GapBefore);
+    QVERIFY(timeline.back().quality & math::EnergyInterval::GapBefore);
 
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Invalid remote measurement timeline:.*Out-of-order"));
     item.setTimeline({later, first}, 48000);
@@ -1449,15 +1449,15 @@ void RemoteIdentityTest::remoteDelayUsesSourceSamplesAndRate()
 void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
 {
     QTemporaryDir directory;
-    soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
+    workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
     QVERIFY(workspace.initialize());
     workspace.setInputChannelNamer([](const QString &, int channel) {
         return QString("Local mic %1").arg(channel + 1);
     });
-    soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
+    worker::WorkerClient worker(directory.filePath("worker"), {}, {});
     remote::Client host(nullptr);
     host.setDiscoveryEnabled(false);
-    soundlevel::WorkspaceProxy proxy;
+    workspace::WorkspaceProxy proxy;
     proxy.setLocalWorkspace(&workspace);
     proxy.setLocalWorker(&worker);
     const QVariantMap source{{"dataChanel", 1}, {"deviceName", "USB Audio"}};
@@ -1465,7 +1465,7 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     proxy.setRemoteHost(&host);
     QCOMPARE(proxy.inputChannelName(source), QString::fromUtf8("Input 2 · USB Audio"));
 
-    QSignalSpy commands(&proxy, &soundlevel::WorkspaceProxy::commandFinished);
+    QSignalSpy commands(&proxy, &workspace::WorkspaceProxy::commandFinished);
     QVERIFY(!proxy.renameJob("missing", "First"));
     const auto firstId = proxy.lastRequestId();
     QCOMPARE(commands.size(), 0);
@@ -1488,13 +1488,13 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     QCOMPARE(reply.at(0).toString(), deniedId);
     QCOMPARE(reply.at(2).toString(), QString("denied"));
 
-    QSignalSpy timelines(&proxy, &soundlevel::WorkspaceProxy::recordingTimelineFinished);
+    QSignalSpy timelines(&proxy, &workspace::WorkspaceProxy::recordingTimelineFinished);
     const auto timelineId = proxy.recordingTimeline("measurement", "point", 0, 10, 360);
     QCOMPARE(timelines.size(), 0);
     QTRY_COMPARE(timelines.size(), 1);
     QCOMPARE(timelines.first().at(0).toString(), timelineId);
     QVERIFY(!timelines.first().at(3).toMap().value("error").toString().isEmpty());
-    QSignalSpy reports(&proxy, &soundlevel::WorkspaceProxy::reportExportFinished);
+    QSignalSpy reports(&proxy, &workspace::WorkspaceProxy::reportExportFinished);
     const auto reportId = proxy.exportReport("measurement", QUrl::fromLocalFile(directory.path()), "en", false);
     QCOMPARE(reports.size(), 0);
     QTRY_COMPARE(reports.size(), 1);
@@ -1528,8 +1528,8 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     }
     QVERIFY(warnings.isEmpty());
 
-    soundlevel::WorkspaceProxy unavailable;
-    QSignalSpy initialization(&unavailable, &soundlevel::WorkspaceProxy::commandFinished);
+    workspace::WorkspaceProxy unavailable;
+    QSignalSpy initialization(&unavailable, &workspace::WorkspaceProxy::commandFinished);
     QVERIFY(!unavailable.initialize());
     QCOMPARE(initialization.size(), 0);
     QTRY_COMPARE(initialization.size(), 1);
@@ -1545,12 +1545,12 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     QTemporaryDir state(QDir(QCoreApplication::applicationDirPath()).filePath("remote-command-error-XXXXXX"));
     QVERIFY(state.isValid());
     const auto workerDirectory = QDir(state.path()).filePath("worker");
-    soundlevel::WorkerServer workerServer(workerDirectory);
-    QCOMPARE(workerServer.start(), soundlevel::WorkerServer::StartResult::Started);
-    soundlevel::WorkerClient worker(workerDirectory, {}, {});
+    worker::WorkerServer workerServer(workerDirectory);
+    QCOMPARE(workerServer.start(), worker::WorkerServer::StartResult::Started);
+    worker::WorkerClient worker(workerDirectory, {}, {});
     worker.connectToWorker(false);
     QTRY_COMPARE_WITH_TIMEOUT(worker.connectionState(), QStringLiteral("ready"), 10000);
-    soundlevel::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
+    workspace::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
     QVERIFY(workspace.initialize());
     QVERIFY(workspace.createJob("Remote error", "custom"));
     const auto jobId = workspace.jobs().first().toMap().value("id").toString();
@@ -1601,13 +1601,13 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     QTRY_COMPARE_WITH_TIMEOUT(host->connectionState(), QString("connected"), 10000);
     QTRY_VERIFY_WITH_TIMEOUT(!host->workspaceSnapshot().value("measurements").toList().isEmpty(), 10000);
 
-    soundlevel::WorkspaceProxy transition;
+    workspace::WorkspaceProxy transition;
     transition.setLocalWorkspace(&workspace);
     transition.setLocalWorker(&worker);
     transition.setRemoteHost(host);
-    QSignalSpy transitionCommands(&transition, &soundlevel::WorkspaceProxy::commandFinished);
-    QSignalSpy transitionTimelines(&transition, &soundlevel::WorkspaceProxy::recordingTimelineFinished);
-    QSignalSpy transitionReports(&transition, &soundlevel::WorkspaceProxy::reportExportFinished);
+    QSignalSpy transitionCommands(&transition, &workspace::WorkspaceProxy::commandFinished);
+    QSignalSpy transitionTimelines(&transition, &workspace::WorkspaceProxy::recordingTimelineFinished);
+    QSignalSpy transitionReports(&transition, &workspace::WorkspaceProxy::reportExportFinished);
     QVERIFY(transition.renameJob(jobId, "Pending"));
     const auto pendingCommand = transition.lastRequestId();
     const auto measurementPointId = workspace.measurements().first().toMap().value("points").toList().first().toMap()
@@ -1674,10 +1674,10 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
                     (remove = findVisual(setupItem, "deleteMeasurementPoint-" + jobPointId)));
         QVERIFY(!edit->property("enabled").toBool());
         QVERIFY(!remove->property("enabled").toBool());
-        auto *backend = qobject_cast<soundlevel::WorkspaceProxy *>(
+        auto *backend = qobject_cast<workspace::WorkspaceProxy *>(
             preparation->property("measurementWorkspace").value<QObject *>());
         QVERIFY(backend);
-        QSignalSpy denied(backend, &soundlevel::WorkspaceProxy::commandFinished);
+        QSignalSpy denied(backend, &workspace::WorkspaceProxy::commandFinished);
         QVERIFY(!backend->updatePoint(jobId, jobPointId, "Remote edit", {}, {}));
         QVERIFY(!backend->deletePoint(jobId, jobPointId));
         QTRY_COMPARE(denied.size(), 2);
@@ -1814,7 +1814,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     QTemporaryDir state(QDir(QCoreApplication::applicationDirPath()).filePath("remote-recording-XXXXXX"));
     QVERIFY(state.isValid());
     const auto workerDirectory = QDir(state.path()).filePath("worker");
-    soundlevel::WorkerServer workerServer(workerDirectory);
+    worker::WorkerServer workerServer(workerDirectory);
     workerServer.setInputOpener([](const QString &, InputDevice *endpoint, const audio::Format &format) {
         auto *stream = new audio::Stream(format);
         auto *timer = new QTimer(stream);
@@ -1839,11 +1839,11 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         timer->start(5);
         return stream;
     });
-    QCOMPARE(workerServer.start(), soundlevel::WorkerServer::StartResult::Started);
-    soundlevel::WorkerClient worker(workerDirectory, {}, {});
+    QCOMPARE(workerServer.start(), worker::WorkerServer::StartResult::Started);
+    worker::WorkerClient worker(workerDirectory, {}, {});
     worker.connectToWorker(false);
     QTRY_COMPARE_WITH_TIMEOUT(worker.connectionState(), QStringLiteral("ready"), 10000);
-    soundlevel::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
+    workspace::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
     bool sourceChanged = false;
     workspace.setRecordingSourceResolver([&](const QString &, const QJsonObject &, QJsonObject &binding, QString &error) {
         if (sourceChanged) {
