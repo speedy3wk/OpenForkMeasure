@@ -20,7 +20,7 @@ import QtQuick.Controls
 import OpenForkMeasure.Design as Design
 
 ProgressBar {
-    id:meter
+    id: levelBar
     implicitWidth: 120
     property real dBV
     property real peak
@@ -33,7 +33,7 @@ ProgressBar {
 
               Rectangle {
                   id: green
-                  width: Math.min(meter.value, meter.yellowLevel) * parent.width
+                  width: Math.min(levelBar.value, levelBar.yellowLevel) * parent.width
                   height: parent.height
                   radius: Design.Theme.radiusTiny
                   color: Design.Theme.meterOk
@@ -41,7 +41,7 @@ ProgressBar {
               Rectangle {
                   id: yellow
                   anchors.left: green.right
-                  width: (meter.value > meter.yellowLevel ? Math.min(meter.value, meter.redLevel) - meter.yellowLevel : 0) * parent.width
+                  width: (levelBar.value > levelBar.yellowLevel ? Math.min(levelBar.value, levelBar.redLevel) - levelBar.yellowLevel : 0) * parent.width
                   height: parent.height
                   radius: Design.Theme.radiusTiny
                   color: Design.Theme.meterWarn
@@ -49,7 +49,7 @@ ProgressBar {
               Rectangle {
                   id: red
                   anchors.left: yellow.right
-                  width: (meter.value > meter.redLevel ? meter.value - meter.redLevel : 0) * parent.width
+                  width: (levelBar.value > levelBar.redLevel ? levelBar.value - levelBar.redLevel : 0) * parent.width
                   height: parent.height
                   radius: Design.Theme.radiusTiny
                   color: Design.Theme.meterOver
@@ -57,11 +57,11 @@ ProgressBar {
 
               Rectangle {
                   anchors.left: green.left
-                  anchors.leftMargin: meter.peakValue * parent.width
+                  anchors.leftMargin: levelBar.peakValue * parent.width
                   width: 2
                   height: parent.height
                   radius: Design.Theme.radiusTiny
-                  color: (meter.peakValue > meter.redLevel ? Design.Theme.meterOver : (meter.peakValue > meter.yellowLevel ? Design.Theme.meterWarn : Design.Theme.meterOk))
+                  color: (levelBar.peakValue > levelBar.redLevel ? Design.Theme.meterOver : (levelBar.peakValue > levelBar.yellowLevel ? Design.Theme.meterWarn : Design.Theme.meterOk))
               }
           }
 }

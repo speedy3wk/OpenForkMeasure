@@ -26,7 +26,7 @@ import OpenForkMeasure
 
 import OpenForkMeasure.Analysis as Analysis
 import OpenForkMeasure.Elements as Elements
-import OpenForkMeasure.Measurement as SoundLevel
+import OpenForkMeasure.Measurements as Measurements
 import OpenForkMeasure.Design as Design
 
 ApplicationWindow {
@@ -41,11 +41,11 @@ ApplicationWindow {
     property string accentColor: Design.Theme.accent
     readonly property url homeFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
     property bool layoutPersistenceReady: false
-    property var soundLevelWindows: []
+    property var measurementsWindows: []
     property var analysisWindows: []
     property bool measurementsMode: false
     function openMeasurementPreparation() {
-        measurementPane.page = "preparation";
+        measurementsView.page = "preparation";
     }
     readonly property bool unconfirmedRecording: MeasurementWorkspace.measurements.some(function(measurement: var): bool {
         const recording = MeasurementWorker.recordings[measurement.id];
@@ -219,7 +219,7 @@ ApplicationWindow {
                 return;
             }
             applicationWindow.askBeforeClose = false;
-            const windows = applicationWindow.soundLevelWindows.concat(applicationWindow.analysisWindows);
+            const windows = applicationWindow.measurementsWindows.concat(applicationWindow.analysisWindows);
             for (let i = 0; i < windows.length; ++i)
                 windows[i].close();
             applicationWindow.close();
@@ -240,7 +240,7 @@ ApplicationWindow {
         propertiesBar: bottomtab
         confirmDialog: dialog
         analysisCharts: charts
-        workspacePane: measurementPane
+        measurementsView: measurementsView
         projectOpenDialog: openDialog
         projectSaveDialog: saveDialog
         importFileDialog: importDialog
@@ -249,12 +249,12 @@ ApplicationWindow {
         onModeToggleRequested: applicationWindow.measurementsMode = !applicationWindow.measurementsMode
         onLayoutResetRequested: {
             if (applicationWindow.measurementsMode)
-                measurementPane.requestLayoutReset();
+                measurementsView.requestLayoutReset();
             else
                 righttab.requestLayoutReset();
         }
-        onMeasurementWindowRequested: function(jobId) {
-            applicationWindow.openMeasurementWindow(jobId, "");
+        onMeasurementsWindowRequested: function(jobId) {
+            applicationWindow.openMeasurementsWindow(jobId, "");
         }
         onAnalysisWindowRequested: applicationWindow.openAnalysisWindow(charts)
     }
@@ -266,27 +266,27 @@ ApplicationWindow {
     }
 
     Component {
-        id: soundLevelWindow
-        SoundLevel.Workspace {
-            id: soundLevelView
-            onNewWindowRequested: function(jobId, measurementId) {
-                applicationWindow.openMeasurementWindow(jobId, measurementId);
+        id: measurementsWindowComponent
+        Measurements.MeasurementsWindow {
+            id: measurementsWindow
+            onNewMeasurementsWindowRequested: function(jobId, measurementId) {
+                applicationWindow.openMeasurementsWindow(jobId, measurementId);
             }
-            onNewRemoteWindowRequested: function(host, measurementId) {
-                applicationWindow.openRemoteMeasurementWindow(host, measurementId);
+            onNewRemoteMeasurementsWindowRequested: function(host, measurementId) {
+                applicationWindow.openRemoteMeasurementsWindow(host, measurementId);
             }
             onWindowClosing: {
-                applicationWindow.soundLevelWindows = applicationWindow.soundLevelWindows.filter(
-                    function(window) { return window !== soundLevelView; });
+                applicationWindow.measurementsWindows = applicationWindow.measurementsWindows.filter(
+                    function(window) { return window !== measurementsWindow; });
             }
         }
     }
 
     Component {
         id: analysisWindow
-        Analysis.ChartWindow {
+        Analysis.AnalysisWindow {
             id: analysisView
-            onNewWindowRequested: applicationWindow.openAnalysisWindow(analysisView.charts)
+            onNewAnalysisWindowRequested: applicationWindow.openAnalysisWindow(analysisView.charts)
             onWindowClosing: {
                 applicationWindow.analysisWindows = applicationWindow.analysisWindows.filter(
                     function(window) { return window !== analysisView; });
@@ -312,39 +312,33 @@ ApplicationWindow {
         window.requestActivate();
     }
 
-    function openSoundLevelWorkspace(jobId) {
-        measurementsMode = true;
-        if (jobId)
-            measurementPane.selectedJobId = jobId;
-    }
-
-    function openMeasurementWindow(jobId, measurementId) {
-        const window = soundLevelWindow.createObject(applicationWindow, {
+    function openMeasurementsWindow(jobId, measurementId) {
+        const window = measurementsWindowComponent.createObject(applicationWindow, {
             selectedJobId: jobId || "",
             selectedMeasurementId: measurementId || "",
-            sidebarWidth: measurementPane.sidebarWidth,
-            sidebarCollapsed: measurementPane.sidebarCollapsed
+            sidebarWidth: measurementsView.sidebarWidth,
+            sidebarCollapsed: measurementsView.sidebarCollapsed
         });
         if (!window) {
-            console.error("Could not create the sound-level workspace window");
+            console.error("Could not create the measurements window");
             return;
         }
-        soundLevelWindows = soundLevelWindows.concat([window]);
+        measurementsWindows = measurementsWindows.concat([window]);
         window.show();
         window.raise();
         window.requestActivate();
     }
 
-    function openRemoteMeasurementWindow(host, measurementId) {
-        const window = soundLevelWindow.createObject(applicationWindow, {
+    function openRemoteMeasurementsWindow(host, measurementId) {
+        const window = measurementsWindowComponent.createObject(applicationWindow, {
             remoteHostContext: host,
             remoteMeasurementId: measurementId,
-            sidebarWidth: measurementPane.sidebarWidth,
-            sidebarCollapsed: measurementPane.sidebarCollapsed
+            sidebarWidth: measurementsView.sidebarWidth,
+            sidebarCollapsed: measurementsView.sidebarCollapsed
         });
         if (!window)
             return;
-        soundLevelWindows = soundLevelWindows.concat([window]);
+        measurementsWindows = measurementsWindows.concat([window]);
         window.show();
         window.raise();
         window.requestActivate();
@@ -389,7 +383,7 @@ ApplicationWindow {
                 }
                 onClicked: {
                     applicationWindow.measurementsMode = true;
-                    measurementPane.page = "overview";
+                    measurementsView.page = "overview";
                 }
             }
         }
@@ -444,26 +438,26 @@ ApplicationWindow {
         }
     }
 
-    SoundLevel.WorkspacePane {
-        id: measurementPane
+    Measurements.MeasurementsView {
+        id: measurementsView
         sidebarWidth: ApplicationSettings.value("layout/measurements/sidebarWidth", 230)
         onSidebarWidthChanged: measurementSidebarSaveTimer.restart()
         sidebarCollapsed: String(ApplicationSettings.value("layout/measurements/sidebarCollapsed", false)) === "true"
         onSidebarCollapsedChanged: ApplicationSettings.setValue("layout/measurements/sidebarCollapsed", sidebarCollapsed)
         anchors.fill: parent
         visible: applicationWindow.measurementsMode
-        onNewWindowRequested: function(jobId, measurementId) {
-            applicationWindow.openMeasurementWindow(jobId, measurementId);
+        onNewMeasurementsWindowRequested: function(jobId, measurementId) {
+            applicationWindow.openMeasurementsWindow(jobId, measurementId);
         }
-        onNewRemoteWindowRequested: function(host, measurementId) {
-            applicationWindow.openRemoteMeasurementWindow(host, measurementId);
+        onNewRemoteMeasurementsWindowRequested: function(host, measurementId) {
+            applicationWindow.openRemoteMeasurementsWindow(host, measurementId);
         }
     }
 
     Timer {
         id: measurementSidebarSaveTimer
         interval: 200
-        onTriggered: ApplicationSettings.setValue("layout/measurements/sidebarWidth", measurementPane.sidebarWidth)
+        onTriggered: ApplicationSettings.setValue("layout/measurements/sidebarWidth", measurementsView.sidebarWidth)
     }
 
     Timer {
@@ -554,7 +548,7 @@ ApplicationWindow {
                 onClicked: {
                     recordingExitDialog.close();
                     applicationWindow.askBeforeClose = false;
-                    const windows = applicationWindow.soundLevelWindows.concat(applicationWindow.analysisWindows);
+                    const windows = applicationWindow.measurementsWindows.concat(applicationWindow.analysisWindows);
                     for (let i = 0; i < windows.length; ++i)
                         windows[i].close();
                     applicationWindow.close();
@@ -569,7 +563,7 @@ ApplicationWindow {
                 onClicked: {
                     if (returnFromCaptureExitButton.goToMeasurements) {
                         applicationWindow.measurementsMode = true;
-                        measurementPane.page = "overview";
+                        measurementsView.page = "overview";
                     }
                     recordingExitDialog.close();
                 }

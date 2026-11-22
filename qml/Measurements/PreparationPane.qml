@@ -7,7 +7,7 @@ import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
 Page {
-    id: workspace
+    id: setupPane
     objectName: "preparationPane"
     title: qsTr("Preparation")
     width: 1100
@@ -77,10 +77,10 @@ Page {
         pendingRequestId = backend.call(action, args);
     }
     function resetContext(): void {
-        workspace.pendingRequestId = "";
-        workspace.pendingAction = "";
-        workspace.newRemoteJobId = "";
-        workspace.awaitRemotePoint = false;
+        setupPane.pendingRequestId = "";
+        setupPane.pendingAction = "";
+        setupPane.newRemoteJobId = "";
+        setupPane.awaitRemotePoint = false;
         newJob.close();
         renameJob.close();
         pointDialog.close();
@@ -89,28 +89,28 @@ Page {
     }
     onBackendChanged: resetContext()
     Connections {
-        target: workspace.backend
-        function onRemoteHostChanged(): void { workspace.resetContext(); }
+        target: setupPane.backend
+        function onRemoteHostChanged(): void { setupPane.resetContext(); }
         function onCommandFinished(requestId: string, operation: string, state: string,
                                    error: string, result: var): void {
-            if (requestId !== workspace.pendingRequestId)
+            if (requestId !== setupPane.pendingRequestId)
                 return;
-            workspace.pendingRequestId = "";
+            setupPane.pendingRequestId = "";
             if (state !== "completed") {
-                if (workspace.pendingAction === "addPoint" || workspace.pendingAction === "updateAudienceLocation")
+                if (setupPane.pendingAction === "addPoint" || setupPane.pendingAction === "updateAudienceLocation")
                     pointError.text = error || qsTr("The request failed; refresh before retrying.");
                 return;
             }
-            if (workspace.pendingAction === "createJob") {
-                workspace.newRemoteJobId = (result || {}).jobId || "";
-                workspace.selectedJobId = workspace.newRemoteJobId;
+            if (setupPane.pendingAction === "createJob") {
+                setupPane.newRemoteJobId = (result || {}).jobId || "";
+                setupPane.selectedJobId = setupPane.newRemoteJobId;
                 newJob.close();
-            } else if (workspace.pendingAction === "renameJob") {
+            } else if (setupPane.pendingAction === "renameJob") {
                 renameJob.close();
-            } else if (workspace.pendingAction === "addPoint") {
-                workspace.awaitRemotePoint = pointDialog.continueToMeasurement;
+            } else if (setupPane.pendingAction === "addPoint") {
+                setupPane.awaitRemotePoint = pointDialog.continueToMeasurement;
                 pointDialog.close();
-            } else if (workspace.pendingAction === "updateAudienceLocation") {
+            } else if (setupPane.pendingAction === "updateAudienceLocation") {
                 pointDialog.close();
             }
         }
@@ -118,7 +118,7 @@ Page {
 
     property string selectedJobId: ""
     readonly property var selectedJob: measurementWorkspace.jobs.find(function(job: var): bool {
-        return job.id === workspace.selectedJobId;
+        return job.id === setupPane.selectedJobId;
     }) || null
 
     onVisibleChanged: {
@@ -128,15 +128,15 @@ Page {
         }
     }
     Connections {
-        target: workspace.measurementWorkspace
+        target: setupPane.measurementWorkspace
         function onJobsChanged() {
-            workspace.selectFirstJob();
-            if (workspace.newRemoteJobId && workspace.selectedJob) {
-                workspace.newRemoteJobId = "";
+            setupPane.selectFirstJob();
+            if (setupPane.newRemoteJobId && setupPane.selectedJob) {
+                setupPane.newRemoteJobId = "";
                 const proceed = newJob.continueToMeasurement;
                 Qt.callLater(function() { pointDialog.openFor(proceed); });
-            } else if (workspace.awaitRemotePoint && workspace.selectedJob) {
-                workspace.awaitRemotePoint = false;
+            } else if (setupPane.awaitRemotePoint && setupPane.selectedJob) {
+                setupPane.awaitRemotePoint = false;
                 Qt.callLater(function() { measurementPreparation.prepareNew(); });
             }
         }
@@ -165,14 +165,14 @@ Page {
             spacing: 12
             Design.Label {
                 Layout.fillWidth: true
-                visible: workspace.mode === "setup" && !!workspace.selectedJob && workspace.selectedJob.state !== "draft"
+                visible: setupPane.mode === "setup" && !!setupPane.selectedJob && setupPane.selectedJob.state !== "draft"
                 text: qsTr("This job is archived. Its measurements remain available; its setup can no longer be changed.")
                 color: Design.Theme.secondary
                 wrapMode: Text.WordWrap
             }
             Design.Label {
                 Layout.fillWidth: true
-                visible: !workspace.selectedJob
+                visible: !setupPane.selectedJob
                 text: qsTr("Choose a job above or create a new one.")
                 color: Design.Theme.secondary
                 wrapMode: Text.WordWrap
@@ -180,17 +180,17 @@ Page {
 
             Design.SectionHeader {
                 Layout.topMargin: 8
-                visible: workspace.mode === "setup" && !!workspace.selectedJob
+                visible: setupPane.mode === "setup" && !!setupPane.selectedJob
                 text: qsTr("Procedure & limits")
                 Design.Button {
                     objectName: "editMeasurementProfile"
                     text: qsTr("Change…")
-                    enabled: workspace.jobEditable
-                    onClicked: workspace.editProcedure()
+                    enabled: setupPane.jobEditable
+                    onClicked: setupPane.editProcedure()
                 }
             }
             Design.Card {
-                visible: workspace.mode === "setup" && !!workspace.selectedJob
+                visible: setupPane.mode === "setup" && !!setupPane.selectedJob
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.topMargin: 10
@@ -198,14 +198,14 @@ Page {
                     spacing: 4
                     Design.Label {
                         Layout.fillWidth: true
-                        text: workspace.selectedJob ? workspace.selectedJob.profile.name : ""
+                        text: setupPane.selectedJob ? setupPane.selectedJob.profile.name : ""
                         font.weight: Font.DemiBold
                         wrapMode: Text.WordWrap
                     }
                     Design.Label {
                         Layout.fillWidth: true
                         visible: text.length > 0
-                        text: workspace.selectedJob ? workspace.selectedJob.profile.scope || "" : ""
+                        text: setupPane.selectedJob ? setupPane.selectedJob.profile.scope || "" : ""
                         color: Design.Theme.secondary
                         wrapMode: Text.WordWrap
                         maximumLineCount: 3
@@ -216,35 +216,35 @@ Page {
 
             Design.SectionHeader {
                 Layout.topMargin: 8
-                visible: workspace.mode === "setup" && !!workspace.selectedJob
+                visible: setupPane.mode === "setup" && !!setupPane.selectedJob
                 text: qsTr("Measurement points")
                 Design.Button {
                     objectName: "addMeasurementPoint"
                     text: qsTr("Add point…")
-                    enabled: workspace.jobEditable
-                    onClicked: workspace.addPoint(false)
+                    enabled: setupPane.jobEditable
+                    onClicked: setupPane.addPoint(false)
                 }
             }
             Design.Card {
-                visible: workspace.mode === "setup" && !!workspace.selectedJob
+                visible: setupPane.mode === "setup" && !!setupPane.selectedJob
                 Design.Label {
                     Layout.fillWidth: true
                     Layout.topMargin: 10
                     Layout.bottomMargin: 10
-                    visible: !!workspace.selectedJob && workspace.selectedJob.points.length === 0
+                    visible: !!setupPane.selectedJob && setupPane.selectedJob.points.length === 0
                     text: qsTr("No measurement points yet. Add each microphone position you want to measure, for example FOH or Front row.")
                     color: Design.Theme.secondary
                     wrapMode: Text.WordWrap
                 }
                 Design.Label {
                     Layout.fillWidth: true
-                    visible: workspace.backend.remote
+                    visible: setupPane.backend.remote
                     text: qsTr("Edit or remove measurement points directly on the measurement host.")
                     color: Design.Theme.secondary
                     wrapMode: Text.WordWrap
                 }
                 Repeater {
-                    model: workspace.selectedJob ? workspace.selectedJob.points : []
+                    model: setupPane.selectedJob ? setupPane.selectedJob.points : []
                     delegate: ColumnLayout {
                         id: pointRow
                         required property var modelData
@@ -272,13 +272,13 @@ Page {
                             Design.Button {
                                 objectName: "editMeasurementPoint-" + pointRow.modelData.id
                                 text: qsTr("Edit")
-                                enabled: workspace.jobEditable && !workspace.backend.remote
+                                enabled: setupPane.jobEditable && !setupPane.backend.remote
                                 onClicked: pointDialog.openForEdit(pointRow.modelData)
                             }
                             Design.Button {
                                 objectName: "deleteMeasurementPoint-" + pointRow.modelData.id
                                 text: qsTr("Delete")
-                                enabled: workspace.jobEditable && !workspace.backend.remote
+                                enabled: setupPane.jobEditable && !setupPane.backend.remote
                                 onClicked: pointDeletion.openFor(pointRow.modelData)
                             }
                         }
@@ -304,31 +304,31 @@ Page {
 
             MeasurementList {
                 id: measurementPreparation
-                backend: workspace.backend
+                backend: setupPane.backend
                 Layout.fillWidth: true
-                visible: workspace.mode === "measurement" && !!workspace.selectedJob
-                job: workspace.selectedJob
-                selectedMeasurementId: workspace.selectedMeasurementId
+                visible: setupPane.mode === "measurement" && !!setupPane.selectedJob
+                job: setupPane.selectedJob
+                selectedMeasurementId: setupPane.selectedMeasurementId
                 onMeasurementSelected: function(id) {
-                    workspace.selectedMeasurementId = id;
-                    workspace.measurementSelected(id);
+                    setupPane.selectedMeasurementId = id;
+                    setupPane.measurementSelected(id);
                 }
-                onLiveRequested: function(id) { workspace.liveRequested(id); }
-                onHistoryRequested: function(id) { workspace.historyRequested(id); }
-                onContextWarning: function(warning: string): void { workspace.contextWarning(warning); }
+                onLiveRequested: function(id) { setupPane.liveRequested(id); }
+                onHistoryRequested: function(id) { setupPane.historyRequested(id); }
+                onContextWarning: function(warning: string): void { setupPane.contextWarning(warning); }
             }
         }
     }
 
     ProfileDialog {
         id: profileDialog
-        backend: workspace.backend
+        backend: setupPane.backend
     }
     ProfileLibrary {
         id: profileLibrary
-        backend: workspace.backend
-        canChoose: workspace.jobEditable
-        onProfileSelected: function(profile) { profileDialog.openFor(workspace.selectedJob, profile); }
+        backend: setupPane.backend
+        canChoose: setupPane.jobEditable
+        onProfileSelected: function(profile) { profileDialog.openFor(setupPane.selectedJob, profile); }
     }
     Design.Sheet {
         id: jobDeletion
@@ -340,7 +340,7 @@ Page {
         function openFor(job: var): void {
             jobDeletion.jobId = job.id;
             jobDeletion.jobName = job.name;
-            jobDeletion.measurementCount = workspace.measurementWorkspace.measurements.filter(function(s: var): bool { return s.jobId === job.id; }).length;
+            jobDeletion.measurementCount = setupPane.measurementWorkspace.measurements.filter(function(s: var): bool { return s.jobId === job.id; }).length;
             open();
         }
         title: qsTr("Delete “%1”?").arg(jobDeletion.jobName)
@@ -361,14 +361,14 @@ Page {
         Design.Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            visible: workspace.measurementWorkspace.lastError.length > 0
-            text: workspace.measurementWorkspace.lastError
+            visible: setupPane.measurementWorkspace.lastError.length > 0
+            text: setupPane.measurementWorkspace.lastError
             color: Design.Theme.danger
         }
         actions: [
             Design.Button {
                 text: qsTr("Archive Instead")
-                visible: workspace.jobEditable && workspace.selectedJobId === jobDeletion.jobId
+                visible: setupPane.jobEditable && setupPane.selectedJobId === jobDeletion.jobId
                 onClicked: { jobDeletion.close(); archiveDialog.open(); }
             },
             Design.Button {
@@ -380,14 +380,14 @@ Page {
                 text: qsTr("Delete")
                 highlighted: true
                 destructive: true
-                enabled: !workspace.backend.remote && workspace.backend.ready
+                enabled: !setupPane.backend.remote && setupPane.backend.ready
                 onClicked: {
-                    if (!workspace.backend.deleteJob(jobDeletion.jobId))
+                    if (!setupPane.backend.deleteJob(jobDeletion.jobId))
                         return;
                     jobDeletion.close();
-                    if (workspace.selectedMeasurementId)
-                        workspace.measurementSelected("");
-                    workspace.selectFirstJob();
+                    if (setupPane.selectedMeasurementId)
+                        setupPane.measurementSelected("");
+                    setupPane.selectFirstJob();
                 }
             }
         ]
@@ -425,11 +425,11 @@ Page {
                 objectName: "saveMeasurementJobName"
                 text: qsTr("Rename")
                 highlighted: true
-                enabled: !workspace.pendingRequestId && renamedJobName.text.trim().length > 0
+                enabled: !setupPane.pendingRequestId && renamedJobName.text.trim().length > 0
                 onClicked: {
                     if (!enabled)
                         return;
-                    workspace.runCommand("renameJob", {jobId: renameJob.jobId, name: renamedJobName.text});
+                    setupPane.runCommand("renameJob", {jobId: renameJob.jobId, name: renamedJobName.text});
                 }
             }
         ]
@@ -462,13 +462,13 @@ Page {
             id: profileForm
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            profiles: workspace.measurementWorkspace.profiles
-            metrics: workspace.measurementWorkspace.metricCatalog || []
+            profiles: setupPane.measurementWorkspace.profiles
+            metrics: setupPane.measurementWorkspace.metricCatalog || []
         }
         Design.Label {
             Layout.fillWidth: true
-            visible: workspace.measurementWorkspace.lastError.length > 0
-            text: workspace.measurementWorkspace.lastError
+            visible: setupPane.measurementWorkspace.lastError.length > 0
+            text: setupPane.measurementWorkspace.lastError
             color: Design.Theme.danger
             wrapMode: Text.WordWrap
         }
@@ -481,20 +481,20 @@ Page {
                 objectName: "createMeasurementJob"
                 text: qsTr("Create")
                 highlighted: true
-                enabled: !workspace.pendingRequestId && jobName.text.trim().length > 0 && profileForm.valid
+                enabled: !setupPane.pendingRequestId && jobName.text.trim().length > 0 && profileForm.valid
                 onClicked: {
                     const rules = profileForm.rules;
                     const id = profileForm.profileId;
                     const rationale = profileForm.rationale;
-                    if (workspace.backend.remote) {
-                        workspace.runCommand("createJob",
+                    if (setupPane.backend.remote) {
+                        setupPane.runCommand("createJob",
                             {name: jobName.text, profileId: id,
                              assessmentRules: rules, rationale: rationale});
                         return;
                     }
-                    if (workspace.backend.createJob(jobName.text, id, rules, rationale)) {
-                        const jobs = workspace.measurementWorkspace.jobs;
-                        workspace.selectedJobId = jobs[jobs.length - 1].id;
+                    if (setupPane.backend.createJob(jobName.text, id, rules, rationale)) {
+                        const jobs = setupPane.measurementWorkspace.jobs;
+                        setupPane.selectedJobId = jobs[jobs.length - 1].id;
                         const proceed = newJob.continueToMeasurement;
                         newJob.close();
                         Qt.callLater(function() { pointDialog.openFor(proceed); });
@@ -510,8 +510,8 @@ Page {
         scrollObjectName: "audiencePointScroll"
         property bool continueToMeasurement: false
         function inheritEquipment() {
-            const sourceId = workspace.sourceUuidAt(source.currentIndex);
-            const points = workspace.measurementWorkspace.jobs.reduce(function(result: var, job: var): var { return result.concat(job.points || []); }, []);
+            const sourceId = setupPane.sourceUuidAt(source.currentIndex);
+            const points = setupPane.measurementWorkspace.jobs.reduce(function(result: var, job: var): var { return result.concat(job.points || []); }, []);
             const previous = points.find(function(point: var): bool { return point.sourceId === sourceId; });
             if (previous) {
                 microphone.text = previous.chain.microphone || "";
@@ -522,7 +522,7 @@ Page {
             }
             // Otherwise suggest the most recently documented equipment and the source's audio device.
             const latest = points.length ? points[points.length - 1].chain || {} : {};
-            const selected = !workspace.backend.remote && source.currentIndex >= 0 ? sources.getShared(source.currentIndex) : null;
+            const selected = !setupPane.backend.remote && source.currentIndex >= 0 ? sources.getShared(source.currentIndex) : null;
             const device = selected && selected.data && typeof selected.data.toJSON === "function" ?
                 selected.data.toJSON().deviceName || "" : "";
             if (!microphone.text.trim().length)
@@ -558,7 +558,7 @@ Page {
             calibrator.text = (point.chain || {}).calibrator || "";
             inheritedInterface = "";
             pointError.text = "";
-            const index = workspace.sourceIndexFor(point.sourceId);
+            const index = setupPane.sourceIndexFor(point.sourceId);
             if (index >= 0)
                 source.currentIndex = index;
             open();
@@ -582,8 +582,8 @@ Page {
             id: source
             objectName: "remotePointSource"
             Layout.fillWidth: true
-            model: workspace.sourceModel
-            textRole: workspace.sourceTextRole
+            model: setupPane.sourceModel
+            textRole: setupPane.sourceTextRole
             Accessible.name: qsTr("Measurement source")
             onActivated: pointDialog.inheritEquipment()
         }
@@ -628,16 +628,16 @@ Page {
                 objectName: "saveAudienceLocations"
                 text: pointDialog.editing ? qsTr("Save") : qsTr("Add")
                 highlighted: true
-                enabled: !workspace.pendingRequestId && pointName.text.trim().length > 0 && source.currentIndex >= 0 &&
+                enabled: !setupPane.pendingRequestId && pointName.text.trim().length > 0 && source.currentIndex >= 0 &&
                     microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0
                 onClicked: {
-                    const selected = workspace.backend.remote ? null : sources.getShared(source.currentIndex).data;
-                    if (!workspace.backend.remote && (!selected || selected.objectName !== "Input")) {
+                    const selected = setupPane.backend.remote ? null : sources.getShared(source.currentIndex).data;
+                    if (!setupPane.backend.remote && (!selected || selected.objectName !== "Input")) {
                         pointError.text = qsTr("Choose a live measurement, not a stored, calculated or remote source.");
                         return;
                     }
                     // Name an unused default live measurement after its point so Analysis shows where it measures.
-                    const sourceUsed = workspace.measurementWorkspace.jobs.some(function(job: var): bool {
+                    const sourceUsed = setupPane.measurementWorkspace.jobs.some(function(job: var): bool {
                         return (job.points || []).some(function(point: var): bool { return selected && point.sourceId === String(selected.uuid).replace(/[{}]/g, ""); });
                     });
                     if (selected && !sourceUsed && /^Input( \d+)?$/.test(selected.name))
@@ -654,31 +654,31 @@ Page {
                             referenceLocation: pointName.text.trim(),
                             method: "direct", bands: [], evidence: ""
                         };
-                    const sourceId = workspace.sourceUuidAt(source.currentIndex);
+                    const sourceId = setupPane.sourceUuidAt(source.currentIndex);
                     if (pointDialog.editing) {
-                        if (workspace.backend.updatePoint(workspace.selectedJobId, pointDialog.editingPointId,
+                        if (setupPane.backend.updatePoint(setupPane.selectedJobId, pointDialog.editingPointId,
                                                           pointName.text, sourceId, chain)) {
                             pointDialog.close();
                         } else {
-                            pointError.text = workspace.measurementWorkspace.lastError;
+                            pointError.text = setupPane.measurementWorkspace.lastError;
                         }
                         return;
                     }
-                    if (workspace.backend.remote) {
-                        workspace.runCommand("addPoint",
-                            {jobId: workspace.selectedJobId, name: pointName.text,
+                    if (setupPane.backend.remote) {
+                        setupPane.runCommand("addPoint",
+                            {jobId: setupPane.selectedJobId, name: pointName.text,
                              sourceId: sourceId,
                              chain: chain, location: chain.audienceLocation || {}});
                         return;
                     }
-                    if (workspace.backend.addPoint(workspace.selectedJobId, pointName.text,
+                    if (setupPane.backend.addPoint(setupPane.selectedJobId, pointName.text,
                                                    sourceId, chain)) {
                         const proceed = pointDialog.continueToMeasurement;
                         pointDialog.close();
                         if (proceed)
                             Qt.callLater(function() { measurementPreparation.prepareNew(); });
                     } else {
-                        pointError.text = workspace.measurementWorkspace.lastError;
+                        pointError.text = setupPane.measurementWorkspace.lastError;
                     }
                 }
             }
@@ -699,8 +699,8 @@ Page {
         onAccepted: {
             if (!point)
                 return;
-            if (!workspace.backend.deletePoint(workspace.selectedJobId, point.id))
-                workspace.contextWarning(workspace.measurementWorkspace.lastError);
+            if (!setupPane.backend.deletePoint(setupPane.selectedJobId, point.id))
+                setupPane.contextWarning(setupPane.measurementWorkspace.lastError);
         }
     }
 
@@ -710,6 +710,6 @@ Page {
         title: qsTr("Archive this job?")
         message: qsTr("The job and its measurements are kept, but its setup can no longer be changed or used for new measurements. Cancel measurements still in preparation first.")
         confirmText: qsTr("Archive")
-        onAccepted: workspace.runCommand("archiveDraft", {jobId: workspace.selectedJobId})
+        onAccepted: setupPane.runCommand("archiveDraft", {jobId: setupPane.selectedJobId})
     }
 }

@@ -1,2 +1,2 @@
 openforkmeasure_add_qml_module(OpenForkMeasureCharts OpenForkMeasure.Charts
-    DEPENDS OpenForkMeasureDesign OpenForkMeasureElements OpenForkMeasurePlot OpenForkMeasureSpl)
+    DEPENDS OpenForkMeasureDesign OpenForkMeasureElements OpenForkMeasurePlot OpenForkMeasureMeters)

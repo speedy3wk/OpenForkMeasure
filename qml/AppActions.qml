@@ -21,7 +21,7 @@ import QtQuick.Window
 import OpenForkMeasure
 import OpenForkMeasure.Analysis as Analysis
 import OpenForkMeasure.Elements as Elements
-import OpenForkMeasure.Measurement as SoundLevel
+import OpenForkMeasure.Measurements as Measurements
 
 // Application-wide commands shared by the menu bar, the drawer menu and keyboard shortcuts.
 // Living inside the main window keeps the shortcuts working when no menu bar is shown (iOS).
@@ -34,7 +34,7 @@ Item {
     required property Elements.PropertiesBar propertiesBar
     required property ModalDialog confirmDialog
     required property Analysis.Charts analysisCharts
-    required property SoundLevel.WorkspacePane workspacePane
+    required property Measurements.MeasurementsView measurementsView
     required property FileDialog projectOpenDialog
     required property FileDialog projectSaveDialog
     required property FileDialog importFileDialog
@@ -42,7 +42,7 @@ Item {
     required property About aboutPopup
 
     signal modeToggleRequested()
-    signal measurementWindowRequested(string jobId)
+    signal measurementsWindowRequested(string jobId)
     signal analysisWindowRequested()
     signal layoutResetRequested()
 
@@ -78,7 +78,7 @@ Item {
     property alias equalHeights: equalHeightsAction
     property alias calculator: calculatorAction
     property alias recording: recordingAction
-    property alias newWindow: newWindowAction
+    property alias newMeasurementsWindow: newMeasurementsWindowAction
     property alias newAnalysisWindow: newAnalysisWindowAction
 
     function sequence(id) {
@@ -164,7 +164,7 @@ Item {
         id: resetLayoutAction
         text: qsTr("&Reset Layout…")
         shortcut: root.sequence("view.resetLayout")
-        enabled: root.analysis || root.workspacePane.layoutResettable
+        enabled: root.analysis || root.measurementsView.layoutResettable
         onTriggered: root.layoutResetRequested()
     }
     Action {
@@ -307,10 +307,10 @@ Item {
 
     Action {
         id: recordingAction
-        text: root.workspacePane.recordingActionText
+        text: root.measurementsView.recordingActionText
         shortcut: root.sequence("measurements.recording")
-        enabled: root.measurements && root.workspacePane.recordingActionAvailable
-        onTriggered: root.workspacePane.triggerRecordingAction()
+        enabled: root.measurements && root.measurementsView.recordingActionAvailable
+        onTriggered: root.measurementsView.triggerRecordingAction()
     }
     Action {
         id: newAnalysisWindowAction
@@ -320,11 +320,11 @@ Item {
         onTriggered: root.analysisWindowRequested()
     }
     Action {
-        id: newWindowAction
-        text: qsTr("New Measurement &Window")
+        id: newMeasurementsWindowAction
+        text: qsTr("New &Measurements Window")
         shortcut: root.sequence("measurements.newWindow")
         enabled: root.measurements
-        onTriggered: root.measurementWindowRequested(root.workspacePane.selectedJobId)
+        onTriggered: root.measurementsWindowRequested(root.measurementsView.selectedJobId)
     }
 
     Component { id: calculatorProperties; Analysis.Calculator {} }

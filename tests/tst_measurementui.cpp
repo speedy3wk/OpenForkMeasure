@@ -773,7 +773,7 @@ private slots:
             QList<QQmlError> warnings;
             connect(&engine, &QQmlEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-            QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
+            QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
             std::unique_ptr<QObject> root(component.createWithInitialProperties({{"selectedMeasurementId", measurementId}}));
             QVERIFY2(root, qPrintable(component.errorString()));
             auto *window = qobject_cast<QQuickWindow *>(root.get());
@@ -1119,7 +1119,7 @@ private slots:
             QVariantMap{{"id", "point-b"}, {"snapshot", QVariantMap{{"name", "B"}}}}};
         const QVariantMap measurement{{"id", "measurement"}, {"state", "recorded"},
                                   {"operatorName", "Operator"}, {"points", points}};
-        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "EventReview");
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "EventReview");
         std::unique_ptr<QObject> root(component.createWithInitialProperties(
             {{"measurement", measurement}, {"measurementPointId", "point-a"}, {"active", true},
              {"backend", QVariant::fromValue(static_cast<QObject *>(&backend))}}));
@@ -1201,7 +1201,7 @@ private slots:
         qmlservices::provide(&sources.list);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
+        engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -1312,7 +1312,7 @@ private slots:
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
+        engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -1712,7 +1712,7 @@ private slots:
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
         std::unique_ptr<QObject> root(component.createWithInitialProperties({{"selectedMeasurementId", firstId}}));
         QVERIFY2(root, qPrintable(component.errorString()));
         auto *window = qobject_cast<QQuickWindow *>(root.get());
@@ -1762,7 +1762,7 @@ private slots:
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
         std::unique_ptr<QObject> first(component.createWithInitialProperties({{"selectedMeasurementId", firstId}}));
         std::unique_ptr<QObject> second(component.createWithInitialProperties({{"selectedMeasurementId", secondId}}));
         std::unique_ptr<QObject> linked(component.createWithInitialProperties({{"selectedMeasurementId", firstId}}));
@@ -1925,7 +1925,7 @@ private slots:
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> first(component.createWithInitialProperties({{"selectedMeasurementId", ids[0]}}));
         std::unique_ptr<QObject> second(component.createWithInitialProperties({{"selectedMeasurementId", ids[1]}}));
@@ -2043,9 +2043,9 @@ private slots:
         QQmlComponent factory(&engine);
         factory.setData(R"(
             import QtQuick
-            import OpenForkMeasure.Measurement as Measurement
+            import OpenForkMeasure.Measurements as Measurement
             QtObject {
-                property Component view: Measurement.Workspace {}
+                property Component view: Measurement.MeasurementsWindow {}
                 function open(id) { return view.createObject(null, {selectedMeasurementId: id}); }
             }
         )", inlineUrl("ViewFactory.qml"));
@@ -2131,7 +2131,7 @@ private slots:
         worker.pauseMeasurementStatus(ids[1], false);
         worker.client.connectToWorker(false);
         QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
-        auto *pane = second->findChild<QObject *>("measurementWorkspacePane");
+        auto *pane = second->findChild<QObject *>("measurementsView");
         QVERIFY(pane);
         snapshot["state"] = "stopped";
         snapshot["directory"] = directory.filePath("missing-archive-1");
@@ -2224,7 +2224,7 @@ private slots:
             import QtQuick
             import QtQuick.Window
             import QtQuick.Controls.Material
-            import OpenForkMeasure.Spl as SPL
+            import OpenForkMeasure.Meters as SPL
             Window {
                 Material.theme: testDark ? Material.Dark : Material.Light
                 SPL.MeterTile {
@@ -2304,7 +2304,7 @@ private slots:
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
+        engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *root = engine.rootObjects().first();
         auto *window = qobject_cast<QQuickWindow *>(root);
@@ -2447,7 +2447,7 @@ private slots:
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
+        engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -2803,7 +2803,7 @@ private slots:
         QCOMPARE(finished.first().at(2).toString(), QString("completed"));
         QQmlEngine engine;
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "LocationCheck");
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "LocationCheck");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> editor(component.createWithInitialProperties({{"backend", QVariant::fromValue(&proxy)}}));
         QVERIFY2(editor, qPrintable(component.errorString()));
@@ -2952,9 +2952,9 @@ private slots:
             import QtQuick
             import QtQuick.Controls
             import OpenForkMeasure
-            import OpenForkMeasure.Measurement as Measurement
+            import OpenForkMeasure.Measurements as Measurement
             ApplicationWindow {
-                property workspace::WorkspaceProxy testBackend
+                property WorkspaceProxy testBackend
                 visible: true
                 width: 800
                 height: 600
@@ -3020,10 +3020,10 @@ private slots:
             import QtQuick
             import QtQuick.Controls
             import OpenForkMeasure
-            import OpenForkMeasure.Measurement as Measurement
+            import OpenForkMeasure.Measurements as Measurement
             ApplicationWindow {
                 id: window
-                required property workspace::WorkspaceProxy testBackend
+                required property WorkspaceProxy testBackend
                 Measurement.CapturedCheck { objectName: "calibration"; backend: window.testBackend }
                 Measurement.LocationCheck { objectName: "location"; backend: window.testBackend }
             }
@@ -3076,12 +3076,12 @@ private slots:
         component.setData(R"(
             import QtQuick
             import QtQuick.Controls
-            import OpenForkMeasure.Measurement as Measurement
+            import OpenForkMeasure.Measurements as Measurement
             ApplicationWindow {
                 width: 900
                 height: 700
                 visible: true
-                Measurement.WorkspacePane { anchors.fill: parent }
+                Measurement.MeasurementsView { anchors.fill: parent }
             }
         )", inlineUrl("ContextWarnings.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
@@ -3089,7 +3089,7 @@ private slots:
         QVERIFY2(root, qPrintable(component.errorString()));
         auto *window = qobject_cast<QQuickWindow *>(root.get());
         QVERIFY(window);
-        auto *pane = root->findChild<QObject *>("measurementWorkspacePane");
+        auto *pane = root->findChild<QObject *>("measurementsView");
         auto *calibration = root->findChild<QObject *>("capturedCheckDialog");
         auto *location = root->findChild<QObject *>("guidedLocationCorrection");
         auto *preparation = root->findChild<QObject *>("preparationPane");
@@ -3144,7 +3144,7 @@ private slots:
         qmlservices::provide(&worker);
         provideTestAppearance(true);
         qmlservices::provide(&m_noSources);
-        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
+        engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
@@ -3177,7 +3177,7 @@ private slots:
         QQmlComponent component(&engine);
         component.setData(R"(
             import QtQuick
-            import OpenForkMeasure.Measurement as Measurement
+            import OpenForkMeasure.Measurements as Measurement
             Measurement.MeasurementLayouts {}
         )", inlineUrl("MeasurementLayoutsTest.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
@@ -3216,7 +3216,7 @@ private slots:
         component.setData(R"(
             import QtQuick
             import OpenForkMeasure
-            import OpenForkMeasure.Spl as SPL
+            import OpenForkMeasure.Meters as SPL
             SPL.Grid {
                 objectName: "levels"
                 width: 1000
@@ -3288,7 +3288,7 @@ private slots:
             import QtQuick
             import QtQuick.Window
             import QtQuick.Controls.Material
-            import OpenForkMeasure.Spl as SPL
+            import OpenForkMeasure.Meters as SPL
             Window {
                 Material.theme: testDark ? Material.Dark : Material.Light
                 SPL.Grid {
@@ -3385,7 +3385,7 @@ private slots:
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         engine.loadData(QString(
-            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure\nimport OpenForkMeasure.Measurement as Measurement\n"
+            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure\nimport OpenForkMeasure.Measurements as Measurement\n"
             "ApplicationWindow { id: harness; width: 900; height: 700; visible: true;"
             " property var backend: MeasurementWorkspace\n"
             " Measurement.Recording { objectName: \"recordingSetup\";"
@@ -3590,14 +3590,14 @@ private slots:
             import QtQuick
             import QtQuick.Controls
             import OpenForkMeasure
-            import OpenForkMeasure.Measurement as MeasureUI
+            import OpenForkMeasure.Measurements as MeasureUI
             ApplicationWindow {
                 id: testWindow
                 property var backend: MeasurementWorkspace
                 width: 600; height: 600; visible: true
                 MeasureUI.CapturedCheck {
                     anchors.fill: parent
-                    backend: workspace::WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker }
+                    backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker }
                 }
             }
         )", inlineUrl("SourceCalibrationTest.qml"));
@@ -3752,7 +3752,7 @@ private slots:
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         provideTestAppearance(theme == "Dark");
         qmlservices::provide(&m_noSources);
-        engine.loadFromModule("OpenForkMeasure.Measurement", "Workspace");
+        engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *root = engine.rootObjects().first();
         auto *window = qobject_cast<QQuickWindow *>(root);
@@ -4026,21 +4026,21 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("dashboardStopConfirmation"), "accept"));
         remote::Client selectedHost(nullptr);
         selectedHost.setDiscoveryEnabled(false);
-        auto *workspacePane = find("measurementWorkspacePane");
-        QVERIFY(workspacePane);
+        auto *measurementsView = find("measurementsView");
+        QVERIFY(measurementsView);
         const bool verifyWhileRemote = theme == "Light" && windowWidth == 760 && fontPixelSize == 0 && !audience;
         if (verifyWhileRemote) {
-            QVERIFY(workspacePane->setProperty("selectedRemoteHost",
+            QVERIFY(measurementsView->setProperty("selectedRemoteHost",
                 QVariant::fromValue(static_cast<QObject *>(&selectedHost))));
-            QVERIFY(workspacePane->setProperty("remotePreparationContext", true));
-            QTRY_VERIFY(workspacePane->property("remoteContext").toBool());
+            QVERIFY(measurementsView->setProperty("remotePreparationContext", true));
+            QTRY_VERIFY(measurementsView->property("remoteContext").toBool());
         }
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("stopped"));
         QTRY_VERIFY(!find("dashboardStopConfirmation")->property("visible").toBool());
         QTRY_COMPARE(workspace.measurements().first().toMap().value("state").toString(), QString("recorded"));
         if (verifyWhileRemote) {
-            QVERIFY(workspacePane->setProperty("remotePreparationContext", false));
-            QVERIFY(workspacePane->setProperty("selectedRemoteHost", QVariant::fromValue(static_cast<QObject *>(nullptr))));
+            QVERIFY(measurementsView->setProperty("remotePreparationContext", false));
+            QVERIFY(measurementsView->setProperty("selectedRemoteHost", QVariant::fromValue(static_cast<QObject *>(nullptr))));
         }
         QTRY_VERIFY(!worker.recordingMayBeActive());
         const auto levels = worker.recording().value("points").toList().first().toMap();

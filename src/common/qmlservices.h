@@ -147,7 +147,7 @@ struct EventAudioPlayerSingleton
     Q_GADGET
     QML_FOREIGN(audio::EventAudioPlayer)
     QML_SINGLETON
-    QML_NAMED_ELEMENT(audio::EventAudioPlayer)
+    QML_NAMED_ELEMENT(EventAudioPlayer)
 
 public:
     static audio::EventAudioPlayer *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<audio::EventAudioPlayer>::create(engine); }

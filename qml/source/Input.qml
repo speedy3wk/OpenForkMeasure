@@ -59,13 +59,13 @@ Source {
                 text:  (input.dataModelData ? input.dataModelData.name : "")
             }
 
-            Meter {
+            LevelBar {
                 dBV: (input.dataModelData ? input.dataModelData.level : 0)
                 peak:(input.dataModelData ? input.dataModelData.measurementPeak : 0)
                 Layout.fillWidth: true
             }
 
-            Meter {
+            LevelBar {
                 dBV: (input.dataModelData ? input.dataModelData.referenceLevel : 0)
                 peak:(input.dataModelData ? input.dataModelData.referencePeak : 0)
                 Layout.fillWidth: true

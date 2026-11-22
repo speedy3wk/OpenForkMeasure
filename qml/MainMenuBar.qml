@@ -125,7 +125,7 @@ MenuBar {
     Menu {
         title: qsTr("&Measurements")
         ActionMenuItem { action: menuBar.actions.recording }
-        ActionMenuItem { action: menuBar.actions.newWindow }
+        ActionMenuItem { action: menuBar.actions.newMeasurementsWindow }
     }
     Menu {
         title: qsTr("&View")

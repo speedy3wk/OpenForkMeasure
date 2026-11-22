@@ -21,7 +21,7 @@ import QtQuick.Controls.Material
 import QtQuick.Effects
 import OpenForkMeasure
 import OpenForkMeasure.Plot as Plot
-import OpenForkMeasure.Spl as SPL
+import OpenForkMeasure.Meters as SPL
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
 

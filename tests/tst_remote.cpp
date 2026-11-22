@@ -1032,7 +1032,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_COMPARE_WITH_TIMEOUT(firstHost->workspaceSnapshot().value("generator").toMap()
         .value("devices").toList().first().toMap().value("name").toString(), QStringLiteral("Synthetic host output"), 10000);
 
-    QQmlComponent windowComponent(&engine, "OpenForkMeasure.Measurement", "Workspace");
+    QQmlComponent windowComponent(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
     QVERIFY2(windowComponent.isReady(), qPrintable(windowComponent.errorString()));
     std::unique_ptr<QObject> firstWindow(windowComponent.createWithInitialProperties(
         {{"remoteHostContext", QVariant::fromValue(static_cast<QObject *>(firstHost))}, {"remoteMeasurementId", measurementId}}));
@@ -1166,7 +1166,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     auto *mainQuickWindow = qobject_cast<QQuickWindow *>(mainWindow.get());
     QVERIFY(mainQuickWindow);
     mainQuickWindow->show();
-    auto *mainPane = mainWindow->findChild<QObject *>("measurementWorkspacePane");
+    auto *mainPane = mainWindow->findChild<QObject *>("measurementsView");
     QVERIFY(mainPane);
     mainQuickWindow->setMinimumWidth(300);
     mainQuickWindow->resize(400, 700);
@@ -1313,7 +1313,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     appWindow->show();
     auto *measurementsMode = app->findChild<QObject *>("measurementsMode");
     auto *analysisMode = app->findChild<QObject *>("analysisMode");
-    auto *appPane = app->findChild<QObject *>("measurementWorkspacePane");
+    auto *appPane = app->findChild<QObject *>("measurementsView");
     QVERIFY(measurementsMode && analysisMode && appPane);
     QVERIFY(QMetaObject::invokeMethod(measurementsMode, "clicked"));
     QTRY_VERIFY(appPane->property("visible").toBool());
@@ -1324,11 +1324,11 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     auto *hostStatus = app->findChild<QObject *>("remoteContextStatus");
     QVERIFY(hostStatus);
     QTRY_VERIFY(hostStatus->property("text").toString().contains("control granted"));
-    QVERIFY(QMetaObject::invokeMethod(app.get(), "openRemoteMeasurementWindow",
+    QVERIFY(QMetaObject::invokeMethod(app.get(), "openRemoteMeasurementsWindow",
         Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(firstHost))), Q_ARG(QVariant, measurementId)));
-    QVERIFY(QMetaObject::invokeMethod(app.get(), "openRemoteMeasurementWindow",
+    QVERIFY(QMetaObject::invokeMethod(app.get(), "openRemoteMeasurementsWindow",
         Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(secondHost))), Q_ARG(QVariant, measurementId)));
-    auto windows = app->property("soundLevelWindows").value<QJSValue>();
+    auto windows = app->property("measurementsWindows").value<QJSValue>();
     QCOMPARE(windows.property("length").toInt(), 2);
     auto *pinnedFirst = windows.property(0).toQObject();
     auto *pinnedSecond = windows.property(1).toQObject();
@@ -1515,7 +1515,7 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     provideTestAppearance(false);
     QQmlEngine engine;
     QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-    QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "PreparationPane");
+    QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "PreparationPane");
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     std::unique_ptr<QObject> pane(component.createWithInitialProperties({{"backend", QVariant::fromValue(&proxy)}}));
     QVERIFY2(pane, qPrintable(component.errorString()));
@@ -1639,7 +1639,7 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     qmlservices::provide(&worker);
     qmlservices::provide(clientSources.get());
     provideTestAppearance(false);
-    QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
+    QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     std::unique_ptr<QObject> window(component.createWithInitialProperties(
         {{"remoteHostContext", QVariant::fromValue(static_cast<QObject *>(host))},
@@ -1655,7 +1655,7 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     QVERIFY(preparation->property("measurementWorkspace").value<QObject *>());
 
     {
-        QQmlComponent setupComponent(&engine, "OpenForkMeasure.Measurement", "PreparationPane");
+        QQmlComponent setupComponent(&engine, "OpenForkMeasure.Measurements", "PreparationPane");
         QVERIFY2(setupComponent.isReady(), qPrintable(setupComponent.errorString()));
         std::unique_ptr<QObject> setup(setupComponent.createWithInitialProperties({
             {"backend", preparation->property("measurementWorkspace")},
@@ -1967,7 +1967,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         qmlservices::provide(&worker);
         qmlservices::provide(clientSources.get());
         provideTestAppearance(false);
-        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> window(component.createWithInitialProperties(
             {{"remoteHostContext", QVariant::fromValue(static_cast<QObject *>(host))},
@@ -2109,7 +2109,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         qmlservices::provide(&worker);
         qmlservices::provide(clientSources.get());
         provideTestAppearance(false);
-        QQmlComponent component(&engine, "OpenForkMeasure.Measurement", "Workspace");
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> window(component.createWithInitialProperties(
             {{"remoteHostContext", QVariant::fromValue(static_cast<QObject *>(host))},
@@ -2148,7 +2148,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         auto *navigationQuickWindow = qobject_cast<QQuickWindow *>(navigationWindow.get());
         QVERIFY(navigationQuickWindow);
         navigationQuickWindow->show();
-        auto *pane = navigationWindow->findChild<QObject *>("measurementWorkspacePane");
+        auto *pane = navigationWindow->findChild<QObject *>("measurementsView");
         QVERIFY(pane);
         QVERIFY(QMetaObject::invokeMethod(pane, "selectRemoteMeasurement",
             Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(host))), Q_ARG(QVariant, measurementId)));
@@ -2439,7 +2439,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        QQmlComponent standalone(&engine, "OpenForkMeasure.Measurement", "Workspace");
+        QQmlComponent standalone(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY2(standalone.isReady(), qPrintable(standalone.errorString()));
         std::unique_ptr<QObject> historyWindow(standalone.createWithInitialProperties(
             {{"remoteHostContext", QVariant::fromValue(static_cast<QObject *>(host))},
@@ -2466,7 +2466,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         quickWindow->resize(1100, 760);
         quickWindow->show();
         auto *mode = window->findChild<QObject *>("measurementsMode");
-        auto *pane = window->findChild<QObject *>("measurementWorkspacePane");
+        auto *pane = window->findChild<QObject *>("measurementsView");
         QVERIFY(mode && pane && QMetaObject::invokeMethod(mode, "clicked"));
         QVERIFY(QMetaObject::invokeMethod(pane, "selectRemoteMeasurement",
             Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(host))), Q_ARG(QVariant, measurementId)));

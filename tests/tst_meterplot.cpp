@@ -3904,7 +3904,7 @@ private slots:
 
         QQmlEngine engine;
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        QQmlComponent component(&engine, "OpenForkMeasure.Analysis", "ChartWindow");
+        QQmlComponent component(&engine, "OpenForkMeasure.Analysis", "AnalysisWindow");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         const QString scope = "analysisWindows/ui";
         std::unique_ptr<QObject> window(component.createWithInitialProperties({
@@ -5095,7 +5095,7 @@ private slots:
         QTRY_VERIFY(chartsReady());
         QVERIFY(QMetaObject::invokeMethod(window, "openAnalysisWindow", Q_ARG(QVariant, QVariant::fromValue(charts))));
         QTRY_COMPARE(window->property("analysisWindows").toList().size(), 1);
-        auto *second = window->findChild<QQuickWindow *>("analysisChartWindow");
+        auto *second = window->findChild<QQuickWindow *>("analysisWindow");
         QVERIFY(second);
         QTRY_VERIFY(second->isVisible());
         auto *copy = second->findChild<Chart::ViewLayout *>("analysisViewState");
@@ -5114,7 +5114,7 @@ private slots:
         if (phase.isEmpty()) {
             auto environment = QProcessEnvironment::systemEnvironment();
             environment.insert("OPENFORKMEASURE_RESTART_TEST_NAME",
-                               "ChartWindowRestart-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+                               "AnalysisWindowRestart-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
             QString failures;
             for (const auto &step : {QStringLiteral("write"), QStringLiteral("read")}) {
                 environment.insert("OPENFORKMEASURE_RESTART_TEST_PHASE", step);
@@ -6599,7 +6599,7 @@ private slots:
         window->show();
         auto *button = window->findChild<QObject *>("audioEngineStatus");
         auto *indicator = window->findChild<QObject *>("workerStatusIndicator");
-        auto *pane = window->findChild<QObject *>("measurementWorkspacePane");
+        auto *pane = window->findChild<QObject *>("measurementsView");
         QVERIFY(button && indicator && pane);
         QVERIFY(!window->findChild<QObject *>("activeRecordings"));
         QCOMPARE(button->property("text").toString(), QString("Worker disconnected"));
@@ -6769,7 +6769,7 @@ private slots:
         const auto count = charts->property("count");
         auto *measurements = window->findChild<QObject *>("measurementsMode");
         auto *analysis = window->findChild<QObject *>("analysisMode");
-        auto *pane = window->findChild<QObject *>("measurementWorkspacePane");
+        auto *pane = window->findChild<QObject *>("measurementsView");
         QVERIFY(measurements && analysis && pane);
         QVERIFY(charts->property("visible").toBool());
         auto *actions = window->findChild<QObject *>("mainActions");

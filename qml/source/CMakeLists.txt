@@ -1,2 +1,2 @@
 openforkmeasure_add_qml_module(OpenForkMeasureSource OpenForkMeasure.Source
-    DEPENDS OpenForkMeasureDesign OpenForkMeasureElements OpenForkMeasureMenu OpenForkMeasureMeasurement)
+    DEPENDS OpenForkMeasureDesign OpenForkMeasureElements OpenForkMeasureMenu OpenForkMeasureMeasurements)

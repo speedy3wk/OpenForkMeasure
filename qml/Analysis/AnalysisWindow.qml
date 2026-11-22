@@ -12,11 +12,11 @@ import OpenForkMeasure.Menu as Menu
 // The charts start as a copy of another window's current layout and are not kept.
 ApplicationWindow {
     id: window
-    objectName: "analysisChartWindow"
+    objectName: "analysisWindow"
     required property string scope
     property AnalysisViewLayout templateLayout: null
     property alias charts: windowCharts
-    signal newWindowRequested
+    signal newAnalysisWindowRequested
     signal windowClosing
     width: 1100
     height: 720
@@ -63,7 +63,7 @@ ApplicationWindow {
     // Secondary windows have no menu bar, so the commands that act on this window are bound here.
     Menu.ActionShortcut {
         actionId: "analysis.newWindow"
-        onActivated: window.newWindowRequested()
+        onActivated: window.newAnalysisWindowRequested()
     }
     Menu.ActionShortcut {
         actionId: "analysis.layout1"

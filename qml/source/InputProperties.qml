@@ -25,7 +25,7 @@ import QtQuick.Controls.Material
 import OpenForkMeasure
 import OpenForkMeasure.Elements
 import OpenForkMeasure.Design as Design
-import OpenForkMeasure.Measurement as MeasureUI
+import OpenForkMeasure.Measurements as MeasureUI
 import OpenForkMeasure.Menu as Menu
 
 Item {
