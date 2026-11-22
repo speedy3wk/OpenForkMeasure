@@ -1,6 +1,7 @@
 #include "assessment.h"
 #include "math/dose.h"
 #include "math/leq.h"
+#include "math/locationcorrection.h"
 
 #include <QSet>
 #include <QFile>
@@ -104,8 +105,15 @@ const MetricDescriptor *metricDescriptor(const QString &id)
 
 QJsonValue locationCorrectionDb(const QJsonObject &location, const QString &curve)
 {
-    return location.value("enabled") == QJsonValue(false) ? QJsonValue(0) :
-        location.value("correction" + curve + "Db");
+    if (location.value("enabled") == QJsonValue(false))
+        return QJsonValue(0);
+    const auto correction = LocationCorrection::fromJson(location);
+    if (curve.isEmpty())
+        return QJsonValue(0);
+    for (const auto parsed : Weighting::allCurves)
+        if (Weighting::curveName(parsed) == curve)
+            return QJsonValue(correction.correctionDb(parsed));
+    return QJsonValue(QJsonValue::Null);
 }
 
 QJsonArray embeddedProfiles();
@@ -887,23 +895,21 @@ QString validateAudienceLocation(const QJsonObject &location)
 {
     if (location.contains("enabled") && !location.value("enabled").isBool())
         return QStringLiteral("Location correction enabled must be a boolean.");
-    for (const auto *key : {"measurementLocation", "referenceLocationA", "referenceLocationC", "method"})
+    for (const auto *key : {"measurementLocation", "referenceLocation", "method"})
         if (location.value(key).toString().trimmed().isEmpty())
-            return "Document the microphone location, audience reference locations and correction method.";
-    for (const auto *key : {"correctionADb", "correctionCDb"}) {
-        const auto value = location.value(key);
-        if (!value.isDouble() || !std::isfinite(value.toDouble()) || std::abs(value.toDouble()) > 60)
-            return "Audience transfer corrections must be finite numbers between -60 and +60 dB.";
-    }
+            return "Document the microphone location, the audience reference location and the correction method.";
     if (location.value("method") != "direct" && location.value("method") != "transfer")
         return "Select a direct measurement or a documented transfer correction.";
     if (location.value("method") == "direct") {
-        if (location.value("correctionADb").toDouble() != 0 || location.value("correctionCDb").toDouble() != 0 ||
-            location.value("referenceLocationA") != location.value("measurementLocation") ||
-            location.value("referenceLocationC") != location.value("measurementLocation"))
+        if (!location.value("bands").toArray().isEmpty() ||
+            location.value("referenceLocation") != location.value("measurementLocation"))
             return "Direct measurements require coincident microphone and audience locations with zero correction.";
-    } else if (location.value("evidence").toString().trimmed().isEmpty()) {
-        return "Describe how the A/C transfer corrections were determined.";
+    } else {
+        if (location.value("evidence").toString().trimmed().isEmpty())
+            return "Describe how the third-octave transfer was determined.";
+        const auto correction = LocationCorrection::fromJson(location);
+        if (!correction.valid())
+            return "The measured transfer needs finite third-octave bands between -60 and +60 dB.";
     }
     return {};
 }
@@ -1069,7 +1075,7 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
                 double value;
                 if (!curve.isEmpty() && level(it.value(), value))
                     it.value() = correctionProblem.isEmpty() ?
-                        jsonLevel(value + location.value("correction" + curve + "Db").toDouble()) : QJsonValue(QJsonValue::Null);
+                        jsonLevel(value + locationCorrectionDb(location, curve).toDouble()) : QJsonValue(QJsonValue::Null);
             }
         }
         QJsonArray comparisons;
@@ -1081,7 +1087,7 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
             auto comparison = ruleEntry.toObject();
             if (location.value("enabled") == QJsonValue(true)) {
                 comparison["correction"] = correctionCurve(comparison.value("metric").toString());
-                comparison["correctionDb"] = location.value("correction" + comparison.value("correction").toString() + "Db");
+                comparison["correctionDb"] = locationCorrectionDb(location, comparison.value("correction").toString());
             }
             comparison.insert("profileRevision", profile.value("revision"));
             comparison.insert("profileSource", profile.value("source"));
@@ -1096,7 +1102,7 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
             const auto window = point.value("profileLevels").toObject().value(metric).toObject();
             const auto corrected = [&](double value) {
                 if (location.value("enabled") == QJsonValue(true) && descriptor && *descriptor->correction)
-                    value += location.value("correction" + QString::fromLatin1(descriptor->correction) + "Db").toDouble();
+                    value += locationCorrectionDb(location, QString::fromLatin1(descriptor->correction)).toDouble();
                 return value;
             };
             const bool rolling = rollingMetric(descriptor);

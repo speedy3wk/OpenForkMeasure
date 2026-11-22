@@ -680,6 +680,10 @@ private slots:
             SourceArchiveClosure closure{start.sourceId, start.sourceSnapshot, 2, 1,
                                         SourceArchiveClosure::Reason::Stopped, quint64(seconds * rate), 0, 0, false};
             QVERIFY(archive.finalize(closure));
+            QVector<LocationBand> bands;
+            for (const auto frequency : LocationCorrection::BandFrequencies)
+                bands.append({frequency, 0.0, target ? -60.0 : -63.5});
+            QVERIFY(archive.recordLocationSpectrum(bands));
             QFile file(QDir(root).filePath("session.json"));
             QVERIFY(file.open(QIODevice::WriteOnly));
             const QJsonObject manifest{{"schema", 1}, {"kind", "unvalidated-recording"},
@@ -727,8 +731,12 @@ private slots:
         }
         QVERIFY2(!replacement.isEmpty(), qPrintable(workspace.lastError()));
         const auto location = source.value("locationCorrection").toObject();
-        QVERIFY(std::abs(location.value("correctionADb").toDouble() - 3.5) < 1e-10);
-        QVERIFY(std::abs(location.value("correctionCDb").toDouble() + 2.0) < 1e-10);
+        const auto correction = LocationCorrection::fromJson(location);
+        // The synthetic transfer is flat, so every curve receives the same correction.
+        QVERIFY(std::abs(correction.correctionDb(Weighting::A) - 3.5) < 1e-10);
+        QVERIFY(std::abs(correction.correctionDb(Weighting::C) - 3.5) < 1e-10);
+        QVERIFY(std::abs(correction.correctionDb(Weighting::Z) - 3.5) < 1e-10);
+        QCOMPARE(location.value("bands").toArray().size(), int(LocationCorrection::BandFrequencies.size()));
         QCOMPARE(source.value("gain"), originalSource.value("gain"));
         // The correction updates the same measurement and keeps its calibration pre-check.
         QCOMPARE(workspace.sessions().size(), 1);
@@ -737,7 +745,8 @@ private slots:
         const auto frozen = replacement.value("points").toList();
         QCOMPARE(frozen.first().toMap().value("checks"), point.value("checks"));
         const auto corrected = frozen.first().toMap().value("snapshot").toMap().value("chain").toMap();
-        QCOMPARE(corrected.value("audienceLocation").toMap().value("correctionADb").toDouble(), 3.5);
+        QCOMPARE(LocationCorrection::fromJson(QJsonObject::fromVariantMap(
+                     corrected.value("audienceLocation").toMap())).correctionDb(Weighting::A), 3.5);
         withDatabase(databasePath, [&](QSqlDatabase &db) {
             QSqlQuery query(db);
             QVERIFY(query.exec("SELECT COUNT(*) FROM events WHERE kind='location-correction-applied'"));
@@ -749,11 +758,15 @@ private slots:
         QVERIFY(workspace.lastError().contains("shared source correction"));
         const auto disabled = workspace.setLocationEnabled(replacementPoint, false);
         QVERIFY2(!disabled.isEmpty(), qPrintable(workspace.lastError()));
-        QCOMPARE(source.value("locationCorrection").toObject().value("correctionADb").toDouble(), 3.5);
-        QVERIFY(!source.value("locationCorrection").toObject().value("enabled").toBool());
+        // Disabling keeps the measured transfer but stops applying it.
+        const auto stored = source.value("locationCorrection").toObject();
+        QVERIFY(!stored.value("enabled").toBool());
+        QCOMPARE(stored.value("bands").toArray().size(), int(LocationCorrection::BandFrequencies.size()));
+        QCOMPARE(LocationCorrection::fromJson(stored).correctionDb(Weighting::A), 0.0);
         const auto inactive = disabled.value("points").toList().first().toMap().value("snapshot").toMap()
             .value("chain").toMap().value("audienceLocation").toMap();
-        QCOMPARE(inactive.value("correctionADb").toDouble(), 0.0);
+        QCOMPARE(LocationCorrection::fromJson(QJsonObject::fromVariantMap(inactive))
+                     .correctionDb(Weighting::A), 0.0);
         QCOMPARE(disabled.value("id"), original.value("id"));
         QCOMPARE(workspace.sessions().size(), 1);
         QCOMPARE(disabled.value("points").toList().first().toMap().value("checks"), point.value("checks"));
@@ -1249,9 +1262,8 @@ private slots:
         QVERIFY(workspace.updateJobProfile(jobId, "din15905-5-2022"));
         QVERIFY(!workspace.prepareSession(jobId, "Missing locations", "Operator"));
         QVariantMap location{
-            {"measurementLocation", "Front row"}, {"referenceLocationA", "Front row"},
-            {"referenceLocationC", "Front row"}, {"method", "direct"},
-            {"correctionADb", 0.0}, {"correctionCDb", 0.0}};
+            {"measurementLocation", "Front row"}, {"referenceLocation", "Front row"},
+            {"method", "direct"}, {"bands", QVariantList{}}};
         QVERIFY(workspace.updateAudienceLocation(jobId, pointId, location));
         QVERIFY(workspace.prepareSession(jobId, "Audience measurement", "Operator"));
         QCOMPARE(workspace.sessions().first().toMap().value("profile"), original.value("profile"));
@@ -1260,8 +1272,9 @@ private slots:
         QCOMPARE(current.value("profile").toMap().value("id").toString(), "din15905-5-2022");
         const auto frozenPoints = current.value("points");
         location["method"] = "transfer";
-        location["referenceLocationA"] = "At main PA";
-        location["correctionADb"] = 2.0;
+        location["referenceLocation"] = "At main PA";
+        location["bands"] = QVariantList{QVariantMap{{"frequencyHz", 1000.0}, {"transferDb", 2.0},
+                                                     {"monitorDb", -60.0}}};
         QVERIFY(!workspace.updateAudienceLocation(jobId, pointId, location));
         location["evidence"] = "Comparison measurement";
         QVERIFY(workspace.updateAudienceLocation(jobId, pointId, location));

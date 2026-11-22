@@ -178,8 +178,8 @@ Item {
         const location = point.snapshot.chain.audienceLocation || {};
         if (location.enabled !== true)
             return location.enabled === false ? qsTr("Correction not applied") : qsTr("No location correction");
-        return qsTr("Applied correction · A %1 dB · C %2 dB")
-            .arg(levelText(location.correctionADb)).arg(levelText(location.correctionCDb));
+        return qsTr("Applied correction · %1 → %2")
+            .arg(location.measurementLocation || "").arg(location.referenceLocation || "");
     }
     function sessionStateText(state) {
         switch (state) {

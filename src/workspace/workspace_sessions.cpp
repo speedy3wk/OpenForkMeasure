@@ -577,12 +577,10 @@ QJsonObject Workspace::locationSnapshot(QJsonObject location, const QString &poi
 {
     if (location.isEmpty() || location.value("enabled") == QJsonValue(false)) {
         location["enabled"] = false;
-        location["correctionADb"] = 0;
-        location["correctionCDb"] = 0;
+        location["bands"] = QJsonArray{};
         if (location.value("measurementLocation") != QJsonValue(pointName)) {
             location["measurementLocation"] = pointName;
-            location["referenceLocationA"] = pointName;
-            location["referenceLocationC"] = pointName;
+            location["referenceLocation"] = pointName;
             location["method"] = "direct";
             location["evidence"] = "";
             location.remove("captures");

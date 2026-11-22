@@ -172,8 +172,8 @@ public:
 
     //! Evaluated profile rules; they supply limits, curve corrections and default curves.
     Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
-    Q_PROPERTY(double correctionADb READ correctionADb WRITE setCorrectionADb NOTIFY correctionChanged)
-    Q_PROPERTY(double correctionCDb READ correctionCDb WRITE setCorrectionCDb NOTIFY correctionChanged)
+    //! Measured location transfer; every curve is corrected from the same bands.
+    Q_PROPERTY(QVariantMap locationCorrection READ locationCorrection WRITE setLocationCorrection NOTIFY correctionChanged)
     Q_PROPERTY(QString unavailableReason READ unavailableReason WRITE setUnavailableReason NOTIFY unavailableReasonChanged)
     Q_PROPERTY(bool autoRange READ autoRange WRITE setAutoRange NOTIFY autoRangeChanged)
     Q_PROPERTY(bool autoScale READ autoScale WRITE setAutoScale NOTIFY autoScaleChanged)
@@ -191,11 +191,8 @@ public:
     QVariantList rules() const { return m_rules; }
     void setRules(const QVariantList &rules);
 
-    double correctionADb() const noexcept;
-    void setCorrectionADb(double correction);
-
-    double correctionCDb() const noexcept;
-    void setCorrectionCDb(double correction);
+    QVariantMap locationCorrection() const { return m_locationCorrection; }
+    void setLocationCorrection(const QVariantMap &location);
 
     QString unavailableReason() const;
     void setUnavailableReason(const QString &reason);
@@ -282,8 +279,8 @@ private:
 
     QVariantList m_rules;
     QVector<TimelineLimit> m_limits;
-    double m_correctionADb = 0;
-    double m_correctionCDb = 0;
+    QVariantMap m_locationCorrection;
+    QHash<int, double> m_correctionDb;
     QString m_unavailableReason;
     bool m_autoRange = true;
     bool m_autoScale = true;

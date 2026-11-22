@@ -113,6 +113,22 @@ static bool waitForProperty(QQuickItem *item, const char *name, int timeout = 30
     return true;
 }
 
+// A location correction with explicit per-curve values, as a peer reports them.
+static QVariantMap locationMap(double a, double c)
+{
+    soundlevel::LocationCorrection correction;
+    correction.enabled = true;
+    correction.method = QStringLiteral("transfer");
+    correction.measurementLocation = QStringLiteral("FOH");
+    correction.referenceLocation = QStringLiteral("Front row");
+    correction.evidence = QStringLiteral("guided comparison");
+    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+        correction.bands.append({frequency, 0.0, 0.0});
+    correction.curveDb.insert(int(Weighting::A), a);
+    correction.curveDb.insert(int(Weighting::C), c);
+    return correction.toJson().toVariantMap();
+}
+
 class MeterSource : public Abstract::Source
 {
     Q_OBJECT
@@ -136,7 +152,15 @@ public:
     float referenceLevel() const override { return -50; }
     math::Leq::LiveValue liveLeq(Weighting::Curve, const QString &) const override { return live; }
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve, unsigned int) const override { return live; }
-    void correct(float a, float c) { setSplCorrections(a, c); }
+    void correct(float a, float c)
+    {
+        soundlevel::LocationCorrection correction;
+        correction.enabled = true;
+        correction.method = QStringLiteral("transfer");
+        correction.curveDb.insert(int(Weighting::A), a);
+        correction.curveDb.insert(int(Weighting::C), c);
+        setSplCorrections(correction);
+    }
     int response = Meter::Exponential;
     float rms = -60;
     float crest = 6;
@@ -741,7 +765,7 @@ private slots:
 
         // Location corrections apply once, to the shown value.
         point["leqZDb"] = 82.0;
-        QVERIFY(source->update(point, {}, true, 3.0, 5.0));
+        QVERIFY(source->update(point, {}, true, locationMap(3.0, 5.0)));
         meter.applyChoice(1);
         QCOMPARE(meter.value(), QString("127.6"));
         meter.applyChoice(5);
@@ -749,9 +773,9 @@ private slots:
         QCOMPARE(meter.value(), QString("82.0"));
         // LAE and LEX,8h follow from the corrected LAeq and the recorded duration.
         meter.applyChoice(3);
-        QCOMPARE(meter.value(), QString::number(87.2 + 10.0 * std::log10(3600.0), 'f', 1));
+        QCOMPARE(meter.value(), QString::number(84.2 + 3.0 + 10.0 * std::log10(3600.0), 'f', 1));
         meter.applyChoice(4);
-        QCOMPARE(meter.value(), QString::number(87.2 + 10.0 * std::log10(3600.0 / 28800.0), 'f', 1));
+        QCOMPARE(meter.value(), QString::number(84.2 + 3.0 + 10.0 * std::log10(3600.0 / 28800.0), 'f', 1));
     }
 
     void measurementLayoutPresetsDoNotKeepEphemeralSources()
@@ -994,7 +1018,7 @@ private slots:
         source->timeline = {first, afterGap};
         plot.appendDataSource(Shared::Source(source));
         plot.setSelected({source->uuid()});
-        plot.setCorrectionADb(1.5);
+        plot.setLocationCorrection(locationMap(1.5, 0.0));
 
         QCOMPARE(plot.legendSources().size(), 1);
         QCOMPARE(plot.legendSources().front().color, source->color());
@@ -1049,6 +1073,44 @@ private slots:
         QVERIFY(!plot.showExceedance());
         QCOMPARE(plot.exceedanceColor(), QColor(10, 20, 30, 40));
         QCOMPARE(plot.effectiveExceedanceColor(), QColor(10, 20, 30, 40));
+    }
+
+    void timelineExposureCurvesUseTheACorrection()
+    {
+        QQuickItem parent;
+        Chart::TimelinePlot plot(nullptr, &parent);
+        auto source = std::make_shared<MeterSource>();
+        source->setSampleRate(48000);
+        soundlevel::EnergyInterval interval;
+        interval.firstSample = 0;
+        interval.sampleCount = 48000;
+        interval.a = {true, 0.048, 0, 0, 0, 0, 0};
+        interval.c = {true, 0.048, 0, 0, 0, 0, 0};
+        source->timeline.push_back(interval);
+        soundlevel::TimelineCurveValues values;
+        values.seconds = 1;
+        values.values[soundlevel::TimelineCurveValues::LaeA] = 100.0;
+        values.values[soundlevel::TimelineCurveValues::Lex8hA] = 90.0;
+        source->curves.push_back(values);
+        plot.appendDataSource(Shared::Source(source));
+        plot.setSelected({source->uuid()});
+        plot.setLocationCorrection(locationMap(2.0, -1.0));
+        plot.setCurveShown(Chart::Lae, true);
+        plot.setCurveShown(Chart::Lex8h, true);
+
+        // LAE and LEX,8h are A-weighted exposure levels, so the A correction applies.
+        const auto traces = plot.timelineTraces(source.get());
+        const auto find = [&traces](int curve) {
+            return std::find_if(traces.cbegin(), traces.cend(), [curve](const auto &trace) {
+                return trace.curve == curve;
+            });
+        };
+        const auto lae = find(Chart::Lae);
+        QVERIFY(lae != traces.cend());
+        QCOMPARE(lae->runs.back().back(), QPointF(1, 102.0));
+        const auto lex = find(Chart::Lex8h);
+        QVERIFY(lex != traces.cend());
+        QCOMPARE(lex->runs.back().back(), QPointF(1, 92.0));
     }
 
     void timelinePlotFollowsProfileCurves()
@@ -2493,9 +2555,7 @@ private slots:
         source->m_timerThread.quit();
         QVERIFY(source->m_timerThread.wait(3000));
         source->setGain(gainDb);
-        const QVariantMap location{{"enabled", true}, {"method", "transfer"},
-            {"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"}, {"referenceLocationC", "Front row"},
-            {"correctionADb", 3.5}, {"correctionCDb", -2.0}, {"evidence", "guided comparison"}};
+        const auto location = locationMap(3.5, -2.0);
         QVERIFY(source->applyLocationCorrection(location));
         source->Abstract::Source::setActive(true);
         source->attachAudioStream(stream);
@@ -2700,9 +2760,7 @@ private slots:
         Measurement measurement(nullptr, false);
         measurement.setGain(6);
         measurement.setOffset(-3);
-        const QVariantMap location{{"enabled", true}, {"method", "transfer"},
-            {"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"}, {"referenceLocationC", "Front row"},
-            {"correctionADb", 3.5}, {"correctionCDb", -2.0}, {"evidence", "guided comparison"}};
+        const auto location = locationMap(3.5, -2.0);
         QVERIFY(measurement.applyLocationCorrection(location));
         QCOMPARE(measurement.gain(), 6.0f);
         QCOMPARE(measurement.offset(), -3.0f);
@@ -3907,7 +3965,7 @@ private slots:
             {"chartTypes", QStringList{"Timeline", "Numeric", "Spectrum"}},
             {"initialTypes", QStringList{"Numeric"}},
             {"rangeStart", 120.0}, {"rangeEnd", 180.0},
-            {"correctionADb", 4.5}, {"correctionCDb", -2.0},
+            {"locationCorrection", locationMap(4.5, -2.0)},
             {"rules", QVariantList{QVariantMap{{"metric", "leqADb"}, {"limitDb", 99.0}}}},
             {"unavailableReason", "No recorded input"}
         }));
@@ -3919,8 +3977,11 @@ private slots:
         chart->setTypeByString("Timeline");
         auto *plot = qobject_cast<Chart::TimelinePlot *>(chart->plot());
         QVERIFY(plot);
-        QTRY_COMPARE(plot->correctionADb(), 4.5);
-        QCOMPARE(plot->correctionCDb(), -2.0);
+        QTRY_COMPARE(plot->locationCorrection().value("measurementLocation").toString(), QString("FOH"));
+        QCOMPARE(plot->locationCorrection().value("referenceLocation").toString(), QString("Front row"));
+        const auto curveDb = plot->locationCorrection().value("curveDb").toMap();
+        QCOMPARE(curveDb.value("A").toDouble(), 4.5);
+        QCOMPARE(curveDb.value("C").toDouble(), -2.0);
         QCOMPARE(plot->limits().size(), 1);
         QCOMPARE(plot->limits().front().limitDb, 99.0);
         QCOMPARE(plot->property("xmin").toFloat(), 120.0f);

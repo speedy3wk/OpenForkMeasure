@@ -20,11 +20,20 @@ Covered behavior:
   windows, norms, alignments, denominators and buffer wrap; `logBenchmark`
   times one transform
 - A- and C-weighting response points at 48 kHz
+- Analytic weighting magnitude against the digital filter for A, B, C and Z at
+  the Table 3 frequencies, and the location correction derived from a
+  third-octave transfer: a flat transfer corrects every curve equally, a
+  low-frequency-only transfer is weighted differently by A, C and Z, and the
+  monitoring spectrum weights the bands
+- Third-octave location spectrum accumulator: a 1 kHz tone lands in its own
+  band, neighbouring bands stay far below, and bands above Nyquist are omitted
 - RMS, peak, and rolling-window metering
 - LCpeak − LC for the IEC 61672-1 one-cycle and half-cycle tone bursts at
   44.1, 48 and 96 kHz with sub-sample burst offsets
 - IEC 61672-1 software conformance (`tst_iec`): A/C/Z weighting at the Table 3
-  frequencies against the class 1 limits at 44.1-192 kHz, level linearity,
+  frequencies against the class 1 limits at 44.1-192 kHz, the analytic
+  weighting magnitude used for location corrections against the digital filter
+  (including B, which has no Table 3 row), level linearity,
   F/S time constants and decay, Table 4 toneburst response against the class 1
   limits, 1 kHz agreement limits, Leq/SEL/time-weighted
   levels in the detector, live and archive paths, rolling windows and

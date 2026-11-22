@@ -197,14 +197,14 @@ QString WorkspaceProxy::recordingTimeline(const QString &sessionId, const QStrin
 }
 
 bool WorkspaceProxy::updateTimelineSource(const QVariantMap &point, const QVariantList &intervals,
-                                          bool historical, double correctionADb, double correctionCDb)
+                                          bool historical, const QVariantMap &location)
 {
-    return m_timelineSource && m_timelineSource->update(point, intervals, historical, correctionADb, correctionCDb);
+    return m_timelineSource && m_timelineSource->update(point, intervals, historical, location);
 }
 
 bool WorkspaceProxy::updateRecordingTimelineSource(const QString &sessionId, const QString &pointId,
                                                    const QVariantMap &assessment,
-                                                   double correctionADb, double correctionCDb)
+                                                   const QVariantMap &location)
 {
     if (!m_timelineSource || !m_worker || m_remoteHost)
         return false;
@@ -215,7 +215,7 @@ bool WorkspaceProxy::updateRecordingTimelineSource(const QString &sessionId, con
             continue;
         const auto intervals = point.take("timeline").toList();
         point.insert("assessment", assessment);
-        return m_timelineSource->update(point, intervals, false, correctionADb, correctionCDb);
+        return m_timelineSource->update(point, intervals, false, location);
     }
     return false;
 }

@@ -651,9 +651,8 @@ Page {
                     chain.audienceLocation = selected && selected.locationCorrection &&
                         Object.keys(selected.locationCorrection).length ? selected.locationCorrection : {
                             measurementLocation: pointName.text.trim(),
-                            referenceLocationA: pointName.text.trim(),
-                            referenceLocationC: pointName.text.trim(),
-                            method: "direct", correctionADb: 0, correctionCDb: 0, evidence: ""
+                            referenceLocation: pointName.text.trim(),
+                            method: "direct", bands: [], evidence: ""
                         };
                     const sourceId = workspace.sourceUuidAt(source.currentIndex);
                     if (pointDialog.editing) {

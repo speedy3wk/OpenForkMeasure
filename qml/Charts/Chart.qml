@@ -613,10 +613,10 @@ Item {
             }
             LegendEntry {
                 objectName: "timelineLegendCorrection"
-                readonly property real a: timelineLegend.plot ? timelineLegend.plot.correctionADb : 0
-                readonly property real c: timelineLegend.plot ? timelineLegend.plot.correctionCDb : 0
-                visible: a !== 0 || c !== 0
-                text: qsTr("Corr. A %1 / C %2 dB").arg(chartview.signedDb(a)).arg(chartview.signedDb(c))
+                readonly property var applied: timelineLegend.plot ? timelineLegend.plot.locationCorrection : ({})
+                visible: !!applied && applied.enabled === true && applied.method === "transfer"
+                text: qsTr("Location correction %1 → %2").arg(applied.measurementLocation || "")
+                    .arg(applied.referenceLocation || "")
                 swatchColor: "transparent"
             }
             Repeater {

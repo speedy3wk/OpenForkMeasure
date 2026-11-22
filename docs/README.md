@@ -78,7 +78,7 @@ remove the background recording worker.
 Raw capture precedes analysis gain/polarity, reference offset, FFT filters and
 frequency/phase calibration. Analysis metering uses gain and its selected notch
 filter. The recorder uses raw samples and
-`Pa/fullscale = 20e-6 * 10^((140 + gainDb) / 20)` once. A/C location correction
+`Pa/fullscale = 20e-6 * 10^((140 + gainDb) / 20)` once. The location correction
 is separate from gain, FFT calibration and transfer-reference offset; do not
 alter raw archive/audio bytes with it. Only compare surfaces as equal when
 their declared signal chains, windows and correction reference match.
@@ -498,23 +498,37 @@ device name and refreshes its snapshot. If no source matches, preparation stops
 with a message asking for a source instead of failing silently. Recorded
 measurements keep their own frozen snapshot and are never affected.
 
-**Determine location correction** guides two 20-second A/C measurements:
+**Determine location correction** guides two 20-second measurements:
 monitoring location, then target location, with unchanged broadband pink noise
 and PA/input gains. Noise must be started explicitly; the existing generator can
 be controlled in place. Its settings/revision are checked between captures.
 For external PA noise, unchanged settings are an operator confirmation, not an
 automatically verified signal match. Incomplete, clipped or unstable captures
 are rejected. Return the microphone to its monitoring location before applying.
-Signed corrections are `target level - monitoring level`, separately for A/C.
+
+Each capture is reduced to a Welch-averaged third-octave spectrum from 20 Hz to
+20 kHz. The transfer is the band difference `target - monitoring`, and the
+correction of a weighting curve is that transfer weighted by the monitoring
+spectrum and the curve:
+
+$$K_W = 10\log_{10}\frac{\sum_b P_{\text{mon},b}\,10^{H_b/10}\,|W_b|^2}{\sum_b P_{\text{mon},b}\,|W_b|^2}$$
+
+`|W_b|` is the analytic weighting response at the band centre, the same curve
+the meters use. A flat transfer therefore yields the same correction for every
+curve, and a low-frequency-only difference is weighted differently by A, C and
+Z. The measurement is exact for the calibration signal and an approximation for
+a later signal with a different spectrum; pink noise excites every band, which
+keeps the approximation small.
 
 The correction is a separate shared Measurement source setting, not the
-reference-channel **Offset** used for transfer functions. It affects A/C SPL
-meters, level plots and profile comparisons exactly once, but not dBFS, transfer
-plots or archived raw microphone samples. **Use measured location correction**
-enables/disables the measured correction without entering offsets manually.
-Each recording freezes its settings; earlier measurements stay unchanged.
-Applying or toggling correction creates a fresh preparation and requires its
-own calibration checks.
+reference-channel **Offset** used for transfer functions. It affects every
+weighted SPL meter, the A-weighted exposure levels LAE and LEX,8h, level plots
+and profile comparisons exactly once, for A, B, C and Z alike, but not dBFS,
+transfer plots or archived raw microphone samples. **Use measured location
+correction** enables/disables the measured correction without entering offsets
+manually. Each recording freezes its settings; earlier measurements stay
+unchanged. Applying or toggling correction creates a fresh preparation and
+requires its own calibration checks.
 
 Live and imported profile comparisons use the existing shared recording/archive
 pipeline, including the same local-clock half-hour energy calculations. Missing

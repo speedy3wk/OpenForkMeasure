@@ -475,9 +475,8 @@ Design.InlineEditor {
     Design.Card {
         id: offsets
         objectName: "measuredLocationOffsets"
-        readonly property string text: editor.target ? qsTr("A: %1 dB · C: %2 dB · Monitoring location → %3")
-            .arg((editor.target.leqADb - editor.measurementCapture.leqADb).toFixed(2))
-            .arg((editor.target.leqCDb - editor.measurementCapture.leqCDb).toFixed(2)).arg(editor.target.locationName) : ""
+        readonly property string text: editor.target ? qsTr("Third-octave transfer · Monitoring location → %1")
+            .arg(editor.target.locationName) : ""
         visible: !!editor.target
         verticalPadding: 14
         spacing: 10
@@ -499,6 +498,12 @@ Design.InlineEditor {
                 label: qsTr("C-weighted correction")
                 value: editor.target ? editor.signedDb(editor.target.leqCDb - editor.measurementCapture.leqCDb) : "\u2014"
                 unit: qsTr("dB")
+            }
+            Design.Readout {
+                Layout.fillWidth: true
+                label: qsTr("Bands measured")
+                value: editor.target && editor.target.spectrum ? String(editor.target.spectrum.length) : "\u2014"
+                unit: qsTr("1/3 oct")
             }
         }
         Design.Label {

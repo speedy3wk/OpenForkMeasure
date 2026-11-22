@@ -15,6 +15,7 @@
 #include "assessment/assessment.h"
 #include "report/measurementreport.h"
 #include "storage/timeseriesarchive.h"
+#include "math/locationcorrection.h"
 #include "capturedcheck.h"
 
 static void setTemplatesEnabled(bool enabled)
@@ -154,8 +155,11 @@ private slots:
                     {"expectedSamples", "86400000"}, {"complete", true}, {"leqADb", "-inf"}}}}};
         const QJsonObject profile{{"name", "Audience test"}, {"kind", "audience"}, {"revision", 3},
             {"source", "Fixture source"}, {"scope", "Audience test scope"}};
-        const QJsonObject location{{"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"},
-            {"referenceLocationC", "At subwoofer"}, {"correctionADb", 3.5}, {"correctionCDb", -2.0},
+        QJsonArray bands;
+        for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+            bands.append(QJsonObject{{"frequencyHz", frequency}, {"transferDb", 0.0}, {"monitorDb", -60.0}});
+        const QJsonObject location{{"measurementLocation", "FOH"}, {"referenceLocation", "Front row"},
+            {"bands", bands}, {"curveDb", QJsonObject{{"A", 3.5}, {"C", -2.0}}},
             {"method", "transfer"}, {"evidence", "Comparison measurement"}};
         const QJsonObject point{{"id", "point-1"}, {"snapshot", QJsonObject{{"name", "FOH <literal>"},
             {"chain", QJsonObject{{"microphone", "Test mic"}, {"interface", "Test interface"},

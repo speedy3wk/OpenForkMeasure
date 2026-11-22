@@ -29,6 +29,7 @@ struct SourceArchiveStatus
     InputLevelSnapshot committedLevels;
     // Machine observation only; not operator confirmation or normative acceptance.
     std::optional<SourceFieldCheckObservation> fieldCheck;
+    QVector<LocationBand> locationBands;
     QJsonObject eventAudio;
 };
 
@@ -49,7 +50,7 @@ public:
                           bool alignIntervalsToHalfHour = false,
                           const QTimeZone &timeZone = QTimeZone::systemTimeZone(),
                           const std::optional<SourceEventAudioRequest> &eventAudio = std::nullopt,
-                          bool timeZoneCaptured = true);
+                          bool timeZoneCaptured = true, bool locationSpectrum = false);
     ~SourceArchiveConsumer();
     SourceArchiveConsumer(const SourceArchiveConsumer &) = delete;
     SourceArchiveConsumer &operator=(const SourceArchiveConsumer &) = delete;

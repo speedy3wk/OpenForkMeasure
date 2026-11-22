@@ -59,6 +59,9 @@ public:
     static QVariant availableCurves();
     static QString curveName(Curve time);
     static Curve curveByName(QString name);
+    //! Analytic weighting response in dB at a frequency, normalised to 0 dB at 1 kHz.
+    //! Z is flat by definition; K is not a weighting curve and returns 0 dB.
+    static double magnitudeDb(Curve curve, double frequency);
 
 private:
     void updateCoefficients();

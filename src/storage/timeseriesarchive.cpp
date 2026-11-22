@@ -37,6 +37,7 @@ constexpr qsizetype MaximumClosureBytes = 1024 * 1024;
 const QString ClosureName = QStringLiteral("source-closure.ofmsc");
 const QString StartName = QStringLiteral("source-start.ofmss");
 const QString FieldCheckName = QStringLiteral("field-check.ofmfc");
+const QString LocationSpectrumName = QStringLiteral("location-spectrum.ofmls");
 constexpr quint32 KnownQuality = EnergyInterval::GapBefore | EnergyInterval::ClockUncertain |
                                  EnergyInterval::DeviceDiscontinuity | EnergyInterval::UtcFromHostClock;
 
@@ -1111,7 +1112,7 @@ bool TimeSeriesArchive::recover()
         ++state.chunkCount;
     }
     m_recovery = state;
-    return recoverSourceStart() && recoverClosure() && recoverFieldCheck();
+    return recoverSourceStart() && recoverClosure() && recoverFieldCheck() && recoverLocationSpectrum();
 }
 
 bool TimeSeriesArchive::recordSourceStart(const SourceArchiveStart &start)
@@ -1308,6 +1309,94 @@ bool TimeSeriesArchive::recoverFieldCheck()
     return true;
 }
 
+QJsonObject TimeSeriesArchive::locationSpectrumEvidence() const
+{
+    if (m_locationSpectrum.isEmpty() || !m_closure)
+        return {};
+    const auto closureBytes = QJsonDocument(closureObject(*m_closure, m_format, m_recovery, m_startDigest))
+                                  .toJson(QJsonDocument::Compact);
+    QJsonArray bands;
+    for (const auto &band : m_locationSpectrum)
+        bands.append(QJsonObject{{"frequencyHz", band.frequencyHz},
+                                 {"monitorDb", band.monitorDb}});
+    return {{"schema", 1}, {"kind", "captured-location-spectrum"},
+            {"session", m_format.sessionId.toString(QUuid::WithoutBraces)},
+            {"point", m_format.sessionPointId.toString(QUuid::WithoutBraces)},
+            {"startDigest", QString::fromLatin1(m_startDigest.toHex())},
+            {"closureDigest", QString::fromLatin1(QCryptographicHash::hash(closureBytes, QCryptographicHash::Sha256).toHex())},
+            {"sampleRate", double(m_format.sampleRate)},
+            {"pascalsPerFullScale", m_format.pascalsPerFullScale},
+            {"bands", bands}};
+}
+
+bool TimeSeriesArchive::recordLocationSpectrum(const QVector<LocationBand> &bands)
+{
+    m_lastError.clear();
+    if (!m_open || !m_sourceStart || !m_closure || bands.isEmpty() ||
+        bands.size() > int(LocationCorrection::BandFrequencies.size()))
+        return fail(QStringLiteral("A captured location spectrum requires a finalized source archive and third-octave bands."));
+    for (const auto &band : bands)
+        if (!(band.frequencyHz > 0) || !std::isfinite(band.frequencyHz) || !std::isfinite(band.monitorDb))
+            return fail(QStringLiteral("Captured location spectrum bands must be finite and positive."));
+    if (!m_locationSpectrum.isEmpty()) {
+        if (bands == m_locationSpectrum)
+            return true;
+        return fail(QStringLiteral("Refusing to change an existing captured location spectrum."));
+    }
+    QByteArray digest;
+    QString error;
+    m_locationSpectrum = bands;
+    if (!writeEvidence(QDir(m_directory).filePath(LocationSpectrumName), locationSpectrumEvidence(), digest, error)) {
+        m_locationSpectrum.clear();
+        return fail(error);
+    }
+    return true;
+}
+
+QVector<LocationBand> TimeSeriesArchive::locationSpectrum() const
+{
+    return m_locationSpectrum;
+}
+
+bool TimeSeriesArchive::recoverLocationSpectrum()
+{
+    m_locationSpectrum.clear();
+    const auto path = QDir(m_directory).filePath(LocationSpectrumName);
+    if (!QFileInfo::exists(path) && !QFileInfo(path).isSymLink())
+        return true;
+    QJsonObject object;
+    QByteArray digest;
+    QString error;
+    if (!readEvidence(path, object, digest, error))
+        return fail(error);
+    const auto closureBytes = m_closure ?
+        QJsonDocument(closureObject(*m_closure, m_format, m_recovery, m_startDigest)).toJson(QJsonDocument::Compact) :
+        QByteArray{};
+    if (!m_closure || object.value("schema") != QJsonValue(1) ||
+        object.value("kind") != QJsonValue("captured-location-spectrum") ||
+        object.value("session") != m_format.sessionId.toString(QUuid::WithoutBraces) ||
+        object.value("point") != m_format.sessionPointId.toString(QUuid::WithoutBraces) ||
+        object.value("startDigest") != QString::fromLatin1(m_startDigest.toHex()) ||
+        object.value("closureDigest") !=
+            QString::fromLatin1(QCryptographicHash::hash(closureBytes, QCryptographicHash::Sha256).toHex()) ||
+        object.value("sampleRate") != QJsonValue(double(m_format.sampleRate)) ||
+        object.value("pascalsPerFullScale") != QJsonValue(m_format.pascalsPerFullScale))
+        return fail(QStringLiteral("Captured location spectrum does not match the archive identity."));
+    QVector<LocationBand> bands;
+    for (const auto &value : object.value("bands").toArray()) {
+        const auto band = value.toObject();
+        const auto frequency = band.value("frequencyHz").toDouble();
+        const auto monitor = band.value("monitorDb").toDouble();
+        if (!(frequency > 0) || !std::isfinite(frequency) || !std::isfinite(monitor))
+            return fail(QStringLiteral("Captured location spectrum bands are invalid."));
+        bands.append({frequency, 0.0, monitor});
+    }
+    if (bands.isEmpty())
+        return fail(QStringLiteral("Captured location spectrum has no bands."));
+    m_locationSpectrum = bands;
+    return true;
+}
+
 bool TimeSeriesArchive::reportTimeline(QJsonObject &result, QString &error) const
 {
     result = {};
@@ -1474,7 +1563,8 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
         error = QStringLiteral("Time-series archive does not match the frozen evidence digest.");
         return false;
     }
-    if (!archive.recoverSourceStart() || !archive.recoverClosure() || !archive.recoverFieldCheck()) {
+    if (!archive.recoverSourceStart() || !archive.recoverClosure() || !archive.recoverFieldCheck() ||
+        !archive.recoverLocationSpectrum()) {
         error = archive.lastError();
         return false;
     }

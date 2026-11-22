@@ -16,6 +16,8 @@
 #include "math/calibration.h"
 #include "math/meter.h"
 #include "math/weighting.h"
+#include "math/locationcorrection.h"
+#include "math/locationspectrumaccumulator.h"
 #include "math/systemtuning.h"
 #include "chart/levelobject.h"
 #include "meta/metameasurement.h"
@@ -77,6 +79,10 @@ private slots:
     void fifoFloatAverageRejectsNonFiniteValues();
     void fifoPhaseAverageRejectsNonFiniteValues_data();
     void fifoPhaseAverageRejectsNonFiniteValues();
+    void locationCorrectionWeightsTheTransferPerCurve();
+    void remoteCorrectionIsPerCurveAndInvalidValuesStayUnavailable();
+    void locationCorrectionIsZeroWhenDisabledOrDirect();
+    void locationSpectrumAccumulatorFindsToneBands();
     void leqPreservesConstantLevel();
     void leqUsesEnergeticMean();
     void liveLeqStartsWithPartialSampleEnergy();
@@ -199,6 +205,110 @@ void MathTest::fifoPhaseAverageRejectsNonFiniteValues()
     average.append(0, {1.f, -1.f});
     QCOMPARE(average.value(0).real, 0.f);
     QCOMPARE(average.value(0).imag, 0.f);
+}
+
+void MathTest::locationCorrectionWeightsTheTransferPerCurve()
+{
+    soundlevel::LocationCorrection correction;
+    correction.enabled = true;
+    correction.method = QStringLiteral("transfer");
+    // A flat transfer must give the same correction for every curve.
+    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+        correction.bands.append({frequency, 3.0, -60.0});
+    for (const auto curve : Weighting::allCurves)
+        QVERIFY2(std::abs(correction.correctionDb(curve) - 3.0) < 1e-9,
+                 qPrintable(QString("%1: %2").arg(Weighting::curveName(curve))
+                            .arg(correction.correctionDb(curve))));
+
+    // A low-frequency-only boost is weighted differently by A and C.
+    correction.bands.clear();
+    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+        correction.bands.append({frequency, frequency <= 100.0 ? 6.0 : 0.0, -60.0});
+    const double a = correction.correctionDb(Weighting::A);
+    const double c = correction.correctionDb(Weighting::C);
+    const double z = correction.correctionDb(Weighting::Z);
+    QVERIFY2(c > a, qPrintable(QString("A %1 dB, C %2 dB").arg(a).arg(c)));
+    QVERIFY2(z > c, qPrintable(QString("C %1 dB, Z %2 dB").arg(c).arg(z)));
+    QVERIFY(a >= 0.0 && z <= 6.0);
+
+    // The monitoring spectrum weights the transfer, so a band without energy cannot dominate.
+    correction.bands.clear();
+    correction.bands.append({1000.0, 10.0, -120.0});
+    correction.bands.append({1000.0, 0.0, -20.0});
+    QVERIFY(std::abs(correction.correctionDb(Weighting::Z)) < 1e-6);
+}
+
+void MathTest::remoteCorrectionIsPerCurveAndInvalidValuesStayUnavailable()
+{
+    QJsonObject packet;
+    for (const auto curve : Weighting::allCurves) {
+        QJsonObject values;
+        for (const auto time : Meter::allTimes)
+            values[Meter::timeName(time)] = -60.0;
+        values["SPLCorrectionDb"] = 1.0 + int(curve);
+        packet[Weighting::curveName(curve)] = values;
+    }
+    LevelsFixture remote;
+    remote.setLevels(packet);
+    // Every curve keeps its own correction instead of only A and C.
+    for (const auto curve : Weighting::allCurves)
+        QCOMPARE(remote.splCorrection(curve), 1.0f + int(curve));
+
+    // An unusable correction must not read as "uncorrected".
+    auto broken = packet["B"].toObject();
+    broken["SPLCorrectionDb"] = "invalid";
+    packet["B"] = broken;
+    remote.setLevels(packet);
+    for (const auto curve : Weighting::allCurves)
+        QVERIFY2(std::isnan(remote.splCorrection(curve)),
+                 qPrintable(QString("%1: %2").arg(Weighting::curveName(curve))
+                            .arg(remote.splCorrection(curve))));
+}
+
+void MathTest::locationCorrectionIsZeroWhenDisabledOrDirect()
+{
+    soundlevel::LocationCorrection correction;
+    correction.method = QStringLiteral("transfer");
+    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+        correction.bands.append({frequency, 4.0, -60.0});
+    QCOMPARE(correction.correctionDb(Weighting::A), 0.0);
+    correction.enabled = true;
+    QVERIFY(std::abs(correction.correctionDb(Weighting::A) - 4.0) < 1e-9);
+    correction.method = QStringLiteral("direct");
+    QCOMPARE(correction.correctionDb(Weighting::A), 0.0);
+    QVERIFY(correction.valid());
+    correction.method = QStringLiteral("transfer");
+    correction.bands.clear();
+    QVERIFY(!correction.valid());
+    QCOMPARE(correction.correctionDb(Weighting::A), 0.0);
+}
+
+void MathTest::locationSpectrumAccumulatorFindsToneBands()
+{
+    constexpr unsigned int rate = 48000;
+    soundlevel::LocationSpectrumAccumulator accumulator(rate, 1.0);
+    // The frame is the next power of two above one second, so feed two frames.
+    std::vector<float> samples(2 * 65536);
+    for (std::size_t i = 0; i < samples.size(); ++i)
+        samples[i] = float(0.1 * std::sin(2.0 * M_PI * 1000.0 * double(i) / rate));
+    accumulator.addSamples(samples.data(), samples.size());
+    QCOMPARE(accumulator.frames(), std::size_t(2));
+    const auto bands = accumulator.bands();
+    QVERIFY(!bands.isEmpty());
+    const auto level = [&bands](double frequency) {
+        for (const auto &band : bands)
+            if (std::abs(band.frequencyHz - frequency) < 1e-9)
+                return band.monitorDb;
+        return -std::numeric_limits<double>::infinity();
+    };
+    // One pascal per full scale: a 0.1 amplitude sine is 0.0707 Pa RMS, about 71 dB SPL.
+    QVERIFY2(std::abs(level(1000.0) - 70.97) < 0.2,
+             qPrintable(QString("1 kHz band %1 dB").arg(level(1000.0))));
+    QVERIFY(level(1000.0) > level(500.0) + 40.0);
+    QVERIFY(level(1000.0) > level(2000.0) + 40.0);
+    // Bands above Nyquist are omitted rather than reported as silence.
+    for (const auto &band : bands)
+        QVERIFY(band.frequencyHz < rate / 2.0);
 }
 
 void MathTest::leqPreservesConstantLevel()

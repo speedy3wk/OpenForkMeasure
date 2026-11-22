@@ -434,9 +434,7 @@ bool Measurement::applyLocationCorrection(const QVariantMap &location)
         std::lock_guard<std::mutex> guard(m_locationMutex);
         m_locationCorrection = location;
     }
-    const bool enabled = location.value("enabled", true).toBool();
-    setSplCorrections(enabled ? location.value("correctionADb").toFloat() : 0,
-                      enabled ? location.value("correctionCDb").toFloat() : 0);
+    setSplCorrections(soundlevel::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location)));
     emit locationCorrectionChanged();
     emit levelChanged();
     return true;

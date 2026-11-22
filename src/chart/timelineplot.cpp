@@ -76,7 +76,7 @@ struct CurveInfo
     const char *metric;
     const char *doseId;
     QRgb color; // 0: the source color
-    char family; // 'A', 'C', 'D' (C - A) or 0 (uncorrected)
+    char family; // 'A', 'C', 'D' (C - A) or 0 (unweighted)
     bool running;
 };
 
@@ -89,8 +89,8 @@ constexpr CurveInfo curveInfo[TimelineCurveCount] = {
     {"PeakC", "lcpeakInterpolatedEstimateDb", nullptr, 0xFF26C6DA, 'C', false},
     {"SlowMaximumA", "slowMaximumADb", nullptr, 0xFF66BB6A, 'A', true},
     {"FastMaximumA", "fastMaximumADb", nullptr, 0xFF9CCC65, 'A', true},
-    {"Lex8h", "lex8hDb", nullptr, 0xFF5C6BC0, 0, true},
-    {"Lae", "laeDb", nullptr, 0xFF7E57C2, 0, true},
+    {"Lex8h", "lex8hDb", nullptr, 0xFF5C6BC0, 'A', true},
+    {"Lae", "laeDb", nullptr, 0xFF7E57C2, 'A', true},
     // The stored curve ids of the dose curves, in the order of math::occupationalDoses.
     {"TwaNiosh", "twaDb", "niosh", 0xFF42A5F5, 0, true},
     {"TwaOshaPel", "twaDb", "oshaPel", 0xFF1E88E5, 0, true},
@@ -481,9 +481,9 @@ double TimelinePlot::curveCorrection(int curve) const
     if (curve < 0 || curve >= TimelineCurveCount)
         return 0;
     switch (curveInfo[curve].family) {
-    case 'A': return m_correctionADb;
-    case 'C': return m_correctionCDb;
-    case 'D': return m_correctionCDb - m_correctionADb;
+    case 'A': return m_correctionDb.value(int(Weighting::A));
+    case 'C': return m_correctionDb.value(int(Weighting::C));
+    case 'D': return m_correctionDb.value(int(Weighting::C)) - m_correctionDb.value(int(Weighting::A));
     default: return 0;
     }
 }
@@ -791,31 +791,16 @@ void TimelinePlot::setViewport(double fromSeconds, double toSeconds)
     m_x.setMax(float(toSeconds));
 }
 
-double TimelinePlot::correctionADb() const noexcept
+void TimelinePlot::setLocationCorrection(const QVariantMap &location)
 {
-    return m_correctionADb;
-}
-
-void TimelinePlot::setCorrectionADb(double correction)
-{
-    if (m_correctionADb == correction)
+    const auto correction = soundlevel::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location));
+    m_locationCorrection = location;
+    QHash<int, double> values;
+    for (const auto curve : Weighting::allCurves)
+        values.insert(int(curve), correction.correctionDb(curve));
+    if (values == m_correctionDb)
         return;
-    m_correctionADb = correction;
-    updateAxes();
-    emit correctionChanged();
-    update();
-}
-
-double TimelinePlot::correctionCDb() const noexcept
-{
-    return m_correctionCDb;
-}
-
-void TimelinePlot::setCorrectionCDb(double correction)
-{
-    if (m_correctionCDb == correction)
-        return;
-    m_correctionCDb = correction;
+    m_correctionDb = values;
     updateAxes();
     emit correctionChanged();
     update();

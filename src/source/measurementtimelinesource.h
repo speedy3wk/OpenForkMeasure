@@ -21,7 +21,7 @@ public:
     bool cloneable() const override;
 
     bool update(const QVariantMap &point, const QVariantList &intervals, bool historical = false,
-                double correctionADb = 0, double correctionCDb = 0);
+                const QVariantMap &location = {});
     Abstract::StatisticReading levelStatistic(Abstract::LevelStatistic statistic, Weighting::Curve curve,
                                               Meter::Time time, unsigned int minutes) const override;
     bool resetLevelStatistics() override;

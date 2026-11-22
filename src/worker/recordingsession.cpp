@@ -299,7 +299,7 @@ bool RecordingSession::start(const QJsonObject &request, const WorkerInputOpener
                 std::nullopt;
             raw->consumer = std::make_unique<SourceArchiveConsumer>(capture, *raw->archive, 128, fieldCheck,
                 !fieldCheck, measurementTimeZone, event,
-                request.contains("measurementTimeZone"));
+                request.contains("measurementTimeZone"), request.contains("locationCheck"));
             std::lock_guard<std::mutex> guard(raw->mutex);
             raw->capture = std::move(capture);
         } catch (const std::exception &error) {
@@ -498,6 +498,12 @@ QJsonObject RecordingSession::pointStatus() const
             {"finished", status.finished}, {"inputComplete", status.inputComplete}};
         if (!status.eventAudio.isEmpty())
             observation["eventAudio"] = status.eventAudio;
+        if (!status.locationBands.isEmpty()) {
+            QJsonArray bands;
+            for (const auto &band : status.locationBands)
+                bands.append(QJsonObject{{"frequencyHz", band.frequencyHz}, {"monitorDb", band.monitorDb}});
+            observation["locationSpectrum"] = bands;
+        }
         if (m_inputGainReader)
             observation["inputGain"] = QJsonObject{{"start", point->inputGainStart}, {"end", point->inputGain},
                 {"changes", point->inputGainChanges}, {"omittedChanges", point->omittedInputGainChanges}};

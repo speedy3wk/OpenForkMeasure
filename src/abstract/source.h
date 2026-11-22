@@ -29,6 +29,7 @@
 
 #include "abstract/data.h"
 #include "math/energyinterval.h"
+#include "math/locationcorrection.h"
 #include "shared/source_shared.h"
 
 class SourceList;
@@ -74,6 +75,7 @@ public:
             f(LevelStatistic::RasterMaximum, Meter::Fast, minutes);
         }
     }
+    //! Per-curve correction in dB. Read from the render thread, so it stays atomic.
     float splCorrection(Weighting::Curve curve) const;
     math::Leq::LiveValue currentLeq(Weighting::Curve curve, const QString &time,
                                    const math::Leq &snapshots) const;
@@ -110,12 +112,17 @@ signals:
     void    splCorrectionChanged();
 
 protected:
-    void setSplCorrections(float aDb, float cDb);
+    void setSplCorrections(const soundlevel::LocationCorrection &correction);
+    //! Marks the correction unusable, so levels read as unavailable instead of uncorrected.
+    void setSplCorrectionsUnavailable();
     bool setSampleRateWithoutNotification(unsigned int newSampleRate);
     bool setActiveWithoutNotification(bool newActive);
 
 private:
-    std::atomic<float> m_splCorrectionA{0}, m_splCorrectionC{0};
+    //! The measured transfer, kept for serialization and re-derivation.
+    soundlevel::LocationCorrection m_locationCorrection;
+    //! Derived per-curve corrections; the render thread reads these without a lock.
+    std::array<std::atomic<float>, 5> m_splCorrection{};
     QString                 m_name;
     QColor                  m_color;
     QUuid                   m_uuid;

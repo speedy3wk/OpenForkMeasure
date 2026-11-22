@@ -14,6 +14,7 @@
 #include "math/clockwindow.h"
 #include "math/energyinterval.h"
 #include "math/fieldcheckaccumulator.h"
+#include "math/locationcorrection.h"
 
 class QLockFile;
 
@@ -133,6 +134,10 @@ public:
     std::optional<FieldCheckResult> fieldCheck() const;
     QJsonObject fieldCheckEvidence() const;
     FieldCheckState fieldCheckState() const;
+    //! Third-octave bands of a location capture, stored beside the field check.
+    bool recordLocationSpectrum(const QVector<LocationBand> &bands);
+    QVector<LocationBand> locationSpectrum() const;
+    QJsonObject locationSpectrumEvidence() const;
     bool inputComplete() const;
     bool isOpen() const;
     QString directory() const;
@@ -220,6 +225,7 @@ private:
     bool recoverClosure();
     bool recoverSourceStart();
     bool recoverFieldCheck();
+    bool recoverLocationSpectrum();
     struct ProfileState;
     struct TimelineState;
     static bool consumeInterval(const EnergyInterval &interval, const TimeSeriesFormat &format,
@@ -239,6 +245,7 @@ private:
     std::optional<SourceArchiveStart> m_sourceStart;
     QByteArray m_startDigest;
     std::optional<FieldCheckResult> m_fieldCheck;
+    QVector<LocationBand> m_locationSpectrum;
 };
 
 } // namespace soundlevel

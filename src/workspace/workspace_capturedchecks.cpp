@@ -475,6 +475,9 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
         fail(tr("The input volume changed during this capture. Repeat this position."));
         return {};
     }
+    QJsonArray spectrum;
+    for (const auto &band : archive.locationSpectrum())
+        spectrum.append(QJsonObject{{"frequencyHz", band.frequencyHz}, {"monitorDb", band.monitorDb}});
     if (!start || start->fieldCheck || start->sourceSnapshot != spec.value("sourceSnapshot").toObject() ||
         start->sourceId != QUuid(spec.value("sourceId").toString()) ||
         start->channelCount != quint32(spec.value("channels").toInt()) ||
@@ -486,6 +489,10 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
         !levels.value("leqADb").isDouble() || !levels.value("leqCDb").isDouble() ||
         !std::isfinite(levels.value("leqADb").toDouble()) || !std::isfinite(levels.value("leqCDb").toDouble())) {
         fail(tr("The capture was incomplete or shorter than %1 seconds. Repeat this position.").arg(check.value("durationSeconds").toInt()));
+        return {};
+    }
+    if (spectrum.isEmpty()) {
+        fail(tr("The capture has no third-octave spectrum. Repeat this position."));
         return {};
     }
     double minimumA = std::numeric_limits<double>::infinity(), maximumA = -minimumA;
@@ -561,6 +568,7 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
             {"sourceSnapshot", spec.value("sourceSnapshot").toObject().toVariantMap()},
             {"baselineId", check.value("baselineId").toString()},
             {"leqADb", levels.value("leqADb").toDouble()}, {"leqCDb", levels.value("leqCDb").toDouble()},
+            {"spectrum", spectrum},
             {"startedUtc", manifest.value("startedUtc").toString()},
             {"endedUtc", manifest.value("updatedUtc").toString()}, {"inputGain", inputGain.toVariantMap()}};
 }
@@ -596,12 +604,33 @@ QVariantMap Workspace::applyCapturedLocation(const QString &sessionPointId, cons
         fail(tr("The input volume changed between the two positions. Repeat both positions."));
         return {};
     }
+    // The transfer is measured per third-octave band, so every weighting curve
+    // is corrected from the same measurement instead of only A and C.
+    const auto baselineBands = baseline.value("spectrum").toList();
+    const auto targetBands = target.value("spectrum").toList();
+    QHash<double, double> targetByFrequency;
+    for (const auto &value : targetBands) {
+        const auto band = value.toMap();
+        targetByFrequency.insert(band.value("frequencyHz").toDouble(), band.value("monitorDb").toDouble());
+    }
+    QJsonArray bands;
+    for (const auto &value : baselineBands) {
+        const auto band = value.toMap();
+        const auto frequency = band.value("frequencyHz").toDouble();
+        if (!targetByFrequency.contains(frequency))
+            continue;
+        bands.append(QJsonObject{{"frequencyHz", frequency},
+                                 {"transferDb", targetByFrequency.value(frequency) - band.value("monitorDb").toDouble()},
+                                 {"monitorDb", band.value("monitorDb").toDouble()}});
+    }
+    if (bands.isEmpty()) {
+        fail(tr("Both captures need a third-octave spectrum. Repeat both positions."));
+        return {};
+    }
     const QJsonObject location{{"enabled", true}, {"method", "transfer"},
         {"measurementLocation", baseline.value("locationName").toString()},
-        {"referenceLocationA", target.value("locationName").toString()},
-        {"referenceLocationC", target.value("locationName").toString()},
-        {"correctionADb", target.value("leqADb").toDouble() - baseline.value("leqADb").toDouble()},
-        {"correctionCDb", target.value("leqCDb").toDouble() - baseline.value("leqCDb").toDouble()},
+        {"referenceLocation", target.value("locationName").toString()},
+        {"bands", bands},
         {"evidence", baselineId + " / " + targetId},
         {"captures", QJsonArray{QJsonObject::fromVariantMap(baseline), QJsonObject::fromVariantMap(target)}}};
     return updateLocationCorrection(sessionPointId, location,
@@ -621,7 +650,7 @@ QVariantMap Workspace::setLocationEnabled(const QString &sessionPointId, bool en
     const auto snapshot = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
     const auto source = snapshot.value("chain").toObject().value("sourceSnapshot").toObject();
     auto location = source.value("locationCorrection").toObject();
-    if (location.value("method") != "transfer" || location.value("captures").toArray().size() != 2) {
+    if (location.value("method") != "transfer" || location.value("bands").toArray().isEmpty()) {
         fail(tr("Determine the location correction before enabling it."));
         return {};
     }

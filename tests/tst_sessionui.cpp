@@ -42,6 +42,7 @@
 #include "workspace/workspaceproxy.h"
 #include "report/measurementreport.h"
 #include "math/calibration.h"
+#include "math/locationcorrection.h"
 #include "storage/eventaudioarchive.h"
 #include "storage/timeseriesarchive.h"
 #include "capturedcheck.h"
@@ -63,6 +64,33 @@
 #include "sourcelist.h"
 #include "testisolation.h"
 #include "testqmlservices.h"
+
+// A measured third-octave transfer with explicit per-curve values.
+static QVariantMap fixtureTransferLocation(const QString &measurement, const QString &reference,
+                                           double correctionA, double correctionC, const QString &evidence)
+{
+    soundlevel::LocationCorrection correction;
+    correction.enabled = true;
+    correction.method = QStringLiteral("transfer");
+    correction.measurementLocation = measurement;
+    correction.referenceLocation = reference;
+    correction.evidence = evidence;
+    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+        correction.bands.append({frequency, 0.0, 0.0});
+    correction.curveDb.insert(int(Weighting::A), correctionA);
+    correction.curveDb.insert(int(Weighting::C), correctionC);
+    return correction.toJson().toVariantMap();
+}
+
+static QVariantMap fixtureDirectLocation(const QString &location)
+{
+    soundlevel::LocationCorrection correction;
+    correction.enabled = true;
+    correction.method = QStringLiteral("direct");
+    correction.measurementLocation = location;
+    correction.referenceLocation = location;
+    return correction.toJson().toVariantMap();
+}
 
 namespace {
 
@@ -1856,9 +1884,7 @@ private slots:
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "User-defined point", QUuid::createUuid().toString(),
             {{"microphone", "Test microphone"}, {"interface", "Test interface"}, {"calibrator", "Test calibrator"},
-             {"audienceLocation", QVariantMap{{"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"},
-                 {"referenceLocationC", "At subwoofer"}, {"method", "transfer"}, {"correctionADb", 3.5},
-                 {"correctionCDb", -2.0}, {"evidence", "Fixture correction"}}},
+             {"audienceLocation", fixtureTransferLocation("FOH", "Front row", 3.5, -2.0, "Fixture correction")},
              {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
         workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
             binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
@@ -1957,8 +1983,9 @@ private slots:
         QVERIFY(secondTimelineSource);
         QTRY_VERIFY_WITH_TIMEOUT(!firstTimelineSource->timelineSnapshot()->intervals.empty(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!secondTimelineSource->timelineSnapshot()->intervals.empty(), 5000);
-        QTRY_COMPARE_WITH_TIMEOUT(firstValue->property("text").toString(), "93.0", 5000);
-        QTRY_COMPARE_WITH_TIMEOUT(secondValue->property("text").toString(), "94.0", 5000);
+        // The measured transfer corrects every curve, so the shown Leq carries the A correction.
+        QTRY_COMPARE_WITH_TIMEOUT(firstValue->property("text").toString(), "96.5", 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(secondValue->property("text").toString(), "97.5", 5000);
         QCOMPARE(firstTimelineSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value +
                      math::Calibration::splOffsetDb, 93.0);
         QCOMPARE(secondTimelineSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value +
@@ -1970,11 +1997,11 @@ private slots:
         QTRY_COMPARE(dashboard->property("rules").toList().first().toMap().value("status").toString(), "over-limit");
         auto *displayTimeline = findVisual(firstWindow->contentItem(), "measurementTimeline", true);
         QVERIFY(displayTimeline);
-        QCOMPARE(displayTimeline->property("correctionADb").toDouble(), 0.0);
-        QCOMPARE(displayTimeline->property("correctionCDb").toDouble(), 0.0);
+        // A display reference changes the compared limits, not the measured transfer.
+        QCOMPARE(displayTimeline->property("locationCorrection").toMap().value("enabled").toBool(), true);
         QCOMPARE(workspace.sessions(), frozenSessions);
         QVERIFY(worker.stoppedId.isEmpty());
-        QCOMPARE(secondValue->property("text").toString(), "94.0");
+        QCOMPARE(secondValue->property("text").toString(), "97.5");
         QVERIFY(dashboard->setProperty("displayProfileId", ""));
         auto *firstTimeline = qobject_cast<QQuickItem *>(findVisual(firstWindow->contentItem(), "measurementTimeline", true));
         auto *stop = qobject_cast<QQuickItem *>(findVisual(firstWindow->contentItem(), "stopSessionRecording", true));
@@ -2002,7 +2029,7 @@ private slots:
         QVERIFY(first->setProperty("selectedSessionId", ids[1]));
         QTRY_VERIFY_WITH_TIMEOUT([&] {
             auto *value = findVisual(firstWindow->contentItem(), "numericMeterValue", true);
-            return value && value->property("text").toString() == "94.0";
+            return value && value->property("text").toString() == "97.5";
         }(), 5000);
         QCOMPARE(second->property("selectedSessionId").toString(), ids[1]);
         QTRY_COMPARE(worker.observerCount(ids[1]), 2);
@@ -2066,7 +2093,8 @@ private slots:
         worker.update(ids[1], snapshot);
         QTRY_VERIFY_WITH_TIMEOUT([&] {
             auto *value = findVisual(secondWindow->contentItem(), "numericMeterValue", true);
-            return value && value->property("text").toString() == "96.5";
+            // The recorded 96.5 dB(A) plus the measured 3.5 dB A correction.
+            return value && value->property("text").toString() == "100.0";
         }(), 5000);
         QTRY_COMPARE(findVisual(secondWindow->contentItem(), "measurementTimeline", true)->property("rangeEnd").toDouble(), 150.0);
         QCOMPARE(liveRange->property("currentIndex").toInt(), 1);
@@ -2409,8 +2437,7 @@ private slots:
         QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
             {{"microphone", "Test mic"}, {"interface", "Test interface"},
              {"calibrator", "Test calibrator"}, {"sourceSnapshot", QVariantMap{{"gain", 0}}},
-             {"audienceLocation", QVariantMap{{"measurementLocation", "FOH"}, {"referenceLocationA", "FOH"},
-                 {"referenceLocationC", "FOH"}, {"method", "direct"}, {"correctionADb", 0}, {"correctionCDb", 0}}}}));
+             {"audienceLocation", fixtureDirectLocation("FOH")}}));
         provideTestQmlServices();
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
@@ -2724,6 +2751,10 @@ private slots:
             const SourceArchiveClosure closure{start.sourceId, start.sourceSnapshot, 2, 1,
                 SourceArchiveClosure::Reason::Stopped, quint64(15 * rate), 0, 0, false};
             QVERIFY(archive.finalize(closure));
+            QVector<LocationBand> bands;
+            for (const auto frequency : LocationCorrection::BandFrequencies)
+                bands.append({frequency, 0.0, isTarget ? -60.0 : -63.5});
+            QVERIFY(archive.recordLocationSpectrum(bands));
             QFile file(QDir(root).filePath("session.json"));
             QVERIFY(file.open(QIODevice::WriteOnly));
             const QJsonObject manifest{{"schema", 1}, {"kind", "unvalidated-recording"},
@@ -2787,9 +2818,12 @@ private slots:
         QVERIFY(editor->setProperty("target", targetResult));
         QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
         QVERIFY(!editor->property("expanded").toBool());
-        const auto correction = source.value("locationCorrection").toObject();
-        QVERIFY(std::abs(correction.value("correctionADb").toDouble() - 3.5) < 1e-10);
-        QVERIFY(std::abs(correction.value("correctionCDb").toDouble() + 2.0) < 1e-10);
+        // The synthetic transfer is flat, so every curve receives the same correction.
+        const auto correction = soundlevel::LocationCorrection::fromJson(
+            source.value("locationCorrection").toObject());
+        QVERIFY(std::abs(correction.correctionDb(Weighting::A) - 3.5) < 1e-10);
+        QVERIFY(std::abs(correction.correctionDb(Weighting::C) - 3.5) < 1e-10);
+        QVERIFY(std::abs(correction.correctionDb(Weighting::Z) - 3.5) < 1e-10);
         QCOMPARE(source.value("gain"), originalSource.value("gain"));
         QVERIFY(warnings.isEmpty());
     }
@@ -3690,9 +3724,7 @@ private slots:
             const auto pointId = workspace.jobs().first().toMap().value("points").toList().first().toMap()
                 .value("id").toString();
             QVERIFY(workspace.updateAudienceLocation(jobId, pointId,
-                {{"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"},
-                 {"referenceLocationC", "At subwoofer"}, {"method", "transfer"},
-                 {"correctionADb", 3.5}, {"correctionCDb", -2.0}, {"evidence", "Comparison measurement"}}));
+                fixtureTransferLocation("FOH", "Front row", 3.5, -2.0, "Comparison measurement")));
         }
 
         provideTestQmlServices();

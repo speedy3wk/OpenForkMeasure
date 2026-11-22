@@ -22,7 +22,8 @@ BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int ch
                                    const std::optional<FieldCheckConfiguration> &fieldCheck,
                                    bool alignIntervalsToHalfHour,
                                    const QTimeZone &timeZone,
-                                   IntervalObserver intervalObserver, ClockObserver clockObserver)
+                                   IntervalObserver intervalObserver, ClockObserver clockObserver,
+                                   bool locationSpectrum)
     : m_archive(archive), m_channel(channel), m_channels(channelCount), m_capacity(maximumBufferedIntervals),
       m_energy(archive.format().sampleRate, archive.format().pascalsPerFullScale),
       m_levels(archive.format().sampleRate, archive.format().pascalsPerFullScale),
@@ -41,6 +42,9 @@ BlockEnergyWriter::BlockEnergyWriter(TimeSeriesArchive &archive, unsigned int ch
     if (fieldCheck)
         m_fieldCheck = std::make_unique<FieldCheckAccumulator>(
             archive.format().sampleRate, archive.format().pascalsPerFullScale, *fieldCheck);
+    if (locationSpectrum)
+        m_locationSpectrum = std::make_unique<LocationSpectrumAccumulator>(
+            archive.format().sampleRate, archive.format().pascalsPerFullScale);
     m_pending.reserve(m_capacity);
     m_segments.reserve(std::min<quint32>(m_capacity, 2));
 }
@@ -198,6 +202,11 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock &block)
             m_fieldCheck->markDiscontinuity();
         m_fieldCheck->addSamples(m_channelSamples.data(), m_channelSamples.size());
     }
+    if (m_locationSpectrum) {
+        if (m_recovered || (quality & (EnergyInterval::GapBefore | EnergyInterval::DeviceDiscontinuity)))
+            m_locationSpectrum->markDiscontinuity();
+        m_locationSpectrum->addSamples(m_channelSamples.data(), m_channelSamples.size());
+    }
     m_recovered = false;
     m_nextFrame = block.firstFrame + block.frameCount;
     m_devicePositionValid = deviceValid;
@@ -234,6 +243,10 @@ InputLevelSnapshot BlockEnergyWriter::committedInputLevels() const { return m_co
 std::optional<FieldCheckResult> BlockEnergyWriter::fieldCheckResult() const
 {
     return m_fieldCheck ? std::optional<FieldCheckResult>(m_fieldCheck->result()) : std::nullopt;
+}
+QVector<LocationBand> BlockEnergyWriter::locationBands() const
+{
+    return m_locationSpectrum ? m_locationSpectrum->bands() : QVector<LocationBand>{};
 }
 void BlockEnergyWriter::clearEventObservers()
 {

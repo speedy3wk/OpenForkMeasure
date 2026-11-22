@@ -14,7 +14,7 @@ SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capt
                                            bool alignIntervalsToHalfHour,
                                            const QTimeZone &timeZone,
                                            const std::optional<SourceEventAudioRequest> &eventAudio,
-                                           bool timeZoneCaptured)
+                                           bool timeZoneCaptured, bool locationSpectrum)
     : m_capture(std::move(capture)), m_archive(archive)
 {
     if (!m_capture || !archive.isOpen() || archive.sourceStart() || archive.closure() ||
@@ -47,7 +47,7 @@ SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capt
         } : BlockEnergyWriter::ClockObserver{};
     m_writer = std::make_unique<BlockEnergyWriter>(
         archive, m_capture->channel(), m_capture->format().channelCount, maximumBufferedIntervals, fieldCheck,
-        alignIntervalsToHalfHour, timeZone, intervalObserver, clockObserver);
+        alignIntervalsToHalfHour, timeZone, intervalObserver, clockObserver, locationSpectrum);
     if (!m_capture->claimConsumer())
         throw std::invalid_argument("The existing source attachment already has an archive consumer.");
     auto releaseOnFailure = qScopeGuard([this] { m_capture->releaseConsumer(); });
@@ -133,6 +133,10 @@ bool SourceArchiveConsumer::drain(quint32 maximumBlocks)
                         return fail(m_archive.lastError());
                     if (const auto observation = m_writer->fieldCheckResult()) {
                         if (!m_archive.recordFieldCheck(*observation))
+                            return fail(m_archive.lastError());
+                    }
+                    if (const auto bands = m_writer->locationBands(); !bands.isEmpty()) {
+                        if (!m_archive.recordLocationSpectrum(bands))
                             return fail(m_archive.lastError());
                     }
                     m_finished = true;
@@ -228,7 +232,7 @@ SourceArchiveStatus SourceArchiveConsumer::status() const
             *m_archive.sourceStart(),
             *result, complete, m_archive.fieldCheck().has_value()};
     return {m_finished, complete, sourceState, input, committed.nextFrame,
-            m_finished ? trailing : 0, committed, fieldCheck,
+            m_finished ? trailing : 0, committed, fieldCheck, m_writer->locationBands(),
             m_eventAudio ? m_eventAudio->status() : QJsonObject{}};
 }
 

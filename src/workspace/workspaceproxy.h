@@ -162,12 +162,12 @@ public:
     Q_INVOKABLE QString recordingTimeline(const QString &sessionId, const QString &pointId,
                                        double fromSeconds, double toSeconds, int maxBuckets);
     Q_INVOKABLE bool updateTimelineSource(const QVariantMap &point, const QVariantList &intervals,
-                                          bool historical = false, double correctionADb = 0, double correctionCDb = 0);
+                                          bool historical = false, const QVariantMap &location = {});
     //! The live local recording's point and timeline come straight from the worker
     //! snapshot; the timeline never passes through QML.
     Q_INVOKABLE bool updateRecordingTimelineSource(const QString &sessionId, const QString &pointId,
                                                    const QVariantMap &assessment = {},
-                                                   double correctionADb = 0, double correctionCDb = 0);
+                                                   const QVariantMap &location = {});
     //! End of the newest live timeline interval, 0 without one.
     Q_INVOKABLE double recordingTimelineEnd(const QString &sessionId, const QString &pointId) const;
     Q_INVOKABLE void clearTimelineSource();

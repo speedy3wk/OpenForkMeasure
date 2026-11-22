@@ -144,6 +144,44 @@ private slots:
         }
     }
 
+    // The analytic weighting response used to derive a location correction per curve must agree with the
+    // digital weighting the meters use. B has no Table 3 row, so it is checked against the same analogue
+    // definition the A and C rows carry.
+    void analyticWeightingMatchesTheDigitalFilter_data()
+    {
+        QTest::addColumn<int>("curve");
+        QTest::addColumn<int>("row");
+        for (const auto curve : {Weighting::A, Weighting::B, Weighting::C, Weighting::Z})
+            for (std::size_t row = 0; row < iecreference::weightingTable3.size(); ++row)
+                if (iecreference::weightingTable3[row].exactHz <= 20000.0)
+                    QTest::newRow(qPrintable(QString("%1 %2 Hz").arg(Weighting::curveName(curve))
+                                  .arg(iecreference::weightingTable3[row].nominalHz)))
+                        << int(curve) << int(row);
+    }
+
+    void analyticWeightingMatchesTheDigitalFilter()
+    {
+        QFETCH(int, curve);
+        QFETCH(int, row);
+        const auto weighting = Weighting::Curve(curve);
+        const auto &reference = iecreference::weightingTable3[row];
+        const double analytic = Weighting::magnitudeDb(weighting, reference.exactHz);
+        if (weighting == Weighting::Z) {
+            QCOMPARE(analytic, 0.0);
+            return;
+        }
+        const double measured = weightedToneLevelDb(48000, weighting, reference.exactHz);
+        // The digital filter is fitted to the analogue curve; the analytic value is that curve.
+        QVERIFY2(std::abs(analytic - measured) < 0.06,
+                 qPrintable(QString("analytic %1 dB, digital %2 dB at %3 Hz")
+                            .arg(analytic).arg(measured).arg(reference.exactHz)));
+        if (weighting == Weighting::A || weighting == Weighting::C) {
+            const double analogue = weighting == Weighting::A ? reference.analogueA : reference.analogueC;
+            QVERIFY2(std::abs(analytic - analogue) < 1e-9,
+                     qPrintable(QString("analytic %1 dB, reference %2 dB").arg(analytic).arg(analogue)));
+        }
+    }
+
     // IEC 61672-1:2013 calibration at 1 kHz and level linearity: time-weighted and integrated levels over a
     // wide level range at every tested rate.
     void steadyLevelIsLinearAndCalibrated_data()

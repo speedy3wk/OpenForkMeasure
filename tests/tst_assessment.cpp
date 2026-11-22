@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include "math/calibration.h"
+#include "math/locationcorrection.h"
 #include "assessment/assessment.h"
 
 #include <cmath>
@@ -58,6 +59,30 @@ QJsonObject ruleResult(const QJsonObject &result, int index = 0)
 
 } // namespace
 
+// A measured third-octave transfer with the given A and C corrections.
+// The bands are flat, so every curve receives its own value.
+static QJsonObject transferLocation(const QString &measurement, const QString &reference,
+                                    double correctionA, double correctionC, const QString &evidence = {})
+{
+    QJsonArray bands;
+    for (const auto frequency : soundlevel::LocationCorrection::BandFrequencies)
+        bands.append(QJsonObject{{"frequencyHz", frequency}, {"transferDb", 0.0}, {"monitorDb", 0.0}});
+    QJsonObject location{{"enabled", true}, {"method", "transfer"},
+        {"measurementLocation", measurement}, {"referenceLocation", reference},
+        {"bands", bands}, {"evidence", evidence.isEmpty() ? QStringLiteral("comparison") : evidence}};
+    QJsonObject curves;
+    curves.insert("A", correctionA);
+    curves.insert("C", correctionC);
+    location.insert("curveDb", curves);
+    return location;
+}
+
+static QJsonObject directLocation(const QString &location)
+{
+    return {{"enabled", true}, {"method", "direct"}, {"measurementLocation", location},
+            {"referenceLocation", location}, {"bands", QJsonArray{}}, {"evidence", ""}};
+}
+
 class TestAssessment : public QObject
 {
     Q_OBJECT
@@ -67,7 +92,7 @@ private slots:
     {
         auto observed = point();
         observed["noiseDosePercent"] = QJsonObject{{"niosh", 200.0}, {"oshaPel", 0.0}, {"oshaHca", 50.0}};
-        observed["audienceLocation"] = QJsonObject{{"enabled", true}, {"correctionADb", 30.0}};
+        observed["audienceLocation"] = transferLocation("FOH", "Audience", 30.0, 30.0);
         observed["droppedFrames"] = "0";
         const auto niosh = profile("niosh-98-126");
         QVERIFY(Assessment::validateProfile(niosh).isEmpty());
@@ -122,9 +147,7 @@ private slots:
     void nationalAudienceProfilesEvaluateTheirRules()
     {
         auto observed = point();
-        observed["audienceLocation"] = QJsonObject{{"measurementLocation", "Audience"},
-            {"referenceLocationA", "Audience"}, {"referenceLocationC", "Audience"}, {"correctionADb", 0},
-            {"correctionCDb", 0}, {"method", "direct"}};
+        observed["audienceLocation"] = directLocation("Audience");
         observed["leqADb"] = 94.0;
         observed["fastMaximumADb"] = 120.0;
         observed["slowMaximumADb"] = 101.0;
@@ -253,10 +276,7 @@ private slots:
     void sharedLocationCorrectionIsAppliedOnce()
     {
         auto observed = point();
-        const QJsonObject location{{"enabled", true}, {"measurementLocation", "FOH"},
-            {"referenceLocationA", "Front row"}, {"referenceLocationC", "Front row"},
-            {"method", "transfer"}, {"correctionADb", 3.5}, {"correctionCDb", -2.0},
-            {"evidence", "guided comparison"}};
+        const auto location = transferLocation("FOH", "Front row", 3.5, -2.0, "guided comparison");
         observed["audienceLocation"] = location;
         observed["droppedFrames"] = "0";
         const auto definition = custom();
@@ -348,7 +368,7 @@ private slots:
     void measurementRange()
     {
         const auto din = profile("din15905-5-2022");
-        const QJsonObject location{{"correctionADb", 0}, {"correctionCDb", 0}};
+        const auto location = directLocation("Audience");
         const auto narrow = Assessment::measurementRange(
             din, location, math::Calibration::pressureScaleFromGainDb(-26.5));
         QCOMPARE(qRound(narrow.value("clipLevelDb").toDouble() * 10), 1135);
@@ -397,10 +417,7 @@ void TestAssessment::eventTriggerRulesFollowProfileAndLocation()
     saved.append(QJsonObject{{"id", "whole-recording"}, {"metric", "leqADb"},
                              {"limitDb", 90}, {"comparison", "less-or-equal"}});
     definition["assessmentRules"] = saved;
-    QJsonObject location{{"enabled", true}, {"measurementLocation", "FOH"},
-        {"referenceLocationA", "Audience"}, {"referenceLocationC", "Audience"},
-        {"method", "transfer"}, {"correctionADb", 3.5}, {"correctionCDb", -2.0},
-        {"evidence", "guided comparison"}};
+    auto location = transferLocation("FOH", "Audience", 3.5, -2.0, "guided comparison");
     QVector<Assessment::EventTriggerRule> rules;
     QStringList unavailable;
     QString error;
@@ -544,10 +561,8 @@ void TestAssessment::audienceLimitsAndCorrections()
     const auto procedure = profile("din15905-5-2022");
     QCOMPARE(procedure.value("revision"), QJsonValue(4));
     auto p = point();
-    p["audienceLocation"] = QJsonObject{
-        {"measurementLocation", "FOH"}, {"referenceLocationA", "Front row"},
-        {"referenceLocationC", "At subwoofer"}, {"correctionADb", 3.0}, {"correctionCDb", -2.0},
-        {"method", "transfer"}, {"evidence", "Comparison measurement 2026-11-03"}};
+    p["audienceLocation"] = transferLocation("FOH", "Front row", 3.0, -2.0,
+                                             "Comparison measurement 2026-11-03");
     p["profileLevels"] = QJsonObject{{"clock30mA", QJsonObject{
         {"currentDb", 96.0}, {"maximumDb", 96.0}, {"maximumCompleteDb", 96.0},
         {"valid", true}, {"complete", true}, {"currentObservedSeconds", 1800.0}}}};
@@ -575,10 +590,7 @@ void TestAssessment::audienceLimitsAndCorrections()
 void TestAssessment::audienceMissingDataAndHistory()
 {
     auto p = point();
-    p["audienceLocation"] = QJsonObject{
-        {"measurementLocation", "Audience"}, {"referenceLocationA", "Audience"},
-        {"referenceLocationC", "Audience"}, {"correctionADb", 0}, {"correctionCDb", 0},
-        {"method", "direct"}};
+    p["audienceLocation"] = directLocation("Audience");
     p["lcpeakInterpolatedEstimateDb"] = 136;
     const auto result = Assessment::evaluate(profile("din15905-5-2022"), {p});
     QCOMPARE(result.value("status"), QJsonValue("over-limit"));
@@ -586,7 +598,7 @@ void TestAssessment::audienceMissingDataAndHistory()
     QCOMPARE(ruleResult(result).value("status"), QJsonValue("not-assessable"));
     QCOMPARE(ruleResult(result, 1).value("status"), QJsonValue("over-limit"));
     auto invalidLocation = p.value("audienceLocation").toObject();
-    invalidLocation["correctionADb"] = 2;
+    invalidLocation["bands"] = QJsonArray{QJsonObject{{"frequencyHz", 1000.0}, {"transferDb", 2.0}, {"monitorDb", 0.0}}};
     QVERIFY(!Assessment::validateAudienceLocation(invalidLocation).isEmpty());
     p["clippedSamples"] = "1";
     QCOMPARE(Assessment::evaluate(profile("din15905-5-2022"), {p}).value("status"),
@@ -626,10 +638,7 @@ void TestAssessment::audienceMissingDataAndHistory()
 void TestAssessment::audiencePartialWindowsDoNotBecomeLimitResults()
 {
     auto p = point();
-    p["audienceLocation"] = QJsonObject{
-        {"measurementLocation", "Audience"}, {"referenceLocationA", "Audience"},
-        {"referenceLocationC", "Audience"}, {"correctionADb", 0}, {"correctionCDb", 0},
-        {"method", "direct"}};
+    p["audienceLocation"] = directLocation("Audience");
     p["lcpeakInterpolatedEstimateDb"] = 130.0;
     auto window = QJsonObject{{"valid", true}, {"complete", false},
                               {"currentDb", 120.0}, {"maximumDb", 120.0},
@@ -747,9 +756,7 @@ void TestAssessment::customSlidingAndInterpolatedPeakRules()
     // The location correction applies to the compared and the current value.
     auto corrected = custom("rollingLeqCDb", 100.0);
     p["profileLevels"] = QJsonObject{{"rolling1mC", rollingWindow(99.0, 98.0)}};
-    p["audienceLocation"] = QJsonObject{{"enabled", true}, {"measurementLocation", "FOH"},
-        {"referenceLocationA", "Audience"}, {"referenceLocationC", "Audience"}, {"method", "transfer"},
-        {"correctionADb", 0.0}, {"correctionCDb", 2.0}, {"evidence", "comparison"}};
+    p["audienceLocation"] = transferLocation("FOH", "Audience", 0.0, 2.0, "comparison");
     result = Assessment::evaluate(corrected, {p});
     QCOMPARE(ruleResult(result).value("status"), QJsonValue("over-limit"));
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(101.0));
@@ -799,10 +806,7 @@ void TestAssessment::customClockRulesRequireCompleteWindows()
     definition["assessmentRules"] = QJsonArray{rule};
     QCOMPARE(Assessment::evaluate(definition, {p}).value("status"), QJsonValue("over-limit"));
 
-    p["audienceLocation"] = QJsonObject{{"enabled", true}, {"measurementLocation", "FOH"},
-        {"referenceLocationA", "Audience"}, {"referenceLocationC", "Audience"},
-        {"method", "transfer"}, {"correctionADb", 3.0}, {"correctionCDb", -2.0},
-        {"evidence", "Comparison measurement"}};
+    p["audienceLocation"] = transferLocation("FOH", "Audience", 3.0, -2.0, "Comparison measurement");
     result = Assessment::evaluate(custom("clock30mA", 82.0), {p});
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(83.0));
     QCOMPARE(ruleResult(result).value("currentDb"), QJsonValue(83.0));

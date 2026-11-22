@@ -103,8 +103,7 @@ Item {
         panel.variableChart.setSelectedSourceIds([panel.workspace.fixedSourceId]);
         if (plot) {
             plot.setHomeViewport(panel.workspace.rangeStart, panel.workspace.rangeEnd);
-            plot.correctionADb = panel.workspace.correctionADb;
-            plot.correctionCDb = panel.workspace.correctionCDb;
+            plot.locationCorrection = panel.workspace.locationCorrection;
             plot.rules = panel.workspace.scopedRules;
             plot.unavailableReason = panel.workspace.unavailableReason;
         }
@@ -118,8 +117,7 @@ Item {
         target: panel.workspace
         function onRangeStartChanged(): void { panel.configureTimeline(); }
         function onRangeEndChanged(): void { panel.configureTimeline(); }
-        function onCorrectionADbChanged(): void { panel.configureTimeline(); }
-        function onCorrectionCDbChanged(): void { panel.configureTimeline(); }
+        function onLocationCorrectionChanged(): void { panel.configureTimeline(); }
         function onScopedRulesChanged(): void { panel.configureTimeline(); }
         function onUnavailableReasonChanged(): void { panel.configureTimeline(); }
         function onFixedSourceIdChanged(): void { panel.configureTimeline(); }

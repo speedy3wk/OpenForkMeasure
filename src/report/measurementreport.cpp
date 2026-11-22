@@ -22,6 +22,8 @@
 #include <cmath>
 #include <limits>
 
+#include "math/locationcorrection.h"
+
 namespace soundlevel {
 namespace {
 
@@ -440,9 +442,10 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         if (!location.isEmpty()) {
             detail += field(text("Microphone location", "Mikrofonort"), location.value("measurementLocation").toString());
             QString correctionRows;
-            for (const auto &curve : {QString("A"), QString("C")})
-                correctionRows += row({curve, location.value("referenceLocation" + curve).toString(),
-                    number(location.value("correction" + curve + "Db")) + " dB(" + curve + ")"});
+            const auto correction = soundlevel::LocationCorrection::fromJson(location);
+            for (const auto curve : Weighting::allCurves)
+                correctionRows += row({Weighting::curveName(curve), location.value("referenceLocation").toString(),
+                    number(correction.correctionDb(curve)) + " dB(" + Weighting::curveName(curve) + ")"});
             detail += table({text("Weighting", "Bewertung"), text("Audience reference location", "Maßgeblicher Publikumsort"),
                 text("Applied location correction", "Angewendete Ortskorrektur")}, correctionRows);
             detail += field(text("Correction evidence", "Korrekturmessung / Nachweis"), location.value("method") == "direct" ?
@@ -576,8 +579,10 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                 detail += field(text("Capture error", "Erfassungsfehler"), evidence.value("workerError").toString());
             detail += "<h2 class=\"page-start\">" + escaped(text("Level history", "Pegelverlauf") + " / " + name) + "</h2>";
             const auto timelineRows = timeline.value("rows").toArray();
-            const double correctionA = audience ? location.value("correctionADb").toDouble() : 0;
-            const double correctionC = audience ? location.value("correctionCDb").toDouble() : 0;
+            const auto locationCorrection = audience ?
+                soundlevel::LocationCorrection::fromJson(location) : soundlevel::LocationCorrection{};
+            const double correctionA = locationCorrection.correctionDb(Weighting::A);
+            const double correctionC = locationCorrection.correctionDb(Weighting::C);
             if (!timeline.value("available").toBool() || timelineRows.isEmpty()) {
                 detail += "<p class=\"notice\">" + escaped(text(
                     "Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.",

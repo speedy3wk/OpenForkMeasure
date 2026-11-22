@@ -119,11 +119,11 @@ Design.Pane {
                 detail: details.join(" ")
             };
         });
-        const signedDb = function(value: real): string { return (value > 0 ? "+" : "") + value.toFixed(1); };
-        if (dashboard.appliedCorrectionADb !== 0 || dashboard.appliedCorrectionCDb !== 0)
-            items.push({status: "idle", detail: qsTr("Location correction applied to the shown A and C values."),
-                        text: qsTr("Correction A %1 · C %2 dB").arg(signedDb(dashboard.appliedCorrectionADb))
-                            .arg(signedDb(dashboard.appliedCorrectionCDb))});
+        const correction = dashboard.appliedLocationCorrection;
+        if (correction && correction.enabled === true && correction.method === "transfer")
+            items.push({status: "idle", detail: qsTr("Location correction applied to every weighting curve."),
+                        text: qsTr("Location correction from %1 to %2")
+                            .arg(correction.measurementLocation || "").arg(correction.referenceLocation || "")});
         return items;
     }
     readonly property var factoryLayouts: measurementLayouts.presets(activeProfile, history, backend)
@@ -189,10 +189,9 @@ Design.Pane {
         return assessedPoint.rules || [];
     }
     readonly property bool occupational: (usesReference ? referenceProfile : session ? session.profile : null)?.kind === "occupational"
-    readonly property real appliedCorrectionADb: !occupational && location.enabled !== false && (location.enabled === true || rules.some(function(rule: var): bool { return rule.correction === "A"; })) ?
-        Number(location.correctionADb || 0) : 0
-    readonly property real appliedCorrectionCDb: !occupational && location.enabled !== false && (location.enabled === true || rules.some(function(rule: var): bool { return rule.correction === "C"; })) ?
-        Number(location.correctionCDb || 0) : 0
+    // The measured transfer corrects every weighting curve; occupational
+    // profiles assess microphone-position contributions and stay uncorrected.
+    readonly property var appliedLocationCorrection: occupational ? ({}) : location
     readonly property real duration: history ? Number(point.durationSeconds || 0) :
                                      Number(point.committedFrames || 0) / Math.max(1, Number(point.sampleRate || 1))
     readonly property real timelineEnd: {
@@ -272,13 +271,12 @@ Design.Pane {
         }
         if (!dashboard.history && dashboard.session && !dashboard.backend.remote) {
             dashboard.backend.updateRecordingTimelineSource(dashboard.session.id, String(dashboard.point.id),
-                dashboard.assessedPoint, dashboard.appliedCorrectionADb, dashboard.appliedCorrectionCDb);
+                dashboard.assessedPoint, dashboard.appliedLocationCorrection);
             return;
         }
         const intervals = dashboard.history ? dashboard.archiveTimeline : dashboard.point.timeline || [];
         dashboard.backend.updateTimelineSource(Object.assign({}, dashboard.point, {assessment: dashboard.assessedPoint}),
-            intervals, dashboard.history,
-            dashboard.appliedCorrectionADb, dashboard.appliedCorrectionCDb);
+            intervals, dashboard.history, dashboard.appliedLocationCorrection);
     }
     function refreshTimeline(): void {
         timelineRequestId = "";
@@ -306,8 +304,7 @@ Design.Pane {
             timelineQuery.restart();
         }
     }
-    onAppliedCorrectionADbChanged: refreshTimelineSource()
-    onAppliedCorrectionCDbChanged: refreshTimelineSource()
+    onAppliedLocationCorrectionChanged: refreshTimelineSource()
     onAssessedPointChanged: refreshTimelineSource()
     onRecordingSourceChanged: refreshTimelineSource()
     onSessionChanged: {
@@ -723,8 +720,7 @@ Design.Pane {
                     rules: dashboard.tileRules
                     rangeStart: dashboard.rangeStart
                     rangeEnd: dashboard.rangeEnd
-                    correctionADb: dashboard.appliedCorrectionADb
-                    correctionCDb: dashboard.appliedCorrectionCDb
+                    locationCorrection: dashboard.appliedLocationCorrection
                     unavailableReason: dashboard.history ? dashboard.timelineError : dashboard.observationError
                     eventMarkers: dashboard.eventMarkers
                     onEventRequested: function(marker: var): void { dashboard.eventRequested(marker); }
@@ -747,10 +743,11 @@ Design.Pane {
                         const prepared = dashboard.preparedPoint;
                         if (!prepared)
                             return "";
-                        const signedDb = function(value) { return (value > 0 ? "+" : "") + Number(value).toFixed(1); };
-                        const correction = dashboard.appliedCorrectionADb === 0 && dashboard.appliedCorrectionCDb === 0 ?
-                            qsTr("No location correction") :
-                            qsTr("Location correction A %1 dB · C %2 dB").arg(signedDb(dashboard.appliedCorrectionADb)).arg(signedDb(dashboard.appliedCorrectionCDb));
+                        const applied = dashboard.appliedLocationCorrection;
+                        const correction = applied && applied.enabled === true && applied.method === "transfer" ?
+                            qsTr("Location correction %1 → %2").arg(applied.measurementLocation || "")
+                                .arg(applied.referenceLocation || "") :
+                            qsTr("No location correction");
                         return [correction,
                             prepared.preCheckStatus === "missing" ? qsTr("Pre-check missing") : qsTr("Pre-check documented"),
                             prepared.postCheckStatus === "missing" ? qsTr("Post-check missing") : qsTr("Post-check documented")].join(" · ");

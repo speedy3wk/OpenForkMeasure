@@ -5,6 +5,7 @@
 #include "math/energyaccumulator.h"
 #include "math/zleveldetector.h"
 #include "math/fieldcheckaccumulator.h"
+#include "math/locationspectrumaccumulator.h"
 #include "storage/timeseriesarchive.h"
 #include <QTimeZone>
 #include <functional>
@@ -30,7 +31,8 @@ public:
                       const std::optional<FieldCheckConfiguration> &fieldCheck = std::nullopt,
                       bool alignIntervalsToHalfHour = false,
                       const QTimeZone &timeZone = QTimeZone::systemTimeZone(),
-                      IntervalObserver intervalObserver = {}, ClockObserver clockObserver = {});
+                      IntervalObserver intervalObserver = {}, ClockObserver clockObserver = {},
+                      bool locationSpectrum = false);
     ~BlockEnergyWriter();
     BlockEnergyWriter(const BlockEnergyWriter &) = delete;
     BlockEnergyWriter &operator=(const BlockEnergyWriter &) = delete;
@@ -46,6 +48,8 @@ public:
     // Runtime input summary; interval states are committed separately.
     InputLevelSnapshot committedInputLevels() const;
     std::optional<FieldCheckResult> fieldCheckResult() const;
+    //! Averaged third-octave bands of a location capture; empty unless requested.
+    QVector<LocationBand> locationBands() const;
     void clearEventObservers();
 
 private:
@@ -72,6 +76,7 @@ private:
     IntervalObserver m_intervalObserver;
     ClockObserver m_clockObserver;
     std::unique_ptr<FieldCheckAccumulator> m_fieldCheck;
+    std::unique_ptr<LocationSpectrumAccumulator> m_locationSpectrum;
     QVector<EnergyInterval> m_pending;
     std::vector<float> m_channelSamples;
     std::vector<Segment> m_segments;

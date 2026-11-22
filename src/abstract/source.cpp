@@ -164,17 +164,29 @@ QJsonObject Source::levels()
 
 void Source::setLevels(const QJsonObject &data)
 {
-    const auto correction = [&](Weighting::Curve curve) {
+    soundlevel::LocationCorrection correction;
+    correction.method = QStringLiteral("transfer");
+    correction.enabled = true;
+    bool invalid = false;
+    for (const auto curve : Weighting::allCurves) {
         const auto value = data.value(Weighting::curveName(curve)).toObject().value("SPLCorrectionDb");
         if (value.isUndefined())
-            return 0.0f;
+            continue;
         if (!value.isDouble() || !std::isfinite(value.toDouble()) || std::abs(value.toDouble()) > 60) {
             qWarning() << "Invalid source SPL correction received.";
-            return std::numeric_limits<float>::quiet_NaN();
+            invalid = true;
+            break;
         }
-        return float(value.toDouble());
-    };
-    setSplCorrections(correction(Weighting::A), correction(Weighting::C));
+        // A peer reports one correction per curve; keep them as explicit values
+        // so every curve keeps its own correction.
+        correction.curveDb.insert(int(curve), value.toDouble());
+    }
+    if (invalid) {
+        // An unusable correction must not read as "uncorrected": the levels stay unavailable.
+        setSplCorrectionsUnavailable();
+    } else {
+        setSplCorrections(correction);
+    }
     m_levelsData.m_sampleLeq.clear();
     m_levelsData.m_peaks.clear();
     m_levelsData.m_statistics.clear();
@@ -210,16 +222,26 @@ void Source::setLevels(const QJsonObject &data)
 
 float Source::splCorrection(Weighting::Curve curve) const
 {
-    return curve == Weighting::A ? m_splCorrectionA.load() :
-           curve == Weighting::C ? m_splCorrectionC.load() : 0.0f;
+    const auto index = std::size_t(curve);
+    return index < m_splCorrection.size() ? m_splCorrection[index].load() : 0.0f;
 }
 
-void Source::setSplCorrections(float aDb, float cDb)
+void Source::setSplCorrections(const soundlevel::LocationCorrection &correction)
 {
-    const auto oldA = m_splCorrectionA.exchange(aDb);
-    const auto oldC = m_splCorrectionC.exchange(cDb);
-    if (oldA != aDb || oldC != cDb)
-        emit splCorrectionChanged();
+    if (correction.toJson() == m_locationCorrection.toJson())
+        return;
+    m_locationCorrection = correction;
+    for (const auto curve : Weighting::allCurves)
+        m_splCorrection[std::size_t(curve)].store(float(correction.correctionDb(curve)));
+    emit splCorrectionChanged();
+}
+
+void Source::setSplCorrectionsUnavailable()
+{
+    m_locationCorrection = {};
+    for (auto &correction : m_splCorrection)
+        correction.store(std::numeric_limits<float>::quiet_NaN());
+    emit splCorrectionChanged();
 }
 
 math::Leq::LiveValue Source::currentLeq(Weighting::Curve curve, const QString &time,

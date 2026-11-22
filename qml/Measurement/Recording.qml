@@ -247,10 +247,6 @@ Design.Sheet {
         return qsTr("\nCommitted %1 levels:\nLeq: %2%3\nFast: %4 / Slow: %5\nFast maximum: %6 / Slow maximum: %7").arg(curve).arg(db(point["leq" + curve + "Db"], curve)).arg(peak).arg(db(point["fast" + curve + "Db"], curve)).arg(db(point["slow" + curve + "Db"], curve)).arg(db(point["fastMaximum" + curve + "Db"], curve)).arg(db(point["slowMaximum" + curve + "Db"], curve));
     }
 
-    function signedDb(value) {
-        const number = Number(value);
-        return Number.isFinite(number) ? (number > 0 ? "+" : "") + number.toFixed(1) : "--";
-    }
     // Sound pressure level that a full-scale signal represents for a pressure
     // factor, so the assumption behind an uncalibrated factor stays visible.
     function maxSplAtFullScale(pascalsPerFullScale) {
@@ -365,9 +361,9 @@ Design.Sheet {
             Design.SettingRow {
                 label: qsTr("Location correction")
                 valueObjectName: "recordingLocationCorrection"
-                value: point.location.enabled === true ?
-                    qsTr("A %1 dB · C %2 dB").arg(dialog.signedDb(point.location.correctionADb))
-                        .arg(dialog.signedDb(point.location.correctionCDb)) : qsTr("None")
+                value: point.location.enabled === true && point.location.method === "transfer" ?
+                    qsTr("%1 → %2").arg(point.location.measurementLocation || "")
+                        .arg(point.location.referenceLocation || "") : qsTr("None")
             }
             Design.Divider {}
             Design.SettingRow {

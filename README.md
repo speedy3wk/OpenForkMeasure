@@ -47,52 +47,46 @@ monitoring against legal limits, event review and verifiable reports.
 
 ### 🎛️ Analysis — tune sound systems
 
-- Real-time **dual-channel FFT**: spectrum/RTA, transfer magnitude and phase,
-  impulse and step response, coherence, group and phase delay, spectrogram,
-  crest factor, Nyquist and level
-- **Flexible layouts**: split, drag and resize charts; save view presets
-- **Sources**: stored traces, vector/power/dB averages, filters, equalizers,
-  windowing, groups (drag & drop, also onto charts and meters) and reference lines
-- **Generator**: pink, white and brown noise, sine, sweeps, bursts, MLS and more;
-  octave steps for sine frequency
-- **Auto Shot** assistants: level check, transfer capture, delay finder,
-  top/sub alignment, delay speakers, spatial averaging, EQ proposals
-- **Calibration** with microphone response files and 94/114 dB calibrators
-- Apply the detected delay with one click; reset it to zero beside the delay field
-- Piano keyboard overlay for musical frequency reference, with historical temperaments
+- **Dual-channel FFT**: spectrum/RTA, transfer magnitude and phase, impulse
+  and step response, coherence, group and phase delay, crest factor, Nyquist,
+  spectrogram and level
+- **Layouts**: split, drag and resize charts; save, update and rename view
+  presets
+- **Traces**: stored traces, vector/linear/dB/power averages, filters,
+  equalizers, windowing, groups and reference lines; favorites and protection
+- **Generator**: pink, white, brown, music and burst noise, sine, sweep, sine
+  burst and MLS+; octave steps, multi-channel routing with even-channel
+  polarity inversion
+- **Auto Shot**: level check, transfer capture, delay finder, top/sub
+  alignment, delay speaker, spatial average and EQ proposal
+- **Calibration**: microphone response file, 94/114 dB quick alignment, guided
+  calibrator check and system input volume tracking
+- Target trace with EQ points, piano keyboard with historical temperaments,
+  frequency/period/wavelength calculator
 
 </td>
 <td width="50%" valign="top">
 
 ### 📋 Measurements — document sound levels
 
-- **Jobs, points and frozen recordings** for traceable measurements
-- **Built-in procedures**: audience limits of Germany (DIN 15905-5), Vienna,
-  WHO, Switzerland, France, Flanders, the Netherlands, the UK, Italy and Sweden
-  (with children's variants) and occupational limits of NIOSH, OSHA, EU
-  2003/10/EC, Brazil, Chile and Argentina — plus custom templates
-- **Live A/C/Z levels**: Fast/Slow, Leq, peak and half-hour budget forecast
-- **Guided calibrator checks** before and after, plus location correction;
-  a calibration applies app-wide while the input chain is unchanged, and
-  changes of the system input volume are documented in the report
-- **Background recording** into checksummed, verified archives
-- A shared header status shows live input and recordings; an unused worker
-  closes after a confirmed application exit
-- **Live/History layouts**: arrange Timeline and Numeric panels with the same
-  level meters as Analysis (Live also offers Spectrum and Spectrogram of the
-  measured source); profile values are offered first and marked `●`,
-  everything stays configurable; practical factory layouts per profile,
-  auto-saved like Analysis and resettable; profile values in a compact strip;
-  History shows frozen archive readouts. Silence is `-inf`; interrupted
-  timeline buckets are not presented as valid levels; the timeline shows the
-  profile's curves (LAeq 30 min with block bounds and remaining budget, LEX,
-  LAE, TWA, maxima, LCpeak, LC−LA; Analysis and Live without recording show the
-  running values since start/reset, including dose/TWA) with their
-  limits, a clickable legend, cursor
-  readout, hatched gaps and optional exceedance highlighting
-- **Event clips** around limit exceedances and timestamped operator notes
-- **PDF reports** (English/German) with JSON evidence and SHA-256 manifest
-- Separate windows per measurement and collapsible sidebars for large readings
+- **Jobs, points and frozen recordings**: each preparation keeps its own
+  profile and point snapshot
+- **21 built-in procedures**: audience limits (DIN 15905-5, Vienna, WHO,
+  Switzerland, France, Flanders, Netherlands, UK, Italy, Sweden) and
+  occupational limits (NIOSH, OSHA, EU 2003/10/EC, Brazil, Chile, Argentina),
+  plus custom templates and threshold-free recording
+- **Live A/C/Z levels**: Fast/Slow, Leq, rolling windows, clock-aligned
+  raster with budget forecast, peak and LCpeak, LEX,8h, LAE, dose/TWA
+- **Guided checks**: pre/post calibrator checks, third-octave location
+  correction for every weighting curve, gain adjustment with repeated check
+- **Recording**: background capture into checksummed archives with a
+  per-measurement audio budget, automatic verification and import
+- **Live/History layouts**: Timeline and Numeric panels with the same meters
+  as Analysis, profile values first, factory layouts per profile, separate
+  windows per measurement
+- **Events**: opt-in clips around limit exceedances, operator notes, verified
+  local playback on a confirmed headphone output and selected-clip export
+- **Reports**: PDF (English/German) with JSON evidence and SHA-256 manifest
 
 </td>
 </tr>

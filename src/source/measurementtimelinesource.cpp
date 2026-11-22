@@ -56,13 +56,13 @@ bool MeasurementTimelineSource::cloneable() const
 }
 
 bool MeasurementTimelineSource::update(const QVariantMap &point, const QVariantList &intervals,
-                                       bool historical, double correctionADb, double correctionCDb)
+                                       bool historical, const QVariantMap &location)
 {
     bool rateValid = false;
     const auto sampleRate = point.value(QStringLiteral("sampleRate")).toUInt(&rateValid);
-    if (!rateValid || sampleRate == 0 || !std::isfinite(correctionADb) || !std::isfinite(correctionCDb)) {
+    if (!rateValid || sampleRate == 0) {
         setActive(false);
-        qWarning() << "Cannot update the measurement timeline source with an invalid sample rate or correction.";
+        qWarning() << "Cannot update the measurement timeline source with an invalid sample rate.";
         return false;
     }
 
@@ -85,7 +85,7 @@ bool MeasurementTimelineSource::update(const QVariantMap &point, const QVariantL
     setSampleRate(sampleRate);
     std::atomic_store_explicit(&m_snapshot, std::shared_ptr<const Snapshot>(std::move(next)),
                                std::memory_order_release);
-    setSplCorrections(float(correctionADb), float(correctionCDb));
+    setSplCorrections(soundlevel::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location)));
     setActive(true);
     emit readyRead();
     return true;

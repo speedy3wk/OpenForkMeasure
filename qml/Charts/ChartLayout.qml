@@ -53,8 +53,7 @@ Item {
     property Component calculatorComponent: null
     property real rangeStart: 0
     property real rangeEnd: 1
-    property real correctionADb: 0
-    property real correctionCDb: 0
+    property var locationCorrection: ({})
     property string unavailableReason: ""
     property var eventMarkers: []
     signal eventRequested(var marker)

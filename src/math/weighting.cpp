@@ -346,6 +346,19 @@ QString Weighting::curveName(Weighting::Curve time)
     return "";
 }
 
+double Weighting::magnitudeDb(Curve curve, double frequency)
+{
+    if (curve == Z || curve == K)
+        return 0.0;
+    if (!(frequency > 0.0) || !std::isfinite(frequency))
+        return -std::numeric_limits<double>::infinity();
+    // analogMagnitude is an amplitude ratio, so the level is 20 log10 of it.
+    const auto db = [curve](double f) {
+        return 20.0 * std::log10(analogMagnitude(curve, f));
+    };
+    return db(frequency) - db(1000.0);
+}
+
 Weighting::Curve Weighting::curveByName(QString name)
 {
     auto it = std::find_if(m_curveMap.begin(), m_curveMap.end(), [name](const auto & el) {

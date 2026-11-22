@@ -4,6 +4,7 @@ add_executable(tst_assessment
     tst_assessment.cpp
     ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
+    ../src/math/weighting.cpp
     ../src/assessment/profiles/catalog.qrc
 )
 target_include_directories(tst_assessment PRIVATE ../src)
@@ -32,6 +33,8 @@ add_executable(tst_math
     ../src/abstract/source.cpp
     ../src/shared/source_shared.cpp
     ../src/math/complex.cpp
+    ../src/math/fouriertransform.cpp
+    ../src/math/locationspectrumaccumulator.cpp
     ../src/math/systemtuning.cpp
 )
 
@@ -86,8 +89,12 @@ add_executable(tst_iec
     ../src/math/fieldcheckaccumulator.cpp
     ../src/math/integration_tree.cpp
     ../src/math/leq.cpp
+    ../src/math/locationspectrumaccumulator.cpp
     ../src/math/meter.cpp
     ../src/math/weighting.cpp
+    ../src/math/windowfunction.cpp
+    ../src/math/fouriertransform.cpp
+    ../src/math/complex.cpp
     ../src/math/zleveldetector.cpp
     ../src/storage/timeseriesarchive.cpp
     ../src/common/timelineintervaljson.cpp
@@ -106,6 +113,7 @@ target_link_libraries(tst_fieldcheckaccumulator PRIVATE Qt6::Core Qt6::Test)
 add_executable(tst_soundlevelworkspace
     ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
+    ../src/math/weighting.cpp
     ../src/assessment/profiles/catalog.qrc
     tst_soundlevelworkspace.cpp
     ../src/report/templates.qrc
@@ -133,6 +141,11 @@ set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
     ../src/audio/capture/eventaudiorecorder.cpp
     ../src/math/energyaccumulator.cpp
     ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/locationspectrumaccumulator.cpp
+    ../src/math/weighting.cpp
+    ../src/math/windowfunction.cpp
+    ../src/math/fouriertransform.cpp
+    ../src/math/complex.cpp
     ../src/math/zleveldetector.cpp
     ../src/storage/timeseriesarchive.cpp
     ../src/worker/workerinput.cpp
@@ -173,6 +186,7 @@ openforkmeasure_add_app_test(tst_sessionui)
 add_executable(tst_measurementreport
     ../src/assessment/assessment.cpp
     ../src/math/dose.cpp
+    ../src/math/weighting.cpp
     ../src/assessment/profiles/catalog.qrc
     tst_measurementreport.cpp
     ../src/workspace/workspace.cpp
@@ -222,6 +236,11 @@ add_executable(tst_blockenergywriter
     ../src/audio/capture/sampleblockqueue.cpp
     ../src/math/energyaccumulator.cpp
     ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/locationspectrumaccumulator.cpp
+    ../src/math/weighting.cpp
+    ../src/math/windowfunction.cpp
+    ../src/math/fouriertransform.cpp
+    ../src/math/complex.cpp
     ../src/math/zleveldetector.cpp
     ../src/storage/timeseriesarchive.cpp
 )
@@ -238,6 +257,7 @@ add_executable(tst_eventaudio
     ../src/audio/capture/eventaudiorecorder.cpp
     ../src/math/energyaccumulator.cpp
     ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/weighting.cpp
     ../src/storage/timeseriesarchive.cpp
 )
 target_sources(tst_eventaudio PRIVATE ../src/common/timelineintervaljson.cpp)
@@ -262,6 +282,11 @@ add_executable(tst_sourcecapture
     ../src/audio/capture/eventaudiorecorder.cpp
     ../src/math/energyaccumulator.cpp
     ../src/math/fieldcheckaccumulator.cpp
+    ../src/math/locationspectrumaccumulator.cpp
+    ../src/math/weighting.cpp
+    ../src/math/windowfunction.cpp
+    ../src/math/fouriertransform.cpp
+    ../src/math/complex.cpp
     ../src/math/zleveldetector.cpp
     ../src/storage/timeseriesarchive.cpp
 )
