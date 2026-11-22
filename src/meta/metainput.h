@@ -15,8 +15,8 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#ifndef META_MEASUREMENT_H
-#define META_MEASUREMENT_H
+#ifndef META_INPUT_H
+#define META_INPUT_H
 
 #include <QObject>
 #include <QtQml>
@@ -29,7 +29,7 @@
 
 namespace Meta {
 
-class Measurement : public Base
+class Input : public Base
 {
     Q_GADGET
     //QML_ELEMENT
@@ -46,7 +46,7 @@ public:
     enum InputFilter {Z, A, C, Notch, BP100, LP200};
     Q_ENUM(InputFilter)
 
-    Measurement();
+    Input();
 
     static QVariant getAvailableModes();
     static QVariant getAvailableWindowTypes();
@@ -61,7 +61,7 @@ public:
     float offset() const;
     void setOffset(float newOffset);
 
-    Meta::Measurement::Mode mode() const;
+    Meta::Input::Mode mode() const;
     void setMode(const Mode &mode);
     void setMode(QVariant mode);
     QString modeName() const;
@@ -72,7 +72,7 @@ public:
     unsigned int referenceChanel() const;
     void setReferenceChanel(unsigned int referenceChanel);
 
-    Meta::Measurement::AverageType averageType() const;
+    Meta::Input::AverageType averageType() const;
     void setAverageType(const AverageType &averageType);
     void setAverageType(QVariant type);
 
@@ -90,8 +90,8 @@ public:
     int delay() const;
     void setDelay(int delay);
 
-    Meta::Measurement::InputFilter inputFilter() const;
-    void setInputFilter(Meta::Measurement::InputFilter inputFilter);
+    Meta::Input::InputFilter inputFilter() const;
+    void setInputFilter(Meta::Input::InputFilter inputFilter);
     void setInputFilter(QVariant inputFilter);
 
     Meter::Response levelResponse() const;
@@ -105,15 +105,15 @@ public:
     virtual void polarityChanged(bool) = 0;
     virtual void gainChanged(float)  = 0;
     virtual void offsetChanged(float) = 0;
-    virtual void modeChanged(Meta::Measurement::Mode)  = 0;
+    virtual void modeChanged(Meta::Input::Mode)  = 0;
     virtual void averageChanged(unsigned int)  = 0;
     virtual void dataChanelChanged(unsigned int)  = 0;
     virtual void referenceChanelChanged(unsigned int)  = 0;
-    virtual void averageTypeChanged(Meta::Measurement::AverageType)  = 0;
+    virtual void averageTypeChanged(Meta::Input::AverageType)  = 0;
     virtual void windowFunctionTypeChanged(WindowFunction::Type)  = 0;
     virtual void filtersFrequencyChanged(Filter::Frequency) = 0;
     virtual void delayChanged(int) = 0;
-    virtual void inputFilterChanged(Meta::Measurement::InputFilter) = 0;
+    virtual void inputFilterChanged(Meta::Input::InputFilter) = 0;
     virtual void levelResponseChanged(Meter::Response) = 0;
 
     static const std::map<Mode, QString> m_modeMap;
@@ -129,7 +129,7 @@ protected:
     int m_delay;
     std::atomic<unsigned int> m_average;
     Mode m_mode;
-    Meta::Measurement::InputFilter m_inputFilter;
+    Meta::Input::InputFilter m_inputFilter;
     AverageType m_averageType;
     Filter::Frequency m_filtersFrequency;
     WindowFunction::Type m_windowFunctionType;
@@ -137,10 +137,10 @@ protected:
 
 } // namespace meta
 
-namespace QmlMeasurementOptions {
+namespace QmlInputOptions {
 Q_NAMESPACE
-QML_FOREIGN_NAMESPACE(Meta::Measurement)
-QML_NAMED_ELEMENT(MeasurementOptions)
+QML_FOREIGN_NAMESPACE(Meta::Input)
+QML_NAMED_ELEMENT(InputOptions)
 }
 
-#endif // META_MEASUREMENT_H
+#endif // META_INPUT_H

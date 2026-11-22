@@ -32,7 +32,7 @@ class Equalizer : public Abstract::Source, public Meta::Equalizer
 
     Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
     Q_PROPERTY(unsigned size READ size WRITE setSize NOTIFY sizeChanged)
-    Q_PROPERTY(Meta::Measurement::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
+    Q_PROPERTY(Meta::Input::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(SourceList *sourceList READ sourceList CONSTANT)
 
 public:
@@ -51,7 +51,7 @@ public:
     Q_INVOKABLE bool save(const QUrl &fileName) const noexcept;
 
 signals:
-    void modeChanged(Meta::Measurement::Mode) override;
+    void modeChanged(Meta::Input::Mode) override;
     void sizeChanged() override;
     void needUpdate();
 

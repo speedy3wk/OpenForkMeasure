@@ -34,7 +34,7 @@
 #include "chart/meterplot.h"
 #include "chart/variablechart.h"
 #include "remote/items/groupitem.h"
-#include "remote/items/measurementitem.h"
+#include "remote/items/inputitem.h"
 #include "chart/pianokeyboard.h"
 #include "chart/pianonotes.h"
 #include "chart/viewlayout.h"
@@ -49,7 +49,7 @@
 #include "common/workingfolder.h"
 #include "model/sourcemodel.h"
 #include "sourcelist.h"
-#include "source/measurement.h"
+#include "source/inputsource.h"
 #include "audio/client.h"
 #include "generator/generatorthread.h"
 #include "generator/generator.h"
@@ -198,14 +198,14 @@ class MeterPlotTest : public QObject
         return generator;
     }
 
-    static std::shared_ptr<Measurement> autoShotSource(SourceList &list, audio::Stream &stream,
-                                                       Meta::Measurement::Mode mode = Meta::Measurement::FFT10)
+    static std::shared_ptr<InputSource> autoShotSource(SourceList &list, audio::Stream &stream,
+                                                       Meta::Input::Mode mode = Meta::Input::FFT10)
     {
-        auto source = std::make_shared<Measurement>(nullptr, false);
+        auto source = std::make_shared<InputSource>(nullptr, false);
         source->m_timerThread.quit();
         source->m_timerThread.wait(3000);
         source->setMode(mode);
-        source->setAverageType(Meta::Measurement::Off);
+        source->setAverageType(Meta::Input::Off);
         // Short synthetic input settles within one second with the moving average.
         source->setLevelResponse(Meter::RollingWindow);
         source->Abstract::Source::setActive(true);
@@ -216,7 +216,7 @@ class MeterPlotTest : public QObject
     }
 
     // Writes 2048-frame blocks; the reference is uncorrelated-free noise and the microphone a scaled copy.
-    static void feedAutoShot(Measurement &source, int blocks, float amplitude = 0.1f, float micScale = 1.f,
+    static void feedAutoShot(InputSource &source, int blocks, float amplitude = 0.1f, float micScale = 1.f,
                              bool sine = false)
     {
         static std::uint32_t seed = 1;
@@ -266,21 +266,21 @@ class MeterPlotTest : public QObject
         return finishRamp(shot, generator);
     }
 
-    static void emitDelayFinder(Measurement &source, long estimated, int count)
+    static void emitDelayFinder(InputSource &source, long estimated, int count)
     {
         source.m_estimatedDelay = estimated;
         for (int i = 0; i < count; ++i) {
-            emit source.analysisUpdated(Measurement::DELAY_FINDER_SIZE, true, source.estimated(),
+            emit source.analysisUpdated(InputSource::DELAY_FINDER_SIZE, true, source.estimated(),
                                         source.estimatedDelta(), source.sampleRate());
             QCoreApplication::processEvents();
         }
     }
 
-    static void queueDelayFinder(Measurement &source, const std::vector<long> &estimates)
+    static void queueDelayFinder(InputSource &source, const std::vector<long> &estimates)
     {
         for (const auto estimated : estimates) {
             source.m_estimatedDelay = estimated;
-            emit source.analysisUpdated(Measurement::DELAY_FINDER_SIZE, true, source.estimated(),
+            emit source.analysisUpdated(InputSource::DELAY_FINDER_SIZE, true, source.estimated(),
                                         source.estimatedDelta(), source.sampleRate());
         }
         QCoreApplication::processEvents();
@@ -289,7 +289,7 @@ class MeterPlotTest : public QObject
 private slots:
     void nativeTimelinePublishesResetsAtTheSameSamplePosition()
     {
-        Measurement source(nullptr, false);
+        InputSource source(nullptr, false);
         source.m_timerThread.quit();
         source.m_timerThread.wait();
         source.Abstract::Source::setActive(true);
@@ -322,7 +322,7 @@ private slots:
     void liveTimelineCarriesRunningCurves()
     {
         using Value = soundlevel::TimelineCurveValues;
-        Measurement source(nullptr, false);
+        InputSource source(nullptr, false);
         source.m_timerThread.quit();
         source.m_timerThread.wait();
         source.Abstract::Source::setActive(true);
@@ -399,7 +399,7 @@ private slots:
 
         // The live observation carries the same values to the measurement timeline.
         soundlevel::EnergyTimeline decoded;
-        for (const auto &row : source.liveMeasurement().value("timeline").toList()) {
+        for (const auto &row : source.liveObservation().value("timeline").toList()) {
             QString error;
             QVERIFY2(soundlevel::appendTimelineIntervalFromJson(QJsonObject::fromVariantMap(row.toMap()),
                                                                 decoded, error), qPrintable(error));
@@ -411,7 +411,7 @@ private slots:
 
     void observedTimelineRetainsInvalidSampleCounts()
     {
-        Measurement source(nullptr, false);
+        InputSource source(nullptr, false);
         source.m_timerThread.quit();
         source.m_timerThread.wait();
         source.Abstract::Source::setActive(true);
@@ -439,7 +439,7 @@ private slots:
         QVERIFY(native[2].a.available);
         QVERIFY(!native[2].c.available);
 
-        const auto observation = source.liveMeasurement();
+        const auto observation = source.liveObservation();
         QVERIFY(observation.value("available").toBool());
         const auto rows = observation.value("timeline").toList();
         QCOMPARE(rows.size(), 181);
@@ -469,7 +469,7 @@ private slots:
 
     void observedTimelineKeepsDrawnBucketsWhenItGrows()
     {
-        Measurement source(nullptr, false);
+        InputSource source(nullptr, false);
         source.m_timerThread.quit();
         source.m_timerThread.wait();
         source.Abstract::Source::setActive(true);
@@ -485,7 +485,7 @@ private slots:
                         leq.addSample(0.1f);
         };
         const auto rows = [&source] {
-            return source.liveMeasurement().value("timeline").toList();
+            return source.liveObservation().value("timeline").toList();
         };
         const auto starts = [](const QVariantList &list) {
             QList<QString> result;
@@ -1429,9 +1429,9 @@ private slots:
     void analysisRecoversAfterSilentReference_data()
     {
         QTest::addColumn<int>("averageType");
-        QTest::newRow("off") << int(Meta::Measurement::Off);
-        QTest::newRow("low-pass") << int(Meta::Measurement::LPF);
-        QTest::newRow("fifo") << int(Meta::Measurement::FIFO);
+        QTest::newRow("off") << int(Meta::Input::Off);
+        QTest::newRow("low-pass") << int(Meta::Input::LPF);
+        QTest::newRow("fifo") << int(Meta::Input::FIFO);
     }
 
     void analysisRecoversAfterSilentReference()
@@ -1441,7 +1441,7 @@ private slots:
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream);
         source->setAverage(8);
-        source->setAverageType(static_cast<Meta::Measurement::AverageType>(averageType));
+        source->setAverageType(static_cast<Meta::Input::AverageType>(averageType));
         feedAutoShot(*source, 4, 0.f);
         for (unsigned i = 0; i < source->frequencyDomainSize(); ++i)
             QCOMPARE(source->magnitudeRaw(i), 0.f);
@@ -1455,7 +1455,7 @@ private slots:
         QVERIFY(std::isfinite(phase.imag));
         QVERIFY(phase.real > 0.f);
         QVERIFY(std::abs(phase.imag) < 1e-5f);
-        if (averageType != Meta::Measurement::LPF)
+        if (averageType != Meta::Input::LPF)
             QVERIFY(std::abs(source->magnitudeRaw(bin) - 2.f) < 1e-5f);
     }
 
@@ -1480,7 +1480,7 @@ private slots:
         qmlservices::provide(&worker);
         provideTestAppearance(false);
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        QQmlComponent component(&engine, "OpenForkMeasure.Source", "MeasurementProperties");
+        QQmlComponent component(&engine, "OpenForkMeasure.Source", "InputProperties");
         QTRY_VERIFY(!component.isLoading());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.createWithInitialProperties(
@@ -1494,23 +1494,23 @@ private slots:
         panel->setParentItem(window.contentItem());
         panel->setSize(QSizeF(760, 600));
         window.show();
-        auto *averageCount = panel->findChild<QQuickItem *>("measurementAverageCount");
-        auto *lowPass = panel->findChild<QQuickItem *>("measurementLowPassFrequency");
-        auto *averageOff = panel->findChild<QQuickItem *>("measurementAverageOffPlaceholder");
-        auto *transformMode = panel->findChild<QObject *>("measurementTransformMode");
+        auto *averageCount = panel->findChild<QQuickItem *>("inputAverageCount");
+        auto *lowPass = panel->findChild<QQuickItem *>("inputLowPassFrequency");
+        auto *averageOff = panel->findChild<QQuickItem *>("inputAverageOffPlaceholder");
+        auto *transformMode = panel->findChild<QObject *>("inputTransformMode");
         QVERIFY(averageCount && lowPass && averageOff && transformMode);
-        source->setAverageType(Meta::Measurement::FIFO);
+        source->setAverageType(Meta::Input::FIFO);
         QTRY_VERIFY(averageCount->isVisible());
         QVERIFY(!lowPass->isVisible() && !averageOff->isVisible());
-        source->setAverageType(Meta::Measurement::LPF);
+        source->setAverageType(Meta::Input::LPF);
         QTRY_VERIFY(lowPass->isVisible());
         QVERIFY(!averageCount->isVisible() && !averageOff->isVisible());
-        source->setAverageType(Meta::Measurement::Off);
+        source->setAverageType(Meta::Input::Off);
         QTRY_VERIFY(averageOff->isVisible());
         QVERIFY(!averageCount->isVisible() && !lowPass->isVisible());
-        source->setMode(Meta::Measurement::LFT);
+        source->setMode(Meta::Input::LFT);
         QTRY_COMPARE(transformMode->property("displayText").toString(), QString("LTW"));
-        source->setMode(Meta::Measurement::FFT10);
+        source->setMode(Meta::Input::FFT10);
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         for (const int width : {400, 760}) {
             window.resize(width, 600);
@@ -1657,7 +1657,7 @@ private slots:
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream);
         source->setLevelResponse(static_cast<Meter::Response>(response));
-        source->setInputFilter(Meta::Measurement::InputFilter::Notch);
+        source->setInputFilter(Meta::Input::InputFilter::Notch);
         source->recordCalibration();
         QVERIFY(source->changesSinceCalibration().isEmpty());
         // A typed gain is no calibration; it is reported as a change since the last one.
@@ -1672,7 +1672,7 @@ private slots:
             QVERIFY2(source->configurationError().isEmpty(), qPrintable(source->configurationError()));
             QVERIFY(std::abs(140 + source->gain() + rawDb - reference) < 0.001);
             QCOMPARE(source->offset(), -3.f);
-            QCOMPARE(source->inputFilter(), Meta::Measurement::InputFilter::Notch);
+            QCOMPARE(source->inputFilter(), Meta::Input::InputFilter::Notch);
             // The calibrator alignment is recorded as the current calibration.
             QCOMPARE(source->lastCalibration().value("chain").toObject(), source->calibrationChain());
             QVERIFY(source->changesSinceCalibration().isEmpty());
@@ -1691,8 +1691,8 @@ private slots:
         const auto device = source->deviceId();
         const auto calibration = source->calibration();
         source->setDataChanel(channel + 1);
-        source->setInputFilter(filter == Meta::Measurement::InputFilter::A ? Meta::Measurement::InputFilter::C :
-                                                                               Meta::Measurement::InputFilter::A);
+        source->setInputFilter(filter == Meta::Input::InputFilter::A ? Meta::Input::InputFilter::C :
+                                                                               Meta::Input::InputFilter::A);
         source->setProperty("levelResponse", lockedResponse == Meter::Exponential ? Meter::RollingWindow : Meter::Exponential);
         source->setDeviceId(device + "-other");
         source->setCalibration(!calibration);
@@ -1763,9 +1763,9 @@ private slots:
         const auto originalGain = generator.gain();
         shot->start(&list);
         QCOMPARE(shot->state(), int(AutoShotStateMachine::Listening));
-        QCOMPARE(source->mode(), Meta::Measurement::LFT);
+        QCOMPARE(source->mode(), Meta::Input::LFT);
         QCOMPARE(source->windowFunctionType(), WindowFunction::Hann);
-        QCOMPARE(source->averageType(), Meta::Measurement::FIFO);
+        QCOMPARE(source->averageType(), Meta::Input::FIFO);
         QCOMPARE(source->average(), 8u);
         QCOMPARE(shot->lockedSource(), source->uuid().toString());
         shot->setUseRecommended(false);
@@ -1777,8 +1777,8 @@ private slots:
         shot->stop();
         QCOMPARE(shot->state(), int(AutoShotStateMachine::Idle));
         QVERIFY(shot->lockedSource().isEmpty());
-        QCOMPARE(source->mode(), Meta::Measurement::FFT10);
-        QCOMPARE(source->averageType(), Meta::Measurement::Off);
+        QCOMPARE(source->mode(), Meta::Input::FFT10);
+        QCOMPARE(source->averageType(), Meta::Input::Off);
         QTRY_VERIFY(!generator.getEnabled());
         QTRY_COMPARE(generator.getType(), originalType);
         QTRY_COMPARE(generator.gain(), originalGain);
@@ -1884,7 +1884,7 @@ private slots:
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream);
-        source->setInputFilter(Meta::Measurement::Notch);
+        source->setInputFilter(Meta::Input::Notch);
         feedAutoShot(*source, 1, 0.9f, 1.f, true);
 
         QVERIFY(source->rawInputPeak() >= -1.f);
@@ -2041,7 +2041,7 @@ private slots:
         QCOMPARE(shot->state(), int(AutoShotStateMachine::Running));
         QCOMPARE(shot->m_readings.size(), std::size_t(3));
         // Readings beyond a third of the finder length are rejected, unstable ones are not accepted.
-        emitDelayFinder(*source, long(Measurement::DELAY_FINDER_SIZE / 2 - 1), 3);
+        emitDelayFinder(*source, long(InputSource::DELAY_FINDER_SIZE / 2 - 1), 3);
         emitDelayFinder(*source, 470, 1);
         emitDelayFinder(*source, 480, 2);
         QCOMPARE(shot->state(), int(AutoShotStateMachine::Running));
@@ -2099,7 +2099,7 @@ private slots:
         QTRY_VERIFY(generator.getAvailableTypes().toStringList().contains("Pink"));
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
-        auto source = autoShotSource(list, stream, Meta::Measurement::FFT14);
+        auto source = autoShotSource(list, stream, Meta::Input::FFT14);
         const auto stopRun = qScopeGuard([shot] { shot->stop(); });
         shot->setWorkflow(AutoShotStateMachine::TopSub);
         shot->start(&list);
@@ -2128,9 +2128,9 @@ private slots:
         shot->secondary();
         QCOMPARE(shot->state(), int(AutoShotStateMachine::Complete));
         QTRY_VERIFY(!generator.getEnabled());
-        QCOMPARE(source->mode(), Meta::Measurement::FFT14);
+        QCOMPARE(source->mode(), Meta::Input::FFT14);
 
-        source->setMode(Meta::Measurement::FFT10);
+        source->setMode(Meta::Input::FFT10);
         list.setSelected(0);
         shot->setWorkflow(AutoShotStateMachine::SpatialAverage);
         shot->setPositions(2);
@@ -2204,9 +2204,9 @@ private slots:
         auto *shot = generator.autoShot();
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
-        auto source = autoShotSource(list, stream, Meta::Measurement::FFT14);
+        auto source = autoShotSource(list, stream, Meta::Input::FFT14);
         const auto stopRun = qScopeGuard([shot] { shot->stop(); });
-        source->setAverageType(Meta::Measurement::FIFO);
+        source->setAverageType(Meta::Input::FIFO);
         source->setAverage(16);
         feedAutoShot(*source, 64);
         auto flat = source->store();
@@ -2450,7 +2450,7 @@ private slots:
     void referenceOffsetKeepsLiveLevels()
     {
         audio::Stream stream({48000, 2});
-        auto source = std::make_shared<Measurement>(nullptr, false);
+        auto source = std::make_shared<InputSource>(nullptr, false);
         source->m_timerThread.quit();
         QVERIFY(source->m_timerThread.wait(3000));
         source->Abstract::Source::setActive(true);
@@ -2479,9 +2479,9 @@ private slots:
     {
         QTest::addColumn<int>("response");
         QTest::addColumn<int>("filter");
-        QTest::newRow("exponential") << int(Meter::Exponential) << int(Meta::Measurement::Z);
-        QTest::newRow("rolling-window") << int(Meter::RollingWindow) << int(Meta::Measurement::Z);
-        QTest::newRow("exponential-notch") << int(Meter::Exponential) << int(Meta::Measurement::Notch);
+        QTest::newRow("exponential") << int(Meter::Exponential) << int(Meta::Input::Z);
+        QTest::newRow("rolling-window") << int(Meter::RollingWindow) << int(Meta::Input::Z);
+        QTest::newRow("exponential-notch") << int(Meter::Exponential) << int(Meta::Input::Notch);
     }
 
     void gainChangeRescalesLiveLevels()
@@ -2490,14 +2490,14 @@ private slots:
         QFETCH(int, filter);
         audio::Stream stream({48000, 2});
         const auto makeSource = [&](float gainDb) {
-            auto source = std::make_shared<Measurement>(nullptr, false);
+            auto source = std::make_shared<InputSource>(nullptr, false);
             source->m_timerThread.quit();
             source->m_timerThread.wait(3000);
             source->setGain(gainDb);
             source->Abstract::Source::setActive(true);
             source->attachAudioStream(stream);
             source->setLevelResponse(Meter::Response(response));
-            source->setInputFilter(Meta::Measurement::InputFilter(filter));
+            source->setInputFilter(Meta::Input::InputFilter(filter));
             return source;
         };
         auto changed = makeSource(0);
@@ -2551,7 +2551,7 @@ private slots:
         QFETCH(unsigned int, rate);
         QFETCH(float, gainDb);
         audio::Stream stream({rate, 2});
-        auto source = std::make_shared<Measurement>(nullptr, false);
+        auto source = std::make_shared<InputSource>(nullptr, false);
         source->m_timerThread.quit();
         QVERIFY(source->m_timerThread.wait(3000));
         source->setGain(gainDb);
@@ -2618,7 +2618,7 @@ private slots:
         format.sampleRate = 8000;
         format.channelCount = 2;
         audio::Stream stream(format);
-        Measurement source(nullptr, false);
+        InputSource source(nullptr, false);
         source.m_timerThread.quit();
         QVERIFY(source.m_timerThread.wait(3000));
         source.Abstract::Source::setActive(true);
@@ -2664,7 +2664,7 @@ private slots:
         source.resetAverage();
         QCOMPARE(source.liveLeq(Weighting::A, "  1 min").seconds, before.seconds);
         QCOMPARE(source.level(Weighting::Z, Meter::Slow), level);
-        source.setMode(Meta::Measurement::FFT15);
+        source.setMode(Meta::Input::FFT15);
         source.transform();
         QCOMPARE(source.liveLeq(Weighting::A, "  1 min").seconds, before.seconds);
         QCOMPARE(source.level(Weighting::Z, Meter::Slow), level);
@@ -2710,11 +2710,11 @@ private slots:
 
     void fftModeChangeKeepsLpfFrequency()
     {
-        Measurement source(nullptr, false);
+        InputSource source(nullptr, false);
         source.m_timerThread.quit();
         QVERIFY(source.m_timerThread.wait(3000));
         source.setFiltersFrequency(Filter::Frequency::OneHz);
-        source.setMode(Meta::Measurement::FFT15);
+        source.setMode(Meta::Input::FFT15);
         source.lock();
         source.updateFftPower();
         source.unlock();
@@ -2734,37 +2734,37 @@ private slots:
     {
         StandardLine line;
         line.setMode(StandardLine::FLAT);
-        line.setTransformMode(Meta::Measurement::FFT12);
+        line.setTransformMode(Meta::Input::FFT12);
         const auto timeDomainSize = line.timeDomainSize();
 
         const auto cloned = line.clone();
         auto *clonedLine = qobject_cast<StandardLine *>(cloned.get());
         QVERIFY(clonedLine);
-        QCOMPARE(clonedLine->transformMode(), Meta::Measurement::FFT12);
+        QCOMPARE(clonedLine->transformMode(), Meta::Input::FFT12);
         QCOMPARE(clonedLine->timeDomainSize(), timeDomainSize);
 
         StandardLine restored;
         restored.fromJSON(line.toJSON());
-        QCOMPARE(restored.transformMode(), Meta::Measurement::FFT12);
+        QCOMPARE(restored.transformMode(), Meta::Input::FFT12);
         QCOMPARE(restored.timeDomainSize(), timeDomainSize);
 
         auto invalid = line.toJSON();
         invalid["transformMode"] = 99;
         StandardLine rejected;
         rejected.fromJSON(invalid);
-        QCOMPARE(rejected.transformMode(), Meta::Measurement::FFT14);
+        QCOMPARE(rejected.transformMode(), Meta::Input::FFT14);
     }
 
     void sharedSourceCorrectionsLeaveRawAndTransferSettingsUnchanged()
     {
-        Measurement measurement(nullptr, false);
+        InputSource measurement(nullptr, false);
         measurement.setGain(6);
         measurement.setOffset(-3);
         const auto location = locationMap(3.5, -2.0);
         QVERIFY(measurement.applyLocationCorrection(location));
         QCOMPARE(measurement.gain(), 6.0f);
         QCOMPARE(measurement.offset(), -3.0f);
-        Measurement restored(nullptr, false);
+        InputSource restored(nullptr, false);
         restored.fromJSON(measurement.toJSON());
         QCOMPARE(restored.locationCorrection(), location);
         QCOMPARE(restored.splCorrection(Weighting::A), 3.5f);
@@ -2865,7 +2865,7 @@ private slots:
     void measurementStateNotificationsAllowLevelReads()
     {
         QFETCH(bool, error);
-        Measurement source(nullptr, false);
+        InputSource source(nullptr, false);
         source.m_timerThread.quit();
         source.m_timerThread.wait();
         source.Abstract::Source::setActive(true);
@@ -4350,7 +4350,7 @@ private slots:
     {
         Settings settings("analysis-presets-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
         SourceList sources(nullptr, false);
-        auto source = std::make_shared<Measurement>(nullptr, false);
+        auto source = std::make_shared<InputSource>(nullptr, false);
         sources.appendItem(Shared::Source(source));
         const auto sourceSnapshot = source->toJSON();
 
@@ -4413,8 +4413,8 @@ private slots:
     void analysisChartSelectionDoesNotChangeSources()
     {
         SourceList sources(nullptr, false);
-        auto one = std::make_shared<Measurement>(nullptr, false);
-        auto two = std::make_shared<Measurement>(nullptr, false);
+        auto one = std::make_shared<InputSource>(nullptr, false);
+        auto two = std::make_shared<InputSource>(nullptr, false);
         sources.appendItem(Shared::Source(one));
         sources.appendItem(Shared::Source(two));
         const auto firstSnapshot = one->toJSON();
@@ -4597,7 +4597,7 @@ private slots:
     {
         Settings settings("analysis-numeric-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
         SourceList sources(nullptr, false);
-        auto source = std::make_shared<Measurement>(nullptr, false);
+        auto source = std::make_shared<InputSource>(nullptr, false);
         sources.appendItem(Shared::Source(source));
         Chart::ViewLayout layout;
         layout.setSources(&sources);
@@ -4734,7 +4734,7 @@ private slots:
     void analysisTraceMetadataPersistsOutsideMeasurementSnapshots()
     {
         SourceList sources(nullptr, false);
-        auto measurement = std::make_shared<Measurement>(nullptr, false);
+        auto measurement = std::make_shared<InputSource>(nullptr, false);
         sources.appendItem(Shared::Source(measurement));
         const auto snapshot = measurement->toJSON();
         const auto groupSource = sources.addGroup();
@@ -4784,8 +4784,8 @@ private slots:
         const auto groupSource = sources.addGroup();
         auto group = std::dynamic_pointer_cast<Source::Group>(groupSource);
         QVERIFY(group);
-        auto first = std::make_shared<Measurement>(nullptr, false);
-        auto second = std::make_shared<Measurement>(nullptr, false);
+        auto first = std::make_shared<InputSource>(nullptr, false);
+        auto second = std::make_shared<InputSource>(nullptr, false);
         group->sourceList()->appendItem(Shared::Source(first));
         group->sourceList()->appendItem(Shared::Source(second));
         const auto firstSnapshot = first->toJSON();
@@ -5997,7 +5997,7 @@ private slots:
             QCOMPARE(yMin->property("value").toFloat(), chart.plot()->property("ymin").toFloat());
             // The spectrogram shows one source; a source created after the chart must become that source.
             QVERIFY(chart.plot()->selected().isEmpty());
-            const auto source = list.addMeasurement();
+            const auto source = list.addInput();
             QCOMPARE(chart.plot()->selected(), QList<QUuid>{source.uuid()});
             QCOMPARE(item->findChild<QObject *>("spectrogramSource")->property("currentText").toString(),
                      source->name());
@@ -6060,7 +6060,7 @@ private slots:
     {
         QFETCH(QString, panel);
         SourceList list(nullptr, false);
-        list.addMeasurement();
+        list.addInput();
         Shared::Source source;
         if (panel == "Union") source = list.addUnion();
         else if (panel == "StandardLine") source = list.addStandardLine();
@@ -6297,7 +6297,7 @@ private slots:
         auto source = autoShotSource(list, stream);
         auto other = autoShotSource(list, stream);
         other->setDelay(96);
-        source->m_estimatedDelay = delay < 0 ? Measurement::DELAY_FINDER_SIZE + delay : delay;
+        source->m_estimatedDelay = delay < 0 ? InputSource::DELAY_FINDER_SIZE + delay : delay;
         provideTestQmlServices();
         qmlservices::provide(&list);
         provideTestAppearance(false);
@@ -6305,10 +6305,10 @@ private slots:
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
         QQuickWindow window;
         window.resize(1100, 600);
-        QQmlComponent component(&engine, "OpenForkMeasure.Source", "MeasurementProperties");
+        QQmlComponent component(&engine, "OpenForkMeasure.Source", "InputProperties");
         QTRY_VERIFY(!component.isLoading());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        const auto sourceData = [](Measurement *measurement) {
+        const auto sourceData = [](InputSource *measurement) {
             return QVariantMap{{"data", QVariant::fromValue(measurement)}};
         };
         std::unique_ptr<QObject> panel(component.createWithInitialProperties({{"dataObject", sourceData(source.get())}}));
@@ -6319,9 +6319,9 @@ private slots:
         panelItem->setSize(QSizeF(1100, 600));
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        auto *spin = panel->findChild<QQuickItem *>("measurementDelay");
-        auto *apply = panel->findChild<QQuickItem *>("applyEstimatedMeasurementDelay");
-        auto *reset = panel->findChild<QQuickItem *>("resetMeasurementDelay");
+        auto *spin = panel->findChild<QQuickItem *>("inputDelay");
+        auto *apply = panel->findChild<QQuickItem *>("applyEstimatedInputDelay");
+        auto *reset = panel->findChild<QQuickItem *>("resetInputDelay");
         QVERIFY(spin && apply && reset);
         for (const int width : {400, 760, 1100}) {
             panelItem->setWidth(width);
@@ -6355,7 +6355,7 @@ private slots:
             if (child->property("actionId").toString() == "analysis.applyDelay")
                 shortcut = child;
         QVERIFY(shortcut);
-        source->m_estimatedDelay = delay < 0 ? Measurement::DELAY_FINDER_SIZE + delay : delay;
+        source->m_estimatedDelay = delay < 0 ? InputSource::DELAY_FINDER_SIZE + delay : delay;
         emit source->estimatedChanged();
         QVERIFY(QMetaObject::invokeMethod(shortcut, "activated"));
         QCOMPARE(source->delay(), delay);
@@ -6374,7 +6374,7 @@ private slots:
         QCOMPARE(spin->property("value").toInt(), 720);
         QCOMPARE(other->delay(), 96);
 
-        remote::MeasurementItem remoteSource;
+        remote::InputItem remoteSource;
         remoteSource.setSampleRate(48000);
         remoteSource.setDelay(144);
         remoteSource.setEstimated(delay);
@@ -6407,7 +6407,7 @@ private slots:
         window.resize(800, 400);
         QQuickItem host(window.contentItem());
         host.setSize(QSizeF(800, 400));
-        QQmlComponent component(&engine, "OpenForkMeasure.Source", "MeasurementProperties");
+        QQmlComponent component(&engine, "OpenForkMeasure.Source", "InputProperties");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         const QVariantMap sourceData{{"data", QVariant::fromValue(source.get())}};
@@ -6779,8 +6779,8 @@ private slots:
         QVERIFY(actions && modeItem && appearanceItem && drawer);
         auto *modeAction = actions->property("toggleMode").value<QObject *>();
         auto *appearanceAction = actions->property("toggleAppearance").value<QObject *>();
-        auto *addMeasurementAction = actions->property("addMeasurement").value<QObject *>();
-        QVERIFY(modeAction && appearanceAction && addMeasurementAction);
+        auto *addInputAction = actions->property("addInput").value<QObject *>();
+        QVERIFY(modeAction && appearanceAction && addInputAction);
         QCOMPARE(modeItem->property("action").value<QObject *>(), modeAction);
         QCOMPARE(appearanceItem->property("action").value<QObject *>(), appearanceAction);
         const auto entries = drawer->property("entries").value<QJSValue>();
@@ -6799,10 +6799,10 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(modeAction, "trigger", Q_ARG(QObject *, window)));
         QTRY_VERIFY(pane->property("visible").toBool());
         QTRY_COMPARE(modeAction->property("text").toString(), QString("&Analysis"));
-        QVERIFY(!addMeasurementAction->property("enabled").toBool());
+        QVERIFY(!addInputAction->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(modeAction, "trigger", Q_ARG(QObject *, window)));
         QTRY_VERIFY(charts->property("visible").toBool());
-        QVERIFY(addMeasurementAction->property("enabled").toBool());
+        QVERIFY(addInputAction->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(appearanceAction, "trigger", Q_ARG(QObject *, window)));
         QTRY_COMPARE(appearance.darkMode(), !dark);
         QTRY_COMPARE(appearanceAction->property("text").toString(), dark ? QString("&Dark Mode") : QString("&Light Mode"));
@@ -6871,7 +6871,7 @@ private slots:
         auto *firstChart = firstPanel->findChild<Chart::VariableChart *>();
         QVERIFY(firstChart);
         std::shared_ptr<Stored> nativeTrace;
-        std::shared_ptr<Measurement> mockAudio;
+        std::shared_ptr<InputSource> mockAudio;
         const auto tracePixels = [window](QQuickItem *panel) {
             const auto image = window->grabWindow();
             if (image.isNull())
@@ -6904,7 +6904,7 @@ private slots:
             list->appendItem(Shared::Source(nativeTrace));
             emit nativeTrace->readyRead();
             mockStream = std::make_unique<audio::Stream>(audio::Format{48000, 2});
-            mockAudio = autoShotSource(*list, *mockStream, Meta::Measurement::FFT14);
+            mockAudio = autoShotSource(*list, *mockStream, Meta::Input::FFT14);
             mockAudio->setName("Synthetic audio");
             mockAudio->setColor(QColor(0, 200, 255));
             std::vector<float> samples(4096);

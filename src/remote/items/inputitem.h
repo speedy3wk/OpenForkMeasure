@@ -15,16 +15,16 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#ifndef REMOTE_MEASUREMENTITEM_H
-#define REMOTE_MEASUREMENTITEM_H
+#ifndef REMOTE_INPUTITEM_H
+#define REMOTE_INPUTITEM_H
 
 #include <mutex>
 #include <item.h>
-#include "meta/metameasurement.h"
+#include "meta/metainput.h"
 
 namespace remote {
 
-class MeasurementItem : public remote::Item, public Meta::Measurement
+class InputItem : public remote::Item, public Meta::Input
 {
     Q_OBJECT
     //meta properties
@@ -36,8 +36,8 @@ class MeasurementItem : public remote::Item, public Meta::Measurement
                referenceChanelChanged)
     Q_PROPERTY(int delay READ delay WRITE setDelay NOTIFY delayChanged)
     Q_PROPERTY(int average READ average WRITE setAverage NOTIFY averageChanged)
-    Q_PROPERTY(Meta::Measurement::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
-    Q_PROPERTY(Meta::Measurement::AverageType averageType READ averageType WRITE setAverageType NOTIFY averageTypeChanged)
+    Q_PROPERTY(Meta::Input::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
+    Q_PROPERTY(Meta::Input::AverageType averageType READ averageType WRITE setAverageType NOTIFY averageTypeChanged)
     Q_PROPERTY(Meter::Response levelResponse READ levelResponse WRITE setLevelResponse NOTIFY levelResponseChanged)
     Q_PROPERTY(Filter::Frequency filtersFrequency READ filtersFrequency WRITE setFiltersFrequency NOTIFY
                filtersFrequencyChanged)
@@ -52,10 +52,10 @@ class MeasurementItem : public remote::Item, public Meta::Measurement
     Q_PROPERTY(long estimated READ estimated WRITE setEstimated NOTIFY estimatedChanged)
     Q_PROPERTY(long estimatedDelta READ estimatedDelta WRITE setEstimatedDelta NOTIFY estimatedChanged)
 
-    Q_PROPERTY(Meta::Measurement::InputFilter inputFilter READ inputFilter WRITE setInputFilter NOTIFY inputFilterChanged)
+    Q_PROPERTY(Meta::Input::InputFilter inputFilter READ inputFilter WRITE setInputFilter NOTIFY inputFilterChanged)
 
 public:
-    MeasurementItem(QObject *parent = nullptr);
+    InputItem(QObject *parent = nullptr);
 
     long estimated() const;
     void setEstimated(long estimated);
@@ -67,8 +67,8 @@ public:
     Q_INVOKABLE void resetAverage() noexcept override;
     Q_INVOKABLE Shared::Source store() override;
     Q_INVOKABLE void applyAutoGain(const float reference) override;
-    Q_INVOKABLE QVariantMap liveMeasurement() const { return m_liveMeasurement; }
-    void setLiveMeasurement(const QVariantMap &snapshot) { m_liveMeasurement = snapshot; }
+    Q_INVOKABLE QVariantMap liveObservation() const { return m_liveObservation; }
+    void setLiveObservation(const QVariantMap &snapshot) { m_liveObservation = snapshot; }
     math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
     void setLiveLeq(const QJsonObject &values);
@@ -80,15 +80,15 @@ signals:
     void polarityChanged(bool) override;
     void gainChanged(float)  override;
     void offsetChanged(float) override;
-    void modeChanged(Meta::Measurement::Mode)  override;
+    void modeChanged(Meta::Input::Mode)  override;
     void averageChanged(unsigned int)  override;
     void dataChanelChanged(unsigned int)  override;
     void referenceChanelChanged(unsigned int)  override;
-    void averageTypeChanged(Meta::Measurement::AverageType)  override;
+    void averageTypeChanged(Meta::Input::AverageType)  override;
     void windowFunctionTypeChanged(WindowFunction::Type)  override;
     void filtersFrequencyChanged(Filter::Frequency) override;
     void delayChanged(int) override;
-    void inputFilterChanged(Meta::Measurement::InputFilter) override;
+    void inputFilterChanged(Meta::Input::InputFilter) override;
     void levelResponseChanged(Meter::Response) override;
 
     void estimatedChanged();
@@ -96,7 +96,7 @@ signals:
 private:
     long m_estimated, m_estimatedDelta;
     bool m_hasEstimatedDelay = false;
-    QVariantMap m_liveMeasurement;
+    QVariantMap m_liveObservation;
     QJsonObject m_liveLeq;
     QJsonObject m_liveLeqWindows;
     std::shared_ptr<const soundlevel::EnergyTimeline> m_timeline =
@@ -105,4 +105,4 @@ private:
 
 } // namespace remote
 
-#endif // REMOTE_MEASUREMENTITEM_H
+#endif // REMOTE_INPUTITEM_H

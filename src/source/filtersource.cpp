@@ -83,7 +83,7 @@ void FilterSource::fromJSON(QJsonObject data, const SourceList *) noexcept
 
     auto variantMode = data["mode"].toVariant();
     if (variantMode.isValid()) {
-        setMode(variantMode.value<Meta::Measurement::Mode>());
+        setMode(variantMode.value<Meta::Input::Mode>());
     }
 
     auto variantType = data["type"].toVariant();
@@ -142,7 +142,7 @@ void FilterSource::update()
         m_inverse.setSampleRate(sampleRate());
 
         try {
-            using M = Meta::Measurement;
+            using M = Meta::Input;
             switch (mode()) {
             case M::Mode::LFT:
                 m_dataFT.setType(FourierTransform::Log);

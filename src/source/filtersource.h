@@ -32,7 +32,7 @@ class FilterSource : public Abstract::Source, public Meta::Filter
 
     Q_PROPERTY(bool autoName READ autoName WRITE setAutoName NOTIFY autoNameChanged)
 
-    Q_PROPERTY(Meta::Measurement::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
+    Q_PROPERTY(Meta::Input::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
 
     Q_PROPERTY(QVariant orders READ getAvailableOrders NOTIFY typeChanged)
     Q_PROPERTY(Meta::Filter::Type type READ type WRITE setType NOTIFY typeChanged)
@@ -63,7 +63,7 @@ public:
 
 signals:
     void typeChanged(Meta::Filter::Type) override;
-    void modeChanged(Meta::Measurement::Mode) override;
+    void modeChanged(Meta::Input::Mode) override;
     void cornerFrequencyChanged(float) override;
     void orderChanged(unsigned int) override;
     void gainChanged(float) override;

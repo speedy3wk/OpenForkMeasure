@@ -57,10 +57,10 @@
 #include "common/settings.h"
 #include "common/workingfolder.h"
 #include "common/shortcutregistry.h"
-#include "remote/items/measurementitem.h"
+#include "remote/items/inputitem.h"
 #include "remote/remoteclient.h"
 #include "source/group.h"
-#include "source/measurement.h"
+#include "source/inputsource.h"
 #include "sourcelist.h"
 #include "testisolation.h"
 #include "testqmlservices.h"
@@ -129,7 +129,7 @@ class ObservationSources
 {
 public:
     ObservationSources(const QString &name = QStringLiteral("Observation fixture"))
-        : list(nullptr, false), item(std::make_shared<remote::MeasurementItem>())
+        : list(nullptr, false), item(std::make_shared<remote::InputItem>())
     {
         item->setName(name);
         refresh();
@@ -137,12 +137,12 @@ public:
     }
     void refresh()
     {
-        item->setLiveMeasurement({{"available", true}, {"observation", true}, {"sourceName", item->name()},
+        item->setLiveObservation({{"available", true}, {"observation", true}, {"sourceName", item->name()},
             {"updatedUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
             {"leqADb", 80.0}, {"fastADb", 81.0}, {"slowADb", 79.0}});
     }
     SourceList list;
-    std::shared_ptr<remote::MeasurementItem> item;
+    std::shared_ptr<remote::InputItem> item;
 };
 
 class NumericMeterFixture : public QObject
@@ -160,7 +160,7 @@ class NumericMeterFixture : public QObject
 public:
     QString title = "LAeq Raster 30 min";
     QString value;
-    QString sourceName = "Measurement";
+    QString sourceName = "Input";
     QString statusText;
     QString previewText;
     QString previewVerdict;
@@ -2293,8 +2293,8 @@ private slots:
         soundlevel::Workspace workspace(directory.filePath("workspace.sqlite"));
         soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
-        ObservationSources locationSources(QStringLiteral("Measurement"));
-        locationSources.item->setObjectName(QStringLiteral("Measurement"));
+        ObservationSources locationSources(QStringLiteral("Input"));
+        locationSources.item->setObjectName(QStringLiteral("Input"));
         provideTestQmlServices();
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
@@ -2640,16 +2640,16 @@ private slots:
         QTRY_COMPARE(picker->property("color").value<QColor>(), QColor("#456789"));
     }
 
-    void measurementErrorNotificationUsesBoolean()
+    void inputErrorNotificationUsesBoolean()
     {
         provideTestQmlServices();
         SourceList sources(nullptr, false);
-        auto source = std::make_shared<Measurement>(nullptr, false);
+        auto source = std::make_shared<InputSource>(nullptr, false);
         qmlservices::provide(&sources);
         provideTestAppearance(false);
         QQmlEngine engine;
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        QQmlComponent component(&engine, "OpenForkMeasure.Source", "Measurement");
+        QQmlComponent component(&engine, "OpenForkMeasure.Source", "Input");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> item(component.createWithInitialProperties({
             {"dataModel", QVariantMap{{"data", QVariant::fromValue(source.get())}}}}));
@@ -2671,7 +2671,7 @@ private slots:
         Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         ObservationSources sources;
-        sources.item->setLiveMeasurement({{"available", true}, {"slowADb", 70.0}, {"slowCDb", 72.0}});
+        sources.item->setLiveObservation({{"available", true}, {"slowADb", 70.0}, {"slowCDb", 72.0}});
         const auto sourceId = sources.item->uuid().toString(QUuid::WithoutBraces);
         const QVariantMap sourceSnapshot{{"gain", 0}, {"dataChanel", 1}, {"deviceName", "Fixture"}};
         QVERIFY(workspace.createJob("Location", "custom"));
@@ -2816,7 +2816,7 @@ private slots:
         auto *background = editor->findChild<QObject *>("locationMeasureBackground");
         QVERIFY(background);
         QVERIFY(QMetaObject::invokeMethod(background, "clicked"));
-        sources.item->setLiveMeasurement({{"available", true}, {"slowADb", 82.0}, {"slowCDb", 85.0}});
+        sources.item->setLiveObservation({{"available", true}, {"slowADb", 82.0}, {"slowCDb", 85.0}});
         QVERIFY(QMetaObject::invokeMethod(editor.get(), "refreshLevel"));
         QCOMPARE(editor->property("signalAboveBackground").toDouble(), 13.0);
 

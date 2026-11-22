@@ -21,7 +21,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <QObject>
 #include "abstract/source.h"
-#include "meta/metameasurement.h"
+#include "meta/metainput.h"
 #include "math/fouriertransform.h"
 
 class StandardLine : public Abstract::Source
@@ -43,7 +43,7 @@ public:
     Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
 
     Q_PROPERTY(QVariant transformModes READ getAvailableTransformModes CONSTANT)
-    Q_PROPERTY(Meta::Measurement::Mode transformMode READ transformMode WRITE setTransformMode NOTIFY transformModeChanged)
+    Q_PROPERTY(Meta::Input::Mode transformMode READ transformMode WRITE setTransformMode NOTIFY transformModeChanged)
 
 public:
     explicit StandardLine(QObject *parent = nullptr);
@@ -60,8 +60,8 @@ public:
     void setMode(const Mode &mode);
     QVariant getAvailableModes() const;
 
-    Meta::Measurement::Mode transformMode() const;
-    void setTransformMode(const Meta::Measurement::Mode &newTransformMode);
+    Meta::Input::Mode transformMode() const;
+    void setTransformMode(const Meta::Input::Mode &newTransformMode);
     static QVariant getAvailableTransformModes();
 
 signals:
@@ -79,7 +79,7 @@ private:
     void createFlat();
 
     Mode m_mode;
-    Meta::Measurement::Mode m_transformMode = Meta::Measurement::FFT14;
+    Meta::Input::Mode m_transformMode = Meta::Input::FFT14;
     float m_loudness;
 
     static const std::map<Mode, QString> m_modeMap;

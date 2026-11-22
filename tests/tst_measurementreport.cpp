@@ -512,7 +512,7 @@ private slots:
         workspace.setSourceSnapshotReader(
             [newSourceId](const QString &id, QJsonObject &snapshot, QString &error) {
                 if (id != newSourceId) {
-                    error = "The configured Measurement source is unavailable.";
+                    error = "The configured input source is unavailable.";
                     return false;
                 }
                 snapshot = QJsonObject{{"gain", 0}, {"dataChanel", 1}, {"deviceName", "Usb Microphone"}};
@@ -522,7 +522,7 @@ private slots:
             [newSourceId, reboundSnapshot](const QJsonObject &previous, QString &id, QJsonObject &snapshot,
                                            QString &error) {
                 if (previous.value("deviceName").toString() != reboundSnapshot.value("deviceName").toString()) {
-                    error = "No Measurement source uses the documented device.";
+                    error = "No input source uses the documented device.";
                     return false;
                 }
                 id = newSourceId;
@@ -549,12 +549,12 @@ private slots:
                  qPrintable(workspace.lastError()));
         workspace.setSourceSnapshotReader(
             [](const QString &, QJsonObject &, QString &error) {
-                error = "The configured Measurement source is unavailable.";
+                error = "The configured input source is unavailable.";
                 return false;
             });
         workspace.setSourceRebindResolver(
             [](const QJsonObject &, QString &, QJsonObject &, QString &error) {
-                error = "No Measurement source uses the documented device.";
+                error = "No input source uses the documented device.";
                 return false;
             });
         QVERIFY(!workspace.prepareSession(job, "Measurement", "Operator"));

@@ -23,7 +23,7 @@
 #include <algorithm>
 #include <limits>
 #include <utility>
-#include "measurement.h"
+#include "inputsource.h"
 #include "common/timelineintervaljson.h"
 #include "audio/client.h"
 #include "audio/inputgain.h"
@@ -35,7 +35,7 @@
 #include "math/timelinebuckets.h"
 #include "assessment/assessment.h"
 
-Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(parent), Meta::Measurement(),
+InputSource::InputSource(QObject *parent, bool startActive) : Abstract::Source(parent), Meta::Input(),
     m_timer(nullptr), m_timerThread(nullptr),
     m_input(this),
     m_deviceId(audio::Client::defaultInputDeviceId()),
@@ -48,36 +48,36 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
     m_data(65536), m_reference(65536), m_loopBuffer(65536),
     m_enableCalibration(false), m_calibrationLoaded(false), m_calibrationList(), m_calibrationGain()
 {
-    setName("Measurement");
+    setName("Input");
     setObjectName(name());
 
     if (m_settings) {
-        setMode(        m_settings->reactValue<Measurement, Mode>(              "mode",         this,
-                                                                                &Measurement::modeChanged,          mode()));
-        setName(        m_settings->reactValue<Measurement, QString>(           "name",         this,
-                                                                                &Measurement::nameChanged,          name()).toString());
-        setColor(       m_settings->reactValue<Measurement, QColor>(            "color",        this,
-                                                                                &Measurement::colorChanged,         color()).value<QColor>());
-        setDelay(       m_settings->reactValue<Measurement, int>(      "delay",        this,
-                                                                       &Measurement::delayChanged,         delay()).toInt());
-        setGain(        m_settings->reactValue<Measurement, float>(             "gain",         this,
-                                                                                &Measurement::gainChanged,          gain()).toFloat());
-        setAverageType( m_settings->reactValue<Measurement, AverageType>(       "average/type", this,
-                                                                                &Measurement::averageTypeChanged,   averageType()));
-        setAverage(     m_settings->reactValue<Measurement, unsigned int>(      "average/fifo", this,
-                                                                                &Measurement::averageChanged,       average()).toUInt());
-        setFiltersFrequency(m_settings->reactValue<Measurement, Filter::Frequency>("average/lpf", this,
-                                                                                   &Measurement::filtersFrequencyChanged, filtersFrequency()));
-        setWindowFunctionType( m_settings->reactValue<Measurement, WindowFunction::Type>("window",     this,
-                                                                                         &Measurement::windowFunctionTypeChanged,    m_windowFunctionType));
-        setDataChanel(  m_settings->reactValue<Measurement, unsigned int>(      "route/data",   this,
-                                                                                &Measurement::dataChanelChanged,    dataChanel()).toUInt());
-        setReferenceChanel(m_settings->reactValue<Measurement, unsigned int>(   "route/reference", this,
-                                                                                &Measurement::referenceChanelChanged, referenceChanel()).toUInt());
-        setPolarity(    m_settings->reactValue<Measurement, bool>(              "polarity",     this,
-                                                                                &Measurement::polarityChanged,      polarity()).toBool());
-        selectDevice(   m_settings->reactValue<Measurement, QString>(           "device",       this,
-                                                                                &Measurement::deviceNameChanged,        deviceName()).toString());
+        setMode(        m_settings->reactValue<InputSource, Mode>(              "mode",         this,
+                                                                                &InputSource::modeChanged,          mode()));
+        setName(        m_settings->reactValue<InputSource, QString>(           "name",         this,
+                                                                                &InputSource::nameChanged,          name()).toString());
+        setColor(       m_settings->reactValue<InputSource, QColor>(            "color",        this,
+                                                                                &InputSource::colorChanged,         color()).value<QColor>());
+        setDelay(       m_settings->reactValue<InputSource, int>(      "delay",        this,
+                                                                       &InputSource::delayChanged,         delay()).toInt());
+        setGain(        m_settings->reactValue<InputSource, float>(             "gain",         this,
+                                                                                &InputSource::gainChanged,          gain()).toFloat());
+        setAverageType( m_settings->reactValue<InputSource, AverageType>(       "average/type", this,
+                                                                                &InputSource::averageTypeChanged,   averageType()));
+        setAverage(     m_settings->reactValue<InputSource, unsigned int>(      "average/fifo", this,
+                                                                                &InputSource::averageChanged,       average()).toUInt());
+        setFiltersFrequency(m_settings->reactValue<InputSource, Filter::Frequency>("average/lpf", this,
+                                                                                   &InputSource::filtersFrequencyChanged, filtersFrequency()));
+        setWindowFunctionType( m_settings->reactValue<InputSource, WindowFunction::Type>("window",     this,
+                                                                                         &InputSource::windowFunctionTypeChanged,    m_windowFunctionType));
+        setDataChanel(  m_settings->reactValue<InputSource, unsigned int>(      "route/data",   this,
+                                                                                &InputSource::dataChanelChanged,    dataChanel()).toUInt());
+        setReferenceChanel(m_settings->reactValue<InputSource, unsigned int>(   "route/reference", this,
+                                                                                &InputSource::referenceChanelChanged, referenceChanel()).toUInt());
+        setPolarity(    m_settings->reactValue<InputSource, bool>(              "polarity",     this,
+                                                                                &InputSource::polarityChanged,      polarity()).toBool());
+        selectDevice(   m_settings->reactValue<InputSource, QString>(           "device",       this,
+                                                                                &InputSource::deviceNameChanged,        deviceName()).toString());
     }
     setTimeDomainSize(static_cast<unsigned int>(pow(2, 12)));
 
@@ -103,23 +103,23 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
     connect(&m_timer, SIGNAL(timeout()), SLOT(transform()), Qt::DirectConnection);
     connect(&m_timerThread, SIGNAL(started()), &m_timer, SLOT(start()), Qt::DirectConnection);
     connect(&m_timerThread, SIGNAL(finished()), &m_timer, SLOT(stop()), Qt::DirectConnection);
-    connect(GeneratorThread::getInstance(), &GeneratorThread::sampleOut, this, &Measurement::newSampleFromGenerator,
+    connect(GeneratorThread::getInstance(), &GeneratorThread::sampleOut, this, &InputSource::newSampleFromGenerator,
             Qt::DirectConnection);
-    connect(GeneratorThread::getInstance(), &GeneratorThread::enabledChanged, this, &Measurement::resetLoopBuffer,
+    connect(GeneratorThread::getInstance(), &GeneratorThread::enabledChanged, this, &InputSource::resetLoopBuffer,
             Qt::DirectConnection);
 
     auto refreshDelays = [this]() {
         m_resetDelay = true;
     };
-    connect(this, &Measurement::dataChanelChanged, &m_timer, refreshDelays);
-    connect(this, &Measurement::referenceChanelChanged, &m_timer, refreshDelays);
-    connect(this, &Measurement::deviceIdChanged, &m_timer, refreshDelays);
+    connect(this, &InputSource::dataChanelChanged, &m_timer, refreshDelays);
+    connect(this, &InputSource::referenceChanelChanged, &m_timer, refreshDelays);
+    connect(this, &InputSource::deviceIdChanged, &m_timer, refreshDelays);
 
-    connect(this, &Measurement::averageChanged, this, &Measurement::updateAverage);
-    connect(this, &Measurement::windowFunctionTypeChanged, this, &Measurement::updateWindowFunction);
-    connect(this, &Measurement::filtersFrequencyChanged, this, &Measurement::updateFilterFrequency);
-    connect(this, &Measurement::inputFilterChanged, this, &Measurement::applyInputFilters);
-    connect(this, &Measurement::levelResponseChanged, this, [this](Meter::Response response) {
+    connect(this, &InputSource::averageChanged, this, &InputSource::updateAverage);
+    connect(this, &InputSource::windowFunctionTypeChanged, this, &InputSource::updateWindowFunction);
+    connect(this, &InputSource::filtersFrequencyChanged, this, &InputSource::updateFilterFrequency);
+    connect(this, &InputSource::inputFilterChanged, this, &InputSource::applyInputFilters);
+    connect(this, &InputSource::levelResponseChanged, this, [this](Meter::Response response) {
         {
             std::lock_guard<std::mutex> guard(m_dataMutex);
             m_levelMeters.setResponse(response);
@@ -133,41 +133,41 @@ Measurement::Measurement(QObject *parent, bool startActive) : Abstract::Source(p
             m_levelMeters.reset();
         }
     };
-    connect(this, &Measurement::gainChanged, this, [this]() {
+    connect(this, &InputSource::gainChanged, this, [this]() {
         std::lock_guard<std::mutex> guard(m_dataMutex);
         m_levelMeters.setGain(m_gain);
     }, Qt::DirectConnection);
     m_levelMeters.setGain(m_gain);
     m_levelMeters.setResponse(levelResponse());
-    connect(this, &Measurement::dataChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
-    connect(this, &Measurement::referenceChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
-    connect(this, &Measurement::inputFilterChanged, this, resetWeightedLevels, Qt::DirectConnection);
+    connect(this, &InputSource::dataChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
+    connect(this, &InputSource::referenceChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
+    connect(this, &InputSource::inputFilterChanged, this, resetWeightedLevels, Qt::DirectConnection);
     const auto resetRawInput = [this]() {
         std::lock_guard<std::mutex> guard(m_dataMutex);
         m_levelMeters.resetRawInput();
     };
-    connect(this, &Measurement::dataChanelChanged, this, resetRawInput, Qt::DirectConnection);
-    connect(this, &Measurement::deviceIdChanged, this, resetRawInput, Qt::DirectConnection);
+    connect(this, &InputSource::dataChanelChanged, this, resetRawInput, Qt::DirectConnection);
+    connect(this, &InputSource::deviceIdChanged, this, resetRawInput, Qt::DirectConnection);
 
-    connect(audio::Client::getInstance().data(), &audio::Client::inputGainChanged, this, &Measurement::refreshInputGain);
-    connect(this, &Measurement::deviceIdChanged, this, &Measurement::refreshInputGain);
-    connect(this, &Measurement::dataChanelChanged, this, &Measurement::refreshInputGain);
+    connect(audio::Client::getInstance().data(), &audio::Client::inputGainChanged, this, &InputSource::refreshInputGain);
+    connect(this, &InputSource::deviceIdChanged, this, &InputSource::refreshInputGain);
+    connect(this, &InputSource::dataChanelChanged, this, &InputSource::refreshInputGain);
     refreshInputGain();
-    connect(this, &Measurement::inputGainChanged, this, &Measurement::calibrationStateChanged);
+    connect(this, &InputSource::inputGainChanged, this, &InputSource::calibrationStateChanged);
     connect(audio::Client::getInstance().data(), &audio::Client::deviceListChanged,
-            this, &Measurement::calibrationStateChanged);
-    connect(this, &Measurement::dataChanelChanged, this, &Measurement::calibrationStateChanged);
-    connect(this, &Measurement::gainChanged, this, &Measurement::calibrationStateChanged);
-    connect(this, &Measurement::deviceIdChanged, this, &Measurement::calibrationStateChanged);
-    connect(this, &Measurement::sampleRateChanged, this, &Measurement::calibrationStateChanged);
-    connect(this, &Measurement::calibrationChanged, this, &Measurement::calibrationStateChanged);
-    connect(this, &Measurement::calibrationLoadedChanged, this, &Measurement::calibrationStateChanged);
+            this, &InputSource::calibrationStateChanged);
+    connect(this, &InputSource::dataChanelChanged, this, &InputSource::calibrationStateChanged);
+    connect(this, &InputSource::gainChanged, this, &InputSource::calibrationStateChanged);
+    connect(this, &InputSource::deviceIdChanged, this, &InputSource::calibrationStateChanged);
+    connect(this, &InputSource::sampleRateChanged, this, &InputSource::calibrationStateChanged);
+    connect(this, &InputSource::calibrationChanged, this, &InputSource::calibrationStateChanged);
+    connect(this, &InputSource::calibrationLoadedChanged, this, &InputSource::calibrationStateChanged);
 
     m_timerThread.start();
     if (startActive)
         this->setActive(true);
 }
-Measurement::~Measurement()
+InputSource::~InputSource()
 {
     // Owners such as SourceList may already be half destroyed; teardown must not notify observers.
     const QSignalBlocker blocker(this);
@@ -179,7 +179,7 @@ Measurement::~Measurement()
     m_timerThread.quit();
     m_timerThread.wait();
 }
-QJsonObject Measurement::toJSON() const noexcept
+QJsonObject InputSource::toJSON() const noexcept
 {
     auto data = Abstract::Source::toJSON();
     data["delay"]           = static_cast<int>(delay());
@@ -219,7 +219,7 @@ QJsonObject Measurement::toJSON() const noexcept
     data["calibration"] = calibration;
     return data;
 }
-void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
+void InputSource::fromJSON(QJsonObject data, const SourceList *list) noexcept
 {
     Abstract::Source::fromJSON(data, list);
 
@@ -267,26 +267,26 @@ void Measurement::fromJSON(QJsonObject data, const SourceList *list) noexcept
     }
 }
 
-void Measurement::setConfigurationGuard(const std::function<QString()> &guard)
+void InputSource::setConfigurationGuard(const std::function<QString()> &guard)
 {
     m_configurationGuard = guard;
 }
 
-QString Measurement::configurationBlocker() const
+QString InputSource::configurationBlocker() const
 {
     return m_configurationGuard ? m_configurationGuard() : QString();
 }
 
-bool Measurement::configurationChangeAllowed()
+bool InputSource::configurationChangeAllowed()
 {
     m_configurationError = m_configurationGuard ? m_configurationGuard() : QString();
     emit configurationErrorChanged();
     if (!m_configurationError.isEmpty())
-        qWarning().noquote() << "Measurement configuration:" << m_configurationError;
+        qWarning().noquote() << "Input configuration:" << m_configurationError;
     return m_configurationError.isEmpty();
 }
 
-void Measurement::setGain(float gain)
+void InputSource::setGain(float gain)
 {
     if (qFuzzyCompare(gain, this->gain())) {
         if (!m_configurationError.isEmpty()) {
@@ -302,11 +302,11 @@ void Measurement::setGain(float gain)
         return;
     }
     if (configurationChangeAllowed()) {
-        Meta::Measurement::setGain(gain);
+        Meta::Input::setGain(gain);
     }
 }
 
-bool Measurement::applyPressureScale(double pascalsPerFullScale)
+bool InputSource::applyPressureScale(double pascalsPerFullScale)
 {
     const auto gain = pascalsPerFullScale > 0 ? math::Calibration::gainDbFromPressureScale(pascalsPerFullScale) :
                                                 std::numeric_limits<double>::quiet_NaN();
@@ -314,36 +314,36 @@ bool Measurement::applyPressureScale(double pascalsPerFullScale)
     return m_configurationError.isEmpty() && qFuzzyCompare(static_cast<float>(gain), this->gain());
 }
 
-void Measurement::setOffset(float offset)
+void InputSource::setOffset(float offset)
 {
     if (qFuzzyCompare(offset, this->offset()) || configurationChangeAllowed())
-        Meta::Measurement::setOffset(offset);
+        Meta::Input::setOffset(offset);
 }
 
-void Measurement::setDataChanel(unsigned int dataChanel)
+void InputSource::setDataChanel(unsigned int dataChanel)
 {
     if (dataChanel == this->dataChanel() || configurationChangeAllowed())
-        Meta::Measurement::setDataChanel(dataChanel);
+        Meta::Input::setDataChanel(dataChanel);
 }
 
-void Measurement::setInputFilter(Meta::Measurement::InputFilter inputFilter)
+void InputSource::setInputFilter(Meta::Input::InputFilter inputFilter)
 {
     if (inputFilter == this->inputFilter() || configurationChangeAllowed())
-        Meta::Measurement::setInputFilter(inputFilter);
+        Meta::Input::setInputFilter(inputFilter);
 }
 
-void Measurement::setInputFilter(QVariant inputFilter)
+void InputSource::setInputFilter(QVariant inputFilter)
 {
-    setInputFilter(static_cast<Meta::Measurement::InputFilter>(inputFilter.toInt()));
+    setInputFilter(static_cast<Meta::Input::InputFilter>(inputFilter.toInt()));
 }
 
-void Measurement::setLevelResponse(Meter::Response response)
+void InputSource::setLevelResponse(Meter::Response response)
 {
     if (response == levelResponse() || configurationChangeAllowed())
-        Meta::Measurement::setLevelResponse(response);
+        Meta::Input::setLevelResponse(response);
 }
 
-void Measurement::setLevelResponse(QVariant response)
+void InputSource::setLevelResponse(QVariant response)
 {
     bool ok = false;
     const auto value = response.toInt(&ok);
@@ -351,17 +351,17 @@ void Measurement::setLevelResponse(QVariant response)
         value == levelResponse())
         return;
     if (configurationChangeAllowed())
-        Meta::Measurement::setLevelResponse(response);
+        Meta::Input::setLevelResponse(response);
 }
 
-QJsonObject Measurement::calibrationChain() const
+QJsonObject InputSource::calibrationChain() const
 {
     // The device rate is what a worker capture binds; the stream rate is the fallback while the device is absent.
     const auto format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
     return calibrationchain::of(toJSON(), int(format.isValid() ? format.sampleRate : sampleRate()), m_inputGain);
 }
 
-void Measurement::setLastCalibration(const QJsonObject &record)
+void InputSource::setLastCalibration(const QJsonObject &record)
 {
     if (record == m_lastCalibration)
         return;
@@ -369,7 +369,7 @@ void Measurement::setLastCalibration(const QJsonObject &record)
     emit calibrationStateChanged();
 }
 
-void Measurement::recordCalibration(const QString &captureId)
+void InputSource::recordCalibration(const QString &captureId)
 {
     refreshInputGain();
     QJsonObject record{{"chain", calibrationChain()},
@@ -379,7 +379,7 @@ void Measurement::recordCalibration(const QString &captureId)
     setLastCalibration(record);
 }
 
-void Measurement::refreshInputGain()
+void InputSource::refreshInputGain()
 {
     const auto gain = audio::Client::getInstance()->inputGain(m_deviceId, int(dataChanel()));
     if (gain == m_inputGain)
@@ -388,30 +388,30 @@ void Measurement::refreshInputGain()
     emit inputGainChanged();
 }
 
-QString Measurement::inputGainText() const
+QString InputSource::inputGainText() const
 {
     return audio::inputgain::describe(m_inputGain);
 }
 
-QString Measurement::changesSinceCalibration() const
+QString InputSource::changesSinceCalibration() const
 {
     if (m_lastCalibration.isEmpty())
         return {};
     return calibrationchain::changes(m_lastCalibration.value("chain").toObject(), calibrationChain()).join(" · ");
 }
 
-QVariantMap Measurement::locationCorrection() const
+QVariantMap InputSource::locationCorrection() const
 {
     std::lock_guard<std::mutex> guard(m_locationMutex);
     return m_locationCorrection;
 }
 
-void Measurement::setLocationCorrection(const QVariantMap &location)
+void InputSource::setLocationCorrection(const QVariantMap &location)
 {
     applyLocationCorrection(location);
 }
 
-bool Measurement::applyLocationCorrection(const QVariantMap &location)
+bool InputSource::applyLocationCorrection(const QVariantMap &location)
 {
     if (location == locationCorrection()) {
         if (!m_configurationError.isEmpty()) {
@@ -427,7 +427,7 @@ bool Measurement::applyLocationCorrection(const QVariantMap &location)
     if (!problem.isEmpty()) {
         m_configurationError = problem;
         emit configurationErrorChanged();
-        qWarning().noquote() << "Measurement location correction:" << problem;
+        qWarning().noquote() << "Input location correction:" << problem;
         return false;
     }
     {
@@ -440,7 +440,7 @@ bool Measurement::applyLocationCorrection(const QVariantMap &location)
     return true;
 }
 
-float Measurement::level(const Weighting::Curve curve, const Meter::Time time) const
+float InputSource::level(const Weighting::Curve curve, const Meter::Time time) const
 {
     if (m_levelMeters.m_meters.find({curve, time}) == m_levelMeters.m_meters.end()) {
         Q_ASSERT(false);
@@ -449,7 +449,7 @@ float Measurement::level(const Weighting::Curve curve, const Meter::Time time) c
     return m_levelMeters.m_meters.at({curve, time}).dB();
 }
 
-float Measurement::peak(const Weighting::Curve curve, const Meter::Time time) const
+float InputSource::peak(const Weighting::Curve curve, const Meter::Time time) const
 {
     if (m_levelMeters.m_meters.find({curve, time}) == m_levelMeters.m_meters.end()) {
         Q_ASSERT(false);
@@ -457,18 +457,18 @@ float Measurement::peak(const Weighting::Curve curve, const Meter::Time time) co
     }
     return m_levelMeters.m_meters.at({curve, time}).peakdB();
 }
-float Measurement::referenceLevel() const
+float InputSource::referenceLevel() const
 {
     return m_levelMeters.m_reference.dB();
 }
-float Measurement::sampleLeq(Weighting::Curve curve, const QString &time) const
+float InputSource::sampleLeq(Weighting::Curve curve, const QString &time) const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     const auto it = m_levelMeters.m_leq.find(curve);
     return levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end() ?
         it->second.sampleValue(time) : std::numeric_limits<float>::quiet_NaN();
 }
-math::Leq::LiveValue Measurement::liveLeq(Weighting::Curve curve, const QString &time) const
+math::Leq::LiveValue InputSource::liveLeq(Weighting::Curve curve, const QString &time) const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     const auto it = m_levelMeters.m_leq.find(curve);
@@ -476,7 +476,7 @@ math::Leq::LiveValue Measurement::liveLeq(Weighting::Curve curve, const QString 
         it->second.livePreview(time) : math::Leq::LiveValue{};
 }
 
-math::Leq::LiveValue Measurement::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
+math::Leq::LiveValue InputSource::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     const auto it = m_levelMeters.m_leq.find(curve);
@@ -484,7 +484,7 @@ math::Leq::LiveValue Measurement::liveLeqWindow(Weighting::Curve curve, unsigned
         it->second.liveWindow(minutes) : math::Leq::LiveValue{};
 }
 
-::Abstract::StatisticReading Measurement::levelStatistic(::Abstract::LevelStatistic statistic,
+::Abstract::StatisticReading InputSource::levelStatistic(::Abstract::LevelStatistic statistic,
                                                         Weighting::Curve curve, Meter::Time time,
                                                         unsigned int minutes) const
 {
@@ -528,12 +528,12 @@ math::Leq::LiveValue Measurement::liveLeqWindow(Weighting::Curve curve, unsigned
     return {};
 }
 
-bool Measurement::canResetLevelStatistics() const
+bool InputSource::canResetLevelStatistics() const
 {
     return levelResponse() == Meter::Exponential;
 }
 
-bool Measurement::resetLevelStatistics()
+bool InputSource::resetLevelStatistics()
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     for (auto &[key, meter] : m_levelMeters.m_meters)
@@ -543,12 +543,12 @@ bool Measurement::resetLevelStatistics()
     return true;
 }
 
-std::shared_ptr<const soundlevel::EnergyTimeline> Measurement::timelineSnapshot() const
+std::shared_ptr<const soundlevel::EnergyTimeline> InputSource::timelineSnapshot() const
 {
     return std::atomic_load_explicit(&m_timelineSnapshot, std::memory_order_acquire);
 }
 
-void Measurement::publishTimelineLocked()
+void InputSource::publishTimelineLocked()
 {
     const auto rate = sampleRate();
     const auto aTimeline = m_levelMeters.m_leq.find(Weighting::A);
@@ -573,7 +573,7 @@ void Measurement::publishTimelineLocked()
     }
 }
 
-std::deque<soundlevel::EnergyInterval> Measurement::sampleTimelineLocked() const
+std::deque<soundlevel::EnergyInterval> InputSource::sampleTimelineLocked() const
 {
     const auto it = m_levelMeters.m_leq.find(Weighting::A);
     if (it == m_levelMeters.m_leq.end())
@@ -606,7 +606,7 @@ std::deque<soundlevel::EnergyInterval> Measurement::sampleTimelineLocked() const
 
 // Running values since the start or last statistics reset, one per A interval,
 // in the units of the recording's timeline curves.
-std::deque<soundlevel::TimelineCurveValues> Measurement::runningCurvesLocked() const
+std::deque<soundlevel::TimelineCurveValues> InputSource::runningCurvesLocked() const
 {
     using Value = soundlevel::TimelineCurveValues;
     const auto a = m_levelMeters.m_leq.find(Weighting::A);
@@ -647,14 +647,14 @@ std::deque<soundlevel::TimelineCurveValues> Measurement::runningCurvesLocked() c
     return result;
 }
 
-QVariantMap Measurement::liveMeasurement() const
+QVariantMap InputSource::liveObservation() const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     const auto a = m_levelMeters.m_leq.find(Weighting::A);
     const auto c = m_levelMeters.m_leq.find(Weighting::C);
     if (!active() || m_error || levelResponse() != Meter::Exponential ||
         a == m_levelMeters.m_leq.end() || c == m_levelMeters.m_leq.end())
-        return {{"available", false}, {"reason", tr("Observe an active Measurement with exponential Fast/Slow.")}};
+        return {{"available", false}, {"reason", tr("Observe an active input with exponential Fast/Slow.")}};
     const auto db = [](double value) -> QVariant {
         if (value == -std::numeric_limits<double>::infinity())
             return QString("-inf");
@@ -725,21 +725,21 @@ QVariantMap Measurement::liveMeasurement() const
         {"fastCDb", db(level(Weighting::C, Meter::Fast))}, {"slowCDb", db(level(Weighting::C, Meter::Slow))},
         {"sampleRate", sampleRate()}, {"timeline", timeline}};
 }
-float Measurement::measurementPeak() const
+float InputSource::measurementPeak() const
 {
     return m_levelMeters.m_meters.at({Weighting::Z, Meter::Slow}).peakdB();
 }
-float Measurement::rawInputPeak() const
+float InputSource::rawInputPeak() const
 {
     return m_levelMeters.m_rawInputPeak.peakdB();
 }
-float Measurement::referencePeak() const
+float InputSource::referencePeak() const
 {
     return m_levelMeters.m_reference.peakdB();
 }
 //this calls from timer thread
 //should be called while mutex locked
-void Measurement::updateFftPower()
+void InputSource::updateFftPower()
 {
     if (Q_LIKELY(m_mode == m_currentMode)) return;
     m_currentMode = m_mode;
@@ -779,12 +779,12 @@ void Measurement::updateFftPower()
     // Reallocated filters start at the BesselLPF default frequency.
     applyFilterFrequency();
 }
-void Measurement::updateFilterFrequency()
+void InputSource::updateFilterFrequency()
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     applyFilterFrequency();
 }
-void Measurement::applyFilterFrequency()
+void InputSource::applyFilterFrequency()
 {
     auto setFrequency = [&m_filtersFrequency = m_filtersFrequency](Filter::BesselLPF<float> *f) {
         f->setFrequency(m_filtersFrequency);
@@ -798,7 +798,7 @@ void Measurement::applyFilterFrequency()
     });
 }
 
-void Measurement::applyInputFilters()
+void InputSource::applyInputFilters()
 {
     switch (m_inputFilter) {
     case InputFilter::A:
@@ -844,7 +844,7 @@ void Measurement::applyInputFilters()
     }
 }
 
-void Measurement::onSampleRateChanged()
+void InputSource::onSampleRateChanged()
 {
     bool changed;
     unsigned int rate;
@@ -857,7 +857,7 @@ void Measurement::onSampleRateChanged()
         emit sampleRateChanged(rate);
 }
 
-bool Measurement::updateAudioFormatLocked()
+bool InputSource::updateAudioFormatLocked()
 {
     if (m_audioStream) {
         const bool changed = setSampleRateWithoutNotification(m_audioStream->format().sampleRate);
@@ -871,11 +871,11 @@ bool Measurement::updateAudioFormatLocked()
     }
     return false;
 }
-audio::DeviceInfo::Id Measurement::deviceId() const
+audio::DeviceInfo::Id InputSource::deviceId() const
 {
     return m_deviceId;
 }
-void Measurement::setDeviceId(const audio::DeviceInfo::Id &deviceId)
+void InputSource::setDeviceId(const audio::DeviceInfo::Id &deviceId)
 {
     if (!deviceId.isNull() && deviceId != m_deviceId && configurationChangeAllowed()) {
         m_error = false;
@@ -885,17 +885,17 @@ void Measurement::setDeviceId(const audio::DeviceInfo::Id &deviceId)
         updateAudio();
     }
 }
-QString Measurement::deviceName() const
+QString InputSource::deviceName() const
 {
     return audio::Client::getInstance()->deviceName(m_deviceId);
 }
-void Measurement::selectDevice(const QString &name)
+void InputSource::selectDevice(const QString &name)
 {
     auto id = audio::Client::getInstance()->deviceIdByName(name, audio::Plugin::Direction::Input);
     setDeviceId(id);
 }
 
-void Measurement::applyAutoGain(const float reference)
+void InputSource::applyAutoGain(const float reference)
 {
     QString error;
     double adjustedGain = 0;
@@ -926,7 +926,7 @@ void Measurement::applyAutoGain(const float reference)
         recordCalibration();
 }
 
-void Measurement::calculateDataLength()
+void InputSource::calculateDataLength()
 {
     auto frequencyList = m_dataFT.getFrequencies();
     setFrequencyDomainSize(static_cast<unsigned int>(frequencyList.size()));
@@ -936,7 +936,7 @@ void Measurement::calculateDataLength()
     }
     applyCalibration();
 }
-void Measurement::setActive(bool newActive)
+void InputSource::setActive(bool newActive)
 {
     {
         std::lock_guard<std::mutex> guard(m_dataMutex);
@@ -955,7 +955,7 @@ void Measurement::setActive(bool newActive)
     emit levelChanged();
     emit referenceLevelChanged();
 }
-void Measurement::setError()
+void InputSource::setError()
 {
     bool wasActive;
     {
@@ -972,17 +972,17 @@ void Measurement::setError()
     emit levelChanged();
     emit referenceLevelChanged();
 }
-void Measurement::newSampleFromGenerator(float sample)
+void InputSource::newSampleFromGenerator(float sample)
 {
     m_loopBuffer.write(sample);
 }
-void Measurement::resetLoopBuffer()
+void InputSource::resetLoopBuffer()
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     m_loopBuffer.reset();
 }
 //this calls from timer thread
-void Measurement::updateDelay()
+void InputSource::updateDelay()
 {
     if (m_resetDelay) {
         m_workingDelay = 0;
@@ -1004,7 +1004,7 @@ void Measurement::updateDelay()
         }
     }
 }
-void Measurement::updateAverage()
+void InputSource::updateAverage()
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     m_deconvAvg.setDepth(m_average);
@@ -1013,7 +1013,7 @@ void Measurement::updateAverage()
     m_pahseAvg.setDepth(m_average);
 }
 
-void Measurement::updateWindowFunction()
+void InputSource::updateWindowFunction()
 {
     m_dataFT.setWindowFunctionType(m_windowFunctionType);
     m_deconvolution.setWindowFunctionType(m_windowFunctionType);
@@ -1023,7 +1023,7 @@ void Measurement::updateWindowFunction()
         m_dataFT.prepare();
     }
 }
-void Measurement::writeData(const char *data, qint64 len)
+void InputSource::writeData(const char *data, qint64 len)
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     auto *audioStream = m_audioStream;
@@ -1084,7 +1084,7 @@ void Measurement::writeData(const char *data, qint64 len)
     }
     m_levelMeters.m_inputUpdated.restart();
 }
-void Measurement::transform()
+void InputSource::transform()
 {
     lock();
     if (!active() || m_error) {
@@ -1139,7 +1139,7 @@ void Measurement::transform()
     emit levelChanged();
     emit referenceLevelChanged();
 }
-void Measurement::averaging()
+void InputSource::averaging()
 {
     Complex p;
     int j;
@@ -1223,7 +1223,7 @@ void Measurement::averaging()
         emit estimatedChanged();
     }
 }
-Shared::Source Measurement::store()
+Shared::Source InputSource::store()
 {
     auto store = std::make_shared<Stored>();
     store->build( *this );
@@ -1283,9 +1283,9 @@ Shared::Source Measurement::store()
 
     return { store };
 }
-Shared::Source Measurement::clone() const
+Shared::Source InputSource::clone() const
 {
-    auto cloned = std::make_shared<Measurement>();
+    auto cloned = std::make_shared<InputSource>();
 
     cloned->setActive(false);
     cloned->setMode(mode());
@@ -1314,11 +1314,11 @@ Shared::Source Measurement::clone() const
 
     return std::static_pointer_cast<Abstract::Source>(cloned);
 }
-long Measurement::estimated() const noexcept
+long InputSource::estimated() const noexcept
 {
     return estimatedDelta() + static_cast<long>(m_workingDelay);
 }
-long Measurement::estimatedDelta() const noexcept
+long InputSource::estimatedDelta() const noexcept
 {
     const auto delayFinderSize = static_cast<long>(m_delayFinder.size());
     if (m_estimatedDelay > delayFinderSize / 2) {
@@ -1326,22 +1326,22 @@ long Measurement::estimatedDelta() const noexcept
     }
     return m_estimatedDelay;
 }
-bool Measurement::calibration() const noexcept
+bool InputSource::calibration() const noexcept
 {
     return m_enableCalibration;
 }
-bool Measurement::calibrationLoaded() const noexcept
+bool InputSource::calibrationLoaded() const noexcept
 {
     return m_calibrationLoaded;
 }
-void Measurement::setCalibration(bool c) noexcept
+void InputSource::setCalibration(bool c) noexcept
 {
     if (c != m_enableCalibration && configurationChangeAllowed()) {
         m_enableCalibration = c;
         emit calibrationChanged(m_enableCalibration);
     }
 }
-bool Measurement::loadCalibrationFile(const QUrl &fileName) noexcept
+bool InputSource::loadCalibrationFile(const QUrl &fileName) noexcept
 {
     if (!configurationChangeAllowed())
         return false;
@@ -1360,7 +1360,7 @@ bool Measurement::loadCalibrationFile(const QUrl &fileName) noexcept
     applyCalibration();
     return m_calibrationLoaded;
 }
-void Measurement::applyCalibration()
+void InputSource::applyCalibration()
 {
     if (!m_calibrationLoaded || !m_calibrationList.size())
         return;
@@ -1374,7 +1374,7 @@ void Measurement::applyCalibration()
         m_calibrationPhase[i] = correction.phaseRadians;
     }
 }
-void Measurement::updateAudio()
+void InputSource::updateAudio()
 {
     audio::Stream *oldStream = nullptr;
     {
@@ -1402,13 +1402,13 @@ void Measurement::updateAudio()
             setError();
             return;
         }
-        connect(audioStream, &audio::Stream::sampleRateChanged, this, &Measurement::onSampleRateChanged);
+        connect(audioStream, &audio::Stream::sampleRateChanged, this, &InputSource::onSampleRateChanged);
         attachAudioStream(*audioStream);
         emit audioFormatChanged();
     }
 }
 
-void Measurement::attachAudioStream(audio::Stream &stream)
+void InputSource::attachAudioStream(audio::Stream &stream)
 {
     auto *audioStream = &stream;
     connect(audioStream, &QObject::destroyed, this, [this, audioStream]() {
@@ -1435,7 +1435,7 @@ void Measurement::attachAudioStream(audio::Stream &stream)
         emit sampleRateChanged(rate);
 }
 
-void Measurement::handleInputTiming(qint64 len, const audio::InputTiming &timing)
+void InputSource::handleInputTiming(qint64 len, const audio::InputTiming &timing)
 {
     const bool discontinuity = timing.flags & (audio::InputTiming::DeviceDiscontinuity |
         audio::InputTiming::TimestampError | audio::InputTiming::InputRejectedBefore);
@@ -1446,7 +1446,7 @@ void Measurement::handleInputTiming(qint64 len, const audio::InputTiming &timing
                 m_levelMeters.reset();
             else
                 m_levelMeters.resetRawInput();
-            qWarning() << "Measurement input history reset after an input discontinuity.";
+            qWarning() << "Input history reset after an input discontinuity.";
         }
         if (levelResponse() == Meter::Exponential && m_audioStream && len > 0) {
             const auto format = m_audioStream->format();
@@ -1464,23 +1464,23 @@ void Measurement::handleInputTiming(qint64 len, const audio::InputTiming &timing
     }
 }
 
-void Measurement::checkChannels()
+void InputSource::checkChannels()
 {
     audio::Format format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
     if (m_referenceChanel > format.channelCount) {
         setReferenceChanel(format.channelCount - 1);
     }
     if (m_dataChanel > format.channelCount) {
-        Meta::Measurement::setDataChanel(format.channelCount - 1);
+        Meta::Input::setDataChanel(format.channelCount - 1);
     }
 }
 
-void Measurement::destroy()
+void InputSource::destroy()
 {
     setActive(false);
     Abstract::Source::destroy();
 }
-void Measurement::resetAverage() noexcept
+void InputSource::resetAverage() noexcept
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     m_dataFT.reset();
@@ -1488,13 +1488,13 @@ void Measurement::resetAverage() noexcept
     m_loopBuffer.reset();
 }
 
-void Measurement::resetAverages() noexcept
+void InputSource::resetAverages() noexcept
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     resetAveragesLocked();
 }
 
-void Measurement::resetAveragesLocked() noexcept
+void InputSource::resetAveragesLocked() noexcept
 {
     auto reset = [](auto * f) {
         f->reset();
@@ -1513,7 +1513,7 @@ void Measurement::resetAveragesLocked() noexcept
     m_loopBuffer.reset();
 }
 
-Measurement::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow),
+InputSource::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow),
     m_rawInputPeak(Weighting::Z, Meter::Slow)
 {
     for (auto &curve : Weighting::allCurves) {
@@ -1533,7 +1533,7 @@ Measurement::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow),
     }
 }
 
-void Measurement::Meters::refreshLeqLanes()
+void InputSource::Meters::refreshLeqLanes()
 {
     for (std::size_t i = 0; i < std::size(Weighting::allCurves); ++i) {
         const auto it = m_leq.find(Weighting::allCurves[i]);
@@ -1541,12 +1541,12 @@ void Measurement::Meters::refreshLeqLanes()
     }
 }
 
-void Measurement::Meters::addToReference(const float &value)
+void InputSource::Meters::addToReference(const float &value)
 {
     m_reference.add(value);
 }
 
-void Measurement::Meters::setGain(float linearGain)
+void InputSource::Meters::setGain(float linearGain)
 {
     if (linearGain == m_gain)
         return;
@@ -1568,7 +1568,7 @@ void Measurement::Meters::setGain(float linearGain)
         leq.reset();
 }
 
-void Measurement::Meters::setSampleRate(unsigned int sampleRate)
+void InputSource::Meters::setSampleRate(unsigned int sampleRate)
 {
     ++m_timelineGeneration;
     m_sampleRate = sampleRate;
@@ -1582,7 +1582,7 @@ void Measurement::Meters::setSampleRate(unsigned int sampleRate)
         leq.setSampleRate(sampleRate);
 }
 
-void Measurement::Meters::setResponse(Meter::Response response)
+void InputSource::Meters::setResponse(Meter::Response response)
 {
     ++m_timelineGeneration;
     for (auto &&meter : m_meters)
@@ -1604,7 +1604,7 @@ void Measurement::Meters::setResponse(Meter::Response response)
         leq.reset();
 }
 
-void Measurement::Meters::add(float value)
+void InputSource::Meters::add(float value)
 {
     if (auto filter = std::atomic_load(&m_filter)) {
         value = filter->operator()(value);
@@ -1622,13 +1622,13 @@ void Measurement::Meters::add(float value)
     }
 }
 
-void Measurement::Meters::addRawInput(float value)
+void InputSource::Meters::addRawInput(float value)
 {
     m_rawInputPeak.addWeighted(value);
     ++m_rawInputSamples;
 }
 
-void Measurement::Meters::reset()
+void InputSource::Meters::reset()
 {
     ++m_timelineGeneration;
     for (auto &&meter : m_meters) {
@@ -1640,7 +1640,7 @@ void Measurement::Meters::reset()
         leq.reset();
 }
 
-void Measurement::Meters::resetRawInput()
+void InputSource::Meters::resetRawInput()
 {
     m_rawInputPeak.reset();
     m_rawInputSamples = 0;

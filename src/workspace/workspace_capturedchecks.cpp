@@ -932,7 +932,7 @@ QVariantMap Workspace::applyCapturedGain(const QString &sessionPointId, const QS
         query.finish();
         QString error;
         if (!m_acousticGainAdjuster(sourceId, originalSource, gain, std::nullopt, adjustedSource, error))
-            return fail(tr("Cannot adjust the existing Measurement source: %1").arg(error));
+            return fail(tr("Cannot adjust the existing input source: %1").arg(error));
         adjusted = true;
         if (!onlyGainChanged(originalSource, adjustedSource) || !adjustedSource.value("gain").isDouble() ||
             std::abs(adjustedSource.value("gain").toDouble() - gain) > 0.001)
@@ -1138,7 +1138,7 @@ QVariantMap Workspace::prepareSourceAcousticCheck(const QString &sourceId, doubl
     if (!m_ready || !m_sourceSnapshotReader || !m_calibrationSourceResolver ||
         QUuid(sourceId).isNull() || QUuid(sourceId).toString(QUuid::WithoutBraces) != sourceId ||
         durationSeconds < 3 || durationSeconds > 300) {
-        fail(tr("Select an available local Measurement source and a 3-300 second calibration."));
+        fail(tr("Select an available local input source and a 3-300 second calibration."));
         return {};
     }
     QJsonObject source, binding;
@@ -1259,7 +1259,7 @@ bool Workspace::applySourceAcousticGain(const QString &sourceId, const QString &
             return fail(tr("The source input changed. Repeat calibration."));
     const auto gain = preview.value("suggestedGainDb").toDouble();
     if (!m_acousticGainAdjuster(sourceId, original, gain, std::nullopt, adjusted, error))
-        return fail(tr("Cannot adjust the existing Measurement source: %1").arg(error));
+        return fail(tr("Cannot adjust the existing input source: %1").arg(error));
     if (!onlyGainChanged(original, adjusted) || !adjusted.value("gain").isDouble() ||
         !std::isfinite(adjusted.value("gain").toDouble()) ||
         std::abs(adjusted.value("gain").toDouble() - gain) > 0.001) {
@@ -1342,7 +1342,7 @@ QVariantMap Workspace::inspectSourceCalibration(const QString &sessionPointId, c
     QJsonObject binding;
     QString error;
     if (!m_recordingSourceResolver(sourceId, source, binding, error)) {
-        fail(tr("The prepared Measurement source cannot be bound: %1").arg(error));
+        fail(tr("The prepared input source cannot be bound: %1").arg(error));
         return {};
     }
     for (const auto *key : {"device", "channel", "channels", "sampleRate"})

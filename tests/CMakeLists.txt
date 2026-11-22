@@ -25,7 +25,7 @@ add_executable(tst_math
     ../src/math/weighting.cpp
     ../src/math/windowfunction.cpp
     ../src/math/bessellpf.h
-    ../src/meta/metameasurement.cpp
+    ../src/meta/metainput.cpp
     ../src/meta/metabase.cpp
     ../src/remote/tcpreciever.cpp
     ../src/abstract/data.cpp

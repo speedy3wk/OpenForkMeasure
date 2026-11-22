@@ -20,7 +20,7 @@
 
 #include <QObject>
 #include "metabase.h"
-#include "metameasurement.h"
+#include "metainput.h"
 
 namespace Meta {
 
@@ -31,8 +31,8 @@ class Equalizer : public Base
 public:
     Equalizer();
 
-    Measurement::Mode mode() const;
-    void setMode(const Measurement::Mode &newMode);
+    Input::Mode mode() const;
+    void setMode(const Input::Mode &newMode);
     static QVariant getAvailableModes();
 
     virtual unsigned size() const  = 0;
@@ -40,11 +40,11 @@ public:
     virtual SourceList     *sourceList() = 0;
 
 //virtual signals:
-    virtual void modeChanged(Meta::Measurement::Mode) = 0;
+    virtual void modeChanged(Meta::Input::Mode) = 0;
     virtual void sizeChanged() = 0;
 
 private:
-    Measurement::Mode m_mode;
+    Input::Mode m_mode;
 };
 
 } // namespace Meta

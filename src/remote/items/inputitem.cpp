@@ -15,7 +15,7 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#include "measurementitem.h"
+#include "inputitem.h"
 #include "common/timelineintervaljson.h"
 
 namespace remote {
@@ -31,19 +31,19 @@ double decodeLevel(const QJsonValue &value)
 }
 }
 
-MeasurementItem::MeasurementItem(QObject *parent) : Item(parent), Meta::Measurement(),
+InputItem::InputItem(QObject *parent) : Item(parent), Meta::Input(),
     m_estimated(0), m_estimatedDelta(0)
 {
-    setObjectName("RemoteMeasurement");
+    setObjectName("RemoteInput");
     setSampleRate(0);
 }
 
-void MeasurementItem::setLiveLeq(const QJsonObject &values)
+void InputItem::setLiveLeq(const QJsonObject &values)
 {
     m_liveLeq = values;
 }
 
-void MeasurementItem::setTimeline(const QJsonArray &intervals, unsigned int rate)
+void InputItem::setTimeline(const QJsonArray &intervals, unsigned int rate)
 {
     auto next = std::make_shared<soundlevel::EnergyTimeline>();
     next->sampleRate = rate ? rate : sampleRate();
@@ -60,12 +60,12 @@ void MeasurementItem::setTimeline(const QJsonArray &intervals, unsigned int rate
         std::shared_ptr<const soundlevel::EnergyTimeline>(std::move(next)), std::memory_order_release);
 }
 
-std::shared_ptr<const soundlevel::EnergyTimeline> MeasurementItem::timelineSnapshot() const
+std::shared_ptr<const soundlevel::EnergyTimeline> InputItem::timelineSnapshot() const
 {
     return std::atomic_load_explicit(&m_timeline, std::memory_order_acquire);
 }
 
-math::Leq::LiveValue MeasurementItem::liveLeq(Weighting::Curve curve, const QString &time) const
+math::Leq::LiveValue InputItem::liveLeq(Weighting::Curve curve, const QString &time) const
 {
     const auto value = m_liveLeq.value(Weighting::curveName(curve)).toObject().value(time).toObject();
     math::Leq::LiveValue result;
@@ -85,7 +85,7 @@ math::Leq::LiveValue MeasurementItem::liveLeq(Weighting::Curve curve, const QStr
     return result;
 }
 
-math::Leq::LiveValue MeasurementItem::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
+math::Leq::LiveValue InputItem::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
 {
     const auto value = m_liveLeqWindows.value(Weighting::curveName(curve)).toObject()
                        .value(QString::number(minutes)).toObject();
@@ -103,40 +103,40 @@ math::Leq::LiveValue MeasurementItem::liveLeqWindow(Weighting::Curve curve, unsi
     return result;
 }
 
-long MeasurementItem::estimated() const
+long InputItem::estimated() const
 {
     return m_estimated;
 }
 
-void MeasurementItem::setEstimated(long estimated)
+void InputItem::setEstimated(long estimated)
 {
     m_estimated = estimated;
 }
 
-long MeasurementItem::estimatedDelta() const
+long InputItem::estimatedDelta() const
 {
     return m_estimatedDelta;
 }
 
-void MeasurementItem::setEstimatedDelta(long estimatedDelta)
+void InputItem::setEstimatedDelta(long estimatedDelta)
 {
     m_estimatedDelta = estimatedDelta;
     m_hasEstimatedDelay = true;
     emit estimatedChanged();
 }
 
-void MeasurementItem::resetAverage() noexcept
+void InputItem::resetAverage() noexcept
 {
     emit sendCommand("resetAverage");
 }
 
-Shared::Source MeasurementItem::store()
+Shared::Source InputItem::store()
 {
     emit sendCommand("store");
     return { nullptr };
 }
 
-void MeasurementItem::applyAutoGain(const float reference)
+void InputItem::applyAutoGain(const float reference)
 {
     emit sendCommand("applyAutoGain", reference);
 }

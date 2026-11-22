@@ -9,12 +9,12 @@
 #include <QVariantMap>
 #include <QSet>
 #include "shared/source_shared.h"
-#include "meta/metameasurement.h"
+#include "meta/metainput.h"
 #include "math/windowfunction.h"
 
 class Generator;
 class SourceList;
-class Measurement;
+class InputSource;
 
 // Automates the usual PA routines on an existing Measurement: a guided test level, gentle noise
 // ramps, delay finding, captures and the follow-up analysis using the shared OFM sources.
@@ -129,9 +129,9 @@ private:
         QString instruction;
     };
     struct Config {
-        Meta::Measurement::Mode mode;
+        Meta::Input::Mode mode;
         WindowFunction::Type window;
-        Meta::Measurement::AverageType averageType;
+        Meta::Input::AverageType averageType;
         unsigned average;
         Filter::Frequency filtersFrequency;
         int delay;
@@ -140,13 +140,13 @@ private:
         unsigned dataChannel, referenceChannel;
         QString device;
         bool calibration;
-        Meta::Measurement::InputFilter inputFilter;
+        Meta::Input::InputFilter inputFilter;
         unsigned sampleRate;
         bool operator==(const Config &other) const;
     };
 
-    Measurement *measurement() const;
-    static Config capture(const Measurement &source);
+    InputSource *measurement() const;
+    static Config capture(const InputSource &source);
     void applyConfig(const Config &config);
     QList<Step> plan() const;
     void beginStep();

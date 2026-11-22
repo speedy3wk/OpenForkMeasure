@@ -10,7 +10,7 @@
 #include "math/systemtuning.h"
 #include "source/equalizer.h"
 #include "source/filtersource.h"
-#include "source/measurement.h"
+#include "source/inputsource.h"
 #include "source/stored.h"
 #include "source/union.h"
 
@@ -237,12 +237,12 @@ void AutoShotStateMachine::setEqHigh(double value)
     emit changed();
 }
 
-Measurement *AutoShotStateMachine::measurement() const
+InputSource *AutoShotStateMachine::measurement() const
 {
-    return qobject_cast<Measurement *>(m_source.get());
+    return qobject_cast<InputSource *>(m_source.get());
 }
 
-AutoShotStateMachine::Config AutoShotStateMachine::capture(const Measurement &source)
+AutoShotStateMachine::Config AutoShotStateMachine::capture(const InputSource &source)
 {
     return {source.mode(), source.windowFunctionType(), source.averageType(), source.average(),
             source.filtersFrequency(), source.delay(), source.polarity(), source.gain(), source.offset(),
@@ -275,8 +275,8 @@ quint64 AutoShotStateMachine::analysisWindow() const
     if (!source)
         return 0;
     // The log time window uses 2^16 samples for its longest (lowest-frequency) window.
-    const int power = source->mode() == Meta::Measurement::LFT ? 16 :
-                      Meta::Measurement::m_FFTsizes.at(source->mode());
+    const int power = source->mode() == Meta::Input::LFT ? 16 :
+                      Meta::Input::m_FFTsizes.at(source->mode());
     return quint64(1) << power;
 }
 
@@ -286,9 +286,9 @@ unsigned AutoShotStateMachine::requiredUpdates() const
     if (!source)
         return 1;
     switch (source->averageType()) {
-    case Meta::Measurement::FIFO:
+    case Meta::Input::FIFO:
         return std::max(1u, source->average());
-    case Meta::Measurement::LPF: {
+    case Meta::Input::LPF: {
         double corner = 1;
         switch (source->filtersFrequency()) {
         case Filter::FourthHz: corner = 0.25; break;
@@ -296,9 +296,9 @@ unsigned AutoShotStateMachine::requiredUpdates() const
         case Filter::OneHz: corner = 1; break;
         }
         // About two time constants of the averaging low-pass at the transform rate.
-        return unsigned(std::ceil(2.0 / corner / (Measurement::TIMER_INTERVAL / 1000.0)));
+        return unsigned(std::ceil(2.0 / corner / (InputSource::TIMER_INTERVAL / 1000.0)));
     }
-    case Meta::Measurement::Off:
+    case Meta::Input::Off:
         break;
     }
     return 1;
@@ -357,7 +357,7 @@ void AutoShotStateMachine::start(SourceList *sources)
     }
     auto *source = measurement();
     if (!source || !source->active() || source->property("error").toBool() || !source->sampleRate()) {
-        finish(Failed, tr("Select an active local Measurement in the source list."));
+        finish(Failed, tr("Select an active local input in the source list."));
         return;
     }
     if (const auto blocker = source->configurationBlocker(); !blocker.isEmpty()) {
@@ -393,9 +393,9 @@ void AutoShotStateMachine::start(SourceList *sources)
     m_restore = true;
     if (m_useRecommended && m_workflow != LevelCheck) {
         auto preset = m_original;
-        preset.mode = m_workflow == TopSub ? Meta::Measurement::FFT16 : Meta::Measurement::LFT;
+        preset.mode = m_workflow == TopSub ? Meta::Input::FFT16 : Meta::Input::LFT;
         preset.window = WindowFunction::Hann;
-        preset.averageType = Meta::Measurement::FIFO;
+        preset.averageType = Meta::Input::FIFO;
         preset.average = 8;
         applyConfig(preset);
     }
@@ -417,7 +417,7 @@ void AutoShotStateMachine::connectAnalysis()
         return;
     // Queued updates from a previous phase must not count towards the current one.
     const auto generation = ++m_generation;
-    m_analysisConnection = connect(source, &Measurement::analysisUpdated, this,
+    m_analysisConnection = connect(source, &InputSource::analysisUpdated, this,
         [this, generation](quint64 samples, bool delayFinderUpdated, long estimated, long estimatedDelta,
                            unsigned sampleRate) {
             if (generation == m_generation)
@@ -533,10 +533,10 @@ void AutoShotStateMachine::tick()
             enterPhase(Phase::Settle, analysisWindow());
             break;
         case Task::Verify:
-            enterPhase(Phase::Verify, Measurement::DELAY_FINDER_SIZE);
+            enterPhase(Phase::Verify, InputSource::DELAY_FINDER_SIZE);
             break;
         default:
-            enterPhase(Phase::Find, Measurement::DELAY_FINDER_SIZE);
+            enterPhase(Phase::Find, InputSource::DELAY_FINDER_SIZE);
             break;
         }
         setStatus(Running, m_phase == Phase::Find ? tr("%1: finding the delay…").arg(m_steps[m_step].label) :
@@ -612,7 +612,7 @@ void AutoShotStateMachine::collectStep(bool delayFinderUpdated, long estimated, 
         if (m_fresh < m_freshRequired || !delayFinderUpdated)
             return;
         // Beyond a third of the finder length the correlation peak is not reliable.
-        if (std::abs(estimatedDelta) > long(Measurement::DELAY_FINDER_SIZE / 3)) {
+        if (std::abs(estimatedDelta) > long(InputSource::DELAY_FINDER_SIZE / 3)) {
             m_readings.clear();
             return;
         }

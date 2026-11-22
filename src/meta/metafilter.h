@@ -20,7 +20,7 @@
 
 #include <QObject>
 #include "metabase.h"
-#include "metameasurement.h"
+#include "metainput.h"
 
 namespace Meta {
 
@@ -53,8 +53,8 @@ public:
     void setType(Type newType);
     QVariant getAvailableTypes() const;
 
-    const Measurement::Mode &mode() const;
-    void setMode(const Measurement::Mode &newMode);
+    const Input::Mode &mode() const;
+    void setMode(const Input::Mode &newMode);
     static QVariant getAvailableModes();
 
     float cornerFrequency() const;
@@ -81,7 +81,7 @@ public:
 
 //virtual signals:
     virtual void typeChanged(Meta::Filter::Type) = 0;
-    virtual void modeChanged(Meta::Measurement::Mode) = 0;
+    virtual void modeChanged(Meta::Input::Mode) = 0;
     virtual void cornerFrequencyChanged(float) = 0;
     virtual void orderChanged(unsigned int) = 0;
     virtual void gainChanged(float) = 0;
@@ -99,7 +99,7 @@ public:
 
 private:
     Type m_type;
-    Measurement::Mode m_mode;
+    Input::Mode m_mode;
     unsigned int m_order;
     float m_cornerFrequency;
     float m_gain;

@@ -36,7 +36,7 @@
 #include "remote/remoteclient.h"
 #include "remote/server.h"
 #include "source/group.h"
-#include "source/measurement.h"
+#include "source/inputsource.h"
 #include "sourcelist.h"
 #include "targettrace.h"
 #include "worker/remoteinput.h"
@@ -175,7 +175,7 @@ void Application::wireServices()
 
     m_server = new remote::Server(m_generator);
     m_server->setSourceList(m_sourceList);
-    m_server->setMeasurementServices(m_workspace, m_worker);
+    m_server->setWorkspaceServices(m_workspace, m_worker);
     if (m_options.remotePort > 0)
         m_server->setPort(m_options.remotePort);
     else
@@ -193,9 +193,9 @@ void Application::wireWorkspaceResolvers()
     const soundlevel::Workspace::RecordingSourceResolver resolveMeasurementInput =
         [sourceList, audioClient](const QString &sourceId, const QJsonObject &snapshot,
                                    QJsonObject &binding, QString &error) {
-            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(sourceId)));
+            const auto source = std::dynamic_pointer_cast<InputSource>(sourceList->getByUUid(QUuid(sourceId)));
             if (!source || source->toJSON() != snapshot) {
-                error = tr("The existing Measurement is missing or changed. Refresh the source or preparation and repeat the operation.");
+                error = tr("The existing input source is missing or changed. Refresh the source or preparation and repeat the operation.");
                 return false;
             }
             if (!audioClient->workerInputSupported(source->deviceId())) {
@@ -220,9 +220,9 @@ void Application::wireWorkspaceResolvers()
     m_workspace->setRecordingSourceResolver(
         [sourceList, resolveMeasurementInput](const QString &id, const QJsonObject &snapshot,
                                              QJsonObject &binding, QString &error) {
-            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
+            const auto source = std::dynamic_pointer_cast<InputSource>(sourceList->getByUUid(QUuid(id)));
             if (source && source->levelResponse() != Meter::Exponential) {
-                error = tr("Select exponential Fast/Slow in the existing Measurement options, then create a new preparation. Recording does not reinterpret rolling-window values as exponential levels.");
+                error = tr("Select exponential Fast/Slow in the existing input source options, then create a new preparation. Recording does not reinterpret rolling-window values as exponential levels.");
                 return false;
             }
             return resolveMeasurementInput(id, snapshot, binding, error);
@@ -230,9 +230,9 @@ void Application::wireWorkspaceResolvers()
     m_workspace->setAcousticGainAdjuster(
         [sourceList](const QString &sourceId, const QJsonObject &expected, double gain,
                      const std::optional<QJsonObject> &restoreCalibration, QJsonObject &updated, QString &error) {
-            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(sourceId)));
+            const auto source = std::dynamic_pointer_cast<InputSource>(sourceList->getByUUid(QUuid(sourceId)));
             if (!source || source->toJSON() != expected) {
-                error = tr("The existing Measurement changed; repeat the acoustic check with its current settings.");
+                error = tr("The existing input source changed; repeat the acoustic check with its current settings.");
                 return false;
             }
             source->setGain(gain);
@@ -301,15 +301,15 @@ void Application::wireWorkspaceResolvers()
         return true;
     });
     m_workspace->setCalibrationStateReader([sourceList](const QString &id) {
-        const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
+        const auto source = std::dynamic_pointer_cast<InputSource>(sourceList->getByUUid(QUuid(id)));
         return source ? QJsonObject{{"chain", source->calibrationChain()},
                                     {"lastCalibration", source->lastCalibration()}} : QJsonObject();
     });
     m_workspace->setCalibrationRecorder([sourceList](const QString &id, const QString &captureId,
                                                      QString &error) {
-        const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
+        const auto source = std::dynamic_pointer_cast<InputSource>(sourceList->getByUUid(QUuid(id)));
         if (!source) {
-            error = tr("The Measurement source is unavailable.");
+            error = tr("The input source is unavailable.");
             return false;
         }
         source->recordCalibration(captureId);
@@ -317,9 +317,9 @@ void Application::wireWorkspaceResolvers()
     });
     m_workspace->setSourceSnapshotReader(
         [sourceList](const QString &id, QJsonObject &snapshot, QString &error) {
-            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
+            const auto source = std::dynamic_pointer_cast<InputSource>(sourceList->getByUUid(QUuid(id)));
             if (!source) {
-                error = tr("The configured Measurement source is unavailable.");
+                error = tr("The configured input source is unavailable.");
                 return false;
             }
             snapshot = source->toJSON();
@@ -335,9 +335,9 @@ void Application::wireWorkspaceResolvers()
                 error = tr("The point has no documented device to match.");
                 return false;
             }
-            std::shared_ptr<Measurement> fallback;
+            std::shared_ptr<InputSource> fallback;
             for (const auto &item : sourceList->items()) {
-                const auto source = std::dynamic_pointer_cast<Measurement>(item);
+                const auto source = std::dynamic_pointer_cast<InputSource>(item);
                 if (!source || source->deviceName() != deviceName)
                     continue;
                 if (source->active()) {
@@ -348,7 +348,7 @@ void Application::wireWorkspaceResolvers()
                     fallback = source;
             }
             if (!fallback) {
-                error = tr("No Measurement source uses the documented device.");
+                error = tr("No input source uses the documented device.");
                 return false;
             }
             id = fallback->uuid().toString(QUuid::WithoutBraces);
@@ -358,7 +358,7 @@ void Application::wireWorkspaceResolvers()
     m_workspace->setLocationAdjuster(
         [sourceList](const QString &id, const QJsonObject &expected, const QJsonObject &location,
                      QJsonObject &updated, QString &error) {
-            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
+            const auto source = std::dynamic_pointer_cast<InputSource>(sourceList->getByUUid(QUuid(id)));
             if (!source || source->toJSON() != expected) {
                 error = tr("The source changed. Repeat preparation and the location comparison.");
                 return false;
@@ -412,9 +412,9 @@ void Application::wireWorkspaceResolvers()
 void Application::wireSourceConfiguration()
 {
     const auto configureSource = [this](const Shared::Source &item) {
-        if (const auto source = std::dynamic_pointer_cast<Measurement>(item)) {
+        if (const auto source = std::dynamic_pointer_cast<InputSource>(item)) {
             const auto id = source->uuid().toString(QUuid::WithoutBraces);
-            QObject::connect(source.get(), &Measurement::calibrationStateChanged, &m_calibrationRefresh,
+            QObject::connect(source.get(), &InputSource::calibrationStateChanged, &m_calibrationRefresh,
                              qOverload<>(&QTimer::start));
             source->setConfigurationGuard([this, id]() {
                 if (QUuid(m_generator->autoShot()->lockedSource()) == QUuid(id))

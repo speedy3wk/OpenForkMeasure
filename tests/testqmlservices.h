@@ -33,7 +33,7 @@ public:
         workspace.initialize();
         autoSaver.stop();
         remoteServer.setSourceList(sources);
-        remoteServer.setMeasurementServices(&workspace, &worker);
+        remoteServer.setWorkspaceServices(&workspace, &worker);
     }
 
     QTemporaryDir directory;

@@ -45,7 +45,7 @@
 #include "remote/remoteclient.h"
 #include "remote/server.h"
 #include "source/group.h"
-#include "source/measurement.h"
+#include "source/inputsource.h"
 #include "sourcelist.h"
 #include "targettrace.h"
 #include "worker/workerclient.h"

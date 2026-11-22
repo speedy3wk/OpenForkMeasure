@@ -466,7 +466,7 @@ bool Workspace::validateRecordingRequest(const QString &sessionId, QVariantMap &
     if (request.isEmpty())
         return false;
     if (!m_recordingSourceResolver)
-        return fail(tr("The existing Measurement input binding is unavailable."));
+        return fail(tr("The existing input source binding is unavailable."));
     const auto points = request.value("points").toList();
     if (points.isEmpty())
         return fail(tr("The recording request has no measurement points."));
@@ -476,10 +476,10 @@ bool Workspace::validateRecordingRequest(const QString &sessionId, QVariantMap &
         QString error;
         if (!m_recordingSourceResolver(point.value("sourceId").toString(),
                                        point.value("sourceSnapshot").toObject(), binding, error))
-            return fail(tr("The prepared Measurement source cannot be bound: %1").arg(error));
+            return fail(tr("The prepared input source cannot be bound: %1").arg(error));
         for (const auto &key : {"device", "channel", "channels", "sampleRate"}) {
             if (!binding.contains(key) || binding.value(key) != point.value(key))
-                return fail(tr("The prepared Measurement input changed. Create a new preparation."));
+                return fail(tr("The prepared input changed. Create a new preparation."));
         }
     }
     return true;
@@ -490,7 +490,7 @@ QVariantMap Workspace::prepareAcousticCheck(const QString &sessionPointId, const
 {
     clearError();
     if (!m_ready || !m_recordingSourceResolver) {
-        fail(tr("A ready workspace and the existing Measurement input binding are required."));
+        fail(tr("A ready workspace and the existing input source binding are required."));
         return {};
     }
     if ((phase != "pre" && phase != "post") || durationSeconds < 3 || durationSeconds > 300) {
@@ -534,7 +534,7 @@ QVariantMap Workspace::prepareAcousticCheck(const QString &sessionPointId, const
         QJsonObject binding;
         QString bindingError;
         if (!m_recordingSourceResolver(snapshot.value("sourceId").toString(), source, binding, bindingError))
-            return fail(tr("The prepared Measurement source cannot be bound: %1").arg(bindingError));
+            return fail(tr("The prepared input source cannot be bound: %1").arg(bindingError));
         if (!validateMeasurementInputRate(binding.value("sampleRate")))
             return false;
         const FieldCheckConfiguration configuration{
@@ -753,7 +753,7 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, bool confirmed
 {
     clearError();
     if (!m_ready || !m_recordingSourceResolver || !confirmedUnvalidated) {
-        fail(tr("Initialize the workspace, connect existing Measurement sources and explicitly confirm unvalidated recording."));
+        fail(tr("Initialize the workspace, connect existing input sources and explicitly confirm unvalidated recording."));
         return {};
     }
     if (eventAudioEnabled && eventAudioBudgetBytes < 48) {
@@ -821,7 +821,7 @@ QVariantMap Workspace::prepareRecording(const QString &sessionId, bool confirmed
             QString error;
             if (!m_recordingSourceResolver(snapshot.value("sourceId").toString(),
                     snapshot.value("chain").toObject().value("sourceSnapshot").toObject(), binding, error))
-                return fail(tr("The prepared Measurement source cannot be bound: %1").arg(error));
+                return fail(tr("The prepared input source cannot be bound: %1").arg(error));
             if (!validateMeasurementInputRate(binding.value("sampleRate")))
                 return false;
             binding["id"] = id;

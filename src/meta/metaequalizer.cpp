@@ -20,17 +20,17 @@
 
 namespace Meta {
 
-Equalizer::Equalizer() : Base(), m_mode(Measurement::FFT14)
+Equalizer::Equalizer() : Base(), m_mode(Input::FFT14)
 {
 
 }
 
-Measurement::Mode Equalizer::mode() const
+Input::Mode Equalizer::mode() const
 {
     return m_mode;
 }
 
-void Equalizer::setMode(const Measurement::Mode &newMode)
+void Equalizer::setMode(const Input::Mode &newMode)
 {
     if (m_mode == newMode)
         return;
@@ -40,7 +40,7 @@ void Equalizer::setMode(const Measurement::Mode &newMode)
 
 QVariant Equalizer::getAvailableModes()
 {
-    return Measurement::getAvailableModes();
+    return Input::getAvailableModes();
 }
 
 } // namespace Meta

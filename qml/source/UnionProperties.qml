@@ -115,7 +115,7 @@ Item {
                         Notifier.showError(Sources.traceError);
                 }
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("store current measurement")
+                ToolTip.text: qsTr("store the current result")
             }
         }
 

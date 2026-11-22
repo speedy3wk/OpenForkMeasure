@@ -221,8 +221,8 @@ ListView {
                     property bool modelHighlight: dragArea.index == sideList.currentIndex
                     readonly property Source traceItem: item as Source
                     Component {
-                        id: measurementDelegate
-                        Measurement {
+                        id: inputDelegate
+                        Input {
                             width: loaded.width
                             dataModel: loaded.modelData
                             highlight: loaded.modelHighlight
@@ -294,7 +294,7 @@ ListView {
                     }
                     sourceComponent: {
                             switch(dragArea.name) {
-                                case "Measurement": return measurementDelegate;
+                                case "Input": return inputDelegate;
                                 case "Stored": return storedDelegate;
                                 case "Union": return unionDelegate;
                                 case "StandardLine": return standardLineDelegate;
@@ -306,7 +306,7 @@ ListView {
                                 case "RemoteItem":
                                 case "RemoteGroup":
                                 case "RemoteStored":
-                                case "RemoteMeasurement":
+                                case "RemoteInput":
                                     return remoteItemDelegate;
                                 default: console.log("unknow model " + dragArea.name);return ;
                             }

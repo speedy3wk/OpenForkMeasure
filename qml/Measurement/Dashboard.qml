@@ -27,7 +27,7 @@ Design.Pane {
         return shared ? shared.data : null;
     }
     readonly property bool observing: !history && !session && !backend.remote &&
-        !!observedSource && typeof observedSource.liveMeasurement === "function"
+        !!observedSource && typeof observedSource.liveObservation === "function"
     // The recording live tab reads peaks and live Leq meters from the recorded
     // local source, which receives the same samples as the recording.
     readonly property string recordingSourceId: dashboard.session && !dashboard.history && !dashboard.backend.remote ?
@@ -42,9 +42,9 @@ Design.Pane {
         }
         return -1;
     }
-    readonly property Measurement recordingSource: {
+    readonly property InputSource recordingSource: {
         const shared = dashboard.recordingSourceIndex >= 0 ? sourceModel.getShared(dashboard.recordingSourceIndex) : null;
-        const data = shared ? shared.data as Measurement : null;
+        const data = shared ? shared.data as InputSource : null;
         return data && data.active ? data : null;
     }
     property string displayProfileId: ""
@@ -70,7 +70,7 @@ Design.Pane {
     // Archive and worker level snapshots have no spectral data; local live views
     // also offer the spectral charts of the observed or recorded source.
     readonly property string liveSourceId: {
-        const source = dashboard.observing ? dashboard.observedSource as Measurement : dashboard.recordingSource;
+        const source = dashboard.observing ? dashboard.observedSource as InputSource : dashboard.recordingSource;
         return source ? String(source.uuid).replace(/[{}]/g, "") : "";
     }
     readonly property list<string> chartTypes: history || backend.remote ? ["Timeline", "Numeric"] :
@@ -243,13 +243,13 @@ Design.Pane {
             refreshTimelineSource();
             return;
         }
-        if (typeof observedSource.liveMeasurement !== "function") {
+        if (typeof observedSource.liveObservation !== "function") {
             observation = {};
             observationError = qsTr("Select a local Measurement source.");
             refreshTimelineSource();
             return;
         }
-        observation = observedSource.liveMeasurement();
+        observation = observedSource.liveObservation();
         observationError = observation.available ? "" : observation.reason || qsTr("Source unavailable");
         refreshTimelineSource();
     }
@@ -461,24 +461,24 @@ Design.Pane {
             // Show the first measurement source without asking for a
             // click, so the live view is useful as soon as it opens.
             Component.onCompleted: Qt.callLater(sourceChoice.selectFirstMeasurement)
-            function hasLiveMeasurement(index: int): bool {
+            function hasLiveObservation(index: int): bool {
                 if (index < 0)
                     return false;
                 const candidate = sourceModel.getShared(index);
                 const data = candidate ? candidate.data : null;
                 const kind = data ? data.objectName : "";
-                return kind === "Measurement" || kind === "RemoteMeasurement";
+                return kind === "Input" || kind === "RemoteInput";
             }
             function selectFirstMeasurement(): void {
                 if (!initialSelectionPending)
                     return;
-                if (hasLiveMeasurement(currentIndex)) {
+                if (hasLiveObservation(currentIndex)) {
                     initialSelectionPending = false;
                     dashboard.refreshObservation();
                     return;
                 }
                 for (let index = 0; index < sourceModel.count; ++index) {
-                    if (hasLiveMeasurement(index)) {
+                    if (hasLiveObservation(index)) {
                         currentIndex = index;
                         initialSelectionPending = false;
                         dashboard.refreshObservation();

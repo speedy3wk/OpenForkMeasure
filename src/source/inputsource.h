@@ -15,8 +15,8 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#ifndef MEASUREMENT_H
-#define MEASUREMENT_H
+#ifndef INPUTSOURCE_H
+#define INPUTSOURCE_H
 
 #include <QtQml/qqmlregistration.h>
 #include <QObject>
@@ -26,7 +26,7 @@
 #include <functional>
 #include <mutex>
 
-#include "meta/metameasurement.h"
+#include "meta/metainput.h"
 #include "audio/deviceinfo.h"
 #include "audio/stream.h"
 #include "inputdevice.h"
@@ -45,7 +45,7 @@
 #include "common/settings.h"
 #include "container/circular.h"
 
-class Measurement : public Abstract::Source, public Meta::Measurement
+class InputSource : public Abstract::Source, public Meta::Input
 {
     Q_OBJECT
     QML_ELEMENT
@@ -63,8 +63,8 @@ class Measurement : public Abstract::Source, public Meta::Measurement
                referenceChanelChanged)
     Q_PROPERTY(int delay READ delay WRITE setDelay NOTIFY delayChanged)
     Q_PROPERTY(int average READ average WRITE setAverage NOTIFY averageChanged)
-    Q_PROPERTY(Meta::Measurement::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
-    Q_PROPERTY(Meta::Measurement::AverageType averageType READ averageType WRITE setAverageType NOTIFY averageTypeChanged)
+    Q_PROPERTY(Meta::Input::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
+    Q_PROPERTY(Meta::Input::AverageType averageType READ averageType WRITE setAverageType NOTIFY averageTypeChanged)
     Q_PROPERTY(Meter::Response levelResponse READ levelResponse WRITE setLevelResponse NOTIFY levelResponseChanged)
     Q_PROPERTY(Filter::Frequency filtersFrequency READ filtersFrequency WRITE setFiltersFrequency NOTIFY
                filtersFrequencyChanged)
@@ -95,11 +95,11 @@ class Measurement : public Abstract::Source, public Meta::Measurement
     Q_PROPERTY(bool calibrationLoaded READ calibrationLoaded NOTIFY calibrationLoadedChanged)
     Q_PROPERTY(bool calibration READ calibration WRITE setCalibration NOTIFY calibrationChanged)
 
-    Q_PROPERTY(Meta::Measurement::InputFilter inputFilter READ inputFilter WRITE setInputFilter NOTIFY inputFilterChanged)
+    Q_PROPERTY(Meta::Input::InputFilter inputFilter READ inputFilter WRITE setInputFilter NOTIFY inputFilterChanged)
 
 public:
-    explicit Measurement(QObject *parent = nullptr, bool startActive = true);
-    ~Measurement() override;
+    explicit InputSource(QObject *parent = nullptr, bool startActive = true);
+    ~InputSource() override;
 
     static const unsigned int TIMER_INTERVAL = 80; //ms = 12.5 per sec
     static constexpr unsigned int DELAY_FINDER_SIZE = 1u << 16;
@@ -122,7 +122,7 @@ public:
     bool resetLevelStatistics() override;
     bool canResetLevelStatistics() const override;
     std::shared_ptr<const soundlevel::EnergyTimeline> timelineSnapshot() const override;
-    Q_INVOKABLE QVariantMap liveMeasurement() const;
+    Q_INVOKABLE QVariantMap liveObservation() const;
     QVariantMap locationCorrection() const;
     void setLocationCorrection(const QVariantMap &location);
     Q_INVOKABLE bool applyLocationCorrection(const QVariantMap &location);
@@ -135,7 +135,7 @@ public:
     // Level-relevant settings stay fixed while the configuration guard reports a recording.
     void setOffset(float offset);
     void setDataChanel(unsigned int dataChanel);
-    void setInputFilter(Meta::Measurement::InputFilter inputFilter);
+    void setInputFilter(Meta::Input::InputFilter inputFilter);
     void setInputFilter(QVariant inputFilter);
     void setLevelResponse(Meter::Response response);
     void setLevelResponse(QVariant response);
@@ -312,16 +312,16 @@ signals:
     void polarityChanged(bool) override;
     void gainChanged(float) override;
     void offsetChanged(float) override;
-    void modeChanged(Meta::Measurement::Mode) override;
+    void modeChanged(Meta::Input::Mode) override;
     void averageChanged(unsigned int) override;
     void dataChanelChanged(unsigned int) override;
     void referenceChanelChanged(unsigned int) override;
-    void averageTypeChanged(Meta::Measurement::AverageType) override;
+    void averageTypeChanged(Meta::Input::AverageType) override;
     void windowFunctionTypeChanged(WindowFunction::Type) override;
     void filtersFrequencyChanged(Filter::Frequency) override;
     void delayChanged(int) override;
-    void inputFilterChanged(Meta::Measurement::InputFilter) override;
+    void inputFilterChanged(Meta::Input::InputFilter) override;
     void levelResponseChanged(Meter::Response) override;
 };
 
-#endif // MEASUREMENT_H
+#endif // INPUTSOURCE_H

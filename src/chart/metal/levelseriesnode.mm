@@ -16,7 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "levelseriesnode.h"
-#include "measurement.h"
+#include "inputsource.h"
 #include <cmath>
 #include <Metal/Metal.h>
 
@@ -33,7 +33,7 @@ LevelSeriesNode::LevelSeriesNode(QQuickItem *item): XYSeriesNode(item),
 
 qint64 LevelSeriesNode::sampleIntervalMs() const
 {
-    return m_type == LevelPlot::Type::Leq ? 1000 : Measurement::TIMER_INTERVAL;
+    return m_type == LevelPlot::Type::Leq ? 1000 : InputSource::TIMER_INTERVAL;
 }
 
 qint64 LevelSeriesNode::currentTimeMs() const

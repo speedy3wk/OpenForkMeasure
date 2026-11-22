@@ -15,39 +15,39 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#include "metameasurement.h"
+#include "metainput.h"
 
 namespace Meta {
 
-const std::map<Measurement::Mode, QString>Measurement::m_modeMap = {
-    {Measurement::FFT10, "10"},
-    {Measurement::FFT11, "11"},
-    {Measurement::FFT12, "12"},
-    {Measurement::FFT13, "13"},
-    {Measurement::FFT14, "14"},
-    {Measurement::FFT15, "15"},
-    {Measurement::FFT16, "16"},
-    {Measurement::LFT,   "LTW"}
+const std::map<Input::Mode, QString>Input::m_modeMap = {
+    {Input::FFT10, "10"},
+    {Input::FFT11, "11"},
+    {Input::FFT12, "12"},
+    {Input::FFT13, "13"},
+    {Input::FFT14, "14"},
+    {Input::FFT15, "15"},
+    {Input::FFT16, "16"},
+    {Input::LFT,   "LTW"}
 };
-const std::map<Measurement::InputFilter, QString>Measurement::m_inputFilterMap = {
-    {Measurement::InputFilter::Z,     "Z"},
-    {Measurement::InputFilter::A,     "A"},
-    {Measurement::InputFilter::C,     "C"},
-    {Measurement::InputFilter::Notch, "Notch"},
-    {Measurement::InputFilter::BP100, "BPF 100"},
-    {Measurement::InputFilter::LP200, "LPF 200"},
+const std::map<Input::InputFilter, QString>Input::m_inputFilterMap = {
+    {Input::InputFilter::Z,     "Z"},
+    {Input::InputFilter::A,     "A"},
+    {Input::InputFilter::C,     "C"},
+    {Input::InputFilter::Notch, "Notch"},
+    {Input::InputFilter::BP100, "BPF 100"},
+    {Input::InputFilter::LP200, "LPF 200"},
 };
-const std::map<Measurement::Mode, int>Measurement::m_FFTsizes = {
-    {Measurement::FFT10, 10},
-    {Measurement::FFT11, 11},
-    {Measurement::FFT12, 12},
-    {Measurement::FFT13, 13},
-    {Measurement::FFT14, 14},
-    {Measurement::FFT15, 15},
-    {Measurement::FFT16, 16}
+const std::map<Input::Mode, int>Input::m_FFTsizes = {
+    {Input::FFT10, 10},
+    {Input::FFT11, 11},
+    {Input::FFT12, 12},
+    {Input::FFT13, 13},
+    {Input::FFT14, 14},
+    {Input::FFT15, 15},
+    {Input::FFT16, 16}
 };
 
-Measurement::Measurement() : Base(),
+Input::Input() : Base(),
     m_polarity(false),
     m_gain(1.f), m_offset(1.f),
     m_dataChanel(0), m_referenceChanel(1), m_delay(0),
@@ -59,19 +59,19 @@ Measurement::Measurement() : Base(),
     m_windowFunctionType(WindowFunction::Type::Hann)
 {
     qRegisterMetaType<Filter::Frequency>();
-    qRegisterMetaType<Meta::Measurement::Mode>();
-    qRegisterMetaType<Meta::Measurement::AverageType>();
-    qRegisterMetaType<Meta::Measurement::InputFilter>();
+    qRegisterMetaType<Meta::Input::Mode>();
+    qRegisterMetaType<Meta::Input::AverageType>();
+    qRegisterMetaType<Meta::Input::InputFilter>();
     qRegisterMetaType<Meter::Response>();
     qRegisterMetaType<WindowFunction::Type>();
 }
 
-Meter::Response Measurement::levelResponse() const
+Meter::Response Input::levelResponse() const
 {
     return m_levelResponse.load();
 }
 
-void Measurement::setLevelResponse(Meter::Response response)
+void Input::setLevelResponse(Meter::Response response)
 {
     if (response != Meter::RollingWindow && response != Meter::Exponential) {
         qWarning() << "Unsupported Measurement level response:" << response;
@@ -81,24 +81,24 @@ void Measurement::setLevelResponse(Meter::Response response)
         emit levelResponseChanged(response);
 }
 
-void Measurement::setLevelResponse(QVariant response)
+void Input::setLevelResponse(QVariant response)
 {
     bool ok = false;
     const auto value = response.toInt(&ok);
     if (!ok || response.toDouble() != value || response.metaType().id() == QMetaType::Bool ||
         (value != Meter::RollingWindow && value != Meter::Exponential)) {
-        qWarning() << "Invalid Measurement level response:" << response;
+        qWarning() << "Invalid Input level response:" << response;
         return;
     }
     setLevelResponse(static_cast<Meter::Response>(value));
 }
 
-bool Measurement::polarity() const
+bool Input::polarity() const
 {
     return m_polarity;
 }
 
-void Measurement::setPolarity(bool polarity)
+void Input::setPolarity(bool polarity)
 {
     if (m_polarity != polarity) {
         m_polarity = polarity;
@@ -106,12 +106,12 @@ void Measurement::setPolarity(bool polarity)
     }
 }
 
-float Measurement::gain() const
+float Input::gain() const
 {
     return 20 * std::log10(m_gain);
 }
 
-void Measurement::setGain(float gain)
+void Input::setGain(float gain)
 {
     gain = std::pow(10, gain / 20.f);
     if (!qFuzzyCompare(m_gain, gain)) {
@@ -120,12 +120,12 @@ void Measurement::setGain(float gain)
     }
 }
 
-float Measurement::offset() const
+float Input::offset() const
 {
     return 20 * std::log10(m_offset);;
 }
 
-void Measurement::setOffset(float newOffset)
+void Input::setOffset(float newOffset)
 {
     newOffset = std::pow(10, newOffset / 20.f);
     if (qFuzzyCompare(m_offset, newOffset))
@@ -134,7 +134,7 @@ void Measurement::setOffset(float newOffset)
     emit offsetChanged(m_offset);
 }
 
-QVariant Measurement::getAvailableModes()
+QVariant Input::getAvailableModes()
 {
     QStringList typeList;
     for (const auto &type : m_modeMap) {
@@ -143,12 +143,12 @@ QVariant Measurement::getAvailableModes()
     return typeList;
 }
 
-QVariant Measurement::getAvailableWindowTypes()
+QVariant Input::getAvailableWindowTypes()
 {
     return WindowFunction::getTypes();
 }
 
-QVariant Measurement::getAvailableInputFilters()
+QVariant Input::getAvailableInputFilters()
 {
     QStringList typeList;
     for (const auto &type : m_inputFilterMap) {
@@ -157,12 +157,12 @@ QVariant Measurement::getAvailableInputFilters()
     return typeList;
 }
 
-Measurement::Mode Measurement::mode() const
+Input::Mode Input::mode() const
 {
     return m_mode;
 }
 
-void Measurement::setMode(const Mode &mode)
+void Input::setMode(const Mode &mode)
 {
     if (m_mode != mode) {
         m_mode = mode;
@@ -170,12 +170,12 @@ void Measurement::setMode(const Mode &mode)
     }
 }
 
-void Measurement::setMode(QVariant mode)
+void Input::setMode(QVariant mode)
 {
     setMode(mode.value<Mode>());
 }
 
-QString Measurement::modeName() const
+QString Input::modeName() const
 {
     try {
         return m_modeMap.at(mode());
@@ -186,12 +186,12 @@ QString Measurement::modeName() const
     return "";
 }
 
-unsigned int Measurement::dataChanel() const
+unsigned int Input::dataChanel() const
 {
     return m_dataChanel;
 }
 
-void Measurement::setDataChanel(unsigned int dataChanel)
+void Input::setDataChanel(unsigned int dataChanel)
 {
     if (dataChanel != m_dataChanel) {
         m_dataChanel = dataChanel;
@@ -199,12 +199,12 @@ void Measurement::setDataChanel(unsigned int dataChanel)
     }
 }
 
-unsigned int Measurement::referenceChanel() const
+unsigned int Input::referenceChanel() const
 {
     return m_referenceChanel;
 }
 
-void Measurement::setReferenceChanel(unsigned int referenceChanel)
+void Input::setReferenceChanel(unsigned int referenceChanel)
 {
     if (referenceChanel != m_referenceChanel) {
         m_referenceChanel = referenceChanel;
@@ -212,12 +212,12 @@ void Measurement::setReferenceChanel(unsigned int referenceChanel)
     }
 }
 
-Measurement::AverageType Measurement::averageType() const
+Input::AverageType Input::averageType() const
 {
     return m_averageType;
 }
 
-void Measurement::setAverageType(const AverageType &averageType)
+void Input::setAverageType(const AverageType &averageType)
 {
     if (m_averageType != averageType) {
         m_averageType = averageType;
@@ -225,17 +225,17 @@ void Measurement::setAverageType(const AverageType &averageType)
     }
 }
 
-void Measurement::setAverageType(QVariant type)
+void Input::setAverageType(QVariant type)
 {
     setAverageType(static_cast<AverageType>(type.toInt()));
 }
 
-unsigned int Measurement::average() const
+unsigned int Input::average() const
 {
     return m_average;
 }
 
-void Measurement::setAverage(unsigned int average)
+void Input::setAverage(unsigned int average)
 {
     if (m_average != average) {
         m_average = average;
@@ -243,12 +243,12 @@ void Measurement::setAverage(unsigned int average)
     }
 }
 
-WindowFunction::Type Measurement::windowFunctionType() const
+WindowFunction::Type Input::windowFunctionType() const
 {
     return m_windowFunctionType;
 }
 
-void Measurement::setWindowFunctionType(const WindowFunction::Type &windowFunctionType)
+void Input::setWindowFunctionType(const WindowFunction::Type &windowFunctionType)
 {
     if (m_windowFunctionType != windowFunctionType) {
         m_windowFunctionType = windowFunctionType;
@@ -256,17 +256,17 @@ void Measurement::setWindowFunctionType(const WindowFunction::Type &windowFuncti
     }
 }
 
-void Measurement::setWindowFunctionType(QVariant type)
+void Input::setWindowFunctionType(QVariant type)
 {
     setWindowFunctionType(static_cast<WindowFunction::Type>(type.toInt()));
 }
 
-Filter::Frequency Measurement::filtersFrequency() const
+Filter::Frequency Input::filtersFrequency() const
 {
     return m_filtersFrequency;
 }
 
-void Measurement::setFiltersFrequency(const Filter::Frequency &filtersFrequency)
+void Input::setFiltersFrequency(const Filter::Frequency &filtersFrequency)
 {
     if (m_filtersFrequency != filtersFrequency) {
         m_filtersFrequency = filtersFrequency;
@@ -274,17 +274,17 @@ void Measurement::setFiltersFrequency(const Filter::Frequency &filtersFrequency)
     }
 }
 
-void Measurement::setFiltersFrequency(QVariant frequency)
+void Input::setFiltersFrequency(QVariant frequency)
 {
     setFiltersFrequency(static_cast<Filter::Frequency>(frequency.toInt()));
 }
 
-int Measurement::delay() const
+int Input::delay() const
 {
     return m_delay;
 }
 
-void Measurement::setDelay(int delay)
+void Input::setDelay(int delay)
 {
     if (m_delay != delay) {
         m_delay = delay;
@@ -292,12 +292,12 @@ void Measurement::setDelay(int delay)
     }
 }
 
-Meta::Measurement::Measurement::InputFilter Measurement::inputFilter() const
+Meta::Input::Input::InputFilter Input::inputFilter() const
 {
     return m_inputFilter;
 }
 
-void Measurement::setInputFilter(InputFilter inputFilter)
+void Input::setInputFilter(InputFilter inputFilter)
 {
     if (m_inputFilter == inputFilter) {
         return;
@@ -307,7 +307,7 @@ void Measurement::setInputFilter(InputFilter inputFilter)
     emit inputFilterChanged(m_inputFilter);
 }
 
-void Measurement::setInputFilter(QVariant inputFilter)
+void Input::setInputFilter(QVariant inputFilter)
 {
     setInputFilter(static_cast<InputFilter>(inputFilter.toInt()));
 }

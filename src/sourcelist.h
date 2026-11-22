@@ -29,7 +29,7 @@
 #include "shared/source_shared.h"
 
 
-class Measurement;
+class InputSource;
 class Union;
 class Stored;
 class StandardLine;
@@ -40,7 +40,7 @@ class SourceList : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(bool appendMeasurement READ appendMeasurement WRITE setAppendMeasurement NOTIFY appendMeasurementChanged)
+    Q_PROPERTY(bool appendInput READ appendInput WRITE setAppendInput NOTIFY appendInputChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(QUrl currentFile READ currentFile)
     Q_PROPERTY(QUuid first READ firstSource)
@@ -55,9 +55,9 @@ class SourceList : public QObject
     using const_iterator = QVector<Shared::Source>::const_iterator;
 
 public:
-    explicit SourceList(QObject *parent = nullptr, bool appendMeasurement = true);
-    bool appendMeasurement() const noexcept;
-    void setAppendMeasurement(bool append);
+    explicit SourceList(QObject *parent = nullptr, bool appendInput = true);
+    bool appendInput() const noexcept;
+    void setAppendInput(bool append);
     SourceList *clone(QObject *parent, QUuid filter = {}, bool unrollGroups = false) const;
 
     int count() const noexcept;
@@ -146,7 +146,7 @@ public:
 public slots:
     Q_INVOKABLE QColor nextColor();
 
-    Q_INVOKABLE Shared::Source  addMeasurement();
+    Q_INVOKABLE Shared::Source  addInput();
     Q_INVOKABLE Shared::Source  addUnion();
     Q_INVOKABLE Shared::Source  addStandardLine();
     Q_INVOKABLE Shared::Source  addFilter();
@@ -180,7 +180,7 @@ signals:
     void loaded(QUrl fileName);
 
     void countChanged();
-    void appendMeasurementChanged();
+    void appendInputChanged();
     void traceMetadataChanged(QUuid id);
     void traceErrorChanged();
 
@@ -213,7 +213,7 @@ private:
     };
     int m_colorIndex;
     int m_selected;
-    bool m_appendMeasurement = true;
+    bool m_appendInput = true;
     mutable std::mutex m_mutex;
     mutable std::mutex m_traceMutex;
     QHash<QUuid, unsigned> m_traceFlags;

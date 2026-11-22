@@ -17,7 +17,7 @@
  */
 #include "levelseriesrenderer.h"
 #include "common/notifier.h"
-#include "measurement.h"
+#include "inputsource.h"
 #include <cmath>
 
 namespace Chart {
@@ -30,7 +30,7 @@ LevelSeriesRenderer::LevelSeriesRenderer(): XYSeriesRenderer(false, false), m_cl
 
 qint64 LevelSeriesRenderer::sampleIntervalMs() const
 {
-    return m_type == LevelPlot::Type::Leq ? 1000 : Measurement::TIMER_INTERVAL;
+    return m_type == LevelPlot::Type::Leq ? 1000 : InputSource::TIMER_INTERVAL;
 }
 
 qint64 LevelSeriesRenderer::currentTimeMs() const

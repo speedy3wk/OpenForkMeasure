@@ -18,8 +18,8 @@
 #include "meterplot.h"
 #include <utility>
 #include "sourcelist.h"
-#include "measurement.h"//TODO: meta::measurement
-#include "remote/items/measurementitem.h"
+#include "inputsource.h"//TODO: meta::measurement
+#include "remote/items/inputitem.h"
 #include "assessment/assessment.h"
 #include <QDebug>
 #include <QMetaProperty>
@@ -253,7 +253,7 @@ QString MeterPlot::statisticStatus() const
         if (value.historical)
             return tr("No valid recorded value");
         if (!exponential)
-            return tr("Select exponential Fast / Slow in Measurement settings");
+            return tr("Select exponential Fast / Slow in the input settings");
         if (m_type == Leq && m_maximum)
             return tr("No full %1 window yet").arg(timeName().trimmed());
         return tr("Waiting for a valid measurement");
@@ -291,7 +291,7 @@ QString MeterPlot::statusText() const
     if (usesStatistic())
         return statisticStatus();
     if (m_type == LeqRaster && !sampleEnergyLeq())
-        return tr("Select exponential Fast / Slow in Measurement settings");
+        return tr("Select exponential Fast / Slow in the input settings");
     if (!sampleEnergyLeq())
         return {};
     const auto live = liveLeq();
@@ -509,13 +509,13 @@ QString MeterPlot::thdnValue() const
 
 QString MeterPlot::delayValue() const
 {
-    if (auto measurement = std::dynamic_pointer_cast<Measurement>(m_source)) {
+    if (auto measurement = std::dynamic_pointer_cast<InputSource>(m_source)) {
         auto delay = measurement->estimatedDelta();
         if (!measurement->sampleRate())
             return QString("N/A");
         return QString("%1" ).arg(delay * 1000.f / measurement->sampleRate(), 0, 'f', 1);
     }
-    if (auto measurement = std::dynamic_pointer_cast<remote::MeasurementItem>(m_source)) {
+    if (auto measurement = std::dynamic_pointer_cast<remote::InputItem>(m_source)) {
         if (!measurement->hasEstimatedDelay() || !measurement->sampleRate())
             return QString("N/A");
         return QString("%1").arg(measurement->estimatedDelta() * 1000.0 / measurement->sampleRate(), 0, 'f', 1);

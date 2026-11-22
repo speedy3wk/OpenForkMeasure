@@ -209,7 +209,7 @@ Item {
                         contentItem: ColumnLayout {
                             Design.Label {
                                 Layout.preferredWidth: 340
-                                text: qsTr("This deletes the selected analysis sources. Protected traces and live measurements cannot be deleted in a bulk action.")
+                                text: qsTr("This deletes the selected analysis sources. Protected traces and live inputs cannot be deleted in a bulk action.")
                                 wrapMode: Text.WordWrap
                             }
                         }

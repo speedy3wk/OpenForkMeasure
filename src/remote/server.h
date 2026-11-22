@@ -50,7 +50,7 @@ public:
     ~Server();
 
     void setSourceList(const std::shared_ptr<SourceList> &list);
-    void setMeasurementServices(soundlevel::Workspace *workspace, soundlevel::WorkerClient *worker);
+    void setWorkspaceServices(soundlevel::Workspace *workspace, soundlevel::WorkerClient *worker);
     void setReportStorageDirectory(const QString &directory) { m_reportDirectory = directory; }
     void setIdentityDirectory(const QString &directory) { if (!m_active) m_identityDirectory = directory; }
     void setListenPort(quint16 port);

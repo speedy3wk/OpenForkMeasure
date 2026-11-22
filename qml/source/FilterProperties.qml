@@ -48,7 +48,7 @@ Item {
                     id: modeSelect
                     model: filterProperties.dataObjectData.modes
                     currentIndex: filterProperties.dataObjectData.mode
-                    displayText: (filterProperties.dataObjectData.mode === MeasurementOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
+                    displayText: (filterProperties.dataObjectData.mode === InputOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
                     enabled: !filterProperties.dataObjectData.limited
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
@@ -220,7 +220,7 @@ Item {
                     implicitHeight: 44
                     text: qsTr("Store");
                     ToolTip.visible: hovered
-                    ToolTip.text: qsTr("store current measurement")
+                    ToolTip.text: qsTr("store the current result")
                     implicitWidth: 75
                     visible: !filterProperties.dataObjectData.limited
 

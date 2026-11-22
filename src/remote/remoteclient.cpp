@@ -20,7 +20,7 @@
 #include "sourcelist.h"
 #include "item.h"
 #include "remote/items/storeditem.h"
-#include "remote/items/measurementitem.h"
+#include "remote/items/inputitem.h"
 #include "remote/items/groupitem.h"
 #include "remote/identity.h"
 #include <QCryptographicHash>
@@ -847,8 +847,8 @@ std::shared_ptr<Item> Client::addItem(const QUuid &serverId, const QUuid &source
                                       const QString &host, const QUuid groupId)
 {
     std::shared_ptr<Item> item;
-    if (objectName == "Measurement") {
-        item = std::make_shared<remote::MeasurementItem>();
+    if (objectName == "Input") {
+        item = std::make_shared<remote::InputItem>();
     } else if (objectName == "Stored") {
         item = std::make_shared<remote::StoredItem>();
     } else if (objectName == "Group") {
@@ -1196,8 +1196,8 @@ void Client::requestData(const std::shared_ptr<Item> &item)
             auto frequencyData = document["ftdata"].toArray();
             auto timeData = document["timeData"].toArray();
             item->setLevels(document["levels"].toObject());
-            if (const auto measurement = std::dynamic_pointer_cast<MeasurementItem>(item)) {
-                measurement->setLiveMeasurement(document["liveMeasurement"].toObject().toVariantMap());
+            if (const auto measurement = std::dynamic_pointer_cast<InputItem>(item)) {
+                measurement->setLiveObservation(document["liveObservation"].toObject().toVariantMap());
                 measurement->setLiveLeq(document["liveLeq"].toObject());
                 measurement->setLiveLeqWindows(document["liveLeqWindows"].toObject());
                 const auto rate = document["sampleRate"].toDouble(-1);

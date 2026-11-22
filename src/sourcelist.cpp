@@ -26,7 +26,7 @@
 
 #include "common/wavfile.h"
 #include "filtersource.h"
-#include "measurement.h"
+#include "inputsource.h"
 #include "sourcelist.h"
 #include "model/sourcemodel.h"
 #include "source/equalizer.h"
@@ -40,7 +40,7 @@ namespace {
 
 bool locallyStorable(const Shared::Source &source)
 {
-    return std::dynamic_pointer_cast<Measurement>(source) ||
+    return std::dynamic_pointer_cast<InputSource>(source) ||
            std::dynamic_pointer_cast<Union>(source) ||
            std::dynamic_pointer_cast<FilterSource>(source) ||
            std::dynamic_pointer_cast<Windowing>(source);
@@ -48,7 +48,7 @@ bool locallyStorable(const Shared::Source &source)
 
 bool safeForBulkRemoval(const Shared::Source &source)
 {
-    if (std::dynamic_pointer_cast<Measurement>(source) ||
+    if (std::dynamic_pointer_cast<InputSource>(source) ||
         (source && source->objectName().startsWith("Remote")))
         return false;
     if (auto group = std::dynamic_pointer_cast<Source::Group>(source)) {
@@ -61,20 +61,20 @@ bool safeForBulkRemoval(const Shared::Source &source)
 
 }
 
-SourceList::SourceList(QObject *parent, bool appendMeasurement) :
+SourceList::SourceList(QObject *parent, bool appendInput) :
     QObject(parent),
     m_items(0), m_checked(),
     m_currentFile(),
     m_colorIndex(3),
     m_selected(-1),
-    m_appendMeasurement(appendMeasurement),
+    m_appendInput(appendInput),
     m_mutex()
 {
     qRegisterMetaType<SourceList *>("SourceList*");
     m_items.reserve(64);
 
-    if (appendMeasurement) {
-        add<Measurement>();
+    if (appendInput) {
+        add<InputSource>();
     }
 }
 SourceList *SourceList::clone(QObject *parent, QUuid filter, bool unrollGroups) const
@@ -244,17 +244,17 @@ QUuid SourceList::getUUid(int i) const noexcept
     return m_items.at(i)->uuid();
 }
 
-bool SourceList::appendMeasurement() const noexcept
+bool SourceList::appendInput() const noexcept
 {
-    return m_appendMeasurement;
+    return m_appendInput;
 }
 
-void SourceList::setAppendMeasurement(bool append)
+void SourceList::setAppendInput(bool append)
 {
-    if (m_appendMeasurement == append)
+    if (m_appendInput == append)
         return;
-    m_appendMeasurement = append;
-    emit appendMeasurementChanged();
+    m_appendInput = append;
+    emit appendInputChanged();
 }
 
 void SourceList::clean() noexcept
@@ -284,7 +284,7 @@ void SourceList::reset() noexcept
 {
     clean();
     m_checked.clear();
-    add<Measurement>();
+    add<InputSource>();
 }
 bool SourceList::move(int from, int to) noexcept
 {
@@ -674,9 +674,9 @@ QJsonArray SourceList::toJSON() const noexcept
 
 void SourceList::fromJSON(const QJsonArray &list, const SourceList *topList) noexcept
 {
-    enum LoadType {MeasurementType, StoredType, UnionType, StandardLineType, FilterType, WindowingType, GroupType, EqualizerType};
+    enum LoadType {InputType, StoredType, UnionType, StandardLineType, FilterType, WindowingType, GroupType, EqualizerType};
     static std::map<QString, LoadType> typeMap = {
-        {"Measurement",  MeasurementType},
+        {"Input",        InputType},
         {"Stored",       StoredType},
         {"Union",        UnionType},
         {"StandardLine", StandardLineType},
@@ -696,8 +696,8 @@ void SourceList::fromJSON(const QJsonArray &list, const SourceList *topList) noe
 
         const int previousCount = count();
         switch (typeMap.at(object["type"].toString())) {
-        case MeasurementType:
-            loadObject<Measurement>(object["data"].toObject(), topList);
+        case InputType:
+            loadObject<InputSource>(object["data"].toObject(), topList);
             break;
 
         case StoredType:
@@ -1166,9 +1166,9 @@ Shared::Source SourceList::addGroup()
     return shared_group;
 }
 
-Shared::Source SourceList::addMeasurement()
+Shared::Source SourceList::addInput()
 {
-    return add<Measurement>();
+    return add<InputSource>();
 }
 int SourceList::appendNone()
 {

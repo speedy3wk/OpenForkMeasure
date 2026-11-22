@@ -20,7 +20,7 @@
 #include "math/locationspectrumaccumulator.h"
 #include "math/systemtuning.h"
 #include "chart/levelobject.h"
-#include "meta/metameasurement.h"
+#include "meta/metainput.h"
 #include "remote/metatype.h"
 #include "remote/tcpreciever.h"
 #include <QQmlComponent>
@@ -34,7 +34,7 @@ struct CustomRemoteValue {
 };
 Q_DECLARE_METATYPE(CustomRemoteValue)
 
-class MeasurementOptionsFixture : public QObject, public Meta::Measurement
+class InputOptionsFixture : public QObject, public Meta::Input
 {
     Q_OBJECT
     Q_PROPERTY(Meter::Response levelResponse READ levelResponse WRITE setLevelResponse NOTIFY levelResponseChanged)
@@ -45,15 +45,15 @@ signals:
     void polarityChanged(bool) override;
     void gainChanged(float) override;
     void offsetChanged(float) override;
-    void modeChanged(Meta::Measurement::Mode) override;
+    void modeChanged(Meta::Input::Mode) override;
     void averageChanged(unsigned int) override;
     void dataChanelChanged(unsigned int) override;
     void referenceChanelChanged(unsigned int) override;
-    void averageTypeChanged(Meta::Measurement::AverageType) override;
+    void averageTypeChanged(Meta::Input::AverageType) override;
     void windowFunctionTypeChanged(WindowFunction::Type) override;
     void filtersFrequencyChanged(Filter::Frequency) override;
     void delayChanged(int) override;
-    void inputFilterChanged(Meta::Measurement::InputFilter) override;
+    void inputFilterChanged(Meta::Input::InputFilter) override;
     void levelResponseChanged(Meter::Response) override;
 };
 
@@ -1457,21 +1457,21 @@ void MathTest::circularClearPreservesStorageAndRemovesHistory()
 
 void MathTest::measurementLevelResponsePropertyRoundTrip()
 {
-    MeasurementOptionsFixture options;
-    QSignalSpy changes(&options, &MeasurementOptionsFixture::levelResponseChanged);
+    InputOptionsFixture options;
+    QSignalSpy changes(&options, &InputOptionsFixture::levelResponseChanged);
     QCOMPARE(options.levelResponse(), Meter::Exponential);
     QVERIFY(options.setProperty("levelResponse", 0));
     QCOMPARE(options.levelResponse(), Meter::RollingWindow);
     QCOMPARE(changes.size(), 1);
     const auto json = QJsonObject{{"levelResponse", options.property("levelResponse").toInt()}};
-    MeasurementOptionsFixture restored;
+    InputOptionsFixture restored;
     restored.setLevelResponse(json.value("levelResponse").toVariant());
     QCOMPARE(restored.levelResponse(), Meter::RollingWindow);
     restored.setLevelResponse(QVariant::fromValue(Meter::Exponential));
     QCOMPARE(restored.levelResponse(), Meter::Exponential);
-    QTest::ignoreMessage(QtWarningMsg, "Invalid Measurement level response: QVariant(int, 2)");
+    QTest::ignoreMessage(QtWarningMsg, "Invalid Input level response: QVariant(int, 2)");
     options.setLevelResponse(QVariant(2));
-    QTest::ignoreMessage(QtWarningMsg, "Invalid Measurement level response: QVariant(double, 0.5)");
+    QTest::ignoreMessage(QtWarningMsg, "Invalid Input level response: QVariant(double, 0.5)");
     options.setLevelResponse(QVariant(0.5));
     QCOMPARE(options.levelResponse(), Meter::RollingWindow);
     QCOMPARE(changes.size(), 1);
@@ -1501,7 +1501,7 @@ void MathTest::exponentialMeterReusesOsmWeighting()
 
 void MathTest::measurementLevelResponseIsSelectableFromQml()
 {
-    MeasurementOptionsFixture options;
+    InputOptionsFixture options;
     QQmlEngine engine;
     QSignalSpy warnings(&engine, &QQmlEngine::warnings);
     engine.rootContext()->setContextProperty("measurementOptions", &options);

@@ -50,7 +50,7 @@ Item {
                     id: modeSelect
                     model: equalizerProperties.dataObjectData.modes
                     currentIndex: equalizerProperties.dataObjectData.mode
-                    displayText: (equalizerProperties.dataObjectData.mode === MeasurementOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
+                    displayText: (equalizerProperties.dataObjectData.mode === InputOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
                     onActivated: function(index: int) { equalizerProperties.dataObjectData.mode = index; }

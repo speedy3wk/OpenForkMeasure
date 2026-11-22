@@ -62,7 +62,7 @@ Item {
     property alias toggleAppearance: toggleAppearanceAction
     property alias fullScreen: fullScreenAction
     property alias resetLayout: resetLayoutAction
-    property alias addMeasurement: addMeasurementAction
+    property alias addInput: addInputAction
     property alias addMath: addMathAction
     property alias addStandardLine: addStandardLineAction
     property alias addFilter: addFilterAction
@@ -181,11 +181,11 @@ Item {
     }
 
     Action {
-        id: addMeasurementAction
-        text: qsTr("Add &Measurement")
-        shortcut: root.sequence("analysis.addMeasurement")
+        id: addInputAction
+        text: qsTr("Add &Input")
+        shortcut: root.sequence("analysis.addInput")
         enabled: root.analysis
-        onTriggered: Sources.addMeasurement()
+        onTriggered: Sources.addInput()
     }
     Action {
         id: addMathAction
@@ -231,7 +231,7 @@ Item {
     }
     Action {
         id: storeAllAction
-        text: qsTr("&Store All Active Measurements")
+        text: qsTr("&Store All Active Inputs")
         shortcut: root.sequence("analysis.storeAll")
         enabled: root.analysis
         onTriggered: {
@@ -256,8 +256,8 @@ Item {
         enabled: root.analysis
         onTriggered: {
             for (let i = 0; i < Sources.count; i++) {
-                const source = Sources.get(i).data as Measurement;
-                if (source && source.objectName === "Measurement")
+                const source = Sources.get(i).data as InputSource;
+                if (source && source.objectName === "Input")
                     source.resetAverage();
             }
         }

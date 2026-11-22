@@ -24,7 +24,7 @@
 #include "remote/item.h"
 #include "remote/metatype.h"
 #include "remote/identity.h"
-#include "source/measurement.h"
+#include "source/inputsource.h"
 #include "source/union.h"
 #include "source/filtersource.h"
 #include "source/sourcewindowing.h"
@@ -140,7 +140,7 @@ QJsonValue encodeLevel(double value)
     return std::isfinite(value) ? QJsonValue(value) : QJsonValue(QJsonValue::Null);
 }
 
-QJsonObject liveLevels(const Measurement &measurement)
+QJsonObject liveLevels(const InputSource &measurement)
 {
     QJsonObject curves;
     for (const auto curve : Weighting::allCurves) {
@@ -163,7 +163,7 @@ QJsonObject liveLevels(const Measurement &measurement)
 
 // The source timeline is the same interval the recording archive stores, so a
 // remote view can draw the level history without a second format.
-QJsonArray liveTimeline(const Measurement &measurement)
+QJsonArray liveTimeline(const InputSource &measurement)
 {
     QJsonArray intervals;
     const auto timeline = measurement.timelineSnapshot();
@@ -179,7 +179,7 @@ QJsonArray liveTimeline(const Measurement &measurement)
     return intervals;
 }
 
-QJsonObject liveLeqWindows(const Measurement &measurement)
+QJsonObject liveLeqWindows(const InputSource &measurement)
 {
     QJsonObject curves;
     for (const auto curve : Weighting::allCurves) {
@@ -238,7 +238,7 @@ void Server::setSourceList(const std::shared_ptr<SourceList> &list)
     connectSourceList(list.get());
 }
 
-void Server::setMeasurementServices(soundlevel::Workspace *workspace, soundlevel::WorkerClient *worker)
+void Server::setWorkspaceServices(soundlevel::Workspace *workspace, soundlevel::WorkerClient *worker)
 {
     m_workspace = workspace;
     m_worker = worker;
@@ -718,7 +718,7 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                 else
                     target = parent->sourceList()->get_ref(bandIndex);
             }
-            const auto source = std::dynamic_pointer_cast<Measurement>(target);
+            const auto source = std::dynamic_pointer_cast<InputSource>(target);
             const auto stored = std::dynamic_pointer_cast<Stored>(target);
             const auto filter = std::dynamic_pointer_cast<FilterSource>(target);
             const auto window = std::dynamic_pointer_cast<Windowing>(target);
@@ -781,7 +781,7 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                 else if (filter && field == "type" && integer(0, filter->getAvailableTypes().toStringList().size() - 1))
                     filter->setType(static_cast<Meta::Filter::Type>(value.toInt())), ok = true;
                 else if (filter && field == "mode" && !filter->limited() && integer(0, filter->getAvailableModes().toStringList().size() - 1))
-                    filter->setMode(static_cast<Meta::Measurement::Mode>(value.toInt())), ok = true;
+                    filter->setMode(static_cast<Meta::Input::Mode>(value.toInt())), ok = true;
                 else if (filter && field == "order" && integer(1, 10) && filter->getAvailableOrders().toList().contains(value.toInt()))
                     filter->setOrder(value.toInt()), ok = true;
                 else if (filter && field == "cornerFrequency" && real(1, 96000))
@@ -845,11 +845,11 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
                 } else if (standard && field == "mode" && integer(0, standard->getAvailableModes().toStringList().size() - 1))
                     standard->setMode(value.toInt()), ok = true;
                 else if (standard && field == "transformMode" && integer(0, standard->getAvailableTransformModes().toStringList().size() - 1))
-                    standard->setTransformMode(static_cast<Meta::Measurement::Mode>(value.toInt())), ok = true;
+                    standard->setTransformMode(static_cast<Meta::Input::Mode>(value.toInt())), ok = true;
                 else if (standard && field == "loudness" && real(20, 100))
                     standard->setLoudness(float(value.toDouble())), ok = true;
                 else if (equalizer && field == "mode" && integer(0, equalizer->getAvailableModes().toStringList().size() - 1))
-                    equalizer->setMode(static_cast<Meta::Measurement::Mode>(value.toInt())), ok = true;
+                    equalizer->setMode(static_cast<Meta::Input::Mode>(value.toInt())), ok = true;
                 else if (equalizer && field == "size" && integer(1, 32))
                     equalizer->setSize(value.toInt()), ok = true;
                 else if ((filter || standard || equalizer) && field == "sampleRate" &&
@@ -966,9 +966,9 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
             ok = m_workspace->cancelPreparation(str("sessionId"), str("reason"));
         } else if (operation == "addPoint") {
             const auto sourceId = QUuid(str("sourceId"));
-            const auto source = std::dynamic_pointer_cast<Measurement>(m_sourceList->getByUUid(sourceId));
+            const auto source = std::dynamic_pointer_cast<InputSource>(m_sourceList->getByUUid(sourceId));
             if (!source) {
-                error = tr("Select an existing server Measurement source.");
+                error = tr("Select an existing server input source.");
             } else {
                 auto chain = args.value("chain").toObject().toVariantMap();
                 chain.remove("sourceSnapshot");
@@ -1298,7 +1298,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
                     {"name", source->name()}, {"color", source->color().name(QColor::HexArgb)},
                     {"active", source->active()}, {"kind", "basic"},
                     {"controls", QJsonArray{"name", "color", "active"}}, {"archiveFileControl", false}};
-                if (auto measurement = std::dynamic_pointer_cast<Measurement>(source)) {
+                if (auto measurement = std::dynamic_pointer_cast<InputSource>(source)) {
                     description = QJsonObject{{"uuid", measurement->uuid().toString(QUuid::WithoutBraces)},
                         {"name", measurement->name()}, {"color", measurement->color().name(QColor::HexArgb)},
                         {"kind", "measurement"},
@@ -1578,8 +1578,8 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
         object["message"] = "sourceData";
         object["uuid"]    = source->uuid().toString();
         object["levels"] = source->levels();
-        if (const auto measurement = std::dynamic_pointer_cast<Measurement>(source)) {
-            object["liveMeasurement"] = QJsonObject::fromVariantMap(measurement->liveMeasurement());
+        if (const auto measurement = std::dynamic_pointer_cast<InputSource>(source)) {
+            object["liveObservation"] = QJsonObject::fromVariantMap(measurement->liveObservation());
             object["liveLeq"] = liveLevels(*measurement);
             object["liveLeqWindows"] = liveLeqWindows(*measurement);
             object["timeline"] = liveTimeline(*measurement);

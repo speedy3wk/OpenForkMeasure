@@ -101,7 +101,7 @@ MenuBar {
     }
     Menu {
         title: qsTr("&Analysis")
-        ActionMenuItem { action: menuBar.actions.addMeasurement }
+        ActionMenuItem { action: menuBar.actions.addInput }
         ActionMenuItem { action: menuBar.actions.addMath }
         ActionMenuItem { action: menuBar.actions.addStandardLine }
         ActionMenuItem { action: menuBar.actions.addFilter }

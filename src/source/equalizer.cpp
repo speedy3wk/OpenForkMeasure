@@ -85,7 +85,7 @@ void Equalizer::fromJSON(QJsonObject data, const SourceList *) noexcept
     m_filterList->fromJSON(data["list"].toArray(), nullptr);
     auto variantMode = data["mode"].toVariant();
     if (variantMode.isValid()) {
-        setMode(variantMode.value<Meta::Measurement::Mode>());
+        setMode(variantMode.value<Meta::Input::Mode>());
     }
 }
 

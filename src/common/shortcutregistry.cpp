@@ -90,7 +90,7 @@ ShortcutRegistry::ShortcutRegistry(Settings *settings, QObject *parent) : QObjec
         {"view.resetLayout", QT_TRANSLATE_NOOP("ShortcutRegistry", "Reset the layout of the current view"), QT_TRANSLATE_NOOP("ShortcutRegistry", "View"), Global, keys("Ctrl+Alt+R"), {}},
         {"view.fullScreen", QT_TRANSLATE_NOOP("ShortcutRegistry", "Enter or exit full screen"), QT_TRANSLATE_NOOP("ShortcutRegistry", "View"), Global, keys(QKeySequence::FullScreen), {}},
 
-        {"analysis.addMeasurement", QT_TRANSLATE_NOOP("ShortcutRegistry", "Add measurement"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Analysis sources"), Analysis, keys("Ctrl+Shift+A"), {}},
+        {"analysis.addInput", QT_TRANSLATE_NOOP("ShortcutRegistry", "Add input"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Analysis sources"), Analysis, keys("Ctrl+Shift+A"), {}},
         {"analysis.addMath", QT_TRANSLATE_NOOP("ShortcutRegistry", "Add math source"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Analysis sources"), Analysis, keys("Ctrl+Shift+U"), {}},
         {"analysis.addStandardLine", QT_TRANSLATE_NOOP("ShortcutRegistry", "Add standard line"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Analysis sources"), Analysis, keys("Ctrl+L"), {}},
         {"analysis.addFilter", QT_TRANSLATE_NOOP("ShortcutRegistry", "Add filter"), QT_TRANSLATE_NOOP("ShortcutRegistry", "Analysis sources"), Analysis, keys("Ctrl+Shift+F"), {}},

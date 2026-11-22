@@ -129,9 +129,9 @@ Design.InlineEditor {
         return levelFromSource(shared ? shared.data : null);
     }
     function levelFromSource(source: var): var {
-        if (!source || typeof source.liveMeasurement !== "function")
+        if (!source || typeof source.liveObservation !== "function")
             return null;
-        const live = source.liveMeasurement();
+        const live = source.liveObservation();
         return live.available ? {aDb: live.slowADb, cDb: live.slowCDb} : null;
     }
     function refreshLevel(): void {

@@ -34,7 +34,7 @@ Drawer {
         { action: drawer.actions.saveProject },
         { action: drawer.actions.openProject },
         { action: drawer.actions.importData, separator: true },
-        { action: drawer.actions.addMeasurement },
+        { action: drawer.actions.addInput },
         { action: drawer.actions.addMath },
         { action: drawer.actions.addStandardLine },
         { action: drawer.actions.addFilter },

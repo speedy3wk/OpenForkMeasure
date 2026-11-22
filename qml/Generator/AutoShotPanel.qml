@@ -14,7 +14,7 @@ ColumnLayout {
     readonly property bool levelCheck: shot.workflow === 0
     readonly property var selectedSource: Sources.selected ? Sources.selected.data : null
     readonly property bool directEqTrace: shot.workflow === 6 && selectedSource &&
-        selectedSource.objectName !== "Measurement"
+        selectedSource.objectName !== "Input"
     readonly property bool showMonitor: shot.busy && (levelCheck || shot.noiseActive)
     spacing: 8
 

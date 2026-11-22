@@ -62,8 +62,8 @@ void StandardLine::fromJSON(QJsonObject data, const SourceList *) noexcept
 {
     setMode(data["mode"].toInt(mode()));
     const int transform = data["transformMode"].toInt(transformMode());
-    if (transform >= Meta::Measurement::FFT10 && transform <= Meta::Measurement::LFT)
-        setTransformMode(static_cast<Meta::Measurement::Mode>(transform));
+    if (transform >= Meta::Input::FFT10 && transform <= Meta::Input::LFT)
+        setTransformMode(static_cast<Meta::Input::Mode>(transform));
     setLoudness(data["loudness"].toDouble());
     Abstract::Source::fromJSON(data);
 }
@@ -189,7 +189,7 @@ void StandardLine::createFlat()
 {
     m_dataFT.setSampleRate(sampleRate());
     try {
-        using M = Meta::Measurement;
+        using M = Meta::Input;
         switch (transformMode()) {
         case M::Mode::LFT:
             m_dataFT.setType(FourierTransform::Log);
@@ -237,12 +237,12 @@ void StandardLine::createFlat()
 
 }
 
-Meta::Measurement::Mode StandardLine::transformMode() const
+Meta::Input::Mode StandardLine::transformMode() const
 {
     return m_transformMode;
 }
 
-void StandardLine::setTransformMode(const Meta::Measurement::Mode &newTransformMode)
+void StandardLine::setTransformMode(const Meta::Input::Mode &newTransformMode)
 {
     if (m_transformMode == newTransformMode)
         return;
@@ -252,7 +252,7 @@ void StandardLine::setTransformMode(const Meta::Measurement::Mode &newTransformM
 
 QVariant StandardLine::getAvailableTransformModes()
 {
-    return Meta::Measurement::getAvailableModes();
+    return Meta::Input::getAvailableModes();
 }
 
 StandardLine::Mode StandardLine::mode() const

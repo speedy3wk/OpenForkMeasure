@@ -93,7 +93,7 @@ Item {
                     id: transformModeSelect
                     model: standardLineProperties.dataObjectData.transformModes
                     currentIndex: standardLineProperties.dataObjectData.transformMode
-                    displayText: (standardLineProperties.dataObjectData.transformMode === MeasurementOptions.LFT ? "LTW" : (transformModeSelect.width > 120 ? "Power:" : "") + currentText)
+                    displayText: (standardLineProperties.dataObjectData.transformMode === InputOptions.LFT ? "LTW" : (transformModeSelect.width > 120 ? "Power:" : "") + currentText)
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Transfrom mode")
                     onActivated: function(index: int) { standardLineProperties.dataObjectData.transformMode = index; }

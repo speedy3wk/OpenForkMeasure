@@ -21,10 +21,10 @@
 #include "remote/tcpreciever.h"
 #include "remote/server.h"
 #include "remote/remoteclient.h"
-#include "remote/items/measurementitem.h"
+#include "remote/items/inputitem.h"
 #include "remote/item.h"
 #include "sourcelist.h"
-#include "source/measurement.h"
+#include "source/inputsource.h"
 #include "workspace/workspace.h"
 #include "workspace/workspaceproxy.h"
 #include "worker/workerclient.h"
@@ -176,7 +176,7 @@ void RemoteIdentityTest::persistentPairingRestartAndRevocation()
     server.setIdentityDirectory(identity);
     server.setListenPort(0);
     server.setSourceList(sources);
-    server.setMeasurementServices(&workspace, &worker);
+    server.setWorkspaceServices(&workspace, &worker);
     QVERIFY2(server.start(), qPrintable(server.lastError()));
     const auto port = server.listenPort();
     const auto originalCode = server.pairingCode();
@@ -228,7 +228,7 @@ void RemoteIdentityTest::persistentPairingRestartAndRevocation()
     changedServer.setIdentityDirectory(QDir(state.path()).filePath("changed-server"));
     changedServer.setListenPort(port);
     changedServer.setSourceList(sources);
-    changedServer.setMeasurementServices(&workspace, &worker);
+    changedServer.setWorkspaceServices(&workspace, &worker);
     QVERIFY(changedServer.start());
     client.disconnectHost(peer);
     client.reconnectHost(peer);
@@ -264,7 +264,7 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
     auto generator = std::make_shared<Generator>(nullptr);
     remote::Server service(generator);
     auto sources = std::make_shared<SourceList>(nullptr, false);
-    auto measurement = std::make_shared<Measurement>(nullptr, false);
+    auto measurement = std::make_shared<InputSource>(nullptr, false);
     sources->appendItem(Shared::Source(measurement));
     auto stored = std::make_shared<Stored>();
     sources->appendItem(Shared::Source(stored));
@@ -287,7 +287,7 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
     input.setName("Host input");
     input.setInputChannels({"Mic", "Reference"});
     service.setDeviceListProvider([output, input] { return audio::DeviceInfo::List{output, input}; });
-    service.setMeasurementServices(&workspace, &worker);
+    service.setWorkspaceServices(&workspace, &worker);
     remote::Network server, client;
     QVERIFY(server.configureServer(certificate, privateKey, pairing.secret, 0));
     server.setTcpCallback([&service](const QHostAddress &&address, const QByteArray &&data) {
@@ -660,7 +660,7 @@ void RemoteIdentityTest::remoteSnapshotCreatesDefaultJobOnce()
     soundlevel::WorkerClient worker(directory.filePath("worker"), {}, {});
     remote::Server service({});
     service.setSourceList(std::make_shared<SourceList>(nullptr, false));
-    service.setMeasurementServices(&workspace, &worker);
+    service.setWorkspaceServices(&workspace, &worker);
     service.setDeviceListProvider([] { return audio::DeviceInfo::List{}; });
     const auto request = QJsonDocument(QJsonObject{{"protocolVersion", remote::PROTOCOL_VERSION},
         {"message", "workspaceSnapshot"}}).toJson(QJsonDocument::Compact);
@@ -678,7 +678,7 @@ void RemoteIdentityTest::remoteSnapshotCreatesDefaultJobOnce()
     QVERIFY(workspace.renameJob(id, "Renamed"));
     QCOMPARE(snapshot().value("jobs").toArray().first().toObject().value("name").toString(), QString("Renamed"));
     QVERIFY(workspace.deleteJob(id));
-    service.setMeasurementServices(&workspace, &worker);
+    service.setWorkspaceServices(&workspace, &worker);
     QVERIFY(snapshot().value("jobs").toArray().isEmpty());
 }
 
@@ -711,7 +711,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     auto sources = std::make_shared<SourceList>(nullptr, false);
     auto source = std::make_shared<TestRemoteSource>();
     sources->appendItem(Shared::Source(source));
-    auto measurement = std::make_shared<Measurement>(nullptr, false);
+    auto measurement = std::make_shared<InputSource>(nullptr, false);
     sources->appendItem(Shared::Source(measurement));
     auto equalizerFixture = std::make_shared<Source::Equalizer>();
     equalizerFixture->setSize(1);
@@ -725,7 +725,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     outputFixture.setOutputChannels({"Host left", "Host right"});
     service.setDeviceListProvider([outputFixture] { return audio::DeviceInfo::List{outputFixture}; });
     service.setSourceList(sources);
-    service.setMeasurementServices(&workspace, &worker);
+    service.setWorkspaceServices(&workspace, &worker);
     service.setReportStorageDirectory(QDir(state.path()).filePath("reports"));
     remote::Network server, client;
     QVERIFY(server.configureServer(certificate, privateKey, pairing.secret, 0));
@@ -927,7 +927,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     auto otherSources = std::make_shared<SourceList>(nullptr, false);
     otherSources->appendItem(Shared::Source(source));
     otherService.setSourceList(otherSources);
-    otherService.setMeasurementServices(&workspace, &worker);
+    otherService.setWorkspaceServices(&workspace, &worker);
     remote::Network otherServer;
     QSslCertificate otherCertificate;
     QSslKey otherKey;
@@ -974,7 +974,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(otherWorkspace.prepareSession(otherJob, "Other host session", "Operator"));
     const auto otherSession = otherWorkspace.sessions().first().toMap().value("id").toString();
     QVERIFY(otherSession != sessionId);
-    otherService.setMeasurementServices(&otherWorkspace, &worker);
+    otherService.setWorkspaceServices(&otherWorkspace, &worker);
     QTRY_COMPARE_WITH_TIMEOUT(secondHost->workspaceSnapshot().value("sessions").toList().first().toMap().value("id").toString(),
                               otherSession, 10000);
 
@@ -1061,9 +1061,9 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QCOMPARE(secondHost->workspaceSnapshot().value("controlEnabled").toBool(), false);
     service.setGeneratorEnable(true);
     QTRY_VERIFY_WITH_TIMEOUT(generatorDevice->property("enabled").toBool(), 10000);
-    std::shared_ptr<remote::MeasurementItem> remoteMeasurement;
+    std::shared_ptr<remote::InputItem> remoteMeasurement;
     for (const auto &entry : *clientSources) {
-        auto item = std::dynamic_pointer_cast<remote::MeasurementItem>(entry);
+        auto item = std::dynamic_pointer_cast<remote::InputItem>(entry);
         if (item && item->serverIdentity() == firstHost->serverId())
             remoteMeasurement = item;
     }
@@ -1091,7 +1091,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_VERIFY(sourceConfirmation->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(sourceConfirmation, "accept"));
     QTRY_VERIFY_WITH_TIMEOUT(sourceView->property("message").toString().contains("worker status"), 10000);
-    QCOMPARE(measurement->name(), QStringLiteral("Measurement"));
+    QCOMPARE(measurement->name(), QStringLiteral("Input"));
     service.setControlEnabled(false);
     QTRY_VERIFY_WITH_TIMEOUT(!sourceApply->property("enabled").toBool(), 10000);
     service.setControlEnabled(true);
@@ -1294,7 +1294,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(!guidedStart->property("enabled").toBool());
     QVERIFY(QMetaObject::invokeMethod(guidedDialog, "close"));
     QVERIFY2(qmlWarnings.isEmpty(), qPrintable(qmlWarnings.isEmpty() ? QString() : qmlWarnings.first().toString()));
-    otherService.setMeasurementServices(&workspace, &worker);
+    otherService.setWorkspaceServices(&workspace, &worker);
     QTRY_COMPARE_WITH_TIMEOUT(secondHost->workspaceSnapshot().value("sessions").toList().first().toMap().value("id").toString(),
                               sessionId, 10000);
     qmlservices::provide(&appearance);
@@ -1377,7 +1377,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
 
 void RemoteIdentityTest::remoteLiveLeqPreservesUnavailableAndSilentValues()
 {
-    remote::MeasurementItem item;
+    remote::InputItem item;
     item.setLiveLeq({{"A", QJsonObject{{"  1 min", QJsonObject{
         {"db", "-inf"}, {"seconds", 12.5}, {"complete", false},
         {"sampleUtcMs", qint64(1700000000000)},
@@ -1402,7 +1402,7 @@ void RemoteIdentityTest::remoteLiveLeqPreservesUnavailableAndSilentValues()
 
 void RemoteIdentityTest::remoteTimelinePreservesSamplesAndWeightings()
 {
-    remote::MeasurementItem item;
+    remote::InputItem item;
     const QJsonObject first{
         {"firstSample", "1440000"}, {"sampleCount", "48000"}, {"utcStartMs", qint64(1700000000000)},
         {"aAvailable", true}, {"aEnergy", 24000.0}, {"cAvailable", true}, {"cEnergy", 96000.0},
@@ -1434,7 +1434,7 @@ void RemoteIdentityTest::remoteTimelinePreservesSamplesAndWeightings()
 void RemoteIdentityTest::remoteDelayUsesSourceSamplesAndRate()
 {
     SourceList sources(nullptr, false);
-    auto source = std::make_shared<remote::MeasurementItem>();
+    auto source = std::make_shared<remote::InputItem>();
     sources.appendItem(Shared::Source(source));
     Chart::MeterPlot plot;
     plot.setSourceList(&sources);
@@ -1571,7 +1571,7 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     auto generator = std::make_shared<Generator>(nullptr);
     remote::Server service(generator);
     service.setSourceList(std::make_shared<SourceList>(nullptr, false));
-    service.setMeasurementServices(&workspace, &worker);
+    service.setWorkspaceServices(&workspace, &worker);
     service.setControlEnabled(true);
     remote::Network server, client;
     QVERIFY(server.configureServer(certificate, key, pairing.secret, 0));
@@ -1873,7 +1873,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     auto generator = std::make_shared<Generator>(nullptr);
     remote::Server service(generator);
     service.setSourceList(std::make_shared<SourceList>(nullptr, false));
-    service.setMeasurementServices(&workspace, &worker);
+    service.setWorkspaceServices(&workspace, &worker);
     service.setControlEnabled(true);
     service.setGeneratorEnable(true);
     remote::Network server, client;

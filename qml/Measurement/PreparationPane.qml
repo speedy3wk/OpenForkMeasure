@@ -632,7 +632,7 @@ Page {
                     microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0
                 onClicked: {
                     const selected = workspace.backend.remote ? null : sources.getShared(source.currentIndex).data;
-                    if (!workspace.backend.remote && (!selected || selected.objectName !== "Measurement")) {
+                    if (!workspace.backend.remote && (!selected || selected.objectName !== "Input")) {
                         pointError.text = qsTr("Choose a live measurement, not a stored, calculated or remote source.");
                         return;
                     }
@@ -640,7 +640,7 @@ Page {
                     const sourceUsed = workspace.measurementWorkspace.jobs.some(function(job: var): bool {
                         return (job.points || []).some(function(point: var): bool { return selected && point.sourceId === String(selected.uuid).replace(/[{}]/g, ""); });
                     });
-                    if (selected && !sourceUsed && /^Measurement( \d+)?$/.test(selected.name))
+                    if (selected && !sourceUsed && /^Input( \d+)?$/.test(selected.name))
                         selected.name = pointName.text.trim();
                     const chain = {
                         microphone: microphone.text.trim(),

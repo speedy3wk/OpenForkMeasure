@@ -23,10 +23,10 @@ import OpenForkMeasure as Core
 import OpenForkMeasure
 
 Source {
-    id: measurement
+    id: input
 
-    property Core.Measurement dataModelData: dataModel.data as Core.Measurement
-    propertiesComponent: MeasurementProperties {}
+    property Core.InputSource dataModelData: dataModel.data as Core.InputSource
+    propertiesComponent: InputProperties {}
     height: 50
     width: (parent ? parent.width : 0)
 
@@ -38,14 +38,14 @@ Source {
         MulticolorCheckBox {
             id: checkbox
             Layout.alignment: Qt.AlignVCenter
-            checked: (measurement.dataModelData ? measurement.dataModelData.active : false)
-            checkedColor: (measurement.dataModelData ? measurement.dataModelData.color : "none")
+            checked: (input.dataModelData ? input.dataModelData.active : false)
+            checkedColor: (input.dataModelData ? input.dataModelData.color : "none")
 
             onCheckStateChanged: {
-                if (measurement.dataModel && measurement.dataModelData)
-                    measurement.dataModelData.active = checked
+                if (input.dataModel && input.dataModelData)
+                    input.dataModelData.active = checked
             }
-            error: (measurement.dataModelData ? measurement.dataModelData.error : false)
+            error: (input.dataModelData ? input.dataModelData.error : false)
         }
 
         ColumnLayout {
@@ -55,40 +55,40 @@ Source {
                 Layout.fillWidth: true
                 rightPadding: 76
                 elide: Text.ElideRight
-                font.weight: measurement.highlight ? Font.DemiBold : Font.Normal
-                text:  (measurement.dataModelData ? measurement.dataModelData.name : "")
+                font.weight: input.highlight ? Font.DemiBold : Font.Normal
+                text:  (input.dataModelData ? input.dataModelData.name : "")
             }
 
             Meter {
-                dBV: (measurement.dataModelData ? measurement.dataModelData.level : 0)
-                peak:(measurement.dataModelData ? measurement.dataModelData.measurementPeak : 0)
+                dBV: (input.dataModelData ? input.dataModelData.level : 0)
+                peak:(input.dataModelData ? input.dataModelData.measurementPeak : 0)
                 Layout.fillWidth: true
             }
 
             Meter {
-                dBV: (measurement.dataModelData ? measurement.dataModelData.referenceLevel : 0)
-                peak:(measurement.dataModelData ? measurement.dataModelData.referencePeak : 0)
+                dBV: (input.dataModelData ? input.dataModelData.referenceLevel : 0)
+                peak:(input.dataModelData ? input.dataModelData.referencePeak : 0)
                 Layout.fillWidth: true
             }
         }
 
         Connections {
-            target: measurement.dataModelData
+            target: input.dataModelData
             function onColorChanged() {
-                checkbox.checkedColor = measurement.dataModelData.color;
+                checkbox.checkedColor = input.dataModelData.color;
             }
         }
 
         Component.onCompleted: {
-            if (!measurement.dataModel || !measurement.dataModelData) {
+            if (!input.dataModel || !input.dataModelData) {
                 return;
             }
-            if (!measurement.dataModelData.isColorValid()) {
-                measurement.dataModelData.color = Sources.nextColor();
+            if (!input.dataModelData.isColorValid()) {
+                input.dataModelData.color = Sources.nextColor();
             }
-            measurement.dataModelData.errorChanged.connect(function(error: bool): void {
+            input.dataModelData.errorChanged.connect(function(error: bool): void {
                 if (error) {
-                    Notifier.showError(qsTr("Can't start the %1.<br/>Device is not supported or busy.").arg(measurement.dataModelData.name));
+                    Notifier.showError(qsTr("Can't start the %1.<br/>Device is not supported or busy.").arg(input.dataModelData.name));
                 }
             });
         }
