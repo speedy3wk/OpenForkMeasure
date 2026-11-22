@@ -687,9 +687,9 @@ Design.Pane {
                             }
                             Design.MenuSeparator {}
                             Design.MenuItem {
-                                text: qsTr("Procedure & Limits…")
+                                text: qsTr("Profile & Limits…")
                                 enabled: preparation.jobEditable
-                                onTriggered: preparation.editProcedure()
+                                onTriggered: preparation.editProfile()
                             }
                             Design.MenuItem {
                                 objectName: "manageMeasurementProfiles"

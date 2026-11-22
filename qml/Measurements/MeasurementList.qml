@@ -600,8 +600,8 @@ Item {
         objectName: "prepareDialog"
         title: qsTr("New measurement")
         subtitle: !pane.job ? "" : (pane.job.points || []).length === 1 ?
-            qsTr("Uses the procedure and the measurement point of “%1”. Calibration is done per measurement; recording starts later.").arg(pane.job.name) :
-            qsTr("Uses the procedure and the %1 measurement points of “%2”. Calibration is done per measurement; recording starts later.").arg((pane.job.points || []).length).arg(pane.job.name)
+            qsTr("Uses the profile and the measurement point of “%1”. Calibration is done per measurement; recording starts later.").arg(pane.job.name) :
+            qsTr("Uses the profile and the %1 measurement points of “%2”. Calibration is done per measurement; recording starts later.").arg((pane.job.points || []).length).arg(pane.job.name)
         preferredWidth: 480
         onOpened: {
             measurementName.forceActiveFocus();

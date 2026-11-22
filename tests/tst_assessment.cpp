@@ -558,8 +558,8 @@ void TestAssessment::catalog()
 
 void TestAssessment::audienceLimitsAndCorrections()
 {
-    const auto procedure = profile("din15905-5-2022");
-    QCOMPARE(procedure.value("revision"), QJsonValue(4));
+    const auto dinProfile = profile("din15905-5-2022");
+    QCOMPARE(dinProfile.value("revision"), QJsonValue(4));
     auto p = point();
     p["audienceLocation"] = transferLocation("FOH", "Front row", 3.0, -2.0,
                                              "Comparison measurement 2026-11-03");
@@ -567,12 +567,12 @@ void TestAssessment::audienceLimitsAndCorrections()
         {"currentDb", 96.0}, {"maximumDb", 96.0}, {"maximumCompleteDb", 96.0},
         {"valid", true}, {"complete", true}, {"currentObservedSeconds", 1800.0}}}};
     p["lcpeakInterpolatedEstimateDb"] = 137.0;
-    const auto result = assessment::evaluate(procedure, {p});
+    const auto result = assessment::evaluate(dinProfile, {p});
     QCOMPARE(result.value("status"), QJsonValue("warning"));
     QCOMPARE(ruleResult(result).value("observedDb"), QJsonValue(99.0));
     QCOMPARE(ruleResult(result, 1).value("observedDb"), QJsonValue(135.0));
     p["lcpeakInterpolatedEstimateDb"] = 137.001;
-    QCOMPARE(assessment::evaluate(procedure, {p}).value("status"), QJsonValue("over-limit"));
+    QCOMPARE(assessment::evaluate(dinProfile, {p}).value("status"), QJsonValue("over-limit"));
     p["lcpeakInterpolatedEstimateDb"] = "-inf";
     auto windows = p.value("profileLevels").toObject();
     auto block = windows.value("clock30mA").toObject();
@@ -581,8 +581,8 @@ void TestAssessment::audienceLimitsAndCorrections()
     block["maximumCompleteDb"] = "-inf";
     windows["clock30mA"] = block;
     p["profileLevels"] = windows;
-    QCOMPARE(assessment::evaluate(procedure, {p}).value("status"), QJsonValue("under-limit"));
-    auto tampered = procedure;
+    QCOMPARE(assessment::evaluate(dinProfile, {p}).value("status"), QJsonValue("under-limit"));
+    auto tampered = dinProfile;
     tampered["source"] = "Invented";
     QVERIFY(!assessment::validateProfile(tampered).isEmpty());
 }

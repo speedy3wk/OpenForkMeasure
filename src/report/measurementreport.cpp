@@ -147,8 +147,8 @@ QString germanReason(const QString &reason)
         {"Describe how the A/C transfer corrections were determined.",
          "Beschreiben, wie die A-/C-Transferkorrekturen ermittelt wurden."},
         {"Unsupported or unavailable measurement profile.", "Nicht unterstütztes oder nicht verfügbares Messprofil."},
-        {"The selected measurement procedure does not match a supported profile revision.",
-         "Das gewählte Messverfahren entspricht keiner unterstützten Profilrevision."}};
+        {"The selected measurement profile does not match a supported revision.",
+         "Das gewählte Messprofil entspricht keiner unterstützten Revision."}};
     return sentences.value(reason, reason);
 }
 
@@ -340,7 +340,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     metadata += field(text("Event / job", "Veranstaltung / Auftrag"), snapshot.value("job").toObject().value("name").toString());
     metadata += field(text("Measurement", "Messung"), measurement.value("name").toString());
     metadata += field(text("Operator", "Bediener"), measurement.value("operatorName").toString());
-    metadata += field(text("Measurement procedure", "Messverfahren"), profileText("name").toString() +
+    metadata += field(text("Measurement profile", "Messprofil"), profileText("name").toString() +
         text(" / revision ", " / Revision ") + number(profile.value("revision"), 0));
     if (recorded) {
         metadata += field(text("Start", "Beginn"), stamp(evidence.value("startedUtc")));
@@ -693,16 +693,16 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
         "Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.",
         "Ergebnisse gelten nur für die aufgezeichneten Daten und deklarierten Messorte. Prüfungen dokumentieren erfasste oder extern angegebene Beobachtungen; fehlende Prüfungen bleiben fehlend, eine Akzeptanz erfolgt nicht automatisch.")) + "</p>";
     summary += overviewChart;
-    QString procedure = field(text("Scope", "Geltungsbereich"), profileText("scope").toString()) +
+    QString profileDetails = field(text("Scope", "Geltungsbereich"), profileText("scope").toString()) +
         field(text("Basis / source", "Grundlage / Quelle"), profileText("basis").toString() + "\n" + profile.value("source").toString());
     if (audience || profile.value("kind") == "occupational") {
-        procedure += field(text("Legal status", "Rechtsstatus"), profileText("legalStatus").toString());
+        profileDetails += field(text("Legal status", "Rechtsstatus"), profileText("legalStatus").toString());
         for (const auto &instruction : profileText("instructions").toArray())
-            procedure += "<p>" + escaped(instruction.toString()) + "</p>";
+            profileDetails += "<p>" + escaped(instruction.toString()) + "</p>";
     }
     if (profile.value("kind") == "occupational" && recorded) {
-        procedure += field(text("Assessment scope", "Bewertungsumfang"), reasonText(assessment.value("scope").toString()));
-        procedure += field(text("Duration basis", "Dauerbezug"), reasonText(assessment.value("durationBasis").toString()));
+        profileDetails += field(text("Assessment scope", "Bewertungsumfang"), reasonText(assessment.value("scope").toString()));
+        profileDetails += field(text("Duration basis", "Dauerbezug"), reasonText(assessment.value("durationBasis").toString()));
     }
     QString integrity = field(text("Report ID", "Berichts-ID"), snapshot.value("reportId").toString()) +
         field(text("Exported", "Exportiert"), stamp(snapshot.value("createdUtc"))) +
@@ -713,8 +713,8 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
             "The complete source configuration, numerical evidence, check history and event journal are retained in snapshot.json, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.",
             "Vollständige Quellenkonfiguration, numerische Nachweise, Prüfhistorie und Ereignisjournal stehen in snapshot.json, nicht als JSON-Rohtext im PDF. manifest.json bindet PDF und Snapshot per SHA-256. Prüfsummen sind keine digitale Signatur. Originalarchive und Audio sind nicht enthalten.")) + "</p>";
     html = render(source, {{"title", escaped(text("Measurement report", "Messbericht"))}, {"outcome", escaped(outcome)}, {"metadata", metadata},
-        {"summary", summary}, {"points", pointSections}, {"procedure", procedure},
-        {"procedureHeading", escaped(text("Measurement procedure & responsibilities", "Messverfahren und Verantwortlichkeiten"))},
+        {"summary", summary}, {"points", pointSections}, {"profileDetails", profileDetails},
+        {"profileHeading", escaped(text("Measurement profile & responsibilities", "Messprofil und Verantwortlichkeiten"))},
         {"integrity", integrity}, {"integrityHeading", escaped(text("Export & traceability", "Export und Nachvollziehbarkeit"))}}, error);
     return error.isEmpty();
 }

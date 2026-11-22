@@ -4320,7 +4320,7 @@ private slots:
             QVERIFY(html.contains("Applied location correction"));
             QVERIFY(html.contains("3.5 dB(A)"));
             QVERIFY(html.contains("-2.0 dB(C)"));
-            QVERIFY(html.contains("Measurement procedure"));
+            QVERIFY(html.contains("Measurement profile"));
             QVERIFY(!html.contains("Rule profile / unvalidated"));
             QVERIFY(!html.contains("informational 99 dB threshold"));
         } else {

@@ -17,7 +17,7 @@ Page {
     signal liveRequested(string measurementId)
     signal historyRequested(string measurementId)
     signal contextWarning(string warning)
-    // "setup": procedure and points of the job; "measurement": the selected measurement only.
+    // "setup": profile and points of the job; "measurement": the selected measurement only.
     property string mode: "setup"
     property string selectedMeasurementId: ""
     // The proxy hides whether this pane talks to the local workspace or a remote
@@ -36,7 +36,7 @@ Page {
     function renameCurrentJob(): void { if (selectedJob) renameJob.openFor(selectedJob); }
     function archiveCurrentJob(): void { if (selectedJob) archiveDialog.open(); }
     function deleteCurrentJob(): void { if (selectedJob) jobDeletion.openFor(selectedJob); }
-    function editProcedure(): void { if (selectedJob) profileDialog.openFor(selectedJob, null); }
+    function editProfile(): void { if (selectedJob) profileDialog.openFor(selectedJob, null); }
     function openProfileLibrary(): void { profileLibrary.open(); }
     background: Rectangle { color: Design.Theme.background }
     SourceModel {
@@ -181,12 +181,12 @@ Page {
             Design.SectionHeader {
                 Layout.topMargin: 8
                 visible: setupPane.mode === "setup" && !!setupPane.selectedJob
-                text: qsTr("Procedure & limits")
+                text: qsTr("Profile & limits")
                 Design.Button {
                     objectName: "editMeasurementProfile"
                     text: qsTr("Change…")
                     enabled: setupPane.jobEditable
-                    onClicked: setupPane.editProcedure()
+                    onClicked: setupPane.editProfile()
                 }
             }
             Design.Card {
@@ -446,7 +446,7 @@ Page {
             open();
         }
         title: qsTr("New job")
-        subtitle: qsTr("A job bundles the procedure and the measurement points of an event or venue.")
+        subtitle: qsTr("A job bundles the profile and the measurement points of an event or venue.")
         preferredWidth: 600
         onOpened: jobName.forceActiveFocus()
         Design.SectionHeader { text: qsTr("Name") }

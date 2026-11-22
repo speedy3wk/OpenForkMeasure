@@ -261,7 +261,7 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
                 return {};
             }
         }
-        return "The selected measurement procedure does not match a supported profile revision.";
+        return "The selected measurement profile does not match a supported revision.";
     }
     if (!profile.value("revision").isDouble() || profile.value("revision").toDouble() != 2.0)
         return "Unknown or missing profile revision.";
@@ -674,7 +674,7 @@ QJsonArray embeddedProfiles()
                 (p.value("kind") != "audience" && p.value("kind") != "occupational") ||
                 p.value("name").toString().isEmpty() ||
                 p.value("source").toString().isEmpty() || p.value("assessmentRules").toArray().isEmpty())
-                qFatal("The measurement profile catalog contains an invalid procedure.");
+                qFatal("The measurement profile catalog contains an invalid profile.");
             ids.insert(key);
             QSet<QString> ruleIds;
             for (const auto &value : p.value("assessmentRules").toArray()) {

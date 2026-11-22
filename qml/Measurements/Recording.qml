@@ -487,7 +487,7 @@ Design.Sheet {
     Design.Disclosure {
         id: notes
         visible: !dialog.monitoring
-        text: qsTr("Notes on this procedure")
+        text: qsTr("Notes on this profile")
     }
     ColumnLayout {
         Layout.fillWidth: true

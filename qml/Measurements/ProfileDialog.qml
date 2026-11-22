@@ -17,8 +17,8 @@ Design.Sheet {
         open();
         scrollToTop();
     }
-    title: qsTr("Procedure & Limits")
-    subtitle: qsTr("Applies to new measurements in this job. Existing measurements keep their procedure and limits.")
+    title: qsTr("Profile & Limits")
+    subtitle: qsTr("Applies to new measurements in this job. Existing measurements keep their profile and limits.")
     preferredWidth: 560
     ProfileForm {
         id: form

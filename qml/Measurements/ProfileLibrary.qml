@@ -26,7 +26,7 @@ Design.Sheet {
         metrics: library.workspaceBackend ? library.workspaceBackend.metricCatalog || [] : []
     }
     title: qsTr("Profiles")
-    subtitle: qsTr("Built-in procedures are fixed. Custom profiles are reusable templates; changing them never alters existing jobs or measurements.")
+    subtitle: qsTr("Built-in profiles are fixed. Custom profiles are reusable templates; changing them never alters existing jobs or measurements.")
     preferredWidth: 600
     scrollObjectName: "measurementProfileLibraryScroll"
 

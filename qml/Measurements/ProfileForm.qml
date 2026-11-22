@@ -187,13 +187,13 @@ ColumnLayout {
     spacing: 8
     Design.SectionHeader {
         visible: !form.customOnly
-        text: qsTr("Procedure")
+        text: qsTr("Profile")
     }
     ProfileCaption {
         id: captions
         metrics: form.metrics
     }
-    // A list of procedures instead of a drop-down; each row carries its scope or limits.
+    // A list of profiles instead of a drop-down; each row carries its scope or limits.
     Design.Card {
         id: selector
         objectName: form.objectNamePrefix + "measurementJobProfile"
