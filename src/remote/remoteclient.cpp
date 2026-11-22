@@ -17,7 +17,7 @@
  */
 #include "remoteclient.h"
 #include "metatype.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 #include "item.h"
 #include "remote/items/storeditem.h"
 #include "remote/items/inputitem.h"

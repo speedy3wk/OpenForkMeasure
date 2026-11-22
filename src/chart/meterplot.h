@@ -25,7 +25,7 @@
 #include "math/leq.h"
 #include "common/settings.h"
 #include "shared/source_shared.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 
 namespace Chart {
 

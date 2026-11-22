@@ -1,6 +1,6 @@
 #include "inputstreamregistry.h"
 #include "stream.h"
-#include "inputdevice.h"
+#include "audio/inputdevice.h"
 
 #include <QDebug>
 #include <QPointer>

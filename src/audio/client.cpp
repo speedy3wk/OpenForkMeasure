@@ -17,7 +17,7 @@
  */
 #include "client.h"
 #include "deviceinfo.h"
-#include "inputdevice.h"
+#include "audio/inputdevice.h"
 #include <QtCore>
 
 #ifdef Q_OS_MACOS

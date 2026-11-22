@@ -17,7 +17,7 @@
  */
 #include "coreaudio.h"
 #include "coreaudiotiming.h"
-#include "../../inputdevice.h"
+#include "audio/inputdevice.h"
 #include <cstdlib>
 #include <cmath>
 #include <AudioToolbox/AudioToolbox.h>

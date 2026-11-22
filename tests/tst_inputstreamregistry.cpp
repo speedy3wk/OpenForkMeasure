@@ -7,7 +7,7 @@
 
 #include "audio/inputstreamregistry.h"
 #include "audio/stream.h"
-#include "inputdevice.h"
+#include "audio/inputdevice.h"
 
 namespace {
 

@@ -20,7 +20,7 @@
 #include <QPainterPath>
 
 #include "rtaplot.h"
-#include "targettrace.h"
+#include "model/targettrace.h"
 
 using namespace Chart;
 

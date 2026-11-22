@@ -16,7 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "autosaver.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 #include "settings.h"
 #include "workingfolder.h"
 

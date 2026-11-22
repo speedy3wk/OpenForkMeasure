@@ -21,7 +21,7 @@
 
 #include <QObject>
 #include "meta/metabase.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 #include "shared/source_shared.h"
 
 namespace Meta {

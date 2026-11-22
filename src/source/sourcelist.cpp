@@ -27,7 +27,7 @@
 #include "common/wavfile.h"
 #include "filtersource.h"
 #include "inputsource.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 #include "model/sourcemodel.h"
 #include "source/equalizer.h"
 #include "source/group.h"

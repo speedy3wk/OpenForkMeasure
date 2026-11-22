@@ -5,8 +5,8 @@
 #include <limits>
 
 #include "generator.h"
-#include "sourcelist.h"
-#include "targettrace.h"
+#include "source/sourcelist.h"
+#include "model/targettrace.h"
 #include "math/systemtuning.h"
 #include "source/equalizer.h"
 #include "source/filtersource.h"

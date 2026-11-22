@@ -2,7 +2,7 @@
 
 #include "androidinputtiming.h"
 #include "../inputtiming.h"
-#include "inputdevice.h"
+#include "audio/inputdevice.h"
 
 #include <QCoreApplication>
 #include <QJniEnvironment>

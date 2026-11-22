@@ -21,7 +21,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <QAbstractListModel>
 #include "abstract/source.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 
 class SourceModel : public QAbstractListModel
 {

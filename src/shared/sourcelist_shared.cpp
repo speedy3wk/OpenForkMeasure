@@ -17,7 +17,7 @@
  */
 
 #include "shared/sourcelist_shared.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 
 namespace Shared {
 

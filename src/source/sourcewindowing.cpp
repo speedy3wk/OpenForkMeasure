@@ -18,7 +18,7 @@
 
 #include "notifier.h"
 #include "sourcewindowing.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 #include "stored.h"
 
 Windowing::Windowing(QObject *parent) : Abstract::Source(parent), Meta::Windowing(),

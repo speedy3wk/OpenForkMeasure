@@ -2,7 +2,7 @@
 
 #include "common/settings.h"
 #include "model/metertablemodel.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 
 #include <QDebug>
 #include <QJsonDocument>

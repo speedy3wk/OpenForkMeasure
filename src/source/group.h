@@ -25,7 +25,7 @@
 
 #include "meta/metagroup.h"
 #include "abstract/source.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 
 namespace Source {
 

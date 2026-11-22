@@ -29,7 +29,7 @@
 #include "meta/metainput.h"
 #include "audio/deviceinfo.h"
 #include "audio/stream.h"
-#include "inputdevice.h"
+#include "audio/inputdevice.h"
 #include "chart/type.h"
 #include "abstract/source.h"
 #include "stored.h"

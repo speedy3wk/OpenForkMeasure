@@ -14,7 +14,7 @@
 #include <thread>
 #include <vector>
 
-#include "inputdevice.h"
+#include "audio/inputdevice.h"
 #include "common/wavfile.h"
 #include "audio/inputstreamregistry.h"
 #include "audio/stream.h"

@@ -24,7 +24,7 @@
 #include "abstract/source.h"
 #include "xyplot.h"
 #include "common/settings.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 
 namespace Chart {
 

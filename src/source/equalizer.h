@@ -20,7 +20,7 @@
 
 #include <QObject>
 #include "abstract/source.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 #include "meta/metaequalizer.h"
 
 namespace Source {

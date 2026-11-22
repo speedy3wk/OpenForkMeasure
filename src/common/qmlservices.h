@@ -29,8 +29,8 @@
 #include "workspace/workspace.h"
 #include "remote/remoteclient.h"
 #include "remote/server.h"
-#include "sourcelist.h"
-#include "targettrace.h"
+#include "source/sourcelist.h"
+#include "model/targettrace.h"
 
 class QQmlEngine;
 

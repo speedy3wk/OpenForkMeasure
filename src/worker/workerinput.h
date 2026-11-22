@@ -8,7 +8,7 @@
 #include <atomic>
 #include <functional>
 #include "audio/format.h"
-#include "inputdevice.h"
+#include "audio/inputdevice.h"
 #include "inputprotocol.h"
 
 class QLocalSocket;

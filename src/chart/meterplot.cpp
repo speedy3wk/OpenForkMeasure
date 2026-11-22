@@ -17,7 +17,7 @@
  */
 #include "meterplot.h"
 #include <utility>
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 #include "inputsource.h"//TODO: meta::measurement
 #include "remote/items/inputitem.h"
 #include "assessment/assessment.h"

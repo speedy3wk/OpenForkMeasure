@@ -15,7 +15,7 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 #include "generator.h"
 #include "meta/metabase.h"
 #include "remote/server.h"

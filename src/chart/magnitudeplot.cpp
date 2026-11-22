@@ -16,7 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "magnitudeplot.h"
-#include "targettrace.h"
+#include "model/targettrace.h"
 #include <QPainter>
 #include <QPainterPath>
 

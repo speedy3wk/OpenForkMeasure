@@ -16,7 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "audiosession.h"
-#include "../../inputdevice.h"
+#include "audio/inputdevice.h"
 #import <AVFoundation/AVFoundation.h>
 
 namespace audio {

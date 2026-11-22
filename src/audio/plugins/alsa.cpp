@@ -17,7 +17,7 @@
  */
 #include "alsa.h"
 #include "alsainputtiming.h"
-#include "../../inputdevice.h"
+#include "audio/inputdevice.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>

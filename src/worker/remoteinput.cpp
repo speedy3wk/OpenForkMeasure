@@ -1,6 +1,6 @@
 #include "remoteinput.h"
 #include "workerserver.h"
-#include "inputdevice.h"
+#include "audio/inputdevice.h"
 
 #include <QDebug>
 #include <QElapsedTimer>

@@ -272,13 +272,14 @@ by whether a feature originated in Analyze or the Measurements UI:
 | Directory | Responsibility |
 | --- | --- |
 | `src/math/` | Shared signal processing, calibration, energy intervals and level calculations |
-| `src/source/` | Sources consumed by the existing source list and chart/meter pipeline, including archived timelines |
-| `src/audio/` | Audio devices, streams, playback and the shared `capture/` path |
+| `src/source/` | The source list and the sources it holds (Input, Stored, Filter, …) consumed by the chart/meter pipeline, including archived timelines |
+| `src/audio/` | Audio devices, input device, streams, playback and the shared `capture/` path |
 | `src/storage/` | Archive integrity, persistence and read-only archive queries |
 | `src/worker/` | Recording-process lifecycle, input transport and measurement coordination |
 | `src/assessment/` | Metric catalog, assessment rules and profile definitions |
 | `src/report/` | Reports and their templates |
 | `src/workspace/` | Jobs, points, frozen measurements and local/remote command routing |
+| `src/model/` | Qt item models and QML-facing list models (source list model, meter table, target trace) |
 | `src/common/` | Application services and shared boundary helpers, including the timeline JSON projection |
 | `src/app/` | Startup: command line, single-instance guard and the shared service bootstrap for the windowed and headless entry points |
 

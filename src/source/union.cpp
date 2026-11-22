@@ -17,7 +17,7 @@
  */
 #include "union.h"
 #include "stored.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 #include "notifier.h"
 #include <QJsonArray>
 #include <cmath>

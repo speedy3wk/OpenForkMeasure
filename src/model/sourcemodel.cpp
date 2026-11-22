@@ -16,7 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "sourcemodel.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 #include "source/group.h"
 
 SourceModel::SourceModel(QObject *parent)

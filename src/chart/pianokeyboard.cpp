@@ -6,7 +6,7 @@
 #include "math/calibration.h"
 #include "math/equalloudnesscontour.h"
 #include "meta/metagroup.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 
 #include <QDebug>
 #include <QFontMetricsF>

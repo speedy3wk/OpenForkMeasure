@@ -154,7 +154,7 @@ set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
     ../src/audio/capture/sampleblockqueue.cpp
     ../src/audio/stream.cpp
     ../src/audio/format.cpp
-    ../src/inputdevice.cpp
+    ../src/audio/inputdevice.cpp
 )
 if(ANDROID)
     list(APPEND OPENFORKMEASURE_WORKER_INPUT_SOURCES
@@ -273,8 +273,8 @@ add_executable(tst_sourcecapture
     ../src/audio/inputstreamregistry.cpp
     ../src/audio/stream.cpp
     ../src/audio/format.cpp
-    ../src/inputdevice.cpp
-    ../src/inputdevice.h
+    ../src/audio/inputdevice.cpp
+    ../src/audio/inputdevice.h
     ../src/audio/capture/sourcecapture.cpp
     ../src/audio/capture/sourcearchiveconsumer.cpp
     ../src/audio/capture/sampleblockqueue.cpp
@@ -299,7 +299,7 @@ add_executable(tst_inputstreamregistry
     ../src/audio/inputstreamregistry.cpp
     ../src/audio/stream.cpp
     ../src/audio/format.cpp
-    ../src/inputdevice.cpp
+    ../src/audio/inputdevice.cpp
 )
 target_include_directories(tst_inputstreamregistry PRIVATE ../src)
 target_link_libraries(tst_inputstreamregistry PRIVATE Qt6::Core Qt6::Test)

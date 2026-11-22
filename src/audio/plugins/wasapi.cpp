@@ -19,7 +19,7 @@
 #include <initguid.h>
 #include "wasapi.h"
 #include "wasapiinputtiming.h"
-#include "../../inputdevice.h"
+#include "audio/inputdevice.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
