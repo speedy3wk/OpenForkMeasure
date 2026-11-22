@@ -15,7 +15,7 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#include "tcpreciever.h"
+#include "tcpreceiver.h"
 #include <QTimer>
 #include <QtEndian>
 #include <array>
@@ -23,32 +23,32 @@
 
 namespace remote {
 
-TCPReciever::TCPReciever(QTcpSocket *socket) : QObject(socket), m_data(), m_timer(this)
+TCPReceiver::TCPReceiver(QTcpSocket *socket) : QObject(socket), m_data(), m_timer(this)
 {
     m_timer.setSingleShot(true);
     m_timer.setInterval(TIMEOUT);
-    connect(&m_timer, &QTimer::timeout, this, &TCPReciever::timeOut);
+    connect(&m_timer, &QTimer::timeout, this, &TCPReceiver::timeOut);
 
     if (socket) {
         setSocket(socket);
     }
 }
 
-void TCPReciever::setSocket(QTcpSocket *socket)
+void TCPReceiver::setSocket(QTcpSocket *socket)
 {
     setParent(socket);
-    connect(socket, &QTcpSocket::readyRead, this, &TCPReciever::socketReadyRead);
+    connect(socket, &QTcpSocket::readyRead, this, &TCPReceiver::socketReadyRead);
 
     m_timer.start();
 
 }
 
-const QByteArray &TCPReciever::data() const noexcept
+const QByteArray &TCPReceiver::data() const noexcept
 {
     return m_data;
 }
 
-std::array<char, 4> TCPReciever::makeHeader(const QByteArray &data)
+std::array<char, 4> TCPReceiver::makeHeader(const QByteArray &data)
 {
     std::array<char, 4> a{};
     if (data.size() > MAX_FRAME_SIZE) {
@@ -59,7 +59,7 @@ std::array<char, 4> TCPReciever::makeHeader(const QByteArray &data)
     return a;
 }
 
-void TCPReciever::socketReadyRead()
+void TCPReceiver::socketReadyRead()
 {
     auto *source = socket();
     if (!source || !source->isReadable()) {
@@ -103,7 +103,7 @@ void TCPReciever::socketReadyRead()
     }
 }
 
-QTcpSocket *TCPReciever::socket() const noexcept
+QTcpSocket *TCPReceiver::socket() const noexcept
 {
     return static_cast<QTcpSocket *>(parent());
 }

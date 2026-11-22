@@ -17,7 +17,7 @@ namespace Chart {
 class ViewLayout : public QObject
 {
     Q_OBJECT
-    QML_NAMED_ELEMENT(AnalysisViewLayout)
+    QML_NAMED_ELEMENT(ViewLayout)
     Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
     Q_PROPERTY(SourceList *sources READ sources WRITE setSources NOTIFY sourcesChanged)
     Q_PROPERTY(QVariantMap layout READ layout NOTIFY layoutChanged)

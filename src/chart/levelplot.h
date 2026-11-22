@@ -37,7 +37,7 @@ public:
     };
     Q_OBJECT
     QML_NAMED_ELEMENT(LevelPlot)
-    QML_UNCREATABLE("Analysis plots are created by VariableChart")
+    QML_UNCREATABLE("Plots are created by VariableChart")
     Q_ENUM(Type);
 
     Q_PROPERTY(QVariant availableCurves READ getAvailableCurves CONSTANT)

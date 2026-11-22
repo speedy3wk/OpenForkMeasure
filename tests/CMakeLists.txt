@@ -27,7 +27,7 @@ add_executable(tst_math
     ../src/math/bessellpf.h
     ../src/meta/metainput.cpp
     ../src/meta/metabase.cpp
-    ../src/remote/tcpreciever.cpp
+    ../src/remote/tcpreceiver.cpp
     ../src/abstract/data.cpp
     ../src/abstract/levelsdata.cpp
     ../src/abstract/source.cpp

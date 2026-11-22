@@ -27,7 +27,7 @@ namespace remote {
 
 inline constexpr int PROTOCOL_VERSION = 2;
 
-class TCPReciever;
+class TCPReceiver;
 
 class Network : public QObject
 {
@@ -42,13 +42,13 @@ public:
 
     typedef const std::function<void(const QByteArray &)> responseCallback;
     typedef const std::function<void()> errorCallback;
-    typedef std::function<TCPReciever*(void)> createTCPReciver;
+    typedef std::function<TCPReceiver*(void)> createTCPReceiver;
     typedef std::function < QByteArray (const QHostAddress &&, const QByteArray &&) > tcpCallback;
     typedef std::tuple<const std::shared_ptr<QObject>, responseCallback, errorCallback> responseErrorCallbacks;
 
     quint16 port() const noexcept;
     void setTcpCallback(tcpCallback callback) noexcept;
-    void setTcpReciever(createTCPReciver reciverCreator) noexcept;
+    void setTcpReceiver(createTCPReceiver receiverCreator) noexcept;
     bool configureServer(const QSslCertificate &certificate, const QSslKey &key,
                          const QByteArray &secret, quint16 port = DEFAULT_PORT);
     bool replaceServerSecret(const QByteArray &secret);
@@ -70,7 +70,7 @@ public slots:
     void readUDP() noexcept;
 
 signals:
-    void datagramRecieved(QHostAddress senderAddress, int senderPort, const QByteArray &);
+    void datagramReceived(QHostAddress senderAddress, int senderPort, const QByteArray &);
 
 protected slots:
     void newTCPConnection();

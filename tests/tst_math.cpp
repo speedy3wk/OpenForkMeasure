@@ -22,7 +22,7 @@
 #include "chart/levelobject.h"
 #include "meta/metainput.h"
 #include "remote/metatype.h"
-#include "remote/tcpreciever.h"
+#include "remote/tcpreceiver.h"
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -1739,7 +1739,7 @@ void MathTest::calibrationInterpolatesAndClamps()
 void MathTest::remoteHeaderUsesLittleEndianSize()
 {
     const QByteArray payload("soundmeter");
-    const auto header = remote::TCPReciever::makeHeader(payload);
+    const auto header = remote::TCPReceiver::makeHeader(payload);
     qint32 encodedSize = 0;
     std::memcpy(&encodedSize, header.data(), header.size());
 
@@ -1756,10 +1756,10 @@ void MathTest::remoteReceiverHandlesFragmentedFrames()
     QTRY_VERIFY(server.hasPendingConnections());
 
     std::unique_ptr<QTcpSocket> peer(server.nextPendingConnection());
-    remote::TCPReciever receiver(peer.get());
-    QSignalSpy received(&receiver, &remote::TCPReciever::readyRead);
+    remote::TCPReceiver receiver(peer.get());
+    QSignalSpy received(&receiver, &remote::TCPReceiver::readyRead);
     const QByteArray payload("fragmented modern frame");
-    const auto header = remote::TCPReciever::makeHeader(payload);
+    const auto header = remote::TCPReceiver::makeHeader(payload);
 
     QCOMPARE(client.write(header.data(), 2), qint64(2));
     QVERIFY(client.waitForBytesWritten());
@@ -1787,11 +1787,11 @@ void MathTest::remoteReceiverRejectsOversizedFrames()
     QTRY_VERIFY(server.hasPendingConnections());
 
     std::unique_ptr<QTcpSocket> peer(server.nextPendingConnection());
-    remote::TCPReciever receiver(peer.get());
-    QSignalSpy rejected(&receiver, &remote::TCPReciever::frameError);
+    remote::TCPReceiver receiver(peer.get());
+    QSignalSpy rejected(&receiver, &remote::TCPReceiver::frameError);
 
     const quint32 encodedSize = qToLittleEndian<quint32>(
-        static_cast<quint32>(remote::TCPReciever::MAX_FRAME_SIZE + 1));
+        static_cast<quint32>(remote::TCPReceiver::MAX_FRAME_SIZE + 1));
     QCOMPARE(client.write(reinterpret_cast<const char *>(&encodedSize), sizeof(encodedSize)),
              qint64(sizeof(encodedSize)));
     QVERIFY(client.waitForBytesWritten());

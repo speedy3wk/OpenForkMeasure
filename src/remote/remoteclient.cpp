@@ -52,7 +52,7 @@ Client::Client(Settings *settings, QObject *parent) : QObject(parent),
     m_timer(),
     m_sourceList(nullptr), m_servers(), m_items(), m_onRequest(false), m_updateCounter(0), m_needUpdate()
 {
-    connect(&m_network, &Network::datagramRecieved, this, &Client::processData);
+    connect(&m_network, &Network::datagramReceived, this, &Client::processData);
     m_timer.setInterval(TIMER_INTERVAL);
     connect(this, &Client::newRemoteItem, this, &Client::appendItem, Qt::QueuedConnection);
     connect(&m_timer, &QTimer::timeout, this, &Client::sendRequests);

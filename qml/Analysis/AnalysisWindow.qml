@@ -14,7 +14,7 @@ ApplicationWindow {
     id: window
     objectName: "analysisWindow"
     required property string scope
-    property AnalysisViewLayout templateLayout: null
+    property ViewLayout templateLayout: null
     property alias charts: windowCharts
     signal newAnalysisWindowRequested
     signal windowClosing

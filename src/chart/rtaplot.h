@@ -33,7 +33,7 @@ public:
 
     Q_OBJECT
     QML_NAMED_ELEMENT(RTAPlot)
-    QML_UNCREATABLE("Analysis plots are created by VariableChart")
+    QML_UNCREATABLE("Plots are created by VariableChart")
     Q_ENUM(Mode)
 
     Q_ENUM(Scale)

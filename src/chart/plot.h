@@ -33,8 +33,8 @@ namespace Chart {
 class Plot : public QQuickItem
 {
     Q_OBJECT
-    QML_NAMED_ELEMENT(AnalysisPlot)
-    QML_UNCREATABLE("Analysis plots are created by VariableChart")
+    QML_NAMED_ELEMENT(Plot)
+    QML_UNCREATABLE("Plots are created by VariableChart")
     Q_PROPERTY(QList<QUuid> selected READ selected WRITE setSelected NOTIFY selectedChanged FINAL)
     Q_PROPERTY(QString xLabel READ xLabel NOTIFY xLabelChanged)
     Q_PROPERTY(QString yLabel READ yLabel NOTIFY yLabelChanged)

@@ -24,7 +24,7 @@ import OpenForkMeasure
 DropDown {
     id: control
     required property SourceList sources
-    required property AnalysisPlot dataObject
+    required property Plot dataObject
     property string checkedRole : "checked"
     property string colorRole   : "color"
     property string tooltip : ""

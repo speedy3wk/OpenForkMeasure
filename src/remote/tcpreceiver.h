@@ -25,7 +25,7 @@
 
 namespace remote {
 
-class TCPReciever : public QObject
+class TCPReceiver : public QObject
 {
     Q_OBJECT
     static const int TIMEOUT = 10000;
@@ -33,8 +33,8 @@ class TCPReciever : public QObject
 public:
     static constexpr qsizetype MAX_FRAME_SIZE = 32 * 1024 * 1024;
 
-    //! To run reciever in the socket's thread use setSocket after moving socket to a new thread
-    explicit TCPReciever(QTcpSocket *socket = nullptr);
+    //! To run receiver in the socket's thread use setSocket after moving socket to a new thread
+    explicit TCPReceiver(QTcpSocket *socket = nullptr);
 
     void setSocket(QTcpSocket *socket = nullptr);
     const QByteArray &data() const noexcept;

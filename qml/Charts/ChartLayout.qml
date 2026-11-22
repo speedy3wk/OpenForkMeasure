@@ -82,7 +82,7 @@ Item {
     readonly property real minimumChartHeight: 150
     readonly property real handleSize: 7
 
-    AnalysisViewLayout {
+    ViewLayout {
         id: analysisViewState
         objectName: "analysisViewState"
         settingsPrefix: chartsLayout.settingsPrefix

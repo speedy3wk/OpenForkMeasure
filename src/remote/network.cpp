@@ -1,6 +1,6 @@
 #include "network.h"
 #include "identity.h"
-#include "tcpreciever.h"
+#include "tcpreceiver.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -23,9 +23,9 @@ bool secretMatches(const QByteArray &left, const QByteArray &right)
 QByteArray frame(const QJsonObject &object)
 {
     const auto body = QJsonDocument(object).toJson(QJsonDocument::Compact);
-    if (body.isEmpty() || body.size() > TCPReciever::MAX_FRAME_SIZE)
+    if (body.isEmpty() || body.size() > TCPReceiver::MAX_FRAME_SIZE)
         return {};
-    const auto header = TCPReciever::makeHeader(body);
+    const auto header = TCPReceiver::makeHeader(body);
     return QByteArray(header.data(), header.size()) + body;
 }
 }
@@ -99,7 +99,7 @@ bool Network::startTCPServer()
         m_tcpServer->setMaxPendingConnections(MAX_CONNECTIONS);
         connect(m_tcpServer, &QTcpServer::pendingConnectionAvailable, this, &Network::newTCPConnection);
         connect(m_tcpServer, &QSslServer::startedEncryptionHandshake, this, [this](QSslSocket *socket) {
-            socket->setReadBufferSize(TCPReciever::MAX_FRAME_SIZE + 4);
+            socket->setReadBufferSize(TCPReceiver::MAX_FRAME_SIZE + 4);
             if (m_handshakes + m_inFlight >= MAX_CONNECTIONS) {
                 socket->abort();
                 return;
@@ -155,7 +155,7 @@ void Network::readUDP() noexcept
 {
     while (m_udpSocket->hasPendingDatagrams()) {
         const auto datagram = m_udpSocket->receiveDatagram(4096);
-        emit datagramRecieved(datagram.senderAddress(), datagram.senderPort(), datagram.data());
+        emit datagramReceived(datagram.senderAddress(), datagram.senderPort(), datagram.data());
     }
 }
 
@@ -181,10 +181,10 @@ void Network::newTCPConnection()
         ++m_inFlight;
         connect(socket, &QObject::destroyed, this, [this]() { --m_inFlight; });
         connect(socket, &QSslSocket::disconnected, socket, &QObject::deleteLater);
-        auto *receiver = new TCPReciever(socket);
-        connect(receiver, &TCPReciever::timeOut, socket, &QSslSocket::abort);
-        connect(receiver, &TCPReciever::frameError, socket, &QSslSocket::abort);
-        connect(receiver, &TCPReciever::readyRead, socket, [this, socket, receiver]() {
+        auto *receiver = new TCPReceiver(socket);
+        connect(receiver, &TCPReceiver::timeOut, socket, &QSslSocket::abort);
+        connect(receiver, &TCPReceiver::frameError, socket, &QSslSocket::abort);
+        connect(receiver, &TCPReceiver::readyRead, socket, [this, socket, receiver]() {
             QJsonParseError error;
             const auto document = QJsonDocument::fromJson(receiver->data(), &error);
             const auto envelope = document.object();
@@ -234,7 +234,7 @@ void Network::sendTCP(const QByteArray &data, const QString host, quint16 port,
     const auto secret = m_peerSecret;
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto *socket = new QSslSocket(this);
-    socket->setReadBufferSize(TCPReciever::MAX_FRAME_SIZE + 4);
+    socket->setReadBufferSize(TCPReceiver::MAX_FRAME_SIZE + 4);
     ++m_inFlight;
     auto completed = std::make_shared<bool>(false);
     auto fail = [context, failure, completed]() {
@@ -260,13 +260,13 @@ void Network::sendTCP(const QByteArray &data, const QString host, quint16 port,
         socket->deleteLater();
     });
     deadline->start();
-    auto *receiver = new TCPReciever(socket);
-    connect(receiver, &TCPReciever::frameError, socket, [socket, fail]() {
+    auto *receiver = new TCPReceiver(socket);
+    connect(receiver, &TCPReceiver::frameError, socket, [socket, fail]() {
         fail();
         socket->abort();
         socket->deleteLater();
     });
-    connect(receiver, &TCPReciever::readyRead, socket, [socket, receiver, id, context, success, fail, completed]() {
+    connect(receiver, &TCPReceiver::readyRead, socket, [socket, receiver, id, context, success, fail, completed]() {
         QJsonParseError error;
         const auto document = QJsonDocument::fromJson(receiver->data(), &error);
         const auto envelope = document.object();

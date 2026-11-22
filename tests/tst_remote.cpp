@@ -18,7 +18,7 @@
 
 #include "remote/identity.h"
 #include "remote/network.h"
-#include "remote/tcpreciever.h"
+#include "remote/tcpreceiver.h"
 #include "remote/server.h"
 #include "remote/remoteclient.h"
 #include "remote/items/inputitem.h"
@@ -151,11 +151,11 @@ void RemoteIdentityTest::compressedFramesAreRejectedWithoutExpansion()
     client.setSslConfiguration(config);
     client.connectToHostEncrypted("127.0.0.1", server.port());
     QTRY_VERIFY_WITH_TIMEOUT(client.isEncrypted(), 10000);
-    auto compressed = qCompress(QByteArray(remote::TCPReciever::MAX_FRAME_SIZE + 1, 'x'));
-    QVERIFY(compressed.size() < remote::TCPReciever::MAX_FRAME_SIZE);
+    auto compressed = qCompress(QByteArray(remote::TCPReceiver::MAX_FRAME_SIZE + 1, 'x'));
+    QVERIFY(compressed.size() < remote::TCPReceiver::MAX_FRAME_SIZE);
     compressed[0] = compressed[1] = compressed[2] = 0;
     compressed[3] = 1;
-    const auto header = remote::TCPReciever::makeHeader(compressed);
+    const auto header = remote::TCPReceiver::makeHeader(compressed);
     QCOMPARE(client.write(header.data(), header.size()), qint64(header.size()));
     QCOMPARE(client.write(compressed), qint64(compressed.size()));
     QTRY_COMPARE_WITH_TIMEOUT(client.state(), QAbstractSocket::UnconnectedState, 10000);

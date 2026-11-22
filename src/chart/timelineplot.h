@@ -165,7 +165,7 @@ class TimelinePlot : public XYPlot
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(TimelinePlot)
-    QML_UNCREATABLE("Analysis plots are created by VariableChart")
+    QML_UNCREATABLE("Plots are created by VariableChart")
 
 public:
     explicit TimelinePlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
