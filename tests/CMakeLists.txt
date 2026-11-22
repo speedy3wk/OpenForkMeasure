@@ -299,7 +299,7 @@ add_executable(tst_measurementworker
     ../src/worker/workerserver.h
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
-target_sources(tst_measurementworker PRIVATE ../src/common/timelineintervaljson.cpp)
+target_sources(tst_measurementworker PRIVATE ../src/common/timelineintervaljson.cpp ../src/common/workingfolder.cpp)
 target_include_directories(tst_measurementworker PRIVATE ../src)
 target_link_libraries(tst_measurementworker PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
@@ -314,7 +314,7 @@ add_executable(tst_workerclient
     ../src/worker/workerclient.h
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
-target_sources(tst_workerclient PRIVATE ../src/common/timelineintervaljson.cpp)
+target_sources(tst_workerclient PRIVATE ../src/common/timelineintervaljson.cpp ../src/common/workingfolder.cpp)
 target_include_directories(tst_workerclient PRIVATE ../src)
 target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 
@@ -328,7 +328,7 @@ add_executable(tst_workerinput
     ../src/audio/inputstreamregistry.cpp
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
-target_sources(tst_workerinput PRIVATE ../src/common/timelineintervaljson.cpp)
+target_sources(tst_workerinput PRIVATE ../src/common/timelineintervaljson.cpp ../src/common/workingfolder.cpp)
 target_include_directories(tst_workerinput PRIVATE ../src)
 target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 if(ANDROID)
@@ -377,6 +377,20 @@ target_include_directories(tst_shortcutregistry PRIVATE ../src)
 target_link_libraries(tst_shortcutregistry PRIVATE Qt6::Widgets Qt6::Qml Qt6::Test)
 add_test(NAME shortcutregistry COMMAND tst_shortcutregistry)
 set_tests_properties(shortcutregistry PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(tst_commandline
+    tst_commandline.cpp
+    ../src/app/commandline.cpp
+    ../src/app/commandline.h
+    ../src/app/instanceguard.cpp
+    ../src/app/instanceguard.h
+    ../src/app/shutdownsignals.cpp
+    ../src/app/shutdownsignals.h
+    ../src/common/workingfolder.cpp
+)
+target_include_directories(tst_commandline PRIVATE ../src)
+target_link_libraries(tst_commandline PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME commandline COMMAND tst_commandline)
 
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_iec tst_fieldcheckaccumulator tst_soundlevelworkspace

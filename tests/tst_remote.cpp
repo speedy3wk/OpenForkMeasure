@@ -1010,6 +1010,11 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     std::unique_ptr<QObject> remoteView(remotePane.create());
     QVERIFY2(remoteView, qPrintable(remotePane.errorString()));
     QTRY_COMPARE(countVisual(qobject_cast<QQuickItem *>(remoteView.get()), "remoteHostRow"), 2);
+    // The port field mirrors the server and is locked while it listens.
+    auto *portField = remoteView->findChild<QObject *>("remoteServerPort");
+    QVERIFY(portField);
+    QCOMPARE(portField->property("value").toInt(), int(service.port()));
+    QCOMPARE(portField->property("enabled").toBool(), !service.active());
     auto *grant = remoteView->findChild<QObject *>("remoteControlGrant");
     QVERIFY(grant);
     QCOMPARE(grant->property("checked").toBool(), true);

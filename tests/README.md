@@ -1,7 +1,7 @@
 # Tests
 
 The suite covers DSP, measurement, recording, remote and UI behavior with
-synthetic data. `ctest` runs 27 suites; on Unix with Bash and Python 3 it also
+synthetic data. `ctest` runs 28 suites; on Unix with Bash and Python 3 it also
 tests the QML report. Build `OpenForkMeasureTests` first.
 
 Suites that use settings, autosave or remote state call
@@ -41,6 +41,14 @@ Covered behavior:
   rejection of reserved and unmodified keys, reassignment, reset and
   persistence of overrides
 - Menu toggles naming their target mode/appearance
+- Command-line parsing for the headless server (`--headless`, `--remote-port`,
+  `--remote-control`, `--remote-generator`, `--print-pairing-code`,
+  `--data-dir`), including rejected ports, a generator grant without control
+  and a relative data directory
+- The single-instance guard rejecting a second owner of one data directory and
+  releasing the lock for the next instance
+- `--data-dir` redirecting settings, autosave, log and instance lock paths
+- SIGTERM ending the headless event loop through the shutdown-signal handler
 
 QML is additionally checked by the `all_qmllint` target, which must report no
 findings (see [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).

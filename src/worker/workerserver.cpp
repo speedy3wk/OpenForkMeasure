@@ -13,12 +13,12 @@
 #include <QLockFile>
 #include <QRandomGenerator>
 #include <QSaveFile>
-#include <QStandardPaths>
 #include <QTimer>
 #include <QUuid>
 #include <QSet>
 #include <algorithm>
 #include <cstring>
+#include "common/workingfolder.h"
 #ifdef Q_OS_ANDROID
 #include <QtCore/private/qandroidextras_p.h>
 #include "androidservice.h"
@@ -551,17 +551,26 @@ int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOp
     // No organization name: Qt would nest the data under it, and the app keeps
     // everything in one Application Support/OpenForkMeasure directory.
     QCoreApplication::setOrganizationDomain("github.io");
-    if (app.arguments().size() != 2) {
-        qCritical() << "The measurement worker accepts no additional command-line arguments.";
+    // The worker shares the host's data directory; --data-dir keeps it in step
+    // with a host that overrides the platform default.
+    const auto arguments = app.arguments();
+    QString dataDirectory;
+    for (int i = 2; i < arguments.size(); ++i) {
+        if (arguments.at(i) == QLatin1String("--data-dir") && i + 1 < arguments.size()) {
+            dataDirectory = arguments.at(++i);
+        } else {
+            qCritical() << "The measurement worker accepts only --data-dir.";
 #ifdef Q_OS_ANDROID
-        stopAndroidMeasurementService();
+            stopAndroidMeasurementService();
 #endif
-        return 3;
+            return 3;
+        }
     }
+    if (!dataDirectory.isEmpty())
+        workingfolder::setDataDirectory(dataDirectory);
     int exitCode = 3;
     {
-        WorkerServer server(QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-                                .filePath("soundlevel/worker"));
+        WorkerServer server(QDir(workingfolder::dataDirectory()).filePath("soundlevel/worker"));
         server.setInputOpener(inputOpener);
         server.setInputGainReader(inputGainReader);
         const auto result = server.start();

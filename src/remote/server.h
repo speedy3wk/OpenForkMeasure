@@ -41,6 +41,8 @@ class Server : public QObject
     Q_PROPERTY(bool controlEnabled READ controlEnabled WRITE setControlEnabled NOTIFY controlEnabledChanged)
     Q_PROPERTY(QString pairingCode READ pairingCode NOTIFY pairingCodeChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    //! Port the server listens on. Writable only while the server is stopped.
+    Q_PROPERTY(int port READ port WRITE setPort NOTIFY portChanged)
     const static int TIMER_INTERVAL = 1000;
 
 public:
@@ -51,9 +53,12 @@ public:
     void setMeasurementServices(soundlevel::Workspace *workspace, soundlevel::WorkerClient *worker);
     void setReportStorageDirectory(const QString &directory) { m_reportDirectory = directory; }
     void setIdentityDirectory(const QString &directory) { if (!m_active) m_identityDirectory = directory; }
-    void setListenPort(quint16 port) { if (!m_active) m_listenPort = port; }
+    void setListenPort(quint16 port);
     void setDeviceListProvider(std::function<audio::DeviceInfo::List()> provider) { m_deviceListProvider = std::move(provider); }
     quint16 listenPort() const { return m_network.port(); }
+    //! Configured port, also while the server is stopped.
+    int port() const { return m_listenPort; }
+    void setPort(int port);
     Q_INVOKABLE bool revokePairings();
 
     bool start();
@@ -79,6 +84,7 @@ signals:
     void controlEnabledChanged();
     void pairingCodeChanged();
     void lastErrorChanged();
+    void portChanged();
 
 public slots:
     void sendSouceNotify();

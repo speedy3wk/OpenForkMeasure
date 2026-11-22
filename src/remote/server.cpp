@@ -20,6 +20,7 @@
 #include "meta/metabase.h"
 #include "remote/server.h"
 #include "common/timelineintervaljson.h"
+#include "common/workingfolder.h"
 #include "remote/item.h"
 #include "remote/metatype.h"
 #include "remote/identity.h"
@@ -32,7 +33,6 @@
 #include "audio/client.h"
 #include "workspace/workspace.h"
 #include "worker/workerclient.h"
-#include <QStandardPaths>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -310,7 +310,7 @@ bool Server::start()
     QSslCertificate certificate;
     QSslKey privateKey;
     QString error;
-    const auto appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const auto appData = workingfolder::dataDirectory();
     if (appData.isEmpty()) {
         m_error = tr("The private application data directory is unavailable.");
         emit lastErrorChanged();
@@ -347,7 +347,7 @@ bool Server::start()
 
 bool Server::revokePairings()
 {
-    const auto appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const auto appData = workingfolder::dataDirectory();
     const auto directory = m_identityDirectory.isEmpty() ? QDir(appData).filePath("remote") : m_identityDirectory;
     QSslCertificate certificate;
     QSslKey key;
@@ -405,6 +405,20 @@ void Server::setControlEnabled(bool enabled)
     if (!enabled)
         setGeneratorEnable(false);
     emit controlEnabledChanged();
+}
+
+void Server::setListenPort(quint16 port)
+{
+    if (m_active || port == m_listenPort)
+        return;
+    m_listenPort = port;
+    emit portChanged();
+}
+
+void Server::setPort(int port)
+{
+    if (port >= 1 && port <= 65535)
+        setListenPort(static_cast<quint16>(port));
 }
 
 void Server::setActive(bool state)
@@ -485,7 +499,7 @@ QByteArray Server::reportRequest(const QJsonObject &message)
             (language != "en" && language != "de"))
             return error(tr("Invalid report request."));
         const auto root = m_reportDirectory.isEmpty()
-            ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath("remote-reports")
+            ? QDir(workingfolder::dataDirectory()).filePath("remote-reports")
             : m_reportDirectory;
         if (!QDir().mkpath(root))
             return error(tr("Cannot create report storage."));

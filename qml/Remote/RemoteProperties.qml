@@ -120,80 +120,154 @@ Item {
         width: remoteScroll.availableWidth
         spacing: 8
 
-        RowLayout {
-            Design.Button {
-                text: RemoteServer.active ? qsTr("Stop server") : qsTr("Start server")
-                onClicked: RemoteServer.active = !RemoteServer.active
+        Design.SectionHeader {
+            text: qsTr("This host")
+        }
+        Design.Card {
+            Design.SettingRow {
+                label: qsTr("Remote server")
+                value: RemoteServer.active
+                       ? qsTr("Listening on port %1").arg(RemoteServer.port)
+                       : qsTr("Stopped")
+                Design.StatusIndicator {
+                    status: RemoteServer.active ? "ready" : "idle"
+                    text: RemoteServer.active ? qsTr("Active") : qsTr("Offline")
+                    detail: RemoteServer.lastError
+                }
+                Design.Button {
+                    objectName: "remoteServerToggle"
+                    highlighted: !RemoteServer.active
+                    text: RemoteServer.active ? qsTr("Stop") : qsTr("Start")
+                    onClicked: RemoteServer.active = !RemoteServer.active
+                }
+            }
+            Design.Divider {}
+            Design.SettingRow {
+                label: qsTr("Port")
+                value: RemoteServer.active
+                       ? qsTr("Stop the server to change the port.")
+                       : qsTr("TCP port for paired peers and discovery.")
+                Design.SpinBox {
+                    id: serverPort
+                    objectName: "remoteServerPort"
+                    from: 1
+                    to: 65535
+                    editable: true
+                    enabled: !RemoteServer.active
+                    value: RemoteServer.port
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    Layout.preferredWidth: 130
+                    Accessible.name: qsTr("Remote server port")
+                    onValueModified: RemoteServer.port = serverPort.value
+                }
+            }
+            Design.Divider {
+                visible: RemoteServer.lastError.length > 0
             }
             Design.Label {
                 Layout.fillWidth: true
-                text: RemoteServer.active ? qsTr("Encrypted server active") : qsTr("Server offline")
+                Layout.margins: Design.Theme.spacingMedium
+                visible: RemoteServer.lastError.length > 0
+                text: RemoteServer.lastError
+                color: Design.Theme.danger
+                wrapMode: Text.Wrap
             }
         }
-        Design.Label {
-            Layout.fillWidth: true
-            text: RemoteServer.lastError
-            visible: text.length > 0
-            wrapMode: Text.Wrap
-        }
-        Design.Label {
-            Layout.fillWidth: true
+
+        Design.SectionHeader {
             visible: RemoteServer.active
-            text: qsTr("Share this pairing code privately. Pairings remain valid until revoked here.")
-            wrapMode: Text.Wrap
+            text: qsTr("Pairing")
         }
-        RowLayout {
-            Layout.fillWidth: true
+        Design.Card {
             visible: RemoteServer.active
-            Basic.TextArea {
-                id: pairingCode
-                padding: 8
-                color: Design.Theme.foreground
-                background: Rectangle {
-                    radius: Design.Theme.radiusMedium
-                    color: Design.Theme.surface
-                    border.color: pairingCode.activeFocus ? Design.Theme.accent : Design.Theme.border
-                }
+            Design.Label {
                 Layout.fillWidth: true
-                readOnly: true
-                selectByMouse: true
-                wrapMode: Text.WrapAnywhere
-                text: RemoteServer.pairingCode
-                Accessible.name: qsTr("Pairing code")
+                Layout.margins: Design.Theme.spacingMedium
+                text: qsTr("Share this pairing code privately. Pairings remain valid until revoked here.")
+                color: Design.Theme.secondary
+                wrapMode: Text.Wrap
             }
-            Design.Button {
-                text: qsTr("Copy")
-                enabled: pairingCode.text.length > 0
-                onClicked: {
-                    pairingCode.selectAll();
-                    pairingCode.copy();
-                    pairingCode.deselect();
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.margins: Design.Theme.spacingMedium
+                Basic.TextArea {
+                    id: pairingCode
+                    padding: 8
+                    color: Design.Theme.foreground
+                    background: Rectangle {
+                        radius: Design.Theme.radiusMedium
+                        color: Design.Theme.background
+                        border.color: pairingCode.activeFocus ? Design.Theme.accent : Design.Theme.border
+                    }
+                    Layout.fillWidth: true
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: Text.WrapAnywhere
+                    text: RemoteServer.pairingCode
+                    Accessible.name: qsTr("Pairing code")
+                }
+                Design.Button {
+                    text: qsTr("Copy")
+                    enabled: pairingCode.text.length > 0
+                    onClicked: {
+                        pairingCode.selectAll();
+                        pairingCode.copy();
+                        pairingCode.deselect();
+                    }
+                }
+            }
+            Design.Divider {}
+            Design.SettingRow {
+                label: qsTr("Revoke pairings")
+                value: qsTr("Every paired peer must pair again.")
+                Design.Button {
+                    objectName: "revokeRemotePairings"
+                    destructive: true
+                    text: qsTr("Revoke all")
+                    onClicked: revokeConfirmation.open()
                 }
             }
         }
-        Design.Button {
-            objectName: "revokeRemotePairings"
-            text: qsTr("Revoke all pairings and create a new code")
-            onClicked: revokeConfirmation.open()
+
+        Design.SectionHeader {
+            visible: RemoteServer.active
+            text: qsTr("Grants")
         }
-        Design.Switch {
-            objectName: "remoteControlGrant"
-            text: qsTr("Allow paired peers to control Measurements")
-            enabled: RemoteServer.active
-            checked: RemoteServer.controlEnabled
-            onToggled: RemoteServer.controlEnabled = checked
+        Design.Card {
+            visible: RemoteServer.active
+            Design.SettingRow {
+                label: qsTr("Measurement control")
+                value: qsTr("Paired peers may start and stop recordings and change sources.")
+                Design.Switch {
+                    objectName: "remoteControlGrant"
+                    enabled: RemoteServer.active
+                    checked: RemoteServer.controlEnabled
+                    onToggled: RemoteServer.controlEnabled = checked
+                }
+            }
+            Design.Divider {}
+            Design.SettingRow {
+                label: qsTr("Generator control")
+                value: qsTr("Additionally allow peers to change the generator.")
+                Design.Switch {
+                    objectName: "remoteGeneratorGrant"
+                    enabled: RemoteServer.active && RemoteServer.controlEnabled
+                    checked: RemoteServer.generatorEnable
+                    onToggled: RemoteServer.generatorEnable = checked
+                }
+            }
+            Design.Divider {}
+            Design.Label {
+                Layout.fillWidth: true
+                Layout.margins: Design.Theme.spacingMedium
+                text: qsTr("Grants apply to every paired peer. Remote deletion is never allowed.")
+                color: Design.Theme.secondary
+                wrapMode: Text.Wrap
+            }
         }
-        Design.Switch {
-            objectName: "remoteGeneratorGrant"
-            text: qsTr("Additionally allow generator control")
-            enabled: RemoteServer.active && RemoteServer.controlEnabled
-            checked: RemoteServer.generatorEnable
-            onToggled: RemoteServer.generatorEnable = checked
-        }
-        Design.Label {
-            Layout.fillWidth: true
-            text: qsTr("Grants apply to every paired peer. Remote deletion is never allowed.")
-            wrapMode: Text.Wrap
+
+        Design.SectionHeader {
+            text: qsTr("Connect to a host")
         }
         RowLayout {
             Design.Button {

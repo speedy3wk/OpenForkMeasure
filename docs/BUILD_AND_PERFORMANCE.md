@@ -1206,6 +1206,33 @@ This is not a realtime performance, hardware-capture, thread-sanitizer or
 30-day endurance certification. Supported desktop inputs use the shared worker;
 physical-hardware capture and every backend/platform combination are not certified.
 
+### Headless server mode
+
+`--headless` runs the remote server without a window. The entry point creates a
+`QApplication` on the offscreen platform (unless `QT_QPA_PLATFORM` is set),
+skips the QML engine and starts only the remote server. `--remote-port`,
+`--remote-control`, `--remote-generator` and `--print-pairing-code` configure it
+from the command line; `--data-dir` overrides the application data directory for
+settings, workspace, worker and remote identity. The windowed and headless entry
+points share one bootstrap (`src/app/application.cpp`), so both wire the same
+workspace resolvers, worker and server.
+
+A single-instance guard (`src/app/instanceguard.cpp`) holds `instance.lock` in
+the data directory. A second instance for the same directory exits with code 3
+and names the owning process; a stale lock from a crashed process is reclaimed.
+The windowed application shows the same message in a dialog before exiting, so
+starting the window next to a running headless server is explained instead of
+failing silently. The windowed application starts the server from Remote
+settings, so the headless mode is an alternative to the window, not an addition
+to it. One instance can open several windows; they share its process.
+
+The headless server and the windowed application stop on SIGINT/SIGTERM
+(Ctrl+C, `kill`, systemd) and on the Windows console Ctrl+C/Ctrl+Break/close
+events: the signal ends the event loop
+(`src/app/shutdownsignals.cpp`), the services are destroyed normally and the
+instance lock is released. The measurement worker is a separate process and
+keeps running, as after any GUI exit.
+
 ### Headless companion transport
 
 The same application binary supports an internal `--soundlevel-worker` entry

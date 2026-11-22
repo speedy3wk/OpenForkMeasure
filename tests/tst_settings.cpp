@@ -2,6 +2,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QTemporaryDir>
 
 #include "common/settings.h"
 #include "common/workingfolder.h"
@@ -71,6 +72,27 @@ private slots:
 
         QCOMPARE(QFileInfo(path).size(), baseSize);
         QCOMPARE(settings.value("key").toInt(), 42);
+    }
+
+    void dataDirectoryOverrideRedirectsEveryPath()
+    {
+        const auto original = workingfolder::dataDirectory();
+        QVERIFY(!original.isEmpty());
+
+        QTemporaryDir override;
+        QVERIFY(override.isValid());
+        const auto target = QDir(override.path()).filePath("custom-data");
+        workingfolder::setDataDirectory(target);
+
+        QCOMPARE(workingfolder::dataDirectory(), QDir::cleanPath(target));
+        QVERIFY(workingfolder::settingsFilePath().startsWith(QDir::cleanPath(target)));
+        QVERIFY(workingfolder::autosaveFilePath().startsWith(QDir::cleanPath(target)));
+        QVERIFY(workingfolder::logFilePath().startsWith(QDir::cleanPath(target)));
+        QVERIFY(workingfolder::instanceLockFilePath().startsWith(QDir::cleanPath(target)));
+        QVERIFY(QDir(target).exists());
+
+        workingfolder::setDataDirectory(QString());
+        QCOMPARE(workingfolder::dataDirectory(), original);
     }
 };
 

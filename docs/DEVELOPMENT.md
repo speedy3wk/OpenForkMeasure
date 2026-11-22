@@ -251,6 +251,7 @@ by whether a feature originated in Analyze or the Measurements UI:
 | `src/report/` | Reports and their templates |
 | `src/workspace/` | Jobs, points, frozen sessions and local/remote command routing |
 | `src/common/` | Application services and shared boundary helpers, including the timeline JSON projection |
+| `src/app/` | Startup: command line, single-instance guard and the shared service bootstrap for the windowed and headless entry points |
 
 These are functional owners, not independent engines or a second app. Analysis,
 Measurements, reports and Remote reuse the same processing and source contracts.

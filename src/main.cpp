@@ -17,47 +17,40 @@
  */
 #include <QApplication>
 #include <QElapsedTimer>
-#include <QTimer>
-#include <QQmlApplicationEngine>
-#include <QtQuick/QQuickView>
-#include <QQuickStyle>
-#include <QQmlContext>
 #include <QFontDatabase>
-#include <QDir>
-#include <QStandardPaths>
-#include <algorithm>
-#include <utility>
-#include "audio/eventaudioplayer.h"
-#include "workspace/workspace.h"
-#include "worker/workerclient.h"
-#include "worker/workerserver.h"
-#include <QFileInfo>
-#include "worker/remoteinput.h"
-#include "common/settings.h"
-#include "common/logger.h"
-#include "common/notifier.h"
-#include "src/generator/generator.h"
-#include "src/targettrace.h"
-#include "src/source/union.h"
-#include "src/source/standardline.h"
-#include "src/model/sourcemodel.h"
-#include "src/sourcelist.h"
-#include "src/shared/sourcelist_shared.h"
-#include "src/source/group.h"
-#include "src/chart/variablechart.h"
-#include "src/chart/pianokeyboard.h"
-#include "src/chart/viewlayout.h"
-#include "src/source/measurement.h"
-
+#include <QMessageBox>
+#include <QQmlApplicationEngine>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTextStream>
+#include <QtQuick/QQuickView>
+#include <cstdio>
+#include "app/application.h"
+#include "app/commandline.h"
+#include "app/instanceguard.h"
+#include "app/shutdownsignals.h"
 #include "audio/client.h"
 #include "audio/devicemodel.h"
-#include "common/appearance.h"
-#include "common/shortcutregistry.h"
-#include "common/autosaver.h"
-#include "remote/server.h"
-#include "remote/remoteclient.h"
-#include "common/qmlservices.h"
+#include "audio/eventaudioplayer.h"
 #include "chart/meterplot.h"
+#include "common/appearance.h"
+#include "common/autosaver.h"
+#include "common/logger.h"
+#include "common/notifier.h"
+#include "common/qmlservices.h"
+#include "common/settings.h"
+#include "common/shortcutregistry.h"
+#include "common/workingfolder.h"
+#include "generator/generator.h"
+#include "remote/remoteclient.h"
+#include "remote/server.h"
+#include "source/group.h"
+#include "source/measurement.h"
+#include "sourcelist.h"
+#include "targettrace.h"
+#include "worker/workerclient.h"
+#include "worker/workerserver.h"
+#include "workspace/workspace.h"
 #ifdef Q_OS_MACOS
 #include "common/macosmenu.h"
 #endif
@@ -70,9 +63,122 @@
 #define APP_GIT_VERSION "unknow"
 #endif
 
+namespace {
+
+//! Applies the graphics backend before the QGuiApplication exists.
+void configureGraphicsBackend()
+{
+#ifdef GRAPH_METAL
+    QQuickWindow::setGraphicsApi(Chart::SeriesNode::chooseRhi());
+#elif defined(GRAPH_OPENGL)
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+#if !QT_CONFIG(opengles2)
+    QCoreApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
+#endif
+    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+#ifdef Q_OS_MACOS
+    QSurfaceFormat surfaceFormat;
+    surfaceFormat.setMajorVersion(3);
+    surfaceFormat.setMinorVersion(3);
+    surfaceFormat.setProfile(QSurfaceFormat::CoreProfile);
+    QSurfaceFormat::setDefaultFormat(surfaceFormat);
+#endif
+#endif
+}
+
+void configureApplicationIdentity()
+{
+    QCoreApplication::setApplicationName("OpenForkMeasure");
+    QCoreApplication::setApplicationVersion(APP_GIT_VERSION);
+    // No organization name: Qt would nest the data under it, and the app keeps
+    // everything in one Application Support/OpenForkMeasure directory.
+    QCoreApplication::setOrganizationDomain("github.io");
+}
+
+void loadApplicationFonts()
+{
+    QFontDatabase::addApplicationFont(":/fonts/Roboto/Regular.ttf");
+    QFontDatabase::addApplicationFont(":/fonts/Roboto/Bold.ttf");
+    QFontDatabase::addApplicationFont(":/fonts/Roboto/BoldItalic.ttf");
+    QFontDatabase::addApplicationFont(":/fonts/Roboto/Italic.ttf");
+    QFontDatabase::addApplicationFont(":/fonts/osm.ttf");
+}
+
+void provideQmlServices(app::Application &services)
+{
+    qmlservices::provide(services.settings());
+    qmlservices::provide(services.appearance());
+    qmlservices::provide(services.sourceList());
+    qmlservices::provide(services.generator());
+    qmlservices::provide(services.targetTrace());
+    qmlservices::provide(services.workspace());
+    qmlservices::provide(services.worker());
+    qmlservices::provide(services.eventAudioPlayer());
+    qmlservices::provide(services.autoSaver());
+    qmlservices::provide(services.server());
+    qmlservices::provide(services.client());
+}
+
+int runHeadless(app::Application &services, const app::Options &options)
+{
+    // A stopped server (kill, systemd, Ctrl+C) leaves the loop and tears the services down.
+    app::ShutdownSignals shutdown;
+    QString error;
+    if (!services.startRemoteServer(error)) {
+        QTextStream(stderr) << "Cannot start the remote server: " << error << '\n';
+        return 1;
+    }
+    if (options.printPairingCode) {
+        QTextStream(stdout) << services.pairingCode() << '\n';
+        QTextStream(stdout).flush();
+    }
+    QTextStream(stdout) << "Remote server listening on port " << services.remotePort()
+                        << (options.remoteControl ? " (measurement control granted)" : " (read-only)")
+                        << '\n';
+    QTextStream(stdout).flush();
+    const int result = QApplication::exec();
+    if (shutdown.receivedSignal() != 0)
+        QTextStream(stdout) << "Remote server stopped" << '\n';
+    return result;
+}
+
+int runWindowed(app::Application &services, const QElapsedTimer &startupTimer)
+{
+    // kill and Ctrl+C end the event loop like closing the last window.
+    app::ShutdownSignals shutdown;
+    QQuickStyle::setStyle("Material");
+    loadApplicationFonts();
+
+    QQmlApplicationEngine engine;
+    provideQmlServices(services);
+    engine.loadFromModule("OpenForkMeasure.App", "Main");
+
+    if (engine.rootObjects().isEmpty())
+        return -1;
+
+    if (qEnvironmentVariableIsSet("OPENFORKMEASURE_PROFILE_STARTUP")) {
+        qInfo() << "Startup QML loaded:" << startupTimer.elapsed() << "ms";
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+            QObject::connect(window, &QQuickWindow::frameSwapped, window, [startupTimer]() {
+                qInfo() << "Startup first frame:" << startupTimer.elapsed() << "ms";
+            }, Qt::SingleShotConnection);
+        }
+    }
+
+    return QApplication::exec();
+}
+
+} // namespace
+
 int main(int argc, char *argv[])
 {
-    if (argc > 1 && QByteArray(argv[1]) == "--soundlevel-worker")
+    // Arguments are read from argv before any application object exists.
+    QStringList arguments;
+    arguments.reserve(argc);
+    for (int i = 0; i < argc; ++i)
+        arguments.append(QString::fromLocal8Bit(argv[i]));
+
+    if (app::isMeasurementWorkerInvocation(arguments))
         return soundlevel::runMeasurementWorker(argc, argv,
             [](const QString &device, InputDevice *endpoint, const audio::Format &format) {
                 const auto client = audio::Client::getInstance();
@@ -94,431 +200,56 @@ int main(int argc, char *argv[])
     startupTimer.start();
     qInstallMessageHandler(logger::messageHandler);
 
-#ifdef GRAPH_METAL
-    QQuickWindow::setGraphicsApi(Chart::SeriesNode::chooseRhi());
-#elif defined(GRAPH_OPENGL)
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
-#if !QT_CONFIG(opengles2)
-    QCoreApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
-#endif
-    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+    // Headless, help and version never create a window, so they need neither a
+    // display nor the graphics backend.
+    const bool windowless = arguments.contains(QStringLiteral("--headless")) ||
+        arguments.contains(QStringLiteral("--help")) || arguments.contains(QStringLiteral("-h")) ||
+        arguments.contains(QStringLiteral("--version")) || arguments.contains(QStringLiteral("-v"));
+    if (windowless) {
+        if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+            qputenv("QT_QPA_PLATFORM", "offscreen");
+    } else {
+        configureGraphicsBackend();
 #ifdef Q_OS_MACOS
-    QSurfaceFormat surfaceFormat;
-    surfaceFormat.setMajorVersion(3);
-    surfaceFormat.setMinorVersion(3);
-    surfaceFormat.setProfile(QSurfaceFormat::CoreProfile);
-    QSurfaceFormat::setDefaultFormat(surfaceFormat);
+        macosmenu::disableSystemFullScreenItem();
 #endif
-#endif
-
-#ifdef Q_OS_MACOS
-    macosmenu::disableSystemFullScreenItem();
-#endif
-    QApplication app(argc, argv);
-    QQuickStyle::setStyle("Material");
-    QFontDatabase::addApplicationFont(":/fonts/Roboto/Regular.ttf");
-    QFontDatabase::addApplicationFont(":/fonts/Roboto/Bold.ttf");
-    QFontDatabase::addApplicationFont(":/fonts/Roboto/BoldItalic.ttf");
-    QFontDatabase::addApplicationFont(":/fonts/Roboto/Italic.ttf");
-    QFontDatabase::addApplicationFont(":/fonts/osm.ttf");
-    QCoreApplication::setApplicationName("OpenForkMeasure");
-    QCoreApplication::setApplicationVersion(APP_GIT_VERSION);
-    // No organization name: Qt would nest the data under it, and the app keeps
-    // everything in one Application Support/OpenForkMeasure directory.
-    QCoreApplication::setOrganizationDomain("github.io");
-
-    Settings settings;
-    Appearance appearence(&settings);
-    ShortcutRegistry shortcuts(settings.getGroup("shortcuts"));
-    ShortcutRegistry::setInstance(&shortcuts);
-    const auto audioClient = audio::Client::getInstance();
-    const auto workerDirectory = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-                                     .filePath("soundlevel/worker");
-    soundlevel::WorkerClient measurementWorker(
-        workerDirectory,
-        QCoreApplication::applicationFilePath(), {"--soundlevel-worker"});
-#ifndef Q_OS_IOS
-    if (!audioClient->setInputOpener([workerDirectory, &measurementWorker](const QString &device,
-                                                                          InputDevice *endpoint,
-                                                                          const audio::Format &format) {
-        QString error;
-        const auto key = audio::Client::getInstance()->inputDeviceKey(device);
-        if (key.isEmpty()) {
-            qWarning("Cannot open the shared worker input: the selected device has no cross-process key.");
-            return static_cast<audio::Stream *>(nullptr);
-        }
-        auto *stream = soundlevel::RemoteInput::open(workerDirectory, QCoreApplication::applicationFilePath(),
-                         {"--soundlevel-worker"}, key, endpoint, format, error);
-        if (!stream)
-            qWarning().noquote() << "Cannot open the shared worker input:" << error;
-        else
-            measurementWorker.connectToWorker(false);
-        return stream;
-    }))
-        return 1;
-#endif
-    auto generator = std::make_shared<Generator>(settings.getGroup("generator"));
-    Shared::SourceList sourceList = std::make_shared<SourceList>();
-    AutoSaver autoSaver(settings.getGroup("autosaver"), sourceList);
-    auto t = new TargetTrace(settings.getGroup("targettrace"));
-    Notifier::getInstance();
-    soundlevel::Workspace measurementWorkspace(
-        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-            .filePath("soundlevel/workspace.sqlite"));
-    const soundlevel::Workspace::RecordingSourceResolver resolveMeasurementInput =
-        [sourceList, audioClient](const QString &sourceId, const QJsonObject &snapshot,
-                                   QJsonObject &binding, QString &error) {
-            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(sourceId)));
-            if (!source || source->toJSON() != snapshot) {
-                error = QObject::tr("The existing Measurement is missing or changed. Refresh the source or preparation and repeat the operation.");
-                return false;
-            }
-            if (!audioClient->workerInputSupported(source->deviceId())) {
-                error = QObject::tr("This input backend does not support worker recording (ASIO duplex migration is pending).");
-                return false;
-            }
-            const auto format = audioClient->deviceInputFormat(source->deviceId());
-            if (!format.isValid() || source->dataChanel() >= format.channelCount) {
-                error = QObject::tr("Select an available physical input channel, not generator loopback.");
-                return false;
-            }
-            const auto key = audioClient->inputDeviceKey(source->deviceId());
-            if (key.isEmpty()) {
-                error = QObject::tr("The selected input device has no cross-process device key.");
-                return false;
-            }
-            binding = {{"device", key}, {"channel", int(source->dataChanel())},
-                        {"channels", int(format.channelCount)}, {"sampleRate", int(format.sampleRate)}};
-            return true;
-        };
-    measurementWorkspace.setCalibrationSourceResolver(resolveMeasurementInput);
-    measurementWorkspace.setRecordingSourceResolver(
-        [sourceList, resolveMeasurementInput](const QString &id, const QJsonObject &snapshot,
-                                             QJsonObject &binding, QString &error) {
-            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
-            if (source && source->levelResponse() != Meter::Exponential) {
-                error = QObject::tr("Select exponential Fast/Slow in the existing Measurement options, then create a new preparation. Recording does not reinterpret rolling-window values as exponential levels.");
-                return false;
-            }
-            return resolveMeasurementInput(id, snapshot, binding, error);
-        });
-    measurementWorkspace.setAcousticGainAdjuster(
-        [sourceList](const QString &sourceId, const QJsonObject &expected, double gain,
-                     const std::optional<QJsonObject> &restoreCalibration, QJsonObject &updated, QString &error) {
-            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(sourceId)));
-            if (!source || source->toJSON() != expected) {
-                error = QObject::tr("The existing Measurement changed; repeat the acoustic check with its current settings.");
-                return false;
-            }
-            source->setGain(gain);
-            if (!source->configurationError().isEmpty()) {
-                error = source->configurationError();
-                return false;
-            }
-            if (restoreCalibration)
-                source->setLastCalibration(*restoreCalibration);
-            else
-                source->recordCalibration();
-            updated = source->toJSON();
-            return true;
-        });
-#ifdef Q_OS_ANDROID
-    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &measurementWorker,
-                     [&measurementWorker](Qt::ApplicationState state) {
-        measurementWorker.setApplicationSuspended(state != Qt::ApplicationActive);
-    });
-    measurementWorker.setApplicationSuspended(QGuiApplication::applicationState() != Qt::ApplicationActive);
-#endif
-    soundlevel::EventAudioPlayer::OutputServices outputServices;
-    outputServices.devices = [audioClient]() {
-        auto devices = audioClient->getDeviceList();
-        devices.erase(std::remove_if(devices.begin(), devices.end(), [audioClient](const auto &device) {
-            return !audioClient->eventAudioOutputSupported(device.id());
-        }), devices.end());
-        return devices;
-    };
-    outputServices.deviceKey = [audioClient](const QString &id) { return audioClient->outputDeviceKey(id); };
-    outputServices.format = [audioClient](const QString &id) { return audioClient->deviceOutputFormat(id); };
-    outputServices.open = [audioClient](const QString &id, QIODevice *endpoint, const audio::Format &format) {
-        return audioClient->openOutput(id, endpoint, format);
-    };
-    outputServices.playbackGuard = [&measurementWorker, workerDirectory](QString &error) {
-        if (measurementWorker.guidedCheckMayBeActive()) {
-            error = QObject::tr("Stop guided checks or reconnect to confirm their status before reviewing audio.");
-            return false;
-        }
-        if (QFileInfo::exists(soundlevel::WorkerServer::keyPath(workerDirectory)) &&
-            (measurementWorker.connectionState() != "ready" ||
-             !measurementWorker.status().value("exclusiveCheckPlayback").toBool())) {
-            error = QObject::tr("The worker has not confirmed safe playback ownership.");
-            return false;
-        }
-        return true;
-    };
-    soundlevel::EventAudioPlayer eventAudioPlayer(&measurementWorkspace, workerDirectory, std::move(outputServices));
-    QObject::connect(audioClient.data(), &audio::Client::deviceListChanged,
-                     &eventAudioPlayer, &soundlevel::EventAudioPlayer::refreshOutputDevices);
-    measurementWorker.setGuidedCheckStartGuard([&eventAudioPlayer](QString &) {
-        if (eventAudioPlayer.busy())
-            eventAudioPlayer.stop();
-        return true;
-    });
-    measurementWorkspace.setRecordingPositionReader(
-        [&measurementWorker](const QString &sessionId, const QString &pointId, quint64 &frame,
-                             quint32 &sampleRate, QString &error) {
-            const auto recording = measurementWorker.recordingFor(sessionId);
-            if (!recording.value("fresh").toBool() ||
-                recording.value("sessionId").toString() != sessionId ||
-                !QStringList{"recording", "stopped", "incomplete"}.contains(recording.value("state").toString())) {
-                error = QObject::tr("The current recording status is unavailable or unconfirmed.");
-                return false;
-            }
-            for (const auto &entry : recording.value("points").toList()) {
-                const auto point = entry.toMap();
-                if (point.value("id").toString() != pointId)
-                    continue;
-                bool ok = false, rateOk = false;
-                const auto text = point.value("committedFrames").toString();
-                frame = text.toULongLong(&ok);
-                const auto rate = point.value("sampleRate").toInt(&rateOk);
-                if (ok && text == QString::number(frame) && rateOk && rate > 0 && rate <= 1536000 &&
-                    point.value("sampleRate").toDouble() == rate) {
-                    sampleRate = quint32(rate);
-                    return true;
-                }
-                break;
-            }
-            error = QObject::tr("The current point's committed sample position or rate is unavailable.");
-            return false;
-        });
-    // Coalesces calibration chain changes; queued, because gain changes may happen inside a workspace transaction.
-    QTimer calibrationRefresh;
-    calibrationRefresh.setSingleShot(true);
-    calibrationRefresh.setInterval(0);
-    QObject::connect(&calibrationRefresh, &QTimer::timeout,
-                     &measurementWorkspace, &soundlevel::Workspace::refreshCalibrationStates);
-    const auto configureSource = [&measurementWorker, &calibrationRefresh, generator](const Shared::Source &item) {
-        if (const auto source = std::dynamic_pointer_cast<Measurement>(item)) {
-            const auto id = source->uuid().toString(QUuid::WithoutBraces);
-            QObject::connect(source.get(), &Measurement::calibrationStateChanged, &calibrationRefresh,
-                             qOverload<>(&QTimer::start));
-            source->setConfigurationGuard([&measurementWorker, generator, id]() {
-                if (QUuid(generator->autoShot()->lockedSource()) == QUuid(id))
-                    return QObject::tr("Stop generator automation before changing this source's input or calibration settings.");
-                return measurementWorker.sourceMayBeRecording(id) ?
-                    QObject::tr("This source is recording or its stop is unconfirmed. Stop it before changing its input, level or calibration settings.") :
-                    QString();
-            });
-        }
-    };
-    std::function<void(SourceList *)> configureList;
-    configureList = [&](SourceList *list) {
-        if (list->property("measurementConfigurationGuardRegistered").toBool())
-            return;
-        list->setProperty("measurementConfigurationGuardRegistered", true);
-        const auto configureItem = [&](const Shared::Source &item) {
-            configureSource(item);
-            if (const auto group = std::dynamic_pointer_cast<Source::Group>(item))
-                configureList(group->sourceList());
-        };
-        for (const auto &item : list->items())
-            configureItem(item);
-        QObject::connect(list, &SourceList::postItemAppended, &measurementWorker,
-            [&, configureSource](const Shared::Source &item) {
-                configureSource(item);
-                if (const auto group = std::dynamic_pointer_cast<Source::Group>(item))
-                    configureList(group->sourceList());
-            });
-    };
-    configureList(sourceList.get());
-    const auto signalRevision = std::make_shared<quint64>(0);
-    const auto signalChanged = [signalRevision]() { ++*signalRevision; };
-    QObject::connect(generator.get(), &Generator::typeChanged, &measurementWorker, signalChanged);
-    QObject::connect(generator.get(), &Generator::gainChanged, &measurementWorker, signalChanged);
-    QObject::connect(generator.get(), &Generator::deviceIdChanged, &measurementWorker, signalChanged);
-    QObject::connect(generator.get(), &Generator::channelsChanged, &measurementWorker, signalChanged);
-    QObject::connect(generator.get(), &Generator::enabledChanged, &measurementWorker, signalChanged);
-    QObject::connect(generator.get(), &Generator::evenPolarityChanged, &measurementWorker, signalChanged);
-    measurementWorkspace.setInputChannelNamer([audioClient](const QString &deviceName, int channel) {
-        for (const auto &device : audioClient->getDeviceList()) {
-            const auto channels = device.inputChannels();
-            if (device.name() == deviceName && channel < channels.size())
-                return channels.at(channel);
-        }
-        return QString();
-    });
-    measurementWorkspace.setTestSignalReader([generator, signalRevision]() {
-        auto channels = generator->channels().values();
-        std::sort(channels.begin(), channels.end());
-        QVariantList selectedChannels;
-        for (const auto channel : channels)
-            selectedChannels.append(channel);
-        return QVariantMap{{"kind", "internal-pink-noise"}, {"type", generator->getType()},
-            {"enabled", generator->getEnabled()}, {"gainDb", generator->gain()},
-            {"deviceId", generator->deviceId()}, {"channels", selectedChannels},
-            {"evenPolarity", generator->evenPolarity()},
-            {"revision", QString::number(*signalRevision)}};
-    });
-    measurementWorkspace.setSourceActivityGuard([&measurementWorker, generator](const QString &id, QString &error) {
-        if (QUuid(generator->autoShot()->lockedSource()) == QUuid(id)) {
-            error = QObject::tr("Stop generator automation before calibrating this source.");
-            return false;
-        }
-        if (measurementWorker.sourceMayBeRecording(id)) {
-            error = QObject::tr("This source has an active or unconfirmed capture. Stop it before fitting a calibrator or moving the microphone.");
-            return false;
-        }
-        return true;
-    });
-    measurementWorkspace.setCalibrationStateReader([sourceList](const QString &id) {
-        const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
-        return source ? QJsonObject{{"chain", source->calibrationChain()},
-                                    {"lastCalibration", source->lastCalibration()}} : QJsonObject();
-    });
-    measurementWorkspace.setCalibrationRecorder([sourceList](const QString &id, const QString &captureId,
-                                                              QString &error) {
-        const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
-        if (!source) {
-            error = QObject::tr("The Measurement source is unavailable.");
-            return false;
-        }
-        source->recordCalibration(captureId);
-        return true;
-    });
-    measurementWorkspace.setSourceSnapshotReader(
-        [sourceList](const QString &id, QJsonObject &snapshot, QString &error) {
-            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
-            if (!source) {
-                error = QObject::tr("The configured Measurement source is unavailable.");
-                return false;
-            }
-            snapshot = source->toJSON();
-            return true;
-        });
-    measurementWorkspace.setSourceRebindResolver(
-        [sourceList](const QJsonObject &previous, QString &id, QJsonObject &snapshot, QString &error) {
-            // A point keeps its documented equipment when the analysis source is
-            // recreated. Match the replacement by device name, which survives a
-            // delete and re-add, and prefer an active source.
-            const auto deviceName = previous.value("deviceName").toString();
-            if (deviceName.isEmpty()) {
-                error = QObject::tr("The point has no documented device to match.");
-                return false;
-            }
-            std::shared_ptr<Measurement> fallback;
-            for (const auto &item : sourceList->items()) {
-                const auto source = std::dynamic_pointer_cast<Measurement>(item);
-                if (!source || source->deviceName() != deviceName)
-                    continue;
-                if (source->active()) {
-                    fallback = source;
-                    break;
-                }
-                if (!fallback)
-                    fallback = source;
-            }
-            if (!fallback) {
-                error = QObject::tr("No Measurement source uses the documented device.");
-                return false;
-            }
-            id = fallback->uuid().toString(QUuid::WithoutBraces);
-            snapshot = fallback->toJSON();
-            return true;
-        });
-    measurementWorkspace.setLocationAdjuster(
-        [sourceList](const QString &id, const QJsonObject &expected, const QJsonObject &location,
-                     QJsonObject &updated, QString &error) {
-            const auto source = std::dynamic_pointer_cast<Measurement>(sourceList->getByUUid(QUuid(id)));
-            if (!source || source->toJSON() != expected) {
-                error = QObject::tr("The source changed. Repeat preparation and the location comparison.");
-                return false;
-            }
-            if (!source->applyLocationCorrection(location.toVariantMap())) {
-                error = source->configurationError();
-                return false;
-            }
-            updated = source->toJSON();
-            return true;
-        });
-    measurementWorkspace.setSessionDeletionGuard([&measurementWorker, &measurementWorkspace, &eventAudioPlayer](
-        const QStringList &ids, QString &error) {
-        if (eventAudioPlayer.usesSession(ids)) {
-            eventAudioPlayer.stop();
-            if (eventAudioPlayer.busy()) {
-                error = QObject::tr("Wait for event-audio review to finish closing before deleting this measurement.");
-                return false;
-            }
-        }
-        const auto sessions = measurementWorkspace.sessions();
-        for (const auto &id : ids) {
-            const auto snapshot = measurementWorker.recordingFor(id);
-            const auto state = snapshot.value("state").toString();
-            bool requested = false;
-            for (const auto &value : sessions)
-                requested |= value.toMap().value("id").toString() == id &&
-                    value.toMap().value("state").toString() == "recording-requested";
-            const bool associatedCheck = id != ids.first();
-            if (associatedCheck && measurementWorker.recordingMayBeActive() &&
-                (snapshot.isEmpty() || !snapshot.value("fresh").toBool())) {
-                measurementWorker.observeRecording(id, "session-deletion");
-                error = QObject::tr("The associated check's capture status is being verified. Try deleting again once its stop is confirmed.");
-                return false;
-            }
-            measurementWorker.releaseRecording(id, "session-deletion");
-            if (state == "recording" || state == "starting" || state == "persistence-error" ||
-                !snapshot.value("pendingCommand").toString().isEmpty() ||
-                (associatedCheck && measurementWorker.connectionState() != "ready") ||
-                (requested && (snapshot.isEmpty() || !snapshot.value("fresh").toBool() ||
-                    (state != "stopped" && state != "incomplete" && state != "failed" &&
-                     state != "interrupted"))) ||
-                (measurementWorker.connectionState() != "ready" && measurementWorker.recordingMayBeActive())) {
-                error = QObject::tr("Active or unconfirmed recordings cannot be deleted. Reconnect and confirm that this capture stopped.");
-                return false;
-            }
-        }
-        return true;
-    });
-#ifndef Q_OS_IOS
-    if (QFileInfo::exists(soundlevel::WorkerServer::keyPath(workerDirectory)))
-        measurementWorker.connectToWorker(false);
-#endif
-
-    auto client = remote::Client(settings.getGroup("apiClient"));
-    client.setSourceList(sourceList);
-    const auto remoteData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (!remoteData.isEmpty())
-        client.loadSavedHosts(QDir(remoteData).filePath("remote"));
-    auto server = remote::Server(generator);
-    server.setSourceList(sourceList);
-    server.setMeasurementServices(&measurementWorkspace, &measurementWorker);
-
-    QQmlApplicationEngine engine;
-
-    qmlservices::provide(&settings);
-    qmlservices::provide(&appearence);
-    qmlservices::provide(sourceList.get());
-    qmlservices::provide(generator.get());
-    qmlservices::provide(t);
-    qmlservices::provide(&measurementWorkspace);
-    qmlservices::provide(&measurementWorker);
-    qmlservices::provide(&eventAudioPlayer);
-    qmlservices::provide(&autoSaver);
-    qmlservices::provide(&server);
-    qmlservices::provide(&client);
-
-    engine.loadFromModule("OpenForkMeasure.App", "Main");
-
-    if (engine.rootObjects().isEmpty())
-        return -1;
-
-    if (qEnvironmentVariableIsSet("OPENFORKMEASURE_PROFILE_STARTUP")) {
-        qInfo() << "Startup QML loaded:" << startupTimer.elapsed() << "ms";
-        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
-            QObject::connect(window, &QQuickWindow::frameSwapped, window, [startupTimer]() {
-                qInfo() << "Startup first frame:" << startupTimer.elapsed() << "ms";
-            }, Qt::SingleShotConnection);
-        }
     }
 
-    return QApplication::exec();
+    QApplication app(argc, argv);
+    configureApplicationIdentity();
+
+    // Qt consumes its own options (-platform, -style, ...) in the constructor;
+    // only the remaining arguments belong to the application parser.
+    app::Options options;
+    QString parseError, helpText;
+    switch (app::parseCommandLine(app.arguments(), options, parseError, helpText)) {
+    case app::ParseResult::Help:
+        QTextStream(stdout) << helpText << '\n';
+        return 0;
+    case app::ParseResult::Error:
+        QTextStream(stderr) << parseError << "\n\n" << helpText << '\n';
+        return 2;
+    case app::ParseResult::Run:
+        break;
+    }
+
+    if (!options.dataDirectory.isEmpty())
+        workingfolder::setDataDirectory(options.dataDirectory);
+
+    app::InstanceGuard instanceGuard;
+    QString guardError;
+    if (!instanceGuard.acquire(guardError)) {
+        QTextStream(stderr) << guardError << '\n';
+        if (!options.headless)
+            QMessageBox::critical(nullptr, QCoreApplication::applicationName(), guardError);
+        return 3;
+    }
+
+    app::Application services(&app, options);
+    if (!services.ready()) {
+        QTextStream(stderr) << services.startupError() << '\n';
+        return 1;
+    }
+
+    return options.headless ? runHeadless(services, options) : runWindowed(services, startupTimer);
 }

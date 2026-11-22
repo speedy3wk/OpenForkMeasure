@@ -27,6 +27,12 @@ public:
     static QString logFilePath();
     static QString autosaveFilePath();
     static QString settingsFilePath();
+    //! Root for settings, workspace, worker and remote identity. Defaults to the
+    //! platform application data location; --data-dir overrides it before first use.
+    static QString dataDirectory();
+    static void setDataDirectory(const QString &path);
+    //! Lock file that keeps one application instance per data directory.
+    static QString instanceLockFilePath();
 
 private:
     workingfolder() = default;

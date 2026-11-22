@@ -102,8 +102,9 @@ monitoring against legal limits, event review and verifiable reports.
 ### 🌐 Everywhere
 
 **Remote control** between computers over TLS with persistent pairing and
-separately granted permissions · **light and dark mode** · **platform-native
-menus** with **configurable keyboard shortcuts** (*Help → Keyboard Shortcuts*) ·
+separately granted permissions, also as a **headless server** (`--headless`) ·
+**light and dark mode** · **platform-native menus** with **configurable
+keyboard shortcuts** (*Help → Keyboard Shortcuts*) ·
 opens Open Fork Meter `.ofm` projects · imports transfer and impulse data
 (TXT, CSV, WAV)
 

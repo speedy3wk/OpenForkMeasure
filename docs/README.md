@@ -1019,6 +1019,26 @@ Changed certificates require deliberate re-pairing, not silent trust.
 Deleting measurements or archives is never available remotely, including for
 controllers.
 
+The port is set in Remote settings and remembered; it can only change while the
+server is stopped. The same server also runs without a window:
+
+```sh
+OpenForkMeasure --headless --remote-port 49007 --remote-control --print-pairing-code
+```
+
+`--headless` starts no window and no QML, so it needs no display; Qt falls back
+to the offscreen platform unless `QT_QPA_PLATFORM` is set. `--remote-control`
+grants measurement control and `--remote-generator` additionally grants
+generator control. `--print-pairing-code` writes the code to standard output so
+a remote client can pair without reading the window. `--data-dir` overrides the
+application data directory for settings, workspace, worker and remote identity.
+
+One instance runs per data directory: the windowed application and the headless
+server share the same workspace, worker and pairing identity, so a second
+instance exits with code 3 instead of locking or corrupting them. Start the
+server from Remote settings in the windowed application, or run the headless
+server instead — never both for the same data directory.
+
 Select a connected host as the Measurements context, then a session in its
 sidebar or, in compact layouts, the overview. Shared Live, Summary and
 History views operate on that host's
