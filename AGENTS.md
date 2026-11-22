@@ -64,7 +64,7 @@ full CTest suite.
 
 - Tests use synthetic data and temporary workspaces. Never run deletion tests
   against real or copied user workspaces.
-- Do not stop a running user instance of the app or its measurement worker.
+- A running instance of the app or its measurement worker may be stopped for development, but not while a recording is active.
 
 ## Documentation
 

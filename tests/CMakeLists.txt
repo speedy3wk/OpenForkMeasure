@@ -421,7 +421,7 @@ set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_iec tst_fieldcheckaccumulator tst_workspace
     tst_measurementui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_workerinput
-    tst_meterplot tst_remote tst_shortcutregistry tst_settings
+    tst_meterplot tst_remote tst_shortcutregistry tst_settings tst_commandline
 )
 foreach(test_target tst_eventaudio tst_sourcecapture
         tst_measurementworker tst_workerclient tst_workerinput tst_workspace tst_measurementreport)
