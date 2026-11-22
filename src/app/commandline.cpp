@@ -20,6 +20,8 @@
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDir>
+#include <QList>
+#include <utility>
 
 namespace app {
 
@@ -48,6 +50,45 @@ QString usageText()
         "  -v, --version              Show the application version.\n");
 }
 
+//! Names of the options in `arguments` without dashes or a value, in either dash form.
+//! The value of an option that takes one is skipped, so it is never read as an option.
+QList<std::pair<QString, bool>> optionNames(const QStringList &arguments)
+{
+    QList<std::pair<QString, bool>> names;
+    for (int i = 1; i < arguments.size(); ++i) {
+        const auto &argument = arguments.at(i);
+        if (argument == QLatin1String("--"))
+            break;
+        if (!argument.startsWith(QLatin1Char('-')) || argument.size() < 2)
+            continue;
+        const bool longForm = argument.startsWith(QLatin1String("--"));
+        const auto name = argument.mid(longForm ? 2 : 1).section(QLatin1Char('='), 0, 0);
+        names.append({name, longForm});
+        const bool takesValue = name == QLatin1String("remote-port") || name == QLatin1String("data-dir");
+        if (takesValue && !argument.contains(QLatin1Char('=')))
+            ++i;
+    }
+    return names;
+}
+
+}
+
+bool isHeadlessInvocation(const QStringList &arguments)
+{
+    for (const auto &[name, longForm] : optionNames(arguments))
+        if (name == QLatin1String("headless"))
+            return true;
+    return false;
+}
+
+bool isWindowlessInvocation(const QStringList &arguments)
+{
+    for (const auto &[name, longForm] : optionNames(arguments)) {
+        if (name == QLatin1String("headless") || name == QLatin1String("help") ||
+            name == QLatin1String("version") || (!longForm && (name == QLatin1String("h") || name == QLatin1String("v"))))
+            return true;
+    }
+    return false;
 }
 
 bool isMeasurementWorkerInvocation(const QStringList &arguments)
@@ -118,6 +159,15 @@ ParseResult parseCommandLine(const QStringList &arguments, Options &options,
     if (options.remoteGenerator && !options.remoteControl) {
         error = QCoreApplication::translate("app::commandLine",
             "--remote-generator requires --remote-control.");
+        help = usageText();
+        return ParseResult::Error;
+    }
+
+    // The windowed application starts the server from Remote settings, so these
+    // options would be ignored silently.
+    if (!options.headless && (options.remoteControl || options.printPairingCode)) {
+        error = QCoreApplication::translate("app::commandLine",
+            "--remote-control, --remote-generator and --print-pairing-code require --headless.");
         help = usageText();
         return ParseResult::Error;
     }

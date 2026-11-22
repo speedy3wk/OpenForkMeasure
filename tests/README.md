@@ -61,7 +61,8 @@ Covered behavior:
 - Command-line parsing for the headless server (`--headless`, `--remote-port`,
   `--remote-control`, `--remote-generator`, `--print-pairing-code`,
   `--data-dir`), including rejected ports, a generator grant without control
-  and a relative data directory
+  and a relative data directory, server options without `--headless`, and the
+  single- and double-dash spellings that decide whether a display is needed
 - The single-instance guard rejecting a second owner of one data directory and
   releasing the lock for the next instance
 - `--data-dir` redirecting settings, autosave, log and instance lock paths

@@ -202,9 +202,7 @@ int main(int argc, char *argv[])
 
     // Headless, help and version never create a window, so they need neither a
     // display nor the graphics backend.
-    const bool windowless = arguments.contains(QStringLiteral("--headless")) ||
-        arguments.contains(QStringLiteral("--help")) || arguments.contains(QStringLiteral("-h")) ||
-        arguments.contains(QStringLiteral("--version")) || arguments.contains(QStringLiteral("-v"));
+    const bool windowless = app::isWindowlessInvocation(arguments);
     if (windowless) {
         if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
             qputenv("QT_QPA_PLATFORM", "offscreen");

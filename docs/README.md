@@ -1064,7 +1064,11 @@ OpenForkMeasure --headless --remote-port 49007 --remote-control --print-pairing-
 to the offscreen platform unless `QT_QPA_PLATFORM` is set. `--remote-control`
 grants measurement control and `--remote-generator` additionally grants
 generator control. `--print-pairing-code` writes the code to standard output so
-a remote client can pair without reading the window. `--data-dir` overrides the
+a remote client can pair without reading the window. These three options only
+apply to the headless server; without `--headless` they are rejected instead of
+being ignored, because the window starts the server from Remote settings. Qt
+accepts `-headless` like `--headless`, and so does the start-up check that
+skips the display. `--data-dir` overrides the
 application data directory for settings, workspace, worker and remote identity.
 
 One instance runs per data directory: the windowed application and the headless

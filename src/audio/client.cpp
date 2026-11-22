@@ -40,6 +40,7 @@
 
 #ifdef USE_ASIO
 #include "plugins/asioplugin.h"
+#include "app/commandline.h"
 #endif
 
 namespace audio {
@@ -84,7 +85,7 @@ void Client::initPlugins()
     // Enumerating ASIO drivers can initialize them; do not touch the desktop's duplex owner.
     // The headless server has no window and must not claim the duplex owner either.
     const auto arguments = QCoreApplication::arguments();
-    if (arguments.value(1) != "--soundlevel-worker" && !arguments.contains(QStringLiteral("--headless")))
+    if (arguments.value(1) != "--soundlevel-worker" && !app::isHeadlessInvocation(arguments))
         m_plugins.push_back(QSharedPointer<Plugin>(new ASIOPlugin()));
 #endif
 

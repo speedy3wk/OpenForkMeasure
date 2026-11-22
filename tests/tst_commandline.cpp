@@ -104,6 +104,38 @@ private slots:
         QVERIFY(!app::isMeasurementWorkerInvocation({"OpenForkMeasure", "--headless"}));
     }
 
+    void rejectsServerOptionsWithoutHeadless()
+    {
+        for (const auto &option : {QStringLiteral("--remote-control"), QStringLiteral("--print-pairing-code")}) {
+            app::Options options;
+            QString error, help;
+            QCOMPARE(app::parseCommandLine({"OpenForkMeasure", option}, options, error, help),
+                     app::ParseResult::Error);
+            QVERIFY2(error.contains("--headless"), qPrintable(error));
+        }
+        // The port and data directory also configure the windowed application.
+        app::Options options;
+        QString error, help;
+        QCOMPARE(app::parseCommandLine({"OpenForkMeasure", "--remote-port", "49010"}, options, error, help),
+                 app::ParseResult::Run);
+    }
+
+    void windowlessInvocationAcceptsBothDashForms()
+    {
+        // Qt parses -headless like --headless, so the display and graphics decision must too.
+        for (const auto &argument : {"--headless", "-headless", "--help", "-help", "-h", "--version", "-version", "-v"})
+            QVERIFY2(app::isWindowlessInvocation({"OpenForkMeasure", argument}), argument);
+        QVERIFY(app::isHeadlessInvocation({"OpenForkMeasure", "-headless"}));
+        QVERIFY(app::isHeadlessInvocation({"OpenForkMeasure", "--remote-port", "49010", "--headless"}));
+        QVERIFY(!app::isHeadlessInvocation({"OpenForkMeasure", "--help"}));
+        QVERIFY(!app::isWindowlessInvocation({"OpenForkMeasure"}));
+        QVERIFY(!app::isWindowlessInvocation({"OpenForkMeasure", "--remote-port", "49010"}));
+        // A value that looks like an option is not one, and "--" ends the options.
+        QVERIFY(!app::isWindowlessInvocation({"OpenForkMeasure", "--data-dir", "-h"}));
+        QVERIFY(!app::isWindowlessInvocation({"OpenForkMeasure", "--", "--headless"}));
+        QVERIFY(app::isWindowlessInvocation({"OpenForkMeasure", "--data-dir=/tmp/x", "--headless"}));
+    }
+
     void instanceGuardRejectsSecondOwner()
     {
         QTemporaryDir directory;
