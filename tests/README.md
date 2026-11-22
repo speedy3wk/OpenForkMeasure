@@ -27,6 +27,11 @@ Covered behavior:
   monitoring spectrum weights the bands
 - Third-octave location spectrum accumulator: a 1 kHz tone lands in its own
   band, neighbouring bands stay far below, and bands above Nyquist are omitted
+- Location stationarity: the reverse-arrangement p-value reproduces the Bendat &
+  Piersol Table A.6 region for 20 segments, one drifting band among 31 is found
+  while irrelevant bands are ignored, steady noise passes, fading noise and
+  captures too short for ten segments are flagged, and long captures merge
+  segments instead of growing
 - RMS, peak, and rolling-window metering
 - LCpeak − LC for the IEC 61672-1 one-cycle and half-cycle tone bursts at
   44.1, 48 and 96 kHz with sub-sample burst offsets

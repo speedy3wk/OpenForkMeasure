@@ -2752,8 +2752,14 @@ private slots:
                 SourceArchiveClosure::Reason::Stopped, quint64(15 * rate), 0, 0, false};
             QVERIFY(archive.finalize(closure));
             QVector<LocationBand> bands;
-            for (const auto frequency : LocationCorrection::BandFrequencies)
-                bands.append({frequency, 0.0, isTarget ? -60.0 : -63.5});
+            for (const auto frequency : LocationCorrection::BandFrequencies) {
+                // Twenty segments without a trend have 95 reverse arrangements on average.
+                LocationBand band{frequency, 0.0, isTarget ? -60.0 : -63.5};
+                band.independentEstimates = 40;
+                band.segments = 20;
+                band.reverseArrangements = 95;
+                bands.append(band);
+            }
             QVERIFY(archive.recordLocationSpectrum(bands));
             QFile file(QDir(root).filePath("session.json"));
             QVERIFY(file.open(QIODevice::WriteOnly));

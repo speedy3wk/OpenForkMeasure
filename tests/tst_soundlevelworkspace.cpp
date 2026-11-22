@@ -574,8 +574,8 @@ private slots:
     void guidedLocationCorrection_data()
     {
         QTest::addColumn<QString>("scenario");
-        for (const auto *name : {"valid", "clipped", "unstable", "signal-changed", "source-changed",
-                                 "generator-changed", "too-short", "clock-uncertain", "overlapping", "audit-failure"})
+        for (const auto *name : {"valid", "clipped", "unstable", "drifting", "untested", "signal-changed",
+                                 "source-changed", "generator-changed", "too-short", "clock-uncertain", "overlapping", "audit-failure"})
             QTest::newRow(name) << QString::fromLatin1(name);
     }
 
@@ -681,8 +681,16 @@ private slots:
                                         SourceArchiveClosure::Reason::Stopped, quint64(seconds * rate), 0, 0, false};
             QVERIFY(archive.finalize(closure));
             QVector<LocationBand> bands;
-            for (const auto frequency : LocationCorrection::BandFrequencies)
-                bands.append({frequency, 0.0, target ? -60.0 : -63.5});
+            for (const auto frequency : LocationCorrection::BandFrequencies) {
+                // Twenty segments without a trend have 95 reverse arrangements on average.
+                LocationBand band{frequency, 0.0, target ? -60.0 : -63.5};
+                band.independentEstimates = 40;
+                if (scenario != "untested") {
+                    band.segments = 20;
+                    band.reverseArrangements = target && scenario == "drifting" ? 10 : 95;
+                }
+                bands.append(band);
+            }
             QVERIFY(archive.recordLocationSpectrum(bands));
             QFile file(QDir(root).filePath("session.json"));
             QVERIFY(file.open(QIODevice::WriteOnly));
@@ -705,6 +713,13 @@ private slots:
         }
         const auto target = workspace.prepareLocationCheck(pointId, "target", "Front row", 15, signal,
                                                            baseline.value("sessionId").toString());
+        if (scenario == "untested") {
+            // The baseline is inspected when the target is prepared and is too short for the trend test.
+            QVERIFY(target.isEmpty());
+            QVERIFY(workspace.lastError().contains("too short"));
+            QCOMPARE(source, originalSource);
+            return;
+        }
         QVERIFY2(!target.isEmpty(), qPrintable(workspace.lastError()));
         writeCapture(target, true);
         if (scenario == "generator-changed")
@@ -958,6 +973,7 @@ private slots:
             closure.channel = 0;
             closure.observedFrames = 48000;
             QVERIFY(archive.finalize(closure));
+            QVERIFY(archive.recordLocationSpectrum({{1000.0, 0.0, 60.0}}));
         }
         const auto rewriteArchive = [&](const QString &path, const QUuid &owner, bool legacy, bool damaged) {
             QFile file(path);
@@ -1049,6 +1065,7 @@ private slots:
             QCOMPARE(workspace.sessions().size(), 1);
             QCOMPARE(countRows(databasePath, "field_checks"), 0);
             QVERIFY(!QFileInfo::exists(QDir(pointPath).filePath("00000000000000000000.ofmts")));
+            QVERIFY(!QFileInfo::exists(QDir(pointPath).filePath("location-spectrum.ofmls")));
             QVERIFY(!QFileInfo::exists(manifest.fileName()));
             QVERIFY(!QFileInfo::exists(QDir(checkPoint).filePath("00000000000000000000.ofmts")));
             if (failure == "guided" || failure.startsWith("guided-legacy")) {

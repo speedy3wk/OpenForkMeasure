@@ -477,7 +477,7 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
     }
     QJsonArray spectrum;
     for (const auto &band : archive.locationSpectrum())
-        spectrum.append(QJsonObject{{"frequencyHz", band.frequencyHz}, {"monitorDb", band.monitorDb}});
+        spectrum.append(band.toJson());
     if (!start || start->fieldCheck || start->sourceSnapshot != spec.value("sourceSnapshot").toObject() ||
         start->sourceId != QUuid(spec.value("sourceId").toString()) ||
         start->channelCount != quint32(spec.value("channels").toInt()) ||
@@ -493,6 +493,21 @@ QVariantMap Workspace::inspectLocationCheck(const QString &sessionPointId, const
     }
     if (spectrum.isEmpty()) {
         fail(tr("The capture has no third-octave spectrum. Repeat this position."));
+        return {};
+    }
+    // The transfer compares two captures taken one after the other, so it holds only if the
+    // noise did not drift during either of them.
+    const auto stationarity = LocationCorrection::stationarity(archive.locationSpectrum());
+    if (!stationarity.tested) {
+        fail(tr("The capture is too short to check the test noise for drift. Repeat this position."));
+        return {};
+    }
+    if (!stationarity.drifting.isEmpty()) {
+        QStringList frequencies;
+        for (const auto frequency : stationarity.drifting.mid(0, 4))
+            frequencies.append(QString::number(frequency, 'g', 4));
+        fail(tr("The test noise level drifted during this capture (%1 Hz). Keep the noise and the "
+                "surroundings steady, then repeat this position.").arg(frequencies.join(QStringLiteral(", "))));
         return {};
     }
     double minimumA = std::numeric_limits<double>::infinity(), maximumA = -minimumA;

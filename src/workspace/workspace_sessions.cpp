@@ -344,7 +344,8 @@ bool Workspace::deleteSessions(const QVariantList &sessions, const QString &dele
             locks.push_back(std::move(lock));
             const QDir pointDirectory(point.absoluteFilePath());
             const auto entries = pointDirectory.entryInfoList(
-                {"????????????????????.ofmts", "source-start.ofmss", "source-closure.ofmsc", "field-check.ofmfc"},
+                {"????????????????????.ofmts", "source-start.ofmss", "source-closure.ofmsc", "field-check.ofmfc",
+                 "location-spectrum.ofmls"},
                 QDir::Files | QDir::Hidden | QDir::System, QDir::Name);
             for (const auto &entry : entries) {
                 const auto basename = entry.completeBaseName();

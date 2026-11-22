@@ -506,19 +506,37 @@ For external PA noise, unchanged settings are an operator confirmation, not an
 automatically verified signal match. Incomplete, clipped or unstable captures
 are rejected. Return the microphone to its monitoring location before applying.
 
-Each capture is reduced to a Welch-averaged third-octave spectrum from 20 Hz to
-20 kHz. The transfer is the band difference `target - monitoring`, and the
+Each capture is reduced to a Welch-averaged (Hann, 50 % overlap) third-octave
+spectrum from 20 Hz to 20 kHz. Band edges follow the base-ten bands of
+IEC 61260-1; a band whose upper edge lies above the Nyquist frequency (for
+example 20 kHz at 44.1 kHz) is not reported instead of reading too low. The transfer is the band difference `target - monitoring`, and the
 correction of a weighting curve is that transfer weighted by the monitoring
 spectrum and the curve:
 
 $$K_W = 10\log_{10}\frac{\sum_b P_{\text{mon},b}\,10^{H_b/10}\,|W_b|^2}{\sum_b P_{\text{mon},b}\,|W_b|^2}$$
 
-`|W_b|` is the analytic weighting response at the band centre, the same curve
-the meters use. A flat transfer therefore yields the same correction for every
+`|W_b|` is the analytic weighting response at the exact base-ten midband
+frequency, the same curve the meters use; the level of $|W_b|^2$ in dB equals
+the curve's dB response, so the weighting enters the sums once. A flat transfer therefore yields the same correction for every
 curve, and a low-frequency-only difference is weighted differently by A, C and
 Z. The measurement is exact for the calibration signal and an approximation for
 a later signal with a different spectrum; pink noise excites every band, which
-keeps the approximation small.
+keeps the approximation small. The two positions are captured one after the
+other, so the transfer is only as good as the stationarity of the noise between
+the captures; use the same stationary noise at an unchanged level.
+
+Every captured band is checked for drift: the Welch band powers are grouped into
+10 to 32 equal time segments and counted for reverse arrangements (Bendat &
+Piersol, Section 10.3, Table A.6; normal approximation, which reproduces the 5 %
+region 64 < A <= 125 at 20 segments). All bands within 30 dB of the loudest one
+are tested, with a Bonferroni correction so that steady noise is rejected in at
+most 5 % of captures. A drifting or too short capture is rejected and has to be
+repeated. The archive keeps, per band, the independent estimates behind the
+level (random error 4.34 / sqrt(n) dB), the segment count and the reverse
+arrangements as evidence. The 1 s windows of the A/C level spread check
+(limit 1.5 dB) remain as a separate precision check. The segments of one-frame
+length overlap by half a frame, which makes neighbouring segments slightly
+correlated; the test is therefore marginally conservative.
 
 The correction is a separate shared Measurement source setting, not the
 reference-channel **Offset** used for transfer functions. It affects every

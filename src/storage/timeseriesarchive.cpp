@@ -38,6 +38,18 @@ const QString ClosureName = QStringLiteral("source-closure.ofmsc");
 const QString StartName = QStringLiteral("source-start.ofmss");
 const QString FieldCheckName = QStringLiteral("field-check.ofmfc");
 const QString LocationSpectrumName = QStringLiteral("location-spectrum.ofmls");
+
+//! A captured band is finite and its trend statistic is a possible reverse-arrangement count.
+bool validLocationBand(const LocationBand &band)
+{
+    if (!(band.frequencyHz > 0) || !std::isfinite(band.frequencyHz) || !std::isfinite(band.monitorDb) ||
+        !std::isfinite(band.independentEstimates) || band.independentEstimates < 0 || band.segments < 0)
+        return false;
+    if (band.segments == 0)
+        return band.reverseArrangements == 0;
+    return band.segments >= LocationBand::MinimumSegments && band.reverseArrangements >= 0 &&
+           qint64(band.reverseArrangements) <= qint64(band.segments) * (band.segments - 1) / 2;
+}
 constexpr quint32 KnownQuality = EnergyInterval::GapBefore | EnergyInterval::ClockUncertain |
                                  EnergyInterval::DeviceDiscontinuity | EnergyInterval::UtcFromHostClock;
 
@@ -1317,8 +1329,7 @@ QJsonObject TimeSeriesArchive::locationSpectrumEvidence() const
                                   .toJson(QJsonDocument::Compact);
     QJsonArray bands;
     for (const auto &band : m_locationSpectrum)
-        bands.append(QJsonObject{{"frequencyHz", band.frequencyHz},
-                                 {"monitorDb", band.monitorDb}});
+        bands.append(band.toJson());
     return {{"schema", 1}, {"kind", "captured-location-spectrum"},
             {"session", m_format.sessionId.toString(QUuid::WithoutBraces)},
             {"point", m_format.sessionPointId.toString(QUuid::WithoutBraces)},
@@ -1336,7 +1347,7 @@ bool TimeSeriesArchive::recordLocationSpectrum(const QVector<LocationBand> &band
         bands.size() > int(LocationCorrection::BandFrequencies.size()))
         return fail(QStringLiteral("A captured location spectrum requires a finalized source archive and third-octave bands."));
     for (const auto &band : bands)
-        if (!(band.frequencyHz > 0) || !std::isfinite(band.frequencyHz) || !std::isfinite(band.monitorDb))
+        if (!validLocationBand(band))
             return fail(QStringLiteral("Captured location spectrum bands must be finite and positive."));
     if (!m_locationSpectrum.isEmpty()) {
         if (bands == m_locationSpectrum)
@@ -1384,12 +1395,10 @@ bool TimeSeriesArchive::recoverLocationSpectrum()
         return fail(QStringLiteral("Captured location spectrum does not match the archive identity."));
     QVector<LocationBand> bands;
     for (const auto &value : object.value("bands").toArray()) {
-        const auto band = value.toObject();
-        const auto frequency = band.value("frequencyHz").toDouble();
-        const auto monitor = band.value("monitorDb").toDouble();
-        if (!(frequency > 0) || !std::isfinite(frequency) || !std::isfinite(monitor))
+        const auto band = LocationBand::fromJson(value.toObject());
+        if (!validLocationBand(band))
             return fail(QStringLiteral("Captured location spectrum bands are invalid."));
-        bands.append({frequency, 0.0, monitor});
+        bands.append(band);
     }
     if (bands.isEmpty())
         return fail(QStringLiteral("Captured location spectrum has no bands."));

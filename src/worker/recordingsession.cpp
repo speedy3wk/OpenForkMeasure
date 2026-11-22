@@ -501,7 +501,7 @@ QJsonObject RecordingSession::pointStatus() const
         if (!status.locationBands.isEmpty()) {
             QJsonArray bands;
             for (const auto &band : status.locationBands)
-                bands.append(QJsonObject{{"frequencyHz", band.frequencyHz}, {"monitorDb", band.monitorDb}});
+                bands.append(band.toJson());
             observation["locationSpectrum"] = bands;
         }
         if (m_inputGainReader)

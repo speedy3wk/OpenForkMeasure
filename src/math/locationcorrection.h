@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QVector>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -17,17 +18,80 @@ namespace soundlevel {
 //! One third-octave band of a measured location transfer.
 struct LocationBand
 {
+    //! Fewest segments for which the reverse-arrangement test is defined (Bendat & Piersol, Table A.6).
+    static constexpr int MinimumSegments = 10;
+
     double frequencyHz = 0;
     //! Level at the target position minus the level at the monitoring position.
     double transferDb = 0;
     //! Level at the monitoring position, used to weight the transfer per curve.
     double monitorDb = 0;
+    //! Statistical quality of a captured band; all zero for a band without capture evidence.
+    //! Independent estimates entering the band level: effective Welch averages times the
+    //! number of independent bins of the band.
+    double independentEstimates = 0;
+    //! Equal time segments over which the band power was tested for a trend; 0 when untested.
+    int segments = 0;
+    //! Reverse arrangements of the segment powers (Bendat & Piersol, Eqs. 4.54-4.55).
+    int reverseArrangements = 0;
 
     bool operator==(const LocationBand &other) const
     {
         return frequencyHz == other.frequencyHz && transferDb == other.transferDb &&
-               monitorDb == other.monitorDb;
+               monitorDb == other.monitorDb && independentEstimates == other.independentEstimates &&
+               segments == other.segments && reverseArrangements == other.reverseArrangements;
     }
+
+    bool tested() const { return segments >= MinimumSegments; }
+
+    //! Two-sided p-value of "no trend" for the segment powers, by the normal approximation of the
+    //! reverse-arrangement distribution. At 20 segments it reproduces the 5 % region (64, 125] of
+    //! Bendat & Piersol, Table A.6. One for an untested band.
+    double trendPValue() const
+    {
+        if (!tested())
+            return 1.0;
+        const double n = segments;
+        const double mean = n * (n - 1.0) / 4.0;
+        const double variance = n * (2.0 * n + 5.0) * (n - 1.0) / 72.0;
+        return std::erfc(std::abs(reverseArrangements - mean) / std::sqrt(2.0 * variance));
+    }
+
+    //! Standard deviation of the band level in dB from random error, 4.343 / sqrt(n).
+    //! Zero when the capture did not record its averages.
+    double randomErrorDb() const
+    {
+        return independentEstimates > 0 ? 10.0 / std::log(10.0) / std::sqrt(independentEstimates) : 0.0;
+    }
+
+    QJsonObject toJson() const
+    {
+        return {{"frequencyHz", frequencyHz}, {"monitorDb", monitorDb},
+                {"independentEstimates", independentEstimates}, {"segments", segments},
+                {"reverseArrangements", reverseArrangements}};
+    }
+
+    //! Band of a capture spectrum; the transfer is determined later from two captures.
+    static LocationBand fromJson(const QJsonObject &object)
+    {
+        LocationBand band;
+        band.frequencyHz = object.value("frequencyHz").toDouble();
+        band.monitorDb = object.value("monitorDb").toDouble();
+        band.independentEstimates = object.value("independentEstimates").toDouble();
+        band.segments = object.value("segments").toInt();
+        band.reverseArrangements = object.value("reverseArrangements").toInt();
+        return band;
+    }
+};
+
+//! Verdict on whether the noise of a location capture stayed stationary.
+struct LocationStationarity
+{
+    //! False when the capture was too short for the test, so nothing can be concluded.
+    bool tested = false;
+    //! Nominal centres of the bands whose power drifted during the capture.
+    QVector<double> drifting;
+    bool stationary() const { return tested && drifting.isEmpty(); }
 };
 
 //! Measured transfer from the monitoring position to the audience reference
@@ -42,6 +106,22 @@ struct LocationCorrection
         2500.0, 3150.0, 4000.0, 5000.0, 6300.0, 8000.0, 10000.0, 12500.0, 16000.0, 20000.0}};
     static constexpr double MaximumTransferDb = 60.0;
 
+    //! Exact base-ten midband frequency of a band (IEC 61260-1): 1 kHz * 10^((i - 17) / 10).
+    //! The nominal centres above are labels; edges and weighting use the exact value.
+    static double midbandHz(std::size_t index)
+    {
+        return 1000.0 * std::pow(10.0, (double(index) - 17.0) / 10.0);
+    }
+
+    //! Exact midband of a nominal centre; any other frequency is returned unchanged.
+    static double exactFrequency(double nominalHz)
+    {
+        for (std::size_t i = 0; i < BandFrequencies.size(); ++i)
+            if (BandFrequencies[i] == nominalHz)
+                return midbandHz(i);
+        return nominalHz;
+    }
+
     bool enabled = false;
     QString method;
     QString measurementLocation;
@@ -51,6 +131,37 @@ struct LocationCorrection
     //! Explicit per-curve corrections, used when a peer reports them directly
     //! instead of a transfer. They take precedence over the bands.
     QHash<int, double> curveDb;
+
+    //! Bands more than this far below the loudest one cannot move a power-weighted correction.
+    static constexpr double RelevantRangeDb = 30.0;
+    //! Family-wise error of the stationarity decision over all tested bands.
+    static constexpr double StationarityAlpha = 0.05;
+
+    //! Trend test of every band that matters for the correction (Bendat & Piersol, 10.3).
+    //! A Bonferroni correction keeps the family-wise false-rejection rate at StationarityAlpha
+    //! although up to 31 bands are tested at once.
+    static LocationStationarity stationarity(const QVector<LocationBand> &bands)
+    {
+        LocationStationarity verdict;
+        double loudest = -std::numeric_limits<double>::infinity();
+        for (const auto &band : bands)
+            loudest = std::max(loudest, band.monitorDb);
+        QVector<const LocationBand *> relevant;
+        for (const auto &band : bands)
+            if (band.monitorDb >= loudest - RelevantRangeDb)
+                relevant.append(&band);
+        if (relevant.isEmpty())
+            return verdict;
+        for (const auto *band : relevant)
+            if (!band->tested())
+                return verdict;
+        verdict.tested = true;
+        const double threshold = StationarityAlpha / relevant.size();
+        for (const auto *band : relevant)
+            if (band->trendPValue() < threshold)
+                verdict.drifting.append(band->frequencyHz);
+        return verdict;
+    }
 
     bool isEmpty() const { return method.isEmpty() && bands.isEmpty() && curveDb.isEmpty(); }
 
@@ -85,11 +196,12 @@ struct LocationCorrection
             return 0.0;
         long double corrected = 0, reference = 0;
         for (const auto &band : bands) {
-            const double weighting = Weighting::magnitudeDb(curve, band.frequencyHz);
+            // 20 log10 |W| is already the level of the power weighting |W|^2.
+            const double weighting = Weighting::magnitudeDb(curve, exactFrequency(band.frequencyHz));
             if (!std::isfinite(weighting))
                 continue;
             const long double weight = std::pow(10.0L,
-                (static_cast<long double>(band.monitorDb) + 2.0L * weighting) / 10.0L);
+                (static_cast<long double>(band.monitorDb) + weighting) / 10.0L);
             if (!(weight > 0) || !std::isfinite(static_cast<double>(weight)))
                 continue;
             reference += weight;
@@ -119,7 +231,8 @@ struct LocationCorrection
     static LocationCorrection fromJson(const QJsonObject &object)
     {
         LocationCorrection result;
-        result.enabled = object.value("enabled").toBool();
+        // An absent flag keeps the correction active, as a stored transfer always was.
+        result.enabled = object.value("enabled").toBool(true);
         result.method = object.value("method").toString();
         result.measurementLocation = object.value("measurementLocation").toString();
         result.referenceLocation = object.value("referenceLocation").toString();
