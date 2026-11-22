@@ -641,7 +641,7 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
                 QJsonObject rebound;
                 QString rebindError;
                 if (!m_sourceRebindResolver || !m_sourceRebindResolver(previous, reboundId, rebound, rebindError))
-                    return fail(tr("The measurement source for this point is unavailable. "
+                    return fail(tr("The input source for this point is unavailable. "
                                    "Choose a source for the point before preparing the measurement."));
                 sourceId = reboundId;
                 current = rebound;

@@ -550,7 +550,7 @@ bool Workspace::addPoint(const QString &jobId, const QString &name,
     if (!requireDraft(jobId))
         return false;
     if (name.trimmed().isEmpty() || QUuid(sourceId).isNull())
-        return fail(tr("A point name and a valid measurement source are required."));
+        return fail(tr("A point name and a valid input source are required."));
     for (const auto &key : {"microphone", "interface", "calibrator"}) {
         if (chain.value(key).toString().trimmed().isEmpty())
             return fail(tr("Document the microphone, audio interface and calibrator before adding a point."));
@@ -614,7 +614,7 @@ bool Workspace::updatePoint(const QString &jobId, const QString &jobPointId, con
     if (!requireDraft(jobId))
         return false;
     if (name.trimmed().isEmpty() || QUuid(sourceId).isNull())
-        return fail(tr("A point name and a valid measurement source are required."));
+        return fail(tr("A point name and a valid input source are required."));
     for (const auto &key : {"microphone", "interface", "calibrator"}) {
         if (chain.value(key).toString().trimmed().isEmpty())
             return fail(tr("Document the microphone, audio interface and calibrator before saving a point."));

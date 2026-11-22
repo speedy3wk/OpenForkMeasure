@@ -61,7 +61,7 @@
 #include "remote/remoteclient.h"
 #include "source/group.h"
 #include "source/inputsource.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 #include "testisolation.h"
 #include "testqmlservices.h"
 
@@ -1216,7 +1216,7 @@ private slots:
         QVERIFY(!findVisual(window->contentItem(), "measurementPages", true));
         auto *dashboard = window->findChild<QObject *>("measurementDashboard");
         QVERIFY(dashboard);
-        // The live view shows the selected measurement source without a start
+        // The live view shows the selected input source without a start
         // button, so it is current as soon as the page opens.
         QVERIFY(!findVisual(window->contentItem(), "toggleLiveObservation", true));
         auto *sourceSelector = findVisual(window->contentItem(), "liveObservationSource", true);

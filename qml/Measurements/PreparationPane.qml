@@ -577,14 +577,14 @@ Page {
             Accessible.name: qsTr("Measurement point name")
             maximumLength: 200
         }
-        Design.SectionHeader { text: qsTr("Measurement source") }
+        Design.SectionHeader { text: qsTr("Input source") }
         Design.ComboBox {
             id: source
             objectName: "remotePointSource"
             Layout.fillWidth: true
             model: setupPane.sourceModel
             textRole: setupPane.sourceTextRole
-            Accessible.name: qsTr("Measurement source")
+            Accessible.name: qsTr("Input source")
             onActivated: pointDialog.inheritEquipment()
         }
         Design.SectionHeader { text: qsTr("Equipment") }

@@ -136,7 +136,7 @@ public:
     QVariantMap testSignalSettings() const;
     using InputChannelNamer = std::function<QString(const QString &deviceName, int channel)>;
     void setInputChannelNamer(const InputChannelNamer &namer);
-    // {"chain": live calibration chain, "lastCalibration": record} of a Measurement source; empty if unavailable.
+    // {"chain": live calibration chain, "lastCalibration": record} of an input source; empty if unavailable.
     using CalibrationStateReader = std::function<QJsonObject(const QString &sourceId)>;
     void setCalibrationStateReader(const CalibrationStateReader &reader);
     // Stores the current chain of a source as calibrated by the given capture.

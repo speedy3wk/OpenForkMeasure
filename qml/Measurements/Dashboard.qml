@@ -18,7 +18,7 @@ Design.Pane {
     property var eventMarkers: []
     property string markerCoverage: ""
     property var observation: ({})
-    // The live view always shows the selected measurement source. There is no
+    // The live view always shows the selected input source. There is no
     // separate start or stop: observing is what the source selector points at.
     readonly property var observedSource: {
         if (sourceChoice.currentIndex < 0)
@@ -245,7 +245,7 @@ Design.Pane {
         }
         if (typeof observedSource.liveObservation !== "function") {
             observation = {};
-            observationError = qsTr("Select a local Measurement source.");
+            observationError = qsTr("Select a local input source.");
             refreshTimelineSource();
             return;
         }
@@ -391,7 +391,7 @@ Design.Pane {
             font.weight: Font.DemiBold
             text: dashboard.history ? dashboard.archiveAvailable ? qsTr("Recorded measurement") : qsTr("No completed recording") :
                 !dashboard.measurement ? dashboard.backend.remote ? qsTr("Remote measurement unavailable · reconnect") :
-                !dashboard.observedSource ? qsTr("No measurement source") :
+                !dashboard.observedSource ? qsTr("No input source") :
                 dashboard.current ? qsTr("Live · not recorded") : qsTr("Live · waiting for input") :
                 dashboard.measurement.state === "recorded" ? qsTr("Recording finished") : dashboard.measurement.state === "preparing" ? qsTr("Prepared · not recording") : dashboard.recordingStateText()
             color: dashboard.current || dashboard.history ? Design.Theme.foreground : Design.Theme.secondary
@@ -458,7 +458,7 @@ Design.Pane {
             }
             textRole: "title"
             Accessible.name: qsTr("Source to observe")
-            // Show the first measurement source without asking for a
+            // Show the first input source without asking for a
             // click, so the live view is useful as soon as it opens.
             Component.onCompleted: Qt.callLater(sourceChoice.selectFirstMeasurement)
             function hasLiveObservation(index: int): bool {

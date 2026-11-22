@@ -28,7 +28,7 @@ namespace workspace {
 bool Workspace::validateMeasurementInputRate(const QJsonValue &sampleRate)
 {
     return worker::inputprotocol::validMeasurementSampleRate(sampleRate) ||
-           fail(tr("Measurement input sample rates must be between %1 and %2 Hz.")
+           fail(tr("Input sample rates must be between %1 and %2 Hz.")
                 .arg(worker::inputprotocol::MinimumMeasurementSampleRate)
                 .arg(worker::inputprotocol::MaximumMeasurementSampleRate));
 }

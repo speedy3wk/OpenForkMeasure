@@ -1032,7 +1032,7 @@ void InputSource::writeData(const char *data, qint64 len)
     }
     if (!data || len <= 0 || audioStream->format().channelCount == 0 ||
         quint64(len) % (quint64(audioStream->format().channelCount) * sizeof(float)) != 0) {
-        qWarning() << "Ignoring malformed Measurement input: expected complete interleaved Float32 frames.";
+        qWarning() << "Ignoring malformed input: expected complete interleaved Float32 frames.";
         if (levelResponse() == Meter::Exponential)
             m_levelMeters.reset();
         else

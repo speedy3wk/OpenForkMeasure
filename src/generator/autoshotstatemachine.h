@@ -16,7 +16,7 @@ class Generator;
 class SourceList;
 class InputSource;
 
-// Automates the usual PA routines on an existing Measurement: a guided test level, gentle noise
+// Automates the usual PA routines on an existing input: a guided test level, gentle noise
 // ramps, delay finding, captures and the follow-up analysis using the shared OFM sources.
 class AutoShotStateMachine : public QObject
 {

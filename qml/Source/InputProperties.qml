@@ -509,7 +509,7 @@ Item {
                                     if (Math.abs(newValue - inputProperties.dataObjectData.gain) > 0.0001)
                                         inputProperties.dataObjectData.gain = newValue;
                                 }
-                                tooltiptext: qsTr("SPL calibration gain of the measurement input. Affects absolute levels and transfer magnitude; not microphone frequency response or reference offset.")
+                                tooltiptext: qsTr("SPL calibration gain of the input. Affects absolute levels and transfer magnitude; not microphone frequency response or reference offset.")
                                 Accessible.name: qsTr("SPL calibration gain in dB")
                             }
                             Design.Button {

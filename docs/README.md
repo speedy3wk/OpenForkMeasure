@@ -295,7 +295,7 @@ The Input properties distinguish three independent settings:
 
 - **Microphone response file** corrects the frequency-domain microphone response
   (spectrum/transfer function). It does not establish absolute SPL calibration.
-- **SPL calibration** uses one gain for the measurement input, including absolute
+- **SPL calibration** uses one gain for the input, including absolute
   level readings and transfer magnitude. Edit that gain directly, or use **94 dB**
   and **114 dB** with a fitted, running calibrator to calculate and set it from
   the unweighted raw-input Slow level, before analysis filters and independently
@@ -748,7 +748,7 @@ memory only, with no recording request, archive or additional input. It is not
 substituted for archived evidence or a validated recording peak detector.
 It is opened from **Live Observation** in the sidebar below Setup (or the
 overview in compact windows) and shows no measurement tabs.
-The Live view shows the selected measurement source directly, without a start
+The Live view shows the selected input source directly, without a start
 or stop button. The source selector preselects the first Input source, so
 stored or calculated traces at the start of the list do not block observation.
 An explicit source choice is not overridden when the source list changes.

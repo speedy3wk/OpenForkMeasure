@@ -160,7 +160,7 @@ to input-registry subscriptions, not to a separate desktop Measurement tap.
 Delay-control tests check that the finder button and shortcut apply positive
 and negative delays to the existing processing pipeline, reset returns it to
 zero, and the editor stays synchronized after source switches and manual edits.
-The controls also apply and reset delays on remote measurement sources.
+The controls also apply and reset delays on remote input sources.
 Generator octave-button tests check local and remote frequency changes,
 continued synchronization after external changes, and the upper frequency limit.
 Trace and generator-channel selector tests verify external changes are reflected

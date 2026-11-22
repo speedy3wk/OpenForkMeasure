@@ -11,7 +11,7 @@
 // The settings a calibrator check depends on. A calibration is valid wherever the chain is unchanged.
 namespace calibrationchain {
 
-// `source` is a Measurement source JSON; sampleRate and inputGain come from the bound input.
+// `source` is an input source JSON; sampleRate and inputGain come from the bound input.
 inline QJsonObject of(const QJsonObject &source, int sampleRate, const QJsonObject &inputGain)
 {
     const auto correction = source.value("calibration").toObject();

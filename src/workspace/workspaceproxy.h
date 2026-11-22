@@ -15,7 +15,7 @@
 #include <memory>
 
 #include "source/measurementtimelinesource.h"
-#include "sourcelist.h"
+#include "source/sourcelist.h"
 
 namespace remote {
 class Client;

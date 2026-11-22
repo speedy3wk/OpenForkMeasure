@@ -190,7 +190,7 @@ bool Recording::start(const QJsonObject &request, const WorkerInputOpener &opene
         const auto rate = point.value("sampleRate").toInt();
         const auto scale = point.value("pascalsPerFullScale").toDouble();
         if (!worker::inputprotocol::validMeasurementSampleRate(point.value("sampleRate")))
-            return fail(tr("Measurement input sample rates must be between %1 and %2 Hz.")
+            return fail(tr("Input sample rates must be between %1 and %2 Hz.")
                         .arg(worker::inputprotocol::MinimumMeasurementSampleRate)
                         .arg(worker::inputprotocol::MaximumMeasurementSampleRate));
         if (!canonicalId(measurementPointId) || !canonicalId(sourceId) || ids.contains(measurementPointId) ||
