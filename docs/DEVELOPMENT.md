@@ -235,6 +235,35 @@ Bind actions in QML through [`AppActions.qml`](../qml/AppActions.qml) with
 Add new defaults to the collision test in
 [`tst_shortcutregistry.cpp`](../tests/tst_shortcutregistry.cpp).
 
+## Vocabulary
+
+One word has one meaning. Use these terms in the UI, code, tests and docs.
+
+| Term | Meaning | Code |
+| --- | --- | --- |
+| Mode | The app area, **Analysis** or **Measurements**; both share one acquisition and DSP pipeline | `measurementsMode`, shortcut scopes |
+| Source | An entry of the source list: Input, Stored, Filter, Union, Windowing, Group, Equalizer, Meter, Remote item | `Abstract::Source`, `Source::*` |
+| Input | The source type that captures a live audio input channel | `Source::Input`, `Meta::Input`, `InputOptions`, `remote::InputItem` |
+| Profile | A catalog or custom assessment profile with limits, rules and instructions (the UI never says "procedure") | `profile`, `assessment::profileCatalog()` |
+| Job | A measurement task: a profile plus its measurement points | `jobId`, `Workspace::createJob()` |
+| Point | A named measurement point of a job (`jobPointId`); a measurement freezes its own copy (`measurementPointId`) | `jobPointId`, `measurementPointId` |
+| Measurement | One individually prepared, calibrated and recorded run under a job, with a frozen profile and point snapshot | `measurementId`, `MeasurementWorkspace` |
+| Preparation | The phase of a measurement before recording is requested | `prepareMeasurement()` |
+| Recording | The running or finished capture of a measurement in the worker | `RecordingSession` |
+| Check, Capture | A guided calibration or location check; its captured audio | `CapturedCheck`, `LocationCheck` |
+| Workspace | The persistent store of jobs, measurements and profiles, plus its local/remote proxy | `workspace::Workspace`, `WorkspaceProxy` |
+| Worker | The process that owns capture and recording | `worker::*` |
+| Window | A GUI window: `MeasurementsWindow`, `AnalysisWindow` and the main window | |
+| Windowing | The FFT window function, never a GUI window | `SourceWindowing`, `windowfunction.h` |
+| Plot | The C++ data and rendering object of a chart type | `Chart::*Plot` |
+| Chart | The QML container and layout of plots | `qml/Charts` |
+| Layout | A saved arrangement of charts (`ViewLayout`) | `ViewLayout`, `LayoutSelector` |
+| Sheet / Dialog | A sheet edits or inspects; a dialog confirms or reports | `Design.Sheet`, `ModalDialog` |
+
+Namespaces follow the responsibility directories below (`workspace`, `worker`,
+`assessment`, `storage`, `report`, `math`, `audio`, `source`, `remote`, `app`).
+New namespaces are lower case.
+
 ## Source layout
 
 OpenForkMeasure is one application. Organize C++ code by responsibility, not
