@@ -41,22 +41,22 @@ qualifying a user's measurement chain is outside the project scope.
 
 | Capability | Existing owner and UI entry | Status / disposition | Regression coverage |
 | --- | --- | --- | --- |
-| Job creation, profile selection, points, equipment, draft archival | [Workspace](../src/workspace/workspace.cpp), [Preparation](../qml/Measurement/PreparationPane.qml) | Active; inline setup. Measurement points are named job points, not a second location database. Editing or removing existing points is host-local; remote point creation remains available. | [Workspace tests](../tests/tst_soundlevelworkspace.cpp), [UI tests](../tests/tst_sessionui.cpp) |
-| Individual preparation, rename, cancellation, frozen point/profile snapshots | [Session persistence](../src/workspace/workspace_sessions.cpp), [Sessions](../qml/Measurement/Sessions.qml) | Active; retain independent measurements under a job and immutable evidence. | Workspace / UI tests |
-| Built-in profiles and custom template save/edit/delete | [Assessment](../src/assessment/assessment.cpp), [catalog](../src/assessment/profiles/catalog.json), [Profile library](../qml/Measurement/ProfileLibrary.qml) | Active. Template edits do not rewrite existing preparations or their profile snapshots. | [Assessment tests](../tests/tst_assessment.cpp), Workspace / UI tests |
-| Custom metric editing and availability | Assessment, [Profile form](../qml/Measurement/ProfileForm.qml) | The editor uses the shared metric catalog for available recording metrics and comparison operators. Unavailable saved metrics remain visible and are not represented as available measurements. | Assessment / UI tests |
-| Guided pre/post checks and the app-wide source calibration as pre-check | [Check persistence](../src/workspace/workspace_capturedchecks.cpp), [Captured check](../qml/Measurement/CapturedCheck.qml) | Active; checks are captured evidence only. `recordGuidedCheck` has local and Remote callers; `confirmSourceCalibration` is local only. | Workspace / UI / [Remote tests](../tests/tst_remote.cpp) |
+| Job creation, profile selection, points, equipment, draft archival | [Workspace](../src/workspace/workspace.cpp), [Preparation](../qml/Measurements/PreparationPane.qml) | Active; inline setup. Measurement points are named job points, not a second location database. Editing or removing existing points is host-local; remote point creation remains available. | [Workspace tests](../tests/tst_workspace.cpp), [UI tests](../tests/tst_measurementui.cpp) |
+| Individual preparation, rename, cancellation, frozen point/profile snapshots | [Measurement persistence](../src/workspace/workspace_measurements.cpp), [Measurements](../qml/Measurements/MeasurementList.qml) | Active; retain independent measurements under a job and immutable evidence. | Workspace / UI tests |
+| Built-in profiles and custom template save/edit/delete | [Assessment](../src/assessment/assessment.cpp), [catalog](../src/assessment/profiles/catalog.json), [Profile library](../qml/Measurements/ProfileLibrary.qml) | Active. Template edits do not rewrite existing preparations or their profile snapshots. | [Assessment tests](../tests/tst_assessment.cpp), Workspace / UI tests |
+| Custom metric editing and availability | Assessment, [Profile form](../qml/Measurements/ProfileForm.qml) | The editor uses the shared metric catalog for available recording metrics and comparison operators. Unavailable saved metrics remain visible and are not represented as available measurements. | Assessment / UI tests |
+| Guided pre/post checks and the app-wide source calibration as pre-check | [Check persistence](../src/workspace/workspace_capturedchecks.cpp), [Captured check](../qml/Measurements/CapturedCheck.qml) | Active; checks are captured evidence only. `recordGuidedCheck` has local and Remote callers; `confirmSourceCalibration` is local only. | Workspace / UI / [Remote tests](../tests/tst_remote.cpp) |
 | Guided acoustic checks and gain adjustment with repeated pre-check | Check persistence, shared [Calibration](../src/math/calibration.h), Captured check | Active; preserve guarded gain change, rollback and fresh preparation. No automatic equipment certification. | Workspace / [field-check tests](../tests/tst_fieldcheckaccumulator.cpp) / UI tests |
-| A/C location comparison, application and enable/disable | Check persistence, [Measurement source](../src/source/measurement.cpp), [Location check](../qml/Measurement/LocationCheck.qml) | Active; one source correction, applied once. Remove misleading per-location setup action: use New measurement, then its real guided checks. | Workspace / [chart tests](../tests/tst_meterplot.cpp) / UI tests |
-| Source binding, capture and bounded concurrent recording | [Input registry](../src/audio/inputstreamregistry.cpp), [RecordingSession](../src/worker/recordingsession.cpp), [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp) | Active; reuse input registry and sole queue consumer. Four sessions/eight points is the current worker-wide limit, not unlimited capture. | [Input tests](../tests/tst_workerinput.cpp), [source tests](../tests/tst_sourcecapture.cpp), [registry tests](../tests/tst_inputstreamregistry.cpp) |
-| Recording setup, frozen start request, stop, reconnect, retry and archive review | [Recording persistence](../src/workspace/workspace_recording.cpp), [WorkerClient](../src/worker/workerclient.cpp), [Recording dialog](../qml/Measurement/Recording.qml) | Active. Keep failure/recovery controls: a rejected start can leave the dialog in monitoring state. Raw diagnostics show readings/coverage, not fixed 99/135 dB comparisons independent of the selected profile. | UI / [client tests](../tests/tst_workerclient.cpp) / [worker tests](../tests/tst_measurementworker.cpp) |
-| Observation without recording | Measurement source, [Dashboard](../qml/Measurement/Dashboard.qml) | Active; bounded display-only history, no archive or new input. Do not substitute it for recorded evidence. | UI / chart tests |
-| Recorded Live, profile preview and independent measurement windows | WorkerClient session subscriptions, Dashboard / [Workspace pane](../qml/Measurement/WorkspacePane.qml) | Active; selected-session freshness and targeted Stop. Display-profile overrides never edit the frozen recording. Closing a view releases its subscription, not capture. | UI / chart / client tests |
+| A/C location comparison, application and enable/disable | Check persistence, [Input source](../src/source/inputsource.cpp), [Location check](../qml/Measurements/LocationCheck.qml) | Active; one source correction, applied once. Remove misleading per-location setup action: use New measurement, then its real guided checks. | Workspace / [chart tests](../tests/tst_meterplot.cpp) / UI tests |
+| Source binding, capture and bounded concurrent recording | [Input registry](../src/audio/inputstreamregistry.cpp), [Recording](../src/worker/recording.cpp), [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp) | Active; reuse input registry and sole queue consumer. Four measurements/eight points is the current worker-wide limit, not unlimited capture. | [Input tests](../tests/tst_workerinput.cpp), [source tests](../tests/tst_sourcecapture.cpp), [registry tests](../tests/tst_inputstreamregistry.cpp) |
+| Recording setup, frozen start request, stop, reconnect, retry and archive review | [Recording persistence](../src/workspace/workspace_recording.cpp), [WorkerClient](../src/worker/workerclient.cpp), [Recording dialog](../qml/Measurements/Recording.qml) | Active. Keep failure/recovery controls: a rejected start can leave the dialog in monitoring state. Raw diagnostics show readings/coverage, not fixed 99/135 dB comparisons independent of the selected profile. | UI / [client tests](../tests/tst_workerclient.cpp) / [worker tests](../tests/tst_measurementworker.cpp) |
+| Observation without recording | Input source, [Dashboard](../qml/Measurements/Dashboard.qml) | Active; bounded display-only history, no archive or new input. Do not substitute it for recorded evidence. | UI / chart tests |
+| Recorded Live, profile preview and independent measurement windows | WorkerClient measurement subscriptions, Dashboard / [Measurements view](../qml/Measurements/MeasurementsView.qml) | Active; selected-measurement freshness and targeted Stop. Display-profile overrides never edit the frozen recording. Closing a view releases its subscription, not capture. | UI / chart / client tests |
 | Finalized archive import, assessment, history and bounded timelines | Recording persistence, [TimeSeriesArchive](../src/storage/timeseriesarchive.cpp), Assessment, [TimelinePlot](../src/chart/timelineplot.cpp) | Active; digest verification and explicit coverage/quality. Keep committed Live separate from finalized History. | [Archive tests](../tests/tst_timeseriesarchive.cpp), Workspace / UI tests |
-| Measurement report: PDF, JSON and manifest export | [Report persistence](../src/workspace/workspace_reports.cpp), [report renderer](../src/report/measurementreport.cpp), Sessions | Active; one frozen snapshot/export pipeline. Preserve rollback and archive re-verification; synchronous export is a performance watchpoint. | [Report tests](../tests/tst_measurementreport.cpp), Workspace tests |
-| Measurement/job/archive deletion and recovery | Session persistence, local Sessions / Preparation actions | Active; host-local only, identity/path/lock guards and staged cleanup. The same transaction includes owned event clips and refuses changed or unowned evidence. | Workspace / Remote tests |
-| Remote discovery, pairing, roles, commands and multi-session status | [Remote server](../src/remote/server.cpp), [remote client](../src/remote/remoteclient.cpp), shared workspace views | Active; keep persistent trust, explicit revocation, command deduplication and pending/unknown states. No Remote deletion or clip retrieval/playback. | Remote / client / worker tests |
-| Event-triggered audio, event review and human annotations | [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp), [EventAudioArchive](../src/storage/eventaudioarchive.cpp), [EventAudioPlayer](../src/audio/eventaudioplayer.cpp), [Event review](../qml/Measurement/EventReview.qml), workspace/report owners above | Opt-in capture, local review and selected-clip export are integrated. Hardware validation remains. No second capture, DSP or WAV implementation. | [Event-audio tests](../tests/tst_eventaudio.cpp), source / worker / UI tests |
+| Measurement report: PDF, JSON and manifest export | [Report persistence](../src/workspace/workspace_reports.cpp), [report renderer](../src/report/measurementreport.cpp), Measurements | Active; one frozen snapshot/export pipeline. Preserve rollback and archive re-verification; synchronous export is a performance watchpoint. | [Report tests](../tests/tst_measurementreport.cpp), Workspace tests |
+| Measurement/job/archive deletion and recovery | Measurement persistence, local Measurements / Preparation actions | Active; host-local only, identity/path/lock guards and staged cleanup. The same transaction includes owned event clips and refuses changed or unowned evidence. | Workspace / Remote tests |
+| Remote discovery, pairing, roles, commands and multi-measurement status | [Remote server](../src/remote/server.cpp), [remote client](../src/remote/remoteclient.cpp), shared workspace views | Active; keep persistent trust, explicit revocation, command deduplication and pending/unknown states. No Remote deletion or clip retrieval/playback. | Remote / client / worker tests |
+| Event-triggered audio, event review and human annotations | [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp), [EventAudioArchive](../src/storage/eventaudioarchive.cpp), [EventAudioPlayer](../src/audio/eventaudioplayer.cpp), [Event review](../qml/Measurements/EventReview.qml), workspace/report owners above | Opt-in capture, local review and selected-clip export are integrated. Hardware validation remains. No second capture, DSP or WAV implementation. | [Event-audio tests](../tests/tst_eventaudio.cpp), source / worker / UI tests |
 
 The unused standalone connection panel and its artificial two-panel UI harness
 were removed together with their resource entry. Connecting capture remains in
@@ -129,7 +129,7 @@ API is shared infrastructure, not permission to hijack generator settings.
   Peak and sliding rules re-arm only after a valid non-exceeding value; invalid
   input cannot clear an event or satisfy a numerical threshold. Each completed
   clock window is a separate instantaneous decision. Unsupported metrics are
-  rejected, not silently remapped. Additional procedures extend the same catalog.
+  rejected, not silently remapped. Additional profiles extend the same catalog.
 - Extend the sole SourceArchiveConsumer/BlockEnergyWriter drain. A bounded
   mono raw Float32 ring retains **10 seconds** before the trigger; write at the
   native recording sample rate, with **10 seconds** after the last active
@@ -162,7 +162,7 @@ API is shared infrastructure, not permission to hijack generator settings.
   make space. Reserve/check space including metadata and finalize explicitly
   on budget/disk/write failure. Audio failure must be visible separately from
   valid level evidence, not silently reported as successful audio recording.
-- Link each event/clip to session, point/source/channel, profile/rule snapshot,
+- Link each event/clip to measurement, point/source/channel, profile/rule snapshot,
   pressure/correction context, trigger value/window, frame/time bounds, quality,
   coverage and digest. Extend existing versioned schemas, manifests, frozen
   snapshots and recovery. Publish only finalized verified clips; interrupted
@@ -291,7 +291,7 @@ source values are marked unavailable rather than treated as silence.
 
 ## Calibration in Analysis
 
-The Measurement properties distinguish three independent settings:
+The Input properties distinguish three independent settings:
 
 - **Microphone response file** corrects the frequency-domain microphone response
   (spectrum/transfer function). It does not establish absolute SPL calibration.
@@ -331,7 +331,7 @@ selected generator's actual frequency, locally or remotely. The frequency
 field remains synchronized with later generator changes.
 
 The generator properties automate the usual system-tuning routines with the
-local pink-noise generator and the selected local Measurement, so test noise
+local pink-noise generator and the selected local input, so test noise
 plays only as long as needed. The **Auto Shot** controls are grouped at the
 bottom of the local generator properties. Every run starts muted, measures the background
 noise, then ramps the noise up from 30 dB below the test level at 15 dB/s.
@@ -384,9 +384,9 @@ operator when prompted; the app never changes processor settings.
   A selected stored trace is analysed directly without playing noise.
   No eligible filter is distinguished from a response within tolerance.
 
-With **Recommended settings** the Measurement uses FFT 16 for top/sub and LTW
+With **Recommended settings** the input uses FFT 16 for top/sub and LTW
 otherwise, Hann window and FIFO 8 during the run; the previous settings are
-restored afterwards (an applied delay stays). The Measurement settings are
+restored afterwards (an applied delay stays). The input settings are
 locked while the automation runs. Changes to the measurement, generator level,
 type, enable state or routing, missing data, invalid levels, clipping, a lost
 reference or SNR below 10 dB stop the run and mute the generator. Completed
@@ -397,7 +397,7 @@ limits are this application's defaults, not values from a standard.
 
 ## Measurement profiles
 
-The selectable procedures are defined in
+The selectable profiles are defined in
 [`src/assessment/profiles/catalog.json`](../src/assessment/profiles/catalog.json)
 and embedded in the application, not read from the build directory or external
 XML files. The catalog currently offers:
@@ -469,18 +469,18 @@ Live meters, capture and the archive share one clock-window implementation.
 A gap or clock discontinuity inside a window yields no value for that window;
 invalid samples keep the value but mark the window invalid.
 
-**Procedure & limits...** updates the job for future preparations. Existing
-sessions retain their original profile and point snapshots. Custom thresholds
+**Profile & limits...** updates the job for future preparations. Existing
+measurements retain their original profile and point snapshots. Custom thresholds
 and their inclusive/exclusive comparisons can be edited in that dialog.
 Additional rules use the shared catalog of available recording metrics; saved
 unavailable rules remain identifiable rather than being silently dropped.
-Built-in procedures are versioned definitions; unsupported development
+Built-in profiles are versioned definitions; unsupported development
 revisions are rejected rather than silently reinterpreted.
 
 **Profile library** manages reusable named custom templates. A template's version
-is separate from the measurement procedure revision. Editing or deleting a
+is separate from the profile revision. Editing or deleting a
 template never rewrites job or measurement snapshots; explicitly applying a
-template updates only the job's future preparations. Built-in procedures remain
+template updates only the job's future preparations. Built-in profiles remain
 read-only. Recording without thresholds is supported by leaving all limits and
 their rationale empty. Libraries belong to the measurement host's Workspace.
 
@@ -540,7 +540,7 @@ transfer and the number of bands. The 1 s windows of the A/C level spread check
 length overlap by half a frame, which makes neighbouring segments slightly
 correlated; the test is therefore marginally conservative.
 
-The correction is a separate shared Measurement source setting, not the
+The correction is a separate shared Input source setting, not the
 reference-channel **Offset** used for transfer functions. It affects every
 weighted SPL meter, the A-weighted exposure levels LAE and LEX,8h, level plots
 and profile comparisons exactly once, for A, B, C and Z alike, but not dBFS,
@@ -565,7 +565,7 @@ development schemas are rejected without modifying their files.
 
 Use **Guided calibration / pre-check** before recording and **Guided post-check**
 after archive review. The same inline assistant is available from Analysis
-Measurement settings. Stop PA noise, fit and switch on the documented calibrator,
+input settings. Stop PA noise, fit and switch on the documented calibrator,
 select its known reference (94/114 dB or another specified reference) and start
 the timed capture. Reference level/frequency cannot be inferred from amplitude;
 an applied calibration retains the selected reference for subsequent checks.
@@ -575,7 +575,7 @@ requires a repeat instead of saving it or adjusting the source gain.
 A clipped input is shown as a lower bound (≥ level) with a warning; clipped
 captures must be repeated with less input gain and never adjust the gain.
 Before applying, the result shows the input clip level after calibration and its
-headroom above the calibrator. In Measurement the session profile's
+headroom above the calibrator. In Measurement the measurement profile's
 measurement-range check is shown there as well; this derived range is not stored
 with the observation.
 Operator/equipment identification is taken from the preparation and capture time
@@ -584,7 +584,7 @@ verification, and the nominal calibrator frequency is not a measured frequency.
 
 ### App-wide calibration
 
-A calibration belongs to the Measurement source and applies everywhere in the
+A calibration belongs to the Input source and applies everywhere in the
 app, regardless of where it was made. It stays valid while the calibration
 chain is unchanged: device, channel, sample rate, system input volume, source
 gain and microphone correction file. Any calibrator alignment (94 dB/114 dB or
@@ -607,7 +607,7 @@ from the prepared source gain, or from the captured calibration after an
 acoustic gain adjustment. **Set factor manually** in **Set Up Recording…**
 converts a known sensitivity into the source gain, exactly like the gain spinner
 in Analysis; pre-checks made with the old gain become outdated.
-A saved pre-check can propose an adjustment of the existing Measurement source
+A saved pre-check can propose an adjustment of the existing Input source
 gain through **Apply calibration and measure again**. Stable captures (range at
 most 0.5 dB) are required. This applies source gain and starts a repeated check on
 a fresh preparation; prior observations are retained. Set location correction
@@ -647,7 +647,7 @@ volume interface.
 
 ## PDF measurement protocols
 
-The PDF starts with event, operator, procedure, recording times, per-point
+The PDF starts with event, operator, profile, recording times, per-point
 results/limits and missing checks. The first available point's level chart is
 included in this overview. Subsequent pages document equipment, independent
 A/C audience corrections, pre/post calibrator readings and comparable
@@ -702,7 +702,7 @@ and the compatible `.ofm` format remains supported.
 
 A fresh workspace creates a persistent, renameable **General** job with a
 neutral profile and no assumed limits, measurement points or equipment. A job
-collects the procedure and points used for future preparations. Select a job
+collects the profile and points used for future preparations. Select a job
 to see its measurements, or create further jobs as needed. Removing or
 archiving jobs does not recreate the default.
 
@@ -715,7 +715,7 @@ returns to it. The Live factory layouts add level meters that run while
 observing and while recording to the rule values; recording totals and maxima
 are in the History layouts. Chart properties open in a bottom bar as in Analysis. Their chart
 selector offers Timeline and Numeric everywhere. Local Live views also offer
-Spectrum and Spectrogram; these draw the observed or recorded Measurement
+Spectrum and Spectrogram; these draw the observed or recorded input
 itself, the same source as in Analysis, and are display only. History and
 remote views stay level-only because archives and worker snapshots carry level
 intervals, not spectra. The time-range selector keeps its choice while the
@@ -742,14 +742,14 @@ recording pipeline, not another input or independently calibrated live engine.
 Status and targeted Stop remain outside the scrolling content. Missing values
 are `--`; stale or disconnected data is not presented as live.
 
-**Observe without recording** reads an existing active Measurement's exponential
+**Observe without recording** reads an existing active input's exponential
 Fast/Slow and sample-energy Leq. Its bounded A/C display history is retained in
 memory only, with no recording request, archive or additional input. It is not
 substituted for archived evidence or a validated recording peak detector.
 It is opened from **Live Observation** in the sidebar below Setup (or the
 overview in compact windows) and shows no measurement tabs.
 The Live view shows the selected measurement source directly, without a start
-or stop button. The source selector preselects the first Measurement source, so
+or stop button. The source selector preselects the first Input source, so
 stored or calculated traces at the start of the list do not block observation.
 An explicit source choice is not overridden when the source list changes.
 The view is useful as soon as it opens; choosing another source switches the
@@ -761,7 +761,7 @@ before state-change notifications; retained snapshots remain immutable.
 
 The recording **Live** tab offers the same meters. Levels, their time weighting
 and all profile values come from the recording itself. Peaks and the rolling
-Leq/Leq Raster meters read the recorded local Measurement source, which receives
+Leq/Leq Raster meters read the recorded local Input source, which receives
 the same input samples; if that source is inactive, these meters are marked
 *source inactive* instead of being substituted. While a source records, its
 device, channel, input filter, level response, gain, microphone response and
@@ -770,7 +770,7 @@ recorded chain.
 
 **Live display profile** selects temporary display references from the profile
 library, independently in each view. The measurement's profile remains the
-default for recorded sessions; Live Observation, which has no session, uses the
+default for recorded measurements; Live Observation, which has no measurement, uses the
 job's profile as its default reference, so its profile values appear next to
 the status line. Switching display references never edits a job,
 recording request or archived assessment. Only available current metrics are
@@ -793,7 +793,7 @@ so each bucket shows the value of the recording up to its end and the last one
 equals the recording's assessment values: LAeq 30 min and LCeq 30 min (the
 current clock block, broken at block bounds, which are drawn dotted), LCpeak,
 LAS/LAF max, LEX,8h, LAE and the NIOSH/OSHA TWA (readout adds the dose). Live
-Measurement sources (Analysis, unrecorded Measurements and remote sources)
+Input sources (Analysis, unrecorded Measurements and remote sources)
 carry the same running values from their live statistics since the start or
 the last statistics reset, the values the numerics show: LAeq/LCeq 30 min,
 LCpeak, LAS/LAF max, LEX,8h, LAE and the occupational doses and TWA, integrated
@@ -825,9 +825,9 @@ setup and verified history remain accessible while the worker is disconnected;
 capture commands still require the worker.
 
 **Open in own window** adds an independent view of the selected measurement.
-Multiple views share session-specific snapshots, errors and freshness. Closing
+Multiple views share measurement-specific snapshots, errors and freshness. Closing
 a view releases only its observation subscription; it does not stop recording.
-Stop addresses the explicitly selected session. App exit retains the existing
+Stop addresses the explicitly selected measurement. App exit retains the existing
 active/unconfirmed-recording protection. The header combines worker status and
 the number of recordings in one button that opens Measurements. Guided checks
 are shown as checks rather than counted as recordings; an unconfirmed state
@@ -845,16 +845,16 @@ write fails, restore storage availability and use Stop again to retry saving.
 Drag the Measurements sidebar divider to resize it, or collapse it with its
 chevron tab to give the readings more room; the main-window width is
 remembered. The sidebar lists the selected job's measurements, and remote
-sessions are identified separately. Changing jobs filters this navigation; it
+measurements are identified separately. Changing jobs filters this navigation; it
 does not change existing measurements or their frozen profiles and points.
-Preparation separates **Job setup** (procedure, limits and measurement points)
-from **This measurement** (its frozen procedure, checks and recording actions).
+Preparation separates **Job setup** (profile, limits and measurement points)
+from **This measurement** (its frozen profile, checks and recording actions).
 Only the selected measurement is shown there; previous measurements stay in
 Overview and the sidebar. Job setup is collapsed while reviewing a measurement
 and can be disclosed explicitly for future preparations. Recording/live access
 is the primary action above the compact per-point checks; equipment and detailed
 check evidence are disclosed on demand.
-The procedure is chosen from a list in the New job and Procedure & Limits dialogs,
+The profile is chosen from a list in the New job and Profile & Limits dialogs,
 the same style as the profile library: each entry shows its scope or, for saved
 profiles, its limits.
 When no measurements are listed, navigation stays grouped at the top while
@@ -964,7 +964,7 @@ The light palette keeps a soft off-white page (`background`) so that `raised`
 reads as a layer above it and `surface`, `hover` and `border` stay visibly
 separated instead of collapsing into near-white.
 
-The Measurement level option changes **Fast/Slow time weighting**, not FFT
+The Input level option changes **Fast/Slow time weighting**, not FFT
 windowing or FFT averaging. **Moving average** weights all samples within the last
 125 ms (Fast) or 1 s (Slow) equally. **Exponential Fast / Slow** progressively reduces
 older samples' contribution, with time constants of 125 ms and 1 s. Its Leq uses
@@ -1077,12 +1077,12 @@ instance exits with code 3 instead of locking or corrupting them. Start the
 server from Remote settings in the windowed application, or run the headless
 server instead — never both for the same data directory.
 
-Select a connected host as the Measurements context, then a session in its
+Select a connected host as the Measurements context, then a measurement in its
 sidebar or, in compact layouts, the overview. Shared Live, Summary and
 History views operate on that host's
 Workspace, including preparation and guided/manual check flows.
 Event-audio review and operator notes remain local to the measurement host.
-Additional windows retain both host and selected session instead of following
+Additional windows retain both host and selected measurement instead of following
 another selection in the main window. Connection loss, revocation or closing a
 remote view does not stop host recording.
 Recording start/stop requests keep their pending or unknown status across
@@ -1111,8 +1111,8 @@ allowlists. Unsupported controls are unavailable rather than sent through a
 generic reflective interface. Calibration and archive file operations remain
 host-local. Bounded host-graph validation permits acyclic derived-source chains
 but rejects self-links and indirect cycles without changing the existing link.
-Supported source types include Measurement, Stored, Filter, Union, Windowing,
-Standard and Equalizer. Measurement settings cover gain/polarity/delay,
+Supported source types include Input, Stored, Filter, Union, Windowing,
+Standard and Equalizer. Input settings cover gain/polarity/delay,
 FFT/averaging/windows/filters and host device/input/reference channels.
 `calibration` enables an already host-loaded calibration; it does not upload a
 client file. Source changes are blocked during capture or frozen preparation.

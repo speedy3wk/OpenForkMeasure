@@ -137,7 +137,7 @@ profile and resets; running curves break at clock block bounds and the curve
 JSON round trip is bit-identical. The archive test checks that the last
 timeline bucket's running values (including LEX,8h and LAE) equal the
 recording's level metrics, dose
-and clock windows bit for bit. A live Measurement's running values equal its
+and clock windows bit for bit. A live input's running values equal its
 LEX, LAE, LAS/LAF maxima, LCpeak and 30-minute clock window statistics, restart
 after a statistics reset without changing earlier entries, carry no dose and
 reach the live observation JSON unchanged; the picker offers only curves a
@@ -165,7 +165,7 @@ Generator octave-button tests check local and remote frequency changes,
 continued synchronization after external changes, and the upper frequency limit.
 Trace and generator-channel selector tests verify external changes are reflected
 in both their labels and open menus, and subsequent clicks use the current state.
-The session UI tests exercise localized SpinBox formatting and input, measured
+The measurement UI tests exercise localized SpinBox formatting and input, measured
 location corrections, worker errors, offline setup/history and observation
 subscription cleanup using synthetic recordings and temporary workspaces.
 They also check guided-check warnings when hosts reuse a recording ID, and
@@ -185,7 +185,7 @@ that the Piano layout draws shorter black keys, that a highlighted white key
 covers its full visible width, and that the black key drawn on top keeps the
 highlight from bleeding into its upper part.
 The opt-in native analysis rendering test also feeds synthetic tones through the
-existing Measurement and can capture light/dark screenshots. No audio device is
+existing input and can capture light/dark screenshots. No audio device is
 opened.
 
 Cancellation tests cover cancelling a preparation without a reason and keeping
@@ -197,7 +197,7 @@ a prepared measurement references, rebinding a point whose analysis source was
 recreated, and the explicit error when no source matches.
 
 The analysis recovery test runs Off, low-pass and FIFO averaging through the
-existing Measurement with synthetic input. Silence retains the existing zero
+existing input with synthetic input. Silence retains the existing zero
 transfer-magnitude fallback; undefined phase samples cannot poison the FIFO
 running sum. These cases do not open native audio devices. The same finite-value
 guards are compiled on every platform, including Windows.
@@ -233,12 +233,12 @@ It does not open physical audio inputs or modify normal application settings.
 Additional coverage checks persistent pairing/revocation, compressed-frame
 rejection without expansion, the shared remote preparation/check workflow,
 and actual main-window permissions/navigation. Multi-host tests reuse IDs and
-check independent host/session windows, pending-command handling on host
+check independent host/measurement windows, pending-command handling on host
 switches, and nonempty recorded history.
 
 ```sh
 cmake --build build --target tst_remote
-ctest --test-dir build -R '^(remote|math|meterplot|sessionui)$' --output-on-failure
+ctest --test-dir build -R '^(remote|math|meterplot|measurementui)$' --output-on-failure
 ```
 
 The full regression suite and the remote suite linked against bootstrapped

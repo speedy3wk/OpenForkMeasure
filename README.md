@@ -71,7 +71,7 @@ monitoring against legal limits, event review and verifiable reports.
 
 - **Jobs, points and frozen recordings**: each preparation keeps its own
   profile and point snapshot
-- **21 built-in procedures**: audience limits (DIN 15905-5, Vienna, WHO,
+- **21 built-in profiles**: audience limits (DIN 15905-5, Vienna, WHO,
   Switzerland, France, Flanders, Netherlands, UK, Italy, Sweden) and
   occupational limits (NIOSH, OSHA, EU 2003/10/EC, Brazil, Chile, Argentina),
   plus custom templates and threshold-free recording
@@ -154,13 +154,13 @@ for setup and Windows, Linux, iOS, Android and OpenSSL details.
 > its tests check that processing. It does **not** certify your microphone,
 > audio interface or measurement chain, and it is not a certified IEC 61672
 > sound level meter. Reports list the equipment used and the limits of each
-> procedure.
+> profile.
 
 ## Documentation
 
 | Document | Contents |
 | --- | --- |
-| [User documentation](docs/README.md) | Features, measurement procedures and their limits |
+| [User documentation](docs/README.md) | Features, measurement profiles and their limits |
 | [Developer guide](docs/DEVELOPMENT.md) | Build, tests, architecture and conventions |
 | [Build matrix and performance](docs/BUILD_AND_PERFORMANCE.md) | Platforms, CI and performance notes |
 | [Signing and distribution](docs/SIGNING.md) | Code signing, notarization and release packages per platform |

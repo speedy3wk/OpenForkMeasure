@@ -202,11 +202,11 @@ not a bug, but typos there only surface at runtime. Reduce it incrementally:
   object properties become `null` when the object is destroyed, so bindings
   that can outlive it need `?.`/`??` guards.
 - Expose C++ enums to QML with `Q_ENUM(Name)` (unqualified, or moc drops it)
-  and, for gadgets, a `QML_FOREIGN_NAMESPACE` such as `MeasurementOptions` or
+  and, for gadgets, a `QML_FOREIGN_NAMESPACE` such as `InputOptions` or
   `LevelOptions`. Enum keys must start with an uppercase letter to be
   reachable from QML; write enum values, not combo-box indexes.
 
-The sound-level workspace is the deliberate exception. Its jobs, sessions,
+The workspace is the deliberate exception. Its jobs, measurements,
 points and checks stay `QVariantMap` because the same data crosses SQLite,
 the worker IPC and the remote JSON snapshot, and a typed hierarchy would make
 every new field more expensive to add. QVariant-based compiler findings are
@@ -241,28 +241,28 @@ One word has one meaning. Use these terms in the UI, code, tests and docs.
 
 | Term | Meaning | Code |
 | --- | --- | --- |
-| Mode | The app area, **Analysis** or **Measurements**; both share one acquisition and DSP pipeline | `measurementsMode`, shortcut scopes |
+| Mode | The app area, **Analysis** or **Measurements**; both share one acquisition and DSP pipeline | `measurementsMode`, shortcut scopes, `qml/Analysis`, `qml/Measurements` |
 | Source | An entry of the source list: Input, Stored, Filter, Union, Windowing, Group, Equalizer, Meter, Remote item | `Abstract::Source`, `Source::*` |
-| Input | The source type that captures a live audio input channel | `Source::Input`, `Meta::Input`, `InputOptions`, `remote::InputItem` |
+| Input | The source type that captures a live audio input; its channels are the measurement channel and the reference channel | `InputSource`, `Meta::Input`, `InputOptions`, `remote::InputItem` |
 | Profile | A catalog or custom assessment profile with limits, rules and instructions (the UI never says "procedure") | `profile`, `assessment::profileCatalog()` |
 | Job | A measurement task: a profile plus its measurement points | `jobId`, `Workspace::createJob()` |
 | Point | A named measurement point of a job (`jobPointId`); a measurement freezes its own copy (`measurementPointId`) | `jobPointId`, `measurementPointId` |
 | Measurement | One individually prepared, calibrated and recorded run under a job, with a frozen profile and point snapshot | `measurementId`, `MeasurementWorkspace` |
-| Preparation | The phase of a measurement before recording is requested | `prepareMeasurement()` |
-| Recording | The running or finished capture of a measurement in the worker | `RecordingSession` |
-| Check, Capture | A guided calibration or location check; its captured audio | `CapturedCheck`, `LocationCheck` |
+| Preparation | The phase of a measurement before recording is requested | `prepareMeasurement()`, `PreparationPane` |
+| Recording | The running or finished capture of a measurement in the worker | `Recording` |
+| Check, Capture | A guided calibration or location check; its captured audio (`captureId`) | `CapturedCheck`, `LocationCheck` |
 | Workspace | The persistent store of jobs, measurements and profiles, plus its local/remote proxy | `workspace::Workspace`, `WorkspaceProxy` |
 | Worker | The process that owns capture and recording | `worker::*` |
-| Window | A GUI window: `MeasurementsWindow`, `AnalysisWindow` and the main window | |
+| Window | A GUI window: the main window, `MeasurementsWindow` and `AnalysisWindow`; the content of the Measurements mode is `MeasurementsView` | `qml/Measurements`, `qml/Analysis` |
 | Windowing | The FFT window function, never a GUI window | `SourceWindowing`, `windowfunction.h` |
 | Plot | The C++ data and rendering object of a chart type | `Chart::*Plot` |
 | Chart | The QML container and layout of plots | `qml/Charts` |
-| Layout | A saved arrangement of charts (`ViewLayout`) | `ViewLayout`, `LayoutSelector` |
+| Layout | A saved arrangement of charts | `ViewLayout`, `LayoutSelector` |
 | Sheet / Dialog | A sheet edits or inspects; a dialog confirms or reports | `Design.Sheet`, `ModalDialog` |
 
 Namespaces follow the responsibility directories below (`workspace`, `worker`,
-`assessment`, `storage`, `report`, `math`, `audio`, `source`, `remote`, `app`).
-New namespaces are lower case.
+`assessment`, `storage`, `report`, `math`, `audio`, `source`, `remote`, `app`,
+`common`). New namespaces are lower case.
 
 ## Source layout
 
@@ -275,10 +275,10 @@ by whether a feature originated in Analyze or the Measurements UI:
 | `src/source/` | Sources consumed by the existing source list and chart/meter pipeline, including archived timelines |
 | `src/audio/` | Audio devices, streams, playback and the shared `capture/` path |
 | `src/storage/` | Archive integrity, persistence and read-only archive queries |
-| `src/worker/` | Recording-process lifecycle, input transport and session coordination |
+| `src/worker/` | Recording-process lifecycle, input transport and measurement coordination |
 | `src/assessment/` | Metric catalog, assessment rules and profile definitions |
 | `src/report/` | Reports and their templates |
-| `src/workspace/` | Jobs, points, frozen sessions and local/remote command routing |
+| `src/workspace/` | Jobs, points, frozen measurements and local/remote command routing |
 | `src/common/` | Application services and shared boundary helpers, including the timeline JSON projection |
 | `src/app/` | Startup: command line, single-instance guard and the shared service bootstrap for the windowed and headless entry points |
 
@@ -288,8 +288,7 @@ Keep numerical types independent of workspace maps and transport encoding;
 convert at the UI/JSON boundary, not inside DSP or rendering.
 The workspace and its proxy use multiple implementation files for their existing
 class, without adding another service or routing layer. File moves do not change
-the embedded report and catalog URLs, persisted formats, C++ QML type names or
-the `soundlevel` namespace.
+the embedded report and catalog URLs, persisted formats or C++ QML type names.
 
 ## Engineering rules
 
@@ -310,7 +309,7 @@ the `soundlevel` namespace.
   drawable on a round trip.
   Display buckets are not complete raw intervals or profile-assessment evidence.
 - **Clock windows.** Clock-aligned Leq windows (live meters, capture and
-  archive) use `soundlevel::ClockWindow` in `src/math/clockwindow.h`. A gap or clock
+  archive) use `math::ClockWindow` in `src/math/clockwindow.h`. A gap or clock
   discontinuity inside a window yields no value; invalid samples keep the
   value with `valid = false`. Do not add another window accumulator.
 - **Recorded sources.** While a Measurement records, `Measurement` setters for

@@ -53,6 +53,10 @@ full CTest suite.
   to remote clients.
 - **No backward compatibility** for unreleased development formats; no
   migrations before the first release.
+- **Vocabulary.** Use the terms of the vocabulary table in
+  [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (Input, Profile, Job, Point,
+  Measurement, Recording, Workspace, Windows) in the UI, code, tests and docs;
+  do not introduce a second name for one of them.
 - **Scope** is correct, efficient software. Do not add hardware or IEC
   qualification claims.
 
