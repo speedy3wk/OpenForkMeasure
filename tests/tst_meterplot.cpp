@@ -4346,6 +4346,31 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void layoutOptionsAreSavedWithPresets()
+    {
+        Settings settings("layout-options-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        {
+            Chart::ViewLayout layout;
+            layout.setSettings(&settings);
+            QVERIFY(layout.options().isEmpty());
+            QVERIFY(layout.setOption("historyNavigatorHeight", 80));
+            QVERIFY(!layout.setOption("bad key", 1));
+            QVERIFY(!layout.setOption("nan", std::numeric_limits<double>::quiet_NaN()));
+            QCOMPARE(layout.options().value("historyNavigatorHeight").toDouble(), 80.0);
+            QVERIFY(layout.savePreset("Tall"));
+            const auto presetId = layout.currentPresetId();
+            QVERIFY(layout.setOption("historyNavigatorHeight", 30));
+            QVERIFY(layout.applyPreset(presetId));
+            QCOMPARE(layout.options().value("historyNavigatorHeight").toDouble(), 80.0);
+            QVERIFY(layout.setOption("historyNavigatorHeight", 55));
+        }
+        Chart::ViewLayout restored;
+        restored.setSettings(&settings);
+        QCOMPARE(restored.options().value("historyNavigatorHeight").toDouble(), 55.0);
+        QVERIFY(restored.resetLayout());
+        QVERIFY(restored.options().isEmpty());
+    }
+
     void analysisPresetsRestoreOnlyViewSettings()
     {
         Settings settings("analysis-presets-" + QUuid::createUuid().toString(QUuid::WithoutBraces));

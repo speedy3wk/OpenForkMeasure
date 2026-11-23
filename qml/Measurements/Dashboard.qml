@@ -209,6 +209,14 @@ Design.Pane {
     // The History navigator picks the shown range; viewTo <= viewFrom selects the whole recording.
     property real viewFrom: 0
     property real viewTo: 0
+    // The navigator height is saved with the layout; the draft follows the grip while it is dragged.
+    property real navigatorHeightDraft: NaN
+    readonly property real navigatorTrackHeight: {
+        if (!isNaN(navigatorHeightDraft))
+            return navigatorHeightDraft;
+        const saved = Number(timelineChart.layoutOptions.historyNavigatorHeight);
+        return saved > 0 ? saved : 40;
+    }
     readonly property real shownFrom: viewTo > viewFrom ? Math.max(0, viewFrom) : 0
     readonly property real shownTo: viewTo > viewFrom ? Math.min(timelineEnd, viewTo) : timelineEnd
     // The timeline's home range; History resets to the whole recording.
@@ -766,6 +774,14 @@ Design.Pane {
                         overview: dashboard.archiveTimeline
                         viewFrom: dashboard.viewFrom
                         viewTo: dashboard.viewTo
+                        trackHeight: dashboard.navigatorTrackHeight
+                        onTrackHeightRequested: function(height: real): void {
+                            dashboard.navigatorHeightDraft = height;
+                        }
+                        onTrackHeightEdited: function(height: real): void {
+                            timelineChart.setLayoutOption("historyNavigatorHeight", height);
+                            dashboard.navigatorHeightDraft = NaN;
+                        }
                         onViewRequested: function(fromSeconds: real, toSeconds: real): void {
                             dashboard.viewFrom = fromSeconds;
                             dashboard.viewTo = toSeconds;

@@ -210,10 +210,20 @@ void ViewLayout::setSettings(Settings *settings)
         return;
     m_settings = settings;
     m_layout = chartNode();
+    m_options = {};
     m_presets = {};
     m_currentPresetId.clear();
     m_fresh = false;
     if (m_settings) {
+        const auto savedOptions = m_settings->value(m_prefix + "/options").toByteArray();
+        if (!savedOptions.isEmpty()) {
+            QJsonParseError error;
+            const auto document = QJsonDocument::fromJson(savedOptions, &error);
+            if (error.error != QJsonParseError::NoError || !document.isObject())
+                fail(tr("The saved layout options are invalid."));
+            else
+                m_options = document.object();
+        }
         const auto savedLayout = m_settings->value(m_prefix + "/layout").toByteArray();
         if (!savedLayout.isEmpty()) {
             QJsonParseError error;
@@ -265,6 +275,7 @@ void ViewLayout::setSettings(Settings *settings)
     saveQuickIds();
     emit settingsChanged();
     emit layoutChanged();
+    emit optionsChanged();
     emit structureChanged();
     emit presetsChanged();
     emit currentPresetChanged();
@@ -315,7 +326,9 @@ QJsonArray ViewLayout::factoryLayouts() const
         }
         result.append(QJsonObject{{"id", factoryPrefix() + id},
                                   {"name", spec.value(QStringLiteral("name")).toString()},
-                                  {"layout", layout}, {"charts", charts}});
+                                  {"layout", layout}, {"charts", charts},
+                                  {"options", QJsonObject::fromVariantMap(
+                                       spec.value(QStringLiteral("options")).toMap())}});
     }
     return result;
 }
@@ -350,6 +363,7 @@ void ViewLayout::setSources(SourceList *sources)
 }
 
 QVariantMap ViewLayout::layout() const { return m_layout.toVariantMap(); }
+QVariantMap ViewLayout::options() const { return m_options.toVariantMap(); }
 int ViewLayout::count() const { return static_cast<int>(chartIds().size()); }
 QStringList ViewLayout::chartIds() const { return layoutCharts(m_layout); }
 QString ViewLayout::currentPresetId() const { return m_currentPresetId; }
@@ -507,6 +521,28 @@ bool ViewLayout::setRatios(const QVariantMap &ratios)
     return commitLayout(next, false);
 }
 
+bool ViewLayout::setOption(const QString &key, const QVariant &value)
+{
+    static const QRegularExpression validKey(QStringLiteral("^[A-Za-z0-9_]+$"));
+    clearError();
+    if (!m_settings)
+        return fail(tr("Layout settings are unavailable."));
+    const auto entry = QJsonValue::fromVariant(value);
+    const bool finite = !entry.isDouble() || std::isfinite(entry.toDouble());
+    if (!validKey.match(key).hasMatch() || !finite ||
+        !(entry.isDouble() || entry.isBool() || entry.isString()))
+        return fail(tr("A layout option is invalid."));
+    auto next = m_options;
+    next.insert(key, entry);
+    if (next == m_options)
+        return true;
+    if (!m_settings->setPersistentValue(m_prefix + "/options", json(next)))
+        return fail(tr("Could not save the layout options."));
+    m_options = next;
+    emit optionsChanged();
+    return true;
+}
+
 int ViewLayout::presetIndex(const QString &id) const
 {
     if (id.isEmpty())
@@ -547,7 +583,8 @@ QJsonObject ViewLayout::presetSnapshot(const QString &id, const QString &name) c
         }
         charts.insert(chartId, QJsonObject::fromVariantMap(values));
     }
-    return {{"id", id}, {"name", name.trimmed()}, {"layout", m_layout}, {"charts", charts}};
+    return {{"id", id}, {"name", name.trimmed()}, {"layout", m_layout}, {"charts", charts},
+            {"options", m_options}};
 }
 
 bool ViewLayout::writePresets(const QJsonArray &presets)
@@ -714,6 +751,8 @@ bool ViewLayout::validateReferences(const QJsonObject &preset)
     const auto layout = preset.value("layout").toObject();
     const auto ids = layoutCharts(layout);
     const auto charts = preset.value("charts").toObject();
+    if (!preset.value("options").isUndefined() && !preset.value("options").isObject())
+        return fail(tr("The saved layout has invalid options."));
     if (ids.isEmpty() || charts.size() != ids.size())
         return fail(tr("The saved layout has an invalid structure."));
 
@@ -787,16 +826,23 @@ bool ViewLayout::applySnapshot(const QJsonObject &preset)
     }
     if (!m_settings->replaceGroups(groups))
         return fail(tr("Could not restore the chart settings."));
-    if (!m_settings->setPersistentValue(m_prefix + "/layout", json(nextLayout))) {
-        if (!m_settings->replaceGroups(previous))
+    const auto nextOptions = preset.value("options").toObject();
+    if (!m_settings->setPersistentValue(m_prefix + "/options", json(nextOptions)) ||
+        !m_settings->setPersistentValue(m_prefix + "/layout", json(nextLayout))) {
+        if (!m_settings->replaceGroups(previous) ||
+            !m_settings->setPersistentValue(m_prefix + "/options", json(m_options)))
             qWarning("Could not roll back chart settings.");
         return fail(tr("Could not restore the layout."));
     }
     emit aboutToReplaceLayout();
+    const bool optionsDiffer = m_options != nextOptions;
+    m_options = nextOptions;
     m_layout = nextLayout;
     m_quickIds = chartIds();
     saveQuickIds();
     emit layoutChanged();
+    if (optionsDiffer)
+        emit optionsChanged();
     emit structureChanged();
     return true;
 }

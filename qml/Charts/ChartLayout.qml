@@ -562,6 +562,11 @@ Item {
     // Preset accessors. SideBar drives the preset menu through these instead of
     // reaching into viewState, whose type the compiler cannot trust.
     readonly property var presets: analysisViewState.presets
+    // Layout-wide values saved with the layout and its presets, such as the History navigator height.
+    readonly property var layoutOptions: analysisViewState.options
+    function setLayoutOption(key: string, value: var): bool {
+        return analysisViewState.setOption(key, value);
+    }
     readonly property string currentPresetId: analysisViewState.currentPresetId
 
     function renamePreset(id: string, name: string): bool {

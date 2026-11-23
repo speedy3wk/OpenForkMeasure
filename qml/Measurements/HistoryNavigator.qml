@@ -23,10 +23,17 @@ Item {
     readonly property real minimumSpan: Math.min(duration, Math.max(1, duration / 720))
     readonly property real handleWidth: 10
     readonly property real minimumBlockWidth: 2 * handleWidth
+    // Height of the overview track; the grip below the labels resizes it.
+    property real trackHeight: 40
+    readonly property real minimumTrackHeight: 24
+    readonly property real maximumTrackHeight: 160
 
     signal viewRequested(real fromSeconds, real toSeconds)
+    // Emitted while the grip is dragged; trackHeightEdited once when it is released.
+    signal trackHeightRequested(real height)
+    signal trackHeightEdited(real height)
 
-    implicitHeight: 52
+    implicitHeight: trackHeight + Design.Theme.spacingTiny + labels.height + resizeGrip.height
     activeFocusOnTab: true
     Accessible.role: Accessible.Slider
     Accessible.name: qsTr("Recording navigator")
@@ -88,7 +95,7 @@ Item {
             right: parent.right
             top: parent.top
         }
-        height: parent.height - labels.height - Design.Theme.spacingTiny
+        height: navigator.trackHeight
         radius: Design.Theme.radiusSmall
         color: Design.Theme.surface
         border.color: navigator.activeFocus ? Design.Theme.accent : Design.Theme.border
@@ -161,6 +168,8 @@ Item {
             id: drag
             anchors.fill: parent
             hoverEnabled: true
+            // The dashboard scrolls; a drag on the navigator must not be taken over by it.
+            preventStealing: true
             cursorShape: {
                 const zone = drag.pressed ? drag.mode : drag.zoneAt(drag.mouseX);
                 return zone === "left" || zone === "right" ? Qt.SizeHorCursor :
@@ -221,7 +230,8 @@ Item {
         anchors {
             left: parent.left
             right: parent.right
-            bottom: parent.bottom
+            top: track.bottom
+            topMargin: Design.Theme.spacingTiny
         }
         height: shownLabel.implicitHeight
         Design.Label {
@@ -240,6 +250,56 @@ Item {
             anchors.right: parent.right
             text: navigator.timeText(navigator.duration)
             color: Design.Theme.secondary
+        }
+    }
+
+    Item {
+        id: resizeGrip
+        objectName: "historyNavigatorResizeGrip"
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: labels.bottom
+        }
+        height: 10
+        Accessible.role: Accessible.Grip
+        Accessible.name: qsTr("Resize the recording navigator")
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 36
+            height: 3
+            radius: 1.5
+            color: resizeArea.containsMouse || resizeArea.pressed ? Design.Theme.accent : Design.Theme.border
+        }
+        MouseArea {
+            id: resizeArea
+            anchors.fill: parent
+            hoverEnabled: true
+            preventStealing: true
+            cursorShape: Qt.SizeVerCursor
+
+            property real pressY: 0
+            property real pressHeight: 0
+            property bool resized: false
+
+            onPressed: function(mouse: MouseEvent): void {
+                pressY = mapToItem(navigator, mouse.x, mouse.y).y;
+                pressHeight = navigator.trackHeight;
+                resized = false;
+            }
+            onPositionChanged: function(mouse: MouseEvent): void {
+                if (!pressed)
+                    return;
+                const delta = mapToItem(navigator, mouse.x, mouse.y).y - pressY;
+                resized = true;
+                navigator.trackHeightRequested(Math.min(navigator.maximumTrackHeight,
+                    Math.max(navigator.minimumTrackHeight, pressHeight + delta)));
+            }
+            onReleased: {
+                if (resized)
+                    navigator.trackHeightEdited(navigator.trackHeight);
+            }
         }
     }
 

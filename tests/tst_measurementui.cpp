@@ -4183,6 +4183,15 @@ private slots:
                                           Q_ARG(double, recordingSeconds + half)));
         QTRY_COMPARE(shownDashboard->property("shownTo").toDouble(), recordingSeconds);
         QVERIFY(shownDashboard->property("shownFrom").toDouble() >= 0);
+        // The resize grip drafts a height while dragged and saves it with the layout when released.
+        const auto heightBefore = navigator->property("height").toDouble();
+        QVERIFY(QMetaObject::invokeMethod(navigator, "trackHeightRequested", Q_ARG(double, 90.0)));
+        QTRY_VERIFY(navigator->property("height").toDouble() > heightBefore + 40);
+        QVERIFY(QMetaObject::invokeMethod(navigator, "trackHeightEdited", Q_ARG(double, 90.0)));
+        QTRY_COMPARE(shownDashboard->property("navigatorTrackHeight").toDouble(), 90.0);
+        auto *historyLayout = find("measurementTimeline");
+        QVERIFY(historyLayout);
+        QCOMPARE(historyLayout->property("layoutOptions").toMap().value("historyNavigatorHeight").toDouble(), 90.0);
         if (!screenshotDirectory.isEmpty()) {
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("history-range-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));

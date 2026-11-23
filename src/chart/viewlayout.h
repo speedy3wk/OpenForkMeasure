@@ -21,6 +21,9 @@ class ViewLayout : public QObject
     Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
     Q_PROPERTY(SourceList *sources READ sources WRITE setSources NOTIFY sourcesChanged)
     Q_PROPERTY(QVariantMap layout READ layout NOTIFY layoutChanged)
+    //! Layout-wide values stored and restored with the layout and its presets, such as the
+    //! History navigator height. Keys are letters, digits and underscores.
+    Q_PROPERTY(QVariantMap options READ options NOTIFY optionsChanged FINAL)
     Q_PROPERTY(int count READ count NOTIFY layoutChanged)
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged FINAL)
     Q_PROPERTY(QString currentPresetId READ currentPresetId NOTIFY currentPresetChanged FINAL)
@@ -39,6 +42,7 @@ public:
     SourceList *sources() const;
     void setSources(SourceList *sources);
     QVariantMap layout() const;
+    QVariantMap options() const;
     int count() const;
     QVariantList presets() const;
     QString currentPresetId() const;
@@ -60,6 +64,7 @@ public:
     Q_INVOKABLE bool removeChart(const QString &chartId);
     Q_INVOKABLE bool quickLayout(int count);
     Q_INVOKABLE bool setRatios(const QVariantMap &ratios);
+    Q_INVOKABLE bool setOption(const QString &key, const QVariant &value);
 
     Q_INVOKABLE bool savePreset(const QString &name);
     Q_INVOKABLE bool updatePreset(const QString &id);
@@ -78,6 +83,7 @@ signals:
     void settingsChanged();
     void sourcesChanged();
     void layoutChanged();
+    void optionsChanged();
     void structureChanged();
     void aboutToReplaceLayout();
     void presetsChanged();
@@ -109,6 +115,7 @@ private:
     Settings *m_settings = nullptr;
     SourceList *m_sources = nullptr;
     QJsonObject m_layout;
+    QJsonObject m_options;
     QString m_prefix;
     QJsonArray m_presets;
     QVariantList m_factorySpec;
