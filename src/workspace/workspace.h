@@ -158,6 +158,24 @@ public:
     Q_INVOKABLE bool importRecordedMeasurement(const QString &measurementId, const QString &directory);
     Q_INVOKABLE QVariantMap recordingTimeline(const QString &measurementId, const QString &measurementPointId,
                                                double fromSeconds, double toSeconds, int maxBuckets);
+    //! Everything an archive read needs, resolved from workspace state so the read itself can run on a worker thread.
+    struct TimelineRead
+    {
+        QString directory;
+        QByteArray digest;
+        QTimeZone zone;
+        bool zoneCaptured = false;
+        double fromSeconds = 0;
+        double toSeconds = 0;
+        int maxBuckets = 0;
+        QString error;
+    };
+    TimelineRead prepareRecordingTimeline(const QString &measurementId, const QString &measurementPointId,
+                                          double fromSeconds, double toSeconds, int maxBuckets);
+    //! Touches no workspace state; safe on any thread.
+    static QVariantMap readRecordingTimeline(const TimelineRead &read);
+    //! Back on the workspace thread: turns a read failure into the workspace error.
+    QVariantMap completeRecordingTimeline(const QVariantMap &result);
     Q_INVOKABLE void clearError();
     Q_INVOKABLE QVariantMap clippingEvents(const QString &measurementId, const QString &measurementPointId);
     // Off-thread clipping scan for live polling; replies through

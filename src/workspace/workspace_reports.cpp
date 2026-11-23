@@ -25,16 +25,22 @@
 
 namespace workspace {
 
-QVariantMap Workspace::recordingTimeline(const QString &measurementId, const QString &measurementPointId,
-                                        double fromSeconds, double toSeconds, int maxBuckets)
+Workspace::TimelineRead Workspace::prepareRecordingTimeline(const QString &measurementId,
+                                                            const QString &measurementPointId, double fromSeconds,
+                                                            double toSeconds, int maxBuckets)
 {
     clearError();
+    TimelineRead read;
+    read.fromSeconds = fromSeconds;
+    read.toSeconds = toSeconds;
+    read.maxBuckets = maxBuckets;
     const auto measurement = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant &entry) {
         return entry.toMap().value("id").toString() == measurementId;
     });
     if (!m_ready || measurement == m_measurements.cend() || measurement->toMap().value("state") != "recorded") {
         fail(tr("Select a verified recording to view its archive."));
-        return {{"error", m_lastError}};
+        read.error = m_lastError;
+        return read;
     }
     const auto evidence = measurement->toMap().value("recordingEvidence").toMap();
     const auto points = evidence.value("points").toList();
@@ -43,26 +49,49 @@ QVariantMap Workspace::recordingTimeline(const QString &measurementId, const QSt
     });
     if (point == points.cend()) {
         fail(tr("Select a point from this verified recording."));
-        return {{"error", m_lastError}};
+        read.error = m_lastError;
+        return read;
     }
-    const auto digest = QByteArray::fromHex(point->toMap().value("lastDigest").toString().toLatin1());
-    if (digest.size() != 32) {
+    read.digest = QByteArray::fromHex(point->toMap().value("lastDigest").toString().toLatin1());
+    if (read.digest.size() != 32) {
         fail(tr("The frozen recording archive digest is invalid."));
-        return {{"error", m_lastError}};
+        read.error = m_lastError;
+        return read;
     }
     // A null zone was not captured; clock-window curves are then unavailable.
     const auto zoneValue = evidence.value("measurementTimeZone");
-    const bool zoneCaptured = zoneValue.typeId() == QMetaType::QString;
-    const QTimeZone zone = zoneCaptured ? QTimeZone(zoneValue.toString().toUtf8()) : QTimeZone();
+    read.zoneCaptured = zoneValue.typeId() == QMetaType::QString;
+    if (read.zoneCaptured)
+        read.zone = QTimeZone(zoneValue.toString().toUtf8());
+    read.directory = QDir(evidence.value("directory").toString()).filePath(measurementPointId);
+    return read;
+}
+
+QVariantMap Workspace::readRecordingTimeline(const TimelineRead &read)
+{
+    if (!read.error.isEmpty())
+        return {{"error", read.error}};
     QJsonArray intervals;
     QString error;
-    if (!storage::TimeSeriesArchive::timeline(QDir(evidence.value("directory").toString()).filePath(measurementPointId),
-                                    fromSeconds, toSeconds, maxBuckets, intervals, error, digest,
-                                    zone, zoneCaptured)) {
-        fail(tr("Cannot read the verified timeline: %1").arg(error));
-        return {{"error", m_lastError}};
-    }
+    if (!storage::TimeSeriesArchive::timeline(read.directory, read.fromSeconds, read.toSeconds, read.maxBuckets,
+                                              intervals, error, read.digest, read.zone, read.zoneCaptured))
+        return {{"readError", error}};
     return {{"intervals", intervals.toVariantList()}, {"error", QString()}};
+}
+
+QVariantMap Workspace::completeRecordingTimeline(const QVariantMap &result)
+{
+    if (!result.contains("readError"))
+        return result;
+    fail(tr("Cannot read the verified timeline: %1").arg(result.value("readError").toString()));
+    return {{"error", m_lastError}};
+}
+
+QVariantMap Workspace::recordingTimeline(const QString &measurementId, const QString &measurementPointId,
+                                        double fromSeconds, double toSeconds, int maxBuckets)
+{
+    return completeRecordingTimeline(readRecordingTimeline(
+        prepareRecordingTimeline(measurementId, measurementPointId, fromSeconds, toSeconds, maxBuckets)));
 }
 
 bool Workspace::resolveClippingDirectory(const QString &measurementId, const QString &measurementPointId,

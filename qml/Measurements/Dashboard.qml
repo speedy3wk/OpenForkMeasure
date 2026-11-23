@@ -285,6 +285,7 @@ Design.Pane {
     function refreshTimeline(): void {
         timelineRequestId = "";
         if (!history || !archiveAvailable || !point.id || duration <= 0) {
+            loadingTimeline = false;
             archiveTimeline = [];
             timelineError = history ? qsTr("No verified recording timeline available") : "";
             return;
@@ -295,8 +296,10 @@ Design.Pane {
         const cacheKey = measurement.id + ":" + point.id;
         const cached = dashboard.timelineCache[cacheKey];
         if (cached) {
+            dashboard.archivePointId = point.id;
             dashboard.archiveTimeline = cached;
             dashboard.timelineRequestId = "";
+            dashboard.loadingTimeline = false;
             dashboard.refreshTimelineSource();
             return;
         }

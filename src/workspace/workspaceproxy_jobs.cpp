@@ -183,14 +183,18 @@ QString WorkspaceProxy::recordingTimeline(const QString &measurementId, const QS
             }, Qt::QueuedConnection);
             return requestId;
         }
-        // Run the heavy timeline read in a background thread pool so the UI stays responsive.
-        m_timelinePendingRequestId = requestId;
-        m_timelinePendingMeasurementId = measurementId;
-        m_timelinePendingPointId = measurementPointId;
-        auto future = QtConcurrent::run([this, measurementId, measurementPointId, fromSeconds, toSeconds, maxBuckets]() {
-            return m_workspace->recordingTimeline(measurementId, measurementPointId, fromSeconds, toSeconds, maxBuckets);
+        // Resolve the archive location here; only the archive read runs on the thread pool.
+        const auto read = m_workspace->prepareRecordingTimeline(measurementId, measurementPointId, fromSeconds,
+                                                                toSeconds, maxBuckets);
+        auto *watcher = new QFutureWatcher<QVariantMap>(this);
+        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, workspace = QPointer<Workspace>(m_workspace),
+                                                              requestId, measurementId, measurementPointId]() {
+            const auto result = workspace ? workspace->completeRecordingTimeline(watcher->result())
+                                            : QVariantMap{{"error", tr("The measurement workspace is unavailable.")}};
+            watcher->deleteLater();
+            emit recordingTimelineFinished(requestId, measurementId, measurementPointId, result);
         });
-        m_timelineWatcher.setFuture(future);
+        watcher->setFuture(QtConcurrent::run([read]() { return Workspace::readRecordingTimeline(read); }));
         return requestId;
     }
     const auto remoteRequestId = m_remoteHost->recordingTimeline(measurementId, measurementPointId, fromSeconds, toSeconds);
@@ -259,13 +263,6 @@ void WorkspaceProxy::clearTimelineSource()
     if (!m_timelineSource)
         return;
     m_timelineSource->setActive(false);
-}
-
-void WorkspaceProxy::onLocalTimelineFinished()
-{
-    auto result = m_timelineWatcher.result();
-    emit recordingTimelineFinished(m_timelinePendingRequestId, m_timelinePendingMeasurementId,
-                                   m_timelinePendingPointId, result);
 }
 
 } // namespace workspace
