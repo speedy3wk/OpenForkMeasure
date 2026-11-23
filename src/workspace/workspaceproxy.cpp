@@ -26,6 +26,8 @@ WorkspaceProxy::WorkspaceProxy(QObject *parent) :
     m_timelineSourceList = new SourceList(this, false);
     m_timelineSource = std::make_shared<source::MeasurementTimelineSource>();
     m_timelineSourceList->appendItem(Shared::Source(m_timelineSource), true);
+    connect(&m_timelineWatcher, &QFutureWatcher<QVariantMap>::finished, this,
+            &WorkspaceProxy::onLocalTimelineFinished);
 }
 
 WorkspaceProxy::~WorkspaceProxy()

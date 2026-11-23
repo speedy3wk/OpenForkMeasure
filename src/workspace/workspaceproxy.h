@@ -14,6 +14,10 @@
 #include <functional>
 #include <memory>
 
+#include <QFuture>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrent>
+
 #include "source/measurementtimelinesource.h"
 #include "source/sourcelist.h"
 
@@ -347,6 +351,7 @@ private:
     void connectRemoteHost();
     void emitAllChanged();
     void clearLocalObservations();
+    Q_SLOT void onLocalTimelineFinished();
 
     // Which local object a command needs. QML evaluates the localWorkspace and
     // localWorker bindings in any order, so a command must not run before the
@@ -391,6 +396,10 @@ private:
         QString measurementPointId;
     };
     QHash<QString, PendingTimeline> m_pendingTimelines;
+    QFutureWatcher<QVariantMap> m_timelineWatcher;
+    QString m_timelinePendingRequestId;
+    QString m_timelinePendingMeasurementId;
+    QString m_timelinePendingPointId;
     // Remote report request id -> proxy request id.
     QHash<QString, QString> m_pendingReports;
 };

@@ -285,6 +285,22 @@ math::Leq::LiveValue MeasurementTimelineSource::liveLeqWindow(Weighting::Curve c
         }
         return result;
     }
+    if (current->historical && !clock.isEmpty()) {
+        // Recorded point: read the clock-aligned window value from the archive.
+        math::Leq::LiveValue result;
+        const auto offset = math::Calibration::splOffsetDb;
+        result.windowStartUtcMs = QDateTime::fromString(clock.value(QStringLiteral("currentStartUtc")).toString(),
+                                                          Qt::ISODateWithMs).toMSecsSinceEpoch();
+        result.windowEndUtcMs = QDateTime::fromString(clock.value(QStringLiteral("currentEndUtc")).toString(),
+                                                      Qt::ISODateWithMs).toMSecsSinceEpoch();
+        result.windowSeconds = clock.value(QStringLiteral("currentObservedSeconds")).toDouble();
+        result.windowComplete = clock.value(QStringLiteral("complete")).toBool();
+        result.windowValid = clock.value(QStringLiteral("valid")).toBool();
+        double value = 0;
+        if (readLevel(clock.value(QStringLiteral("currentDb")), value))
+            result.windowDb = value - offset;
+        return result;
+    }
     if (const auto live = std::atomic_load_explicit(&m_live, std::memory_order_acquire))
         return live->liveLeqWindow(curve, minutes);
     return Abstract::Source::liveLeqWindow(curve, minutes);

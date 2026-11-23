@@ -669,7 +669,13 @@ Design.Pane {
                         onClicked: jobMenu.open()
                         Design.Menu {
                             id: jobMenu
-                            y: jobActionsButton.height
+                            parent: Overlay.overlay
+                            onOpened: {
+                                const x = jobActionsButton.mapToItem(Overlay.overlay, 0, 0).x;
+                                const y = jobActionsButton.mapToItem(Overlay.overlay, 0, jobActionsButton.height).y;
+                                jobMenu.x = Math.min(Math.max(x, 0), Overlay.overlay.width - jobMenu.implicitWidth);
+                                jobMenu.y = Math.min(Math.max(y, 0), Overlay.overlay.height - jobMenu.implicitHeight);
+                            }
                             Design.MenuItem {
                                 objectName: "newMeasurementJob"
                                 text: qsTr("New Job…")
@@ -823,7 +829,13 @@ Design.Pane {
                         onClicked: measurementMenu.open()
                         Design.Menu {
                             id: measurementMenu
-                            y: measurementActionsButton.height
+                            parent: Overlay.overlay
+                            onOpened: {
+                                const x = measurementActionsButton.mapToItem(Overlay.overlay, 0, 0).x;
+                                const y = measurementActionsButton.mapToItem(Overlay.overlay, 0, measurementActionsButton.height).y;
+                                measurementMenu.x = Math.min(Math.max(x, 0), Overlay.overlay.width - measurementMenu.implicitWidth);
+                                measurementMenu.y = Math.min(Math.max(y, 0), Overlay.overlay.height - measurementMenu.implicitHeight);
+                            }
                             Design.MenuItem {
                                 objectName: "renameMeasurement"
                                 text: qsTr("Rename…")

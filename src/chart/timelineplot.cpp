@@ -779,11 +779,14 @@ void TimelinePlot::setAutoScale(bool enabled)
 
 void TimelinePlot::setViewport(double fromSeconds, double toSeconds)
 {
-    if (!std::isfinite(fromSeconds) || !std::isfinite(toSeconds) || fromSeconds < 0 ||
-        toSeconds <= fromSeconds) {
+    if (!std::isfinite(fromSeconds) || !std::isfinite(toSeconds) || fromSeconds < 0) {
         qWarning() << "Invalid timeline viewport:" << fromSeconds << toSeconds;
         return;
     }
+    if (fromSeconds > toSeconds)
+        std::swap(fromSeconds, toSeconds);
+    if (fromSeconds == toSeconds)
+        toSeconds = fromSeconds + 1;
     setAutoRange(false);
     // Expand before moving either edge so disjoint ranges remain valid.
     m_x.setMax(float(std::max(double(m_x.max()), toSeconds)));

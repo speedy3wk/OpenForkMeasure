@@ -132,6 +132,10 @@ Design.Pane {
     property string archivePointId: ""
     property string pendingRequestId: ""
     property string remoteCommandMessage: ""
+    property var timelineCache: ({})
+    property var timelineCacheOrder: []
+    readonly property int timelineCacheLimit: 10
+    property bool loadingTimeline: false
     readonly property var remoteRecordingCommand: backend.remote && measurement ?
         (backend.recordingCommands || {})[measurement.id] || ({}) : ({})
     readonly property bool workerReady: backend.workerState === "ready"
@@ -285,7 +289,19 @@ Design.Pane {
             timelineError = history ? qsTr("No verified recording timeline available") : "";
             return;
         }
+        // History data is frozen: only (re)load when the point changes or nothing is loaded yet.
+        if (history && archivePointId === point.id && archiveTimeline.length > 0)
+            return;
+        const cacheKey = measurement.id + ":" + point.id;
+        const cached = dashboard.timelineCache[cacheKey];
+        if (cached) {
+            dashboard.archiveTimeline = cached;
+            dashboard.timelineRequestId = "";
+            dashboard.refreshTimelineSource();
+            return;
+        }
         archivePointId = point.id;
+        dashboard.loadingTimeline = true;
         timelineRequestId = backend.recordingTimeline(measurement.id, point.id, 0, duration, 720);
     }
     onHistoryChanged: {
@@ -334,8 +350,20 @@ Design.Pane {
                 measurementId !== dashboard.measurement.id || measurementPointId !== dashboard.point.id)
                 return;
             dashboard.timelineRequestId = "";
-            dashboard.archiveTimeline = result.intervals || [];
+            dashboard.loadingTimeline = false;
+            const intervals = result.intervals || [];
+            dashboard.archiveTimeline = intervals;
             dashboard.timelineError = result.error || "";
+            // Cache the result (LRU, limited to timelineCacheLimit entries)
+            const cacheKey = measurementId + ":" + measurementPointId;
+            if (!dashboard.timelineCache[cacheKey]) {
+                while (dashboard.timelineCacheOrder.length >= dashboard.timelineCacheLimit) {
+                    const oldest = dashboard.timelineCacheOrder.shift();
+                    delete dashboard.timelineCache[oldest];
+                }
+                dashboard.timelineCacheOrder.push(cacheKey);
+                dashboard.timelineCache[cacheKey] = intervals;
+            }
             dashboard.refreshTimelineSource();
         }
         function onCommandFinished(requestId: string, operation: string, state: string,
@@ -344,7 +372,8 @@ Design.Pane {
                 return;
             dashboard.pendingRequestId = "";
             dashboard.remoteCommandMessage = state === "pending" ?
-                qsTr("Waiting for worker confirmation.") : error || state;
+                qsTr("Waiting for worker confirmation.") :
+                (state === "completed" ? "" : error || state);
         }
     }
     Component.onCompleted: refreshObservation()
@@ -419,6 +448,41 @@ Design.Pane {
                 }
             }
         }
+                Rectangle {
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitHeight: 20
+                    implicitWidth: 20
+                    visible: dashboard.loadingTimeline
+                    color: "transparent"
+                    Item {
+                        anchors.centerIn: parent
+                        width: 16
+                        height: 16
+                        NumberAnimation on rotation {
+                            from: 0
+                            to: 360
+                            loops: Animation.Infinite
+                            duration: 1000
+                            running: dashboard.loadingTimeline
+                        }
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 2
+                            height: 8
+                            radius: 1
+                            color: Design.Theme.accent
+                            rotation: 0
+                        }
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 2
+                            height: 8
+                            radius: 1
+                            color: Design.Theme.accent
+                            rotation: 180
+                        }
+                    }
+                }
         Item {
             Layout.fillWidth: true
             visible: !profileStrip.visible
@@ -548,7 +612,7 @@ Design.Pane {
                                 Layout.fillWidth: true
                                 visible: dashboard.history && dashboard.archiveAvailable
                                 text: dashboard.measurement && dashboard.measurement.points.some(function(p: var): bool { return p.postCheckStatus === "missing"; }) ?
-                                    qsTr("No post-check yet. Run it in Preparation before exporting the report.") :
+                                    qsTr("No post-check yet. Run it in Summary tab before exporting the report.") :
                                     qsTr("Post-check documented. The report is ready to export.")
                                 wrapMode: Text.WordWrap
                             }

@@ -235,7 +235,13 @@ Item {
             Design.Menu {
                 id: chartMenu
                 objectName: "analysisChartMenu-" + panel.chartId
-                y: chartActions.height
+                parent: Overlay.overlay
+                onOpened: {
+                    const x = chartActions.mapToItem(Overlay.overlay, 0, 0).x;
+                    const y = chartActions.mapToItem(Overlay.overlay, 0, chartActions.height).y;
+                    chartMenu.x = Math.min(Math.max(x, 0), Overlay.overlay.width - chartMenu.implicitWidth);
+                    chartMenu.y = Math.min(Math.max(y, 0), Overlay.overlay.height - chartMenu.implicitHeight);
+                }
                 Design.MenuItem {
                     text: qsTr("Add chart right")
                     onTriggered: panel.workspace.splitChart(panel.chartId, "right")
@@ -265,12 +271,17 @@ Item {
             Popup {
                 id: pianoSettingsPopup
                 objectName: "analysisPianoSettingsPopup-" + panel.chartId
-                x: 0
-                y: chartActions.height
+                parent: Overlay.overlay
                 width: 260
                 padding: 12
                 focus: true
                 closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                onOpened: {
+                    const x = chartActions.mapToItem(Overlay.overlay, 0, 0).x;
+                    const y = chartActions.mapToItem(Overlay.overlay, 0, chartActions.height).y;
+                    pianoSettingsPopup.x = Math.min(Math.max(x, 0), Overlay.overlay.width - pianoSettingsPopup.width);
+                    pianoSettingsPopup.y = Math.min(Math.max(y, 0), Overlay.overlay.height - pianoSettingsPopup.implicitHeight);
+                }
                 background: Rectangle {
                     radius: Design.Theme.radius
                     color: Design.Theme.raised
