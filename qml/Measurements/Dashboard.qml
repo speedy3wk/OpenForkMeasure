@@ -215,6 +215,7 @@ Design.Pane {
     property real chartCursor: NaN
     property real navigatorCursor: NaN
     readonly property real cursorSeconds: isNaN(chartCursor) ? navigatorCursor : chartCursor
+    onCursorSecondsChanged: backend.setTimelineCursor(history ? cursorSeconds : NaN)
     readonly property real navigatorTrackHeight: {
         if (!isNaN(navigatorHeightDraft))
             return navigatorHeightDraft;

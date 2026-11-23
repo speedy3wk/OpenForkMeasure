@@ -874,6 +874,72 @@ private slots:
                      math::Calibration::splOffsetDb, 77.0);
     }
 
+    void historyCursorReadsTheArchiveAtThatTime()
+    {
+        source::MeasurementTimelineSource source;
+        const QVariantMap point{{"sampleRate", 48000}, {"durationSeconds", 3.0}, {"leqADb", 70.0}, {"leqCDb", 71.0},
+            {"fastMaximumADb", 99.0}, {"slowMaximumADb", 98.0}, {"lcpeakInterpolatedEstimateDb", 120.0}};
+        const auto row = [](int second, double meanSquare, double slowMaximum, double clock, double peak) {
+            return QVariantMap{
+                {"firstSample", QString::number(second * 48000)}, {"sampleCount", QStringLiteral("48000")},
+                {"startSeconds", double(second)}, {"endSeconds", double(second + 1)},
+                {"aEnergy", 48000 * meanSquare}, {"cEnergy", 48000 * meanSquare},
+                {"aAvailable", true}, {"cAvailable", true},
+                {"lcpeakInterpolatedEstimateDb", peak},
+                {"curves", QVariantMap{{"seconds", double(second + 1)}, {"slowMaximumADb", slowMaximum},
+                    {"fastMaximumADb", slowMaximum + 1}, {"clock30mADb", clock}, {"clockStartSeconds", 0.0}}}};
+        };
+        QVERIFY(source.update(point, {row(0, 1e-6, 60, 50, 100), row(1, 1e-4, 80, 70, 110), row(2, 1e-6, 80, 65, 90)},
+                              true));
+        using Abstract::LevelStatistic;
+        const auto offset = math::Calibration::splOffsetDb;
+        QSignalSpy moved(&source, &source::MeasurementTimelineSource::cursorMoved);
+
+        // Without a cursor the recording's own values apply.
+        auto whole = source.levelStatistic(LevelStatistic::Leq, Weighting::A, Meter::Fast, 0);
+        QVERIFY(std::isnan(whole.atSeconds));
+        QCOMPARE(whole.value + offset, 70.0);
+
+        // The cursor sits in the second interval: values are those at its end (2 s).
+        source.setCursorSeconds(1.5);
+        QCOMPARE(moved.size(), 1);
+        source.setCursorSeconds(1.5);
+        QCOMPARE(moved.size(), 1);
+        auto leq = source.levelStatistic(LevelStatistic::Leq, Weighting::A, Meter::Fast, 0);
+        QCOMPARE(leq.atSeconds, 2.0);
+        QCOMPARE(leq.observedSeconds, 2.0);
+        QVERIFY(leq.valid);
+        QVERIFY(std::abs(leq.value - 10 * std::log10((1e-6 + 1e-4) / 2)) < 1e-9);
+        QCOMPARE(source.levelStatistic(LevelStatistic::Maximum, Weighting::A, Meter::Slow, 0).value + offset, 80.0);
+        QCOMPARE(source.levelStatistic(LevelStatistic::Maximum, Weighting::A, Meter::Fast, 0).value + offset, 81.0);
+        QCOMPARE(source.levelStatistic(LevelStatistic::InterpolatedPeak, Weighting::C, Meter::Fast, 0).value + offset,
+                 110.0);
+        const auto raster = source.levelStatistic(LevelStatistic::RasterMaximum, Weighting::A, Meter::Fast, 30);
+        QCOMPARE(raster.value + offset, 70.0);
+        QCOMPARE(raster.observedSeconds, 2.0);
+        QVERIFY(!raster.complete);
+
+        // The archive holds nothing at the cursor for other windows or curves: the whole recording stays.
+        QVERIFY(std::isnan(source.levelStatistic(LevelStatistic::RasterMaximum, Weighting::A, Meter::Fast, 5).atSeconds));
+        QVERIFY(std::isnan(source.levelStatistic(LevelStatistic::Maximum, Weighting::C, Meter::Slow, 0).atSeconds));
+
+        // The running raster tile reads the same clock window at the cursor.
+        const auto window = source.liveLeqWindow(Weighting::A, 30);
+        QCOMPARE(window.atSeconds, 2.0);
+        QCOMPARE(window.windowDb + offset, 70.0);
+        QCOMPARE(window.windowSeconds, 2.0);
+        QVERIFY(window.windowValid);
+        QVERIFY(!window.windowComplete);
+
+        // Later in the recording the running maximum has not been exceeded again; leaving restores the whole.
+        source.setCursorSeconds(2.5);
+        QCOMPARE(source.levelStatistic(LevelStatistic::InterpolatedPeak, Weighting::C, Meter::Fast, 0).value + offset,
+                 110.0);
+        source.setCursorSeconds(std::numeric_limits<double>::quiet_NaN());
+        QVERIFY(std::isnan(source.levelStatistic(LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).atSeconds));
+        QCOMPARE(source.levelStatistic(LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value + offset, 70.0);
+    }
+
     void recordingLiveSourceAddsMetersButKeepsRecordedValues()
     {
         source::MeasurementTimelineSource source;

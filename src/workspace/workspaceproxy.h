@@ -203,6 +203,8 @@ public:
     //! End of the newest live timeline interval, 0 without one.
     Q_INVOKABLE double recordingTimelineEnd(const QString &measurementId, const QString &measurementPointId) const;
     Q_INVOKABLE void clearTimelineSource();
+    //! History cursor in recording seconds; NaN (or a non-finite value) selects the whole recording.
+    Q_INVOKABLE void setTimelineCursor(double seconds);
     //! Live Observation: current levels and live Leq of the timeline source
     //! come from this measurement. History and recordings clear it.
     Q_INVOKABLE void setObservedTimelineSource(const Shared::Source &source, bool recording = false);

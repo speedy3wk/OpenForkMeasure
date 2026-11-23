@@ -47,6 +47,8 @@ struct StatisticReading {
     bool complete = true;
     //! False when the value includes invalid input; it is shown but marked.
     bool valid = true;
+    //! Recording time the value belongs to when a History cursor selects it; NaN for the whole recording.
+    double atSeconds = std::numeric_limits<double>::quiet_NaN();
 };
 
 struct LevelsData {

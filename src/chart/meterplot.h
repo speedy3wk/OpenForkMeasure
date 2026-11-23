@@ -90,6 +90,9 @@ public:
     //! Type selector entries: "● " profile choices first, then availableTypes.
     Q_PROPERTY(QStringList choices READ choices NOTIFY choicesChanged FINAL)
     //! Writing selects that profile choice or type.
+    //! True while a History cursor selects the shown value: it replays the archive at that time and
+    //! is no longer the profile rule's assessment.
+    Q_PROPERTY(bool atCursor READ atCursor NOTIFY valueChanged FINAL)
     Q_PROPERTY(int choiceIndex READ choiceIndex WRITE setChoiceIndex NOTIFY profileChanged FINAL)
     //! choices index of the profile rule closest to the current configuration.
     Q_PROPERTY(int nearestProfileChoice READ nearestProfileChoice NOTIFY profileChanged FINAL)
@@ -150,6 +153,7 @@ public:
     void applyChoice(int index);
     void setChoiceIndex(int index) { applyChoice(index); }
     int nearestProfileChoice() const;
+    bool atCursor() const;
 
 signals:
     void curveChanged(QString) override;

@@ -258,6 +258,12 @@ void WorkspaceProxy::clearObservedTimelineSource()
         m_timelineSource->setLiveSource({});
 }
 
+void WorkspaceProxy::setTimelineCursor(double seconds)
+{
+    if (m_timelineSource)
+        m_timelineSource->setCursorSeconds(seconds);
+}
+
 void WorkspaceProxy::clearTimelineSource()
 {
     if (!m_timelineSource)

@@ -37,7 +37,7 @@ MeterTile {
     indication: dataSource ? dataSource.indication : ""
     sourceName: dataSource ? dataSource.sourceName : ""
     threshold: dataSource ? dataSource.threshold : 0
-    profileMatched: dataSource ? dataSource.profileMatched : false
+    profileMatched: dataSource ? dataSource.profileMatched && !dataSource.atCursor : false
 
     DropArea {
         id: traceDrop

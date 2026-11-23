@@ -54,6 +54,8 @@ public:
         //! No invalid samples and certain timing; invalid windows keep a value.
         bool windowValid = false;
         bool windowComplete = false;
+        //! Recording time a History cursor selected the window value at; NaN otherwise.
+        double atSeconds = std::numeric_limits<double>::quiet_NaN();
 
         Budget budget(double limitDb) const;
     };

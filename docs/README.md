@@ -791,7 +791,18 @@ the whole recording. The overview is loaded once per recording and point and
 is never reloaded while navigating. Drag the grip below the navigator to change
 its height; the height is saved with the layout and its presets.
 The mouse position on the navigator or on a timeline is a linked cursor: both
-show it at the same time, and it disappears when the mouse leaves them. Timeline properties
+show it at the same time, and it disappears when the mouse leaves them.
+While the cursor is on, the Numeric tiles of History replay the archive at that
+time instead of showing the whole recording: Max (Fast/Slow, A) and the
+interpolated C peak are the highest value so far, Leq, LE and LEX,8h are the
+energy average since the start, and the 30-minute Leq Raster is the clock
+window the cursor lies in, marked as observed until the window is complete.
+Their status line reads "At m s · …" and they lose the profile marker `● `,
+because a replayed value is not the profile's assessment. Values are those of
+the archive's running curves at the timeline bucket the cursor falls in, never
+recalculated profile windows. Other meters (rolling Leq, other raster
+windows, C or Z maxima) keep their whole-recording value and caption. When the
+mouse leaves, every tile shows the whole recording again. Timeline properties
 select the visible curves and control automatic ranges and manual axes.
 
 The Timeline chart (Analysis and Measurements) draws selectable curves. Every

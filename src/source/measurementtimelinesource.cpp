@@ -107,6 +107,9 @@ Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::L
 
     // Recorded points: the recorder's own statistics over the whole recording.
     const auto current = snapshot();
+    if (Abstract::StatisticReading atCursor; current->historical && cursorStatistic(*current, statistic, curve, time,
+                                                                                  minutes, atCursor))
+        return atCursor;
     const auto &point = current->point;
     Abstract::StatisticReading result;
     result.historical = current->historical;
@@ -157,6 +160,111 @@ Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::L
     }
     result.value = value - math::Calibration::splOffsetDb;
     return result;
+}
+
+void MeasurementTimelineSource::setCursorSeconds(double seconds)
+{
+    if (!std::isfinite(seconds))
+        seconds = std::numeric_limits<double>::quiet_NaN();
+    const auto previous = m_cursorSeconds.exchange(seconds);
+    if (previous == seconds || (std::isnan(previous) && std::isnan(seconds)))
+        return;
+    emit cursorMoved();
+}
+
+// Statistics at the History cursor come from the archive's running values at the bucket the
+// cursor falls in (their resolution is the timeline bucket), never recalculated profile windows.
+// False when the archive holds nothing for the request; the whole-recording value applies then.
+bool MeasurementTimelineSource::cursorStatistic(const Snapshot &current, Abstract::LevelStatistic statistic,
+                                                Weighting::Curve curve, Meter::Time time, unsigned int minutes,
+                                                Abstract::StatisticReading &result) const
+{
+    using Abstract::LevelStatistic;
+    using Value = math::TimelineCurveValues;
+    const double cursor = m_cursorSeconds.load();
+    if (!std::isfinite(cursor) || current.sampleRate == 0 || current.intervals.empty() ||
+        (curve != Weighting::A && curve != Weighting::C))
+        return false;
+
+    const double rate = double(current.sampleRate);
+    const auto sample = quint64(std::llround(std::max(0.0, cursor) * rate));
+    const auto next = std::upper_bound(current.intervals.begin(), current.intervals.end(), sample,
+        [](quint64 value, const math::EnergyInterval &interval) { return value < interval.firstSample; });
+    if (next == current.intervals.begin())
+        return false;
+    const auto index = std::size_t(next - current.intervals.begin()) - 1;
+    const bool curves = current.curves.size() == current.intervals.size();
+    const double offset = math::Calibration::splOffsetDb;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const auto &end = current.intervals[index];
+
+    result = {};
+    result.historical = true;
+    result.atSeconds = double(end.firstSample + end.sampleCount) / rate;
+    result.value = nan;
+
+    switch (statistic) {
+    case LevelStatistic::Maximum: {
+        if (!curves || curve != Weighting::A)
+            return false;
+        const double db = current.curves[index].values[time == Meter::Fast ? Value::FastMaximumA :
+                                                                          Value::SlowMaximumA];
+        result.observedSeconds = result.atSeconds;
+        result.value = std::isnan(db) ? nan : db - offset;
+        return true;
+    }
+    case LevelStatistic::InterpolatedPeak: {
+        if (!curves || curve != Weighting::C)
+            return false;
+        double highest = -std::numeric_limits<double>::infinity();
+        bool any = false;
+        for (std::size_t i = 0; i <= index; ++i) {
+            const double db = current.curves[i].values[Value::PeakC];
+            if (!std::isnan(db)) {
+                highest = std::max(highest, db);
+                any = true;
+            }
+        }
+        result.observedSeconds = result.atSeconds;
+        result.value = any ? highest - offset : nan;
+        return true;
+    }
+    case LevelStatistic::Leq: {
+        double energy = 0;
+        quint64 samples = 0;
+        quint64 total = 0;
+        for (std::size_t i = 0; i <= index; ++i) {
+            const auto &interval = current.intervals[i];
+            const auto &weighted = curve == Weighting::C ? interval.c : interval.a;
+            total += interval.sampleCount;
+            if (!weighted.available || interval.invalidSampleCount)
+                continue;
+            energy += weighted.sumSquaredFullScale;
+            samples += interval.sampleCount;
+        }
+        if (!samples)
+            return true;
+        result.observedSeconds = double(samples) / rate;
+        result.valid = samples == total;
+        result.value = energy > 0 ? 10 * std::log10(energy / double(samples)) :
+                                    -std::numeric_limits<double>::infinity();
+        return true;
+    }
+    case LevelStatistic::RasterMaximum: {
+        // The archive's running clock curve covers the 30-minute raster only.
+        if (!curves || minutes != 30)
+            return false;
+        const auto &values = current.curves[index].values;
+        const double db = values[curve == Weighting::C ? Value::ClockC : Value::ClockA];
+        const double start = values[Value::ClockStartSeconds];
+        result.value = std::isnan(db) ? nan : db - offset;
+        result.observedSeconds = std::isnan(start) ? 0 : std::max(0.0, result.atSeconds - start);
+        result.complete = result.observedSeconds + 0.5 >= minutes * 60.0;
+        return true;
+    }
+    default:
+        return false;
+    }
 }
 
 bool MeasurementTimelineSource::resetLevelStatistics()
@@ -283,6 +391,18 @@ math::Leq::LiveValue MeasurementTimelineSource::liveLeqWindow(Weighting::Curve c
             result.projectedEndDb = math::Leq::projectedWindowDb(energySeconds, recent - offset, remaining,
                                                                  minutes * 60.0);
         }
+        return result;
+    }
+    if (Abstract::StatisticReading atCursor; current->historical && curve != Weighting::Z &&
+        cursorStatistic(*current, Abstract::LevelStatistic::RasterMaximum, curve, Meter::Fast, minutes, atCursor)) {
+        // History cursor: the archive's running clock window at that time.
+        math::Leq::LiveValue result;
+        result.windowDb = atCursor.value;
+        result.windowSeconds = atCursor.observedSeconds;
+        result.windowComplete = atCursor.complete;
+        result.windowCovered = atCursor.complete;
+        result.windowValid = !std::isnan(atCursor.value);
+        result.atSeconds = atCursor.atSeconds;
         return result;
     }
     if (current->historical && !clock.isEmpty()) {

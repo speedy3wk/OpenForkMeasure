@@ -120,6 +120,10 @@ void MeterPlot::setSource(QUuid sourceId)
             if (liveIndex >= 0)
                 connect(m_source.get(), m_source->metaObject()->method(liveIndex), this,
                         metaObject()->method(metaObject()->indexOfSlot("sourceReadyRead()")));
+            const auto cursorIndex = m_source->metaObject()->indexOfSignal("cursorMoved()");
+            if (cursorIndex >= 0)
+                connect(m_source.get(), m_source->metaObject()->method(cursorIndex), this,
+                        metaObject()->method(metaObject()->indexOfSlot("sourceReadyRead()")));
             const auto responseIndex = m_source->metaObject()->indexOfProperty("levelResponse");
             if (responseIndex >= 0) {
                 const auto signal = m_source->metaObject()->property(responseIndex).notifySignal();
@@ -261,6 +265,21 @@ QString MeterPlot::statisticStatus() const
     if (!value.valid)
         return tr("Invalid input · not usable for assessment");
     const auto elapsed = formatElapsed(value.observedSeconds);
+    if (!std::isnan(value.atSeconds)) {
+        // A History cursor selects the value; it is a replay of the archive, not an assessment.
+        const auto at = tr("At %1").arg(formatElapsed(value.atSeconds));
+        switch (m_type) {
+        case LeqRaster:
+            return value.complete ? tr("%1 · complete %2 window").arg(at, timeName().trimmed())
+                                  : tr("%1 · %2 of the %3 window observed").arg(at, elapsed, timeName().trimmed());
+        case Leq:
+        case LE:
+        case LEX:
+            return tr("%1 · since start").arg(at);
+        default:
+            return tr("%1 · maximum so far").arg(at);
+        }
+    }
     switch (m_type) {
     case LeqRaster: {
         const auto window = timeName().trimmed();
@@ -300,6 +319,11 @@ QString MeterPlot::statusText() const
             return live.windowSeconds > 0 ? tr("No value: clock discontinuity in this window")
                                           : tr("Waiting for timed audio");
         const auto window = timeName().trimmed();
+        if (!std::isnan(live.atSeconds)) {
+            const auto at = tr("At %1").arg(formatElapsed(live.atSeconds));
+            return live.windowComplete ? tr("%1 · complete %2 window").arg(at, window)
+                                       : tr("%1 · %2 of the %3 window observed").arg(at, formatElapsed(live.windowSeconds), window);
+        }
         if (!live.windowValid)
             return tr("Invalid input in this window · %1 observed").arg(formatElapsed(live.windowSeconds));
         return (live.windowCovered ? tr("Elapsed: %1 / %2") : tr("Observed: %1 / %2"))
@@ -320,6 +344,8 @@ QString MeterPlot::indication() const
     if (!sampleEnergyLeq() || curve() != Weighting::A)
         return "unknown";
     const auto live = liveLeq();
+    if (!std::isnan(live.atSeconds))
+        return {};
     if (live.windowSeconds <= 0 || std::isnan(live.windowDb))
         return "unknown";
     switch (live.budget(threshold() - SPL_OFFSET - m_source->splCorrection(curve()))) {
@@ -335,6 +361,8 @@ QString MeterPlot::previewText() const
     if (m_type != LeqRaster || m_maximum || !sampleEnergyLeq() || curve() != Weighting::A)
         return {};
     const auto live = liveLeq();
+    if (!std::isnan(live.atSeconds))
+        return {};
     if (!live.windowEndUtcMs)
         return std::isnan(live.db) ? tr("Window forecast: waiting for audio") :
                                    tr("Window forecast: timing unavailable");
@@ -355,6 +383,8 @@ QString MeterPlot::previewVerdict() const
     if (m_type != LeqRaster || m_maximum || !sampleEnergyLeq() || curve() != Weighting::A)
         return {};
     const auto live = liveLeq();
+    if (!std::isnan(live.atSeconds))
+        return {};
     if (!live.windowEndUtcMs || std::isnan(live.projectedEndDb))
         return {};
     switch (live.budget(threshold() - SPL_OFFSET - m_source->splCorrection(curve()))) {
@@ -370,6 +400,8 @@ QString MeterPlot::budget() const
     if (m_type != LeqRaster || m_maximum || !sampleEnergyLeq() || curve() != Weighting::A)
         return {};
     const auto live = liveLeq();
+    if (!std::isnan(live.atSeconds))
+        return {};
     if (!live.windowEndUtcMs || std::isnan(live.projectedEndDb))
         return {};
     switch (live.budget(threshold() - SPL_OFFSET - m_source->splCorrection(curve()))) {
@@ -398,6 +430,15 @@ float MeterPlot::displayOffset() const
 bool MeterPlot::leqTotal() const
 {
     return m_type == Leq && m_leqTotal;
+}
+
+bool MeterPlot::atCursor() const
+{
+    if (!m_source)
+        return false;
+    if (usesStatistic())
+        return !std::isnan(reading().atSeconds);
+    return m_type == LeqRaster && sampleEnergyLeq() && !std::isnan(liveLeq().atSeconds);
 }
 
 bool MeterPlot::usesStatistic() const

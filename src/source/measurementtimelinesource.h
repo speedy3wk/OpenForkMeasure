@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <deque>
+#include <limits>
 #include <memory>
 
 namespace source {
@@ -35,6 +36,11 @@ public:
 
     Meter::Response levelResponse() const;
 
+    //! History cursor in recording seconds: level statistics that the archive's running values
+    //! cover are read at that time instead of for the whole recording. NaN selects the whole
+    //! recording.
+    void setCursorSeconds(double seconds);
+
     //! While a measurement is observed live, current levels, peaks and live
     //! Leq values come from it; recorded and archived points do not hold them.
     //! For a recording point the source only adds peaks and live Leq meters:
@@ -46,6 +52,8 @@ signals:
     // Block-rate updates of the observed source; readyRead stays at the
     // timeline refresh rate so the timeline is not rebuilt per audio block.
     void liveLevelsReady();
+    //! The History cursor moved; only meters that read it need to refresh.
+    void cursorMoved();
 
 private slots:
     void liveLevelResponseChanged();
@@ -58,10 +66,13 @@ private:
     };
 
     std::shared_ptr<const Snapshot> snapshot() const;
+    bool cursorStatistic(const Snapshot &current, Abstract::LevelStatistic statistic, Weighting::Curve curve,
+                         Meter::Time time, unsigned int minutes, Abstract::StatisticReading &result) const;
 
     std::shared_ptr<const Snapshot> m_snapshot;
     std::shared_ptr<Abstract::Source> m_live;
     std::atomic<bool> m_liveRecording = false;
+    std::atomic<double> m_cursorSeconds = std::numeric_limits<double>::quiet_NaN();
     QList<QMetaObject::Connection> m_liveConnections;
 };
 

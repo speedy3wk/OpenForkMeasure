@@ -4198,8 +4198,18 @@ private slots:
         QTRY_COMPARE(shownDashboard->property("cursorSeconds").toDouble(), half);
         QTRY_COMPARE(historyLayout->property("cursorSeconds").toDouble(), half);
         QTRY_COMPARE(navigator->property("cursorSeconds").toDouble(), half);
+        // The cursor reaches the History numerics: the timeline source reads the archive at that time.
+        auto *cursorBackend = qvariant_cast<workspace::WorkspaceProxy *>(shownDashboard->property("backend"));
+        QVERIFY(cursorBackend);
+        const auto cursorSource = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
+            cursorBackend->timelineSourceList()->getByUUid(cursorBackend->timelineSourceId()));
+        QVERIFY(cursorSource);
+        QTRY_VERIFY(std::isfinite(cursorSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A,
+                                                               Meter::Fast, 0).atSeconds));
         QVERIFY(QMetaObject::invokeMethod(navigator, "cursorMoved", Q_ARG(double, std::numeric_limits<double>::quiet_NaN())));
         QTRY_VERIFY(std::isnan(shownDashboard->property("cursorSeconds").toDouble()));
+        QTRY_VERIFY(std::isnan(cursorSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A,
+                                                            Meter::Fast, 0).atSeconds));
         if (!screenshotDirectory.isEmpty()) {
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("history-range-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
