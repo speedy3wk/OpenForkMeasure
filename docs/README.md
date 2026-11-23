@@ -709,14 +709,19 @@ archiving jobs does not recreate the default.
 Live and History use the same split, drag/resize and preset layout editor as
 Analysis, with independent profile-scoped layouts. The layout selector sits in
 the header next to job and profile. Like Analysis, the current arrangement is
-saved automatically when leaving the view; each profile kind starts with a
-practical factory layout for Live and for History, and **View → Reset Layout**
-returns to it. The Live factory layouts add level meters that run while
-observing and while recording to the rule values; recording totals and maxima
-are in the History layouts. The History factory layout shows each of the profile's
-rule values first, the window rules once more at the cursor next to their
-recorded maximum, and then a few level meters; the extras depend on the kind of
-the profile (audience, occupational or custom). Chart properties open in a bottom bar as in Analysis. Their chart
+saved automatically when leaving the view; until something is changed, each
+profile starts with one **Standard** factory layout for Live and one for
+History, and **View → Reset Layout** returns to it. The Live layout shows the
+profile's recorded maxima (for example the highest 30-minute window and the
+peak) and the current level and peak in a 2×2 grid; beside it one large tile
+shows the profile's leading rule (its running window with forecast, the total
+Leq, or LEX,8h for occupational profiles) at the height of the grid, and the
+timeline is below. The History layout is one row of the profile's recorded
+values, the window rules once more at the cursor next to their recorded
+maximum, padded to at least three tiles with level meters that depend on the
+kind of the profile (audience, occupational or custom), and the timeline
+below. The profile of the measurement is shown in the page header next to its
+name. Chart properties open in a bottom bar as in Analysis. Their chart
 selector offers Timeline and Numeric everywhere. Local Live views also offer
 Spectrum and Spectrogram; these draw the observed or recorded input
 itself, the same source as in Analysis, and are display only. History and

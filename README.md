@@ -82,7 +82,7 @@ monitoring against legal limits, event review and verifiable reports.
 - **Recording**: background capture into checksummed archives with a
   per-measurement audio budget, automatic verification and import
 - **Live/History layouts**: Timeline and Numeric panels with the same meters
-  as Analysis, profile values first, factory layouts per profile, separate
+  as Analysis, profile values first, a standard layout per profile, separate
   windows per measurement
 - **Events**: opt-in clips around limit exceedances, operator notes, verified
   local playback on a confirmed headphone output and selected-clip export

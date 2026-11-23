@@ -32,6 +32,7 @@
 #include <memory>
 #include <QSet>
 
+#include "assessment/assessment.h"
 #include "audio/inputtiming.h"
 #include "audio/outputstreamregistry.h"
 #include "chart/meterplot.h"
@@ -3203,6 +3204,91 @@ private slots:
             QCOMPARE(standard.value("columns").toInt(), columns);
             QCOMPARE(standard.value("0/0/type").toString(), QString("RMS"));
         }
+    }
+
+    void measurementPresetsFitEveryProfile()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import OpenForkMeasure.Measurements as Measurement
+            Measurement.MeasurementLayouts {}
+        )", inlineUrl("MeasurementLayoutsCatalogTest.qml"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> layouts(component.create());
+        QVERIFY(layouts);
+        workspace::WorkspaceProxy proxy;
+        const auto leaves = [](const auto &self, const QVariantMap &node, QList<int> &charts) -> void {
+            if (node.contains("chart"))
+                charts.append(node.value("chart").toInt());
+            else {
+                self(self, node.value("first").toMap(), charts);
+                self(self, node.value("second").toMap(), charts);
+            }
+        };
+        const auto cells = [](const QVariantMap &chart) {
+            return int(std::count_if(chart.keyBegin(), chart.keyEnd(),
+                [](const QString &key) { return key.endsWith("/type"); }));
+        };
+        const auto profiles = assessment::profileCatalog();
+        QVERIFY(!profiles.isEmpty());
+        for (const auto &entry : profiles) {
+            const auto profile = entry.toObject().toVariantMap();
+            for (const bool history : {false, true}) {
+                const auto name = QString("%1 %2").arg(profile.value("id").toString(), history ? "history" : "live");
+                QVariantList presets;
+                QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariantList, presets),
+                    Q_ARG(QVariant, profile), Q_ARG(bool, history), Q_ARG(workspace::WorkspaceProxy *, &proxy)));
+                // The first start offers one standard layout per profile.
+                QVERIFY2(presets.size() == 1, qPrintable(name));
+                const auto preset = presets.first().toMap();
+                QCOMPARE(preset.value("id").toString(), QString("standard"));
+                const auto charts = preset.value("charts").toList();
+                QList<int> used;
+                leaves(leaves, preset.value("layout").toMap(), used);
+                std::sort(used.begin(), used.end());
+                QCOMPARE(used.size(), int(charts.size()));
+                for (int index = 0; index < charts.size(); ++index) {
+                    QCOMPARE(used.at(index), index);
+                    const auto chart = charts.at(index).toMap();
+                    if (chart.value("type").toString() == "Numeric")
+                        QVERIFY2(chart.value("rows").toInt() * chart.value("columns").toInt() == cells(chart), qPrintable(name));
+                }
+                const auto grid = charts.first().toMap();
+                if (history) {
+                    // One row of recorded values above the timeline.
+                    QCOMPARE(charts.size(), 2);
+                    QVERIFY2(cells(grid) >= 3, qPrintable(name));
+                    if (cells(grid) <= 4)
+                        QCOMPARE(grid.value("rows").toInt(), 1);
+                } else if (charts.size() == 3) {
+                    // The profile's values in 2x2 and its leading rule beside them.
+                    QCOMPARE(grid.value("rows").toInt(), 2);
+                    QCOMPARE(grid.value("columns").toInt(), 2);
+                    QCOMPARE(cells(charts.at(2).toMap()), 1);
+                } else {
+                    QVERIFY2(charts.size() == 2, qPrintable(name));
+                }
+            }
+        }
+        // A profile with a clock window leads with that window: DIN 15905-5 in live and history.
+        const auto din = std::find_if(profiles.begin(), profiles.end(),
+            [](const QJsonValue &entry) { return entry.toObject().value("id").toString() == "din15905-5-2022"; });
+        QVERIFY(din != profiles.end());
+        QVariantList live;
+        QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariantList, live),
+            Q_ARG(QVariant, din->toObject().toVariantMap()), Q_ARG(bool, false), Q_ARG(workspace::WorkspaceProxy *, &proxy)));
+        const auto lead = live.first().toMap().value("charts").toList().at(2).toMap();
+        QCOMPARE(lead.value("0/0/type").toString(), QString("Leq Raster"));
+        QCOMPARE(lead.value("0/0/maximum").toBool(), false);
+        const auto grid = live.first().toMap().value("charts").toList().first().toMap();
+        QCOMPARE(grid.value("0/0/type").toString(), QString("Leq Raster"));
+        QCOMPARE(grid.value("0/0/maximum").toBool(), true);
+        QCOMPARE(grid.value("0/1/type").toString(), QString("Peak"));
+        QCOMPARE(grid.value("1/0/type").toString(), QString("Leq"));
+        QCOMPARE(grid.value("1/1/type").toString(), QString("Peak"));
+        QCOMPARE(grid.value("1/1/maximum").toBool(), false);
     }
 
     void displayingRecordedLevels()
