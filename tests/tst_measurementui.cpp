@@ -4125,7 +4125,8 @@ private slots:
         QVERIFY2(comparison.value("status").toString() == (audience ? "warning" : "under-limit"),
                  qPrintable(QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(comparison)).toJson())));
         QVERIFY(root->setProperty("page", "history"));
-        QTRY_VERIFY(find("historyTimeRange") && find("historyTimeRange")->property("visible").toBool());
+        QTRY_VERIFY(find("historyNavigator") && find("historyNavigator")->property("visible").toBool());
+        QVERIFY(!find("historyTimeRange")->property("visible").toBool());
         if (audience) {
             auto *dashboard = find("measurementDashboard");
             QVERIFY(dashboard);
@@ -4161,16 +4162,27 @@ private slots:
                 {{"intervals", currentTimeline}});
             QCOMPARE(dashboard->property("archiveTimeline").toList(), currentTimeline);
         }
-        auto *historyRange = find("historyTimeRange");
-        QVERIFY(historyRange->setProperty("currentIndex", 2));
-        QTRY_COMPARE(historyRange->property("currentText").toString(), QString("Whole recording"));
-        auto *rangeText = qvariant_cast<QObject *>(historyRange->property("contentItem"));
-        QVERIFY(rangeText);
-        const auto textWidth = QFontMetricsF(historyRange->property("font").value<QFont>())
-                                   .horizontalAdvance(historyRange->property("currentText").toString());
-        QTRY_VERIFY_WITH_TIMEOUT(
-            rangeText->property("width").toDouble() - rangeText->property("leftPadding").toDouble() -
-                rangeText->property("rightPadding").toDouble() >= textWidth, 5000);
+        auto *navigator = find("historyNavigator");
+        QVERIFY(navigator);
+        const auto recordingSeconds = navigator->property("duration").toDouble();
+        QVERIFY(recordingSeconds > 0);
+        // The navigator starts on the whole recording and moves the dashboard's shown range.
+        QCOMPARE(navigator->property("shownFrom").toDouble(), 0.0);
+        QCOMPARE(navigator->property("shownTo").toDouble(), recordingSeconds);
+        const double half = recordingSeconds / 2;
+        // Test recordings can be shorter than the navigator's minimum span, which clamps requests.
+        const double span = std::min(recordingSeconds, std::max(navigator->property("minimumSpan").toDouble(), half));
+        const double start = std::min(half / 2, recordingSeconds - span);
+        QVERIFY(QMetaObject::invokeMethod(navigator, "request", Q_ARG(double, half / 2), Q_ARG(double, half * 1.5)));
+        auto *shownDashboard = find("measurementDashboard");
+        QTRY_COMPARE(shownDashboard->property("shownFrom").toDouble(), start);
+        QCOMPARE(shownDashboard->property("shownTo").toDouble(), start + span);
+        QTRY_COMPARE(navigator->property("shownFrom").toDouble(), start);
+        // A request beyond the recording keeps the span and stays inside it.
+        QVERIFY(QMetaObject::invokeMethod(navigator, "request", Q_ARG(double, recordingSeconds),
+                                          Q_ARG(double, recordingSeconds + half)));
+        QTRY_COMPARE(shownDashboard->property("shownTo").toDouble(), recordingSeconds);
+        QVERIFY(shownDashboard->property("shownFrom").toDouble() >= 0);
         if (!screenshotDirectory.isEmpty()) {
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("history-range-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));

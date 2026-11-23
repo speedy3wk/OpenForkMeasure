@@ -258,6 +258,7 @@ One word has one meaning. Use these terms in the UI, code, tests and docs.
 | Plot | The C++ data and rendering object of a chart type | `Chart::*Plot` |
 | Chart | The QML container and layout of plots | `qml/Charts` |
 | Layout | A saved arrangement of charts | `ViewLayout`, `LayoutSelector` |
+| History navigator | The bar above a History timeline that shows the whole recording and the range the timeline shows | `HistoryNavigator` |
 | Sheet / Dialog | A sheet edits or inspects; a dialog confirms or reports | `Design.Sheet`, `ModalDialog` |
 
 Namespaces follow the responsibility directories below (`workspace`, `worker`,

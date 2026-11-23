@@ -718,8 +718,8 @@ selector offers Timeline and Numeric everywhere. Local Live views also offer
 Spectrum and Spectrogram; these draw the observed or recorded input
 itself, the same source as in Analysis, and are display only. History and
 remote views stay level-only because archives and worker snapshots carry level
-intervals, not spectra. The time-range selector keeps its choice while the
-recording grows.
+intervals, not spectra. In Live the time-range selector keeps its choice while
+the recording grows.
 Numeric tiles are the same level meters as in Analysis; there is no separate
 catalog tile. The type selector lists the profile's rule values first (`● `),
 then a divider and all level meters (RMS, Peak, Crest, Leq, Leq Raster, LE,
@@ -782,8 +782,13 @@ substituted or inferred, and display comparisons are not report assessments.
 maxima and a navigable archive timeline. An incomplete half-hour is labelled
 observed-only, never displayed as a completed 30-minute window. History values
 and durations remain frozen and independent of the visible timeline range.
-Navigation moves the viewport over one verified archive overview without
-clearing/reloading it on every slider movement. Timeline properties
+The History navigator above the timeline shows the whole recording as an
+overview of its interval levels; its block is the range the timeline shows.
+Drag the block to move it, drag its grips to resize it, click the track to
+center it there, or use the arrow keys (+/- zoom, Home/End jump). Panning or
+zooming the timeline moves the block, and the timeline's axis reset returns to
+the whole recording. The overview is loaded once per recording and point and
+is never reloaded while navigating. Timeline properties
 select the visible curves and control automatic ranges and manual axes.
 
 The Timeline chart (Analysis and Measurements) draws selectable curves. Every

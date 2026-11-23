@@ -206,11 +206,17 @@ Design.Pane {
             (observation.timeline || []).length ? observation.timeline[observation.timeline.length - 1].endSeconds : 0;
         return end > 0 ? end : 1;
     }
-    readonly property real rangeEnd: history ? Math.max(1, timelineEnd - scrollBack.value) : Math.max(1, timelineEnd)
+    // The History navigator picks the shown range; viewTo <= viewFrom selects the whole recording.
+    property real viewFrom: 0
+    property real viewTo: 0
+    readonly property real shownFrom: viewTo > viewFrom ? Math.max(0, viewFrom) : 0
+    readonly property real shownTo: viewTo > viewFrom ? Math.min(timelineEnd, viewTo) : timelineEnd
+    // The timeline's home range; History resets to the whole recording.
+    readonly property real rangeEnd: Math.max(1, timelineEnd)
     // 0 selects the whole recording; the choice model stays static so the selection survives growth.
     readonly property real rangeMinutes: windowChoice.currentValue > 0 ? windowChoice.currentValue :
         Math.max(1, Math.ceil(timelineEnd / 60))
-    readonly property real rangeStart: Math.max(0, rangeEnd - rangeMinutes * 60)
+    readonly property real rangeStart: history ? 0 : Math.max(0, rangeEnd - rangeMinutes * 60)
     signal verificationRequested
     signal historyRequested
     signal pointSelected(string measurementPointId)
@@ -317,6 +323,8 @@ Design.Pane {
     onPointChanged: {
         refreshTimelineSource();
         if (history && point.id !== archivePointId) {
+            viewFrom = 0;
+            viewTo = 0;
             archiveTimeline = [];
             timelineRequestId = "";
             archivePointId = "";
@@ -331,7 +339,8 @@ Design.Pane {
         archiveTimeline = [];
         timelineRequestId = "";
         pointIndex = 0;
-        scrollBack.value = 0;
+        viewFrom = 0;
+        viewTo = 0;
         timelineQuery.restart();
     }
     Connections {
@@ -736,25 +745,31 @@ Design.Pane {
                         Design.ComboBox {
                             id: windowChoice
                             objectName: "historyTimeRange"
+                            visible: !dashboard.history
                             implicitContentWidthPolicy: ComboBox.WidestText
                             implicitWidth: Math.max(140, implicitContentWidth + leftPadding + rightPadding +
                                 (contentItem ? contentItem.leftPadding + contentItem.rightPadding : 0))
                             model: [{text: qsTr("5 min"), value: 5}, {text: qsTr("30 min"), value: 30},
-                                {text: dashboard.history ? qsTr("Whole recording") : qsTr("Everything"), value: 0}]
+                                {text: qsTr("Everything"), value: 0}]
                             textRole: "text"
                             valueRole: "value"
                             currentIndex: 1
-                            Accessible.name: dashboard.history ? qsTr("History time range") : qsTr("Live time range")
+                            Accessible.name: qsTr("Live time range")
                         }
                     }
-                    Slider {
-                        id: scrollBack
-                        objectName: "historyPosition"
+                    HistoryNavigator {
+                        id: historyNavigator
+                        objectName: "historyNavigator"
                         Layout.fillWidth: true
-                        visible: dashboard.history && to > 0
-                        from: 0
-                        to: Math.max(0, dashboard.timelineEnd - dashboard.rangeMinutes * 60)
-                        Accessible.name: qsTr("Scroll back in recording")
+                        visible: dashboard.history && dashboard.duration > 0
+                        duration: dashboard.duration
+                        overview: dashboard.archiveTimeline
+                        viewFrom: dashboard.viewFrom
+                        viewTo: dashboard.viewTo
+                        onViewRequested: function(fromSeconds: real, toSeconds: real): void {
+                            dashboard.viewFrom = fromSeconds;
+                            dashboard.viewTo = toSeconds;
+                        }
                     }
                 }
                 // The job header shows the selector; remote views have no header.
@@ -787,6 +802,12 @@ Design.Pane {
                     rules: dashboard.tileRules
                     rangeStart: dashboard.rangeStart
                     rangeEnd: dashboard.rangeEnd
+                    viewStart: dashboard.history ? dashboard.shownFrom : NaN
+                    viewEnd: dashboard.history ? dashboard.shownTo : NaN
+                    onViewportEdited: function(fromSeconds: real, toSeconds: real): void {
+                        dashboard.viewFrom = Math.max(0, fromSeconds);
+                        dashboard.viewTo = Math.min(dashboard.timelineEnd, toSeconds);
+                    }
                     locationCorrection: dashboard.appliedLocationCorrection
                     unavailableReason: dashboard.history ? dashboard.timelineError : dashboard.observationError
                     eventMarkers: dashboard.eventMarkers

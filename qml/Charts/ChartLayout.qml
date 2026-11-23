@@ -53,6 +53,11 @@ Item {
     property Component calculatorComponent: null
     property real rangeStart: 0
     property real rangeEnd: 1
+    // The range a timeline shows inside its home range; NaN shows the home range.
+    property real viewStart: NaN
+    property real viewEnd: NaN
+    // A timeline's shown range was changed by panning or zooming it.
+    signal viewportEdited(real fromSeconds, real toSeconds)
     property var locationCorrection: ({})
     property string unavailableReason: ""
     property var eventMarkers: []

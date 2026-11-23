@@ -103,20 +103,38 @@ Item {
         panel.variableChart.setSelectedSourceIds([panel.workspace.fixedSourceId]);
         if (plot) {
             plot.setHomeViewport(panel.workspace.rangeStart, panel.workspace.rangeEnd);
+            if (panel.workspace.viewEnd > panel.workspace.viewStart)
+                plot.setViewport(panel.workspace.viewStart, panel.workspace.viewEnd);
             plot.locationCorrection = panel.workspace.locationCorrection;
             plot.rules = panel.workspace.scopedRules;
             plot.unavailableReason = panel.workspace.unavailableReason;
         }
     }
 
+    // Reports a range the user panned or zoomed to; the range this panel applied itself is no edit.
+    function reportViewport(): void {
+        const plot = panel.variableChart.plot as TimelinePlot;
+        const from = panel.workspace.viewStart;
+        const to = panel.workspace.viewEnd;
+        if (!plot || !(to > from) || !(plot.xmax > plot.xmin))
+            return;
+        const tolerance = Math.max(0.01, (to - from) * 1e-3);
+        if (Math.abs(plot.xmin - from) > tolerance || Math.abs(plot.xmax - to) > tolerance)
+            panel.workspace.viewportEdited(plot.xmin, plot.xmax);
+    }
+
     Connections {
         target: panel.variableChart.plot
         function onSelectedChanged(): void { panel.saveSelection(); }
+        function onXminChanged(): void { Qt.callLater(panel.reportViewport); }
+        function onXmaxChanged(): void { Qt.callLater(panel.reportViewport); }
     }
     Connections {
         target: panel.workspace
         function onRangeStartChanged(): void { panel.configureTimeline(); }
         function onRangeEndChanged(): void { panel.configureTimeline(); }
+        function onViewStartChanged(): void { panel.configureTimeline(); }
+        function onViewEndChanged(): void { panel.configureTimeline(); }
         function onLocationCorrectionChanged(): void { panel.configureTimeline(); }
         function onScopedRulesChanged(): void { panel.configureTimeline(); }
         function onUnavailableReasonChanged(): void { panel.configureTimeline(); }

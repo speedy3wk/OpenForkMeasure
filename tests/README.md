@@ -169,7 +169,8 @@ The measurement UI tests exercise localized SpinBox formatting and input, measur
 location corrections, worker errors, offline setup/history and observation
 subscription cleanup using synthetic recordings and temporary workspaces.
 They also check guided-check warnings when hosts reuse a recording ID, and
-warning visibility and dismissal in the measurement window.
+warning visibility and dismissal in the measurement window, and that the History
+navigator starts on the whole recording and clamps requested ranges into it.
 
 Piano-keyboard tests cover equal-tempered note/cents conversion and tuning,
 semitone-bin aggregation, unavailable data, multiple selected traces and group
