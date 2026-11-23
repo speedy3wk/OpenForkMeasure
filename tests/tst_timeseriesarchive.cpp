@@ -493,6 +493,12 @@ private slots:
         const auto metrics = archive.levelMetrics(false);
         QCOMPARE(curves.value("fastMaximumADb"), metrics.value("fastMaximumADb"));
         QCOMPARE(curves.value("slowMaximumADb"), metrics.value("slowMaximumADb"));
+        // The time-weighted levels at the end are the recording's last ones; no rolling window is full yet.
+        for (const auto *key : {"A", "C"}) {
+            QCOMPARE(curves.value(QStringLiteral("fast%1Db").arg(key)), metrics.value(QStringLiteral("fast%1Db").arg(key)));
+            QCOMPARE(curves.value(QStringLiteral("slow%1Db").arg(key)), metrics.value(QStringLiteral("slow%1Db").arg(key)));
+            QVERIFY(!curves.contains(QStringLiteral("rolling1m%1Db").arg(key)));
+        }
         const double seconds = metrics.value("weightedASamples").toString().toDouble() / 48000.0;
         QCOMPARE(curves.value("lex8hDb"), QJsonValue(math::Leq::normalizedExposureLevel(
             metrics.value("leqADb").toDouble(), seconds, 28800.0)));
@@ -510,6 +516,42 @@ private slots:
                      profile.value(QStringLiteral("clock30m%1").arg(key)).toObject().value("currentDb"));
         QCOMPARE(curves.value("clockStartSeconds").toDouble(), 0.0);
         QVERIFY(first.value("lex8hDb").toDouble() < curves.value("lex8hDb").toDouble());
+    }
+
+    void timelineCurvesCarryFullRollingWindows()
+    {
+        QTemporaryDir directory;
+        const qint64 epoch = 1735689600000;
+        storage::TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        QVector<math::EnergyInterval> values;
+        for (quint64 second = 0; second < 130; ++second) {
+            auto value = profileInterval(48000, second * 48000, 48000, epoch, 0.01 * (1 + second % 5));
+            value.quality = math::EnergyInterval::UtcFromHostClock;
+            values.append(value);
+        }
+        QVERIFY(archive.append(values));
+        storage::SourceArchiveClosure closure;
+        closure.sourceId = QUuid::createUuid();
+        closure.sourceSnapshot = {{"name", "Rolling test"}};
+        closure.channelCount = 1;
+        closure.observedFrames = 130 * 48000;
+        QVERIFY(archive.finalize(closure));
+        QString error;
+        QJsonArray rows;
+        QVERIFY2(storage::TimeSeriesArchive::timeline(directory.path(), 0, 130, 13, rows, error, {}, QTimeZone::UTC, true),
+                 qPrintable(error));
+        const auto first = rows.first().toObject().value("curves").toObject();
+        const auto last = rows.last().toObject().value("curves").toObject();
+        // A full valid minute exists after 60 seconds, not in the first bucket; longer windows are not full.
+        QVERIFY(!first.contains("rolling1mADb"));
+        QVERIFY(last.value("rolling1mADb").isDouble());
+        QVERIFY(!last.contains("rolling5mADb"));
+        QJsonObject profile;
+        QVERIFY(archive.profileLevels(QTimeZone::UTC, profile, error, true));
+        for (const auto *key : {"A", "C"})
+            QCOMPARE(last.value(QStringLiteral("rolling1m%1Db").arg(key)),
+                     profile.value(QStringLiteral("rolling1m%1").arg(key)).toObject().value("currentDb"));
     }
 
     void profileHostClockIsCoherentWithoutNominalSampleNanosecondEquality()

@@ -62,10 +62,16 @@ struct EnergyInterval
 // bucket's own LCpeak. NaN where a value is unavailable; levels in dB SPL.
 struct TimelineCurveValues
 {
+    //! Rolling Leq windows of the running values, in minutes (math::Leq::supportedWindowMinutes).
+    static constexpr std::array<unsigned int, 7> rollingMinutes{{1, 5, 10, 15, 30, 60, 120}};
     enum Value : std::size_t {
         ClockA, ClockC, ClockStartSeconds, SlowMaximumA, FastMaximumA, Lex8hA, LaeA,
+        // Time-weighted levels at the end of the interval.
+        FastA, SlowA, FastC, SlowC,
+        // Rolling Leq of a full valid window ending there, one entry per rollingMinutes: A, then C.
+        RollingAFirst, RollingCFirst = RollingAFirst + rollingMinutes.size(),
         // One TWA and one dose per entry of math::occupationalDoses, in table order.
-        TwaFirst, DoseFirst = TwaFirst + math::occupationalDoseCount,
+        TwaFirst = RollingCFirst + rollingMinutes.size(), DoseFirst = TwaFirst + math::occupationalDoseCount,
         PeakC = DoseFirst + math::occupationalDoseCount, Count
     };
     static constexpr double unavailable = std::numeric_limits<double>::quiet_NaN();

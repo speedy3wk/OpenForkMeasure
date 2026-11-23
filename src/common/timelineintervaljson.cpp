@@ -1,11 +1,15 @@
 #include "timelineintervaljson.h"
 #include "math/calibration.h"
+#include "math/leq.h"
 
 #include <array>
 #include <cmath>
 #include <limits>
 
 namespace common {
+
+static_assert(math::TimelineCurveValues::rollingMinutes.size() == math::Leq::supportedWindowMinutes.size(),
+              "The timeline curves carry every supported rolling window.");
 
 namespace {
 
@@ -15,7 +19,10 @@ const QStringList &curveKeys()
 {
     static const QStringList keys = [] {
         QStringList result{"clock30mADb", "clock30mCDb", "clockStartSeconds", "slowMaximumADb", "fastMaximumADb",
-                           "lex8hDb", "laeDb"};
+                           "lex8hDb", "laeDb", "fastADb", "slowADb", "fastCDb", "slowCDb"};
+        for (const char weighting : {'A', 'C'})
+            for (const auto minutes : math::TimelineCurveValues::rollingMinutes)
+                result << QStringLiteral("rolling%1m%2Db").arg(minutes).arg(weighting);
         const auto name = [](std::size_t i) {
             auto id = QString::fromLatin1(math::occupationalDoses[i].id);
             id[0] = id[0].toUpper();
@@ -50,8 +57,13 @@ double curveValue(const QJsonValue &value)
 QJsonObject timelineCurvesToJson(const math::TimelineCurveValues &values)
 {
     QJsonObject result{{"seconds", curveValue(values.seconds)}};
-    for (int i = 0; i < curveKeys().size(); ++i)
-        result.insert(curveKeys().at(i), curveValue(values.values[std::size_t(i)]));
+    // Unavailable values are left out: readers treat a missing key as unavailable, and a row
+    // carries more than forty keys.
+    for (int i = 0; i < curveKeys().size(); ++i) {
+        const auto value = curveValue(values.values[std::size_t(i)]);
+        if (!value.isNull())
+            result.insert(curveKeys().at(i), value);
+    }
     return result;
 }
 

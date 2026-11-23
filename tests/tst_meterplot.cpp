@@ -879,7 +879,8 @@ private slots:
         source::MeasurementTimelineSource source;
         const QVariantMap point{{"sampleRate", 48000}, {"durationSeconds", 3.0}, {"leqADb", 70.0}, {"leqCDb", 71.0},
             {"fastMaximumADb", 99.0}, {"slowMaximumADb", 98.0}, {"lcpeakInterpolatedEstimateDb", 120.0}};
-        const auto row = [](int second, double meanSquare, double slowMaximum, double clock, double peak) {
+        const auto row = [](int second, double meanSquare, double slowMaximum, double clock, double peak,
+                            double rolling) {
             return QVariantMap{
                 {"firstSample", QString::number(second * 48000)}, {"sampleCount", QStringLiteral("48000")},
                 {"startSeconds", double(second)}, {"endSeconds", double(second + 1)},
@@ -887,10 +888,12 @@ private slots:
                 {"aAvailable", true}, {"cAvailable", true},
                 {"lcpeakInterpolatedEstimateDb", peak},
                 {"curves", QVariantMap{{"seconds", double(second + 1)}, {"slowMaximumADb", slowMaximum},
-                    {"fastMaximumADb", slowMaximum + 1}, {"clock30mADb", clock}, {"clockStartSeconds", 0.0}}}};
+                    {"fastMaximumADb", slowMaximum + 1}, {"clock30mADb", clock}, {"clockStartSeconds", 0.0},
+                    {"fastADb", slowMaximum - 10}, {"slowADb", slowMaximum - 20},
+                    {"rolling5mADb", rolling}}}};
         };
-        QVERIFY(source.update(point, {row(0, 1e-6, 60, 50, 100), row(1, 1e-4, 80, 70, 110), row(2, 1e-6, 80, 65, 90)},
-                              true));
+        QVERIFY(source.update(point, {row(0, 1e-6, 60, 50, 100, qQNaN()), row(1, 1e-4, 80, 70, 110, 64.0),
+                                      row(2, 1e-6, 80, 65, 90, 62.0)}, true));
         using Abstract::LevelStatistic;
         const auto offset = math::Calibration::splOffsetDb;
         QSignalSpy moved(&source, &source::MeasurementTimelineSource::cursorMoved);
@@ -922,6 +925,22 @@ private slots:
         // The archive holds nothing at the cursor for other windows or curves: the whole recording stays.
         QVERIFY(std::isnan(source.levelStatistic(LevelStatistic::RasterMaximum, Weighting::A, Meter::Fast, 5).atSeconds));
         QVERIFY(std::isnan(source.levelStatistic(LevelStatistic::Maximum, Weighting::C, Meter::Slow, 0).atSeconds));
+
+        // Rolling windows: the highest full window so far, and the window ending at the cursor.
+        const auto rolling = source.levelStatistic(LevelStatistic::LeqMaximum, Weighting::A, Meter::Fast, 5);
+        QCOMPARE(rolling.value + offset, 64.0);
+        QCOMPARE(rolling.atSeconds, 2.0);
+        QVERIFY(rolling.complete);
+        QVERIFY(std::isnan(source.levelStatistic(LevelStatistic::LeqMaximum, Weighting::A, Meter::Fast, 7).atSeconds));
+        const auto windowLeq = source.liveLeq(Weighting::A, QStringLiteral("  5 min"));
+        QCOMPARE(windowLeq.db + offset, 64.0);
+        QCOMPARE(windowLeq.atSeconds, 2.0);
+        QVERIFY(windowLeq.complete);
+        // Time-weighted levels at the end of the cursor's bucket.
+        QCOMPARE(source.level(Weighting::A, Meter::Fast) + float(offset), 70.0f);
+        QCOMPARE(source.level(Weighting::A, Meter::Slow) + float(offset), 60.0f);
+        QCOMPARE(source.cursorLevelSeconds(Weighting::A), 2.0);
+        QVERIFY(std::isnan(source.cursorLevelSeconds(Weighting::Z)));
 
         // The running raster tile reads the same clock window at the cursor.
         const auto window = source.liveLeqWindow(Weighting::A, 30);

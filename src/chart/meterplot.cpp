@@ -311,9 +311,16 @@ QString MeterPlot::statusText() const
         return statisticStatus();
     if (m_type == LeqRaster && !sampleEnergyLeq())
         return tr("Select exponential Fast / Slow in the input settings");
+    if (m_type == RMS) {
+        const auto at = m_source->cursorLevelSeconds(curve());
+        return std::isnan(at) ? QString{} : tr("At %1").arg(formatElapsed(at));
+    }
     if (!sampleEnergyLeq())
         return {};
     const auto live = liveLeq();
+    if (m_type == Leq && !std::isnan(live.atSeconds))
+        return live.complete ? tr("At %1 · %2 window").arg(formatElapsed(live.atSeconds), timeName().trimmed())
+                             : tr("At %1 · no full %2 window yet").arg(formatElapsed(live.atSeconds), timeName().trimmed());
     if (m_type == LeqRaster) {
         if (std::isnan(live.windowDb))
             return live.windowSeconds > 0 ? tr("No value: clock discontinuity in this window")
@@ -438,7 +445,9 @@ bool MeterPlot::atCursor() const
         return false;
     if (usesStatistic())
         return !std::isnan(reading().atSeconds);
-    return m_type == LeqRaster && sampleEnergyLeq() && !std::isnan(liveLeq().atSeconds);
+    if (m_type == RMS)
+        return !std::isnan(m_source->cursorLevelSeconds(curve()));
+    return (m_type == Leq || m_type == LeqRaster) && sampleEnergyLeq() && !std::isnan(liveLeq().atSeconds);
 }
 
 bool MeterPlot::usesStatistic() const

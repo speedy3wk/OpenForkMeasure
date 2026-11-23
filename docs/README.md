@@ -793,15 +793,20 @@ its height; the height is saved with the layout and its presets.
 The mouse position on the navigator or on a timeline is a linked cursor: both
 show it at the same time, and it disappears when the mouse leaves them.
 While the cursor is on, the Numeric tiles of History replay the archive at that
-time instead of showing the whole recording: Max (Fast/Slow, A) and the
-interpolated C peak are the highest value so far, Leq, LE and LEX,8h are the
-energy average since the start, and the 30-minute Leq Raster is the clock
-window the cursor lies in, marked as observed until the window is complete.
+time instead of showing the whole recording: RMS is the time-weighted level
+(A or C, Fast or Slow) at the end of the cursor's bucket; Max (Fast/Slow, A)
+and the interpolated C peak are the highest value so far; the rolling Leq is the
+full window of its length ending there, its maximum the highest such window so
+far; Leq since start, LE and LEX,8h are the energy average since the start; and
+the 30-minute Leq Raster is the clock window the cursor lies in, marked as
+observed until the window is complete.
 Their status line reads "At m s · …" and they lose the profile marker `● `,
 because a replayed value is not the profile's assessment. Values are those of
 the archive's running curves at the timeline bucket the cursor falls in, never
-recalculated profile windows. Other meters (rolling Leq, other raster
-windows, C or Z maxima) keep their whole-recording value and caption. When the
+recalculated profile windows; the archive's timeline rows carry the
+time-weighted levels and every supported rolling Leq window for A and C for
+this. Other meters (other raster windows, C or Z maxima, Z weighting) keep
+their whole-recording value and caption. When the
 mouse leaves, every tile shows the whole recording again. Timeline properties
 select the visible curves and control automatic ranges and manual axes.
 

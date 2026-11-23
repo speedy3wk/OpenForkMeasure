@@ -177,6 +177,11 @@ math::Leq::LiveValue Data::liveLeqWindow(Weighting::Curve curve, unsigned int mi
     return {};
 }
 
+double Data::cursorLevelSeconds(Weighting::Curve) const
+{
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
 StatisticReading Data::levelStatistic(LevelStatistic statistic, Weighting::Curve curve,
                                      Meter::Time time, unsigned int minutes) const
 {

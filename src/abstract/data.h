@@ -77,6 +77,9 @@ struct Data {
     virtual math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const;
     //! Clock-aligned Leq window of the given length; only live sources provide it.
     virtual math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const;
+    //! Recording time a History cursor selects the time-weighted level at; NaN when the source shows
+    //! the whole recording or has no value there.
+    virtual double cursorLevelSeconds(Weighting::Curve curve) const;
     //! time selects Fast/Slow for Maximum; minutes the window for LeqMaximum/RasterMaximum.
     virtual StatisticReading levelStatistic(LevelStatistic statistic, Weighting::Curve curve,
                                             Meter::Time time, unsigned int minutes) const;

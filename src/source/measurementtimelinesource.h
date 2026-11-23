@@ -33,6 +33,7 @@ public:
     float referenceLevel() const override;
     math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
+    double cursorLevelSeconds(Weighting::Curve curve) const override;
 
     Meter::Response levelResponse() const;
 
@@ -66,6 +67,8 @@ private:
     };
 
     std::shared_ptr<const Snapshot> snapshot() const;
+    //! The archive's running values at the History cursor's bucket; nullptr without a cursor or curves.
+    const math::TimelineCurveValues *cursorCurves(const Snapshot &current, std::size_t &index) const;
     bool cursorStatistic(const Snapshot &current, Abstract::LevelStatistic statistic, Weighting::Curve curve,
                          Meter::Time time, unsigned int minutes, Abstract::StatisticReading &result) const;
 

@@ -875,6 +875,23 @@ struct TimeSeriesArchive::ProfileState
             result.values[Value::ClockStartSeconds] = double(clocks[0].firstFrame()) / format.sampleRate;
     }
 
+    // Rolling Leq of every supported window that is full and valid after the last interval.
+    void readRollingCurves(const TimeSeriesFormat &format, math::TimelineCurveValues &result) const
+    {
+        using Value = math::TimelineCurveValues;
+        if (!rolling)
+            return;
+        for (std::size_t i = 0; i < Value::rollingMinutes.size(); ++i) {
+            for (const bool c : {false, true}) {
+                const auto *window = rolling->find(Value::rollingMinutes[i] * 60, c);
+                if (!window || !window->currentFull())
+                    continue;
+                result.values[(c ? Value::RollingCFirst : Value::RollingAFirst) + i] =
+                    math::EnergyAccumulator::levelFromMeanSquare(window->meanSquare(), format.pascalsPerFullScale);
+            }
+        }
+    }
+
     void consume(const QVector<math::EnergyInterval> &intervals, const TimeSeriesFormat &format,
                  const QTimeZone &timeZone,
                  const std::function<void(const Clock &)> &closedClockA = {},
@@ -966,6 +983,12 @@ void readRecoveryCurves(const TimeSeriesRecovery &recovery, const TimeSeriesForm
     };
     values[Value::SlowMaximumA] = level(a.slowMaximumSquaredFullScale);
     values[Value::FastMaximumA] = level(a.fastMaximumSquaredFullScale);
+    values[Value::FastA] = level(a.fastSquaredFullScale);
+    values[Value::SlowA] = level(a.slowSquaredFullScale);
+    if (const auto &c = recovery.c; c.complete && c.sampleCount == count) {
+        values[Value::FastC] = level(c.fastSquaredFullScale);
+        values[Value::SlowC] = level(c.slowSquaredFullScale);
+    }
     const double leqA = level(a.sumSquaredFullScale / double(count));
     const double seconds = double(count) / format.sampleRate;
     values[Value::Lex8hA] = math::Leq::lex8h(leqA, seconds);
@@ -992,6 +1015,7 @@ bool TimeSeriesArchive::consumeInterval(const math::EnergyInterval &interval, co
     values = {};
     readRecoveryCurves(state, format, values);
     profile.readClockCurves(format, values);
+    profile.readRollingCurves(format, values);
     return true;
 }
 
@@ -1512,7 +1536,7 @@ bool TimeSeriesArchive::timeline(const QString &directory, double fromSeconds, d
         return false;
     TimeSeriesArchive archive(directory, initial.format);
     TimeSeriesRecovery state;
-    ProfileState profile(false);
+    ProfileState profile;
     profile.zone = timeZone.isValid() ? timeZone.id() : QByteArray();
     profile.captured = timeZoneCaptured;
     QVector<TimelineBucket> buckets(maxBuckets);
