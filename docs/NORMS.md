@@ -51,9 +51,28 @@ Audience sound-level monitoring at the loudest audience position.
   duty of care, not a statute.
 - Catalog: rules `clock30mA` 99 / `lcpeakInterpolatedEstimateDb` 135.
 
+- Assessment time (verified in the text of the **2007-11** edition, not yet in the
+  2022-07 edition): fixed 30 minutes starting on the full and half hour,
+  determined continuously; the measurement is started before the event. The
+  2007 edition also treats 99 dB as not exceeded when the assessment time is
+  extended to at most 120 minutes; whether the 2022 edition keeps this rule is
+  open and the catalog does not model it.
+- Vendor statements on the 2022-07 edition (secondary, not the standard): the
+  Lärmzentrale FAQ gives 99 dB as the average over a "sliding window of 30 or
+  120 minutes" ([source](https://xn--lrmzentrale-l8a.de/din15905)), which would
+  keep the 120-minute rule but contradicts the fixed half-hour grid of the 2007
+  text and of LevelCheck; dBmess 2022 shows the maxima of the half-hour values
+  ([source](https://www.dbmess.de/dbmess-2022.html)). The grid question for 2022
+  stays open until the standard text is read.
+- Partial intervals: neither edition read so far says how a window cut at the
+  start or end of a recording is treated. The software shows such a window over
+  its observed time, labelled partial, and assesses it only through the certain
+  lower bound.
+
 Sources: [DIN media](https://www.dinmedia.de/de/norm/din-15905-5/352773526),
 [LevelCheck manual](https://download.levelcheck.de/LCPro-Anleitung.pdf).
-The standard text is paywalled; values are cross-checked with the manual.
+The 2022 standard text is paywalled; values are cross-checked with the manual
+and the 2007 edition.
 
 ## Austria, Vienna - Wiener Veranstaltungsgesetz 2020
 
