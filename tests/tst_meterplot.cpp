@@ -693,6 +693,20 @@ private slots:
         QCOMPARE(meter.value(), QString("unavailable"));
     }
 
+    void historyRasterOffersOnlyTheArchivedThirtyMinutes()
+    {
+        Chart::MeterPlot meter;
+        meter.setType("Leq Raster");
+        QVERIFY(meter.getAvailableTimes().toStringList().contains(" 15 min"));
+        meter.setTime(" 15 min");
+        QCOMPARE(meter.timeName(), QString(" 15 min"));
+        meter.setHistoryMode(true);
+        QCOMPARE(meter.getAvailableTimes().toStringList(), QStringList{" 30 min"});
+        QCOMPARE(meter.timeName(), QString(" 30 min"));
+        meter.setTime(" 10 min");
+        QCOMPARE(meter.timeName(), QString(" 30 min"));
+    }
+
     void archivedProfileValuesUseFrozenEvidenceNotViewport()
     {
         SourceList sources(nullptr, false);
@@ -760,6 +774,13 @@ private slots:
         QVERIFY(source->update(point, {}, true));
         meter.applyChoice(0);
         meter.setMaximum(true);
+        // A louder partial window counts, labelled as partial.
+        QCOMPARE(meter.value(), QString("99.0"));
+        QVERIFY(meter.statusText().contains("partial 30 min window"));
+        // When a complete window is the highest, it is the recorded maximum.
+        point["profileLevels"] = QVariantMap{{"clock30mA", QVariantMap{{"maximumCompleteDb", 89.4},
+            {"maximumObservedDb", 89.4}, {"currentObservedSeconds", 47.0}}}};
+        QVERIFY(source->update(point, {}, true));
         QCOMPARE(meter.value(), QString("89.4"));
         QVERIFY(meter.statusText().contains("complete 30 min windows"));
 

@@ -474,6 +474,7 @@ A window that is cut at the start or end of a recording still counts: the Raster
 maximum shows the highest level over the observed time of a partial window when it
 is higher than every complete window, labelled as partial; it never establishes
 "below limit". The report lists a partial window with its observed level.
+In History the Raster tile offers only 30 minutes, the clock window the archive keeps.
 The recording states how fast its input clock runs against the system clock
 (ppm, effective sample rate, from the longest run with sound timing, at least
 5 minutes). The Summary tab shows it in orange above 200 ppm; the report includes

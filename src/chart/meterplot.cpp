@@ -649,6 +649,8 @@ void MeterPlot::setHistoryMode(bool historyMode)
     m_historyMode = historyMode;
     if (m_historyMode && !getAvailableTypes().toStringList().contains(typeName()))
         setType(RMS);
+    if (m_historyMode && !getAvailableTimes().toStringList().contains(m_rasterTime) && m_type == LeqRaster)
+        m_rasterTime = QStringLiteral(" 30 min");
     emit historyModeChanged();
     emit measurementsModeChanged();
     emit titleChanged();
@@ -913,7 +915,8 @@ QVariant MeterPlot::getAvailableTimes() const
         return times;
     }
     case Type::LeqRaster:
-        return rasterTimes();
+        // A recording archives the clock windows its profiles use, which are the 30-minute ones.
+        return m_historyMode ? QStringList{QStringLiteral(" 30 min")} : rasterTimes();
     case Type::LE:
     case Type::LEX:
     case Type::Time:
@@ -962,7 +965,7 @@ void MeterPlot::setTime(const QString &time)
 {
     switch (m_type) {
     case LeqRaster:
-        if (m_rasterTime != time && rasterTimes().contains(time)) {
+        if (m_rasterTime != time && getAvailableTimes().toStringList().contains(time)) {
             m_rasterTime = time;
             emit timeChanged(timeName());
             emit valueChanged();
