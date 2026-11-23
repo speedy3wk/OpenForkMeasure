@@ -796,6 +796,7 @@ struct TimeSeriesArchive::ProfileState
     using Clock = math::ClockWindow;
     struct CompleteClock {
         qint64 start = 0;
+        quint64 firstFrame = 0;
         quint64 endFrame = 0;
         double db = std::numeric_limits<double>::quiet_NaN();
     };
@@ -939,7 +940,7 @@ struct TimeSeriesArchive::ProfileState
                         maximize(maximumLowerBoundClock[curve], lowerBoundDb(clock, format));
                     if (clockComplete(clock, format) && !std::isnan(previous)) {
                         maximize(maximumCompleteClock[curve], previous);
-                        latestCompleteClock[curve] = {clock.start(), clock.endFrame(), previous};
+                        latestCompleteClock[curve] = {clock.start(), clock.firstFrame(), clock.endFrame(), previous};
                     }
                     clock.begin(start, interval);
                 }
@@ -1871,7 +1872,7 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
         }
         if (complete && !std::isnan(validLevel)) {
             ProfileState::maximize(maximumComplete, validLevel);
-            latestComplete = {clock.start(), clock.endFrame(), validLevel};
+            latestComplete = {clock.start(), clock.firstFrame(), clock.endFrame(), validLevel};
         }
         const auto currentLowerBound = terminalValid && clock.samples() ? profile.lowerBoundDb(clock, m_format) :
             std::numeric_limits<double>::quiet_NaN();
@@ -1887,7 +1888,7 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
             {"latestCompleteStartUtc", utc(latestComplete.start)},
             {"latestCompleteEndUtc", utc(latestComplete.start ? latestComplete.start + 1800000 : 0)},
             {"latestCompleteStartFrame", std::isnan(latestComplete.db) ? QJsonValue(QJsonValue::Null) :
-                QJsonValue(QString::number(latestComplete.endFrame - quint64(m_format.sampleRate) * 1800))},
+                QJsonValue(QString::number(latestComplete.firstFrame))},
             {"latestCompleteEndFrame", std::isnan(latestComplete.db) ? QJsonValue(QJsonValue::Null) :
                 QJsonValue(QString::number(latestComplete.endFrame))},
             {"currentStartUtc", utc(clock.start())},

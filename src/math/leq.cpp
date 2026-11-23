@@ -284,6 +284,14 @@ Leq::Statistic Leq::rollingMaximum(const QString &time) const
     result.db = m_rollingMaxima[index];
     result.seconds = double(std::min(m_validSeconds, it->first));
     result.complete = !std::isnan(result.db);
+    if (!result.complete && m_validSeconds < it->first) {
+        // Before the first full window the level so far is shown, marked as not complete.
+        const auto observed = liveValue(time);
+        if (!std::isnan(observed.db)) {
+            result.db = observed.db;
+            result.seconds = observed.seconds;
+        }
+    }
     return result;
 }
 

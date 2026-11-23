@@ -101,6 +101,8 @@ private slots:
     void leqSampleWindowsAreCompleteAndIndependent();
     void leqSampleMaximumRetainsEarlierCompleteWindows();
     void leqStatisticsSinceResetKeepRunningWindows();
+    void clockWindowCompletesDespiteDeviceClockDrift();
+    void rollingMaximumShowsLevelSoFarBeforeFirstFullWindow();
     void leqSampleGapsAndRateChangesResetCoverage();
     void leqLongWindowUsesAllSeconds();
     void integrationTreeTrailingRangesWrap();
@@ -812,6 +814,50 @@ void MathTest::leqStatisticsSinceResetKeepRunningWindows()
     QVERIFY(std::abs(leq.sampleValue(math::Leq::windowTimeName(1)) - 20.0 * std::log10(0.25)) < 1e-6);
     leq.addSample(0.25f);
     QCOMPARE(leq.total().seconds, 1.0);
+}
+
+void MathTest::clockWindowCompletesDespiteDeviceClockDrift()
+{
+    constexpr quint32 rate = 48000;
+    const auto start = QDateTime(QDate(2026, 11, 3), QTime(10, 0), QTimeZone::UTC).toMSecsSinceEpoch();
+    // The device delivers 46 ppm more samples than nominal per second of host time.
+    const auto windowWith = [&](int seconds, quint64 samplesPerSecond) {
+        math::ClockWindow window(30);
+        quint64 first = 0;
+        for (int second = 0; second < seconds; ++second) {
+            math::EnergyInterval interval;
+            interval.firstSample = first;
+            // The recorder cuts the last interval at the window boundary.
+            interval.sampleCount = second == seconds - 1 && seconds == 1800 ? rate : samplesPerSecond;
+            interval.utcStartMs = start + qint64(second) * 1000;
+            if (!second)
+                window.begin(start, interval);
+            window.add(interval, 1.0, true, false, rate);
+            first += interval.sampleCount;
+        }
+        return window;
+    };
+    QVERIFY(windowWith(1800, rate + 2).complete(rate));
+    QVERIFY(windowWith(1800, rate - 2).complete(rate));
+    // A window that ends before its boundary, or whose count is far off, is not complete.
+    QVERIFY(!windowWith(1790, rate).complete(rate));
+    QVERIFY(!windowWith(1800, rate + 100).complete(rate));
+}
+
+void MathTest::rollingMaximumShowsLevelSoFarBeforeFirstFullWindow()
+{
+    math::Leq leq;
+    leq.setSampleRate(1);
+    leq.beginBlock(QDateTime::fromString("2026-11-07T10:00:00Z", Qt::ISODate).toMSecsSinceEpoch(), QTimeZone::UTC);
+    for (int i = 0; i < 30; ++i)
+        leq.addSample(0.5f);
+    const auto early = leq.rollingMaximum(math::Leq::windowTimeName(1));
+    QVERIFY(!early.complete);
+    QCOMPARE(early.seconds, 30.0);
+    QVERIFY(std::abs(early.db - 20.0 * std::log10(0.5)) < 1e-6);
+    for (int i = 0; i < 30; ++i)
+        leq.addSample(0.5f);
+    QVERIFY(leq.rollingMaximum(math::Leq::windowTimeName(1)).complete);
 }
 
 void MathTest::leqSampleGapsAndRateChangesResetCoverage()

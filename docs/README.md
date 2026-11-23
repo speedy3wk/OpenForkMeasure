@@ -466,6 +466,10 @@ the whole intervals cover exactly is assessed as "full window", otherwise as
 The most recent valid, complete 30-minute A/C windows retain their UTC and
 sample-frame boundaries separately from each metric's historical maximum.
 Live meters, capture and the archive share one clock-window implementation.
+A clock window is complete when it is observed from its boundary to its end
+without gaps or invalid samples. Device clocks run slightly off their nominal
+rate, so the sample count may differ from the nominal count by up to 0.1 %;
+the end is judged by the UTC end of the last interval, not by an exact count.
 A gap or clock discontinuity inside a window yields no value for that window;
 invalid samples keep the value but mark the window invalid.
 
@@ -1029,7 +1033,8 @@ Numeric THD+N below 1% uses permille units (0.1% = 1.0 permille); invalid input 
 unavailable, not a green clearance.
 
 Live Leq is displayed from the first samples, marked provisional until the selected
-integration window is covered. Recorded full-window metrics retain their stricter
+integration window is covered. A rolling window's maximum shows the level so far, labelled
+"highest observed", until the first full window exists. Recorded full-window metrics retain their stricter
 coverage requirements.
 
 The Numeric **Leq** option is a rolling average over the selected duration, without

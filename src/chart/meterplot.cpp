@@ -293,7 +293,7 @@ QString MeterPlot::statisticStatus() const
         if (maximum() && !leqTotal())
             return value.historical ? tr("Recorded maximum") :
                    value.complete ? tr("Highest full window since start") :
-                                    tr("No full %1 window yet").arg(timeName().trimmed());
+                                    tr("No full %1 window yet · highest observed").arg(timeName().trimmed());
         [[fallthrough]];
     case LE:
     case LEX:

@@ -17,6 +17,8 @@ constexpr quint32 InvalidProfileQuality = EnergyInterval::GapBefore | EnergyInte
 // and interval splits, so adjacent intervals can disagree by more than 1 ms without
 // any clock step. Same step tolerance as the CoreAudio and Android UTC clocks.
 constexpr long double ClockStepToleranceMs = 5.0L;
+// Largest deviation of a window's sample count from its nominal count (1000 ppm, far above device clock drift).
+constexpr long double ClockRateToleranceRatio = 0.001L;
 
 inline bool intervalHasUncertainClock(const EnergyInterval &interval, const EnergyInterval *previous,
                                       quint32 sampleRate)
@@ -138,11 +140,15 @@ public:
             std::numeric_limits<double>::quiet_NaN();
     }
 
-    //! The whole window, observed from its boundary without gaps and valid.
+    //! The whole window, observed from its boundary to its end without gaps and valid. A device
+    //! clock runs a little off its nominal rate, so the sample count matches the nominal count
+    //! only within ClockRateToleranceRatio; the end is judged by the UTC end of the last interval.
     bool complete(quint32 sampleRate) const
     {
-        return valid() && m_startsAtBoundary && m_continuous &&
-               m_samples == quint64(sampleRate) * m_minutes * 60;
+        const long double nominal = static_cast<long double>(sampleRate) * m_minutes * 60;
+        return valid() && m_startsAtBoundary && m_continuous && m_start > 0 &&
+               m_observedEndUtcMs >= endUtcMs() - static_cast<qint64>(ClockStepToleranceMs) &&
+               std::abs(static_cast<long double>(m_samples) - nominal) <= nominal * ClockRateToleranceRatio;
     }
 
 private:
