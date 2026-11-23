@@ -775,7 +775,6 @@ Design.Pane {
                         onClicked: measurementsView.page = "overview"
                     }
                     Design.Label {
-                        Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         text: measurementsView.page === "overview" ? qsTr("Overview") : measurementsView.page === "setup" ? qsTr("Setup") :
                               measurementsView.liveObservation ? qsTr("Live Observation") :
@@ -787,6 +786,19 @@ Design.Pane {
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
+                    Design.Label {
+                        objectName: "measurementProfileName"
+                        readonly property var profile: measurementsView.page === "overview" || measurementsView.page === "setup" ? null :
+                            (measurementsView.remoteSelectedMeasurement || measurementsView.selectedMeasurement)?.profile ?? null
+                        Layout.maximumWidth: Math.max(0, titleBar.width / 3)
+                        Layout.alignment: Qt.AlignBaseline
+                        visible: !!profile && !!profile.name
+                        text: profile ? profile.name : ""
+                        color: Design.Theme.secondary
+                        font.pixelSize: Design.Theme.fontSizeLabel
+                        elide: Text.ElideRight
+                    }
+                    Item { Layout.fillWidth: true }
                 }
                 Design.SegmentedControl {
                     id: pageTabs
