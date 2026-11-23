@@ -301,17 +301,19 @@ Leq::Statistic Leq::windowMaximum(unsigned int minutes) const
     const auto index = windowIndex(minutes);
     if (index >= supportedWindowMinutes.size())
         return result;
-    if (!std::isnan(m_windowMaximaComplete[index])) {
-        result.db = m_windowMaximaComplete[index];
+    // A partial window counts as well: its level over the observed time is shown when it is the
+    // highest, marked as not complete.
+    result.db = m_windowMaximaObserved[index];
+    const auto current = liveWindow(minutes);
+    if (current.windowValid && !std::isnan(current.windowDb) && !current.windowComplete &&
+        (std::isnan(result.db) || current.windowDb > result.db))
+        result.db = current.windowDb;
+    const auto complete = m_windowMaximaComplete[index];
+    if (!std::isnan(complete) && (std::isnan(result.db) || complete >= result.db)) {
+        result.db = complete;
         result.complete = true;
         return result;
     }
-    // Without a complete window, the highest observed part is a lower bound.
-    result.db = m_windowMaximaObserved[index];
-    const auto current = liveWindow(minutes);
-    if (current.windowValid && !std::isnan(current.windowDb) &&
-        (std::isnan(result.db) || current.windowDb > result.db))
-        result.db = current.windowDb;
     result.seconds = current.windowSeconds;
     return result;
 }

@@ -726,7 +726,7 @@ private slots:
         // The current window and the highest window are both readings of the rule.
         QVERIFY(meter.profileMatched());
         QCOMPARE(meter.value(), QString("91.3"));
-        QVERIFY(meter.statusText().contains("observed windows only"));
+        QVERIFY(meter.statusText().contains("partial 30 min window"));
         QVERIFY(meter.previewText().isEmpty());
         QVERIFY(meter.budget().isEmpty());
         const auto status = meter.statusText();

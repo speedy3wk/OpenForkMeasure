@@ -8,6 +8,7 @@ GridLayout {
     property string label: ""
     property string value: ""
     property string valueObjectName: ""
+    property color valueColor: Theme.secondary
     default property alias trailing: rowActions.data
     readonly property bool stacked: width > 0 && rowActions.implicitWidth > 0 &&
                                     width < rowActions.implicitWidth + columnSpacing + 160
@@ -32,7 +33,7 @@ GridLayout {
             Layout.fillWidth: true
             visible: text.length > 0
             text: row.value
-            color: Theme.secondary
+            color: row.valueColor
             wrapMode: Text.WordWrap
         }
     }

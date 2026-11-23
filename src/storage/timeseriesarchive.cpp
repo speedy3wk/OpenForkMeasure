@@ -817,6 +817,18 @@ struct TimeSeriesArchive::ProfileState
     double resolution = 0;
     bool hostMappedUtc = false;
     bool includeRolling = true;
+    // Input clock against the UTC clock over the longest run of intervals with sound timing.
+    struct ClockRun {
+        quint64 firstSample = 0;
+        qint64 firstUtcMs = 0;
+        quint64 lastSample = 0;
+        qint64 lastUtcMs = 0;
+        double sampleSeconds(quint32 rate) const { return double(lastSample - firstSample) / rate; }
+        double utcSeconds() const { return double(lastUtcMs - firstUtcMs) / 1000.0; }
+    };
+    ClockRun currentRun;
+    ClockRun longestRun;
+    bool runOpen = false;
 
     explicit ProfileState(bool includeRollingWindows = true)
         : includeRolling(includeRollingWindows)
@@ -905,6 +917,19 @@ struct TimeSeriesArchive::ProfileState
             hostMappedUtc |= (interval.quality & math::EnergyInterval::UtcFromHostClock) != 0;
             const bool timingBad = math::intervalHasUncertainClock(
                 interval, previousInterval ? &*previousInterval : nullptr, format.sampleRate);
+            if (timingBad) {
+                runOpen = false;
+            } else if (interval.utcStartMs > 0) {
+                if (!runOpen) {
+                    currentRun = {interval.firstSample, interval.utcStartMs, interval.firstSample, interval.utcStartMs};
+                    runOpen = true;
+                } else {
+                    currentRun.lastSample = interval.firstSample;
+                    currentRun.lastUtcMs = interval.utcStartMs;
+                }
+                if (currentRun.sampleSeconds(format.sampleRate) > longestRun.sampleSeconds(format.sampleRate))
+                    longestRun = currentRun;
+            }
             const auto bad = [&](bool c) {
                 // Clipped intervals stay in the windows; assessments mark their levels as lower bounds.
                 return timingBad || interval.invalidSampleCount ||
@@ -1905,6 +1930,21 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
             {"maximumBasis", std::isnan(maximumClock) ? "unavailable" :
                  maximumClockComplete ? "full-clock-block" : "observed-only"}};
     }
+    // The input clock against the UTC clock: positive when the input delivers more samples than
+    // nominal per second of UTC. Short runs are too imprecise to state a rate.
+    {
+        constexpr double minimumSeconds = 300;
+        QJsonObject inputClock{{"available", false}};
+        const double sampleSeconds = profile.longestRun.sampleSeconds(m_format.sampleRate);
+        const double utcSeconds = profile.longestRun.utcSeconds();
+        if (sampleSeconds >= minimumSeconds && utcSeconds > 0) {
+            const double ratio = sampleSeconds / utcSeconds;
+            inputClock = QJsonObject{{"available", true}, {"driftPpm", (ratio - 1.0) * 1e6},
+                {"effectiveSampleRate", ratio * m_format.sampleRate}, {"spanSeconds", utcSeconds},
+                {"utcFromHostClock", profile.hostMappedUtc}};
+        }
+        result["inputClock"] = inputClock;
+    }
     if (profile.rolling) {
         const auto meanSquareDb = [&](double meanSquare) {
             return std::isnan(meanSquare) ? meanSquare :
@@ -1987,7 +2027,9 @@ bool TimeSeriesArchive::halfHourLeqA(const QTimeZone &timeZone, QJsonArray &wind
             {"invalidSamples", QString::number(window.invalidSamples())},
             {"clippedSamples", QString::number(window.clippedSamples())},
             {"qualityFlags", static_cast<qint64>(window.quality())},
-            {"complete", complete}, {"leqADb", complete ? levelValue(value) : QJsonValue(QJsonValue::Null)}});
+            {"complete", complete}, {"leqADb", complete ? levelValue(value) : QJsonValue(QJsonValue::Null)},
+            // A partial window's level over its observed time; it never counts as a completed window.
+            {"observedLeqADb", window.valid() ? levelValue(value) : QJsonValue(QJsonValue::Null)}});
     };
     for (quint64 sequence = 0; sequence < m_recovery.chunkCount; ++sequence) {
         TimeSeriesChunk chunk;

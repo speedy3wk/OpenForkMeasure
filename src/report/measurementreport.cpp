@@ -660,6 +660,16 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                                      text("Clipped samples", "Übersteuerte Samples")}, clippingRows);
                 }
             }
+            const auto inputClock = data.value("profileLevels").toObject().value("inputClock").toObject();
+            if (inputClock.value("available").toBool()) {
+                const auto drift = inputClock.value("driftPpm").toDouble();
+                detail += field(text("Input clock against system clock", "Eingangstakt gegen Systemuhr"),
+                    QString::asprintf("%+.1f ppm (%+.2f s/h)", drift, drift * 3600e-6) + ", " +
+                    text("effective sample rate ", "effektive Samplerate ") +
+                    number(inputClock.value("effectiveSampleRate")) + " Hz, " +
+                    text("determined over ", "ermittelt über ") +
+                    number(QJsonValue(inputClock.value("spanSeconds").toDouble() / 60.0)) + " min");
+            }
             QString windows;
             for (const auto &value : data.value("halfHourLeqA").toArray()) {
                 const auto window = value.toObject();
@@ -667,7 +677,8 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
                 const auto recordedSamples = window.value("recordedSamples").toString().toDouble();
                 const auto expectedSamples = window.value("expectedSamples").toString().toDouble();
                 windows += row({window.value("startLocal").toString() + "\n" + window.value("endLocal").toString(),
-                    number(window.value("leqADb")),
+                    window.value("complete").toBool() ? number(window.value("leqADb")) :
+                        number(window.value("observedLeqADb")) + text(" (observed time only)", " (nur beobachtete Zeit)"),
                     sampleRate > 0 ? number(recordedSamples / sampleRate) + " / " +
                         number(expectedSamples / sampleRate) + " s" : number(QJsonValue()),
                     window.value("complete").toBool() ?

@@ -518,6 +518,44 @@ private slots:
         QVERIFY(first.value("lex8hDb").toDouble() < curves.value("lex8hDb").toDouble());
     }
 
+    void profileLevelsStateTheInputClockAgainstUtc()
+    {
+        const qint64 epoch = 1735689600000;
+        for (const auto &[perSecond, seconds, expectAvailable] : {
+                 std::tuple<quint64, int, bool>{48002, 600, true},
+                 std::tuple<quint64, int, bool>{48000, 600, true},
+                 std::tuple<quint64, int, bool>{48002, 60, false}}) {
+            QTemporaryDir directory;
+            storage::TimeSeriesArchive archive(directory.path(), format());
+            QVERIFY(archive.open());
+            QVector<math::EnergyInterval> values;
+            for (int second = 0; second < seconds; ++second) {
+                auto value = profileInterval(48000, quint64(second) * perSecond, perSecond, epoch);
+                value.utcStartMs = epoch + qint64(second) * 1000;
+                value.monotonicStartNs = 1000000000 + qint64(second) * 1000000000;
+                values.append(value);
+            }
+            QVERIFY(archive.append(values));
+            storage::SourceArchiveClosure closure;
+            closure.sourceId = QUuid::createUuid();
+            closure.sourceSnapshot = {{"name", "Clock test"}};
+            closure.channelCount = 1;
+            closure.observedFrames = quint64(seconds) * perSecond;
+            QVERIFY(archive.finalize(closure));
+            QJsonObject profile;
+            QString error;
+            QVERIFY(archive.profileLevels(QTimeZone::UTC, profile, error, true));
+            const auto clock = profile.value("inputClock").toObject();
+            QCOMPARE(clock.value("available").toBool(), expectAvailable);
+            if (expectAvailable) {
+                // The last interval starts 599 s after the first, so the span is that long.
+                QVERIFY(std::abs(clock.value("driftPpm").toDouble() -
+                                 (double(perSecond) / 48000.0 - 1.0) * 1e6) < 1e-6);
+                QCOMPARE(clock.value("spanSeconds").toDouble(), 599.0);
+            }
+        }
+    }
+
     void timelineCurvesCarryFullRollingWindows()
     {
         QTemporaryDir directory;

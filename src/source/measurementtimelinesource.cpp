@@ -152,9 +152,13 @@ Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::L
         const auto clock = point.value(QStringLiteral("profileLevels")).toMap()
             .value(QStringLiteral("clock%1m%2").arg(minutes).arg(weighting)).toMap();
         result.observedSeconds = clock.value(QStringLiteral("currentObservedSeconds")).toDouble();
-        result.complete = readLevel(clock.value(QStringLiteral("maximumCompleteDb")), value);
-        if (!result.complete)
-            readLevel(clock.value(QStringLiteral("maximumObservedDb")), value);
+        // The observed maximum also covers partial windows; the complete one wins on a tie.
+        double completeValue = 0;
+        const bool hasComplete = readLevel(clock.value(QStringLiteral("maximumCompleteDb")), completeValue);
+        const bool hasObserved = readLevel(clock.value(QStringLiteral("maximumObservedDb")), value);
+        result.complete = hasComplete && (!hasObserved || completeValue >= value);
+        if (result.complete)
+            value = completeValue;
         result.valid = current->historical || clock.isEmpty() || clock.value(QStringLiteral("valid")).toBool();
         break;
     }

@@ -285,9 +285,9 @@ QString MeterPlot::statisticStatus() const
         const auto window = timeName().trimmed();
         if (value.historical)
             return value.complete ? tr("Recorded maximum · complete %1 windows").arg(window)
-                                  : tr("Recorded maximum · observed windows only; no complete %1 window").arg(window);
+                                  : tr("Recorded maximum · partial %1 window, observed time only").arg(window);
         return value.complete ? tr("Highest complete %1 window").arg(window)
-                              : tr("No complete %1 window yet · highest observed").arg(window);
+                              : tr("Highest observed · partial %1 window").arg(window);
     }
     case Leq:
         if (maximum() && !leqTotal())

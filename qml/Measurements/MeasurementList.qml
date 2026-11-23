@@ -128,6 +128,79 @@ Item {
             qsTr("Next: check the input and measurement chain, then record again.");
         return reason + " " + next;
     }
+    function durationText(seconds: real): string {
+        const total = Math.round(seconds);
+        const hours = Math.floor(total / 3600);
+        const minutes = Math.floor((total % 3600) / 60);
+        return hours > 0 ? qsTr("%1 h %2 min").arg(hours).arg(minutes) :
+               minutes > 0 ? qsTr("%1 min %2 s").arg(minutes).arg(total % 60) : qsTr("%1 s").arg(total);
+    }
+    // Local start and end of a recording with its duration.
+    function recordingTimes(evidence: var): string {
+        const start = new Date(evidence.startedUtc);
+        const end = new Date(evidence.endedUtc);
+        if (isNaN(start.getTime()) || isNaN(end.getTime()))
+            return qsTr("unavailable");
+        const sameDay = start.toDateString() === end.toDateString();
+        return qsTr("%1 – %2 · %3").arg(start.toLocaleString(Qt.locale(), Locale.ShortFormat))
+            .arg(sameDay ? end.toLocaleTimeString(Qt.locale(), Locale.ShortFormat) :
+                           end.toLocaleString(Qt.locale(), Locale.ShortFormat))
+            .arg(durationText((end.getTime() - start.getTime()) / 1000));
+    }
+    function countOf(value: var): real {
+        return Number(value || 0);
+    }
+    // Problems of the recorded input; empty when the input is complete and clean.
+    function dataQualityProblems(point: var): list<string> {
+        const problems = [];
+        if (point.inputComplete === false)
+            problems.push(qsTr("input incomplete"));
+        if (countOf(point.missingSamples) > 0)
+            problems.push(qsTr("%L1 missing samples").arg(countOf(point.missingSamples)));
+        if (countOf(point.invalidSamples) > 0)
+            problems.push(qsTr("%L1 invalid samples").arg(countOf(point.invalidSamples)));
+        if (countOf(point.clippedSamples) > 0)
+            problems.push(qsTr("%L1 clipped samples").arg(countOf(point.clippedSamples)));
+        if (countOf(point.uncertainIntervals) > 0)
+            problems.push(qsTr("%L1 intervals with uncertain timing").arg(countOf(point.uncertainIntervals)));
+        if (countOf(point.droppedFrames) > 0)
+            problems.push(qsTr("%L1 dropped frames").arg(countOf(point.droppedFrames)));
+        return problems;
+    }
+    function windowCoverage(point: var): string {
+        const windows = point.halfHourLeqA || [];
+        if (!windows.length)
+            return qsTr("No clock-aligned 30-minute windows");
+        const complete = windows.filter(function(window: var): bool { return window.complete === true; }).length;
+        return qsTr("%1 complete · %2 partial").arg(complete).arg(windows.length - complete);
+    }
+    // From this deviation on the clock is flagged; windows stay complete up to 1000 ppm.
+    readonly property real driftWarningPpm: 200
+    function inputClock(point: var): var {
+        return ((point.profileLevels || {}).inputClock) || null;
+    }
+    function driftWarning(point: var): bool {
+        const clock = inputClock(point);
+        return !!clock && clock.available === true && Math.abs(Number(clock.driftPpm)) > driftWarningPpm;
+    }
+    function driftText(point: var): string {
+        const clock = inputClock(point);
+        if (!clock)
+            return qsTr("Not recorded for this measurement");
+        if (clock.available !== true)
+            return qsTr("Not determined (needs at least 5 minutes of continuous timing)");
+        const ppm = Number(clock.driftPpm);
+        const perHour = ppm * 3600e-6;
+        return qsTr("%1 ppm · %2 s per hour · effective %3 Hz")
+            .arg((ppm >= 0 ? "+" : "") + ppm.toFixed(1))
+            .arg((perHour >= 0 ? "+" : "") + perHour.toFixed(2))
+            .arg(Number(clock.effectiveSampleRate).toLocaleString(Qt.locale(), 'f', 1)) +
+            (driftWarning(point) ? qsTr(" · unusually large") : "");
+    }
+    function pointName(measurement: var, id: string): string {
+        const found = (measurement.points || []).find(function(point: var): bool { return point.id === id; });
+        return found ? found.snapshot.name : "";
+    }
     function formatTime(iso) {
         const date = new Date(iso);
         return isNaN(date.getTime()) ? "" : date.toLocaleString(Qt.locale(), Locale.ShortFormat);
@@ -296,6 +369,55 @@ Item {
                                     pane.historyRequested(measurementFrame.modelData.id);
                                 else
                                     pane.liveRequested(measurementFrame.modelData.id);
+                            }
+                        }
+                    }
+                }
+                Design.SectionHeader {
+                    Layout.topMargin: 8
+                    visible: measurementFrame.recorded
+                    text: qsTr("Recording")
+                }
+                Repeater {
+                    model: measurementFrame.recorded ? measurementFrame.modelData.recordingEvidence.points || [] : []
+                    delegate: Design.Card {
+                        id: recordedPoint
+                        required property var modelData
+                        readonly property var problems: pane.dataQualityProblems(modelData)
+                        objectName: "recordingDetails"
+                        verticalPadding: 8
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Design.SettingRow {
+                                label: qsTr("Recorded")
+                                value: pane.recordingTimes(measurementFrame.modelData.recordingEvidence)
+                            }
+                            Design.Divider {}
+                            Design.SettingRow {
+                                label: qsTr("Input")
+                                value: qsTr("%1 · %2 kHz").arg(pane.pointName(measurementFrame.modelData, recordedPoint.modelData.id))
+                                    .arg(Number(recordedPoint.modelData.sampleRate) / 1000)
+                            }
+                            Design.Divider {}
+                            Design.SettingRow {
+                                objectName: "recordingDataQuality"
+                                label: qsTr("Data quality")
+                                value: recordedPoint.problems.length ? recordedPoint.problems.join(" · ") :
+                                    qsTr("Complete input · no gaps, invalid or clipped samples")
+                                valueColor: recordedPoint.problems.length ? Design.Theme.warning : Design.Theme.secondary
+                            }
+                            Design.Divider {}
+                            Design.SettingRow {
+                                label: qsTr("30-minute windows")
+                                value: pane.windowCoverage(recordedPoint.modelData)
+                            }
+                            Design.Divider {}
+                            Design.SettingRow {
+                                objectName: "recordingInputClock"
+                                label: qsTr("Input clock against system clock")
+                                value: pane.driftText(recordedPoint.modelData)
+                                valueColor: pane.driftWarning(recordedPoint.modelData) ? Design.Theme.warning : Design.Theme.secondary
                             }
                         }
                     }

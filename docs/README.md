@@ -470,6 +470,14 @@ A clock window is complete when it is observed from its boundary to its end
 without gaps or invalid samples. Device clocks run slightly off their nominal
 rate, so the sample count may differ from the nominal count by up to 0.1 %;
 the end is judged by the UTC end of the last interval, not by an exact count.
+A window that is cut at the start or end of a recording still counts: the Raster
+maximum shows the highest level over the observed time of a partial window when it
+is higher than every complete window, labelled as partial; it never establishes
+"below limit". The report lists a partial window with its observed level.
+The recording states how fast its input clock runs against the system clock
+(ppm, effective sample rate, from the longest run with sound timing, at least
+5 minutes). The Summary tab shows it in orange above 200 ppm; the report includes
+it with the recording data.
 A gap or clock discontinuity inside a window yields no value for that window;
 invalid samples keep the value but mark the window invalid.
 
@@ -689,7 +697,7 @@ digital signatures.
 The main window switches between **Analysis** and **Measurements** without
 stopping or resetting acquisition. Measurements provides a job overview and
 **Summary / Live / Events / History** for the selected measurement (the Summary tab
-is the preparation view: status, checks, points and report export); on wide
+is the preparation view: status, a Recording list with times, input, data quality, 30-minute window coverage and input clock, then checks, points and report export); on wide
 windows these tabs sit centred in the title row between the measurement name and
 its actions menu, on narrow windows below it. The existing
 analysis charts, source sidebar and properties layout are retained. Both areas

@@ -103,6 +103,7 @@ private slots:
     void leqStatisticsSinceResetKeepRunningWindows();
     void clockWindowCompletesDespiteDeviceClockDrift();
     void rollingMaximumShowsLevelSoFarBeforeFirstFullWindow();
+    void rasterMaximumCountsPartialWindows();
     void leqSampleGapsAndRateChangesResetCoverage();
     void leqLongWindowUsesAllSeconds();
     void integrationTreeTrailingRangesWrap();
@@ -858,6 +859,33 @@ void MathTest::rollingMaximumShowsLevelSoFarBeforeFirstFullWindow()
     for (int i = 0; i < 30; ++i)
         leq.addSample(0.5f);
     QVERIFY(leq.rollingMaximum(math::Leq::windowTimeName(1)).complete);
+}
+
+void MathTest::rasterMaximumCountsPartialWindows()
+{
+    // The recording starts at 10:15, so the first 30-minute window is partial; it is loud.
+    const auto start = QDateTime(QDate(2026, 11, 3), QTime(10, 15), QTimeZone::UTC).toMSecsSinceEpoch();
+    const auto run = [&](float firstLevel, float secondLevel, bool &complete, double &db) {
+        math::Leq leq;
+        leq.setSampleRate(1);
+        leq.beginBlock(start, QTimeZone::UTC);
+        for (int i = 0; i < 15 * 60; ++i)
+            leq.addSample(firstLevel);
+        for (int i = 0; i < 30 * 60 + 60; ++i)
+            leq.addSample(secondLevel);
+        const auto maximum = leq.windowMaximum(30);
+        complete = maximum.complete;
+        db = maximum.db;
+    };
+    bool complete = true;
+    double db = 0;
+    run(0.5f, 0.01f, complete, db);
+    QVERIFY(!complete);
+    QVERIFY(std::abs(db - 20.0 * std::log10(0.5)) < 1e-6);
+    // A complete window that is higher than the partial one wins.
+    run(0.01f, 0.5f, complete, db);
+    QVERIFY(complete);
+    QVERIFY(std::abs(db - 20.0 * std::log10(0.5)) < 1e-6);
 }
 
 void MathTest::leqSampleGapsAndRateChangesResetCoverage()
