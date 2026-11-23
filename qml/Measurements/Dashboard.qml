@@ -918,6 +918,15 @@ Design.Pane {
             objectName: "measurementChartProperties"
             placeholderText: qsTr("Click a chart or tile to change its properties")
             visible: dashboard.showMeasurements
+            property bool persistenceReady: false
+            Component.onCompleted: {
+                collapsed = String(ApplicationSettings.value("layout/measurements/propertiesCollapsed", false)) === "true";
+                persistenceReady = true;
+            }
+            onCollapsedChanged: {
+                if (persistenceReady)
+                    ApplicationSettings.setValue("layout/measurements/propertiesCollapsed", collapsed);
+            }
             // Small windows keep most of the height for the charts.
             SplitView.minimumHeight: collapsed ? collapsedHeight : Math.min(140, dashboardSplit.height * 0.25)
             SplitView.preferredHeight: Math.min(180, dashboardSplit.height * 0.3)
