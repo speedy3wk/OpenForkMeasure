@@ -324,9 +324,34 @@ Item {
         return typeof row.leqADb === "number" ? row.leqADb : NaN;
     }
 
-    // The interval levels as a filled outline scaled to the recorded range; gaps drop to the baseline.
+    // The overview ignores the quietest and loudest intervals: levels below the floor (the level
+    // 2 % of the intervals stay below) are clamped, and levels above the knee (98 %) are
+    // compressed. Loud events stay visible without flattening the rest of a long recording.
+    readonly property real floorPercentile: 0.02
+    readonly property real kneePercentile: 0.98
+    readonly property real kneeCompressionDb: 6
+
+    function softKnee(levels: list<real>): list<real> {
+        const sorted = levels.filter(function(level: real): bool { return !isNaN(level); })
+            .sort(function(a: real, b: real): real { return a - b; });
+        if (!sorted.length)
+            return levels;
+        const at = function(fraction: real): real {
+            return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))];
+        };
+        const floor = at(floorPercentile);
+        const knee = at(kneePercentile);
+        return levels.map(function(level: real): real {
+            if (isNaN(level))
+                return level;
+            return level <= floor ? floor : level <= knee ? level :
+                knee + kneeCompressionDb * Math.log(1 + (level - knee) / kneeCompressionDb);
+        });
+    }
+
+    // The interval levels as a filled outline with a soft knee; gaps drop to the baseline.
     function levelOutline(width: real, height: real): list<point> {
-        const levels = overview.map(function(row: var): real { return navigator.rowLevel(row); });
+        const levels = softKnee(overview.map(function(row: var): real { return navigator.rowLevel(row); }));
         if (duration <= 0 || width <= 0 || height <= 0)
             return [];
         let low = Infinity;

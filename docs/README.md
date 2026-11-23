@@ -786,7 +786,9 @@ maxima and a navigable archive timeline. An incomplete half-hour is labelled
 observed-only, never displayed as a completed 30-minute window. History values
 and durations remain frozen and independent of the visible timeline range.
 The History navigator above the timeline shows the whole recording as an
-overview of its interval levels; its block is the range the timeline shows.
+overview of its interval levels (levels below the quietest 2 % of the
+intervals are clamped and levels above the loudest 2 % are compressed, so single
+events do not flatten a long recording); its block is the range the timeline shows.
 Drag the block to move it, drag its grips to resize it, click the track to
 center it there, or use the arrow keys (+/- zoom, Home/End jump). Panning or
 zooming the timeline moves the block, and the timeline's axis reset returns to
