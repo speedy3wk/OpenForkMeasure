@@ -26,7 +26,7 @@ Item {
 
     signal viewRequested(real fromSeconds, real toSeconds)
 
-    implicitHeight: 64
+    implicitHeight: 52
     activeFocusOnTab: true
     Accessible.role: Accessible.Slider
     Accessible.name: qsTr("Recording navigator")
@@ -243,26 +243,49 @@ Item {
         }
     }
 
-    // The A-weighted interval levels as a filled outline, scaled to the recorded range.
+    // Relative A-weighted level of one archive row in dB, NaN where the row has none. Like the
+    // timeline it uses the interval energy, so rows with quality flags still show.
+    function rowLevel(row: var): real {
+        const samples = Number(row.sampleCount);
+        if (row.aAvailable === true && row.aEnergy > 0 && samples > 0)
+            return 10 * Math.log10(row.aEnergy / samples);
+        return typeof row.leqADb === "number" ? row.leqADb : NaN;
+    }
+
+    // The interval levels as a filled outline scaled to the recorded range; gaps drop to the baseline.
     function levelOutline(width: real, height: real): list<point> {
-        const rows = overview.filter(function(row: var): bool { return typeof row.leqADb === "number"; });
-        if (!rows.length || duration <= 0 || width <= 0 || height <= 0)
+        const levels = overview.map(function(row: var): real { return navigator.rowLevel(row); });
+        if (duration <= 0 || width <= 0 || height <= 0)
             return [];
         let low = Infinity;
         let high = -Infinity;
-        rows.forEach(function(row: var): void {
-            low = Math.min(low, row.leqADb);
-            high = Math.max(high, row.leqADb);
+        levels.forEach(function(level: real): void {
+            if (!isNaN(level)) {
+                low = Math.min(low, level);
+                high = Math.max(high, level);
+            }
         });
+        if (!isFinite(low))
+            return [];
         const range = Math.max(1, high - low);
         const top = height * 0.1;
-        const points = [Qt.point(position(rows[0].startSeconds), height)];
-        rows.forEach(function(row: var): void {
-            const y = height - (row.leqADb - low) / range * (height - top) - 1;
+        const points = [];
+        let previousEnd = NaN;
+        overview.forEach(function(row: var, index: int): void {
+            const level = levels[index];
+            if (isNaN(level))
+                return;
+            if (isNaN(previousEnd) || row.startSeconds > previousEnd + 1e-6) {
+                if (!isNaN(previousEnd))
+                    points.push(Qt.point(position(previousEnd), height));
+                points.push(Qt.point(position(row.startSeconds), height));
+            }
+            const y = height - (level - low) / range * (height - top) - 1;
             points.push(Qt.point(position(row.startSeconds), y));
             points.push(Qt.point(position(row.endSeconds), y));
+            previousEnd = row.endSeconds;
         });
-        points.push(Qt.point(position(rows[rows.length - 1].endSeconds), height));
+        points.push(Qt.point(position(previousEnd), height));
         return points;
     }
 }
