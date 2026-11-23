@@ -233,6 +233,8 @@ public:
     QVariantMap provisionRule() const;
 
     Q_INVOKABLE void setViewport(double fromSeconds, double toSeconds);
+    //! Shows a linked cursor at a time without a mouse position; a non-finite time clears it.
+    Q_INVOKABLE void setCursorSeconds(double seconds) noexcept;
     //! The viewport resetAxis returns to; without one the reset follows the timeline.
     Q_INVOKABLE void setHomeViewport(double fromSeconds, double toSeconds);
     Q_INVOKABLE void resetAxis() override;

@@ -123,6 +123,18 @@ Item {
             panel.workspace.viewportEdited(plot.xmin, plot.xmax);
     }
 
+    // Shows the workspace's linked cursor on this timeline unless the mouse is over it.
+    function syncCursor(): void {
+        const plot = panel.variableChart.plot as TimelinePlot;
+        if (plot && isNaN(view.hoverSeconds))
+            plot.setCursorSeconds(panel.workspace.cursorSeconds);
+    }
+
+    Connections {
+        target: view
+        function onHoverSecondsChanged(): void { panel.workspace.cursorHovered(view.hoverSeconds); }
+    }
+
     Connections {
         target: panel.variableChart.plot
         function onSelectedChanged(): void { panel.saveSelection(); }
@@ -133,6 +145,7 @@ Item {
         target: panel.workspace
         function onRangeStartChanged(): void { panel.configureTimeline(); }
         function onRangeEndChanged(): void { panel.configureTimeline(); }
+        function onCursorSecondsChanged(): void { panel.syncCursor(); }
         function onViewStartChanged(): void { panel.configureTimeline(); }
         function onViewEndChanged(): void { panel.configureTimeline(); }
         function onLocationCorrectionChanged(): void { panel.configureTimeline(); }

@@ -777,6 +777,14 @@ void TimelinePlot::setAutoScale(bool enabled)
     updateAxes();
 }
 
+void TimelinePlot::setCursorSeconds(double seconds) noexcept
+{
+    if (std::isfinite(seconds))
+        s_cursorHelper->setValue(xLabel(), "x", seconds);
+    else
+        s_cursorHelper->unsetValue(xLabel(), "x");
+}
+
 void TimelinePlot::setViewport(double fromSeconds, double toSeconds)
 {
     if (!std::isfinite(fromSeconds) || !std::isfinite(toSeconds) || fromSeconds < 0) {

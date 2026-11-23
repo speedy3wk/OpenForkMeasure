@@ -58,6 +58,10 @@ Item {
     property real viewEnd: NaN
     // A timeline's shown range was changed by panning or zooming it.
     signal viewportEdited(real fromSeconds, real toSeconds)
+    // Linked cursor of the timelines in seconds: set by the owner to show it, reported back while
+    // the mouse is over a timeline (NaN when it leaves).
+    property real cursorSeconds: NaN
+    signal cursorHovered(real seconds)
     property var locationCorrection: ({})
     property string unavailableReason: ""
     property var eventMarkers: []

@@ -211,6 +211,10 @@ Design.Pane {
     property real viewTo: 0
     // The navigator height is saved with the layout; the draft follows the grip while it is dragged.
     property real navigatorHeightDraft: NaN
+    // Linked cursor in seconds: the timeline's mouse wins over the navigator's; NaN without one.
+    property real chartCursor: NaN
+    property real navigatorCursor: NaN
+    readonly property real cursorSeconds: isNaN(chartCursor) ? navigatorCursor : chartCursor
     readonly property real navigatorTrackHeight: {
         if (!isNaN(navigatorHeightDraft))
             return navigatorHeightDraft;
@@ -349,6 +353,8 @@ Design.Pane {
         pointIndex = 0;
         viewFrom = 0;
         viewTo = 0;
+        chartCursor = NaN;
+        navigatorCursor = NaN;
         timelineQuery.restart();
     }
     Connections {
@@ -775,6 +781,8 @@ Design.Pane {
                         viewFrom: dashboard.viewFrom
                         viewTo: dashboard.viewTo
                         trackHeight: dashboard.navigatorTrackHeight
+                        cursorSeconds: dashboard.cursorSeconds
+                        onCursorMoved: function(seconds: real): void { dashboard.navigatorCursor = seconds; }
                         onTrackHeightRequested: function(height: real): void {
                             dashboard.navigatorHeightDraft = height;
                         }
@@ -818,6 +826,8 @@ Design.Pane {
                     rules: dashboard.tileRules
                     rangeStart: dashboard.rangeStart
                     rangeEnd: dashboard.rangeEnd
+                    cursorSeconds: dashboard.history ? dashboard.cursorSeconds : NaN
+                    onCursorHovered: function(seconds: real): void { dashboard.chartCursor = seconds; }
                     viewStart: dashboard.history ? dashboard.shownFrom : NaN
                     viewEnd: dashboard.history ? dashboard.shownTo : NaN
                     onViewportEdited: function(fromSeconds: real, toSeconds: real): void {

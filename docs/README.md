@@ -789,7 +789,9 @@ center it there, or use the arrow keys (+/- zoom, Home/End jump). Panning or
 zooming the timeline moves the block, and the timeline's axis reset returns to
 the whole recording. The overview is loaded once per recording and point and
 is never reloaded while navigating. Drag the grip below the navigator to change
-its height; the height is saved with the layout and its presets. Timeline properties
+its height; the height is saved with the layout and its presets.
+The mouse position on the navigator or on a timeline is a linked cursor: both
+show it at the same time, and it disappears when the mouse leaves them. Timeline properties
 select the visible curves and control automatic ranges and manual axes.
 
 The Timeline chart (Analysis and Measurements) draws selectable curves. Every

@@ -4192,6 +4192,14 @@ private slots:
         auto *historyLayout = find("measurementTimeline");
         QVERIFY(historyLayout);
         QCOMPARE(historyLayout->property("layoutOptions").toMap().value("historyNavigatorHeight").toDouble(), 90.0);
+        // The navigator's cursor is linked to the dashboard and its timelines; leaving clears it.
+        QVERIFY(std::isnan(shownDashboard->property("cursorSeconds").toDouble()));
+        QVERIFY(QMetaObject::invokeMethod(navigator, "cursorMoved", Q_ARG(double, half)));
+        QTRY_COMPARE(shownDashboard->property("cursorSeconds").toDouble(), half);
+        QTRY_COMPARE(historyLayout->property("cursorSeconds").toDouble(), half);
+        QTRY_COMPARE(navigator->property("cursorSeconds").toDouble(), half);
+        QVERIFY(QMetaObject::invokeMethod(navigator, "cursorMoved", Q_ARG(double, std::numeric_limits<double>::quiet_NaN())));
+        QTRY_VERIFY(std::isnan(shownDashboard->property("cursorSeconds").toDouble()));
         if (!screenshotDirectory.isEmpty()) {
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("history-range-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));

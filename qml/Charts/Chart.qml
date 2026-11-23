@@ -50,6 +50,9 @@ Item {
     property alias settings: variablePlot.settings
     property alias variableChart: variablePlot
     readonly property TimelinePlot timelinePlot: variablePlot.plot as TimelinePlot
+    // Seconds under the mouse on a timeline; NaN while the mouse is elsewhere.
+    readonly property real hoverSeconds: timelinePlot && opener.containsMouse ?
+        timelinePlot.x2v(cursor.cursorX) : NaN
     readonly property bool supportsKeyboard: !!variablePlot.plot && variablePlot.plot.xLabel === "Hz"
     readonly property bool showKeyboard: supportsKeyboard && variablePlot.keyboardPosition !== 0
     readonly property real keyboardHeaderHeight: showKeyboard && variablePlot.keyboardPosition === 1 ? 36 : 0

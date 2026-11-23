@@ -29,6 +29,8 @@ Item {
     readonly property real maximumTrackHeight: 160
 
     signal viewRequested(real fromSeconds, real toSeconds)
+    // The mouse is over the track at this time; NaN once it leaves.
+    signal cursorMoved(real seconds)
     // Emitted while the grip is dragged; trackHeightEdited once when it is released.
     signal trackHeightRequested(real height)
     signal trackHeightEdited(real height)
@@ -210,7 +212,9 @@ Item {
                 }
                 pressSeconds = secondsAt(mouse.x);
             }
+            onExited: navigator.cursorMoved(NaN)
             onPositionChanged: function(mouse: MouseEvent): void {
+                navigator.cursorMoved(Math.min(navigator.duration, Math.max(0, secondsAt(mouse.x))));
                 if (!pressed)
                     return;
                 const delta = secondsAt(mouse.x) - pressSeconds;
@@ -247,9 +251,17 @@ Item {
                 .arg(navigator.timeText(navigator.shownTo - navigator.shownFrom))
         }
         Design.Label {
+            id: durationLabel
             anchors.right: parent.right
             text: navigator.timeText(navigator.duration)
             color: Design.Theme.secondary
+        }
+        Design.Label {
+            visible: !isNaN(navigator.cursorSeconds)
+            anchors.right: durationLabel.left
+            anchors.rightMargin: Design.Theme.spacingSmall
+            text: navigator.timeText(navigator.cursorSeconds)
+            color: Design.Theme.accent
         }
     }
 
