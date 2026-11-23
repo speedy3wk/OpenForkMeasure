@@ -171,7 +171,7 @@ subscription cleanup using synthetic recordings and temporary workspaces.
 They also check guided-check warnings when hosts reuse a recording ID, and
 warning visibility and dismissal in the measurement window, and that the History
 navigator starts on the whole recording, clamps requested ranges into it and saves its
-height with the layout; layout tests cover options saved with presets, and the meter tests cover History cursor values per statistic and the clear on leaving. The archive tests check the timeline rows against the recording: time-weighted levels and the full rolling windows equal the profile levels.
+height with the layout; layout tests cover options saved with presets, and the meter tests cover History cursor values per statistic the clear on leaving, and the tiles a History offers (types, locked peak, level meters needing the cursor). The archive tests check the timeline rows against the recording: time-weighted levels and the full rolling windows equal the profile levels.
 
 Piano-keyboard tests cover equal-tempered note/cents conversion and tuning,
 semitone-bin aggregation, unavailable data, multiple selected traces and group

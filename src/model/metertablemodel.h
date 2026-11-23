@@ -39,6 +39,8 @@ class MeterTableModel : public QAbstractTableModel
     Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged)
     // Measurement views offer sound level types only.
     Q_PROPERTY(bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged)
+    // A verified recording: its tiles offer only meters a recording can answer.
+    Q_PROPERTY(bool historyMode READ historyMode WRITE setHistoryMode NOTIFY historyModeChanged)
     Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
 
 public:
@@ -70,6 +72,8 @@ public:
 
     QVariantList rules() const;
     void setRules(const QVariantList &newRules);
+    bool historyMode() const;
+    void setHistoryMode(bool historyMode);
     bool measurementsMode() const;
     void setMeasurementsMode(bool newMeasurementsMode);
 
@@ -86,6 +90,7 @@ signals:
 
     void rulesChanged();
     void measurementsModeChanged();
+    void historyModeChanged();
 
     void settingsChanged();
 
@@ -101,6 +106,7 @@ private:
     QUuid       m_sourceId;
     QVariantList m_rules;
     bool         m_measurementsMode = false;
+    bool         m_historyMode = false;
     Settings   *m_settings;
 };
 

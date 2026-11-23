@@ -46,6 +46,7 @@ Item {
     property alias type: variablePlot.type
     property alias sourceId: numericGrid.sourceId
     property alias measurementsMode: numericGrid.measurementsMode
+    property alias historyMode: numericGrid.historyMode
     property alias rules: numericGrid.rules
     property alias settings: variablePlot.settings
     property alias variableChart: variablePlot

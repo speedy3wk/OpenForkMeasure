@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace source {
 
@@ -193,7 +194,7 @@ const math::TimelineCurveValues *MeasurementTimelineSource::cursorCurves(const S
 // False when the archive holds nothing for the request; the whole-recording value applies then.
 bool MeasurementTimelineSource::cursorStatistic(const Snapshot &current, Abstract::LevelStatistic statistic,
                                                 Weighting::Curve curve, Meter::Time time, unsigned int minutes,
-                                                Abstract::StatisticReading &result) const
+                                                Abstract::StatisticReading &result, bool currentWindow) const
 {
     using Abstract::LevelStatistic;
     using Value = math::TimelineCurveValues;
@@ -288,12 +289,40 @@ bool MeasurementTimelineSource::cursorStatistic(const Snapshot &current, Abstrac
         // The archive's running clock curve covers the 30-minute raster only.
         if (!curves || minutes != 30)
             return false;
-        const auto &values = current.curves[index].values;
-        const double db = values[curve == Weighting::C ? Value::ClockC : Value::ClockA];
-        const double start = values[Value::ClockStartSeconds];
-        result.value = std::isnan(db) ? nan : db - offset;
-        result.observedSeconds = std::isnan(start) ? 0 : std::max(0.0, result.atSeconds - start);
-        result.complete = result.observedSeconds + 0.5 >= minutes * 60.0;
+        const auto clockSlot = curve == Weighting::C ? Value::ClockC : Value::ClockA;
+        const double windowSeconds = minutes * 60.0;
+        struct Block { double db; double observed; };
+        // The window the cursor lies in, or the last row of every window up to it: complete windows
+        // take precedence, otherwise the highest observed one counts.
+        std::vector<Block> blocks;
+        for (std::size_t i = currentWindow ? index : 0; i <= index; ++i) {
+            const auto &values = current.curves[i].values;
+            const double db = values[clockSlot];
+            const double start = values[Value::ClockStartSeconds];
+            if (std::isnan(start))
+                continue;
+            const Block block{db, std::max(0.0, current.curves[i].seconds - start)};
+            if (!blocks.empty() && blocks.back().observed < block.observed)
+                blocks.back() = block;
+            else
+                blocks.push_back(block);
+        }
+        const Block *best = nullptr;
+        bool bestComplete = false;
+        for (const auto &block : blocks) {
+            if (std::isnan(block.db))
+                continue;
+            const bool complete = block.observed + 0.5 >= windowSeconds;
+            if (!best || (complete && !bestComplete) || (complete == bestComplete && block.db > best->db)) {
+                best = &block;
+                bestComplete = complete;
+            }
+        }
+        if (!best)
+            return true;
+        result.value = best->db - offset;
+        result.observedSeconds = best->observed;
+        result.complete = bestComplete;
         return true;
     }
     default:
@@ -467,7 +496,8 @@ math::Leq::LiveValue MeasurementTimelineSource::liveLeqWindow(Weighting::Curve c
         return result;
     }
     if (Abstract::StatisticReading atCursor; current->historical && curve != Weighting::Z &&
-        cursorStatistic(*current, Abstract::LevelStatistic::RasterMaximum, curve, Meter::Fast, minutes, atCursor)) {
+        cursorStatistic(*current, Abstract::LevelStatistic::RasterMaximum, curve, Meter::Fast, minutes, atCursor,
+                        true)) {
         // History cursor: the archive's running clock window at that time.
         math::Leq::LiveValue result;
         result.windowDb = atCursor.value;

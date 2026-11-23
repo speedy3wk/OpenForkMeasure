@@ -713,7 +713,10 @@ saved automatically when leaving the view; each profile kind starts with a
 practical factory layout for Live and for History, and **View → Reset Layout**
 returns to it. The Live factory layouts add level meters that run while
 observing and while recording to the rule values; recording totals and maxima
-are in the History layouts. Chart properties open in a bottom bar as in Analysis. Their chart
+are in the History layouts. The History factory layout shows each of the profile's
+rule values first, the window rules once more at the cursor next to their
+recorded maximum, and then a few level meters; the extras depend on the kind of
+the profile (audience, occupational or custom). Chart properties open in a bottom bar as in Analysis. Their chart
 selector offers Timeline and Numeric everywhere. Local Live views also offer
 Spectrum and Spectrogram; these draw the observed or recorded input
 itself, the same source as in Analysis, and are display only. History and
@@ -798,9 +801,12 @@ time instead of showing the whole recording: RMS is the time-weighted level
 and the interpolated C peak are the highest value so far; the rolling Leq is the
 full window of its length ending there, its maximum the highest such window so
 far; Leq since start, LE and LEX,8h are the energy average since the start; and
-the 30-minute Leq Raster is the clock window the cursor lies in, marked as
-observed until the window is complete.
-Their status line reads "At m s · …" and they lose the profile marker `● `,
+the 30-minute Leq Raster is the clock window the cursor lies in (its maximum the
+highest window so far, complete windows first), marked as observed until the
+window is complete. History offers only meters a recording can answer: no clock
+or crest meter, the peak only as a recorded maximum, and level meters (RMS,
+rolling Leq, the current raster window) show "—" until the cursor selects a
+time. Their status line reads "At m s · …" and they lose the profile marker `● `,
 because a replayed value is not the profile's assessment. Values are those of
 the archive's running curves at the timeline bucket the cursor falls in, never
 recalculated profile windows; the archive's timeline rows carry the

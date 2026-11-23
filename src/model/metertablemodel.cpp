@@ -37,6 +37,7 @@ void MeterTableModel::resize()
             if (!cell) {
                 cell = std::make_shared<Chart::MeterPlot>(this);
                 cell->setMeasurementsMode(m_measurementsMode);
+                cell->setHistoryMode(m_historyMode);
                 cell->setRules(m_rules);
                 if (m_settings)
                     cell->setSettings(m_settings->getSubGroup(QStringLiteral("/%1/%2").arg(r).arg(c)));
@@ -179,6 +180,22 @@ void MeterTableModel::setMeasurementsMode(bool newMeasurementsMode)
         for (auto &cell : row)
             cell->setMeasurementsMode(m_measurementsMode);
     emit measurementsModeChanged();
+}
+
+bool MeterTableModel::historyMode() const
+{
+    return m_historyMode;
+}
+
+void MeterTableModel::setHistoryMode(bool newHistoryMode)
+{
+    if (m_historyMode == newHistoryMode)
+        return;
+    m_historyMode = newHistoryMode;
+    for (auto &row : m_data)
+        for (auto &cell : row)
+            cell->setHistoryMode(m_historyMode);
+    emit historyModeChanged();
 }
 
 int MeterTableModel::rowCount(const QModelIndex &parent) const

@@ -917,6 +917,7 @@ private slots:
         QCOMPARE(source.levelStatistic(LevelStatistic::Maximum, Weighting::A, Meter::Fast, 0).value + offset, 81.0);
         QCOMPARE(source.levelStatistic(LevelStatistic::InterpolatedPeak, Weighting::C, Meter::Fast, 0).value + offset,
                  110.0);
+        // The highest window so far; the one window of this short recording is not complete.
         const auto raster = source.levelStatistic(LevelStatistic::RasterMaximum, Weighting::A, Meter::Fast, 30);
         QCOMPARE(raster.value + offset, 70.0);
         QCOMPARE(raster.observedSeconds, 2.0);
@@ -957,6 +958,52 @@ private slots:
         source.setCursorSeconds(std::numeric_limits<double>::quiet_NaN());
         QVERIFY(std::isnan(source.levelStatistic(LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).atSeconds));
         QCOMPARE(source.levelStatistic(LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value + offset, 70.0);
+    }
+
+    void historyTilesOfferOnlyWhatARecordingAnswers()
+    {
+        auto source = std::make_shared<source::MeasurementTimelineSource>();
+        const QVariantMap point{{"sampleRate", 48000}, {"durationSeconds", 2.0}, {"fastADb", 90.0}};
+        const auto row = [](int second) {
+            return QVariantMap{{"firstSample", QString::number(second * 48000)}, {"sampleCount", QStringLiteral("48000")},
+                {"startSeconds", double(second)}, {"endSeconds", double(second + 1)},
+                {"aEnergy", 48000 * 1e-4}, {"cEnergy", 48000 * 1e-4}, {"aAvailable", true}, {"cAvailable", true},
+                {"curves", QVariantMap{{"seconds", double(second + 1)}, {"fastADb", 70.0}, {"slowADb", 60.0}}}};
+        };
+        QVERIFY(source->update(point, {row(0), row(1)}, true));
+        SourceList sources(nullptr, false);
+        sources.appendItem(Shared::Source(source));
+
+        Chart::MeterPlot meter;
+        meter.setMeasurementsMode(true);
+        meter.setHistoryMode(true);
+        meter.setSourceList(&sources);
+        meter.setSource(source->uuid());
+        const auto types = meter.getAvailableTypes().toStringList();
+        QVERIFY(!types.contains("Crest"));
+        QVERIFY(!types.contains("Time"));
+        QVERIFY(types.contains("RMS"));
+
+        // A level meter has no value for the whole recording; at the cursor it replays the archive.
+        meter.setType(Chart::MeterPlot::RMS);
+        meter.setCurve(QStringLiteral("A"));
+        meter.setTime(QStringLiteral("Fast"));
+        meter.setMaximum(false);
+        QCOMPARE(meter.value(), QString::fromUtf8("\u2014"));
+        QVERIFY(meter.statusText().contains("mouse"));
+        QVERIFY(!meter.atCursor());
+        source->setCursorSeconds(0.5);
+        QVERIFY(meter.atCursor());
+        QCOMPARE(meter.value().toDouble(), 70.0 + 0.0);
+        QVERIFY(meter.statusText().startsWith("At "));
+
+        // The recorded peak is only known as a maximum.
+        meter.setType(Chart::MeterPlot::Peak);
+        QVERIFY(meter.maximum());
+        QVERIFY(!meter.maximumAvailable());
+
+        meter.setHistoryMode(false);
+        QVERIFY(meter.getAvailableTypes().toStringList().contains("Crest"));
     }
 
     void recordingLiveSourceAddsMetersButKeepsRecordedValues()

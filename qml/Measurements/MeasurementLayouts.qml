@@ -20,12 +20,12 @@ QtObject {
         const leq10 = layouts.meter("Leq", "A", " 10 min", false);
         const raster30 = layouts.meter("Leq Raster", "A", " 30 min", false);
         if (history) {
+            // Level meters read the archive at the History cursor; the recorded values follow.
             if (kind === "audience")
-                return ["leqADb", "leqCDb", "fastMaximumADb", "slowMaximumADb", "sampledPeakCDb",
-                        "lcpeakInterpolatedEstimateDb"];
+                return [slowA, "leqADb", "fastMaximumADb", "lcpeakInterpolatedEstimateDb", "leqCDb", "slowMaximumADb"];
             if (kind === "occupational")
-                return ["leqADb", "laeDb", "lex8hDb", "sampledPeakCDb", "fastMaximumADb"];
-            return ["leqADb", "leqCDb", "fastMaximumADb", "sampledPeakCDb"];
+                return ["leqADb", "laeDb", "lex8hDb", "lcpeakInterpolatedEstimateDb", "slowMaximumADb", fastA];
+            return [slowA, "leqADb", "leqCDb", "fastMaximumADb", "lcpeakInterpolatedEstimateDb"];
         }
         if (detail)
             return [slowA, peakC, leq10, raster30];
@@ -62,6 +62,11 @@ QtObject {
                 charts: [layouts.numeric(cells), {type: "Timeline"}]};
     }
 
+    // Rolling and clock window rules show a window; the others are totals or maxima.
+    function isWindowRule(rule: var): bool {
+        return String(rule.metric).startsWith("rolling") || String(rule.metric).startsWith("clock");
+    }
+
     // profile: the active profile or {}; backend maps rule values to tiles.
     function presets(profile: var, history: bool, backend: WorkspaceProxy): list<var> {
         const kind = !profile || !profile.id ? "" :
@@ -75,14 +80,20 @@ QtObject {
         const ruleMeters = (profile && profile.assessmentRules || []).map(function(rule: var): var {
             const meter = backend.meterConfiguration(rule.metric, Number(rule.windowMinutes) || 0);
             // Live shows the running window; its maximum is the History reading.
-            if (meter.type && !history && (meter.type === "Leq" || meter.type === "Leq Raster"))
-                meter.maximum = false;
+            if (meter.type && isWindowRule(rule))
+                meter.maximum = history;
             return meter.type ? meter : null;
         });
+        // History also shows each window rule at the cursor, next to its recorded maximum.
+        const cursorMeters = !history ? [] : (profile && profile.assessmentRules || []).filter(isWindowRule).map(
+            function(rule: var): var {
+                const meter = backend.meterConfiguration(rule.metric, Number(rule.windowMinutes) || 0);
+                return meter.type ? Object.assign({}, meter, {maximum: false}) : null;
+            });
         const build = function(detail: bool): list<var> {
             const cells = [];
             const keys = [];
-            ruleMeters.concat(layouts.extras(kind, history, detail).map(toMeter)).forEach(function(cell: var): void {
+            ruleMeters.concat(cursorMeters, layouts.extras(kind, history, detail).map(toMeter)).forEach(function(cell: var): void {
                 if (!cell)
                     return;
                 const key = [cell.type, cell.curve, cell.time, cell.maximum, cell.interpolated].join("|");

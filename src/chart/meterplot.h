@@ -80,6 +80,8 @@ public:
     Q_PROPERTY(bool interpolated READ interpolated WRITE setInterpolated NOTIFY interpolatedChanged FINAL)
     Q_PROPERTY(bool resettable READ resettable NOTIFY titleChanged FINAL)
     //! Measurement views: sound level types only, always SPL.
+    //! A verified recording: no clock or crest meters, and level meters need the History cursor.
+    Q_PROPERTY(bool historyMode READ historyMode WRITE setHistoryMode NOTIFY historyModeChanged FINAL)
     Q_PROPERTY(bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged FINAL)
     //! Profile rules of the view; profileName is read from the rules.
     Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
@@ -140,6 +142,8 @@ public:
     //! Restarts the source's maxima and totals.
     Q_INVOKABLE void reset();
 
+    bool historyMode() const;
+    void setHistoryMode(bool historyMode);
     bool measurementsMode() const;
     void setMeasurementsMode(bool measurementsMode);
     QVariantList rules() const;
@@ -174,6 +178,7 @@ signals:
     void maximumChanged(bool);
     void interpolatedChanged(bool);
     void measurementsModeChanged();
+    void historyModeChanged();
     void rulesChanged();
     void profileChanged();
     void choicesChanged();
@@ -201,6 +206,7 @@ private:
     };
     bool matches(const ProfileRule &rule) const;
     const ProfileRule *matchedRule() const;
+    bool needsCursor() const;
     void applyRule(const ProfileRule &rule);
     bool leqTotal() const;
     bool usesStatistic() const;
@@ -231,6 +237,7 @@ private:
     bool m_maximum = false;
     bool m_interpolated = false;
     bool m_measurementsMode = false;
+    bool m_historyMode = false;
     QVariantList m_rules;
     std::vector<ProfileRule> m_profileRules;
 

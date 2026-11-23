@@ -140,7 +140,7 @@ void MeterPlot::setSource(QUuid sourceId)
 
 QString MeterPlot::title() const
 {
-    const auto max = maximumAvailable() && m_maximum;
+    const auto max = maximumAvailable() && maximum();
     switch (m_type) {
     case Time:
     case Gain:
@@ -174,7 +174,7 @@ QString MeterPlot::titleDetail() const
     case Leq:
         return leqTotal() ? tr("since start") : tr("rolling");
     case Peak:
-        return m_maximum && m_interpolated ? tr("interpolated") : detector;
+        return maximum() && m_interpolated ? tr("interpolated") : detector;
     case LE:
         return tr("sound exposure");
     case LEX:
@@ -258,7 +258,7 @@ QString MeterPlot::statisticStatus() const
             return tr("No valid recorded value");
         if (!exponential)
             return tr("Select exponential Fast / Slow in the input settings");
-        if (m_type == Leq && m_maximum)
+        if (m_type == Leq && maximum())
             return tr("No full %1 window yet").arg(timeName().trimmed());
         return tr("Waiting for a valid measurement");
     }
@@ -290,7 +290,7 @@ QString MeterPlot::statisticStatus() const
                               : tr("No complete %1 window yet · highest observed").arg(window);
     }
     case Leq:
-        if (m_maximum && !leqTotal())
+        if (maximum() && !leqTotal())
             return value.historical ? tr("Recorded maximum") :
                    value.complete ? tr("Highest full window since start") :
                                     tr("No full %1 window yet").arg(timeName().trimmed());
@@ -309,6 +309,8 @@ QString MeterPlot::statusText() const
         return {};
     if (usesStatistic())
         return statisticStatus();
+    if (needsCursor())
+        return tr("Move the mouse over the timeline");
     if (m_type == LeqRaster && !sampleEnergyLeq())
         return tr("Select exponential Fast / Slow in the input settings");
     if (m_type == RMS) {
@@ -344,9 +346,9 @@ QString MeterPlot::statusText() const
 
 QString MeterPlot::indication() const
 {
-    if (value().isEmpty() || value() == tr("unavailable") || value() == "N/A")
+    if (value().isEmpty() || value() == tr("unavailable") || value() == "N/A" || needsCursor())
         return "unknown";
-    if (m_type != LeqRaster || m_maximum)
+    if (m_type != LeqRaster || maximum())
         return {};
     if (!sampleEnergyLeq() || curve() != Weighting::A)
         return "unknown";
@@ -365,7 +367,7 @@ QString MeterPlot::indication() const
 
 QString MeterPlot::previewText() const
 {
-    if (m_type != LeqRaster || m_maximum || !sampleEnergyLeq() || curve() != Weighting::A)
+    if (m_type != LeqRaster || maximum() || !sampleEnergyLeq() || curve() != Weighting::A)
         return {};
     const auto live = liveLeq();
     if (!std::isnan(live.atSeconds))
@@ -387,7 +389,7 @@ QString MeterPlot::previewText() const
 
 QString MeterPlot::previewVerdict() const
 {
-    if (m_type != LeqRaster || m_maximum || !sampleEnergyLeq() || curve() != Weighting::A)
+    if (m_type != LeqRaster || maximum() || !sampleEnergyLeq() || curve() != Weighting::A)
         return {};
     const auto live = liveLeq();
     if (!std::isnan(live.atSeconds))
@@ -404,7 +406,7 @@ QString MeterPlot::previewVerdict() const
 
 QString MeterPlot::budget() const
 {
-    if (m_type != LeqRaster || m_maximum || !sampleEnergyLeq() || curve() != Weighting::A)
+    if (m_type != LeqRaster || maximum() || !sampleEnergyLeq() || curve() != Weighting::A)
         return {};
     const auto live = liveLeq();
     if (!std::isnan(live.atSeconds))
@@ -439,6 +441,20 @@ bool MeterPlot::leqTotal() const
     return m_type == Leq && m_leqTotal;
 }
 
+bool MeterPlot::needsCursor() const
+{
+    // Time-weighted levels and rolling windows of a recording exist at a time, not for the whole recording.
+    if (!m_historyMode || !m_source)
+        return false;
+    if (m_type == RMS)
+        return !usesStatistic() && std::isnan(m_source->cursorLevelSeconds(curve()));
+    if (m_type == Leq)
+        return !usesStatistic() && std::isnan(liveLeq().atSeconds);
+    if (m_type == LeqRaster)
+        return !usesStatistic() && std::isnan(liveLeq().atSeconds);
+    return false;
+}
+
 bool MeterPlot::atCursor() const
 {
     if (!m_source)
@@ -457,11 +473,11 @@ bool MeterPlot::usesStatistic() const
     case LEX:
         return true;
     case Leq:
-        return m_leqTotal || m_maximum;
+        return m_leqTotal || maximum();
     case RMS:
     case Peak:
     case LeqRaster:
-        return m_maximum;
+        return maximum();
     default:
         return false;
     }
@@ -504,6 +520,9 @@ QString MeterPlot::dBValue() const
             level = m_type == LE ? math::Leq::exposureLevel(level, value.observedSeconds) :
                                    math::Leq::lex8h(level, value.observedSeconds);
         }
+    } else if (needsCursor()) {
+        // Not unavailable: the value exists once the cursor selects a time.
+        return QString::fromUtf8("\u2014");
     } else {
         switch (m_type) {
         case RMS:
@@ -575,7 +594,8 @@ QString MeterPlot::delayValue() const
 
 bool MeterPlot::maximum() const
 {
-    return m_maximum;
+    // The peak of a recorded archive is only known as a recorded maximum.
+    return m_maximum || (m_historyMode && m_type == Peak);
 }
 
 void MeterPlot::setMaximum(bool maximum)
@@ -588,6 +608,8 @@ void MeterPlot::setMaximum(bool maximum)
 
 bool MeterPlot::maximumAvailable() const
 {
+    if (m_historyMode && m_type == Peak)
+        return false;
     return m_type == RMS || m_type == Peak || m_type == LeqRaster || (m_type == Leq && !m_leqTotal);
 }
 
@@ -613,6 +635,24 @@ void MeterPlot::reset()
 {
     if (m_source && m_source->resetLevelStatistics())
         emit valueChanged();
+}
+
+bool MeterPlot::historyMode() const
+{
+    return m_historyMode;
+}
+
+void MeterPlot::setHistoryMode(bool historyMode)
+{
+    if (m_historyMode == historyMode)
+        return;
+    m_historyMode = historyMode;
+    if (m_historyMode && !getAvailableTypes().toStringList().contains(typeName()))
+        setType(RMS);
+    emit historyModeChanged();
+    emit measurementsModeChanged();
+    emit titleChanged();
+    emit valueChanged();
 }
 
 bool MeterPlot::measurementsMode() const
@@ -666,11 +706,11 @@ bool MeterPlot::matches(const ProfileRule &rule) const
         return false;
     switch (m_type) {
     case RMS:
-        return rule.time == timeName() && m_maximum == rule.maximum;
+        return rule.time == timeName() && maximum() == rule.maximum;
     case Peak:
         // The peak window does not change the maximum.
-        return m_maximum == rule.maximum && (!m_maximum || m_interpolated == rule.interpolated) &&
-               (m_maximum || rule.time == timeName());
+        return maximum() == rule.maximum && (!maximum() || m_interpolated == rule.interpolated) &&
+               (maximum() || rule.time == timeName());
     case Leq:
     case LeqRaster:
         // The limit applies to every window; the current window and the
@@ -855,6 +895,9 @@ QVariant MeterPlot::getAvailableTypes() const
     QStringList typeList;
     for (const auto type : order) {
         if (m_measurementsMode && (type == THDN || type == Gain || type == Delay))
+            continue;
+        // A recorded archive has neither a clock reading nor a crest factor.
+        if (m_historyMode && (type == Time || type == Crest))
             continue;
         typeList << m_typesMap.at(type);
     }

@@ -34,6 +34,7 @@ Item {
     // The profile's assessment rules; matching tiles are marked and use the rule's limit.
     property alias rules: meterTableModel.rules
     property alias measurementsMode: meterTableModel.measurementsMode
+    property alias historyMode: meterTableModel.historyMode
     anchors.fill: parent
 
     function ownsProperties(object: var): bool {

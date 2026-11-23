@@ -74,6 +74,7 @@ Item {
         sourceId: panel.workspace.fixedSourceId
         chartTypes: panel.workspace.chartTypes
         measurementsMode: panel.workspace.measurementsMode
+        historyMode: panel.workspace.history
         rules: panel.workspace.scopedRules
         anchors.fill: parent
         type: {

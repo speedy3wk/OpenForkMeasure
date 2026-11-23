@@ -824,6 +824,7 @@ Design.Pane {
                     fixedSourceId: String(dashboard.backend.timelineSourceId).replace(/[{}]/g, "")
                     liveSourceId: dashboard.liveSourceId
                     measurementsMode: true
+                    history: dashboard.history
                     rules: dashboard.tileRules
                     rangeStart: dashboard.rangeStart
                     rangeEnd: dashboard.rangeEnd
