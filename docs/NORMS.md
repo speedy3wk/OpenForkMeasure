@@ -57,6 +57,15 @@ Audience sound-level monitoring at the loudest audience position.
   2007 edition also treats 99 dB as not exceeded when the assessment time is
   extended to at most 120 minutes; whether the 2022 edition keeps this rule is
   open and the catalog does not model it.
+- Secondary descriptions of the 2007 edition agree with the text: the guideline
+  value applies "for every full half hour (18:00 to 18:30, 18:30 to 19:00...)" and
+  counts as met when the level averaged over up to 2 hours stays at 99 dB
+  ([Kurzinfo](http://www.lightandsound-es.de/DIN15905_Info.pdf)); the half-hour
+  average begins on the half and full hour within the event and runs 30 minutes
+  without interruption, and the averaging time should be extendable to at most
+  120 minutes ([Bayerisches Landesamt für Umwelt 2010](https://www.bestellen.bayern.de/med/67f81348-b4a5-11f0-81ee-c3fc7d0a3316/4b0e6a70-1059-11d9-4c85-9d915831e9eb/0/lfu_lae_00052.pdf),
+  sections 3.1 and 4.3). Neither says how a window cut at the start or end is
+  treated.
 - Vendor statements on the 2022-07 edition (secondary, not the standard): the
   Lärmzentrale FAQ gives 99 dB as the average over a "sliding window of 30 or
   120 minutes" ([source](https://xn--lrmzentrale-l8a.de/din15905)), which would
