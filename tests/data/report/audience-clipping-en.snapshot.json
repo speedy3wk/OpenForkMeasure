@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "kind": "unvalidated-measurement-report",
+  "reportId": "00000000-0000-4000-8000-000000000005",
+  "createdUtc": "2026-11-06T22:15:00.000Z",
+  "language": "en",
+  "measurementDataAvailable": true,
+  "software": {"name": "OpenForkMeasure", "version": "0.0.0-test"},
+  "job": {"name": "Club night"},
+  "measurement": {
+    "id": "measurement-5",
+    "name": "Late set",
+    "operatorName": "Operator",
+    "profile": {
+      "kind": "audience", "name": "Audience fixture", "revision": 3,
+      "source": "Fixture source", "basis": "Fixture basis", "scope": "Audience scope",
+      "legalStatus": "Fixture legal status", "instructions": []
+    },
+    "points": [{"id": "point-1", "snapshot": {"name": "Dance floor", "chain": {
+      "microphone": "Mic", "interface": "Interface", "calibrator": "Calibrator",
+      "audienceLocation": {"method": "direct", "measurementLocation": "Dance floor", "referenceLocation": "Dance floor"}}},
+      "checks": [{"id": "check-pre", "observation": {
+        "kind": "external-observation", "phase": "pre", "observedUtc": "2026-11-06T20:55:00.000Z",
+        "operatorName": "Operator", "calibrator": "Calibrator", "evidenceReference": "Paper protocol",
+        "referenceDb": 94.0, "frequencyHz": 1000.0, "deviationDb": 0.3, "durationSeconds": 60.0,
+        "evidence": {}}}]}],
+    "profileAssessment": {"status": "over-limit", "points": [{"id": "point-1", "reason": "The input clipped, so this level is a lower bound and compliance cannot be confirmed.", "rules": [
+      {"metric": "clock30mA", "observedDb": 103.4, "limitDb": 99, "unit": "dB(A)", "status": "over-limit", "lowerBound": true,
+       "reason": "The input clipped. The true level is at least this high and already exceeds the limit."}]}]},
+    "recordingEvidence": {
+      "startedUtc": "2026-11-06T21:00:00.000Z", "endedUtc": "2026-11-06T21:02:00.000Z",
+      "points": [{
+        "id": "point-1", "leqADb": 103.4, "leqCDb": "-inf", "leqZDb": 111.0, "fastMaximumADb": 112.0,
+        "lcpeakInterpolatedEstimateDb": 135.0, "durationSeconds": 120.0,
+        "missingSamples": "960", "clippedSamples": "37", "invalidSamples": "12", "uncertainIntervals": "2",
+        "sampleRate": 96000, "pascalsPerFullScale": 1.0
+      }]
+    }
+  },
+  "reportTimelines": [{
+    "id": "point-1", "available": true, "bucketSeconds": 10,
+    "rows": [
+      {"startSeconds": 0, "endSeconds": 10, "inputClean": true, "leqADb": 99.0, "leqCDb": 108.0, "lcpeakInterpolatedEstimateDb": 128.0},
+      {"startSeconds": 10, "endSeconds": 20, "inputClean": false, "clippedSamples": "37", "leqADb": 104.0, "leqCDb": 112.0, "lcpeakInterpolatedEstimateDb": 135.0},
+      {"startSeconds": 20, "endSeconds": 30, "inputClean": false, "leqADb": null, "leqCDb": null, "lcpeakInterpolatedEstimateDb": null},
+      {"startSeconds": 30, "endSeconds": 40, "inputClean": true, "leqADb": "-inf", "leqCDb": "-inf", "lcpeakInterpolatedEstimateDb": "-inf"}],
+    "clipping": [{"startSeconds": 65.0, "endSeconds": 66.5, "clippedSamples": "30"},
+                 {"startSeconds": 3725.0, "endSeconds": 3725.2, "clippedSamples": "7"}]
+  }]
+}

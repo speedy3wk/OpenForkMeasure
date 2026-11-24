@@ -1,0 +1,2 @@
+# Golden report files are compared byte for byte; keep their line endings.
+tests/data/report/* -text

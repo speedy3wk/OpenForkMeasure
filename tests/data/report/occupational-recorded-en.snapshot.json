@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "kind": "unvalidated-measurement-report",
+  "reportId": "00000000-0000-4000-8000-000000000003",
+  "createdUtc": "2026-11-05T14:00:00.000Z",
+  "language": "en",
+  "measurementDataAvailable": true,
+  "software": {"name": "OpenForkMeasure", "version": "0.0.0-test"},
+  "job": {"name": "Workshop survey"},
+  "measurement": {
+    "id": "measurement-3",
+    "name": "Press hall",
+    "operatorName": "Safety officer",
+    "profile": {
+      "kind": "occupational", "name": "Occupational fixture", "revision": 1,
+      "source": "Fixture regulation", "basis": "Fixture basis", "scope": "Occupational scope",
+      "legalStatus": "Area noise level, not a personal exposure measurement.",
+      "instructions": ["Document the hearing protection used."]
+    },
+    "points": [{"id": "point-1", "snapshot": {"name": "Press 1", "chain": {
+      "microphone": "Class 1 microphone", "interface": "Interface", "calibrator": "Calibrator"}}}],
+    "profileAssessment": {
+      "status": "warning",
+      "scope": "Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.",
+      "durationBasis": "Recorded duration.",
+      "points": [{"id": "point-1", "reason": "One or more recorded points or rules are not assessable.", "rules": [
+        {"metric": "twaDb", "observedDb": 86.4, "limitDb": 85, "unit": "dB(A)", "status": "warning",
+         "dosePercent": 135.0, "lowerBound": true,
+         "reason": "The input clipped. Levels are lower bounds; compliance cannot be confirmed."},
+        {"metric": "lcpeakInterpolatedEstimateDb", "observedDb": 131.0, "limitDb": 135, "unit": "dB(C)", "status": "under-limit"},
+        {"metric": "lex8hDb", "limitDb": 87, "unit": "dB(A)", "status": "unavailable",
+         "reason": "This value is unavailable for the recording."}]}]
+    },
+    "recordingEvidence": {
+      "startedUtc": "2026-11-05T08:00:00.000Z", "endedUtc": "2026-11-05T09:00:00.000Z",
+      "workerError": "Input device removed",
+      "points": [{
+        "id": "point-1", "leqADb": 86.4, "leqCDb": 95.0, "leqZDb": 96.0, "fastMaximumADb": 99.0,
+        "lcpeakInterpolatedEstimateDb": 131.0, "durationSeconds": 3600.0,
+        "missingSamples": "480", "clippedSamples": "0", "invalidSamples": "0", "uncertainIntervals": "1",
+        "sampleRate": 48000, "pascalsPerFullScale": 1.25,
+        "profileLevels": {"inputClock": {"available": true, "driftPpm": -12.34, "effectiveSampleRate": 47999.4, "spanSeconds": 3600}}
+      }]
+    }
+  },
+  "reportTimelines": [{"id": "point-1", "available": false}]
+}

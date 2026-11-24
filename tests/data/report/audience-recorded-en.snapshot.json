@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "kind": "unvalidated-measurement-report",
+  "reportId": "00000000-0000-4000-8000-000000000001",
+  "createdUtc": "2026-11-03T12:00:00.000Z",
+  "language": "en",
+  "measurementDataAvailable": true,
+  "software": {"name": "OpenForkMeasure", "version": "0.0.0-test"},
+  "job": {"name": "Open air <festival> & \"main stage\""},
+  "measurement": {
+    "id": "measurement-1",
+    "name": "Evening show",
+    "operatorName": "Operator {{title}}",
+    "profile": {
+      "kind": "audience", "name": "Audience fixture", "revision": 3,
+      "source": "Fixture source\nsecond line", "basis": "Fixture basis", "scope": "Audience scope <literal>",
+      "legalStatus": "Fixture legal status",
+      "instructions": ["First instruction", "Second & last instruction"]
+    },
+    "points": [
+      {
+        "id": "point-1",
+        "snapshot": {
+          "name": "FOH <literal>",
+          "chain": {
+            "microphone": "Mic <test> & \"serial\"", "interface": "Interface / 456", "calibrator": "Calibrator / 789",
+            "audienceLocation": {
+              "method": "transfer", "measurementLocation": "FOH", "referenceLocation": "Front row",
+              "evidence": "Comparison measurement",
+              "bands": [{"frequencyHz": 1000, "transferDb": 3.0, "monitorDb": -20.0}],
+              "curveDb": {"A": 3.5, "B": 3.0, "C": -2.0, "Z": -2.5}
+            }
+          }
+        },
+        "checks": [
+          {"id": "check-pre", "observation": {
+            "kind": "captured-observation", "phase": "pre", "provenance": "source-calibration",
+            "observedUtc": "2026-11-03T09:50:00.000Z", "operatorName": "Operator", "calibrator": "Calibrator / 789",
+            "evidenceReference": "Protocol / first", "levelsAvailable": true, "stabilityAvailable": true,
+            "durationSeconds": 30.5, "capturedDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "evidence": {"referenceDb": 94.0, "leqDb": 94.2, "deviationDb": 0.2, "stabilityRangeDb": 0.05,
+                         "nominalFrequencyHz": 1000.0, "clippedSampleCount": "0", "invalidSampleCount": "0"}}},
+          {"id": "check-post", "observation": {
+            "kind": "captured-observation", "phase": "post", "provenance": "capture",
+            "observedUtc": "2026-11-03T10:10:00.000Z", "operatorName": "Operator", "calibrator": "Calibrator / 789",
+            "evidenceReference": "Protocol / second", "levelsAvailable": true, "stabilityAvailable": true,
+            "durationSeconds": 31.0, "capturedDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "evidence": {"referenceDb": 94.0, "leqDb": 94.5, "deviationDb": 0.5, "stabilityRangeDb": 0.07,
+                         "nominalFrequencyHz": 1000.0, "clippedSampleCount": "0", "invalidSampleCount": "0"}}}
+        ]
+      },
+      {"id": "point-2", "snapshot": {"name": "Stage left", "chain": {"microphone": "Second mic"}}}
+    ],
+    "profileAssessment": {
+      "status": "over-limit",
+      "points": [{"id": "point-1", "rules": [
+        {"metric": "clock30mA", "observedDb": 100.2, "limitDb": 99, "unit": "dB(A)", "status": "over-limit",
+         "reason": "A complete 30-minute window exceeded the limit."},
+        {"metric": "clock30mC", "observedDb": 118.4, "limitDb": 118, "unit": "dB(C)", "status": "over-limit",
+         "assessedWindow": "observed-energy", "provisional": true,
+         "window": {"currentObservedSeconds": 720.0}},
+        {"metric": "rollingLeqADb", "windowMinutes": 10, "observedDb": 97.0, "limitDb": 100, "unit": "dB(A)",
+         "status": "under-limit"}]}]
+    },
+    "recordingEvidence": {
+      "startedUtc": "2026-11-03T10:00:00.000Z", "endedUtc": "2026-11-03T10:02:00.000Z",
+      "points": [{
+        "id": "point-1", "leqADb": 91.2, "leqCDb": 100.0, "leqZDb": 101.0, "fastMaximumADb": 104.5,
+        "lcpeakInterpolatedEstimateDb": 120.0, "durationSeconds": 120.0,
+        "missingSamples": "0", "clippedSamples": "0", "invalidSamples": "0", "uncertainIntervals": "0",
+        "sampleRate": 48000, "pascalsPerFullScale": 1.0,
+        "inputGain": {"start": {"device": 2.0}, "end": {"device": 2.0}, "changes": [], "omittedChanges": 0},
+        "measurementTimeZone": "Europe/Berlin",
+        "halfHourLeqA": [
+          {"startLocal": "11:00", "endLocal": "11:30", "recordedSamples": "5760000", "expectedSamples": "86400000",
+           "complete": false, "observedLeqADb": 91.2},
+          {"startLocal": "11:30", "endLocal": "12:00", "recordedSamples": "86400000", "expectedSamples": "86400000",
+           "complete": true, "leqADb": 90.1}]
+      }]
+    }
+  },
+  "reportTimelines": [{
+    "id": "point-1", "available": true, "bucketSeconds": 10,
+    "rows": [
+      {"startSeconds": 0, "endSeconds": 10, "inputClean": true, "leqADb": 88.0, "leqCDb": 98.0, "lcpeakInterpolatedEstimateDb": 118.0},
+      {"startSeconds": 10, "endSeconds": 20, "inputClean": true, "leqADb": 91.5, "leqCDb": 100.5, "lcpeakInterpolatedEstimateDb": 120.0},
+      {"startSeconds": 20, "endSeconds": 30, "inputClean": true, "leqADb": 90.0, "leqCDb": 99.0, "lcpeakInterpolatedEstimateDb": 117.5}]
+  }],
+  "journal": [{"payload": {"rawPayload": "Not for the report"}}]
+}

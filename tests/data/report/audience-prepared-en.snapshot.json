@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "kind": "unvalidated-measurement-report",
+  "reportId": "00000000-0000-4000-8000-000000000006",
+  "createdUtc": "2026-11-07T07:30:00.000Z",
+  "language": "en",
+  "measurementDataAvailable": false,
+  "software": {"name": "OpenForkMeasure", "version": "0.0.0-test"},
+  "job": {"name": "Concert hall"},
+  "measurement": {
+    "id": "measurement-6",
+    "name": "Rehearsal",
+    "operatorName": "Operator",
+    "state": "prepared",
+    "createdUtc": "2026-11-07T07:00:00.000Z",
+    "profile": {
+      "kind": "audience", "name": "Audience fixture", "revision": 3,
+      "source": "Fixture source", "basis": "Fixture basis", "scope": "Audience scope",
+      "legalStatus": "Fixture legal status", "instructions": ["Document the audience locations."]
+    },
+    "points": [{"id": "point-1", "snapshot": {"name": "Balcony", "chain": {
+      "microphone": "Mic", "interface": "Interface", "calibrator": "Calibrator"}},
+      "checks": [{"id": "check-pre", "observation": {
+        "kind": "captured-observation", "phase": "pre", "provenance": "capture",
+        "observedUtc": "2026-11-07T07:20:00.000Z", "operatorName": "Operator", "calibrator": "Calibrator",
+        "evidenceReference": "Protocol", "levelsAvailable": false, "stabilityAvailable": false,
+        "durationSeconds": 10.0, "capturedDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "evidence": {"referenceDb": 94.0}}}]}]
+  },
+  "journal": [{"kind": "measurement-prepared", "payload": {"measurementId": "measurement-6"}}]
+}

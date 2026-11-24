@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "kind": "unvalidated-measurement-report",
+  "reportId": "00000000-0000-4000-8000-000000000007",
+  "createdUtc": "2026-11-08T09:00:00.000Z",
+  "language": "de",
+  "measurementDataAvailable": false,
+  "software": {"name": "OpenForkMeasure", "version": "0.0.0-test"},
+  "job": {"name": "Werkstattprüfung"},
+  "measurement": {
+    "id": "measurement-7",
+    "name": "Abgebrochene Messung",
+    "operatorName": "Fachkraft",
+    "state": "cancelled",
+    "createdUtc": "2026-11-08T08:00:00.000Z",
+    "profile": {
+      "kind": "occupational", "name": "Occupational fixture", "revision": 1,
+      "source": "Fixture regulation", "basis": "Fixture basis", "scope": "Occupational scope",
+      "legalStatus": "Fixture legal status",
+      "translations": {"de": {"name": "Arbeitsschutzprofil", "legalStatus": "Rechtsstatus Fixture"}}
+    },
+    "points": [{"id": "point-1", "snapshot": {"name": "Presse 2", "chain": {"microphone": "Mikrofon"}}}]
+  },
+  "journal": [{"kind": "measurement-preparation-cancelled", "payload": {"measurementId": "measurement-7", "reason": "Mikrofon defekt <ersetzt>"}}]
+}

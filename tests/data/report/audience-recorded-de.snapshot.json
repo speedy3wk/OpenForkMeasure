@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "kind": "unvalidated-measurement-report",
+  "reportId": "00000000-0000-4000-8000-000000000002",
+  "createdUtc": "2026-11-04T08:30:15.250Z",
+  "language": "de",
+  "measurementDataAvailable": true,
+  "software": {"name": "OpenForkMeasure", "version": "0.0.0-test"},
+  "job": {"name": "Stadtfest"},
+  "measurement": {
+    "id": "measurement-2",
+    "name": "Hauptbühne",
+    "operatorName": "Bedienerin",
+    "profile": {
+      "kind": "audience", "name": "Audience fixture", "revision": 2,
+      "source": "Fixture source", "basis": "Fixture basis", "scope": "Audience scope",
+      "legalStatus": "Fixture legal status",
+      "translations": {"de": {"name": "Publikumsprofil", "basis": "Grundlage", "scope": "Geltungsbereich Publikum",
+                              "legalStatus": "Rechtsstatus Fixture", "instructions": ["Erste Anweisung"]}},
+      "instructions": ["First instruction"]
+    },
+    "points": [{
+      "id": "point-1",
+      "snapshot": {
+        "name": "Mischpult",
+        "chain": {
+          "microphone": "Mikrofon", "interface": "Interface", "calibrator": "Kalibrator",
+          "sourceSnapshot": {"gain": -3.0, "inputGainAtCalibration": {"device": 4.0}},
+          "acousticCalibration": {"pascalsPerFullScale": 2.0, "checkId": "check-pre-old",
+                                  "capturedDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
+          "audienceLocation": {"method": "direct", "measurementLocation": "Mischpult", "referenceLocation": "Mischpult"}
+        }
+      },
+      "checks": [
+        {"id": "check-pre-old", "outdated": true, "observation": {
+          "kind": "captured-observation", "phase": "pre", "provenance": "capture",
+          "observedUtc": "2026-11-04T07:40:00.000Z", "operatorName": "Bedienerin", "calibrator": "Kalibrator",
+          "evidenceReference": "Protokoll 1", "levelsAvailable": true, "stabilityAvailable": false,
+          "durationSeconds": 20.0, "capturedDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "inputGain": {"end": {"channel": -1.0, "device": 4.0}},
+          "evidence": {"referenceDb": 94.0, "leqDb": 93.0, "deviationDb": -1.0, "nominalFrequencyHz": 1000.0,
+                       "clippedSampleCount": "0", "invalidSampleCount": "2"}}},
+        {"id": "check-pre", "observation": {
+          "kind": "captured-observation", "phase": "pre", "provenance": "capture",
+          "observedUtc": "2026-11-04T07:50:00.000Z", "operatorName": "Bedienerin", "calibrator": "Kalibrator",
+          "evidenceReference": "Protokoll 2", "levelsAvailable": true, "stabilityAvailable": true,
+          "durationSeconds": 20.0, "capturedDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "inputGain": {"end": {"device": 8.0}},
+          "evidence": {"referenceDb": 94.0, "leqDb": 94.1, "deviationDb": 0.1, "stabilityRangeDb": 0.04,
+                       "nominalFrequencyHz": 1000.0, "clippedSampleCount": "0", "invalidSampleCount": "0"}}},
+        {"id": "check-post", "observation": {
+          "kind": "captured-observation", "phase": "post", "provenance": "capture",
+          "observedUtc": "2026-11-04T08:20:00.000Z", "operatorName": "Bedienerin", "calibrator": "Kalibrator",
+          "evidenceReference": "Protokoll 3", "levelsAvailable": true, "stabilityAvailable": true,
+          "durationSeconds": 20.0, "capturedDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "inputGain": {"end": {"device": 8.0}},
+          "evidence": {"referenceDb": 94.0, "leqDb": 94.4, "deviationDb": 0.4, "stabilityRangeDb": 0.06,
+                       "nominalFrequencyHz": 1000.0, "clippedSampleCount": "0", "invalidSampleCount": "0"}}}
+      ]
+    }],
+    "profileAssessment": {"status": "under-limit", "points": [{"id": "point-1", "rules": [
+      {"metric": "rollingLeqADb", "windowMinutes": 15, "observedDb": 96.0, "limitDb": 100, "unit": "dB(A)",
+       "status": "under-limit"}]}]},
+    "recordingEvidence": {
+      "startedUtc": "2026-11-04T08:00:00.000Z", "endedUtc": "2026-11-04T08:10:00.000Z",
+      "points": [{
+        "id": "point-1", "leqADb": 94.8, "leqCDb": 104.0, "leqZDb": 105.5, "fastMaximumADb": 108.0,
+        "lcpeakInterpolatedEstimateDb": 125.5, "durationSeconds": 600.0,
+        "missingSamples": "0", "clippedSamples": "0", "invalidSamples": "0", "uncertainIntervals": "0",
+        "sampleRate": 44100, "pascalsPerFullScale": 2.0,
+        "inputGain": {"start": {"channel": -1.0, "device": 4.0}, "end": {"channel": -1.0, "device": 8.0},
+          "changes": [{"utc": "2026-11-04T08:03:00.000Z", "from": {"channel": -1.0, "device": 4.0}, "to": {"channel": -1.0, "device": 8.0}},
+                      {"utc": "2026-11-04T08:05:30.500Z", "from": {"device": 8.0}, "to": {}}],
+          "omittedChanges": 2}
+      }]
+    }
+  },
+  "reportTimelines": [{"id": "point-1", "available": false}]
+}

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "unvalidated-measurement-report",
+  "reportId": "00000000-0000-4000-8000-000000000004",
+  "createdUtc": "2026-11-05T14:00:00.000Z",
+  "language": "de",
+  "measurementDataAvailable": true,
+  "software": {"name": "OpenForkMeasure", "version": "0.0.0-test"},
+  "job": {"name": "Werkstattprüfung"},
+  "measurement": {
+    "id": "measurement-4",
+    "name": "Pressenhalle",
+    "operatorName": "Fachkraft",
+    "profile": {
+      "kind": "occupational", "name": "Occupational fixture", "revision": 1,
+      "source": "Fixture regulation", "basis": "Fixture basis", "scope": "Occupational scope",
+      "legalStatus": "Fixture legal status",
+      "translations": {"de": {"name": "Arbeitsschutzprofil", "basis": "Grundlage", "scope": "Geltungsbereich Arbeitsschutz",
+                              "legalStatus": "Arbeitsbereichspegel, keine personenbezogene Expositionsmessung.",
+                              "instructions": ["Verwendeten Gehörschutz dokumentieren."]}}
+    },
+    "points": [{"id": "point-1", "snapshot": {"name": "Presse 1", "chain": {
+      "microphone": "Mikrofon", "interface": "Interface", "calibrator": "Kalibrator"}}}],
+    "profileAssessment": {
+      "status": "under-limit",
+      "scope": "Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.",
+      "durationBasis": "No usable duration text",
+      "points": [{"id": "point-1", "rules": [
+        {"metric": "lex8hDb", "observedDb": 80.2, "limitDb": 87, "unit": "dB(A)", "status": "under-limit",
+         "dosePercent": 21.5},
+        {"metric": "laeDb", "observedDb": 112.0, "limitDb": 120, "unit": "dB(A)", "status": "unavailable",
+         "reason": "This exposure limit includes hearing-protector attenuation, which was not supplied."}]}]
+    },
+    "recordingEvidence": {
+      "startedUtc": "2026-11-05T08:00:00.000Z", "endedUtc": "2026-11-05T08:30:00.000Z",
+      "points": [{
+        "id": "point-1", "leqADb": 80.2, "leqCDb": 90.0, "leqZDb": 91.0, "fastMaximumADb": 95.0,
+        "lcpeakInterpolatedEstimateDb": 122.0, "durationSeconds": 1800.0,
+        "missingSamples": "0", "clippedSamples": "0", "invalidSamples": "0", "uncertainIntervals": "0",
+        "sampleRate": 48000, "pascalsPerFullScale": 1.0,
+        "inputGain": {"start": {"channel": 0.0}, "end": {"channel": 0.0}, "changes": [], "omittedChanges": 0}
+      }]
+    }
+  },
+  "reportTimelines": [{"id": "point-1", "available": false}]
+}

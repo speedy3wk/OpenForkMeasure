@@ -202,6 +202,7 @@ add_executable(tst_measurementreport
 )
 target_sources(tst_measurementreport PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_measurementreport PRIVATE ../src)
+target_compile_definitions(tst_measurementreport PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 target_link_libraries(tst_measurementreport PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 
 add_executable(tst_timeseriesarchive

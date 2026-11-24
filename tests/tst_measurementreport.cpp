@@ -3,9 +3,11 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSqlError>
+#include <QRegularExpression>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTextDocument>
@@ -75,6 +77,78 @@ QString prepare(workspace::Workspace &workspace)
         !workspace.prepareMeasurement(job, "Individual measurement", "Operator"))
         return {};
     return workspace.measurements().last().toMap().value("id").toString();
+}
+
+// Golden fixtures in tests/data/report: <name>.snapshot.json is the frozen snapshot, <name>.html the expected report.
+struct GoldenFixture {
+    const char *name;
+    int pdfPages;
+};
+
+constexpr GoldenFixture GoldenFixtures[]{
+    {"audience-recorded-en", 7}, {"audience-recorded-de", 5}, {"occupational-recorded-en", 4},
+    {"occupational-recorded-de", 4}, {"audience-clipping-en", 5}, {"audience-prepared-en", 3},
+    {"occupational-cancelled-de", 3}, {"minimal-en", 2}};
+
+QString goldenPath(const QString &name, const QString &suffix)
+{
+    return QDir(QStringLiteral(TEST_DATA_DIR)).filePath("report/" + name + suffix);
+}
+
+// The chart is rasterized with the platform's fonts; it is replaced by a placeholder after checking it decodes.
+bool normalizeCharts(QString &html, int &charts, QString &error)
+{
+    static const QRegularExpression chart("data:image/png;base64,([A-Za-z0-9+/=]+)");
+    QString normalized;
+    qsizetype position = 0;
+    charts = 0;
+    for (auto matches = chart.globalMatch(html); matches.hasNext();) {
+        const auto match = matches.next();
+        const auto image = QImage::fromData(QByteArray::fromBase64(match.captured(1).toLatin1()), "PNG");
+        if (image.size() != QSize(1280, 420)) {
+            error = "The embedded level chart is not a 1280x420 PNG image.";
+            return false;
+        }
+        normalized += html.mid(position, match.capturedStart() - position) + "data:image/png;base64,<chart>";
+        position = match.capturedEnd();
+        ++charts;
+    }
+    html = normalized + html.mid(position);
+    return true;
+}
+
+QString firstDifference(const QString &expected, const QString &actual)
+{
+    const auto expectedLines = expected.split('\n');
+    const auto actualLines = actual.split('\n');
+    const auto shared = std::min(expectedLines.size(), actualLines.size());
+    for (qsizetype i = 0; i < shared; ++i)
+        if (expectedLines[i] != actualLines[i])
+            return QString("line %1:\n  expected: %2\n  actual:   %3").arg(i + 1)
+                .arg(expectedLines[i].left(400), actualLines[i].left(400));
+    return QString("line %1: expected %2 lines, got %3").arg(shared + 1).arg(expectedLines.size()).arg(actualLines.size());
+}
+
+bool loadGoldenSnapshot(const QString &name, QJsonObject &snapshot, QByteArray &digest, QString &error)
+{
+    const auto bytes = readFile(goldenPath(name, ".snapshot.json"));
+    QJsonParseError parseError;
+    const auto document = QJsonDocument::fromJson(bytes, &parseError);
+    if (bytes.isEmpty() || parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        error = "Cannot read the snapshot fixture " + name + ": " + parseError.errorString();
+        return false;
+    }
+    snapshot = document.object();
+    digest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+    return true;
+}
+
+void addGoldenRows()
+{
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<int>("pdfPages");
+    for (const auto &fixture : GoldenFixtures)
+        QTest::newRow(fixture.name) << QString::fromLatin1(fixture.name) << fixture.pdfPages;
 }
 
 } // namespace
@@ -248,6 +322,50 @@ private slots:
         QVERIFY2(report::measurementReportHtml(steady, {}, html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "während der Aufzeichnung unverändert" : "unchanged during the recording"));
         QVERIFY(!html.contains(language == "de" ? "Die Eingangslautstärke wurde" : "The input volume changed"));
+    }
+
+    void goldenHtml_data() { addGoldenRows(); }
+
+    void goldenHtml()
+    {
+        QFETCH(QString, name);
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot(name, snapshot, digest, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, html, error), qPrintable(error));
+        int charts = 0;
+        QVERIFY2(normalizeCharts(html, charts, error), qPrintable(error));
+        const auto path = goldenPath(name, ".html");
+        if (qEnvironmentVariable("OFM_UPDATE_GOLDEN") == "1") {
+            QFile file(path);
+            QVERIFY2(file.open(QIODevice::WriteOnly | QIODevice::Truncate), qPrintable(file.errorString()));
+            QCOMPARE(file.write(html.toUtf8()), html.toUtf8().size());
+            qInfo().noquote() << "Updated golden file" << path;
+        }
+        const auto expected = readFile(path);
+        QVERIFY2(!expected.isEmpty(), qPrintable("Missing golden file " + path + "; run with OFM_UPDATE_GOLDEN=1"));
+        QVERIFY2(html.toUtf8() == expected,
+                 qPrintable(name + ".html differs at " + firstDifference(QString::fromUtf8(expected), html)));
+    }
+
+    void goldenPdfPageCount_data() { addGoldenRows(); }
+
+    void goldenPdfPageCount()
+    {
+        QFETCH(QString, name);
+        QFETCH(int, pdfPages);
+        QJsonObject snapshot;
+        QByteArray digest, pdf;
+        QString error;
+        QVERIFY2(loadGoldenSnapshot(name, snapshot, digest, error), qPrintable(error));
+        QBuffer buffer(&pdf);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        int pages = 0;
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, pages, error), qPrintable(error));
+        QVERIFY(pdf.startsWith("%PDF-"));
+        QVERIFY(pdf.contains("%%EOF"));
+        QCOMPARE(pages, pdfPages);
     }
 
     void missingTemplatesFailExplicitly()

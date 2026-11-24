@@ -67,6 +67,21 @@ Covered behavior:
   releasing the lock for the next instance
 - `--data-dir` redirecting settings, autosave, log and instance lock paths
 - SIGTERM ending the headless event loop through the shutdown-signal handler
+- Measurement report golden files (`tst_measurementreport`): eight synthetic
+  snapshots in `tests/data/report/<name>.snapshot.json` (audience and
+  occupational profiles, English and German, recorded, prepared and cancelled
+  measurements, clipping and invalid samples, captured pre- and post-checks
+  with an outdated pre-check, input-volume changes, and a minimal snapshot) are
+  rendered by `report::measurementReportHtml` and compared byte for byte with
+  `<name>.html`; a mismatch reports the first differing line. The snapshot
+  digest is the SHA-256 of the fixture file. The level chart is rasterized with
+  platform fonts, so its PNG is checked to be 1280×420 and replaced by
+  `<chart>` before comparing. The PDF of each fixture is written to a buffer
+  and its page count compared with the recorded value. Results do not depend
+  on the time zone or locale of the machine. Regenerate the golden files
+  after an intended change by running `goldenHtml` of `tst_measurementreport`
+  with the environment variable `OFM_UPDATE_GOLDEN=1`, and review the diff;
+  the page counts are updated in the test by hand
 
 QML is additionally checked by the `all_qmllint` target, which must report no
 findings (see [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
