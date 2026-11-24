@@ -265,17 +265,11 @@ public:
     //! Assesses a local measurement's worker snapshot without handing its timelines through QML.
     Q_INVOKABLE QVariantMap assessLiveRecording(const QString &measurementId, bool live);
     Q_INVOKABLE QVariantMap previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current);
-    // One report entry point for both backends; the reply arrives through
-    // reportExportFinished so the caller does not branch on the backend.
+    // One report entry point for both backends; the reply arrives through reportExportFinished so the
+    // caller does not branch on the backend. Always returns a request ID. `clips` add verified event
+    // audio on a local workspace; a remote host rejects them.
     Q_INVOKABLE QString exportReport(const QString &measurementId, const QUrl &directory,
-                                     const QString &language, bool recorded);
-    Q_INVOKABLE QVariantMap exportMeasurementReport(const QString &measurementId, const QUrl &directory,
-                                             const QString &language);
-    Q_INVOKABLE QVariantMap exportRecordedReport(const QString &measurementId, const QUrl &directory,
-                                          const QString &language);
-    Q_INVOKABLE QString exportRecordedReportWithEventAudioAsync(const QString &measurementId, const QUrl &directory,
-                                                             const QString &language,
-                                                             const QVariantList &clips);
+                                     const QString &language, bool recorded, const QVariantList &clips = {});
     Q_INVOKABLE QString inputChannelName(const QVariantMap &sourceSnapshot) const;
 
     // Worker commands. A remote host runs them on its own worker.
@@ -337,11 +331,9 @@ signals:
     // Emitted once per asynchronous clipping scan (local only).
     void clippingEventsFinished(const QString &requestId, const QVariantMap &result);
 
-    // Emitted once per event-audio report export (local only).
-    void eventAudioExportFinished(const QString &requestId, const QVariantMap &result);
-
-    // Emitted once per report export, for both backends.
-    void reportExportFinished(const QString &requestId, const QUrl &directory, const QString &error);
+    // Emitted once per report export, for both backends. `result` carries error, or directory and pdf
+    // (plus reportId, pages, snapshotSha256 and eventAudioIncluded for a local export).
+    void reportExportFinished(const QString &requestId, const QVariantMap &result);
 
     // Emitted once per timeline request, for both backends.
     void recordingTimelineFinished(const QString &requestId, const QString &measurementId,

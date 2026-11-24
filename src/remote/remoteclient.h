@@ -114,7 +114,7 @@ signals:
     void selectedHostChanged();
     void workspaceCommandFinished(const QString &commandId, const QVariantMap &response);
     void recordingTimelineFinished(const QString &requestId, const QVariantMap &result);
-    void reportExportFinished(const QString &requestId, const QUrl &directory, const QString &error);
+    void reportExportFinished(const QString &requestId, const QVariantMap &result);
 
 private slots:
     void sendRequests();

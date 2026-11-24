@@ -54,6 +54,7 @@
 #include "source/equalizer.h"
 #include "model/targettrace.h"
 #include "common/shortcutregistry.h"
+#include "exportedreport.h"
 #include "testisolation.h"
 #include "testqmlservices.h"
 
@@ -918,10 +919,14 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_COMPARE_WITH_TIMEOUT(exported.size(), 1, 20000);
     const auto arguments = exported.takeFirst();
     QCOMPARE(arguments.at(0).toString(), requestId);
-    QVERIFY2(arguments.at(2).toString().isEmpty(), qPrintable(arguments.at(2).toString()));
-    const auto saved = arguments.at(1).toUrl().toLocalFile();
-    for (const auto *name : {"snapshot.json", "report.pdf", "manifest.json"})
-        QVERIFY(QFileInfo::exists(QDir(saved).filePath(QLatin1String(name))));
+    const auto downloaded = arguments.at(1).toMap();
+    QVERIFY2(downloaded.value("error").toString().isEmpty(), qPrintable(downloaded.value("error").toString()));
+    const auto saved = downloaded.value("directory").toUrl().toLocalFile();
+    QCOMPARE(exportedreport::folders(output), QStringList{QFileInfo(saved).fileName()});
+    QVERIFY(!exportedreport::snapshotPath(saved).isEmpty());
+    QCOMPARE(downloaded.value("pdf").toUrl().toLocalFile(), exportedreport::pdfPath(saved));
+    QVERIFY(QFileInfo::exists(exportedreport::pdfPath(saved)));
+    QVERIFY(QFileInfo::exists(QDir(saved).filePath("manifest.json")));
 
     remote::Server otherService({});
     auto otherSources = std::make_shared<SourceList>(nullptr, false);
@@ -1370,7 +1375,11 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QSignalSpy qmlExport(firstHost, &remote::Client::reportExportFinished);
     QVERIFY(QMetaObject::invokeMethod(exportAction, "clicked"));
     QTRY_COMPARE_WITH_TIMEOUT(qmlExport.size(), 1, 20000);
-    QVERIFY2(qmlExport.first().at(2).toString().isEmpty(), qPrintable(qmlExport.first().at(2).toString()));
+    const auto qmlResult = qmlExport.first().at(1).toMap();
+    QVERIFY2(qmlResult.value("error").toString().isEmpty(), qPrintable(qmlResult.value("error").toString()));
+    QVERIFY(!dialog->property("exporting").toBool());
+    QCOMPARE(dialog->findChild<QObject *>("measurementReportFileName")->property("text").toString(),
+             QFileInfo(qmlResult.value("pdf").toUrl().toLocalFile()).fileName());
     QCOMPARE(dialog->property("remoteError").toString(), QString());
     QVERIFY2(qmlWarnings.isEmpty(), qPrintable(qmlWarnings.isEmpty() ? QString() : qmlWarnings.first().toString()));
 }
@@ -1499,7 +1508,7 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     QCOMPARE(reports.size(), 0);
     QTRY_COMPARE(reports.size(), 1);
     QCOMPARE(reports.first().at(0).toString(), reportId);
-    QVERIFY(!reports.first().at(2).toString().isEmpty());
+    QVERIFY(!reports.first().at(1).toMap().value("error").toString().isEmpty());
 
     proxy.clearError();
     const auto profile = workspace.profiles().first().toMap();
@@ -1629,7 +1638,7 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     QVERIFY(!transitionTimelines.first().at(3).toMap().value("error").toString().isEmpty());
     QCOMPARE(transitionReports.size(), 1);
     QCOMPARE(transitionReports.first().at(0).toString(), pendingReport);
-    QVERIFY(!transitionReports.first().at(2).toString().isEmpty());
+    QVERIFY(!transitionReports.first().at(1).toMap().value("error").toString().isEmpty());
 
     provideTestQmlServices();
     QQmlEngine engine;
@@ -1751,6 +1760,7 @@ void RemoteIdentityTest::reportRejectsCorruptAndOversizedChunks()
     const auto transferId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     bool oversized = false;
     bool traversal = false;
+    bool badFolder = false;
     server.setTcpCallback([&](const QHostAddress &&, const QByteArray &&data) {
         const auto request = QJsonDocument::fromJson(data).object();
         const auto message = request.value("message").toString();
@@ -1764,9 +1774,10 @@ void RemoteIdentityTest::reportRejectsCorruptAndOversizedChunks()
         } else if (message == "reportBegin") {
             result["transferId"] = transferId;
             result["reportId"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            result["folder"] = badFolder ? QStringLiteral("../escape") : QStringLiteral("Job_Point_20261124-1155Z");
             QJsonArray files;
-            for (const auto *name : {"snapshot.json", "report.pdf", "manifest.json"})
-                files.append(QJsonObject{{"name", traversal && QByteArray(name) == "snapshot.json" ?
+            for (const auto *name : {"Job_Point_20261124-1155Z.json", "Job_Point_20261124-1155Z.pdf", "manifest.json"})
+                files.append(QJsonObject{{"name", traversal && QByteArray(name).endsWith(".json") && !QByteArray(name).startsWith("manifest") ?
                                                    QStringLiteral("../escape.json") : QString::fromLatin1(name)}, {"size", oversized ? 65537 : 3},
                                          {"sha256", QString(64, QLatin1Char('0'))}});
             result["files"] = files;
@@ -1795,16 +1806,24 @@ void RemoteIdentityTest::reportRejectsCorruptAndOversizedChunks()
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10000);
         const auto result = finished.takeFirst();
         QCOMPARE(result.at(0).toString(), id);
-        QVERIFY(!result.at(2).toString().isEmpty());
+        QVERIFY(!result.at(1).toMap().value("error").toString().isEmpty());
         QCOMPARE(QDir(output).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 0);
     }
     oversized = false;
+    badFolder = true;
+    const auto badFolderId = client.exportReport(QUuid::createUuid().toString(QUuid::WithoutBraces),
+                                                 QUrl::fromLocalFile(output), "en", false);
+    QVERIFY(!badFolderId.isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10000);
+    QVERIFY(!finished.takeFirst().at(1).toMap().value("error").toString().isEmpty());
+    QCOMPARE(QDir(output).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 0);
+    badFolder = false;
     traversal = true;
     const auto id = client.exportReport(QUuid::createUuid().toString(QUuid::WithoutBraces),
                                         QUrl::fromLocalFile(output), "en", false);
     QVERIFY(!id.isEmpty());
     QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10000);
-    QVERIFY(!finished.takeFirst().at(2).toString().isEmpty());
+    QVERIFY(!finished.takeFirst().at(1).toMap().value("error").toString().isEmpty());
     QVERIFY(!QFileInfo::exists(QDir(state.path()).filePath("escape.json")));
     QCOMPARE(QDir(output).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 0);
 }

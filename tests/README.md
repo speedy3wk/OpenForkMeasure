@@ -83,6 +83,16 @@ Covered behavior:
   with the environment variable `OFM_UPDATE_GOLDEN=1`, and review the diff;
   the page counts are updated in the test by hand
 
+- Report export (`tst_measurementreport`): the file-name sanitizer (umlauts,
+  separators, dots, Windows device names, length, empty names), the UTC base
+  name, collision suffixes without overwriting an existing folder, the readable
+  file layout and POSIX modes 0755/0644 (also for the copied event-audio
+  folders in `tst_measurementui`), the asynchronous export with its finished
+  signal and journal entry, rejection of a second export while one runs, and a
+  Measurement changing during the export. `tests/exportedreport.h` locates the
+  exported files; `tst_remote` checks that the downloaded folder and files keep
+  the host's names and that unsafe names from a host are rejected
+
 QML is additionally checked by the `all_qmllint` target, which must report no
 findings (see [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).
 The report regression checks that stale AOT artifacts are excluded and that

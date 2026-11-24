@@ -279,8 +279,9 @@ normative acceptance.
 
 Each Measurement offers **Export Report…** (*Measurement report* /
 *Messbericht*), also before Recording and for cancelled preparations. Select
-German or English and an existing local directory. A new `ofm-report-<report UUID>`
-directory contains `report.pdf`, `snapshot.json` and `manifest.json`; existing
+German or English and an existing local directory. A new readable
+`<job>_<measurement>_<yyyyMMdd-HHmm>Z` directory (UTC; `-2`, `-3` … if it exists)
+contains `<same name>.pdf`, `<same name>.json` and `manifest.json`; existing
 exports are not overwritten. The PDF has A4 pagination, report identity/digest and
 page numbers. It lists the immutable Measurement chain, original Profile/source
 references, every retained check, captured observation availability
@@ -300,8 +301,9 @@ cannot complete. Filesystem publication and SQLite journaling are not one atomic
 transaction: a process/power failure between those steps may leave an intact
 unjournaled bundle. Reports have no signature, trusted external timestamp, PDF/A or
 accessible-PDF certification, reviewer release or original-audio backup.
-Reports without event clips are generated synchronously on the UI thread; exports
-with event clips run asynchronously.
+Archive reads, PDF rendering, hashing and clip copies run on a worker thread for
+every export; the UI thread only prepares the request and publishes the result.
+The published folder and subfolders are 0755 and files 0644 on POSIX.
 
 Report layout lives in the embedded HTML resources under
 `src/report/templates/`: document, point, check and field templates.

@@ -896,8 +896,8 @@ QString integritySection(const ReportContext &ctx, const QByteArray &snapshotDig
         field(ctx.text("Software / version", "Software / Version"), snapshot.value("software").toObject().value("name").toString() +
             " / " + snapshot.value("software").toObject().value("version").toString()) +
         "<p>" + escaped(ctx.text(
-            "The complete source configuration, numerical evidence, check history and event journal are retained in snapshot.json, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.",
-            "Vollständige Quellenkonfiguration, numerische Nachweise, Prüfhistorie und Ereignisjournal stehen in snapshot.json, nicht als JSON-Rohtext im PDF. manifest.json bindet PDF und Snapshot per SHA-256. Prüfsummen sind keine digitale Signatur. Originalarchive und Audio sind nicht enthalten.")) + "</p>";
+            "The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.",
+            "Vollständige Quellenkonfiguration, numerische Nachweise, Prüfhistorie und Ereignisjournal stehen im JSON-Snapshot neben diesem PDF, nicht als JSON-Rohtext im PDF. manifest.json bindet PDF und Snapshot per SHA-256. Prüfsummen sind keine digitale Signatur. Originalarchive und Audio sind nicht enthalten.")) + "</p>";
 }
 
 } // namespace

@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QTimeZone>
 #include <functional>
+#include <memory>
 #include <optional>
 
 #include "storage/timeseriesarchive.h"
@@ -23,6 +24,8 @@ class QDir;
 class QFileInfo;
 
 namespace workspace {
+
+struct ReportExportJob;
 
 class Workspace : public QObject
 {
@@ -113,13 +116,15 @@ public:
     // Records a source calibration that needed no gain change as the source's last calibration.
     Q_INVOKABLE bool confirmSourceCalibration(const QString &sourceId, const QString &captureId,
                                               const QString &expectedDigest);
-    Q_INVOKABLE QVariantMap exportMeasurementReport(const QString &measurementId, const QUrl &directory,
-                                                    const QString &language);
-    Q_INVOKABLE QVariantMap exportRecordedReport(const QString &measurementId, const QUrl &directory,
-                                                 const QString &language);
-    Q_INVOKABLE QString exportRecordedReportWithEventAudioAsync(const QString &measurementId, const QUrl &directory,
-                                                               const QString &language,
-                                                               const QVariantList &clips);
+    // Exports the prepared (`recorded` false) or recorded report without blocking the UI thread and
+    // answers through reportExportFinished. Non-empty `clips` add verified event audio (recorded only).
+    // Returns an empty request ID after setting lastError when the export cannot start.
+    Q_INVOKABLE QString exportReportAsync(const QString &measurementId, const QUrl &directory,
+                                          const QString &language, bool recorded, const QVariantList &clips = {});
+    // Blocking variants of the same pipeline for the remote host; an empty map means failure.
+    QVariantMap exportMeasurementReport(const QString &measurementId, const QUrl &directory,
+                                        const QString &language);
+    QVariantMap exportRecordedReport(const QString &measurementId, const QUrl &directory, const QString &language);
     using RecordingSourceResolver = std::function<bool(const QString &, const QJsonObject &,
                                                         QJsonObject &, QString &)>;
     void setRecordingSourceResolver(const RecordingSourceResolver &resolver);
@@ -228,7 +233,9 @@ signals:
     void clippingEventsFinished(const QString &requestId, const QVariantMap &result);
     void recordingImportsChanged();
     void recordingImportFinished(const QString &measurementId, bool ok, const QString &error);
-    void eventAudioExportFinished(const QString &requestId, const QVariantMap &result);
+    // One reply per exportReportAsync: reportId, directory, pdf, snapshot, snapshotSha256, pages and
+    // eventAudioIncluded, or a non-empty error.
+    void reportExportFinished(const QString &requestId, const QVariantMap &result);
     void operatorAnnotationsChanged(const QString &measurementId);
 
 private:
@@ -249,12 +256,16 @@ private:
     bool insertPreparation(const QString &jobId, const QString &name, const QString &operatorName,
                            const QString &id);
     bool loadMeasurements(QVariantList &measurements, const QString &measurementId = {});
-    bool measurementReportSnapshot(const QString &measurementId, const QString &language, QJsonObject &snapshot,
-                                   bool recorded = false);
-    QVariantMap exportEvidenceReport(const QString &measurementId, const QUrl &directory,
-                                     const QString &language, bool recorded,
-                                     const QString &audioStaging = {}, const QJsonArray &audioFiles = {},
-                                     const QJsonArray &audioClips = {});
+    bool measurementReportBase(const QString &measurementId, const QString &language, bool recorded,
+                               QJsonObject &snapshot, QVariantMap &measurement);
+    QVariantMap exportReportBlocking(const QString &measurementId, const QUrl &directory,
+                                     const QString &language, bool recorded);
+    std::shared_ptr<ReportExportJob> prepareReportExport(const QString &measurementId, const QUrl &directory,
+                                                         const QString &language, bool recorded,
+                                                         const QVariantList &clips);
+    bool prepareReportEventAudio(const QString &measurementId, const QVariantList &clips, ReportExportJob &job);
+    QVariantMap publishReport(ReportExportJob &job, const QString &stagingError);
+    bool reportSourceUnchanged(const ReportExportJob &job);
     bool eventAudioInventory(const QString &measurementId, const QString &measurementPointId,
                              storage::EventAudioInventory &inventory, QString &state);
     bool recordingPointPosition(const QVariantMap &measurement, const QString &measurementPointId,
@@ -331,7 +342,7 @@ private:
     LocationAdjuster m_locationAdjuster;
     MeasurementDeletionGuard m_measurementDeletionGuard;
     int m_eventAudioInspections = 0;
-    int m_eventAudioExports = 0;
+    int m_reportExports = 0;
     int m_clippingScansRunning = 0;
     QStringList m_recordingImports;
     QHash<QString, storage::TimeSeriesArchive::ClippingScan> m_clippingScans;

@@ -51,7 +51,7 @@ recording and archive owners. The tests verify the software's processing, not a 
 | Observation without recording | Input source, [Dashboard](../qml/Measurements/Dashboard.qml) | Bounded display-only history, no archive or new input. It is not recorded evidence. | UI / chart tests |
 | Recorded Live, profile preview and independent measurement windows | WorkerClient measurement subscriptions, Dashboard / [Measurements view](../qml/Measurements/MeasurementsView.qml) | Selected-measurement freshness and targeted Stop. Display-profile overrides do not edit the frozen recording. Closing a view releases its subscription, not capture. | UI / chart / client tests |
 | Finalized archive import, assessment, history and bounded timelines | Recording persistence, [TimeSeriesArchive](../src/storage/timeseriesarchive.cpp), Assessment, [TimelinePlot](../src/chart/timelineplot.cpp) | Digest verification; coverage and quality are reported. Committed Live and finalized History are separate. | [Archive tests](../tests/tst_timeseriesarchive.cpp), Workspace / UI tests |
-| Measurement report: PDF, JSON and manifest export | [Report persistence](../src/workspace/workspace_reports.cpp), [report renderer](../src/report/measurementreport.cpp), Measurements | One frozen snapshot/export pipeline with rollback and archive re-verification. Export runs synchronously. | [Report tests](../tests/tst_measurementreport.cpp), Workspace tests |
+| Measurement report: PDF, JSON and manifest export | [Report persistence](../src/workspace/workspace_reports.cpp), [report renderer](../src/report/measurementreport.cpp), Measurements | One frozen snapshot/export pipeline with rollback and archive re-verification. Archive reads, rendering and hashing run on a worker thread; the UI thread only prepares the request and publishes the result. | [Report tests](../tests/tst_measurementreport.cpp), Workspace tests |
 | Measurement/job/archive deletion and recovery | Measurement persistence, local Measurements / Preparation actions | Host-local only, with identity/path/lock guards and staged cleanup. The same transaction covers owned event clips and refuses changed or unowned evidence. | Workspace / Remote tests |
 | Remote discovery, pairing, roles, commands and multi-measurement status | [Remote server](../src/remote/server.cpp), [remote client](../src/remote/remoteclient.cpp), shared workspace views | Persistent trust, revocation, command deduplication and pending/unknown states. No Remote deletion or clip retrieval/playback. | Remote / client / worker tests |
 | Event-triggered audio, event review and human annotations | [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp), [EventAudioArchive](../src/storage/eventaudioarchive.cpp), [EventAudioPlayer](../src/audio/eventaudioplayer.cpp), [Event review](../qml/Measurements/EventReview.qml), workspace/report owners above | Opt-in capture, local review and selected-clip export. Event audio uses the shared capture, DSP and WAV code. | [Event-audio tests](../tests/tst_eventaudio.cpp), source / worker / UI tests |
@@ -687,7 +687,7 @@ PDF omits the detailed history and keeps the frozen results; no plot is drawn
 from aggregate values.
 
 Complete source configuration, numerical evidence, check history and event
-payloads remain in `snapshot.json`, not as raw JSON pages in the PDF.
+payloads remain in the snapshot JSON (`<base>.json`, see the export folder layout), not as raw JSON pages in the PDF.
 `manifest.json` binds the PDF and snapshot bytes with SHA-256. The standard
 bundle excludes original audio and archives. The optional local event-audio
 export includes only selected, reverified clips; hashes are not
@@ -964,8 +964,8 @@ the report.
 After a confirmed stop, the archive is verified and imported automatically.
 Failed verification remains visible with a retry action. Post-checks and
 the measurement report (*Messbericht*) follow. Each export creates a new
-`ofm-report-<report UUID>` folder; the export dialog requires only language
-and destination. General limitations live under
+readable folder (see the export folder layout); the export dialog requires
+only language and destination. General limitations live under
 **Measurement methods & limits**, while missing checks and input problems remain
 visible where relevant.
 
@@ -985,6 +985,41 @@ because it contains a gap. Source-only observation counts invalid A-weighted
 samples; it is not raw recording evidence. A silent sampled peak is `-inf`,
 while a missing peak is unavailable. The PDF uses whole-interval
 overview aggregation.
+
+### Export folder layout
+
+An export publishes one folder `<job>_<measurement>_<yyyyMMdd-HHmm>Z` in the
+chosen directory. Job and Measurement display names are reduced to a name that
+is valid on every platform: Unicode letters and digits (umlauts included),
+`-`, `_` and inner dots are kept, whitespace and other characters become `-`,
+leading/trailing dots and dashes are removed, Windows device names such as
+`CON` get a `_`, each part is limited to 80 UTF-8 bytes, and an empty name
+becomes `report` or `measurement`. The timestamp is the report's creation time
+in UTC. If the folder exists, `-2`, `-3` … is appended; an existing folder is
+never overwritten.
+
+```text
+<job>_<measurement>_20261124-1155Z/
+    <job>_<measurement>_20261124-1155Z.pdf     the report
+    <job>_<measurement>_20261124-1155Z.json    the frozen snapshot
+    manifest.json                              names, sizes and SHA-256 of all files
+    event-audio/<point ID>/event-<clip ID>.wav and .ofmea   (only with selected clips)
+```
+
+The file names keep the base name without the collision suffix. The report ID
+stays in the snapshot, the manifest and the Job journal. On macOS and Linux the
+folder and its subfolders are 0755 and the files 0644; the modes are set
+before the folder is published, so it is never visible with other modes.
+
+The report is built in a hidden staging folder in the chosen directory and
+published by one rename. Export runs in three phases: the UI thread validates
+the request and reads the snapshot from SQLite; a worker thread reads and
+verifies the archives, writes and hashes the files, renders the PDF and copies
+the verified clips; the UI thread then checks that the Measurement did not
+change, renames the folder and writes the journal entry. A Measurement that
+changes in between fails the export with a retry message. Only one export runs
+at a time. The measurement host serves a remote client with the same
+functions, run to completion on its own UI thread.
 
 ### Shared design components
 
@@ -1147,8 +1182,9 @@ client, including the snapshot request duration, so their clocks need not agree.
 Stopping an active guided check stays pending until the host
 worker confirms its state.
 
-Report export transfers the original host-generated bundle to a client-selected
-destination, using bounded chunks and verified file hashes. Server archive paths
+Report export transfers the original host-generated bundle, with the host's
+file and folder names, to a client-selected destination, using bounded chunks
+and verified file hashes. A name that already exists gets a numeric suffix. Server archive paths
 are not interpreted as client-local paths, and the client does not regenerate the
 measurement evidence.
 

@@ -494,15 +494,15 @@ QByteArray reportErrorReply(const QString &text)
     return reportReply({{"message", "error"}, {"string", text}});
 }
 
-bool describeReportFiles(const QString &directory, QJsonArray &files)
+bool describeReportFiles(const QString &directory, const QStringList &names, QJsonArray &files)
 {
-    for (const auto *name : {"snapshot.json", "report.pdf", "manifest.json"}) {
-        QFile file(QDir(directory).filePath(QLatin1String(name)));
+    for (const auto &name : names) {
+        QFile file(QDir(directory).filePath(name));
         QCryptographicHash hash(QCryptographicHash::Sha256);
         if (!file.open(QIODevice::ReadOnly) || file.size() < 0 || file.size() > maxReportFileSize ||
             !hash.addData(&file))
             return false;
-        files.append(QJsonObject{{"name", QLatin1String(name)}, {"size", double(file.size())},
+        files.append(QJsonObject{{"name", name}, {"size", double(file.size())},
                                  {"sha256", QString::fromLatin1(hash.result().toHex())}});
     }
     return true;
@@ -558,7 +558,9 @@ QByteArray Server::reportBeginReply(const QJsonObject &message)
     const auto reportId = QUuid(exported.value("reportId").toString());
     const auto directory = exported.value("directory").toUrl().toLocalFile();
     QJsonArray files;
-    if (!describeReportFiles(directory, files)) {
+    const QStringList names{QFileInfo(exported.value("snapshot").toUrl().toLocalFile()).fileName(),
+                            QFileInfo(exported.value("pdf").toUrl().toLocalFile()).fileName(), "manifest.json"};
+    if (!describeReportFiles(directory, names, files)) {
         QDir(directory).removeRecursively();
         return reportErrorReply(tr("The original report could not be read within transfer limits."));
     }
@@ -570,7 +572,8 @@ QByteArray Server::reportBeginReply(const QJsonObject &message)
     m_reportTransfers.insert(transferId, {directory, files, QDateTime::currentMSecsSinceEpoch() + 10 * 60 * 1000});
     return reportReply({{"message", "reportBegin"}, {"protocolVersion", PROTOCOL_VERSION},
                         {"transferId", transferId.toString(QUuid::WithoutBraces)},
-                        {"reportId", reportId.toString(QUuid::WithoutBraces)}, {"files", files}});
+                        {"reportId", reportId.toString(QUuid::WithoutBraces)},
+                        {"folder", QFileInfo(directory).fileName()}, {"files", files}});
 }
 
 QByteArray Server::reportChunkReply(const QJsonObject &message, const QString &kind, const QUuid &transferId,

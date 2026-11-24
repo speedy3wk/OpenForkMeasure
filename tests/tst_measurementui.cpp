@@ -47,6 +47,7 @@
 #include "storage/eventaudioarchive.h"
 #include "storage/timeseriesarchive.h"
 #include "capturedcheck.h"
+#include "exportedreport.h"
 #include "worker/recording.h"
 #include "worker/workerclient.h"
 #include "worker/workerserver.h"
@@ -939,10 +940,11 @@ private slots:
             QVERIFY(reportDialog->setProperty("destination", QUrl::fromLocalFile(directory.path())));
             QVERIFY(exportButton->property("enabled").toBool());
             QVERIFY(QMetaObject::invokeMethod(exportButton, "clicked"));
-            QVERIFY(!reportDialog->property("audioExportRequestId").toString().isEmpty());
+            QVERIFY(!reportDialog->property("pendingRequestId").toString().isEmpty());
+            QVERIFY(reportDialog->property("exporting").toBool());
             QTRY_VERIFY_WITH_TIMEOUT(reportDialog->property("exportResult").toMap()
                 .value("eventAudioIncluded").toBool(), 10000);
-            QVERIFY(reportDialog->property("audioExportRequestId").toString().isEmpty());
+            QVERIFY(reportDialog->property("pendingRequestId").toString().isEmpty());
             QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
             inspections.clear();
         }
@@ -956,13 +958,13 @@ private slots:
         QVERIFY(standardManifest.open(QIODevice::ReadOnly));
         QCOMPARE(QJsonDocument::fromJson(standardManifest.readAll()).object().value("files").toArray().size(), 2);
         const QVariantList selection{QVariantMap{{"measurementPointId", measurementPointId}, {"clipId", clipId}}};
-        QVERIFY(workspace.exportRecordedReportWithEventAudioAsync(measurementId, destination, "en", {}).isEmpty());
-        QVERIFY(workspace.exportRecordedReportWithEventAudioAsync(
-            measurementId, destination, "en", {selection.first(), selection.first()}).isEmpty());
-        QSignalSpy exports(&workspace, &workspace::Workspace::eventAudioExportFinished);
-        const auto exportId = workspace.exportRecordedReportWithEventAudioAsync(measurementId, destination, "en", selection);
+        QVERIFY(workspace.exportReportAsync(
+            measurementId, destination, "en", true, {selection.first(), selection.first()}).isEmpty());
+        QVERIFY(workspace.exportReportAsync(measurementId, destination, "en", false, selection).isEmpty());
+        QSignalSpy exports(&workspace, &workspace::Workspace::reportExportFinished);
+        const auto exportId = workspace.exportReportAsync(measurementId, destination, "en", true, selection);
         QVERIFY2(!exportId.isEmpty(), qPrintable(workspace.lastError()));
-        QVERIFY(workspace.exportRecordedReportWithEventAudioAsync(measurementId, destination, "en", selection).isEmpty());
+        QVERIFY(workspace.exportReportAsync(measurementId, destination, "en", true, selection).isEmpty());
         QVERIFY(workspace.lastError().contains("already running"));
         QTRY_COMPARE_WITH_TIMEOUT(exports.size(), 1, 10000);
         const auto exported = exports.takeFirst();
@@ -984,7 +986,11 @@ private slots:
             QCOMPARE(QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()),
                      file.value("sha256").toString());
         }
-        QFile exportedSnapshot(QDir(audioDirectory).filePath("snapshot.json"));
+        QFile exportedSnapshot(exportedreport::snapshotPath(audioDirectory));
+#ifndef Q_OS_WIN
+        QCOMPARE(exportedreport::firstUnexpectedMode(audioDirectory), QString());
+        QVERIFY(QFileInfo(audioDirectory).dir().exists());
+#endif
         QVERIFY(exportedSnapshot.open(QIODevice::ReadOnly));
         const auto reportSnapshot = QJsonDocument::fromJson(exportedSnapshot.readAll()).object();
         QVERIFY(reportSnapshot.value("eventAudioIncluded").toBool());
@@ -1031,7 +1037,7 @@ private slots:
                                             identity, exportedEvents, error), qPrintable(error));
         QCOMPARE(exportedEvents.size(), 1);
         QCOMPARE(exportedEvents.first().integrity, "verified");
-        const auto completedReports = QDir(directory.path()).entryList({"ofm-report-*"}, QDir::Dirs).size();
+        const auto completedReports = exportedreport::folders(directory.path()).size();
         const auto connectionName = "report-rollback-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
         {
             auto connection = QSqlDatabase::addDatabase("QSQLITE", connectionName);
@@ -1041,16 +1047,16 @@ private slots:
             QVERIFY(query.exec("CREATE TRIGGER prevent_report_export BEFORE INSERT ON events "
                                "WHEN NEW.kind='measurement-report-exported' "
                                "BEGIN SELECT RAISE(ABORT,'test report rollback'); END"));
-            const auto rollbackId = workspace.exportRecordedReportWithEventAudioAsync(
-                measurementId, destination, "en", selection);
+            const auto rollbackId = workspace.exportReportAsync(
+                measurementId, destination, "en", true, selection);
             QVERIFY(!rollbackId.isEmpty());
             QTRY_COMPARE_WITH_TIMEOUT(exports.size(), 1, 10000);
             const auto rolledBack = exports.takeFirst();
             QCOMPARE(rolledBack.at(0).toString(), rollbackId);
             QVERIFY(rolledBack.at(1).toMap().value("error").toString().contains("rolled back"));
-            QCOMPARE(QDir(directory.path()).entryList({"ofm-report-*"}, QDir::Dirs).size(), completedReports);
+            QCOMPARE(exportedreport::folders(directory.path()).size(), completedReports);
             QTRY_VERIFY_WITH_TIMEOUT(QDir(directory.path()).entryList(
-                {".ofm-report-*", ".ofm-audio-*"}, QDir::Dirs | QDir::Hidden).isEmpty(), 10000);
+                {".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty(), 10000);
             QVERIFY(query.exec("DROP TRIGGER prevent_report_export"));
             connection.close();
         }
@@ -1073,16 +1079,16 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(inspections.size(), 1, 10000);
         result = inspections.takeFirst();
         QVERIFY(result.at(1).toMap().value("error").toString().contains("SHA-256"));
-        const auto failedExportId = workspace.exportRecordedReportWithEventAudioAsync(
-            measurementId, destination, "en", selection);
+        const auto failedExportId = workspace.exportReportAsync(
+            measurementId, destination, "en", true, selection);
         QVERIFY(!failedExportId.isEmpty());
         QTRY_COMPARE_WITH_TIMEOUT(exports.size(), 1, 10000);
         const auto failedExport = exports.takeFirst();
         QCOMPARE(failedExport.at(0).toString(), failedExportId);
         QVERIFY(failedExport.at(1).toMap().value("error").toString().contains("SHA-256"));
-        QCOMPARE(QDir(directory.path()).entryList({"ofm-report-*"}, QDir::Dirs).size(), completedReports);
+        QCOMPARE(exportedreport::folders(directory.path()).size(), completedReports);
         QTRY_VERIFY_WITH_TIMEOUT(QDir(directory.path()).entryList(
-            {".ofm-audio-*"}, QDir::Dirs | QDir::Hidden).isEmpty(), 10000);
+            {".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty(), 10000);
         QVERIFY2(storage::EventAudioArchive::inspect(QDir(audioDirectory).filePath("event-audio/" + measurementPointId),
                                             identity, exportedEvents, error), qPrintable(error));
         QCOMPARE(exportedEvents.first().integrity, "verified");
@@ -2956,8 +2962,10 @@ private slots:
         QCOMPARE(unavailableFinished.first().at(2).toString(), QString("failed"));
         QVERIFY(!unavailableFinished.first().at(3).toString().isEmpty());
         unavailable.clearError();
-        QVERIFY(unavailable.exportRecordedReportWithEventAudioAsync("missing", {}, "en", {}).isEmpty());
-        QVERIFY(unavailable.lastError().contains("workspace"));
+        QSignalSpy unavailableReports(&unavailable, &workspace::WorkspaceProxy::reportExportFinished);
+        QVERIFY(!unavailable.exportReport("missing", {}, "en", true).isEmpty());
+        QTRY_COMPARE(unavailableReports.size(), 1);
+        QVERIFY(unavailableReports.first().at(1).toMap().value("error").toString().contains("workspace"));
     }
 
     void recordingObservationFollowsBackend()
@@ -4405,7 +4413,7 @@ private slots:
         const auto missingPostReport = workspace.exportRecordedReport(
             measurementId, QUrl::fromLocalFile(directory.path()), "de");
         QVERIFY(!missingPostReport.isEmpty());
-        QFile missingPostSnapshot(QDir(missingPostReport.value("directory").toUrl().toLocalFile()).filePath("snapshot.json"));
+        QFile missingPostSnapshot(exportedreport::snapshotPath(missingPostReport.value("directory").toUrl().toLocalFile()));
         QVERIFY(missingPostSnapshot.open(QIODevice::ReadOnly));
         QString germanHtml, germanError;
         QVERIFY(report::measurementReportHtml(
@@ -4461,7 +4469,7 @@ private slots:
         QTRY_VERIFY(find("measurementReportResult")->property("visible").toBool());
         const auto finalReport = find("measurementReportDialog")->property("exportResult").toMap();
         QVERIFY(QFileInfo::exists(finalReport.value("pdf").toUrl().toLocalFile()));
-        QFile snapshot(QDir(finalReport.value("directory").toUrl().toLocalFile()).filePath("snapshot.json"));
+        QFile snapshot(exportedreport::snapshotPath(finalReport.value("directory").toUrl().toLocalFile()));
         QVERIFY(snapshot.open(QIODevice::ReadOnly));
         const auto recordedSnapshot = QJsonDocument::fromJson(snapshot.readAll()).object();
         QCOMPARE(recordedSnapshot.value("kind").toString(), "unvalidated-measurement-report");
@@ -4500,7 +4508,7 @@ private slots:
             QVERIFY(QDir().rename(recordingDirectory, offlinePath));
             const auto offlineReport = workspace.exportRecordedReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
             QVERIFY2(!offlineReport.isEmpty(), qPrintable(workspace.lastError()));
-            QFile offlineSnapshot(QDir(offlineReport.value("directory").toUrl().toLocalFile()).filePath("snapshot.json"));
+            QFile offlineSnapshot(exportedreport::snapshotPath(offlineReport.value("directory").toUrl().toLocalFile()));
             QVERIFY(offlineSnapshot.open(QIODevice::ReadOnly));
             const auto offline = QJsonDocument::fromJson(offlineSnapshot.readAll()).object();
             QVERIFY(!offline.value("reportTimelines").toArray().first().toObject().value("available").toBool());

@@ -91,8 +91,12 @@ void WorkspaceProxy::connectWorkspace()
             &WorkspaceProxy::eventAudioInspectionFinished);
     connect(m_workspace, &Workspace::clippingEventsFinished, this,
             &WorkspaceProxy::clippingEventsFinished);
-    connect(m_workspace, &Workspace::eventAudioExportFinished, this,
-            &WorkspaceProxy::eventAudioExportFinished);
+    connect(m_workspace, &Workspace::reportExportFinished, this,
+            [this](const QString &workspaceRequestId, const QVariantMap &result) {
+                const auto requestId = m_pendingReports.take(workspaceRequestId);
+                if (!requestId.isEmpty())
+                    emit reportExportFinished(requestId, result);
+            });
 }
 
 void WorkspaceProxy::connectWorkerSignals()
@@ -132,11 +136,10 @@ void WorkspaceProxy::connectRemoteHost()
         emit workerStateChanged();
     });
     connect(m_remoteHost, &remote::Client::reportExportFinished, this,
-            [this](const QString &remoteRequestId, const QUrl &directory, const QString &error) {
+            [this](const QString &remoteRequestId, const QVariantMap &result) {
                 const auto requestId = m_pendingReports.take(remoteRequestId);
-                if (requestId.isEmpty())
-                    return;
-                emit reportExportFinished(requestId, directory, error);
+                if (!requestId.isEmpty())
+                    emit reportExportFinished(requestId, result);
             });
     connect(m_remoteHost, &remote::Client::recordingTimelineFinished, this,
             [this](const QString &remoteRequestId, const QVariantMap &result) {
@@ -211,7 +214,7 @@ void WorkspaceProxy::setRemoteHost(remote::Client *host)
     for (const auto &pending : pendingTimelines)
         emit recordingTimelineFinished(pending.requestId, pending.measurementId, pending.measurementPointId, {{"error", message}});
     for (const auto &requestId : pendingReports)
-        emit reportExportFinished(requestId, {}, message);
+        emit reportExportFinished(requestId, {{"error", message}});
 }
 
 QString WorkspaceProxy::lastRequestId() const

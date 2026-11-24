@@ -23,6 +23,7 @@
 #include "remote/items/inputitem.h"
 #include "remote/items/groupitem.h"
 #include "remote/identity.h"
+#include "report/reportfiles.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
@@ -37,6 +38,7 @@ struct Client::ReportDownload {
     QString id;
     QString transferId;
     QString folder;
+    QString pdfName;
     QJsonArray files;
     int fileIndex = 0;
     qint64 offset = 0;
@@ -45,6 +47,34 @@ struct Client::ReportDownload {
     std::unique_ptr<QCryptographicHash> hash;
     bool finished = false;
 };
+
+namespace {
+
+// The host sends the readable names it chose: <base>.json, <base>.pdf and manifest.json.
+bool validReportFileEntry(const QJsonObject &file, const QString &expectedName)
+{
+    const auto size = file.value("size").toDouble(-1);
+    const auto hash = file.value("sha256").toString().toLatin1();
+    return file.value("name").toString() == expectedName && size > 0 && size <= 16 * 1024 * 1024 &&
+           size == double(qint64(size)) && hash.size() == 64 && QByteArray::fromHex(hash).size() == 32 &&
+           QByteArray::fromHex(hash).toHex() == hash;
+}
+
+bool validReportFiles(const QJsonArray &files, const QString &folder, QString &pdfName)
+{
+    if (files.size() != 3 || !report::isSafeFileName(folder))
+        return false;
+    const auto snapshotName = files.at(0).toObject().value("name").toString();
+    pdfName = files.at(1).toObject().value("name").toString();
+    const auto base = snapshotName.chopped(qMin<qsizetype>(5, snapshotName.size()));
+    return report::isSafeFileName(snapshotName) && snapshotName.endsWith(".json") &&
+           snapshotName != "manifest.json" && pdfName == base + ".pdf" && report::isSafeFileName(pdfName) &&
+           validReportFileEntry(files.at(0).toObject(), snapshotName) &&
+           validReportFileEntry(files.at(1).toObject(), pdfName) &&
+           validReportFileEntry(files.at(2).toObject(), "manifest.json");
+}
+
+} // namespace
 
 Client::Client(Settings *settings, QObject *parent) : QObject(parent),
     m_network(),
@@ -657,28 +687,17 @@ QString Client::exportReport(const QString &measurementId, const QUrl &directory
             const auto reportId = QUuid(response.value("reportId").toString());
             const auto transferId = QUuid(response.value("transferId").toString());
             const auto files = response.value("files").toArray();
-            const QStringList names{"snapshot.json", "report.pdf", "manifest.json"};
+            const auto folderName = response.value("folder").toString();
             if (response.value("message") != QJsonValue("reportBegin") ||
                 response.value("protocolVersion").toInt() != PROTOCOL_VERSION ||
-                reportId.isNull() || transferId.isNull() || files.size() != names.size())
+                reportId.isNull() || transferId.isNull() || !validReportFiles(files, folderName, download->pdfName))
                 return finishReport(download, tr("The server did not provide a valid report."));
-            for (int i = 0; i < files.size(); ++i) {
-                const auto file = files.at(i).toObject();
-                const auto size = file.value("size").toDouble(-1);
-                const auto hash = file.value("sha256").toString().toLatin1();
-                if (file.value("name").toString() != names.at(i) || size <= 0 ||
-                    size > 16 * 1024 * 1024 || size != double(qint64(size)) ||
-                    hash.size() != 64 || QByteArray::fromHex(hash).size() != 32 ||
-                    QByteArray::fromHex(hash).toHex() != hash)
-                    return finishReport(download, tr("The report manifest is invalid."));
-            }
             download->transferId = transferId.toString(QUuid::WithoutBraces);
             download->files = files;
-            const auto folderName = QStringLiteral("ofm-remote-report-") + reportId.toString(QUuid::WithoutBraces);
-            QDir parent(target.canonicalFilePath());
-            if (!parent.mkdir(folderName))
+            download->folder = report::claimUniqueDirectory(target.canonicalFilePath(), folderName,
+                [](const QString &path) { return QDir().mkdir(path); });
+            if (download->folder.isEmpty())
                 return finishReport(download, tr("Cannot create the selected report directory."));
-            download->folder = parent.filePath(folderName);
             requestReportChunk(download);
         },
         [this, download]() { finishReport(download, tr("Report request failed or connection was lost.")); }};
@@ -702,7 +721,9 @@ void Client::finishReport(const std::shared_ptr<ReportDownload> &download, const
             {"transferId", download->transferId}}).toJson(QJsonDocument::Compact);
         m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
     }
-    emit reportExportFinished(download->id, error.isEmpty() ? QUrl::fromLocalFile(download->folder) : QUrl(), error);
+    emit reportExportFinished(download->id, !error.isEmpty() ? QVariantMap{{"error", error}} :
+        QVariantMap{{"directory", QUrl::fromLocalFile(download->folder)},
+                    {"pdf", QUrl::fromLocalFile(QDir(download->folder).filePath(download->pdfName))}});
 }
 
 void Client::requestReportChunk(const std::shared_ptr<ReportDownload> &download)

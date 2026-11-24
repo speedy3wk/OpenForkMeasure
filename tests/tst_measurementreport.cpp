@@ -16,9 +16,11 @@
 #include "workspace/workspace.h"
 #include "assessment/assessment.h"
 #include "report/measurementreport.h"
+#include "report/reportfiles.h"
 #include "storage/timeseriesarchive.h"
 #include "math/locationcorrection.h"
 #include "capturedcheck.h"
+#include "exportedreport.h"
 
 static void setTemplatesEnabled(bool enabled)
 {
@@ -407,7 +409,7 @@ private slots:
         QVERIFY2(!report.isEmpty(), qPrintable(workspace.lastError()));
         QVERIFY(report.value("pages").toInt() > 1);
         const auto exportedPath = report.value("directory").toUrl().toLocalFile();
-        const auto snapshotBytes = readFile(QDir(exportedPath).filePath("snapshot.json"));
+        const auto snapshotBytes = readFile(exportedreport::snapshotPath(exportedPath));
         const auto snapshot = QJsonDocument::fromJson(snapshotBytes).object();
         const auto digest = QCryptographicHash::hash(snapshotBytes, QCryptographicHash::Sha256).toHex();
         QCOMPARE(report.value("snapshotSha256").toByteArray(), digest);
@@ -461,7 +463,7 @@ private slots:
         const auto second = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), language);
         QVERIFY(!second.isEmpty());
         QVERIFY(second.value("reportId") != report.value("reportId"));
-        QCOMPARE(readFile(QDir(exportedPath).filePath("snapshot.json")), snapshotBytes);
+        QCOMPARE(readFile(exportedreport::snapshotPath(exportedPath)), snapshotBytes);
         QString renderedAgain;
         QVERIFY(report::measurementReportHtml(snapshot, digest, renderedAgain, error));
         QCOMPARE(renderedAgain, html);
@@ -491,8 +493,177 @@ private slots:
         if (!evidenceDirectory.isEmpty()) {
             const auto prefix = QDir(evidenceDirectory).filePath("measurement-report-" + language);
             QVERIFY(QFile::copy(report.value("pdf").toUrl().toLocalFile(), prefix + ".pdf"));
-            QVERIFY(QFile::copy(QDir(exportedPath).filePath("snapshot.json"), prefix + ".json"));
+            QVERIFY(QFile::copy(exportedreport::snapshotPath(exportedPath), prefix + ".json"));
         }
+    }
+
+    void fileNamesAreSanitizedForEveryPlatform_data()
+    {
+        QTest::addColumn<QString>("input");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("umlauts are kept") << QString::fromUtf8("Müller Größe Ärger") << QString::fromUtf8("Müller-Größe-Ärger");
+        QTest::newRow("decomposed umlaut is normalized") << QString::fromUtf8("Mu\u0308ller") << QString::fromUtf8("Müller");
+        QTest::newRow("separators") << QString("a/b\\c:d*e?f\"g<h>i|j") << QString("a-b-c-d-e-f-g-h-i-j");
+        QTest::newRow("whitespace runs") << QString("  a \t\n b  ") << QString("a-b");
+        QTest::newRow("only dots") << QString("...") << QString("report");
+        QTest::newRow("parent directory") << QString("../../etc") << QString("etc");
+        QTest::newRow("leading and trailing dots") << QString(". .name. .") << QString("name");
+        QTest::newRow("inner dot") << QString("v1.2") << QString("v1.2");
+        QTest::newRow("reserved") << QString("CON") << QString("CON_");
+        QTest::newRow("reserved lower case") << QString("nul") << QString("nul_");
+        QTest::newRow("reserved with extension") << QString("Com1.txt") << QString("Com1_.txt");
+        QTest::newRow("not reserved") << QString("COM10") << QString("COM10");
+        QTest::newRow("empty") << QString() << QString("report");
+        QTest::newRow("only punctuation") << QString("///") << QString("report");
+        QTest::newRow("control characters") << QString("a\x01\x02" "b") << QString("a-b");
+        QTest::newRow("long ascii") << QString(300, 'a') << QString(80, 'a');
+        QTest::newRow("long umlauts") << QString(100, QChar(0x00E4)) << QString(40, QChar(0x00E4));
+    }
+
+    void fileNamesAreSanitizedForEveryPlatform()
+    {
+        QFETCH(QString, input);
+        QFETCH(QString, expected);
+        const auto sanitized = report::sanitizeFileName(input, "report");
+        QCOMPARE(sanitized, expected);
+        QCOMPARE(report::sanitizeFileName(sanitized, "report"), sanitized);
+        QVERIFY(sanitized.toUtf8().size() <= 80);
+        QVERIFY(report::isSafeFileName(sanitized));
+    }
+
+    void unsafeFileNamesAreRejected()
+    {
+        for (const auto *name : {"", "..", "../escape.json", "a/b.json", "a\\b", ".hidden", "trailing.", "NUL", "a b"})
+            QVERIFY2(!report::isSafeFileName(name), name);
+        QVERIFY(report::isSafeFileName("manifest.json"));
+        QVERIFY(report::isSafeFileName(QString::fromUtf8("Büro_Messung_20261124-1155Z.pdf")));
+    }
+
+    void reportBaseNameUsesUtcTimestamp()
+    {
+        const auto base = [](const QString &created) {
+            return report::reportBaseName("Hall / A", "FOH", created);
+        };
+        QCOMPARE(base("2026-11-24T11:55:30.123Z"), QString("Hall-A_FOH_20261124-1155Z"));
+        QCOMPARE(base("2026-11-24T13:55:30.123+02:00"), QString("Hall-A_FOH_20261124-1155Z"));
+        QCOMPARE(report::reportBaseName("", "  ", "2026-01-02T03:04:05.000Z"), QString("report_measurement_20260102-0304Z"));
+    }
+
+    void claimedDirectoriesNeverOverwrite()
+    {
+        QTemporaryDir directory;
+        QVERIFY(QDir(directory.path()).mkdir("existing"));
+        QVERIFY(QDir(directory.path()).mkdir("existing-2"));
+        QVERIFY(QFile(QDir(directory.path()).filePath("existing-2/content")).open(QIODevice::WriteOnly));
+        QVERIFY(QDir(directory.path()).mkdir("staging"));
+        QFile marker(QDir(directory.path()).filePath("staging/marker"));
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        marker.close();
+        const auto claimed = report::claimUniqueDirectory(directory.path(), "existing", [&](const QString &path) {
+            return QDir().rename(QDir(directory.path()).filePath("staging"), path);
+        });
+        QCOMPARE(claimed, QDir(directory.path()).filePath("existing-3"));
+        QVERIFY(QFileInfo::exists(claimed + "/marker"));
+        QVERIFY(QDir(QDir(directory.path()).filePath("existing")).isEmpty());
+        QVERIFY(QFileInfo::exists(QDir(directory.path()).filePath("existing-2/content")));
+    }
+
+    void exportedFilesHaveReadableNamesAndModes()
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        const auto measurementId = prepare(workspace);
+        QVERIFY(!measurementId.isEmpty());
+        const auto target = QDir(directory.path()).filePath("out");
+        QVERIFY(QDir().mkpath(target));
+        const auto first = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(target), "en");
+        QVERIFY2(!first.isEmpty(), qPrintable(workspace.lastError()));
+        const auto folder = first.value("directory").toUrl().toLocalFile();
+        const auto snapshot = QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(folder))).object();
+        const auto base = report::reportBaseName("Job {{points}} <script>literal</script>", "Individual measurement",
+                                                 snapshot.value("createdUtc").toString());
+        QVERIFY(QFileInfo(folder).fileName().startsWith("Job-points-script-literal-script_Individual-measurement_"));
+        QCOMPARE(QFileInfo(folder).fileName(), base);
+        QCOMPARE(QDir(folder).entryList(QDir::Files | QDir::Hidden, QDir::Name),
+                 QStringList({base + ".json", base + ".pdf", "manifest.json"}));
+        QCOMPARE(first.value("pdf").toUrl().toLocalFile(), QDir(folder).filePath(base + ".pdf"));
+        QCOMPARE(snapshot.value("reportId").toString(), first.value("reportId").toString());
+        const auto manifest = QJsonDocument::fromJson(readFile(QDir(folder).filePath("manifest.json"))).object();
+        QStringList listed;
+        for (const auto &file : manifest.value("files").toArray())
+            listed.append(file.toObject().value("path").toString());
+        QCOMPARE(listed, QStringList({base + ".json", base + ".pdf"}));
+        QCOMPARE(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 1);
+#ifndef Q_OS_WIN
+        QCOMPARE(exportedreport::firstUnexpectedMode(folder), QString());
+#endif
+        // A second export in the same minute takes the next free suffix; it never overwrites the first.
+        const auto second = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(target), "en");
+        QVERIFY2(!second.isEmpty(), qPrintable(workspace.lastError()));
+        const auto secondFolder = second.value("directory").toUrl().toLocalFile();
+        const auto secondSnapshot = QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(secondFolder))).object();
+        const auto secondBase = report::reportBaseName("Job {{points}} <script>literal</script>",
+            "Individual measurement", secondSnapshot.value("createdUtc").toString());
+        QCOMPARE(QFileInfo(secondFolder).fileName(), secondBase == base ? base + "-2" : secondBase);
+        QVERIFY(QFileInfo::exists(folder));
+        QVERIFY(first.value("reportId") != second.value("reportId"));
+    }
+
+    void asyncExportJournalsAndRejectsConcurrentExports()
+    {
+        QTemporaryDir directory;
+        const auto databasePath = directory.filePath("workspace.sqlite");
+        workspace::Workspace workspace(databasePath);
+        const auto measurementId = prepare(workspace);
+        QVERIFY(!measurementId.isEmpty());
+        const auto target = QUrl::fromLocalFile(directory.path());
+        QSignalSpy finished(&workspace, &workspace::Workspace::reportExportFinished);
+        const auto requestId = workspace.exportReportAsync(measurementId, target, "de", false);
+        QVERIFY2(!requestId.isEmpty(), qPrintable(workspace.lastError()));
+        QCOMPARE(finished.size(), 0);
+        QVERIFY(workspace.exportReportAsync(measurementId, target, "en", false).isEmpty());
+        QVERIFY(workspace.lastError().contains("already running"));
+        QVERIFY(workspace.exportMeasurementReport(measurementId, target, "en").isEmpty());
+        QVERIFY(workspace.lastError().contains("already running"));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+        QCOMPARE(finished.first().at(0).toString(), requestId);
+        const auto result = finished.first().at(1).toMap();
+        QVERIFY2(result.value("error").toString().isEmpty(), qPrintable(result.value("error").toString()));
+        QVERIFY(result.value("pages").toInt() > 0);
+        QVERIFY(QFileInfo::exists(result.value("pdf").toUrl().toLocalFile()));
+        QVERIFY(QFileInfo::exists(result.value("snapshot").toUrl().toLocalFile()));
+        QCOMPARE(exportedreport::folders(directory.path()).size(), 1);
+        QVERIFY(QDir(directory.path()).entryList({".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty());
+        int journaled = 0;
+        withDatabase(databasePath, [&](QSqlDatabase &database) {
+            QSqlQuery query(database);
+            QVERIFY(query.exec("SELECT payload FROM events WHERE kind='measurement-report-exported'"));
+            while (query.next()) {
+                const auto payload = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
+                QCOMPARE(payload.value("reportId").toString(), result.value("reportId").toString());
+                QCOMPARE(payload.value("manifest").toObject().value("files").toArray().size(), 2);
+                ++journaled;
+            }
+        });
+        QCOMPARE(journaled, 1);
+        // The guard is released: a new export starts again.
+        QVERIFY(!workspace.exportReportAsync(measurementId, target, "en", false).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 2, 20000);
+    }
+
+    void asyncExportFailsWhenTheMeasurementChanges()
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        const auto measurementId = prepare(workspace);
+        QVERIFY(!measurementId.isEmpty());
+        QSignalSpy finished(&workspace, &workspace::Workspace::reportExportFinished);
+        QVERIFY(!workspace.exportReportAsync(measurementId, QUrl::fromLocalFile(directory.path()), "en", false).isEmpty());
+        QVERIFY(workspace.cancelPreparation(measurementId, "Cancelled during export"));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+        QVERIFY(finished.first().at(1).toMap().value("error").toString().contains("changed during the report export"));
+        QVERIFY(exportedreport::folders(directory.path()).isEmpty());
+        QTRY_VERIFY(QDir(directory.path()).entryList({".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty());
     }
 
     void capturedChecksPreserveUnavailableValues()
@@ -538,8 +709,7 @@ private slots:
         QVERIFY(workspace.recordCapturedPreCheck(measurementPointId, archivePath, preview.value("digest").toString(), documentation));
         const auto exported = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
         QVERIFY2(!exported.isEmpty(), qPrintable(workspace.lastError()));
-        const auto snapshot = QJsonDocument::fromJson(readFile(QDir(exported.value("directory").toUrl().toLocalFile())
-                                                               .filePath("snapshot.json"))).object();
+        const auto snapshot = QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(exported.value("directory").toUrl().toLocalFile()))).object();
         const auto retained = snapshot.value("measurement").toObject().value("points").toArray().first().toObject()
                                   .value("checks").toArray().first().toObject().value("observation").toObject();
         QCOMPARE(retained.value("evidence").toObject().toVariantMap(), preview.value("evidence").toMap());
@@ -688,8 +858,7 @@ private slots:
         QVERIFY(workspace.cancelPreparation(measurementId, "Cancelled <test>"));
         const auto exported = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
         QVERIFY2(!exported.isEmpty(), qPrintable(workspace.lastError()));
-        const auto snapshot = QJsonDocument::fromJson(readFile(QDir(exported.value("directory").toUrl().toLocalFile())
-                                                               .filePath("snapshot.json"))).object();
+        const auto snapshot = QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(exported.value("directory").toUrl().toLocalFile()))).object();
         QString html, error;
         QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), html, error));
         QVERIFY(html.contains("Pre-check: missing"));

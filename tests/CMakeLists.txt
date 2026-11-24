@@ -123,6 +123,7 @@ add_executable(tst_workspace
     ../src/workspace/workspace_reports.cpp
     ../src/workspace/workspace_recording.cpp
     ../src/report/measurementreport.cpp
+    ../src/report/reportfiles.cpp
     ../src/storage/timeseriesarchive.cpp
     ../src/math/fieldcheckaccumulator.cpp
     ../src/math/energyaccumulator.cpp
@@ -198,6 +199,7 @@ add_executable(tst_measurementreport
     ../src/math/fieldcheckaccumulator.cpp
     ../src/math/energyaccumulator.cpp
     ../src/report/measurementreport.cpp
+    ../src/report/reportfiles.cpp
     ../src/report/templates.qrc
 )
 target_sources(tst_measurementreport PRIVATE ../src/common/timelineintervaljson.cpp)
